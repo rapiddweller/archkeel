@@ -5,17 +5,18 @@
 use std::cell::RefCell;
 
 use super::*;
+use crate::policy::ReadFailure;
 use crate::NO_CONTRACT_REVISION;
 
 /// What another writer does to the repository.
-type Another = Box<dyn FnOnce(&Memory)>;
+pub(super) type Another = Box<dyn FnOnce(&Memory)>;
 
 /// A repository in memory. `refuse` names a path that the store treats as an escape.
-struct Memory {
-    files: RefCell<BTreeMap<String, Vec<u8>>>,
-    refuse: Option<&'static str>,
+pub(super) struct Memory {
+    pub(super) files: RefCell<BTreeMap<String, Vec<u8>>>,
+    pub(super) refuse: Option<&'static str>,
     /// What another writer does at the moment this one gets the lock.
-    at_lock: RefCell<Option<Another>>,
+    pub(super) at_lock: RefCell<Option<Another>>,
 }
 
 impl TreeReader for Memory {
@@ -71,13 +72,13 @@ impl ContractStore for Memory {
     }
 }
 
-fn node(id: &str) -> Vec<u8> {
+pub(super) fn node(id: &str) -> Vec<u8> {
     json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
         .to_string()
         .into_bytes()
 }
 
-fn repository(refuse: Option<&'static str>) -> Memory {
+pub(super) fn repository(refuse: Option<&'static str>) -> Memory {
     let mut files = BTreeMap::new();
     files.insert(NODE_FILE.to_owned(), node("app"));
     let mut eval = json!({"schema": NODE6_SCHEMA, "id": "eval", "responsibilities": ["Decide."]});
@@ -93,12 +94,12 @@ fn repository(refuse: Option<&'static str>) -> Memory {
     }
 }
 
-fn apply(store: &Memory, edit: Value) -> Result<Receipt, WriteError> {
+pub(super) fn apply(store: &Memory, edit: Value) -> Result<Receipt, WriteError> {
     let expected = read_revision(store).expect("the tree assembles");
     edit_contract(store, &expected, edit.to_string().as_bytes())
 }
 
-fn snapshot(store: &Memory) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn snapshot(store: &Memory) -> BTreeMap<String, Vec<u8>> {
     store.files.borrow().clone()
 }
 
@@ -324,14 +325,15 @@ impl ContractStore for BlindAfterWrite {
 }
 
 #[test]
-fn a_failure_after_the_write_says_that_the_file_was_written() {
+fn a_store_that_cannot_be_read_after_the_write_does_not_make_a_written_edit_look_failed() {
     let store = BlindAfterWrite(repository(None), std::cell::Cell::new(false));
     let expected = read_revision(&store).unwrap();
     let edit = json!({"op": "add_responsibility", "component": "eval", "text": "x"}).to_string();
-    let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
+    let receipt = edit_contract(&store, &expected, edit.as_bytes()).unwrap();
+    assert_eq!(receipt.files, [format!("native/eval/{NODE_FILE}")]);
     assert!(
-        matches!(&error, WriteError::StoreAfterWrite { message, .. } if message.contains("WAS written")),
-        "{error:?}"
+        read_revision(&store).is_err(),
+        "the store is blind after the write"
     );
     assert!(
         String::from_utf8_lossy(&store.0.files.borrow()[&format!("native/eval/{NODE_FILE}")])
@@ -339,7 +341,7 @@ fn a_failure_after_the_write_says_that_the_file_was_written() {
     );
 }
 
-fn empty() -> Memory {
+pub(super) fn empty() -> Memory {
     Memory {
         files: RefCell::new(BTreeMap::new()),
         refuse: None,

@@ -18,13 +18,12 @@ use archkeel_facts::{CallFact, Record, SymbolFact};
 use crate::builder::Builder;
 use crate::crates::Workspace;
 use crate::definitions::{Call, Definition, Form, Owner};
-use crate::resolve::{classify, Found, Named};
 use crate::scan::{Site, Via};
 use crate::site::call_line_matches;
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
 
-struct Function<'a> {
+pub(super) struct Function<'a> {
     module: &'a Module,
     definition: &'a Definition,
     name: String,
@@ -63,11 +62,12 @@ fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>
     Some((definition(&proof.source)?, definition(&proof.target)?))
 }
 
-type Functions<'a> = BTreeMap<(usize, String, String), Function<'a>>;
-type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
+pub(super) type Functions<'a> = BTreeMap<(usize, String, String), Function<'a>>;
+pub(super) type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
 
 impl Builder {
     pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
+        let silent = Silent::of(modules);
         let unique = self
             .symbols
             .iter()
@@ -91,7 +91,12 @@ impl Builder {
             let uses = direct_uses(module);
             let unique_root = module_counts.get(module.target.as_str()) == Some(&1);
             for call in module.scan.call_sites() {
-                self.call(module, call, (&functions, &uses, workspace), unique_root);
+                self.call(
+                    module,
+                    call,
+                    (&functions, &uses, (workspace, &silent)),
+                    unique_root,
+                );
             }
         }
         self.calls.sort_by(|a, b| a.id.cmp(&b.id));
@@ -101,7 +106,7 @@ impl Builder {
         &mut self,
         module: &Module,
         call: &Call,
-        (functions, uses, workspace): (&Functions<'_>, &Uses<'_>, &Workspace),
+        (functions, uses, outside): (&Functions<'_>, &Uses<'_>, (&Workspace, &Silent)),
         unique_root: bool,
     ) {
         let scope = qualified(&module.module, &call.scope);
@@ -120,7 +125,7 @@ impl Builder {
             None if call.self_method.is_some() => {
                 Err("The inherent impl has no unique local nominal type")
             }
-            None => target(module, call, (&scope, source), (functions, uses, workspace)),
+            None => target(module, call, (&scope, source), (functions, uses, outside)),
         };
         let (status, targets, reason) = match target {
             Ok(found) => (Status::Resolved, vec![found.name.clone()], None),
@@ -317,7 +322,7 @@ fn key(module: &Module, name: String) -> (usize, String, String) {
     (module.crate_index, module.target.clone(), name)
 }
 
-fn qualified(base: &str, names: &[String]) -> String {
+pub(super) fn qualified(base: &str, names: &[String]) -> String {
     names
         .iter()
         .fold(base.to_owned(), |base, name| format!("{base}.{name}"))
@@ -354,7 +359,7 @@ fn target<'a, 'm>(
     module: &'m Module,
     call: &Call,
     (scope, source): (&str, Option<&Function<'_>>),
-    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
+    (functions, uses, outside_ctx): (&'a Functions<'m>, &Uses<'_>, (&Workspace, &Silent)),
 ) -> Result<&'a Function<'m>, &'static str> {
     if let Some(reason) = call.reason {
         return Err(reason);
@@ -377,41 +382,14 @@ fn target<'a, 'm>(
             .or_else(|| relative(module, scope, call, uses))
             .and_then(|path| functions.get(&key(module, path)))
     };
-    local
-        .or_else(|| outside(module, call, (functions, uses, workspace)))
-        .ok_or(missing)
-}
-
-/// The function that a path names in the library of another workspace crate. The first name must
-/// be a dependency of the manifest that the scan can prove, with no local name over it, and the
-/// crate name must be unique; a function that the library only re-exports stays unresolved.
-fn outside<'a, 'm>(
-    module: &'m Module,
-    call: &Call,
-    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
-) -> Option<&'a Function<'m>> {
-    let krate = workspace.crates.get(module.crate_index)?;
-    let head = call.path.first()?;
-    if module.scan.conditional_bindings.contains(head) {
-        return None;
+    match local {
+        Some(function) => Ok(function),
+        None => match outside(module, call, (functions, uses, outside_ctx)) {
+            Outside::Found(function) => Ok(function),
+            Outside::Withheld(reason) => Err(reason),
+            Outside::Absent => Err(missing),
+        },
     }
-    let written: Vec<String> = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
-        Some(path) => (*path)?.iter().chain(&call.path[1..]).cloned().collect(),
-        None => call.path.clone(),
-    };
-    let [first, names @ ..] = &written[..] else {
-        return None;
-    };
-    if names.is_empty() {
-        return None;
-    }
-    let Some(Found::Edge(Named::Package(package))) =
-        classify(first, krate, &module.scan.shadows, false)
-    else {
-        return None;
-    };
-    let (index, root) = workspace.unique_library(&package)?;
-    functions.get(&(index, root.module.clone(), qualified(&root.module, names)))
 }
 
 fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
@@ -459,6 +437,10 @@ fn direct_uses(module: &Module) -> Uses<'_> {
     }
     uses
 }
+
+#[path = "calls_outside.rs"]
+mod outside_calls;
+use outside_calls::{outside, Outside, Silent};
 
 #[cfg(test)]
 #[path = "calls_tests.rs"]

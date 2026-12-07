@@ -43,8 +43,9 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.studio_x2d_model_x2e_ts",
+        "studio.studio.src.generated.map_x2d_page_x2e_ts",
         "studio.studio.src.story_x2d_model_x2e_ts",
+        "studio.studio.src.studio_x2d_model_x2e_ts",
         "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "public": [
@@ -71,8 +72,10 @@
       "packages": [],
       "exact_modules": [
         "studio.studio.src.app.contract_x2d_overview_x2e_ts",
-        "studio.studio.src.studio_x2d_api_x2e_ts",
-        "studio.studio.src.studio_x2d_api_x2d_source_x2e_ts"
+        "studio.studio.src.map_x2d_page_x2d_validate_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2d_map_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2d_source_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2e_ts"
       ],
       "public": [
         "studio.studio.src.app.contract_x2d_overview_x2e_ts",
@@ -287,8 +290,11 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
+        "studio.studio.src.contract_x2d_validate_x2e_ts",
         "studio.studio.src.design.declared_x2d_interface_x2e_ts",
-        "studio.studio.src.design.design_x2d_scope_x2e_ts"
+        "studio.studio.src.design.declared_x2d_v6_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts",
+        "studio.studio.src.generated.contract_x2d_6_x2e_ts"
       ],
       "public": [
         "studio.studio.src.design.declared_x2d_interface_x2e_ts",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
@@ -29,18 +29,18 @@ function InitialView() {
   const { getNodes, setViewport } = useReactFlow();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
-  const done = useRef(false);
+  const [done, setDone] = useState(false);
   useEffect(() => {
-    if (!initialized || done.current || width === 0 || height === 0) return;
+    if (!initialized || done || width === 0 || height === 0) return;
     const top = getNodes().filter(node => !node.parentId);
     if (!top.length) return;
-    done.current = true;
+    setDone(true);
     const bounds = getNodesBounds(top);
     const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, fitViewOptions.padding);
     void setViewport(fitted.zoom >= READABLE_ZOOM ? fitted : {
       x: VIEW_MARGIN - bounds.x * READABLE_ZOOM, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM,
     });
-  }, [getNodes, height, initialized, setViewport, width]);
+  }, [done, getNodes, height, initialized, setViewport, width]);
   return null;
 }
 

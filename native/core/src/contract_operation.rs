@@ -8,6 +8,7 @@ use archkeel_collect::{ContractDirectories, ContractFiles, DirectoryReadError, I
 use archkeel_contract::policy::{
     assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
+use archkeel_contract::ContractStore as _;
 use archkeel_contract::{head_of, kind_of, rule_components, Lifecycle, Rule, Selector};
 
 use crate::contract_result::{
@@ -51,18 +52,31 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
             })
         }
     };
-    match assemble_directory_tree(&reader) {
-        Ok(tree) => {
+    // One lock, one assembly: the documents and the revision of the answer describe the same snapshot.
+    let snapshot = reader.exclusive(|| {
+        assemble_directory_tree(&reader).map(|tree| {
+            let revision = archkeel_contract::tree_revision(&tree, &reader);
+            (tree, revision)
+        })
+    });
+    match snapshot {
+        Ok(Ok((tree, revision))) => {
             let mut result = completed(&tree, &reader.0);
             if tree.documents().is_some() {
-                match archkeel_contract::read_revision(&reader) {
+                match revision {
                     Ok(revision) => result.document_revision = Some(revision),
                     Err(error) => result.document_revision_error = Some(format!("{error:?}")),
                 }
             }
             result
         }
-        Err(error) => refused(issue(error)),
+        Ok(Err(error)) => refused(issue(error)),
+        Err(_) => refused(Issue {
+            kind: IssueKind::Unreadable,
+            path: String::new(),
+            component_id: None,
+            message: "the contract store cannot take its lock".to_owned(),
+        }),
     }
 }
 

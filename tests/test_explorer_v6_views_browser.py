@@ -30,11 +30,10 @@ def test_the_interface_view_draws_a_marker_6_interface(tmp_path: Path, core_bina
             f"document.querySelector('.ak-uml-stage .ak-uml-classifier') !== null && {READY}", 60
         )
         board = page.evaluate("document.querySelector('.ak-uml-stage').innerText")
-        assert (
-            "+ fetch(cursor: optional<text>, level: Level): bool throws Failure «async»" in board
-        ), board
+        assert "+ fetch(cursor: optional<text>, level: Level, limit?: int)" in board, board
+        assert "bool throws Failure «async»" in board, board
         assert "message: text" in board, board
-        assert "Low" in board and "High" in board, board
+        assert "Low" in board and "High(by: int)" in board, board
         # The consumer is the root, which requires `calls.fetch`: its responsibility text is drawn.
         assert "Use the api." in board, board
         origin = page.evaluate("document.querySelector('.ak-uml-origin').dataset.origin")

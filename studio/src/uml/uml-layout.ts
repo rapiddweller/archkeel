@@ -1,6 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { DeclaredEntity, StudioItem } from "../studio-model.js";
-import type { DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope } from "../design/contracts.js";
+import { memberLines, signatureLine } from "../design/contracts.js";
+import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design/contracts.js";
 import { edgeLabelSize } from "./uml-geometry.js";
 
 type Operation = { identity: string; name: string; consumers: readonly DesignDependency[] };
@@ -186,21 +187,6 @@ const interfaceLayering = {
   "elk.spacing.nodeNode": "26",
 };
 
-export function signatureLine({ name, parameters, returns, errors, async }: DesignOperation) {
-  const args = parameters.map(parameter => parameter.type == null ? parameter.name
-    : `${parameter.name}: ${parameter.type}`).join(", ");
-  const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
-  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}`;
-}
-
-// The member lines of a data type card: the fields of a record or the values of an enumeration, as declared.
-export function memberLines(type: { fields?: readonly { name: string; type: string; omittable: boolean }[]; values?: readonly string[] }) {
-  return [
-    ...(type.fields ?? []).map(field => `${field.name}${field.omittable ? "?" : ""}: ${field.type}`),
-    ...(type.values ?? []),
-  ];
-}
-
 export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
   const cards: UmlDrawing["cards"] = new Map();
   const lines: UmlDrawing["lines"] = [];
@@ -216,21 +202,11 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     const classifier = id("classifier");
     const provided = definition.providerId === null ? undefined : items.get(definition.providerId);
     if (definition.providerId !== null && !provided) dropped++;
-    // A socket needs a proven connection. A grant by name is a declared dependency (dashed line), never a socket.
-    const connected = new Set(definition.consumers
-      .filter(consumer => consumer.basis !== "granted" && consumer.basis !== "ambiguous").map(consumer => consumer.componentId));
-    const unproven = new Map<string, "granted" | "ambiguous">();
-    for (const consumer of definition.consumers) {
-      if (connected.has(consumer.componentId) || (consumer.basis !== "granted" && consumer.basis !== "ambiguous")) continue;
-      if (unproven.get(consumer.componentId) !== "ambiguous") unproven.set(consumer.componentId, consumer.basis);
-    }
     const consumers: StudioItem[] = [];
-    const dependents: { item: StudioItem; basis: "granted" | "ambiguous" }[] = [];
     for (const componentId of new Set(definition.consumers.map(consumer => consumer.componentId))) {
       const item = items.get(componentId);
-      if (!item) dropped++;
-      else if (connected.has(componentId)) consumers.push(item);
-      else dependents.push({ item, basis: unproven.get(componentId) ?? "granted" });
+      if (item) consumers.push(item);
+      else dropped++;
     }
 
     function component(item: StudioItem, kind: "provider" | "consumer"): ElkNode {
@@ -259,16 +235,6 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
       const key = id("usage", node.id);
       rowEdges.push({ id: key, sources: [node.id], targets: [port] });
       lines.push({ id: key, kind: "socket", source: node.id, target: joint, label: "" });
-    }
-    for (const { item, basis } of dependents) {
-      const node = component(item, "consumer");
-      rowCards.push(node);
-      const key = id("dependency", item.id);
-      rowEdges.push({ id: key, sources: [node.id], targets: [joint] });
-      lines.push({
-        id: key, kind: "declared-dependency", source: node.id, target: joint,
-        label: basis === "ambiguous" ? "ambiguous, binding not proven" : "granted, binding not proven",
-      });
     }
     const ballPort = id("ball-port");
     rowCards.push({

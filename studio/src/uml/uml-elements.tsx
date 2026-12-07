@@ -5,7 +5,8 @@ import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
 import type { Rectangle } from "./uml-geometry.js";
 import { verificationLabel } from "../design/contracts.js";
-import { cardName, memberLines, type UmlCard, type UmlLine } from "./uml-layout.js";
+import { memberLines } from "../design/contracts.js";
+import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
 
 export type BoardNode = Node<{ card: UmlCard }, "umlCard">;
 export type BoardEdge = Edge<{

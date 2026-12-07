@@ -31,6 +31,8 @@ export type DeclaredHold = NonNullable<MapResponse["declared_hold"]>[number];
 export interface DesignParameter {
   name: string;
   type: string | null;
+  /** `true`: the argument may be left out. Not the same as a type that may hold null (`optional<T>`). */
+  omittable?: boolean;
 }
 
 // One operation of an interface, as declared. Signature fields stay absent when the contract states none.
@@ -44,6 +46,10 @@ export interface DesignOperation {
   errors?: readonly string[];
   /** `true` when the reply comes later. Absent: not stated. */
   async?: boolean;
+  /** `false`: the contract states no signature (not the same as an empty parameter list). Absent: not stated (marker 5). */
+  signatureStated?: boolean;
+  /** `true`: declared in the contract, not yet in code. */
+  planned?: boolean;
 }
 
 // A data type that a declared operation references.
@@ -56,8 +62,19 @@ export interface DesignDataType {
   referencedBy: readonly string[];
   /** The fields of a record, as declared. Absent: not stated. */
   fields?: readonly DesignField[];
-  /** The values of an enumeration, as declared. A value that carries fields shows them in the name. */
-  values?: readonly string[];
+  /** The values of an enumeration, as declared. A value may carry fields (a sum type). */
+  values?: readonly DesignEnumValue[];
+  /** The methods of the type, as declared. They reuse the operation model. */
+  methods?: readonly DesignOperation[];
+  /** The component whose document declares the type, when it is not the provider of the interface. */
+  owner?: string;
+  /** `true`: declared in the contract, not yet in code. */
+  planned?: boolean;
+}
+
+export interface DesignEnumValue {
+  name: string;
+  fields: readonly DesignField[];
 }
 
 export interface DesignField {
@@ -66,16 +83,11 @@ export interface DesignField {
   omittable: boolean;
 }
 
-// How a grant of a marker-6 contract reaches an interface. Only `bound` is a proven connection: the operation's
-// published binding equals an entry of `through`. A name is no binding (owner rule), so a name-only grant is a
-// declared dependency (`granted`), and a bare name that two interfaces of one provider share is `ambiguous`.
-export type ConsumerGrant = "bound" | "granted" | "ambiguous";
-
 // How a consumer reaches an interface. `calls` is a declared UML relationship to an operation.
 // `requires-through` is the text of a component `requires` entry and names operations only as text.
 export interface DesignConsumer {
   componentId: string;
-  basis: "calls" | "requires-through" | ConsumerGrant;
+  basis: "calls" | "requires-through" | "declared";
   operationIds: readonly string[];
 }
 
@@ -171,4 +183,36 @@ export interface DesignInspectorProps {
 export interface ContractJsonProps {
   scope: DesignScope;
   selectedId: string | null;
+}
+
+// The one formatter of a signature, for the Whiteboard and the Inspector. It shows what the contract states: omittable
+// parameters (`name?`), errors (`throws`), `async`, `planned`, and a missing signature as "not declared".
+export function signatureLine({ name, parameters, returns, errors, async, signatureStated, planned }: DesignOperation) {
+  const lifecycle = planned ? " «planned»" : "";
+  // The contract states no signature: say so. An empty parameter list is a signature (`name()`).
+  if (signatureStated === false) {
+    const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
+    return `+ ${name} · signature not declared${raises}${async ? " «async»" : ""}${lifecycle}`;
+  }
+  const args = parameters.map(parameter => {
+    const label = parameter.omittable ? `${parameter.name}?` : parameter.name;
+    return parameter.type == null ? label : `${label}: ${parameter.type}`;
+  }).join(", ");
+  const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
+  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}${lifecycle}`;
+}
+
+// The member lines of a data type card, as declared: fields, enumeration values with their fields, and methods.
+export function memberLines(type: {
+  fields?: readonly { name: string; type: string; omittable: boolean }[];
+  values?: readonly { name: string; fields: readonly { name: string; type: string; omittable: boolean }[] }[];
+  methods?: readonly DesignOperation[];
+}) {
+  const field = (entry: { name: string; type: string; omittable: boolean }) =>
+    `${entry.name}${entry.omittable ? "?" : ""}: ${entry.type}`;
+  return [
+    ...(type.fields ?? []).map(field),
+    ...(type.values ?? []).map(value => value.fields.length ? `${value.name}(${value.fields.map(field).join(", ")})` : value.name),
+    ...(type.methods ?? []).map(signatureLine),
+  ];
 }
