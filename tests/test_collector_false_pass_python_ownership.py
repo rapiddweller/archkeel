@@ -145,3 +145,79 @@ def test_a_caller_without_a_grant_never_reads_pass(
     envelope = _verdict(release_core, _tree(tmp_path, service, client, extra))
     assert envelope["frame"]["rules"][failing][1] == "FAIL", (name, envelope["frame"]["rules"])
     assert envelope["status"] == "FAIL", name
+
+
+# A call through a parameter writes no dependency: `calls_unresolved` counts a call, it is not a
+# hold. The written handover is the door: the module that passes `Store.page` into `run` writes
+# the import of the service, and the rules judge that edge (AD-2260 rule 1, AD-1720).
+CLIENT = "def run(callback):\n    return callback(None)\n"
+SERVICE = STORE + "def make():\n    return Store()\n"
+HANDOVERS = {
+    "written-import": (
+        "from app.client import run\nfrom app.service import Store\n\nrun(Store.page)\n"
+    ),
+    "getattr-of-sys-modules": (
+        "import sys\nfrom app.client import run\n\n"
+        "run(getattr(sys.modules['app.service'].Store, 'page'))\n"
+    ),
+    "reflected-table": (
+        "import importlib\nfrom app.client import run\n\n"
+        "table = {n: getattr(importlib.import_module('app.service'), n) for n in ('Store',)}\n"
+        "run(table['Store'].page)\n"
+    ),
+    "literal-importlib": (
+        "import importlib\nfrom app.client import run\n\n"
+        "run(importlib.import_module('app.service').Store.page)\n"
+    ),
+    "literal-dunder-import": (
+        "from app.client import run\n\nrun(__import__('app.service').service.Store.page)\n"
+    ),
+}
+
+
+def _handover_tree(root: Path, main: str, grant_service: bool) -> Path:
+    grants = [{"component": "client", "rationale": "Run it.", "through": ["api.run"]}]
+    if grant_service:
+        grants.append({"component": "service", "rationale": "Hand it over.", "through": []})
+    store = {"kind": "opaque", "name": "Store", "binding": "app.service:Store"}
+    nodes = {
+        "src/app/service": {**_node("service"), "types": [store]},
+        "src/app/client": {
+            **_node("client"),
+            "provides": [
+                {"id": "api", "operations": [{"name": "run", "binding": "app.client:run"}]}
+            ],
+        },
+        "src/app/main": {**_node("main"), "requires": grants},
+    }
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/service/__init__.py": SERVICE,
+        "src/app/client/__init__.py": CLIENT,
+        "src/app/main/__init__.py": main,
+    }
+    return project(root, "python", files, rules=[rule("REQ", "complete_requires")], nodes=nodes)
+
+
+def test_the_client_alone_reads_pass_because_it_writes_no_dependency(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = _handover_tree(tmp_path, "from app.client import run\n\nrun(print)\n", False)
+    assert _verdict(release_core, root)["status"] == "PASS"
+
+
+def test_the_module_that_hands_the_callable_over_is_judged_by_the_rules(
+    release_core: Path, tmp_path: Path
+) -> None:
+    denied = _handover_tree(tmp_path / "denied", HANDOVERS["written-import"], False)
+    assert _verdict(release_core, denied)["frame"]["rules"]["REQ"][1] == "FAIL"
+    granted = _handover_tree(tmp_path / "granted", HANDOVERS["written-import"], True)
+    assert _verdict(release_core, granted)["status"] == "PASS"
+
+
+@pytest.mark.parametrize("name", sorted(set(HANDOVERS) - {"written-import"}))
+def test_a_handover_that_is_not_a_written_import_never_reads_pass(
+    release_core: Path, tmp_path: Path, name: str
+) -> None:
+    root = _handover_tree(tmp_path, HANDOVERS[name], False)
+    assert _verdict(release_core, root)["status"] == "FAIL", name
