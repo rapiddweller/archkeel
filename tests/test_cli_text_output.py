@@ -34,7 +34,9 @@ def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) ->
     names_parts = bool(document["gaps"] or document["unsupported"]["rules"])
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_only, "exchange", lambda *_, **__: (json.dumps(document).encode(), code))
+        patch.setattr(
+            core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), code)
+        )
         done = core_only.run(argv)
     return done, capsys.readouterr().out
 
@@ -100,7 +102,6 @@ def _refuse(document: dict, reason: str) -> None:
     document.update(rules={}, explained={}, violations={}, details={}, unknown_kinds={})
     document["gaps"] = [{"kind": "collect", "subject": "the whole contract", "reason": reason}]
     document["unsupported"]["rules"] = reason
-    document["self_test"]["collect"] = {"refused": reason}
 
 
 def _many_gaps(count: int = 78) -> dict:
@@ -109,6 +110,7 @@ def _many_gaps(count: int = 78) -> dict:
     document["locations"].update(places)
     document["collection_gaps"] = [
         {
+            "id": f"CGAP-{n:016x}",
             "kind": "source_resolution_gap" if n % 4 else "import_system_change",
             "subjects": [f"app.m{n}"],
             "reason": "A name cannot be resolved by the scan",
