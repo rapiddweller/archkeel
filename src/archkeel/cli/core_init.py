@@ -4,11 +4,13 @@
 """Write a draft only when the user runs `init`."""
 
 import json
+from dataclasses import asdict
 
 from .core_arguments import Options
 from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_frame import CoreCommand as Command
+from .init_discovery import derive, write_draft
 from .init_draft import CONFIG, DOCUMENT, Draft, draft, write_missing
 
 
@@ -33,8 +35,30 @@ def _interfaces(result: Draft) -> str:
     )
 
 
+def _run_snapshot(as_json: bool, options: Options) -> int:
+    """`archkeel init --from-snapshot`: marker-6 documents from a Discovery snapshot."""
+    if options.from_snapshot is None or options.out is None:
+        raise ValueError("--from-snapshot and --out go together")
+    derived, identity, layout = derive(options.from_snapshot, ProjectRoot.top(options.root).path)
+    files = write_draft(options.out, derived, identity, layout)
+    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    if as_json:
+        document = envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}
+        print(json.dumps(document | {"gaps": [asdict(gap) for gap in derived.gaps]}))
+        return code
+    print(f"Drafted {len(files)} files in {options.out} from the snapshot {options.from_snapshot}:")
+    print("\n".join(f"  {name}" for name in files))
+    print(
+        f"Proposed grants: {len(derived.edges)}. Proposed operations: {len(derived.uses)}. "
+        f"Gaps: {len(derived.gaps)} (see the sidecar)."
+    )
+    return code
+
+
 def _run_init(as_json: bool, options: Options) -> int:
     """The command `archkeel init`: draft the files, or refuse and write nothing."""
+    if options.from_snapshot is not None or options.out is not None:
+        return _run_snapshot(as_json, options)
     root, shape = ProjectRoot.top(options.root).path, options.shape()
     result = draft(root, shape=shape)
     files = write_missing(root, result)
