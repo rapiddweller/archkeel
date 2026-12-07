@@ -39,7 +39,7 @@ fn status<'a>(found: &'a [CallData], expression: &str) -> &'a CallData {
     found
         .iter()
         .find(|call| call.expression == expression)
-        .unwrap_or_else(|| panic!("{expression}: {found:#?}"))
+        .expect("the call is in the reply")
 }
 
 /// A call through a dependency that the manifest names reaches the function of that library.
