@@ -74,6 +74,22 @@ The compiler evidence does not depend on the premise in the build mode: `bind(pr
 
 ## Open points before the owner can approve
 
-1. Which runs use the `legacy` producer mode (`rustc_facts_preparation.rs`), where the premise flag still changes the compiler request. If any production run does, removing the premise changes that request.
+1. (Answered below.) `legacy` is the collector setting `rust_type_reach = true` of `archkeel.toml` (`collect/src/producer.rs:27`). In that mode the premise decides whether the compiler is asked for written-site coverage (`collect/src/rustc_facts_preparation.rs:89-93`). The self contract (`native/archkeel.toml`) and the fixtures `P-rust-story` and `R-rust-inferred-field` run in that mode.
 2. The control of the last counterexample (the premise deleted, the verdict must not become PASS) is described, not run.
 3. Who migrates the fixtures that name the premise (`fixtures/P-rust-story`, `fixtures/R-rust-inferred-field`) and the self contract.
+
+## Migration through the real `archkeel validate` (demonstrated, 2026-12-07)
+
+An old declaration removed and the old document refused is not proof of equivalent enforcement. I migrated `fixtures/P-rust-story` (premise `RUST-FACTS`, rule `RESERVATION-NO-STOCK`) to a marker-6 root `.archkeel.json` without the premise, with `archkeel.toml` unchanged except `contract = ".archkeel.json"` (`rust_type_reach = true` stays: compiler evidence is preserved). Every run is `archkeel validate` through the stamped core of #2496 or the patched debug core named in the table; the compiler facts need `ARCHKEEL_ALLOW_BUILD=1`.
+
+| Case | Flat contract with the premise | Migrated, collector unchanged | Migrated, collector change below |
+|---|---|---|---|
+| violation present, compiler facts allowed | FAIL: `RESERVATION-NO-STOCK: inventory.inventory.reservation -> inventory.inventory.stock (src/reservation.rs:5)` | **UNKNOWN**, 3 of 3 rules: `Missing Rust written site coverage`. The FAIL is lost | **FAIL** with the same site (`src/reservation.rs:5`) |
+| violation removed, compiler facts allowed | (not run) | not run | the rule is decided and passes (1 of 3 rules waits: `WINDOWS-ACCEPTED`, incomplete indirect call coverage, which the flat run also reports) |
+| compiler facts not allowed (missing capability) | not run | UNKNOWN | **UNKNOWN**, 3 of 3 rules (`the collector reports 1 coverage gap`): never PASS, with or without the violation |
+
+**Finding.** Removing the premise alone does not give the same verdict class. In the legacy mode the premise is what makes the collector ask for the compiler positions (`written = premise`, `rustc_facts_preparation.rs:89-93`). Without it the rule gets no written-site coverage and a true FAIL becomes UNKNOWN. That is the safe direction (never PASS), but it loses enforcement, and it would hit the self contract too.
+
+**Collector change that this proposal needs first.** `RustPlan::bind` must not read the premise: `written = legacy || !requirements.is_empty()`. I built a debug core with this one-line change (the source was restored; nothing is committed) and ran the table above. With it the migrated contract gives the same verdict classes as the flat contract: FAIL with the site, a decided pass when the violation is removed, UNKNOWN when the compiler capability is missing. Compiler observations (`rust_type_reach = true`), coverage evidence (the UNKNOWN rows) and current-verdict enforcement (the FAIL is judged on the code now) are all preserved.
+
+**Still open before the owner can approve.** (1) The collector change is a separate, reviewed change with its own controls; this record applies nothing. (2) The `door_reach` counterexample is argued from the code path only (the alias maps to `trojan_horse_reach`); a real run of a migrated `trojan_horse_reach` contract is not done. (3) The self contract and `R-rust-inferred-field` are not migrated or run. (4) The valid case of the flat contract and the missing-capability case of the flat contract were not run for comparison.
