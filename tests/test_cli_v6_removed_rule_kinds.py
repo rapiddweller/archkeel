@@ -42,6 +42,7 @@ REMOVED = [
     "boundary_types",
     "protocol_declarations",
     "forbidden_call_argument",
+    "allowed_dependency",
 ]
 CONFIG = {
     "python": 'language = "python"\nroots = ["src"]\nnamespace = "app"\n',
