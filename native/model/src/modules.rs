@@ -135,7 +135,7 @@ pub(crate) type PartTables<'a> = (&'a Table<ModuleId, Module>, &'a Table<Package
 
 /// The tables of a joined system: the modules of every part, and the packages with the modules of each, by name.
 /// A package name that two parts share holds the modules of both; a module name that two parts share is refused
-/// before this call (`re_resolve`).
+/// before this call (`distinct_modules`).
 pub(crate) fn union(parts: &[PartTables<'_>]) -> Result<Tables, Reason> {
     let mut by_package: BTreeMap<&str, Vec<&Module>> = BTreeMap::new();
     for (modules, packages) in parts {

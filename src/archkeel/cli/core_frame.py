@@ -168,15 +168,26 @@ def read_refusal(stderr: bytes) -> Gap | None:
     return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
 
 
+def _measures_state(frame: Mapping[str, object]) -> str | None:
+    """The state word of the call measures: `NOT_MEASURED` for a joined run, else none."""
+    state = frame.get("measures_state")
+    if state is None:
+        return None
+    if state != "NOT_MEASURED":
+        raise CoreError(f"the core frame field measures_state has the unknown word {state!r}")
+    return state
+
+
 def _premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:
     """Read the collector's scope statement and require it for passing Python and TS scans."""
     if "premise" not in frame:
-        collect = as_object(
-            as_object(frame.get("self_test", {}), "self_test").get("collect", {}), "collect"
-        )
+        test = as_object(frame.get("self_test", {}), "self_test")
+        collect = as_object(test.get("collect", {}), "collect")
         request = as_object(collect.get("request", {}), "request")
         resolver = as_object(request.get("resolver", {}), "resolver")
-        if scan and passes and resolver.get("language") in {"typescript", "python"}:
+        # A joined run (`self_test.parts`) states one scope for no language: each part has its own.
+        joined = "parts" in test
+        if scan and passes and not joined and resolver.get("language") in {"typescript", "python"}:
             raise CoreError("the core frame of a TypeScript or Python scan states no premise")
         return None
     value = frame["premise"]
@@ -211,6 +222,8 @@ class CoreFrame:
     html: str | None = None
     # The call-resolution counts of the core, or `None` when it did not measure (#1327).
     measures: Mapping[str, int] | None = None
+    # `NOT_MEASURED` when the run joins several parts: the counts of one part do not state a system.
+    measures_state: str | None = None
     # AD-540: the one assumption that the collector states for its proofs, when it states one.
     premise: str | None = None
     excluded_sources: tuple[str, ...] = ()
@@ -414,6 +427,7 @@ def read_frame(
         explain=read_explain(frame["explain"], violations) if "explain" in frame else None,
         html=read_html(response, request) if scan else None,
         measures=measures,
+        measures_state=_measures_state(frame),
         premise=_premise(frame, scan, passes),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),

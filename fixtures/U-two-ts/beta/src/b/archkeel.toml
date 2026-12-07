@@ -1,0 +1,6 @@
+[scan]
+language = "typescript"
+roots = ["beta/src"]
+namespace = "ub"
+contract = ".archkeel.json"
+tsconfig = "beta/tsconfig.json"

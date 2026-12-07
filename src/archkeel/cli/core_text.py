@@ -312,7 +312,7 @@ def render(
             f"{len(topology.edges)}/{topology.total['edges']} edges; "
             f"complete: {topology.complete}; truncated: {topology.truncated}"
         )
-    out.extend(call_lines(frame.measures))
+    out.extend(call_lines(frame.measures, frame.measures_state))
     return [readable(line) for line in out]
 
 

@@ -7,22 +7,56 @@
 //!
 //! What joins, and how:
 //! - modules, packages, imports, gaps, windows, the coverage lists and the excluded sources: union;
-//! - an import that one part marked external and another part holds: local (`re_resolve`, the one inference);
+//! - nothing is inferred: a module name that two parts hold is refused (`distinct_modules`);
 //! - edges, measures and cycles: recomputed from the union, never merged;
 //! - the capabilities and the limits of the profile: equal for one profile, so the conjunction is the value itself
 //!   (limits that differ, or that a part does not state, are absent);
+//! - `linked`: true only when every part is linked;
+//! - the collection states of the streams: the worse state of the parts (`worse_state`);
 //! - the page loads of every part: union (the windows of the page boundary derive from them);
 //! - the runtime check: the worst of the parts (`worst_runtime`);
-//! - an authority that exists only for the part that produced it (`linked`, `scope_premise`, `scope_states`,
+//! - an authority that exists only for the part that produced it (`scope_premise`,
 //!   `rust_indirect_calls`, written doors, the declarations of trojan horse reach, public items, symbols): ABSENT, so each rule
 //!   that reads one holds UNKNOWN with its cause. A single part joins to itself unchanged.
 
 use std::collections::HashSet;
 
 use super::*;
-use crate::graph_join::{re_resolve, JoinRefusal};
+use crate::graph_join::{distinct_modules, JoinRefusal};
 use crate::imports::MacroBody;
 use crate::observed::Runtime;
+use archkeel_facts::envelope::{CollectionState, ScopeStates};
+
+/// The worse of two collection states of one stream: a stream is complete only when every part covered it, and a
+/// stream that one part does not support is not supported for the system.
+pub(crate) fn worse_state(a: CollectionState, b: CollectionState) -> CollectionState {
+    use CollectionState::{Complete, NotRequested, Partial, Unsupported};
+    let rank = |state| match state {
+        Unsupported => 3,
+        NotRequested => 2,
+        Partial => 1,
+        Complete => 0,
+    };
+    if rank(a) >= rank(b) {
+        a
+    } else {
+        b
+    }
+}
+
+/// The scope states of the system: each stream takes the worse state of the parts; a part that states none leaves none.
+fn joined_states(parts: &[Graph]) -> Option<ScopeStates> {
+    let mut states = parts.iter().map(|part| part.observed.scope_states);
+    let first = states.next()??;
+    states.try_fold(first, |joined, state| {
+        let state = state?;
+        Some(ScopeStates {
+            source: worse_state(joined.source, state.source),
+            windows: worse_state(joined.windows, state.windows),
+            source_calls: worse_state(joined.source_calls, state.source_calls),
+        })
+    })
+}
 
 /// The worst of two runtime checks: a mismatch outranks an unread requirement, which outranks a satisfied one.
 pub(crate) fn worst_runtime(a: Runtime, b: Runtime) -> Runtime {
@@ -33,12 +67,8 @@ pub(crate) fn worst_runtime(a: Runtime, b: Runtime) -> Runtime {
     }
 }
 
-/// The imports of the parts, with the external imports into another part re-resolved to local.
-fn resolved_imports(parts: &mut [Graph]) -> Result<Vec<Vec<Import>>, JoinRefusal> {
-    let mut imports: Vec<Vec<Import>> = parts
-        .iter_mut()
-        .map(|part| std::mem::take(&mut part.imports))
-        .collect();
+/// The imports of the parts, unchanged: the edges follow from the union of the module names.
+fn imports_of(parts: &mut [Graph]) -> Result<Vec<Import>, JoinRefusal> {
     let names: Vec<Vec<&str>> = parts
         .iter()
         .map(|part| {
@@ -48,8 +78,11 @@ fn resolved_imports(parts: &mut [Graph]) -> Result<Vec<Vec<Import>>, JoinRefusal
                 .collect()
         })
         .collect();
-    re_resolve(&names, &mut imports)?;
-    Ok(imports)
+    distinct_modules(&names)?;
+    Ok(parts
+        .iter_mut()
+        .flat_map(|part| std::mem::take(&mut part.imports))
+        .collect())
 }
 
 /// The macro bodies of the parts, as the topology reads them.
@@ -121,7 +154,7 @@ fn joined_observed(parts: &[Graph]) -> Observed {
         .any(|part| part.observed.page_loads.is_some())
         .then_some(loads);
     observed.rust_indirect_calls = None;
-    observed.scope_states = None;
+    observed.scope_states = joined_states(parts);
     observed
 }
 
@@ -157,7 +190,7 @@ impl Graph {
             _ => {}
         }
         admit(&parts)?;
-        let imports = resolved_imports(&mut parts)?;
+        let imports = imports_of(&mut parts)?;
         let capacity = |reason: Reason| JoinRefusal::Capacity(reason.to_string());
         let tables = modules::union(
             &parts
@@ -172,7 +205,6 @@ impl Graph {
         let settings =
             Settings::joined(&parts.iter().map(|part| &part.settings).collect::<Vec<_>>())
                 .ok_or(JoinRefusal::NoParts)?;
-        let imports: Vec<Import> = imports.into_iter().flatten().collect();
         let macro_bodies: Vec<(String, String)> = parts
             .iter()
             .flat_map(|part| part.macro_bodies.iter().cloned())
@@ -189,6 +221,8 @@ impl Graph {
             (&package_measured, &package_edges),
         );
         let observed = joined_observed(&parts);
+        // The system is linked only when every part is: one saved reply cannot lend its coverage to the others.
+        let linked = parts.iter().all(Graph::linked);
         let lost_reach = parts.iter().any(|part| {
             !part.trojan_horses.applied().is_empty() || !part.trojan_horses.problems().is_empty()
         });
@@ -221,7 +255,7 @@ impl Graph {
             incomplete,
             gaps,
             windows,
-            linked: false,
+            linked,
             settings,
             imports,
             fixed_runtime_loads: loads,

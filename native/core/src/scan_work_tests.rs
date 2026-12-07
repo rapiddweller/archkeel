@@ -318,17 +318,11 @@ fn refused_rules_do_not_start_any_collector() {
             "decided_by": "architect"
         }]
     });
-    std::fs::write(
-        root.join("architecture-contract.json"),
-        contract.to_string(),
-    )
-    .unwrap();
+    std::fs::write(root.join(".archkeel.json"), contract.to_string()).unwrap();
     for language in ["python", "typescript", "dart", "rust"] {
         std::fs::write(
             root.join("archkeel.toml"),
-            format!(
-                "[scan]\nlanguage = \"{language}\"\nroots = [\"src\"]\nnamespace = \"app\"\ncontract = \"architecture-contract.json\"\n"
-            ),
+            format!("[scan]\nlanguage = \"{language}\"\nroots = [\"src\"]\nnamespace = \"app\"\n"),
         )
         .unwrap();
         let reason = assert_refusal(&request(&root), "contract", "allowed_dependency");

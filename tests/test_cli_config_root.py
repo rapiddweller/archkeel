@@ -20,7 +20,7 @@ from test_cli_core_only_scan import command
 from archkeel.cli import core_only
 from archkeel.cli.core_json import CoreError
 
-SCAN = '[scan]\nroots = ["."]\nnamespace = "app"\ncontract = "c.json"\n'
+SCAN = '[scan]\nroots = ["."]\nnamespace = "app"\n'
 
 
 def _repository(root: Path) -> Path:

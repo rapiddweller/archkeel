@@ -366,7 +366,13 @@ fn owner_findings(
     model: &archkeel_model::ModelTree,
     owners: crate::Owners,
 ) -> usize {
-    let rows = crate::contract_hygiene(contract, ("shop", &[]), Some(model), owners, (&[], None));
+    let rows = crate::contract_hygiene(
+        contract,
+        (&["shop".to_owned()], &[]),
+        Some(model),
+        owners,
+        (&[], None),
+    );
     rows.findings
         .iter()
         .filter(|(finding, _)| finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner)

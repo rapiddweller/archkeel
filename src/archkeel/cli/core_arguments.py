@@ -128,6 +128,7 @@ class Options(argparse.Namespace):
     format: str = "html"
     no_init: bool = False
     part_of: str | None = None
+    system: bool = False
     system_href: str | None = None
     port: int = 0
     no_open: bool = False
@@ -275,6 +276,7 @@ def parse(argv: Sequence[str]) -> Options:
             architecture.add_argument("--target", action="store_true")
         if command in {Command.VALIDATE, Command.REPORT}:
             parser.add_argument("--no-init", action="store_true")
+            parser.add_argument("--system", action="store_true")
             parser.add_argument("--timings", type=partial(_new_file_path, "--timings"))
         if command is Command.REPORT:
             parser.add_argument("--topology", action="store_true")
@@ -304,6 +306,10 @@ def parse(argv: Sequence[str]) -> Options:
     if options.timings is not None and options.output is not None:
         if options.timings.resolve() == options.output.resolve():
             raise ValueError("--output and --timings name the same file; use two names")
+    if options.system and options.part_of is not None:
+        raise ValueError(
+            "--system and --part-of exclude each other: a system run is no part of one"
+        )
     if options.system_href is not None and options.part_of is None:
         raise ValueError("--system-href needs --part-of: name the system document of this part")
     if options.part_of is not None and (options.output is None or options.format != "html"):

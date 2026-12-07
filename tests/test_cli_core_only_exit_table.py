@@ -25,10 +25,7 @@ ENUMS = rule(
     allowed_sources=["native.base_crate"],
 )
 # A config without `language` selects the Python profile.
-DART = (
-    '[scan]\nlanguage = "dart"\nroots = ["crates"]\nnamespace = "native"\n'
-    'contract = "architecture-contract.json"\n'
-)
+DART = '[scan]\nlanguage = "dart"\nroots = ["crates"]\nnamespace = "native"\n'
 # name: (changes of the fixture, exit code, status, a text that the result must name)
 TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
     "a proven pass": ({}, 0, "PASS", ""),

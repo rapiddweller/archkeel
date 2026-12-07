@@ -349,8 +349,15 @@ def _percent(part: int, total: int) -> str:
     return f"{100 * part / total:.1f}%" if total else "n/a"
 
 
-def call_lines(measures: Mapping[str, int] | None) -> Sequence[str]:
-    """The summary of how many calls the core resolved, or nothing when it did not measure."""
+def call_lines(measures: Mapping[str, int] | None, state: str | None = None) -> Sequence[str]:
+    """The summary of how many calls the core resolved, or nothing when it did not measure.
+
+    A joined run says `NOT_MEASURED`: the counts of one part do not state a system of several parts.
+    An absent `measures` alone says nothing."""
+    if state == "NOT_MEASURED":
+        return [
+            "Calls: NOT_MEASURED (the counts of one part do not state a system of several parts)."
+        ]
     if measures is None:
         return []
     total, resolved = measures["calls_total"], measures["calls_resolved"]

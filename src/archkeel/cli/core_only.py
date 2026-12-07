@@ -19,6 +19,7 @@ import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Final
 
 from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, output_mode, parse
 from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
@@ -161,6 +162,9 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
         request["part_of"] = link
     if options.timings is not None:
         request["timings"] = True
+    if options.system:
+        # The core reads the root tree and finds the other parts from the configuration of any part.
+        request["system"] = True
     return request
 
 
@@ -343,6 +347,9 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
         message = plain(
             _message(error, output=options.output is not None), options.root, project.path
         )
+        if _NO_CONFIG in message:
+            # The core names the cause; the way forward is the shell's to name (#1314).
+            message = _config_reason(options, project, message)
         return _refused(options.command, _refusal_kind(error), message, mode, project=project)
     document = dict(frame.document)
     document.pop("html", None)
@@ -392,6 +399,9 @@ def _refusal_fields(refusals: Sequence[_Refusal]) -> dict[str, object]:
     return {"refusal": rows[0], "refusals": rows}
 
 
+_NO_CONFIG: Final = "config: cannot read"
+
+
 def _config_reason(options: Options, project: ProjectRoot, reason: str) -> str:
     """Say whether the configuration file is missing, a folder or unreadable, and what to do.
 
@@ -399,6 +409,11 @@ def _config_reason(options: Options, project: ProjectRoot, reason: str) -> str:
     """
     path = project.path / project.config
     where = _where(options, project)
+    if not path.exists() and options.config_given:
+        return (
+            f"{reason}: the file {options.config} does not exist in {where}. Create it, or omit "
+            "--config to use archkeel.toml."
+        )
     if not path.exists():
         return (
             f"{reason}: the file does not exist in {where}. A new project: run `archkeel init` to "

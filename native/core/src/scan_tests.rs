@@ -61,7 +61,7 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
 
 /// Keep the TypeScript fixture within the import-level profile.
 fn import_only(root: &Path) {
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract.as_object_mut().unwrap().remove("declarations");
     fs::write(path, contract.to_string()).unwrap();
@@ -168,7 +168,7 @@ pub(crate) fn request(root: &Path) -> serde_json::Value {
     })
 }
 
-fn frame(request: &serde_json::Value) -> (Value, bool) {
+pub(crate) fn frame(request: &serde_json::Value) -> (Value, bool) {
     let answered = answer(request.to_string().as_bytes()).unwrap();
     (Value::Object(answered.frame), answered.names_a_gap)
 }
@@ -216,7 +216,11 @@ fn the_core_runs_the_collector_and_derives_the_request() {
 
 fn attribute_repository(name: &str) -> Scratch {
     let root = repository(name);
-    fs::write(root.join("archkeel.toml"), "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\ncontract = \"architecture-contract.json\"\n").unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
     let files = [
         ("crates/Cargo.toml", "[workspace]\nmembers = [\"example\", \"mac\"]\nresolver = \"2\"\n"),
         ("crates/example/Cargo.toml", "[package]\nname = \"example\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[dependencies]\nmac = { path = \"../mac\" }\n"),
@@ -241,7 +245,7 @@ fn attribute_repository(name: &str) -> Scratch {
         "include_type_checking": true,
         "rationale": "The hidden edge must not pass.", "provenance": ["docs/a.md"], "decided_by": "architect"});
     fs::write(
-        root.join("architecture-contract.json"),
+        root.join(".archkeel.json"),
         json!({"schema_version": "2.1.0", "components": [component], "rules": [rule]}).to_string(),
     )
     .unwrap();
@@ -331,7 +335,7 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
         "pub mod helper { pub fn serialize<S: serde::Serializer>(_: &u8, s: S) -> Result<S::Ok, S::Error> { s.serialize_u8(0) } }",
     )
     .unwrap();
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["rules"][0]["source"] = json!("app.example.a");
     contract["rules"][0]["target"] = json!("app.example.b");
@@ -349,7 +353,7 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
     // edge stay PASS. A glob import of the alias makes `Default` ambiguous: rustc refuses the
     // code, the compiler facts fail and every row is UNKNOWN. A fixture without the alias passes.
     let root = attribute_repository("glob-derive");
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let rules = contract["rules"].as_array_mut().unwrap();
     rules.push(json!({"id": "ASSIGNED", "kind": "complete_assignment", "source": "app",

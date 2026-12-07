@@ -1,0 +1,6 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "alpha",
+  "responsibilities": ["Own the alpha modules."],
+  "modules": ["a.x"]
+}

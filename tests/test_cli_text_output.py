@@ -24,8 +24,8 @@ from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
 @pytest.fixture(autouse=True)
 def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "archkeel.toml").write_text('[scan]\ncontract = "contract.json"\n')
-    (tmp_path / "contract.json").write_bytes(b"contract")
+    (tmp_path / "archkeel.toml").write_text("[scan]\n")
+    (tmp_path / ".archkeel.json").write_bytes(b"contract")
     monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
 
@@ -324,7 +324,7 @@ def test_a_missing_root_node_names_the_setting_that_points_at_it(
     )
     problem, fix = _refusal(lines)
     assert "the core cannot read the contract .archkeel.json" in problem
-    assert fix.startswith("Fix: check `contract` under [scan] in archkeel.toml")
+    assert fix.startswith("Fix: check that the root node `.archkeel.json` exists")
 
 
 @pytest.mark.parametrize(

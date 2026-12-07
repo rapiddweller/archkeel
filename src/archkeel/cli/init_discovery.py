@@ -42,13 +42,14 @@ from archkeel.explorer_records import _artifact
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
 from .core_binary import locate_core
+from .core_binding import CONTRACT_FILE
 from .core_contract import run_edit
 from .core_json import CoreError
 from .init_areas import Layout, NothingToDraft
 from .init_draft import CONFIG, File, _detect, write_missing
 from .native_scan import tracked_and_unignored, tracked_at
 
-NODE = ".archkeel.json"
+NODE = CONTRACT_FILE
 SIDECAR = ".archkeel.draft.json"
 _OPEN = "TODO"
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -137,7 +138,7 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
     roots = ", ".join(json.dumps(root, ensure_ascii=False) for root in layout.roots)
     config = (
         f'[scan]\nlanguage = "{layout.language}"\nnamespace = "{layout.namespace}"\n'
-        f'roots = [{roots}]\ncontract = "{NODE}"\n{layout.extra}'
+        f"roots = [{roots}]\n{layout.extra}"
     )
     components: list[tuple[str, str]] = []
     for part, crate in zip(layout.parts, layout.crates, strict=True):

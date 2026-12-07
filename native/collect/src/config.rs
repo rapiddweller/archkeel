@@ -14,8 +14,7 @@ use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 2] = ["roots", "namespace"];
-const OPTIONAL: [&str; 14] = [
-    "contract",
+const OPTIONAL: [&str; 13] = [
     "language",
     "tsconfig",
     "collector_argv",
@@ -33,11 +32,21 @@ const OPTIONAL: [&str; 14] = [
     "root",
 ];
 /// The keys that an earlier release read. Each is refused by name, with the decision that removed it.
-const REMOVED: [(&str, &str); 1] = [(
-    "rust_type_reach",
-    "AD-3426: the rules of the contract derive the need for compiler facts and the operator allows \
-     the build with ARCHKEEL_ALLOW_BUILD=1; delete the key",
-)];
+const REMOVED: [(&str, &str); 2] = [
+    (
+        "rust_type_reach",
+        "AD-3426: the rules of the contract derive the need for compiler facts and the operator allows \
+         the build with ARCHKEEL_ALLOW_BUILD=1; delete the key",
+    ),
+    (
+        "contract",
+        "removed in 5.0: the contract tree is found from the root (the node files `.archkeel.json`); \
+         delete the key",
+    ),
+];
+/// The root node of the contract tree. A scan that verifies reads the tree from the repository root; the
+/// contract crate names the same file (`NODE_FILE`, held equal by a test of the core).
+pub const CONTRACT_FILE: &str = ".archkeel.json";
 /// The characters that `_path` refuses: NUL, backslash, colon and the glob tokens.
 const UNSAFE: [char; 10] = ['\0', '\\', ':', '*', '?', '[', ']', '{', '}', '!'];
 /// `threading.TIMEOUT_MAX` on the 64-bit platforms of the wheel.
@@ -100,28 +109,14 @@ pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Co
     let Some(Value::Table(scan)) = raw.get("scan") else {
         return Err(invalid("configuration must contain only [scan]").into());
     };
-    let contract = verification
-        .then(|| {
-            safe_path(
-                scan.get("contract").unwrap_or(&Value::Boolean(false)),
-                "scan.contract",
-                false,
-            )
-            .map(|path| posix(&path))
-        })
-        .transpose();
-    settings(scan, raw.len() == 1, &contract, verification).map_err(|reason| Rejected {
+    let contract = verification.then(|| CONTRACT_FILE.to_owned());
+    settings(scan, raw.len() == 1, &contract).map_err(|reason| Rejected {
         reason,
-        contract: contract.ok().flatten(),
+        contract: contract.clone(),
     })
 }
 
-fn settings(
-    scan: &Table,
-    only_scan: bool,
-    contract: &Result<Option<String>, Refused>,
-    verification: bool,
-) -> Result<Config, Refused> {
+fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<Config, Refused> {
     if !only_scan {
         return Err(invalid("configuration must contain only [scan]"));
     }
@@ -129,10 +124,7 @@ fn settings(
         return Err(invalid(&format!("scan.{key} was removed; {why}")));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
-    if !REQUIRED.iter().all(|key| scan.contains_key(*key))
-        || (verification && !scan.contains_key("contract"))
-        || !scan.keys().all(known)
-    {
+    if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {
         return Err(invalid(
             "[scan] requires roots, namespace, and contract; language, tsconfig, \
              collector_argv, collector_output_limit_bytes, collector_timeout_seconds, \
@@ -171,7 +163,7 @@ fn settings(
     let roots = roots(scan)?;
     let namespace = namespace(scan, language == "python")?;
     let import_roots_ambiguous = ambiguous_roots(scan, language, &namespace)?;
-    let contract = contract.clone()?;
+    let contract = contract.clone();
     let typescript_declarations = declarations_flag(scan, language)?;
     let exclude_test_sources = flag(
         scan,

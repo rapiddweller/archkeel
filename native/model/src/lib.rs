@@ -55,7 +55,7 @@ mod graph;
 mod graph_join;
 mod ids;
 pub use graph::Authority;
-pub use graph_join::{re_resolve, JoinRefusal};
+pub use graph_join::{distinct_modules, JoinRefusal};
 mod imports;
 mod interface;
 pub use interface::{withheld_cause, withheld_hops};
