@@ -181,9 +181,6 @@ impl RuleResult {
 
 fn unapproved_premise(kind: PremiseKind) -> &'static str {
     match kind {
-        PremiseKind::Declared(archkeel_contract::PremiseName::RustTypeReach) => {
-            "rust_type_reach is declared but has no approved decision"
-        }
         PremiseKind::Declared(
             archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
         ) => "static_pages_served_from_their_directory is declared but has no approved decision",
@@ -366,7 +363,9 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
     };
     let declared = || {
         vec![UsedPremise {
-            kind: PremiseKind::Declared(archkeel_contract::PremiseName::RustTypeReach),
+            kind: PremiseKind::Declared(
+                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+            ),
             subject: "written Rust inventory".to_owned(),
         }]
     };
@@ -377,14 +376,15 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
     assert_eq!(unsupported.conformity(), Conformity::Unknown);
     assert!(unsupported.premises().is_empty());
     assert_eq!(unsupported.holds().len(), 1);
-    assert!(format!("{:?}", unsupported.holds()[0]).contains("rust_type_reach"));
+    assert!(format!("{:?}", unsupported.holds()[0])
+        .contains("static_pages_served_from_their_directory"));
     let failed = RuleResult::new(Conformity::Fail)
         .approved([&approval])
         .with_declared(declared);
     assert_eq!(failed.conformity(), Conformity::Fail);
     assert!(failed.premises().is_empty());
     assert_eq!(failed.holds().len(), 1);
-    assert!(format!("{:?}", failed.holds()[0]).contains("rust_type_reach"));
+    assert!(format!("{:?}", failed.holds()[0]).contains("static_pages_served_from_their_directory"));
 
     let existing = Cause::Receipt("a separate missing fact").into();
     let mut unknown = RuleResult::new(Conformity::Unknown);
@@ -392,7 +392,9 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
     let unknown = unknown.with_declared(declared);
     assert_eq!(unknown.conformity(), Conformity::Unknown);
     assert_eq!(unknown.holds().len(), 2);
-    assert!(format!("{:?}", unknown.holds()[1]).contains("rust_type_reach"));
+    assert!(
+        format!("{:?}", unknown.holds()[1]).contains("static_pages_served_from_their_directory")
+    );
 }
 
 #[cfg(test)]

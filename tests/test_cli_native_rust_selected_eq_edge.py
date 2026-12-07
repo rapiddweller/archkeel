@@ -150,7 +150,6 @@ def _scan(
         {**SOURCES, **(files or {})},
         components=_parts(a_needs, ports),
         rules=(*CRATE_RULES[1:], *rules),
-        type_reach=True,
     )
     return root, validate(root)
 
@@ -218,10 +217,8 @@ def test_a_direct_grant_covers_the_selected_impl(
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"))
     frame = result["frame"]
     assert "REQUIRES" not in frame["details"]
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
-    assert (
-        "rust_type_reach is declared but has no approved decision" in frame["explained"]["REQUIRES"]
-    )
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert "REQUIRES" not in frame.get("rule_holds", {})
 
 
 def test_a_rule_that_counts_written_names_ignores_the_compiler_edge(
@@ -257,10 +254,8 @@ def test_a_module_port_covers_the_selected_impl(
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     frame = result["frame"]
     assert "REQUIRES" not in frame["details"]
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
-    assert (
-        "rust_type_reach is declared but has no approved decision" in frame["explained"]["REQUIRES"]
-    )
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert "REQUIRES" not in frame.get("rule_holds", {})
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(
@@ -326,7 +321,15 @@ def test_a_form_without_a_resolved_site_is_no_proven_dependency(
     """The driver reads a concrete `eq` call only. A form that it cannot resolve stays a gap."""
     files = _app(NO_SITE[name])
     _, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
-    assert statuses(result)["NO-A-TO-B"] != "FAIL"
+    frame = result["frame"]
+    # The rule alone: no written dependency is proven (door row PASS, no violation, no
+    # hold). A runtime FAIL
+    # can only come from an open window that links to the rule (AD-2260 rule 9), never from
+    # a proven edge.
+    assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["rules"]
+    assert "NO-A-TO-B" not in frame["details"] and "NO-A-TO-B" not in frame.get("rule_holds", {})
+    linked = frame.get("rule_windows", {}).get("NO-A-TO-B", {}).get("ids", ())
+    assert statuses(result)["NO-A-TO-B"] != "FAIL" or linked, frame.get("rule_windows")
 
 
 FACADE_SOURCES = {
@@ -369,6 +372,5 @@ def test_an_impl_that_no_allowed_route_publishes_still_fails(
         FACADE_SOURCES,
         components=_facade_parts(()),
         rules=(*CRATE_RULES[1:],),
-        type_reach=True,
     )
     assert statuses(validate(root))["REQUIRES"] == "FAIL"

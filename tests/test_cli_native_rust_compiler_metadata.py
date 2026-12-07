@@ -14,21 +14,19 @@ from test_cli_native_rust_compiler_inputs import pytestmark as pytestmark
 
 
 @pytest.mark.parametrize(
-    ("configured", "allow_build", "manifest", "expected"),
+    ("allow_build", "manifest", "expected"),
     [
-        (True, True, "locked", "PASS"),
-        (True, False, "locked", "UNKNOWN"),
-        (False, False, "locked", "PASS"),
-        (True, True, "invalid", "UNKNOWN"),
-        (False, False, "no-lock", "PASS"),
+        (True, "locked", "PASS"),
+        (False, "locked", "PASS"),
+        (True, "invalid", "UNKNOWN"),
+        (False, "no-lock", "PASS"),
     ],
-    ids=["build", "denied", "survey-only", "failed-query", "members-without-resolve"],
+    ids=["build", "survey-only", "failed-query", "members-without-resolve"],
 )
 def test_one_pinned_member_query_per_manifest(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
-    configured: bool,
     allow_build: bool,
     manifest: str,
     expected: str,
@@ -38,7 +36,6 @@ def test_one_pinned_member_query_per_manifest(
         tmp_path / "repo",
         release_core,
         rules=CRATE_RULES if allow_build else (CRATE_RULES[0],),
-        type_reach=configured,
     )
     lock = root / "crates/Cargo.lock"
     if manifest == "invalid":

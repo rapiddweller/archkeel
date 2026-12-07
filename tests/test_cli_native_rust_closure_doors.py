@@ -86,7 +86,6 @@ def test_a_window_in_one_feature_configuration_keeps_another_gap(
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame

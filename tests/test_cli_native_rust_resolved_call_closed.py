@@ -55,7 +55,6 @@ def test_a_std_adapter_with_a_function_pointer_reports_the_handover(
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the function of `b` runs"
     frame = validate(root)["frame"]
@@ -90,7 +89,6 @@ def test_a_std_adapter_over_a_type_that_holds_a_callback_into_b_keeps_the_gap(
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the callback of `b` runs"
     assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 22)
@@ -124,7 +122,6 @@ def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the callback of `b` runs"
     assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 20)
@@ -176,7 +173,6 @@ def test_a_waker_vtable_names_its_function_items(
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d"), deny),
-        type_reach=True,
     )
     assert _cargo_run(root) == ("0 1" if forbidden else "1 0")
     frame = validate(root)["frame"]
@@ -218,7 +214,6 @@ def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     assert _cargo_run(root) == "1 0", "the drop of the item runs the function of `b`"
     assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 15)
@@ -283,7 +278,6 @@ def test_a_receiver_that_a_closure_makes_does_not_stop_the_facts(
         {**_sources(A_CLOSURE_B), **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     result = validate(root)
     reasons = [gap["reason"] for gap in result["frame"]["collection_gaps"]]

@@ -74,7 +74,6 @@ def test_written_sites_count_only_production_uses(
         files,
         (base, component("app", "app", ("base",))),
         (*CRATE_RULES, rule("BOUNDARY", "interface_boundary")),
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
@@ -119,7 +118,6 @@ def test_written_field_operations_count_only_production_uses(
         files,
         (base, component("app", "app", ("base",))),
         (*CRATE_RULES, rule("BOUNDARY", "interface_boundary")),
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")

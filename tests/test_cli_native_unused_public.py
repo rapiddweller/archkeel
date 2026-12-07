@@ -78,7 +78,7 @@ def _rust(root: Path, binary: Path, files: dict[str, str], **fields: Any) -> dic
     }
     unused = rule("UNUSED", "unused_public", source="native.base_crate", **fields)
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
-    repository(root, binary, sources, parts, (unused,), type_reach=True)
+    repository(root, binary, sources, parts, (unused,))
     _rustc_accepts(root)
     return validate(root)
 
@@ -163,7 +163,6 @@ def test_a_build_script_counts_but_a_test_target_does_not(
         },
         (base,),
         (unused,),
-        type_reach=True,
     )
     subprocess.run(
         [

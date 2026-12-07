@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from rust_repository import CRATE_RULES, claims, repository, validate
 from rust_resolved_support import _forbid, _parts, _sources
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
@@ -36,7 +37,6 @@ def test_a_closure_literal_keeps_its_written_body(
         ),
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b")),
-        type_reach=True,
     )
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     result = validate(root)
@@ -49,6 +49,29 @@ def test_a_closure_literal_keeps_its_written_body(
     ), windows
     assert not any("callback_handover" in row["kinds"] for row in windows), windows
     assert frame["rules"]["NO-A-TO-B"][1] == "FAIL", frame["rules"]
+
+
+def _each_rule_alone(frame: dict, forbid: str) -> None:
+    """Verify each rule by its own evidence; the aggregate FAIL proves no single PASS (AD-3426).
+
+    A door row PASS says that the complete compiler inventory has no written door for the rule. The
+    open callback window links to the rule and makes its runtime verdict FAIL (AD-2260 rule 9).
+    """
+    rows = {name: (frame["rules"][name][1], runtime_status(frame, name)) for name in frame["rules"]}
+    assert rows == {
+        "FIXED-RUNTIME-LOAD": ("PASS", "PASS"),
+        forbid: ("PASS", "FAIL"),
+        "NO-CYCLES": ("PASS", "FAIL"),
+        "REQUIRES": ("FAIL", "FAIL"),
+        "WINDOWS-ACCEPTED": ("FAIL", "FAIL"),
+    }, rows
+    # The window is the evidence that holds `forbid`: it is linked to the rule and cited as
+    # one violation.
+    assert len(frame["rule_windows"][forbid]["ids"]) == 1, frame["rule_windows"]
+    assert frame["violations"]["WINDOWS-ACCEPTED"] == 1, frame["violations"]
+    assert frame["violations"]["REQUIRES"] > 0, frame["violations"]
+    assert forbid not in frame.get("violations", {}), "no written violation of the rule itself"
+    assert forbid not in frame.get("rule_holds", {}), "no hold: the open window decides the rule"
 
 
 @pytest.mark.parametrize("concrete", [True, False], ids=["known-impl", "erased-parameter"])
@@ -72,13 +95,11 @@ def test_a_dyn_argument_does_not_infer_an_implementation(
         files=_sources(source),
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("d")),
-        type_reach=True,
     )
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     frame = validate(root)["frame"]
     windows = frame["rust_indirect_calls"]["windows"]
-    assert frame["rules"]["NO-A-TO-D"][1] == "UNKNOWN", frame["rules"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    _each_rule_alone(frame, "NO-A-TO-D")
     assert any(
         row["site"]["file"] == "crates/app/src/a.rs"
         and row["site"]["line"] == (2 if concrete else 3)
@@ -112,12 +133,10 @@ def test_an_erased_pointer_argument_has_a_window(
         files=_sources(source),
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b")),
-        type_reach=True,
     )
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     frame = validate(root)["frame"]
-    assert frame["rules"]["NO-A-TO-B"][1] == "UNKNOWN", frame["rules"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    _each_rule_alone(frame, "NO-A-TO-B")
     windows = frame["rust_indirect_calls"]["windows"]
     assert any(
         row["site"]["file"] == "crates/app/src/a.rs"

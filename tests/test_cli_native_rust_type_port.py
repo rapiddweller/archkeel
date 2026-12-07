@@ -75,7 +75,6 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
         files,
         components=parts,
         rules=CRATE_RULES[1:],
-        type_reach=True,
     )
     assert _cargo_run(root) == "1"
     frame = validate(root)["frame"]
@@ -143,7 +142,6 @@ def test_operand_history_does_not_change_the_selected_owner(
         files,
         components=parts,
         rules=(*CRATE_RULES[1:], NO_A_TO_D),
-        type_reach=True,
     )
     assert _cargo_run(root) == "1"
     frame = validate(root)["frame"]
@@ -181,7 +179,6 @@ def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
         files,
         components=tuple(parts),
         rules=CRATE_RULES[1:],
-        type_reach=True,
     )
     assert _cargo_run(root) == "1"
     frame = validate(root)["frame"]
@@ -229,7 +226,6 @@ def test_a_default_trait_method_checks_the_selected_impl_component(
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL"
@@ -270,7 +266,6 @@ def test_a_factory_grant_does_not_grant_its_return_type(
         },
         components=parts,
         rules=(CRATE_RULES[1], rule("INTERFACE", "interface_boundary")),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL"
@@ -322,7 +317,6 @@ def test_only_the_library_root_checks_the_reexport_destination(
         },
         components=parts,
         rules=(rule("INTERFACE", "interface_boundary"),),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == ("PASS" if target is None else "FAIL")
@@ -357,7 +351,6 @@ def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
         },
         components=parts,
         rules=(CRATE_RULES[1], rule("INTERFACE", "interface_boundary")),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["details"]
@@ -447,7 +440,6 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
         },
         components=parts,
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]

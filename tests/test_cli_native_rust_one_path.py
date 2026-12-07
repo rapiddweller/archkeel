@@ -5,10 +5,10 @@
 validate`.
 
 The rules of the contract derive the need for compiler facts. The operator only allows the
-compiler to run (`ARCHKEEL_ALLOW_BUILD`). `fixtures/P-rust-story` runs in two forms: flat with
-the premise `rust_type_reach`, and migrated to a marker-6 root contract without the premise. The
-migrated form gives the same verdict classes: a proven violation is FAIL at its site, a clean
-tree is decided, and a run without the permission is UNKNOWN with its cause, never PASS. Each
+compiler to run (`ARCHKEEL_ALLOW_BUILD`). `fixtures/P-rust-story` runs in two forms: flat, and
+migrated to a marker-6 root contract. The premise `rust_type_reach` of the old mode is gone
+(AD-3426), so both forms give the same verdict classes: a proven violation is FAIL at its site, a
+clean tree is decided, and a run without the permission is UNKNOWN with its cause, never PASS. Each
 control has a mutation: the same check, run on a changed fixture, must raise.
 """
 
@@ -29,7 +29,6 @@ RULE = "RESERVATION-NO-STOCK"
 SITE = ("src/reservation.rs", 5)
 USES = "use crate::stock::available as check_stock;"
 CLEAN = "use crate::has_stock as check_stock;"
-PREMISE_HOLD = "rust_type_reach is declared but has no approved decision"
 NOT_ALLOWED = "operator_not_allowed"
 
 Result = tuple[int, dict[str, Any]]
@@ -111,16 +110,6 @@ def unknown_without_the_permission(result: Result) -> None:
     assert any(NOT_ALLOWED in why for why in _holds(result)), _holds(result)
 
 
-def fails_beside_the_premise_hold(result: Result) -> None:
-    fails_at_its_site(result)
-    assert any(PREMISE_HOLD in why for why in _holds(result)), _holds(result)
-
-
-def unknown_on_the_premise_hold(result: Result) -> None:
-    assert (result[0], result[1].get("status"), _rule(result)) == (2, "UNKNOWN", "UNKNOWN")
-    assert any(PREMISE_HOLD in why for why in _holds(result)), _holds(result)
-
-
 def raises(check: Check, result: Result) -> None:
     with pytest.raises(AssertionError):
         check(result)
@@ -176,43 +165,40 @@ def test_mutation_3_with_the_permission_the_rule_is_decided(
     )
 
 
-# 4. Property (flat form, run before only with a violation): FAIL at the site, and the premise
-# hold stays beside it.
-def test_the_flat_contract_keeps_the_fail_and_the_premise_hold(
+# 4. Property (flat form, run before only with a violation): FAIL at the site. The premise of
+# the old mode
+# is gone (AD-3426), so no hold stands beside the proven FAIL.
+def test_the_flat_contract_fails_at_the_site_of_a_violation(
     release_core: Path, tmp_path: Path
 ) -> None:
-    fails_beside_the_premise_hold(
-        run(tmp_path, release_core, migrated=False, violation=True, allow=True)
-    )
+    result = run(tmp_path, release_core, migrated=False, violation=True, allow=True)
+    fails_at_its_site(result)
+    assert _holds(result) == []
 
 
-# Mutation 4: the migrated form has no premise, so no hold stands beside the FAIL.
-def test_mutation_4_without_the_premise_there_is_no_hold(
-    release_core: Path, tmp_path: Path
-) -> None:
-    raises(
-        fails_beside_the_premise_hold,
-        run(tmp_path, release_core, migrated=True, violation=True, allow=True),
-    )
-
-
-# 5. Property (flat form, clean tree, not run before): the rule is UNKNOWN on the premise hold,
-# never PASS.
-def test_the_flat_contract_on_a_clean_tree_is_unknown_on_the_premise_hold(
-    release_core: Path, tmp_path: Path
-) -> None:
-    unknown_on_the_premise_hold(
-        run(tmp_path, release_core, migrated=False, violation=False, allow=True)
-    )
-
-
-# Mutation 5: the migrated form has no premise, so the clean tree passes.
-def test_mutation_5_without_the_premise_the_clean_tree_passes(
+# Mutation 4: the violation is removed, so no FAIL and no site remain.
+def test_mutation_4_a_clean_flat_tree_has_no_violation_site(
     release_core: Path, tmp_path: Path
 ) -> None:
     raises(
-        unknown_on_the_premise_hold,
-        run(tmp_path, release_core, migrated=True, violation=False, allow=True),
+        fails_at_its_site,
+        run(tmp_path, release_core, migrated=False, violation=False, allow=True),
+    )
+
+
+# 5. Property (flat form, clean tree, not run before): PASS on complete compiler facts. Before,
+# the declared
+# premise held this row UNKNOWN; the only reason was that premise (see the table of the pull
+# request).
+def test_the_flat_contract_passes_a_clean_tree(release_core: Path, tmp_path: Path) -> None:
+    passes_without_a_hold(run(tmp_path, release_core, migrated=False, violation=False, allow=True))
+
+
+# Mutation 5: the violation is added, so the rule is no PASS.
+def test_mutation_5_a_flat_violation_is_no_pass(release_core: Path, tmp_path: Path) -> None:
+    raises(
+        passes_without_a_hold,
+        run(tmp_path, release_core, migrated=False, violation=True, allow=True),
     )
 
 

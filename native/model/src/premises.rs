@@ -175,12 +175,4 @@ mod tests {
             Some("1 declared reach and premise user_code_outside_product (user-code site EVAL-A, EVAL-B)")
         );
     }
-
-    #[test]
-    fn the_premise_word_of_the_facts_is_the_word_of_the_contract() {
-        assert_eq!(
-            archkeel_facts::type_reach::PREMISE,
-            archkeel_contract::premise_word(PremiseName::RustTypeReach)
-        );
-    }
 }

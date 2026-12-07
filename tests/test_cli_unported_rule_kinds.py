@@ -29,7 +29,7 @@ TYPES = rule("TYPED", "boundary_types", source="native.app")
 def test_retired_rules_refuse_the_contract_with_a_migration_hint(
     tmp_path: Path, core_binary: Path, command: str, retired: dict, hint: str
 ) -> None:
-    root = repository(tmp_path, core_binary, rules=(*CRATE_RULES, retired), type_reach=True)
+    root = repository(tmp_path, core_binary, rules=(*CRATE_RULES, retired))
 
     code, document = outcome(root, command)
 

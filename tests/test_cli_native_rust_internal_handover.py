@@ -30,7 +30,6 @@ def test_internal_handover_keeps_the_window_or_the_door(
         ),
         rules=(*CRATE_RULES[1:], _forbid("b")),
         components=_parts(),
-        type_reach=True,
     )
     subprocess.run(
         ["cargo", "build", "--release", "--locked", "--offline"], cwd=root / "crates", check=True

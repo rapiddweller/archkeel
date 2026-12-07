@@ -35,10 +35,9 @@ def _verdict(
     files: dict[str, str] | None = None,
     *,
     keep_gaps: bool = False,
-    type_reach: bool | None = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    root = repository(tmp_path, binary, files, type_reach=type_reach, **kwargs)
+    root = repository(tmp_path, binary, files, **kwargs)
     return (report if keep_gaps else validate)(root, capsys)
 
 
@@ -159,9 +158,7 @@ UNKNOWN = [
 def test_what_the_scan_cannot_read_is_unknown_with_its_reason(
     tmp_path: Path, core_binary: Path, capsys: Capsys, source: str, reason: str
 ) -> None:
-    result = _verdict(
-        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, type_reach=False
-    )
+    result = _verdict(tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source})
 
     assert result["status"] == "UNKNOWN"
     # AD-2260: lexical diagnostics do not supply a verdict for Rust door rules.
@@ -194,7 +191,7 @@ def test_an_attribute_expansion_with_an_unseen_target_is_unknown(
         target="native.app.a",
         include_type_checking=True,
     )
-    root = repository(tmp_path, core_binary, files, rules=(forbidden,), type_reach=True)
+    root = repository(tmp_path, core_binary, files, rules=(forbidden,))
     result = report(root, capsys)
     assert statuses(result).get("NO-HIDDEN") == "UNKNOWN", claims(result)
     gaps = result["frame"]["collection_gaps"]
@@ -333,9 +330,7 @@ def test_a_local_name_equal_to_a_crate_name_is_unknown_never_pass(
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app"))
     files = {"crates/app/src/lib.rs": source}
-    result = _verdict(
-        tmp_path, core_binary, capsys, files, components=parts, type_reach=True if index else None
-    )
+    result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
     if index == 0:
         assert "PASS" not in statuses(result).values()
         assert result["status"] in {"FAIL", "UNKNOWN"}
@@ -386,7 +381,6 @@ def test_an_unbound_attribute_path_cannot_establish_a_door(
         {"crates/app/src/lib.rs": f"{attribute}\npub struct S;\n"},
         components=parts,
         keep_gaps=True,
-        type_reach=False,
     )
 
     # A string in an attribute is no compiler binding (AD-2260).
@@ -437,9 +431,7 @@ def test_a_file_nested_beyond_the_work_limit_is_a_typed_refusal_and_never_a_verd
 ) -> None:
     # Without the nesting check and the large stack, the binary aborts (signal 6) at this depth.
     # The core refuses the file by its work limit: a typed refusal, and no verdict.
-    result = _verdict(
-        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, type_reach=None
-    )
+    result = _verdict(tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source})
 
     assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
     assert statuses(result) == {}
@@ -452,7 +444,7 @@ def test_a_module_chain_deeper_than_the_limit_is_unknown(
     files = {"crates/app/src/lib.rs": '#[path = "c0.rs"]\nmod c0;\n'}
     for i in range(66):
         files[f"crates/app/src/c{i}.rs"] = f'#[path = "c{i + 1}.rs"]\nmod c{i + 1};\n'
-    result = _verdict(tmp_path, core_binary, capsys, files, type_reach=None)
+    result = _verdict(tmp_path, core_binary, capsys, files)
 
     assert any("Modules nest deeper than 64 levels" in claim for claim in claims(result))
 

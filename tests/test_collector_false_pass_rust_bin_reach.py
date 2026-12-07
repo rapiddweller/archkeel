@@ -30,7 +30,6 @@ def test_a_binary_cycle_needs_the_facts_of_the_binary(
             ),
         },
         rules=(rule("CYCLE", "no_component_cycles", level="module"),),
-        type_reach=True,
     )
     subprocess.run(
         [
@@ -78,7 +77,6 @@ def test_an_impl_with_only_inherited_methods_can_close_the_binary_cycle(
             ),
         },
         rules=(rule("CYCLE", "no_component_cycles", level="module"),),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["CYCLE"][1] == "FAIL", frame["explained"]
@@ -138,7 +136,6 @@ def test_a_generated_binary_body_without_an_owner_keeps_coverage_open(
                 include_type_checking=True,
             ),
         ),
-        type_reach=True,
     )
     run = subprocess.run(
         [
@@ -198,7 +195,6 @@ def test_a_test_only_binary_module_cannot_hold_a_product_pair(
                 include_type_checking=True,
             ),
         ),
-        type_reach=True,
     )
     run = subprocess.run(
         [
@@ -270,7 +266,6 @@ def test_drop_does_not_add_a_door_in_any_active_binary_build(
             )
             for name in ("control", "feature", "shared")
         ),
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
@@ -341,7 +336,6 @@ def test_a_build_script_can_supply_the_module_of_an_inactive_file(
                 include_type_checking=True,
             ),
         ),
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")

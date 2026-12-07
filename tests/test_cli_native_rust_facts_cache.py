@@ -69,9 +69,7 @@ def test_distinct_workspaces_overlap_and_the_same_workspace_waits(
     env = {**os.environ, "ARCHKEEL_FACTS_CACHE": str(tmp_path / "facts")}
     subprocess.run([release_core, "prepare-rustc-facts"], env=env, check=True, timeout=120)
     roots = [
-        repository(
-            tmp_path / name, release_core, files={"crates/app/build.rs": _BUILD}, type_reach=True
-        ).resolve()
+        repository(tmp_path / name, release_core, files={"crates/app/build.rs": _BUILD}).resolve()
         for name in ("first", "other")
     ]
     first, other = (root / ".git" for root in roots)

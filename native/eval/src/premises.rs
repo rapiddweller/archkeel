@@ -208,23 +208,7 @@ fn declared(model: &Model, rule: &Rule) -> impl Iterator<Item = UsedPremise> {
     let page = crate::gap_effects::reads_page_loads(model, rule)
         .then(|| page_load(model))
         .flatten();
-    let reads_pairs = matches!(
-        rule,
-        Rule::ForbiddenDependency(_)
-            | Rule::SiblingIsolation(_)
-            | Rule::LayerOrder(_)
-            | Rule::CompleteRequires(_)
-            | Rule::NoComponentCycles(_)
-            | Rule::InterfaceBoundary(_)
-    );
-    let rust = (reads_pairs
-        && model.has_written_coverage()
-        && declared_premise_id(model.contract(), PremiseName::RustTypeReach).is_some())
-    .then(|| UsedPremise {
-        kind: PremiseKind::Declared(PremiseName::RustTypeReach),
-        subject: "written Rust inventory".to_owned(),
-    });
-    page.into_iter().chain(rust)
+    page.into_iter()
 }
 
 pub(crate) fn page_load(model: &Model) -> Option<UsedPremise> {

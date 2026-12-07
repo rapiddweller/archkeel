@@ -79,8 +79,6 @@ record!(
     pub(crate),
     /// The fields that cannot be recovered from normalized reach data.
     ReachPresence {
-        /// The form used the deprecated spelling.
-        door: bool,
         /// The changes list was written.
         changes: bool,
         /// The covers list was written.
@@ -91,12 +89,11 @@ record!(
 );
 
 pub(crate) const REQUIRED: [&str; 2] = ["module", "rationale"];
-pub(crate) const OPTIONAL: [&str; 12] = [
+pub(crate) const OPTIONAL: [&str; 11] = [
     "covers",
     "statement",
     "user_code",
     "trojan_horse",
-    "door",
     "name",
     "count",
     "line",
@@ -106,45 +103,29 @@ pub(crate) const OPTIONAL: [&str; 12] = [
     "loads_from",
 ];
 
-/// The trojan horse reach records, or none for an absent key, and whether the contract uses the
-/// deprecated spelling `door_reach` or `door` (one note names the new keys). Both spellings of the
-/// key together are a contract problem. The new key reads from contract 3.15.0 on, so that the canonical bytes of an old contract read again (AD-1054).
+/// The trojan horse reach records, or none for an absent key. The key reads from contract 3.15.0 on, so
+/// that the canonical bytes of an old contract read again (AD-1054).
 pub(crate) fn trojan_horse_reach(
     object: &Object,
     version: ContractVersion,
-) -> Parsed<(Vec<TrojanHorseReach>, bool)> {
-    let (old, new) = (
-        field(object, "door_reach"),
-        field(object, "trojan_horse_reach"),
-    );
-    if old.is_some() && new.is_some() {
-        return Err(invalid(
-            "contract.declarations names both door_reach and trojan_horse_reach; keep trojan_horse_reach",
-        ));
-    }
-    let (key, feature) = match old {
-        Some(_) => ("door_reach", Feature::TrojanHorseReach),
-        None => ("trojan_horse_reach", Feature::TrojanHorseReach),
+) -> Parsed<Vec<TrojanHorseReach>> {
+    let Some(items) = declared_items(
+        object,
+        "trojan_horse_reach",
+        (version, Feature::TrojanHorseReach),
+        "trojan_horse_reach declarations require contract schema_version 3.15.0",
+    )?
+    else {
+        return Ok(Vec::new());
     };
-    let unsupported = if old.is_some() {
-        "door_reach declarations require contract schema_version 3.15.0"
-    } else {
-        "trojan_horse_reach declarations require contract schema_version 3.15.0"
-    };
-    let Some(items) = declared_items(object, key, (version, feature), unsupported)? else {
-        return Ok((Vec::new(), false));
-    };
-    let mut deprecated = old.is_some();
-    let mut records = Vec::new();
-    for (index, raw) in items.iter().enumerate() {
-        let (record, used) = one(raw, &format!("{key}[{index}]"), version)?;
-        deprecated |= used;
-        records.push(record);
-    }
-    Ok((records, deprecated))
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, raw)| one(raw, &format!("trojan_horse_reach[{index}]"), version))
+        .collect()
 }
 
-fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorseReach, bool)> {
+fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseReach> {
     let item = crate::read::object(raw, label)?;
     if [
         "authored_by",
@@ -168,7 +149,7 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
             "{label}.module must be a dotted module name"
         )));
     }
-    let (trojan_horse, name, count, alias) = site_key(item, label, version)?;
+    let (trojan_horse, name, count) = site_key(item, label, version)?;
     let trojan_horse = trojan_horse.unwrap_or_default();
     let line = match field(item, "line") {
         None => None,
@@ -226,13 +207,12 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,
         presence: ReachPresence {
-            door: alias,
             changes: field(item, "changes").is_some(),
             covers: field(item, "covers").is_some(),
             user_code: field(item, "user_code").is_some(),
         },
     };
-    Ok((record, alias))
+    Ok(record)
 }
 
 /// The shape of a user-code record: the forms that run a text, no load, no change, the premise
@@ -274,22 +254,14 @@ fn name_given(item: &Object) -> bool {
 }
 
 /// The form, the name and the count of a record: one of form and name, and a count of 1 or more.
-/// The form, the name, the count and whether the form uses the deprecated word `door`.
-type SiteKey = (Option<String>, Option<String>, Option<u64>, bool);
+type SiteKey = (Option<String>, Option<String>, Option<u64>);
 
 fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<SiteKey> {
     let text_of = |key: &str| {
         let found = field(item, key).map(|_| nonempty_field::<String>(item, key, label));
         found.transpose()
     };
-    let (new, old): (Option<String>, Option<String>) = (text_of("trojan_horse")?, text_of("door")?);
-    if new.is_some() && old.is_some() {
-        return Err(invalid(format!(
-            "{label} has both door and trojan_horse; keep trojan_horse"
-        )));
-    }
-    let alias = old.is_some();
-    let trojan_horse = new.or(old);
+    let trojan_horse = text_of("trojan_horse")?;
     let name = text_of("name")?;
     let count = field(item, "count")
         .map(|raw| positive(raw, &format!("{label}.count")))
@@ -305,7 +277,7 @@ fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<Site
             "{label} must name its site by trojan_horse or by name"
         )));
     }
-    Ok((trojan_horse, name, count, alias))
+    Ok((trojan_horse, name, count))
 }
 
 /// The statement hash: 16 lowercase hex digits (AD-1480).

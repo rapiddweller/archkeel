@@ -5,16 +5,10 @@
 use crate::contract::parse_file;
 use crate::document::Contract;
 
-/// A contract older than 3.20.0 spells the key `door_reach` and the field `door` (AD-1054).
 fn contract(version: &str, reach: &str) -> String {
-    let (key, reach) = if version == "3.20.0" {
-        ("trojan_horse_reach", reach.to_string())
-    } else {
-        ("door_reach", reach.replace("\"trojan_horse\"", "\"door\""))
-    };
     format!(
         r#"{{"schema_version": "{version}", "components": [], "rules": [],
-        "declarations": {{"{key}": [{reach}]}}}}"#
+        "declarations": {{"trojan_horse_reach": [{reach}]}}}}"#
     )
 }
 
@@ -147,4 +141,19 @@ fn a_site_name_and_a_count_need_contract_3_20_and_one_key() -> Result<(), String
     let zero = named.replace(r#""count": 2"#, r#""count": 0"#);
     assert!(read(&contract("3.20.0", &zero)).is_err());
     Ok(())
+}
+
+#[test]
+fn the_removed_spellings_door_reach_and_door_are_refused() {
+    // AD-3426 (AD-3423): one spelling, `trojan_horse_reach` with `trojan_horse`.
+    let key = format!(
+        r#"{{"schema_version": "3.19.0", "components": [], "rules": [],
+        "declarations": {{"door_reach": [{}]}}}}"#,
+        reach(r#", "line": 1"#)
+    );
+    let found = read(&key).err().unwrap_or_default();
+    assert!(found.contains("fields mismatch"), "{found}");
+    let field = reach(r#", "line": 1"#).replace("\"trojan_horse\"", "\"door\"");
+    let found = read(&contract("3.19.0", &field)).err().unwrap_or_default();
+    assert!(found.contains("fields mismatch"), "{found}");
 }

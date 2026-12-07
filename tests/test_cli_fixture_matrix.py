@@ -292,7 +292,7 @@ def test_unimplemented_rule_is_refused_at_contract_load(
         contract["rules"] = [rule]
     else:
         rule["provenance"] = ["docs/target.md"]
-        root = rust_repository(tmp_path, release_core, rules=(rule,), type_reach=False)
+        root = rust_repository(tmp_path, release_core, rules=(rule,))
         path = root / "architecture-contract.json"
         contract = json.loads(path.read_text())
     contract["schema_version"] = "3.26.0"

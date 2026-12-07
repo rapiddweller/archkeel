@@ -68,7 +68,6 @@ def rust(
         components=parts or rust_parts(),
         rules=rules,
         drawn="    a --> b",
-        type_reach=True,
     )
     rust_check(root, tmp_path)
     result = validate(root)
@@ -125,7 +124,6 @@ def test_a_forbidden_rust_construct_is_refused(
         components=rust_parts(),
         rules=(construct,),
         drawn="    a --> b",
-        type_reach=True,
     )
     rust_check(root, tmp_path)
     result = validate(root)

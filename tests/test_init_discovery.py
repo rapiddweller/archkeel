@@ -496,9 +496,7 @@ def test_the_draft_as_the_contract_authorizes_no_import(
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     repo = _live_repo(tmp_path)
     assert run("init", "--root", str(repo), "--out", str(repo))[0] == 0
-    # The person decides one rule: an import across components needs a written grant. Today the
-    # Core needs the premise `rust_type_reach` for any dependency rule on Rust; without it the
-    # rule is UNKNOWN (AD-3423 removes the premise).
+    # The person decides one rule: an import across components needs a written grant.
     root = json.loads((repo / NODE).read_text())
     root["rules"] = [
         {
@@ -509,16 +507,6 @@ def test_the_draft_as_the_contract_authorizes_no_import(
             "decided_by": "architect",
         }
     ]
-    root["declarations"] = {
-        "premises": [
-            {
-                "id": "PREMISE-RUST-TYPE-REACH",
-                "name": "rust_type_reach",
-                "rationale": "The tiny workspace is trusted and has no downstream crate.",
-                "provenance": ["docs/why.md"],
-            }
-        ]
-    }
     (repo / NODE).write_text(json.dumps(root))
     _commit(repo)
     without = _verdict(repo, release_core, monkeypatch)

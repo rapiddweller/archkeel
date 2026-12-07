@@ -73,7 +73,7 @@ def test_the_default_path_gives_the_exit_code_of_its_table(
 ) -> None:
     config = changes.get("config")
     fixture = {name: value for name, value in changes.items() if name != "config"}
-    root = repository(tmp_path, core_binary, type_reach=config is None, **fixture)
+    root = repository(tmp_path, core_binary, **fixture)
     if config is not None:
         (root / "archkeel.toml").write_text(config)
         commit_tree(root)

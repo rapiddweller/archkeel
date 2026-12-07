@@ -61,7 +61,6 @@ def _scan(
         files,
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     return root, validate(root)["frame"]
 

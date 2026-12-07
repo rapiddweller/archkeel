@@ -72,17 +72,7 @@ def scanned(
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["schema_version"] = version
-    # AD-1054: a contract older than 3.20.0 spells the key `door_reach` and the form `door`.
-    old = tuple(int(part) for part in version.split(".")) < (3, 20, 0)
-    key = "door_reach" if old else "trojan_horse_reach"
-    records = [
-        {
-            ("door" if old and name == "trojan_horse" else name): value
-            for name, value in item.items()
-        }
-        for item in declared
-    ]
-    contract["declarations"] = {key: records}
+    contract["declarations"] = {"trojan_horse_reach": list(declared)}
     path.write_text(json.dumps(contract))
     subprocess.run(["git", "-C", str(root), "commit", "-qam", "reach"], check=True, env=GIT)
     return verdict(binary, root)

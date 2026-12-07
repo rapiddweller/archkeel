@@ -1418,7 +1418,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "description": "The stable code of the note, such as `deprecated.trojan_horse_reach`."
+          "description": "The stable code of the note."
         },
         "text": {
           "type": "string",

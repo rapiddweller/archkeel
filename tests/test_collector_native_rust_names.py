@@ -23,7 +23,7 @@ Capsys = pytest.CaptureFixture[str]
 def _verdict(
     tmp_path: Path, binary: Path, capsys: Capsys, files: dict[str, str] | None = None, **kwargs: Any
 ) -> dict[str, Any]:
-    return validate(repository(tmp_path, binary, files, type_reach=True, **kwargs), capsys)
+    return validate(repository(tmp_path, binary, files, **kwargs), capsys)
 
 
 def test_a_proven_serde_helper_edge_fails_the_forbidden_rule(
@@ -50,7 +50,6 @@ def test_a_proven_serde_helper_edge_fails_the_forbidden_rule(
             "{ serde::Serialize::serialize(x, s) } }",
         },
         rules=(forbidden,),
-        type_reach=True,
     )
     result = report(root, capsys)
     assert statuses(result)["NO-HELPER"] == "FAIL", claims(result)

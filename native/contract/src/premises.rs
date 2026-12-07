@@ -27,8 +27,6 @@ use crate::version::{supports, ContractVersion, Feature};
 pub enum PremiseName {
     /// No code of the run changes a module of the standard library of the language (#1538).
     StandardLibraryUnchanged,
-    /// The compiler type-reach facts of the pinned toolchain prove that no body can run an impl (AD-1047).
-    RustTypeReach,
     /// The code that a declared user-code site runs is user input, not a module of the product: it
     /// adds no product edge and changes no product module, no `sys.modules` entry, no import hook
     /// and no builtin (#2239, AD-1620).
@@ -38,9 +36,8 @@ pub enum PremiseName {
 }
 
 /// Each premise name, in the order of the frame.
-pub const PREMISE_NAMES: [PremiseName; 4] = [
+pub const PREMISE_NAMES: [PremiseName; 3] = [
     PremiseName::StandardLibraryUnchanged,
-    PremiseName::RustTypeReach,
     PremiseName::UserCodeOutsideProduct,
     PremiseName::StaticPagesServedFromTheirDirectory,
 ];
@@ -49,7 +46,6 @@ pub const PREMISE_NAMES: [PremiseName; 4] = [
 pub fn premise_word(name: PremiseName) -> &'static str {
     match name {
         PremiseName::StandardLibraryUnchanged => "standard_library_unchanged",
-        PremiseName::RustTypeReach => "rust_type_reach",
         PremiseName::UserCodeOutsideProduct => "user_code_outside_product",
         PremiseName::StaticPagesServedFromTheirDirectory => {
             "static_pages_served_from_their_directory"
@@ -67,11 +63,6 @@ pub fn assumption_words(name: PremiseName) -> &'static str {
             "user_code_outside_product: the code that a declared user-code site runs is user input, \
              not a module of the product; it adds no product edge and changes no product module, \
              no sys.modules entry, no import hook and no builtin"
-        }
-        PremiseName::RustTypeReach => {
-            "rust_type_reach: the pinned compiler supplies the written Rust inventory for these \
-             files, this Cargo.lock and this target. The workspace is the whole program. The \
-             inventory covers the checked feature configurations. The operator permits the build."
         }
         PremiseName::StaticPagesServedFromTheirDirectory => {
             "the scanned HTML pages are served statically from their own directories"
@@ -149,11 +140,6 @@ fn one(raw: &Json, version: ContractVersion, label: &str) -> Parsed<DeclaredPrem
             known.join(", ")
         )));
     };
-    if name == PremiseName::RustTypeReach && !supports(version, Feature::RustTypeReach) {
-        return Err(invalid(format!(
-            "{label}.name rust_type_reach requires contract schema_version 3.22.0"
-        )));
-    }
     if name == PremiseName::UserCodeOutsideProduct && !supports(version, Feature::UserCode) {
         return Err(invalid(format!(
             "{label}.name user_code_outside_product requires contract schema_version 3.23.0"

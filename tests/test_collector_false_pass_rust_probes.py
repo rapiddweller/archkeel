@@ -160,9 +160,7 @@ def _expansion(
     sources.update({f"crates/app/src/{name}": text for name, text in files.items()})
     sources.setdefault("crates/app/src/b.rs", "pub fn make() {}\n")
     sources.setdefault("crates/app/src/c.rs", "")
-    return validate(
-        repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules), type_reach=True), capsys
-    )
+    return validate(repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules)), capsys)
 
 
 def test_a_module_that_calls_a_macro_uses_the_module_that_its_body_names(
@@ -351,9 +349,7 @@ def test_a_cargo_declaration_does_not_prove_a_written_door(
     parts = tuple(
         component(label, crates[label], app_requires if label == "app" else ()) for label in labels
     )
-    result = validate(
-        repository(tmp_path, core_binary, files, components=parts, type_reach=True), capsys
-    )
+    result = validate(repository(tmp_path, core_binary, files, components=parts), capsys)
 
     assert statuses(result)["REQUIRES"] == expected
 
@@ -393,9 +389,7 @@ NO_REQUIRES = (component("base", "base_crate"), component("app", "app"))
 def test_a_string_form_of_a_dependency_is_decoded_as_cargo_does_and_fails(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
 ) -> None:
-    result = validate(
-        repository(tmp_path, core_binary, files, components=NO_REQUIRES, type_reach=True), capsys
-    )
+    result = validate(repository(tmp_path, core_binary, files, components=NO_REQUIRES), capsys)
 
     assert statuses(result)["REQUIRES"] == "FAIL"
 

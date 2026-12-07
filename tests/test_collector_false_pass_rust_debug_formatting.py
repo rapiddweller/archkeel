@@ -95,7 +95,6 @@ pub fn marker() -> u32 { 8 }
 """,
         },
         rules=(RULE,),
-        type_reach=True,
     )
     subprocess.run(
         [

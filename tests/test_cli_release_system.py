@@ -308,9 +308,9 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     if allow_build:
         monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-        result["frame"]["premises"]["one"].append(
-            {"kind": "rust_type_reach", "subject": "type reach"}
-        )
+        result["frame"]["coverage"] = [
+            {"source_observations": {"compiler_indirect_calls": {"provenance": {"rustc": "x"}}}}
+        ]
     else:
         result["frame"]["rules"]["one"][1] = "UNKNOWN"
         result["frame"]["collection_gaps"] = [

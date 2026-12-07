@@ -138,7 +138,6 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             files,
             parts,
             (rule("REQUIRES", "complete_requires"),),
-            type_reach=True,
         )
         _check(validate(root), allow_callback)
 
@@ -179,7 +178,6 @@ def test_derive_with_an_array_length_has_complete_written_coverage(
             "crates/app/Cargo.toml": APP + 'serde_json = "1"\n',
         },
         rules=(rule("REQUIRES", "complete_requires"),),
-        type_reach=True,
     )
     result = validate(root)
     assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["explain"]["audit"]

@@ -20,7 +20,7 @@ use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 11] = [
     "public_api",
     "public_api_provenance",
     "compat",
@@ -29,7 +29,6 @@ const KEYS: [&str; 12] = [
     "coupling_budgets",
     "uml",
     "trojan_horse_reach",
-    "door_reach",
     "premises",
     "window_patterns",
     "window_approvals",
@@ -120,8 +119,7 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     let coupling_budgets = optional_records(object, "coupling_budgets", coupling_budget)?;
     let uml = uml(object, version)?;
     let premises = crate::premises::premises(object, version)?;
-    let (trojan_horse_reach, deprecated) =
-        crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
+    let trojan_horse_reach = crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
     let window_patterns = each(object, "window_patterns", |raw, label| {
         crate::window_patterns::read(raw, label, version)
     })?;
@@ -151,7 +149,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         coupling_budgets,
         uml,
         trojan_horse_reach,
-        deprecated_spelling: deprecated,
         premises,
         window_patterns,
         presence: DeclarationPresence {
@@ -162,7 +159,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
             premises: has(object, "premises"),
             window_patterns: has(object, "window_patterns"),
             trojan_horse_reach: has(object, "trojan_horse_reach"),
-            door_reach: has(object, "door_reach"),
         },
     })
 }

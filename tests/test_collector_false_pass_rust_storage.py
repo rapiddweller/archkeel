@@ -133,9 +133,7 @@ def test_destructor_origin_controls(
             }
         """
         entry = "probe::b::drive()"
-    root = repository(
-        tmp_path / "repo", release_core, _app(files), rules=(NO_A_TO_B,), type_reach=True
-    )
+    root = repository(tmp_path / "repo", release_core, _app(files), rules=(NO_A_TO_B,))
     _rustc_asserts(tmp_path, root, entry)
     result = validate(root)
     frame = result["frame"]
@@ -286,9 +284,7 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
     )
     if case != "stored-named":
         rules += ({**NO_A_TO_B, "target_match": "exact"},)
-    root = repository(
-        tmp_path / "repo", release_core, _app(files), tuple(parts), rules, type_reach=True
-    )
+    root = repository(tmp_path / "repo", release_core, _app(files), tuple(parts), rules)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     if "declarations" not in contract:  # a contract with the type-reach premise needs 3.22.0

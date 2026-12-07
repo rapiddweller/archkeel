@@ -276,7 +276,7 @@ fn directory_roundtrip_preserves_declaration_lists() {
             "compat": [{"module": "shop.old", "target": "shop.new", "lifetime": "migration"}],
             "premises": [{"id": "p", "name": "standard_library_unchanged",
                 "rationale": "No changes.", "provenance": ["design.md"]}]}),
-        json!({"door_reach": [{"id": "reach", "module": "shop", "door": "eval",
+        json!({"trojan_horse_reach": [{"id": "reach", "module": "shop", "trojan_horse": "eval",
             "line": 1, "loads": [], "covers": [], "changes": [], "user_code": false,
             "rationale": "Bound the site.", "provenance": ["design.md"]}]}),
     ] {
