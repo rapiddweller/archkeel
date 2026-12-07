@@ -5,7 +5,12 @@
 use archkeel_contract::{ParsedContract, Rule};
 use serde_json::{json, Value};
 
-use super::{place, Part, Placement};
+use super::{place as place_with, Part, Placement};
+
+/// The placement of a rule in a contract that declares no external dependency.
+fn place(rule: &Rule, parts: &[Part]) -> Placement {
+    place_with(rule, parts, false)
+}
 
 fn parts() -> Vec<Part> {
     let part = |id: &str, dir: &str, namespace: &str| Part {
@@ -380,4 +385,101 @@ fn a_part_nested_in_another_part_takes_its_own_directory_out_of_the_part_around_
         component_ids(&crate::contract::directory_tree(&repo, "alpha/inner").unwrap()),
         ["inner"]
     );
+}
+
+// --- the closed placement table: the soundness cases of the review of #2520 ---------------------------------
+
+/// Codex P1: an external dependency scope is checked on EVERY selected module, not only on the allowed sources:
+/// an import outside the allowed part must stay subject to the rule. It is never a rule of the allowed part.
+#[test]
+fn an_external_dependency_scope_is_joined_even_when_one_part_is_allowed() {
+    let scope = json!({"dependency": "serde", "allowed_sources": ["native.a", "native.b"]});
+    assert_eq!(
+        place(&rule("external_dependency_scope", scope), &parts()),
+        Placement::Joined
+    );
+}
+
+/// Codex P2: an empty namespace is valid for a Python part and holds every module. A selector that no longer
+/// namespace holds belongs to it; a selector that a longer namespace holds belongs to that part.
+#[test]
+fn an_empty_namespace_holds_every_module_that_no_longer_namespace_holds() {
+    let mut with_python = parts();
+    with_python.push(Part {
+        id: "py".to_owned(),
+        dir: "py".to_owned(),
+        namespace: String::new(),
+    });
+    let at = with_python.len() - 1;
+    let assign = |source: &str| rule("complete_assignment", json!({"source": source}));
+    assert_eq!(place(&assign("shop"), &with_python), Placement::Part(at));
+    assert_eq!(
+        place(&assign("studio.app"), &with_python),
+        Placement::Part(2),
+        "the longer namespace owns it"
+    );
+    let alone = [Part {
+        id: "py".to_owned(),
+        dir: String::new(),
+        namespace: String::new(),
+    }];
+    assert_eq!(place(&assign("shop"), &alone), Placement::Part(0));
+}
+
+/// Codex P1: a selector spans every part whose namespace lies below it. Parts `shop` and `shop.beta`: the selector
+/// `shop` also holds the modules of `shop.beta`; `shop.beta.x` belongs to beta alone.
+#[test]
+fn a_selector_that_holds_a_descendant_part_is_joined() {
+    let nested = vec![
+        Part {
+            id: "shop".to_owned(),
+            dir: "shop".to_owned(),
+            namespace: "shop".to_owned(),
+        },
+        Part {
+            id: "beta".to_owned(),
+            dir: "beta".to_owned(),
+            namespace: "shop.beta".to_owned(),
+        },
+    ];
+    let construct = |source: &str| {
+        rule(
+            "forbidden_construct",
+            json!({"source": source, "constructs": ["eval"]}),
+        )
+    };
+    assert_eq!(place(&construct("shop"), &nested), Placement::Joined);
+    assert_eq!(
+        place(&construct("shop.beta.x"), &nested),
+        Placement::Part(1)
+    );
+    assert_eq!(place(&construct("shop.core"), &nested), Placement::Part(0));
+    assert_eq!(
+        place(&depends("shop", "shop.beta"), &nested),
+        Placement::Joined
+    );
+}
+
+/// Codex P2: the completeness check of external dependencies reads the declarations of the contract. While a
+/// declaration exists, the completeness rule is judged where every declaration is: on the joined frame.
+#[test]
+fn a_completeness_rule_is_joined_while_declarations_exist() {
+    let complete = rule("complete_external_scope", json!({"source": "native"}));
+    assert_eq!(place_with(&complete, &parts(), false), Placement::Part(1));
+    assert_eq!(place_with(&complete, &parts(), true), Placement::Joined);
+}
+
+/// Codex P2 on trees: the completeness rule and the declarations that it reads are both withheld from the part, so
+/// no part reports a declared import as undeclared.
+#[test]
+fn a_part_withholds_a_completeness_rule_together_with_the_declarations_it_reads() {
+    let repo = system(vec![
+        json!({"id": "COMPLETE", "kind": "complete_external_scope", "source": "a"}),
+        json!({"id": "DECL", "kind": "external_dependency_scope", "dependency": "serde", "allowed_sources": ["a.x", "b.y"]}),
+    ]);
+    let alpha = crate::contract::directory_tree(&repo, "alpha").unwrap();
+    assert!(rule_ids(&alpha).is_empty());
+    let mut held = withheld_ids(&alpha);
+    held.sort();
+    assert_eq!(held, ["COMPLETE", "DECL"]);
 }

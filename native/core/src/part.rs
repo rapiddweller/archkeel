@@ -31,19 +31,29 @@ pub(crate) enum Placement {
     Refused(String),
 }
 
-/// True when `name` is `namespace` or lies below it, at a dot.
+/// True when `name` is `namespace` or lies below it, at a dot. An empty namespace is valid (a Python package that
+/// the scan names without a prefix) and holds every module.
 fn in_namespace(name: &str, namespace: &str) -> bool {
-    !namespace.is_empty()
-        && name
+    namespace.is_empty()
+        || name
             .strip_prefix(namespace)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
-/// The part that owns a module selector: the longest namespace that holds it.
-fn part_of_name(name: &str, parts: &[Part]) -> Option<usize> {
-    (0..parts.len())
+/// Every part that a module selector reaches: the part that owns the selector (the longest namespace that holds
+/// it) and every part whose namespace lies below the selector (a selector holds its descendants).
+fn parts_of_name(name: &str, parts: &[Part]) -> Vec<usize> {
+    let owner = (0..parts.len())
         .filter(|at| in_namespace(name, &parts[*at].namespace))
-        .max_by_key(|at| parts[*at].namespace.len())
+        .max_by_key(|at| parts[*at].namespace.len());
+    let below = (0..parts.len()).filter(|at| {
+        let namespace = &parts[*at].namespace;
+        !namespace.is_empty() && in_namespace(namespace, name)
+    });
+    let mut reached: Vec<usize> = owner.into_iter().chain(below).collect();
+    reached.sort_unstable();
+    reached.dedup();
+    reached
 }
 
 /// True when `segment` (a glob segment: `*`, `?` and `[`) matches the whole `text`.
@@ -114,38 +124,46 @@ fn parts_of_glob(glob: &str, parts: &[Part]) -> Vec<usize> {
         .collect()
 }
 
-/// The subjects of a rule, each as the part that owns it or the text that no part owns.
+/// The parts that the subjects reach, or the subject that no part owns.
 fn owners<'a>(names: impl Iterator<Item = &'a str>, parts: &[Part]) -> Result<Vec<usize>, String> {
-    names
-        .map(|name| {
-            part_of_name(name, parts)
-                .ok_or_else(|| format!("{name} lies in the namespace of no part"))
-        })
-        .collect()
+    let mut reached = Vec::new();
+    for name in names {
+        let found = parts_of_name(name, parts);
+        if found.is_empty() {
+            return Err(format!("{name} lies in the namespace of no part"));
+        }
+        reached.extend(found);
+    }
+    reached.sort_unstable();
+    reached.dedup();
+    Ok(reached)
 }
 
 fn texts(selectors: &[Selector]) -> impl Iterator<Item = &str> {
     selectors.iter().map(Selector::as_text)
 }
 
-/// The one function that decides where a rule is judged.
-pub(crate) fn place(rule: &Rule, parts: &[Part]) -> Placement {
+/// The one function that decides where a rule is judged. `declared_externals` is true when the contract declares
+/// any external dependency scope: the completeness check reads those declarations.
+pub(crate) fn place(rule: &Rule, parts: &[Part], declared_externals: bool) -> Placement {
     let found: Result<Vec<usize>, String> = match rule {
         Rule::ForbiddenDependency(rule) => owners(
             [rule.source().as_text(), rule.target().as_text()].into_iter(),
             parts,
         ),
         Rule::ForbiddenConstruct(rule) => owners(std::iter::once(rule.source().as_text()), parts),
+        // The completeness check builds its list of declared dependencies from the rules that it can see: a part
+        // that does not hold every declaration would call an authorized import undeclared.
+        Rule::CompleteExternalScope(_) if declared_externals => return Placement::Joined,
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
             owners(std::iter::once(rule.source().as_text()), parts)
         }
         Rule::UnusedPublic(rule) => owners(std::iter::once(rule.source().as_text()), parts),
         Rule::RootLayout(rule) => owners(std::iter::once(rule.root().as_text()), parts),
         Rule::SiblingIsolation(rule) => owners(texts(rule.members()), parts),
-        Rule::ExternalDependencyScope(rule) => owners(
-            texts(rule.allowed_sources()).chain(texts(rule.exact_sources())),
-            parts,
-        ),
+        // The rule checks the imports of EVERY selected module, not only those of its allowed sources: an import
+        // outside the allowed part must stay under the rule. It is never the rule of the allowed part alone.
+        Rule::ExternalDependencyScope(_) => return Placement::Joined,
         Rule::FileSize(rule) => {
             let mut owned = Vec::new();
             for glob in rule.source().include() {
@@ -270,13 +288,17 @@ pub(crate) fn restrict(
     index: usize,
 ) -> Result<Restricted, String> {
     let flat = tree.flat_contract();
-    if let Some((rule, why)) = flat
+    let declared = flat
         .rules()
         .iter()
-        .find_map(|rule| match place(rule, parts) {
-            Placement::Refused(why) => Some((rule, why)),
-            _ => None,
-        })
+        .any(|rule| matches!(rule, Rule::ExternalDependencyScope(_)));
+    if let Some((rule, why)) =
+        flat.rules()
+            .iter()
+            .find_map(|rule| match place(rule, parts, declared) {
+                Placement::Refused(why) => Some((rule, why)),
+                _ => None,
+            })
     {
         return Err(format!(
             "the rule {} has no place: {why}",
@@ -291,7 +313,7 @@ pub(crate) fn restrict(
     let mut withheld = Vec::new();
     for rule in flat.rules() {
         let id = head_of(rule).id().as_text().to_owned();
-        match place(rule, parts) {
+        match place(rule, parts, declared) {
             Placement::Joined => withheld.push((
                 id,
                 "this rule is judged on the system frame, not by this part".to_owned(),
@@ -329,7 +351,7 @@ pub(crate) fn restrict(
     };
     let judged = |rule: &Rule| {
         let id = head_of(rule).id().as_text();
-        matches!(place(rule, parts), Placement::Part(at) if at == index)
+        matches!(place(rule, parts, declared), Placement::Part(at) if at == index)
             && !withheld.iter().any(|(held, _)| held == id)
     };
     let contract = tree.for_part(

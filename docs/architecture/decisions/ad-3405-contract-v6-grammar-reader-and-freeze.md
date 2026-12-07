@@ -155,3 +155,6 @@ The edit `init_contract` (`id`, `responsibilities`) creates the root `.archkeel.
 | `Receipt`, `WriteError` | `native/core/src/contract_edit.rs:213,219` (the answer of the request) |
 
 Not published, and no longer public: `read_revision` (only tests used it: now `cfg(test)`), `LAYOUT_FILE` and `NO_CONTRACT_REVISION` (only the writer uses them: now `pub(crate)`). No blanket publication.
+
+### `archkeel_collect::scan_namespace` (decision of the architect, with the parts)
+`COMP-NATIVE-COLLECT` publishes `scan_namespace`: it reads `[scan] namespace` of a part's `archkeel.toml`, the one place that knows the configuration grammar. Its production consumer is `native/core/src/part.rs` (`parts_of`, component `COMP-NATIVE-CORE-REQUESTS`), which places each rule by the namespaces of the parts. The core does not read the configuration itself.
