@@ -59,7 +59,7 @@ def _rowless(frame: CoreFrame) -> list[str]:
 def _reason_of(frame: CoreFrame, outcome: Outcome) -> str:
     """Why the run exits as it does: one sentence for the header."""
     match outcome:
-        case Outcome.COLLECT_REFUSED | Outcome.COMMAND_REFUSED:
+        case Outcome.COMMAND_REFUSED:
             return "the scan did not run"
         case Outcome.DELIVERY_FAILED:
             return f"a file could not be written; the recorded frame status is {frame.status}"
@@ -87,7 +87,7 @@ def _reason_of(frame: CoreFrame, outcome: Outcome) -> str:
             f"decision: {', '.join(rowless[:3])}{', ...' if len(rowless) > 3 else ''}"
         )
     if not counts[RuleStatus.UNKNOWN] and total:
-        held = [gap for gap in frame.gaps if gap.kind is not GapKind.COLLECT]
+        held = list(frame.gaps)
         draft = [gap for gap in held if gap.kind in DRAFT_KINDS]
         if held and len(draft) == len(held) and any(gap.kind in DRAFT_KINDS for gap in draft):
             return (
@@ -120,7 +120,7 @@ def _next_action(frame: CoreFrame, groups: Sequence[tuple[str, int]]) -> str | N
         jobs.append(
             "fix the problem above" if label == "the problem above" else f"{count} x {label}"
         )
-    if not jobs and (frame.explained or any(gap.kind is not GapKind.COLLECT for gap in frame.gaps)):
+    if not jobs and (frame.explained or bool(frame.gaps)):
         jobs.append("resolve the named parts below")
     if not jobs:
         return None
@@ -215,7 +215,7 @@ def _named_lines(frame: CoreFrame, show_all: bool) -> tuple[list[str], list[tupl
     groups: dict[str, list[tuple[str, str]]] = {}
     actions: dict[str, Counter[GapAction]] = {}
     for gap in frame.gaps:
-        if gap.kind is not GapKind.COLLECT and gap.kind not in PROBLEM_KINDS:
+        if gap.kind not in PROBLEM_KINDS:
             groups.setdefault(gap.kind, []).append((gap.subject, plain(gap.reason)))
             if gap.action is not None:
                 actions.setdefault(gap.kind, Counter())[gap.action] += 1

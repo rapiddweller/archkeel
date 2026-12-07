@@ -332,7 +332,7 @@ def test_two_parts_qualify_the_fixed_load_before_explaining_it(
         )
         result = json.loads(done.stdout)
         assert done.returncode == result["exit_code"] == 2
-        assert result["refusal"]["kind"] == "core_error"
+        assert result["refusal"]["kind"] == "collection_refused"
         assert f"id is reserved: {collision}" in result["refusal"]["message"]
         assert "frame" not in result
         return

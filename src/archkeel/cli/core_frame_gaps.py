@@ -48,7 +48,6 @@ class _ReplyRead(StrEnum):
 
 class _CollectRead(StrEnum):
     REQUEST = "request"
-    REFUSED = "refused"
 
 
 def _contract_gaps(value: object) -> tuple[list[Gap], tuple[str, ...]]:
@@ -123,7 +122,6 @@ def _gaps(
         found_gaps.append(Gap(GapKind.REPORT, "report", report))
     test = as_object(frame["self_test"], "self_test")
     contract, missing = _contract_gaps(test["contract"])
-    collected: list[Gap] = []
     derived: str | None = None
     if scan == ("collect" not in test):
         raise CoreError("the core frame has self_test.collect only for a scan, and always for it")
@@ -131,7 +129,7 @@ def _gaps(
         if "collect" not in test:
             raise CoreError("the core frame of a scan has no self_test.collect")
         collect = as_object(test["collect"], "self_test.collect")
-        tag, found = _one(
+        _, found = _one(
             {
                 key: value
                 for key, value in collect.items()
@@ -144,9 +142,5 @@ def _gaps(
             as_texts(collect["contract_files"], "self_test.collect.contract_files")
         if "target" in collect:
             as_text(collect["target"], "self_test.collect.target")
-        if tag is _CollectRead.REQUEST:
-            derived = json.dumps(as_object(found, "self_test.collect.request"))
-        else:
-            reason = as_text(found, "self_test.collect.refused")
-            collected = [Gap(GapKind.COLLECT, "collect", reason)]
-    return (*collected, *found_gaps, *contract, *_reply_gaps(test["reply"])), missing, derived
+        derived = json.dumps(as_object(found, "self_test.collect.request"))
+    return (*found_gaps, *contract, *_reply_gaps(test["reply"])), missing, derived

@@ -157,9 +157,28 @@ _OS_ERRORS: Final = (
 )
 
 
+_CONTRACT_FILE: Final = re.compile(
+    r"^contract: (?:directory contract: )?"
+    r'(?:"(?P<quoted>[^"]+)"|(?P<plain>[^\s"]+)): (?P<cause>.+)$'
+)
+
+
+def _contract_edit(message: str) -> str | None:
+    """`edit <file>: <what to write>` for a refused contract file that the message names."""
+    found = _CONTRACT_FILE.match(message)
+    if found is None:
+        return None
+    path = found["quoted"] or found["plain"]
+    if not path.endswith(".json"):
+        return None
+    return f"edit {path}: {contract_fix(found['cause'])}"
+
+
 def fix_for(kind: str, message: str) -> str | None:
     """What to do after a refusal: a refused scan by the part its message names, else by kind."""
     if kind == "collection_refused":
+        if (edit := _contract_edit(message)) is not None:
+            return edit
         part = _refused_part(message)
         if part is _RefusedPart.CONFIG:
             return _config_fix(message)
@@ -190,8 +209,10 @@ _NUMBERS: Final = re.compile(r"\s*\((?:#|AD-)\d+(?:[^)]*)\)|\bAD-\d+\b|\s#\d+\b"
 _PREFIXES: Final = ("collect: unsupported: ", "unsupported: ")
 
 
-_REQUIRES: Final = '{"component": "model", "rationale": "why this part uses the other"}'
-_SCHEMA: Final = "schema/architecture-contract.schema.json"
+_REQUIRES: Final = (
+    '{"component": "model", "rationale": "why this part uses the other", "through": []}'
+)
+_SCHEMA: Final = "schema/archkeel-contract-6.schema.json"
 _JSON_AT: Final = re.compile(r"line (\d+) column (\d+)")
 _SHAPES: Final = re.compile(r"^(?P<path>\S+) must be (?P<what>.+)$")
 
@@ -207,6 +228,17 @@ def contract_fix(message: str) -> str:
         return f"write {shape['what']} there, for example {_REQUIRES}."
     if shape:
         return f"write {shape['what']} at {shape['path']}; the fields are in {_SCHEMA}."
+    wrong = re.match(r"invalid type: (?P<found>.+?), expected (?P<what>.+?)(?: at line|$)", message)
+    if wrong and "struct Grant" in wrong["what"]:
+        return f"write a grant object there, for example {_REQUIRES}."
+    if wrong:
+        return (
+            f"write {wrong['what']} there instead of {wrong['found']}; the fields are in {_SCHEMA}."
+        )
+    if message.startswith("SM") and "which no node declares" in message:
+        return "name the id of a component that a node declares, or add the node of that component."
+    if message.startswith("SM"):
+        return f"change the node so that rule {message.split()[0]} of {_SCHEMA} holds."
     if message.endswith("fields mismatch") or message.endswith("is missing"):
         return f"give that object exactly the fields that {_SCHEMA} lists, no other."
     return f"correct that part of the contract; its form is in {_SCHEMA}."

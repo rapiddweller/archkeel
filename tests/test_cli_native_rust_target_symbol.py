@@ -104,8 +104,8 @@ PLANTS = [
         "type alias of base",
         BASE,
         "pub fn f() {\n    let _x = base_crate::Alias::Dart;\n}\n",
-        # The door is the alias item `Alias`, not `Profile` (AD-2260 rule 1; AD-806 is superseded).
-        # OPEN QUESTION for the owner: the value is a `Profile` (rule 2). See the PR text.
+        # UNRESOLVED(register): alias of a forbidden type is a door of the alias item, not of the type;
+        # AD-2260 rule 1 vs 2.
         "PASS",
     ),
     # No door to `Profile` is written; the call of `make` binds to `make` alone (AD-806 is

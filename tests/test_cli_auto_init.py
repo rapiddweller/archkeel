@@ -216,3 +216,46 @@ def test_a_folder_inside_a_repository_is_not_the_project_of_an_explicit_root(
     inner.mkdir()
     code, out = run(capsys, inner, "validate", "--json")
     assert code == 2 and "init" not in json.loads(out) and drafted(repository) == set()
+
+
+@pytest.mark.parametrize("command", ["validate", "report"])
+def test_a_configured_project_without_its_root_node_is_refused_and_writes_nothing(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    root = plant(tmp_path)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nnamespace = "shop"\nroots = ["src"]\n'
+        'contract = ".archkeel.json"\n',
+        encoding="utf-8",
+    )
+    code, text = run(capsys, root, command, "--json")
+    document = json.loads(text)
+    assert code == 2 and document["outcome"] == "command_refused"
+    assert document["status"] is None and "frame" not in document and "init" not in document
+    assert not (root / ".archkeel.json").exists()
+
+
+def test_init_refuses_a_python_layout_by_name_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = plant(tmp_path)
+    code, text = run(capsys, root, "init", "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and "Cargo workspace" in refusal["message"]
+    assert drafted(root) == set() and not (root / ".archkeel.json").exists()
+
+
+@pytest.mark.parametrize("flag", ["--preset", "--layers", "--adapters"])
+def test_the_retired_preset_options_are_refused_by_name_and_write_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], flag: str
+) -> None:
+    root = plant(tmp_path)
+    code, text = run(capsys, root, "init", flag, "layered", "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and refusal["kind"] == "invalid_input" and flag in refusal["message"]
+    assert drafted(root) == set() and not (root / ".archkeel.json").exists()

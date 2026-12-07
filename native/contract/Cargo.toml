@@ -14,6 +14,8 @@ publish.workspace = true
 [features]
 # The core's scan tests count calls at the parser entry, including calls for mounts.
 test-parse-count = []
+# A marker-6 tree builder for the Rust test crates. Not a default feature: only dev-dependencies enable it.
+test-support = []
 
 # AD-359: the crate does not depend on archkeel-facts, so a Target id can never be a source id.
 [dependencies]

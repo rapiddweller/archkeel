@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final, NotRequired, TypedDict
 
-from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus, Status
+from .core_frame import CoreError, CoreFrame, RuleStatus, Status
 
 #: The meaning of each exit code. The word is the one that a header prints for that code.
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
@@ -49,7 +49,6 @@ class Outcome(StrEnum):
     # The core gave a frame, and each requested file was written.
     VERDICT = "verdict"
     # The core gave a frame, and the collector refused the scan: nothing was decided.
-    COLLECT_REFUSED = "collect_refused"
     # The command gave no frame: an argument, the core binary, the core or its frame failed.
     COMMAND_REFUSED = "command_refused"
     # The core gave a frame, and a requested file (report or timings) was not written.
@@ -63,10 +62,8 @@ def word_of(code: int) -> str:
     return EXIT_TABLE[code][0]
 
 
-def outcome_of(frame: CoreFrame, *, delivered: bool) -> Outcome:
-    """The outcome of a run that gave a frame. A refused scan comes before a missing file."""
-    if any(gap.kind is GapKind.COLLECT for gap in frame.gaps):
-        return Outcome.COLLECT_REFUSED
+def outcome_of(*, delivered: bool) -> Outcome:
+    """The outcome of a run that gave a frame."""
     return Outcome.VERDICT if delivered else Outcome.DELIVERY_FAILED
 
 
@@ -77,7 +74,7 @@ def exit_for(outcome: Outcome, frame: CoreFrame | None) -> int:
             if frame is None:
                 raise CoreError("a verdict without a frame has no exit code")
             return STATUS_EXIT[frame.status]
-        case Outcome.COLLECT_REFUSED | Outcome.COMMAND_REFUSED | Outcome.DELIVERY_FAILED:
+        case Outcome.COMMAND_REFUSED | Outcome.DELIVERY_FAILED:
             return 2
         case Outcome.COMPLETED:
             return 0

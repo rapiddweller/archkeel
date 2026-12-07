@@ -150,6 +150,8 @@ fn prepared_tree(
     });
     match exceeded {
         Some(reason) => Err(Error::contract(reason)),
-        None => tree.map(|tree| (tree, total)).map_err(Error::contract),
+        None => tree
+            .map(|tree| (tree, total))
+            .map_err(|reason| Error::contract(format!("{path}: {reason}"))),
     }
 }
