@@ -182,12 +182,12 @@
     "golden-python": {
       "language": "python",
       "runs": [
-      {"name": "golden-python-fastapi-encoders", "showcase": false, "verification": false, "verification_reason": "FastAPI encoder report input without a CLI verdict expectation.", "root": "golden-python/fastapi-encoders", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "golden-python-fastapi-security", "showcase": false, "verification": false, "verification_reason": "FastAPI security report input without a CLI verdict expectation.", "root": "golden-python/fastapi-security", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "golden-python-synthetic-constructs", "showcase": false, "verification": false, "verification_reason": "Synthetic construct report input without a CLI verdict expectation.", "root": "golden-python/synthetic-constructs", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "golden-python-synthetic-excluded-tests", "showcase": false, "verification": false, "verification_reason": "Excluded-test report input without a CLI verdict expectation.", "root": "golden-python/synthetic-excluded-tests", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "golden-python-synthetic-gaps", "showcase": false, "verification": false, "verification_reason": "Report consistency input; a separate test compares its gap count.", "root": "golden-python/synthetic-gaps", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "golden-python-synthetic-tests-only", "showcase": false, "verification": false, "verification_reason": "Tests-only report input without a CLI verdict expectation.", "root": "golden-python/synthetic-tests-only", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "golden-python-fastapi-encoders", "showcase": false, "verification": false, "verification_reason": "FastAPI encoder report input without a CLI verdict expectation.", "root": "golden-python/fastapi-encoders", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "golden-python-fastapi-security", "showcase": false, "verification": false, "verification_reason": "FastAPI security report input without a CLI verdict expectation.", "root": "golden-python/fastapi-security", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "golden-python-synthetic-constructs", "showcase": false, "verification": false, "verification_reason": "Synthetic construct report input without a CLI verdict expectation.", "root": "golden-python/synthetic-constructs", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "golden-python-synthetic-excluded-tests", "showcase": false, "verification": false, "verification_reason": "Excluded-test report input without a CLI verdict expectation.", "root": "golden-python/synthetic-excluded-tests", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "golden-python-synthetic-gaps", "showcase": false, "verification": false, "verification_reason": "Report consistency input; a separate test compares its gap count.", "root": "golden-python/synthetic-gaps", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "golden-python-synthetic-tests-only", "showcase": false, "verification": false, "verification_reason": "Tests-only report input without a CLI verdict expectation.", "root": "golden-python/synthetic-tests-only", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "python-newer-syntax-demo": {
