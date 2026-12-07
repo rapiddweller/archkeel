@@ -1694,13 +1694,6 @@
             "$ref": "#/$defs/Compat"
           }
         },
-        "measurement_budgets": {
-          "description": "The budgets of the measures.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/MeasurementBudget"
-          }
-        },
         "facade_budgets": {
           "description": "The budgets of the names of a facade.",
           "type": [
@@ -1736,8 +1729,7 @@
       "required": [
         "public_api",
         "public_api_provenance",
-        "compat",
-        "measurement_budgets"
+        "compat"
       ]
     },
     "TrojanHorseReach": {
@@ -2126,62 +2118,6 @@
           "description": "The entry stays until a migration ends.",
           "type": "string",
           "const": "migration"
-        }
-      ]
-    },
-    "MeasurementBudget": {
-      "description": "A budget for one measure.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "description": "The name as written.",
-          "$ref": "#/$defs/BudgetName"
-        },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "name",
-        "provenance"
-      ]
-    },
-    "BudgetName": {
-      "description": "The name of a measure budget.",
-      "oneOf": [
-        {
-          "description": "The edges that lie in a cycle.",
-          "type": "string",
-          "const": "cycle_edges"
-        },
-        {
-          "description": "The imports of a private name across components.",
-          "type": "string",
-          "const": "private_crossings"
-        },
-        {
-          "description": "The positions without a type.",
-          "type": "string",
-          "const": "typing_positions"
-        },
-        {
-          "description": "The calls with no proven target.",
-          "type": "string",
-          "const": "calls_unresolved"
-        },
-        {
-          "description": "The accesses to a private member that no type proves.",
-          "type": "string",
-          "const": "untyped_private_accesses"
-        },
-        {
-          "description": "The positions that the collector does not read.",
-          "type": "string",
-          "const": "unknown_positions"
         }
       ]
     },
@@ -3445,11 +3381,6 @@
           "format": "uint",
           "minimum": 0
         },
-        "measurement_budgets": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        },
         "facade_budgets": {
           "type": "integer",
           "format": "uint",
@@ -3465,7 +3396,6 @@
       "required": [
         "premises",
         "window_patterns",
-        "measurement_budgets",
         "facade_budgets",
         "coupling_budgets"
       ]

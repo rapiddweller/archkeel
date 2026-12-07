@@ -209,7 +209,6 @@ fn document_definitions(defs: &mut Map<String, Value>) -> Option<()> {
 
 fn declaration_text(defs: &mut Map<String, Value>) -> Option<()> {
     for (name, fields) in [
-        ("MeasurementBudget", &[][..]),
         ("FacadeBudget", &["component"][..]),
         ("CouplingBudget", &["source", "target"][..]),
     ] {

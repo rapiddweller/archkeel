@@ -127,7 +127,6 @@ impl Assembly {
                 collection_gaps: Vec::new(),
                 contract_digest,
                 gaps: Vec::new(),
-                baseline: None,
                 system: None,
                 part_of: None,
             },
@@ -214,7 +213,7 @@ impl Assembly {
         &mut self,
         part: &str,
         unsupported: RuleReasons,
-        gaps: &mut Vec<crate::baseline_frame::GapRow>,
+        gaps: &mut Vec<crate::gap_rows::GapRow>,
     ) -> Result<(), String> {
         match unsupported {
             RuleReasons::Each(reasons) => {

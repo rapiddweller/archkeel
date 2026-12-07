@@ -64,7 +64,6 @@ pub fn contract_hygiene(
     tree: Option<&ModelTree>,
     owners: Owners,
     (mounts, index): (&[InsideMount], Option<usize>),
-    compares_baseline: bool,
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
     rows.add(hygiene_refs::namespace(contract, namespace, sdk));
@@ -111,16 +110,6 @@ pub fn contract_hygiene(
     if let Some(declarations) = contract.declarations() {
         if !declarations.compat().is_empty() {
             rows.unread.push(("compatibility", "compatibility.invalid"));
-        }
-        if !declarations.measurement_budgets().is_empty() && !compares_baseline {
-            rows.add([(
-                GapKind::BudgetUnknown,
-                "/declarations/measurement_budgets".to_owned(),
-                "measurement_budgets".to_owned(),
-                "the contract declares measurement budgets and this run compares them with no \
-                 baseline file: run with --baseline FILE"
-                    .to_owned(),
-            )]);
         }
     }
     let Some(tree) = tree else {

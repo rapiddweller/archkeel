@@ -33,42 +33,6 @@ record!(
     }
 );
 
-closed_enum!(
-    /// The name of a measure budget.
-    BudgetName {
-        /// The edges that lie in a cycle.
-        CycleEdges,
-        /// The imports of a private name across components.
-        PrivateCrossings,
-        /// The positions without a type.
-        TypingPositions,
-        /// The calls with no proven target.
-        CallsUnresolved,
-        /// The accesses to a private member that no type proves.
-        UntypedPrivateAccesses,
-        /// The positions that the collector does not read.
-        UnknownPositions,
-    }
-);
-
-impl BudgetName {
-    /// The contract word for this measure.
-    pub fn word(self) -> String {
-        crate::words::spelling(&self)
-    }
-}
-
-record!(
-    pub(crate),
-    /// A budget for one measure.
-    MeasurementBudget {
-        /// The name as written.
-        name: BudgetName,
-        /// Where the item comes from.
-        provenance: Vec<String>,
-    }
-);
-
 record!(
     pub(crate),
     /// A budget for the names of one facade.
@@ -116,8 +80,6 @@ record!(
         public_api_provenance: Vec<String>,
         /// The entries that stay for compatibility.
         compat: Vec<Compat>,
-        /// The budgets of the measures.
-        measurement_budgets: Vec<MeasurementBudget>,
         /// The budgets of the names of a facade.
         #[serde(skip_serializing_if = "Option::is_none")]
         facade_budgets: Option<Vec<FacadeBudget>>,
@@ -143,8 +105,6 @@ record!(
         public_api_provenance: bool,
         /// The compatibility list was written.
         compat: bool,
-        /// The measurement budget list was written.
-        measurement_budgets: bool,
         /// The premises list was written.
         premises: bool,
         /// The window patterns list was written.

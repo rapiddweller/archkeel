@@ -17,8 +17,6 @@
 //! unsupported or refused part, 2 for a request that the core cannot read or a frame whose
 //! status has no explaining row (no frame is written), 1 for an I/O error.
 
-mod baseline;
-mod baseline_frame;
 mod capability;
 mod contract;
 mod contract_edit;
@@ -27,7 +25,7 @@ mod contract_result;
 mod decode;
 mod dual_run;
 mod engine;
-mod gap_key;
+mod gap_rows;
 mod hygiene;
 mod ingest;
 mod part;

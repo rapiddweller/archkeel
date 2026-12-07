@@ -13,10 +13,6 @@ pub(super) fn system_run(
     system: &archkeel_collect::System,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if request.baseline.is_some() || request.write_baseline {
-        let reason = "collect: unsupported: a system run has no baseline";
-        return refused(request, reason).map_err(Into::into);
-    }
     let part_request = ScanRequest {
         html: false,
         part_of: None,

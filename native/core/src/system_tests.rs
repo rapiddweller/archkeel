@@ -31,7 +31,7 @@ fn whole_part_gaps_keep_rule_gaps_before_and_after_them() {
             .add_gaps(
                 part,
                 rules,
-                &mut vec![crate::baseline_frame::GapRow {
+                &mut vec![crate::gap_rows::GapRow {
                     part: None,
                     kind,
                     subject: subject.to_owned(),

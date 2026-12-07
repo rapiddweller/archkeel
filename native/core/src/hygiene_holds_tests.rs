@@ -93,7 +93,6 @@ fn found(usable: &Usable) -> super::Found {
         "app",
         &[],
         ".archkeel.json",
-        false,
     )
 }
 

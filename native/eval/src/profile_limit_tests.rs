@@ -155,8 +155,8 @@ fn an_interface_boundary_without_the_feature_holds_only_itself() {
 #[test]
 fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
     let roots = |c: &mut Value| {
-        c["declarations"]["measurement_budgets"] =
-            json!([{"name": "private_crossings", "provenance": ["d.md"]}]);
+        c["declarations"]["facade_budgets"] =
+            json!([{"component": "domain", "max_names": 5, "provenance": ["d.md"]}]);
     };
     let Some(result) = found(roots, unchanged) else {
         assert_eq!("the contract and the reply load", "not loaded");
@@ -166,35 +166,10 @@ fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
         let row = result.rules.get(rule);
         assert_eq!(row, Some(&("PASS".to_owned(), None)), "{rule}");
     }
-    let subject = "declarations.measurement_budgets.private_crossings".to_owned();
+    let subject = "declarations.facade_budgets".to_owned();
     let held = not_complete(Cause::ProfileLimit(subject));
     assert_eq!(result.run, Err(held.clone()));
     assert_eq!(result.proof, Some(RunGap::Scope(held)));
-}
-
-#[test]
-fn each_unmeasured_budget_survives_in_the_run_receipt() {
-    let contract = crate::tests::contract(|contract| {
-        contract["declarations"]["measurement_budgets"] = json!([
-            {"name": "private_crossings", "provenance": ["d.md"]},
-            {"name": "typing_positions", "provenance": ["d.md"]},
-        ]);
-    })
-    .unwrap();
-    let reply = crate::tests::reply(unchanged).unwrap();
-    let model =
-        archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
-    let scope = crate::proof::Scope::of(&model, None);
-    let (holds, _) =
-        crate::scope_order::run_causes(&model, crate::scope_order::RunCoverage::All, &scope);
-    for budget in ["private_crossings", "typing_positions"] {
-        assert!(
-            holds.contains(
-                &Cause::ProfileLimit(format!("declarations.measurement_budgets.{budget}")).into()
-            ),
-            "{holds:?}"
-        );
-    }
 }
 
 #[test]

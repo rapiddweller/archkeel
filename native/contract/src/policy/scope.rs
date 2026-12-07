@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use crate::document::Contract;
 use crate::model::{ItemId, RuleHead};
-use crate::model_declarations::{BudgetName, Declarations};
+use crate::model_declarations::Declarations;
 use crate::model_uml::Target;
 use crate::rule::Rule;
 
@@ -45,15 +45,6 @@ fn head(rule: &Rule) -> &RuleHead {
     crate::rule::head_of(rule)
 }
 
-/// The measurement budgets that the contract declares, in file order (AD-1090).
-pub fn declared_budgets(contract: &Contract) -> Vec<BudgetName> {
-    let declarations = contract.declarations.iter();
-    declarations
-        .flat_map(|found| &found.measurement_budgets)
-        .map(|item| item.name)
-        .collect()
-}
-
 /// Each repository path that the contract cites. The core
 /// reads and binds each of these files (AD-466).
 pub fn provenance_paths(contract: &Contract) -> BTreeSet<String> {
@@ -67,7 +58,6 @@ pub fn provenance_paths(contract: &Contract) -> BTreeSet<String> {
 
 fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'a Vec<String>>) {
     let d = declarations;
-    lists.extend(d.measurement_budgets.iter().map(|item| &item.provenance));
     lists.extend(
         d.facade_budgets
             .iter()
@@ -98,7 +88,6 @@ pub(crate) fn unsupported_fields(contract: &Contract) -> Vec<&'static str> {
         ("public_api", Some(d.public_api.len())),
         ("public_api_provenance", Some(d.public_api_provenance.len())),
         ("compat", Some(d.compat.len())),
-        ("measurement_budgets", Some(d.measurement_budgets.len())),
         ("facade_budgets", d.facade_budgets.as_ref().map(Vec::len)),
         (
             "coupling_budgets",

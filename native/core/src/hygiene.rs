@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::iter;
 
-use archkeel_contract::{policy, BudgetName, Contract};
+use archkeel_contract::{policy, Contract};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Hygiene, ModelTree, Reason, Unsupported};
 
@@ -22,16 +22,11 @@ pub(crate) struct Found {
     pub(crate) allowance_paths: Vec<String>,
     pub(crate) rules: BTreeMap<String, Reason>,
     pub(crate) notes: BTreeMap<&'static str, String>,
-    pub(crate) budgets: Vec<BudgetName>,
 }
 
 impl Found {
-    fn of(usable: Option<&Usable>) -> Found {
-        let budgets = usable.map_or_else(Vec::new, |usable| policy::declared_budgets(&usable.root));
-        Found {
-            budgets,
-            ..Found::default()
-        }
+    fn of(_usable: Option<&Usable>) -> Found {
+        Found::default()
     }
 
     fn defect(
@@ -81,7 +76,6 @@ pub(crate) fn check(
     namespace: &str,
     sdk: &[String],
     path: &str,
-    compares_baseline: bool,
 ) -> Found {
     let mut found = Found::of(usable);
     let Some(usable) = usable else {
@@ -110,7 +104,6 @@ pub(crate) fn check(
             models,
             owners,
             (mounts, index),
-            compares_baseline,
         );
         for (finding, action) in rows.findings {
             found.defect(place, finding, action);

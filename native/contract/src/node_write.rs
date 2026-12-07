@@ -45,9 +45,6 @@ impl Serialize for Declarations<'_> {
         if presence.compat {
             map.serialize_entry("compat", &value.compat)?;
         }
-        if presence.measurement_budgets {
-            map.serialize_entry("measurement_budgets", &value.measurement_budgets)?;
-        }
         if let Some(budgets) = &value.facade_budgets {
             map.serialize_entry("facade_budgets", budgets)?;
         }

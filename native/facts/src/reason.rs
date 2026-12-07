@@ -54,8 +54,6 @@ closed! {
         RuleKindNotPorted = "rule_kind_not_ported",
         /// The base reply has a gap.
         Base = "base",
-        /// The baseline cannot be used.
-        Baseline = "baseline",
         /// An inside contract is missing.
         InsideContractMissing = "inside_contract_missing",
         /// An inside rule is not available.
@@ -136,8 +134,6 @@ closed! {
         TrojanHorseReachInvalid = "trojan_horse_reach.invalid",
         /// An inside contract declares a root-only site.
         TrojanHorseReachInside = "trojan_horse_reach.inside",
-        /// A measurement budget is unknown.
-        BudgetUnknown = "budget.unknown",
         /// Contract hygiene is not ported.
         ContractHygieneNotPorted = "contract_hygiene_not_ported",
         /// Contract hygiene inputs are not read.

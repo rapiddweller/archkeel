@@ -8,8 +8,7 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{ComponentLabel, ItemId, Package};
 use crate::model_declarations::{
-    BudgetName, Compat, CouplingBudget, DeclarationPresence, Declarations, FacadeBudget,
-    MeasurementBudget,
+    Compat, CouplingBudget, DeclarationPresence, Declarations, FacadeBudget,
 };
 use crate::model_uml::{GraphSchemaVersion, Target};
 use crate::names::dotted_name;
@@ -20,11 +19,10 @@ use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
-const KEYS: [&str; 11] = [
+const KEYS: [&str; 10] = [
     "public_api",
     "public_api_provenance",
     "compat",
-    "measurement_budgets",
     "facade_budgets",
     "coupling_budgets",
     "uml",
@@ -113,13 +111,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
             "contract.declarations.compat modules must be unique",
         ));
     }
-    let measurement_budgets = each(object, "measurement_budgets", measurement_budget)?;
-    let names: Vec<BudgetName> = measurement_budgets.iter().map(|item| item.name).collect();
-    if repeats(&names) {
-        return Err(invalid(
-            "contract.declarations.measurement_budgets repeats a name",
-        ));
-    }
     let facade_budgets = optional_records(object, "facade_budgets", facade_budget)?;
     let coupling_budgets = optional_records(object, "coupling_budgets", coupling_budget)?;
     let uml = uml(object, version)?;
@@ -149,7 +140,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         public_api: Vec::new(),
         public_api_provenance: Vec::new(),
         compat,
-        measurement_budgets,
         facade_budgets,
         coupling_budgets,
         uml,
@@ -160,7 +150,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
             public_api: has(object, "public_api"),
             public_api_provenance: has(object, "public_api_provenance"),
             compat: has(object, "compat"),
-            measurement_budgets: has(object, "measurement_budgets"),
             premises: has(object, "premises"),
             window_patterns: has(object, "window_patterns"),
             trojan_horse_reach: has(object, "trojan_horse_reach"),
@@ -218,20 +207,6 @@ fn compat(raw: &Json, label: &str) -> Parsed<Compat> {
         module: Package(module.to_owned()),
         target: Package(target.to_owned()),
         lifetime,
-    })
-}
-
-fn measurement_budget(raw: &Json, label: &str) -> Parsed<MeasurementBudget> {
-    let item = fields(raw, &["name", "provenance"], &[], label)?;
-    let name_text = text(present(item, "name", label)?, &format!("{label}.name"))?;
-    let name = value_of(name_text).ok_or_else(|| {
-        invalid(format!(
-            "{label}.name is not a supported measurement budget"
-        ))
-    })?;
-    Ok(MeasurementBudget {
-        name,
-        provenance: strings_field(item, "provenance", label, true)?,
     })
 }
 
