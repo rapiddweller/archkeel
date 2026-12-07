@@ -73,7 +73,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
     let inventory = &approved["windows"]["WINDOWS-ACCEPTED"][0];
     assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
     assert_eq!(inventory["component"]["kind"], "assigned");
-    assert_eq!(inventory["component"]["component_id"], "COMP-SERVICE");
+    assert_eq!(inventory["component"]["component_id"], "service");
     assert!(inventory.get("approval").is_none());
     assert_eq!(
         inventory["rejected_approvals"][0],
@@ -87,7 +87,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
         .iter()
         .any(|gap| gap["id"] == origin["id"]));
 
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["declarations"]["window_patterns"][0]["entry_digest"] = json!("0".repeat(64));
     fs::write(&path, contract.to_string()).unwrap();
@@ -96,7 +96,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
     let finding = &rejected["details"]["WINDOWS-ACCEPTED"][0];
     assert_eq!(rejected["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
     assert_eq!(finding["window_id"], inventory["id"]);
-    assert_eq!(finding["source_component"], "COMP-SERVICE");
+    assert_eq!(finding["source_component"], "service");
     assert_eq!(
         finding["source_component"],
         inventory["component"]["component_id"]

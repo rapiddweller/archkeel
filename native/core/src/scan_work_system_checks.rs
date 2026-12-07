@@ -32,10 +32,7 @@ pub(super) fn publication(system: &Value, standalone: &Value, rule: &str, qualif
         standalone["explain"]["rules"][rule]
     );
     let files = &system["self_test"]["collect"]["contract_files"];
-    assert_eq!(
-        files["architecture-contract.json"],
-        standalone["contract_digest"]
-    );
+    assert_eq!(files[".archkeel.json"], standalone["contract_digest"]);
     assert_eq!(files["system.json"], system["contract_digest"]);
     component_rows_keep_identity(system, standalone);
 }
