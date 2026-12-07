@@ -112,6 +112,21 @@ test("a type reference that resolves to no declared type is named, not drawn as 
   assert.deepEqual(skipped.refused, ["component:api: type nowhere.Type does not resolve to a declared type"]);
 });
 
+// Review finding (#2506): two documents with one id made the last one win and gave a false declared socket.
+test("a contract id that two documents declare is no provider: no socket, no card, and it is named", () => {
+  const copy = (key: string, node: unknown) => [key, { path: `${key}/.archkeel.json`, marker: "archkeel-contract-6", node }] as const;
+  const twinApi = new Map([copy("component:api", api), copy("component:api2", api), copy("component:model", model),
+    copy("component:app", consumer("app", [grant("api", ["calls.fetch"])]))]);
+  const first = interfacesFromDocuments(twinApi);
+  assert.deepEqual(first.interfaces.map(entry => entry.consumers.length), [0, 0]);
+  assert.ok(first.skipped.refused.some(entry => entry.startsWith("contract id api is declared by component:api, component:api2")));
+  assert.ok(first.skipped.refused.some(entry => entry.includes("grant api.calls.fetch does not resolve")));
+  const twinModel = new Map([copy("component:api", api), copy("component:model", model), copy("component:model2", model)]);
+  const second = interfacesFromDocuments(twinModel);
+  assert.deepEqual(second.interfaces[0].dataTypes.map(type => type.name), ["Page", "Failure"], "no card for model.Shared");
+  assert.ok(second.skipped.refused.includes("component:api: type model.Shared does not resolve to a declared type"));
+});
+
 test("a provides or types that is no list is refused and named, not read as empty", () => {
   for (const key of ["provides", "types"]) {
     const { interfaces, skipped } = interfacesFromDocuments(withModel({ ...api, [key]: {} }));

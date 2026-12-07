@@ -129,13 +129,27 @@ function parse(componentId: string, view: ContractNodeView, refused: string[]): 
  * an operation that exist in the provider document, once each. It needs no source code and no binding. A reference
  * that resolves to none or to more than one is named in `refused` and gives no socket.
  */
-function declaredConsumers(parsed: readonly ParsedDocument[], refused: string[]): Map<string, DesignConsumer[]> {
-  const providers = new Map<string, ParsedDocument>();
-  for (const document of parsed) if (document.contractId !== null) providers.set(document.contractId, document);
+/** Every document by its contract id. A provider exists only when the id names exactly one document. */
+function indexById(parsed: readonly ParsedDocument[]): Map<string, ParsedDocument[]> {
+  const index = new Map<string, ParsedDocument[]>();
+  for (const document of parsed) {
+    if (document.contractId !== null) index.set(document.contractId, [...(index.get(document.contractId) ?? []), document]);
+  }
+  return index;
+}
+
+function uniqueProvider(index: ReadonlyMap<string, readonly ParsedDocument[]>, id: string): ParsedDocument | undefined {
+  const found = index.get(id) ?? [];
+  return found.length === 1 ? found[0] : undefined;
+}
+
+function declaredConsumers(
+  parsed: readonly ParsedDocument[], providers: ReadonlyMap<string, readonly ParsedDocument[]>, refused: string[],
+): Map<string, DesignConsumer[]> {
   const consumers = new Map<string, Map<string, string[]>>();
   for (const consumer of parsed) {
     for (const grant of consumer.grants) {
-      const provider = providers.get(grant.component);
+      const provider = uniqueProvider(providers, grant.component);
       for (const reference of grant.through) {
         const [interfaceId, operationName, ...rest] = reference.split(".");
         const found = provider?.entries.filter(entry => entry.id === interfaceId) ?? [];
@@ -160,9 +174,12 @@ export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractN
   const refused: string[] = [];
   const parsed = [...documents].filter(([, view]) => view.marker === "archkeel-contract-6")
     .map(([componentId, view]) => parse(componentId, view, refused));
-  const consumersOf = declaredConsumers(parsed, refused);
-  const providers = new Map<string, ParsedDocument>();
-  for (const document of parsed) if (document.contractId !== null) providers.set(document.contractId, document);
+  const providers = indexById(parsed);
+  // A duplicate id is no provider: a reference to it gives no socket and no card, and the set says so.
+  for (const [id, documents] of providers) {
+    if (documents.length > 1) refused.push(`contract id ${id} is declared by ${documents.map(entry => entry.componentId).join(", ")}`);
+  }
+  const consumersOf = declaredConsumers(parsed, providers, refused);
   const interfaces: DesignInterface[] = [];
   for (const document of parsed) {
     for (const entry of document.entries) {
@@ -183,7 +200,7 @@ export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractN
         // A name with a dot is `component.Type`: it resolves to the document of that component, by published id.
         const [ownerId, ...rest] = name.split(".");
         if (rest.length === 1) {
-          const owner = providers.get(ownerId);
+          const owner = uniqueProvider(providers, ownerId);
           const type = owner?.types.find(candidate => candidate.name === rest[0]);
           if (owner && type) dataTypes.push(dataTypeOf(type, id, operationIds, owner.componentId));
           else refused.push(`${document.componentId}: type ${name} does not resolve to a declared type`);

@@ -142,6 +142,11 @@ await rejects(() => fetchMapPage("system", "components", null, 2), { ...map, sna
 await rejects(mapPage, { ...map, next_cursor: undefined });
 // The generated validator is the one authority for the shape (AD-3419). These replies pass every other check.
 await rejects(mapPage, { ...map, invented_key: 1 });
+// The reason comes with the failure. A client-check failure after a schema failure must not repeat the old error.
+body = { ...map, invented_key: 1 };
+await assert.rejects(mapPage, /invented_key/);
+body = { ...map, parent: "elsewhere" };
+await assert.rejects(mapPage, error => /client|check failed/.test(error.message) && !/invented_key/.test(error.message));
 await rejects(mapPage, { ...map, module_total: undefined });
 await rejects(mapPage, { ...map, group_total: -1 });
 // Codex findings (#2486, #2498): a reply with every supported declared-UML key and a part on edge evidence is valid.

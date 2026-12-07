@@ -29,9 +29,9 @@ function narrowsMapEdge(value: unknown): boolean {
       (value.kind === "interface" && value.resolution === "declared"));
 }
 
-export function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
+function clientChecks(value: unknown, parent: string, view: string, cursor: string | null, limit: number): boolean {
   // The schema states the shape (AD-3419). What follows depends on the request or narrows an open part of the schema.
-  if (!validateMapPage(value) || !isRecord(value)) return false;
+  if (!isRecord(value)) return false;
   if (value.parent !== parent || value.view !== view ||
       !Array.isArray(value.items) || !value.items.every(narrowsMapNode) ||
       !Array.isArray(value.groups) || !value.groups.every(narrowsMapNode) ||
@@ -58,10 +58,27 @@ export function isMapPage(value: unknown, parent: string, view: string, cursor: 
 }
 
 
-/** The text of the error for a map reply that failed `isMapPage`: it names the first schema error. */
-export function mapReplyError(): string {
+function schemaError(): string {
   const first = lastErrors()?.[0];
   return first
     ? `Invalid map reply: ${first.instancePath || "/"} ${first.message}${first.params?.additionalProperty ? ` (${first.params.additionalProperty})` : ""}`
-    : "Invalid map reply.";
+    : "Invalid map reply: the schema refused it.";
+}
+
+/**
+ * The map reply is valid when the schema accepts it and the client checks hold. `why` receives the reason of a failure
+ * at once, so no later call can read the error of an earlier one (the validator keeps its errors in one slot).
+ */
+export function isMapPage(
+  value: unknown, parent: string, view: string, cursor: string | null, limit: number, why: (reason: string) => void,
+): value is MapResponse {
+  if (!validateMapPage(value)) {
+    why(schemaError());
+    return false;
+  }
+  if (!clientChecks(value, parent, view, cursor, limit)) {
+    why("Invalid map reply: a request, vocabulary, shape or cursor check failed.");
+    return false;
+  }
+  return true;
 }

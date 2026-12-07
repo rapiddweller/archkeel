@@ -3,7 +3,7 @@ import type {
 } from "./studio-model.js";
 import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
-import { isMapPage, mapReplyError } from "./studio-api-map.js";
+import { isMapPage } from "./studio-api-map.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
@@ -359,7 +359,8 @@ export async function fetchChildren(parent: string, limit: number, cursor?: stri
 
 export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
   const value = await request("map", { parent, view, cursor, limit });
-  if (!isMapPage(value, parent, view, cursor, limit)) throw new Error(mapReplyError());
+  let reason = "Invalid map reply.";
+  if (!isMapPage(value, parent, view, cursor, limit, why => { reason = why; })) throw new Error(reason);
   return value;
 }
 
