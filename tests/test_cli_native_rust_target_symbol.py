@@ -104,9 +104,8 @@ PLANTS = [
         "type alias of base",
         BASE,
         "pub fn f() {\n    let _x = base_crate::Alias::Dart;\n}\n",
-        # UNRESOLVED(register): alias of a forbidden type is a door of the alias item, not of the type;
-        # AD-2260 rule 1 vs 2.
-        "PASS",
+        # A written path is a door of the item that its last segment binds, also through an alias.
+        "FAIL",
     ),
     # No door to `Profile` is written; the call of `make` binds to `make` alone (AD-806 is
     # superseded).
@@ -306,11 +305,6 @@ NO_DOOR = {
     "item macro that expands to nothing": (
         OPAQUE + BASE,
         "pub fn f() {\n    base_crate::make();\n}\n",
-        VOCAB,
-    ),
-    "type alias of base": (
-        BASE,
-        "pub fn f() {\n    let _x = base_crate::Alias::Dart;\n}\n",
         VOCAB,
     ),
     "operator on references": (
