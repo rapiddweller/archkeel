@@ -185,13 +185,13 @@ function consumerRows(scope: DesignScope, declared: DesignInterface): readonly C
 
 function badgesOf(declared: DesignInterface): readonly string[] {
   return [
-    ...(declared.proposal ? ["Proposed (planned)"] : []),
+    ...(declared.proposal ? ["Planned"] : []),
   ];
 }
 
 function footnoteOf(declared: DesignInterface): string | null {
   if (declared.proposal) {
-    return "Proposed interface. Signature text as declared in the contract; not verified against the code.";
+    return "Planned interface. Signature text as declared in the contract; not verified against the code.";
   }
   return null;
 }

@@ -65,7 +65,10 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
         event.stopPropagation();
         actions?.onSelectInterface?.(card.definition.id);
       }}>
-        <span className="ak-uml-classifier-head"><span>«interface»</span><strong>{name}</strong></span>
+        <span className="ak-uml-classifier-head"><span>«interface»</span><strong>{name}</strong>
+          <small className="ak-uml-origin" data-origin={card.definition.origin ?? "declared"}>
+            {card.definition.origin ?? "declared"}{card.definition.proposal ? " · planned" : ""}
+          </small></span>
         <span className="ak-uml-signatures">
           {card.operations.map((signature, index) =>
             <code key={card.definition.operations[index].id}>{signature}</code>)}

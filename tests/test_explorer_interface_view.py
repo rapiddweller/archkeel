@@ -66,14 +66,14 @@ def test_provider_interface_shows_signature_types_and_consumers(
         assert "+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>" in board
         for name in ("Model", "Reason", "Outcome", "orchestration", "publisher"):
             assert name in board
-        assert "Proposed interface (planned in the contract)" in board
+        assert "Planned interface (declared in the contract" in board
         # A complete set carries no state note.
         assert page.evaluate("document.querySelector('[data-interface-state]') === null")
 
         page.evaluate("document.querySelector('[aria-label=\"Evaluation, interface\"]').click()")
         page.wait("document.querySelector('.di-label')?.innerText === 'UML INTERFACE'")
         inspector = _text(page, "#selection-details")
-        assert "Proposed (planned)" in inspector
+        assert "Planned" in inspector
         assert "native.archkeel_model.model.Model" in inspector
         assert "No signature published" not in inspector
         rows = page.evaluate(
