@@ -60,7 +60,6 @@ def test_a_harness_core_names_itself_in_the_engine_of_its_frame(harness_core: Pa
         "case": "c",
         "root": "/r",
         "config": "archkeel.toml",
-        "baseline": None,
         "collector_argv": None,
         "contracts": {"architecture-contract.json": "{}"},
         "reply": None,

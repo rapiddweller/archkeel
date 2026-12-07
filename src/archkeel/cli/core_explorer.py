@@ -116,7 +116,7 @@ def _verdict_rows(
     freshness_inputs = digests if frame.premises.approvals else assessed
     return VerdictRows(
         frame.status.value,
-        exit_for(Outcome.VERDICT, frame, baseline=False),
+        exit_for(Outcome.VERDICT, frame),
         sum(1 for count in frame.violations.values() if count),
         sum(1 for verdict in frame.rules.values() if verdict.status is RuleStatus.UNKNOWN),
         None if digest is None else as_text(digest, "contract_digest"),
@@ -357,7 +357,7 @@ def _launch_snapshot(
             return result
         return cached_report
 
-    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    code = exit_for(Outcome.COMPLETED, None)
     with (
         open_snapshot(path, snapshot),
         _ExplorerServer(

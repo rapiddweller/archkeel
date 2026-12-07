@@ -13,8 +13,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
-from .core_baseline import BaselineResult, BaselineState
-from .core_baseline import lines as baseline_lines
 from .core_evidence import ViolationDetail, call_lines
 from .core_exit import Outcome, rule_views, verdict_view, word_of
 from .core_frame import CoreCommand as Command
@@ -49,43 +47,6 @@ _SUMMARY_LINES = 15
 _SUMMARY_VIOLATIONS = 5
 
 
-def _invalid(baseline: BaselineResult) -> str:
-    """`FILE is not valid: why`, from the one gap that the core names for an invalid file."""
-    gap = baseline.gaps[0]
-    why = plain(gap.reason).removeprefix(f"{gap.subject}: ")
-    return f"{gap.subject} is not valid: {why}"
-
-
-def _baseline_reason(frame: CoreFrame, baseline: BaselineResult, code: int) -> str:
-    """Why a verdict with a baseline part exits with `code`: by the state that the core gave."""
-    match baseline.state:
-        case BaselineState.DRIFT:
-            return (
-                f"the run differs from the baseline: {len(baseline.new)} new, "
-                f"{len(baseline.gone)} no longer present"
-            )
-        case BaselineState.INVALID:
-            return f"baseline {_invalid(baseline)}"
-        case BaselineState.NOT_COMPARED:
-            return "the baseline cannot be compared: a part of the run is refused"
-        case BaselineState.NOT_WRITTEN:
-            return "the baseline cannot be written: a part of the run is refused"
-        case BaselineState.CURRENT | BaselineState.WRITTEN:
-            if code == 0 and frame.status is Status.FAIL:
-                return f"{sum(frame.violations.values())} violations are accepted by the baseline"
-            if code == 2:
-                kept = (
-                    f"{sum(frame.violations.values())} violations accepted by the baseline; "
-                    if frame.violations
-                    else ""
-                )
-                return (
-                    f"{kept}{baseline.accepted_unknowns} accepted items stay UNKNOWN: "
-                    "a baseline records them and does not decide them"
-                )
-            return "nothing differs from the baseline"
-
-
 def _rowless(frame: CoreFrame) -> list[str]:
     """The rules of the contract that have no row: each unported rule, and each rule that
     `explain` names without a row (#1507)."""
@@ -95,8 +56,8 @@ def _rowless(frame: CoreFrame) -> list[str]:
     return sorted(named - set(frame.rules))
 
 
-def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
-    """Why the run exits with `code`: one sentence for the header."""
+def _reason_of(frame: CoreFrame, outcome: Outcome) -> str:
+    """Why the run exits as it does: one sentence for the header."""
     match outcome:
         case Outcome.COLLECT_REFUSED | Outcome.COMMAND_REFUSED:
             return "the scan did not run"
@@ -104,8 +65,6 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
             return f"a file could not be written; the recorded frame status is {frame.status}"
         case Outcome.VERDICT:
             pass
-    if (baseline := frame.baseline) is not None:
-        return _baseline_reason(frame, baseline, code)
     if not frame.rules and any(gap.kind is GapKind.CONTRACT_REFUSED for gap in frame.gaps):
         return "the contract is invalid; no rule ran"
     counts = Counter(verdict.status for verdict in frame.rules.values())
@@ -145,29 +104,10 @@ def header(
 ) -> str:
     """The first line: the word of the exit code, the code, the reason and (AD-776) the root
     and the configuration that the run scanned."""
-    invalid = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
-    word = (
-        "DELIVERY FAILED"
-        if outcome is Outcome.DELIVERY_FAILED
-        else ("REFUSED" if invalid else word_of(code))
-    )
+    word = "DELIVERY FAILED" if outcome is Outcome.DELIVERY_FAILED else word_of(code)
     if word == Status.PASS.word and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
         word = verdict_view(frame)["label"]
-    return readable(
-        f"{command}: {word} -> exit {code} ({_reason_of(frame, code, outcome)}){scanned}"
-    )
-
-
-def _new_violations(frame: CoreFrame, total: int) -> int:
-    """How many violations the baseline does not accept: all of them when no baseline is read."""
-    baseline = frame.baseline
-    if baseline is None or baseline.state not in {
-        BaselineState.CURRENT,
-        BaselineState.WRITTEN,
-        BaselineState.DRIFT,
-    }:
-        return total
-    return sum(1 for change in baseline.new if change.what.value == "violation")
+    return readable(f"{command}: {word} -> exit {code} ({_reason_of(frame, outcome)}){scanned}")
 
 
 def _next_action(frame: CoreFrame, groups: Sequence[tuple[str, int]]) -> str | None:
@@ -175,10 +115,7 @@ def _next_action(frame: CoreFrame, groups: Sequence[tuple[str, int]]) -> str | N
     jobs = []
     if frame.details:
         count = sum(len(rows) for rows in frame.details.values())
-        if (new := _new_violations(frame, count)) == count:
-            jobs.append(f"remove the {count} violations, or review the declared restriction")
-        elif new:
-            jobs.append(f"remove the {new} new violations that the baseline does not accept")
+        jobs.append(f"remove the {count} violations, or review the declared restriction")
     for label, count in groups:
         jobs.append(
             "fix the problem above" if label == "the problem above" else f"{count} x {label}"
@@ -230,15 +167,7 @@ def _violation_lines(frame: CoreFrame, show_all: bool) -> list[str]:
     rows = [(rule, row) for rule, found in frame.details.items() for row in found]
     if not rows:
         return []
-    new = _new_violations(frame, len(rows))
-    if new == len(rows):
-        lines = [f"Violations ({len(rows)}):"]
-    elif new == 0:
-        lines = [f"Violations accepted by the baseline ({len(rows)}):"]
-    else:
-        lines = [
-            f"Violations ({len(rows)}: {new} new, {len(rows) - new} accepted by the baseline):"
-        ]
+    lines = [f"Violations ({len(rows)}):"]
     texts: dict[str, int] = {}
     positions = {rule: 0 for rule in frame.details}
     for rule, row in rows if show_all else rows[:_VIOLATIONS_SHOWN]:
@@ -321,7 +250,7 @@ def _problem(gap: Gap, files: Sequence[str]) -> list[str]:
 
 
 def _errors(frame: CoreFrame, contract_files: Sequence[str]) -> list[str]:
-    """The errors of the input and of the baseline file, each printed once."""
+    """The errors of the input, each printed once."""
     errors = list(
         dict.fromkeys(
             line
@@ -330,13 +259,6 @@ def _errors(frame: CoreFrame, contract_files: Sequence[str]) -> list[str]:
             for line in _problem(gap, contract_files)
         )
     )
-    baseline = frame.baseline
-    if baseline is not None and baseline.state is BaselineState.INVALID:
-        errors += [
-            f"Problem: baseline {_invalid(baseline)}",
-            "Fix: write the file again with --write-baseline FILE. A baseline of release 4.0.1, "
-            "or one that was edited, does not fit schema 1.4.0; the run is not compared with it.",
-        ]
     return errors
 
 
@@ -357,7 +279,6 @@ def render(
     named_lines, named_ranking = _named_lines(frame, show_all)
     ranking = sorted([*ranking, *named_ranking], key=lambda item: -item[1])
     errors = _errors(frame, contract_files)
-    refused_file = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
     out = [header(command, frame, code, outcome, scanned), *errors, *problems]
     if errors:
         ranking = [("the problem above", len(errors)), *ranking]
@@ -385,8 +306,6 @@ def render(
         out.extend(not_installed_lines(frame))
         out.extend(gap_lines)
     out.extend(named_lines)
-    if frame.baseline is not None and not refused_file:
-        out.extend(baseline_lines(frame.baseline))
     if (topology := frame.topology) is not None:
         out.append(
             f"Topology: {len(topology.modules)}/{topology.total['modules']} modules, "

@@ -209,8 +209,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   and Dart layouts are refused by name; a directory-based draft for them is a follow-up.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Interactive, saved and
   focused reports, `architecture.json`, amendments and `--write-graph` are refused by option name.
-  `--baseline` and
-  `--write-baseline` are served ([reference](reference.md#baselines)).
+  `--baseline` and `--write-baseline` are retired and refused by name ([reference](reference.md#baselines)).
 - `report --output PATH` writes one static HTML page or the JSON frame (`--format json`). It has no graph.
   The parent must exist. Safe file output needs POSIX directory handles; Windows refuses `--output` with exit 2 (`io_error`), writes no file and keeps the frame.
 - A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 2.
@@ -258,7 +257,8 @@ See the [CLI reference](reference.md) for current commands and baselines.
   give a row that keeps the run from PASS. A cited path must be in normal form. An `interface_boundary`
   rule gets the interface lifecycle rows of AD-514. A contract with `declarations.compat`, and a mounted
   contract with an `allowed_dependency` rule, get a named gap: these checks are not ported. The
-  `declarations.measurement_budgets` are compared with a baseline of schema 1.4.0 (AD-1090).
+  measurement budgets are retired with the baseline; `declarations.facade_budgets` and
+  `declarations.coupling_budgets` stay declared and hold the run UNKNOWN (no rule decides them yet).
 - Source that nests deeper than the parse work limit is the typed refusal `parse_work_limit` (AD-735).
 - A `collector_argv` in `archkeel.toml` is refused. The core starts only its own collectors.
 - The survey refuses a root with more than 1 GiB of file bytes or more than 100,000 entries, by name.

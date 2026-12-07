@@ -4,7 +4,7 @@
 """Bind a scan frame to its files and request identity. This module reads no rules.
 
 It also names the one project root of a command (`ProjectRoot`, AD-735, AD-776): `init`, the
-draft step, the configuration reason, the baseline file and the scan request use the same folder.
+draft step, the configuration reason and the scan request use the same folder.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ class RootMode(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ProjectRoot:
-    """The folder that holds the configuration and the baseline files, and that the core scans,
+    """The folder that holds the configuration, and that the core scans,
     and the configuration as a POSIX path below it."""
 
     path: Path

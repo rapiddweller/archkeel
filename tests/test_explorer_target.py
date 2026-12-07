@@ -168,7 +168,6 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
         "declarations": {
             "premises": [{"id": "p", "name": "conditional"}],
             "window_patterns": 1,
-            "measurement_budgets": 2,
             "facade_budgets": 3,
             "coupling_budgets": 4,
         },

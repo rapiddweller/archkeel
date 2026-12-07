@@ -2,7 +2,7 @@
 
 > **State of `main`.** The contract format on this page is current. The Rust core decides each rule
 > ([AD-432](architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md)). A rule kind without a port in the core is UNKNOWN with the gap
-> `rule_kind_not_ported`, never PASS. See [baselines](reference.md#baselines) for the current workflow.
+> `rule_kind_not_ported`, never PASS. The violation baseline is retired ([reference](reference.md#baselines)).
 > The core line refuses amendments and `check`.
 
 Choose policy from observable evidence. Use the [current contract schema](../schema/architecture-contract-3.26.schema.json)
@@ -506,15 +506,13 @@ comparable inputs. Stable counts can hide replacements; fingerprints cover
 supported changes, not design quality. Existing UNKNOWN remains UNKNOWN even if
 nothing regresses. `check` runs them; it is not on `main` ([state of `main`](reference.md#state-of-main)).
 
-`measurement_budgets` select available scalars for baseline validation. Rises fail;
-falls require baseline cleanup. Facade/coupling budgets constrain names, so swaps
-cannot hide behind stable counts. Over-target accepted names are debt; unavailable
-name enumeration cannot PASS. Missing measurements exit 2.
+Facade/coupling budgets (`max_names`) constrain names, so swaps cannot hide behind stable counts.
+No rule decides them yet: a declared budget holds the run UNKNOWN. The measurement budgets are
+retired with the baseline.
 
-Use the [target-first loop of release 4.0.1](https://github.com/rapiddweller/archkeel/blob/4.0.1/docs/target-first.md) to preserve intent, baseline debt and
+Use the [target-first loop of release 4.0.1](https://github.com/rapiddweller/archkeel/blob/4.0.1/docs/target-first.md) to preserve intent and
 gate widening. New permissions, removed restrictions and unclassified changes
-need an amendment bound to the exact contract/baseline pair. Baselines do not
-hide diagnostics or UNKNOWN evidence.
+need an amendment bound to the exact contract.
 
 ## Class C: declarations
 

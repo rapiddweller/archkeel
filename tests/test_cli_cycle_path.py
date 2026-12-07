@@ -73,7 +73,7 @@ def test_the_json_detail_of_a_cycle_gives_its_closed_path_and_its_sorted_members
     locations = result["frame"]["locations"]
     sites = [locations[step["evidence"]] for step in path]
     assert [f"{site['path']}:{site['line']}" for site in sites] == SITES
-    # The identity that the baseline reads stays the sorted set (AD-546).
+    # The identity stays the sorted set (AD-546).
     assert detail["source"] == "argument_markers -> build_tools -> root -> tools"
 
 

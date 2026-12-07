@@ -216,10 +216,6 @@ PLANTS: dict[str, tuple[str, Callable[[Path], None]]] = {
             }
         ),
     ),
-    "measurement-budget": (
-        "budget.unknown",
-        _declare({"measurement_budgets": [{"name": "cycle_edges"} | PAGE_BUDGET]}),
-    ),
     "compat": (
         "compatibility.invalid",
         _declare(

@@ -60,10 +60,6 @@ GAP_KINDS: Final = {
     "trojan_horse_reach.repeated": "a trojan horse with more than one declared reach",
     "trojan_horse_reach.invalid": "a declared trojan horse reach that cannot apply",
     "trojan_horse_reach.inside": "a declared trojan horse reach in an inside contract",
-    "budget.unknown": "a declared budget that has no baseline value to compare with",
-    "budget.exceeded": "a measured budget that is above the baseline",
-    "baseline.invalid": "a baseline file that is not valid",
-    "baseline.older_schema": "a baseline file from release 4.0.1",
 }
 #: What to do after a refusal, by the kind of the refusal (the JSON keeps the machine kind).
 FIXES: Final = {
@@ -75,7 +71,6 @@ FIXES: Final = {
     "not_on_this_development_line": "use the release named above, or leave this option out.",
     "core_error": "run again; if it repeats, keep the output and report it with the version.",
     "internal_error": "run again with --verbose and report what it prints; it is a fault.",
-    "baseline_not_written": "fix the refused part named above, then write the baseline again.",
     "parse_work_limit": (
         "the file is larger or deeper than the scan reads; split it, or leave it out of the scan "
         "roots."

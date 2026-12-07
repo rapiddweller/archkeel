@@ -39,20 +39,6 @@ def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) ->
     return done, capsys.readouterr().out
 
 
-def _baseline(state: str, exit_code: int, unknowns: int = 0, new: int = 0) -> dict:
-    row = {"what": "violation", "kind": "k", "subject": "s", "reason": "r", "run": 1, "file": 0}
-    return {
-        "state": state,
-        "exit_code": exit_code,
-        "accepted_entries": unknowns,
-        "accepted_unknowns": unknowns,
-        "new": [row] * new,
-        "gone": [],
-        "gaps": [],
-        "accepted_rules": [],
-    }
-
-
 def test_a_retired_declaration_verdict_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     document = json.loads(frame(Status.PASS))
     document["rules"]["ALLOW"] = ["allowed_dependency", "DECLARATION"]
@@ -69,39 +55,6 @@ def _matrix() -> list[tuple[str, dict, list[str], int, str]]:
         (Status.UNKNOWN, 2, "1 of 1 rules cannot be decided"),
     ):
         cases.append((f"plain-{status}", json.loads(frame(status)), ["validate"], code, reason))
-    accepted = json.loads(frame(Status.UNKNOWN))
-    accepted["baseline"] = _baseline("current", 2, unknowns=52)
-    cases.append(
-        (
-            "accepted-unknown",
-            accepted,
-            ["validate", "--baseline", "b.json"],
-            2,
-            "52 accepted items stay UNKNOWN",
-        )
-    )
-    debt = json.loads(frame(Status.FAIL))
-    debt["baseline"] = _baseline("current", 0)
-    cases.append(
-        (
-            "accepted-violation",
-            debt,
-            ["validate", "--baseline", "b.json"],
-            0,
-            "1 violations are accepted by the baseline",
-        )
-    )
-    drift = json.loads(frame(Status.PASS))
-    drift["baseline"] = _baseline("drift", 1, new=2)
-    cases.append(
-        (
-            "drift",
-            drift,
-            ["validate", "--baseline", "b.json"],
-            1,
-            "the run differs from the baseline: 2 new",
-        )
-    )
     return cases
 
 
@@ -109,9 +62,6 @@ NAMES = [
     "plain-PASS",
     "plain-FAIL",
     "plain-UNKNOWN",
-    "accepted-unknown",
-    "accepted-violation",
-    "drift",
 ]
 
 
@@ -133,19 +83,16 @@ def test_the_header_word_is_the_meaning_of_the_exit_code(
     assert reason in match[3]
 
 
-def test_a_refused_scan_has_the_same_documented_exit_with_and_without_a_baseline(
+def test_a_refused_scan_exits_2_and_names_the_root_and_the_configuration(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1320: a scan that did not run exits 2; with a baseline it exits 1, and the help says so."""
+    """#1320: a scan that did not run exits 2."""
     document = json.loads(frame(Status.UNKNOWN))
     _refuse(document, "config: gone")
     plain, text = _run(document, ["validate", "--text"], capsys)
-    based, text_with = _run(document, ["validate", "--text", "--baseline", "b.json"], capsys)
-    assert (plain, based) == (2, 1)
+    assert plain == 2
     # AD-776: a refusal of a scan names the root and the configuration.
     assert text.splitlines()[0] == "validate: REFUSED -> exit 2 · root . · config archkeel.toml"
-    assert text_with.splitlines()[0].startswith("validate: REFUSED -> exit 1 · root ")
-    assert "with --baseline and 2 without" in core_only.help_for(core_only.Command.VALIDATE)
 
 
 def _refuse(document: dict, reason: str) -> None:
@@ -406,9 +353,7 @@ def test_each_refusal_kind_has_plain_words_and_its_own_fix(
     from archkeel.cli.core_frame import RefusalKind
 
     message = "cannot open x [Errno 2] No such file or directory: 'x' (os error 2)"
-    core_only._refused(
-        core_only.Command.VALIDATE, RefusalKind(kind), message, False, baseline=False
-    )
+    core_only._refused(core_only.Command.VALIDATE, RefusalKind(kind), message, False)
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "validate: REFUSED -> exit 2"
     assert not re.search(r"Errno|os error|development line|No such file", "\n".join(lines))

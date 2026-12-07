@@ -15,7 +15,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final
 
-from .core_baseline import BaselineResult, read_baseline
 from .core_binding import bind_request
 from .core_evidence import (
     CollectionGap,
@@ -91,8 +90,6 @@ class RefusalKind(StrEnum):
     CORE_BINARY_NOT_FOUND = "core_binary_not_found"
     IO_ERROR = "io_error"
     INTERNAL_ERROR = "internal_error"
-    # AD-731: `--write-baseline` on a run with a refused part; the frame is kept.
-    BASELINE_NOT_WRITTEN = "baseline_not_written"
     # AD-735: the typed refusal of the core for an input over its parse work limit.
     PARSE_WORK_LIMIT = "parse_work_limit"
 
@@ -211,7 +208,6 @@ class CoreFrame:
     topology: Topology | None = None
     explain: Explain | None = None
     html: str | None = None
-    baseline: BaselineResult | None = None
     # The call-resolution counts of the core, or `None` when it did not measure (#1327).
     measures: Mapping[str, int] | None = None
     # AD-540: the one assumption that the collector states for its proofs, when it states one.
@@ -402,7 +398,6 @@ def read_frame(
         topology=frame_topology(frame, rules),
         explain=read_explain(frame["explain"], violations) if "explain" in frame else None,
         html=read_html(response, request) if scan else None,
-        baseline=read_baseline(frame["baseline"], status) if "baseline" in frame else None,
         measures=measures,
         premise=_premise(frame, scan, passes),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),

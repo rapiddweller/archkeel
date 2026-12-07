@@ -6,9 +6,8 @@
 The table is the only place that says what an exit code means. The help prints it, the text header
 states the code with its reason, and a test asserts that the printed word and the code agree.
 
-`exit_for` is the only exit decision. With `--baseline`, exit 2 means that every UNKNOWN is
-accepted, and CI treats it as green. Only a verdict can give that code: a run that did not give a
-verdict, or a file that was not written, exits 1 with a baseline and 2 without one.
+`exit_for` is the only exit decision. Only a verdict gives 0 or 1: a run that did not give a
+verdict, or a file that was not written, exits 2.
 """
 
 from __future__ import annotations
@@ -24,11 +23,11 @@ EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
     0: (
         Status.PASS.value,
         "every rule is decided and passes, or passes under approved premises: read `status` for"
-        " PASS or CONDITIONAL PASS (with a baseline: nothing differs, nothing UNKNOWN)",
+        " PASS or CONDITIONAL PASS",
     ),
     1: (
         Status.FAIL.value,
-        "a rule is violated (with a baseline: the run differs, or it did not run or write a file)",
+        "a rule is violated",
     ),
     2: (
         Status.UNKNOWN.value,
@@ -53,7 +52,7 @@ class Outcome(StrEnum):
     COLLECT_REFUSED = "collect_refused"
     # The command gave no frame: an argument, the core binary, the core or its frame failed.
     COMMAND_REFUSED = "command_refused"
-    # The core gave a frame, and a requested file (report or baseline) was not written.
+    # The core gave a frame, and a requested file (report or timings) was not written.
     DELIVERY_FAILED = "delivery_failed"
     # A command without a verdict did its work: `init` drafted, `skill` installed.
     COMPLETED = "completed"
@@ -64,13 +63,6 @@ def word_of(code: int) -> str:
     return EXIT_TABLE[code][0]
 
 
-def require_baseline_part(frame: CoreFrame, *, asked: bool) -> None:
-    """A frame of a run that the collector did not refuse holds the baseline part it was asked."""
-    collect_refused = any(gap.kind is GapKind.COLLECT for gap in frame.gaps)
-    if asked and frame.baseline is None and not collect_refused:
-        raise CoreError("the core frame lacks the baseline part that the request asked for")
-
-
 def outcome_of(frame: CoreFrame, *, delivered: bool) -> Outcome:
     """The outcome of a run that gave a frame. A refused scan comes before a missing file."""
     if any(gap.kind is GapKind.COLLECT for gap in frame.gaps):
@@ -78,22 +70,15 @@ def outcome_of(frame: CoreFrame, *, delivered: bool) -> Outcome:
     return Outcome.VERDICT if delivered else Outcome.DELIVERY_FAILED
 
 
-def verdict_code(frame: CoreFrame) -> int:
-    """The exit code of the verdict of the frame. With a baseline part, the core decided it."""
-    if frame.baseline is not None:
-        return frame.baseline.exit_code
-    return STATUS_EXIT[frame.status]
-
-
-def exit_for(outcome: Outcome, frame: CoreFrame | None, *, baseline: bool) -> int:
-    """The exit code of a command. `baseline` is true when the command compares with a file."""
+def exit_for(outcome: Outcome, frame: CoreFrame | None) -> int:
+    """The exit code of a command."""
     match outcome:
         case Outcome.VERDICT:
             if frame is None:
                 raise CoreError("a verdict without a frame has no exit code")
-            return verdict_code(frame)
+            return STATUS_EXIT[frame.status]
         case Outcome.COLLECT_REFUSED | Outcome.COMMAND_REFUSED | Outcome.DELIVERY_FAILED:
-            return 1 if baseline else 2
+            return 2
         case Outcome.COMPLETED:
             return 0
 

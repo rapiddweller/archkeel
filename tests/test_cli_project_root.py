@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""One project root for `init`, auto-init, the configuration reason, the baseline and the request.
+"""One project root for `init`, auto-init, the configuration reason and the request.
 
 The root is an explicit `--root`, else the top of the Git work tree (AD-735). A baseline that a
 run writes is the file that the same run reads back, and `init` drafts where `validate` reads.
@@ -42,16 +42,6 @@ def _core(built: Path, root: Path, *flags: str) -> tuple[int, dict[str, object]]
     done = command(built / f"archkeel-core{SUFFIX}", root, "--json", *flags)
     assert "Traceback" not in done.stderr, done.stderr
     return done.returncode, json.loads(done.stdout)
-
-
-def test_a_baseline_written_with_an_explicit_root_is_read_back(built: Path, tmp_path: Path) -> None:
-    sub = _nested(tmp_path)
-    code, result = _core(built, sub, "--write-baseline", "b.json")
-    assert code == 0, result
-    assert (sub / "b.json").is_file() and not (tmp_path / "b.json").exists()
-    code, result = _core(built, sub, "--baseline", "b.json")
-    assert code == 0, result
-    assert result["baseline"]["state"] == "current"  # type: ignore[index]
 
 
 def test_init_in_a_folder_of_a_work_tree_drafts_at_the_top(

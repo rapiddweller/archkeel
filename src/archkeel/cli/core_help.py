@@ -40,17 +40,13 @@ _COMMON: Final = """\
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
-usage: archkeel validate [--root PATH] [--config PATH] [--baseline FILE | --write-baseline FILE]
-                         [--timings FILE] [--json | --text | --summary] [--all] [--verbose]
+usage: archkeel validate [--root PATH] [--config PATH] [--timings FILE]
+                         [--json | --text | --summary] [--all] [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 
 options:
 {common}
-  --baseline FILE        Compare with this baseline file below the root, in both directions: a
-                         new gap or violation, and an accepted item that is gone, exit 1.
-  --write-baseline FILE  Write the baseline of this run to this file below the root.
-                         A baseline records UNKNOWN items; it does not decide them.
 
 {output}
 
@@ -58,15 +54,11 @@ Verification requires a contract. Use `archkeel init` to draft it, then review t
 
 exit codes:
 {table}
-  With --baseline, the core decides the code: a difference exits 1 and an accepted UNKNOWN
-  exits 2. A scan or command that could not run, and a file that was not written, exit 1
-  with --baseline and 2 without it, because exit 2 with a baseline means that every UNKNOWN is
-  accepted.
 
 examples:
   archkeel validate
   archkeel validate --summary     # in CI: a short log, the exit code decides the job
-  archkeel validate --baseline archkeel-baseline.json --text
+  archkeel validate --text
 """
 _REPORT: Final = """\
 usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format html|json|markdown]]

@@ -114,7 +114,7 @@ The [onboarding guide](docs/onboarding.md) walks through a first decision.
 | FAIL | At least one rule has a recorded violation. | 1 |
 | UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 2 |
 
-A refusal also exits 2 by default. Baselines have their own [exit rules](docs/reference.md#baselines).
+A refusal also exits 2. The violation baseline is retired in 5.0 ([reference](docs/reference.md#baselines)).
 
 ### In CI
 
