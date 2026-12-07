@@ -79,5 +79,6 @@ def test_a_refused_marker_6_run_is_not_a_pass_for_the_exit_code_or_the_frame(
         code = core_only.run(["validate", "--root", str(_repository(tmp_path)), "--json"])
     frame = json.loads(output.getvalue())
     assert code == 2, frame
-    assert frame.get("outcome") == "command_refused" and "status" not in frame, frame
+    # AD-735: a refusal has no verdict, so its status is null (the key stays in the envelope).
+    assert frame.get("outcome") == "command_refused" and frame["status"] is None, frame
     assert "symbol-level through port" in json.dumps(frame), frame

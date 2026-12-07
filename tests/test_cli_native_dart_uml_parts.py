@@ -45,6 +45,7 @@ def test_wrong_and_conflicting_part_owners_cite_each_directive(
         edits.append({"path": "lib/other.dart", "append": "\npart 'model_members.dart';\n"})
     with fixture_tree(ROOT, edits) as root:
         code, result = run("report", "--root", str(root))
-    assert (code, result["status"], result["outcome"]) == (2, "UNKNOWN", "command_refused")
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (code, result["status"], result["outcome"]) == (2, None, "command_refused")
     assert "symbol-level UML target" in result["refusal"]["message"]
     assert "frame" not in result

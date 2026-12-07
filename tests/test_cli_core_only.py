@@ -14,7 +14,7 @@ import pytest
 
 from archkeel.cli import core_arguments, core_only
 from archkeel.cli.core_frame import CoreCommand as Command
-from archkeel.cli.core_frame import RefusalKind, Status
+from archkeel.cli.core_frame import RefusalKind
 
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = """
@@ -90,7 +90,8 @@ def test_a_command_of_the_release_line_stays_registered_and_refuses_with_its_kin
     assert done.returncode == 2
     assert done.stderr == ""
     document = json.loads(done.stdout)
-    assert document["status"] == "UNKNOWN" and document["exit_code"] == 2
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert document["status"] is None and document["exit_code"] == 2
     assert document["refusal"]["kind"] == "not_on_this_development_line"
     message = document["refusal"]["message"]
     assert message.startswith(f"{command} is not available in ArchKeel 5.0 yet")
@@ -239,7 +240,8 @@ def test_an_unknown_command_or_argument_is_invalid_input(
     monkeypatch.setattr(core_only, "locate_core", no_binary)
     assert core_only.run([*arguments, "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == Status.UNKNOWN
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert result["status"] is None
     assert result["refusal"]["kind"] == RefusalKind.INVALID_INPUT
 
 

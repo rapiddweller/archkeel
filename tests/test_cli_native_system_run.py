@@ -157,7 +157,8 @@ def test_a_system_run_that_the_core_cannot_decide_is_refused(
 
     # A refused scan exits 1 with a baseline (AD-546) and 2 without one; it is never a PASS.
     assert exit_code != 0, result
-    assert result["status"] == "UNKNOWN"
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert result["status"] is None
     assert cause in json.dumps(result), result
 
 

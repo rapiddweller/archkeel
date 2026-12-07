@@ -44,10 +44,7 @@ class Generator:
     done = command(release_core, root, "--json")
     result = json.loads(done.stdout)
 
-    assert (done.returncode, result["status"], result["outcome"]) == (
-        2,
-        "UNKNOWN",
-        "command_refused",
-    )
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (done.returncode, result["status"], result["outcome"]) == (2, None, "command_refused")
     assert "ForbiddenEffectUnderCondition" in result["refusal"]["message"]
     assert "frame" not in result
