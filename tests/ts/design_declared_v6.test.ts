@@ -77,6 +77,13 @@ test("an entry that the schema refuses is named and not drawn; a marker-5 node i
   assert.equal(interfacesFromDocuments(new Map([["component:api", view(api, "archkeel-contract-5")]])).interfaces.length, 0);
 });
 
+// Codex finding (#2506): a missing signature must not hide the errors that the contract does declare.
+test("an operation with errors and no signature shows both the notice and the errors", () => {
+  const bare = { ...api, provides: [{ id: "calls", operations: [{ name: "ping", async: true, errors: ["Failure"] }] }] };
+  const [declared] = interfacesFromDocuments(withModel(bare)).interfaces;
+  assert.equal(signatureLine(declared.operations[0]), "+ ping · signature not declared throws Failure «async»");
+});
+
 test("a type expression reads as text", () => {
   assert.equal(typeText({ tuple: ["a", { map: ["text", { optional: "b" }] }] }), "(a, map<text, optional<b>>)");
 });

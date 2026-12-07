@@ -190,7 +190,10 @@ export interface ContractJsonProps {
 export function signatureLine({ name, parameters, returns, errors, async, signatureStated, planned }: DesignOperation) {
   const lifecycle = planned ? " «planned»" : "";
   // The contract states no signature: say so. An empty parameter list is a signature (`name()`).
-  if (signatureStated === false) return `+ ${name} · signature not declared${async ? " «async»" : ""}${lifecycle}`;
+  if (signatureStated === false) {
+    const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
+    return `+ ${name} · signature not declared${raises}${async ? " «async»" : ""}${lifecycle}`;
+  }
   const args = parameters.map(parameter => {
     const label = parameter.omittable ? `${parameter.name}?` : parameter.name;
     return parameter.type == null ? label : `${label}: ${parameter.type}`;

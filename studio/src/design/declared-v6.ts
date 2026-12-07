@@ -124,11 +124,6 @@ function parse(componentId: string, view: ContractNodeView, refused: string[]): 
   return { componentId, contractId: typeof id === "string" ? id : null, entries, types, grants };
 }
 
-/**
- * A declared consumer is a grant of a consumer document whose reference `interface.operation` names an interface and
- * an operation that exist in the provider document, once each. It needs no source code and no binding. A reference
- * that resolves to none or to more than one is named in `refused` and gives no socket.
- */
 /** Every document by its contract id. A provider exists only when the id names exactly one document. */
 function indexById(parsed: readonly ParsedDocument[]): Map<string, ParsedDocument[]> {
   const index = new Map<string, ParsedDocument[]>();
@@ -143,6 +138,11 @@ function uniqueProvider(index: ReadonlyMap<string, readonly ParsedDocument[]>, i
   return found.length === 1 ? found[0] : undefined;
 }
 
+/**
+ * A declared consumer is a grant of a consumer document whose reference `interface.operation` names an interface and
+ * an operation that exist in the provider document, once each. It needs no source code and no binding. A reference
+ * that resolves to none or to more than one is named in `refused` and gives no socket.
+ */
 function declaredConsumers(
   parsed: readonly ParsedDocument[], providers: ReadonlyMap<string, readonly ParsedDocument[]>, refused: string[],
 ): Map<string, DesignConsumer[]> {

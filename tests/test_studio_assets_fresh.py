@@ -71,3 +71,43 @@ def test_a_missing_generated_module_makes_the_assets_stale(
     _tree(tmp_path, monkeypatch)
     studio_ui.generated_outputs()[2].unlink()
     assert not studio_ui.assets_are_current()
+
+
+def test_sequential_generator_writes_do_not_make_fresh_assets_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Generator A writes, then generator B writes: A's file is older than B's. That is not stale."""
+    _tree(tmp_path, monkeypatch)
+    base = time.time_ns() + 10**10
+    first, *_, last = studio_ui.generated_outputs()
+    for step, path in enumerate(studio_ui.generated_outputs()):
+        os.utime(path, ns=(base + step * 10**6, base + step * 10**6))
+    # The compiled outputs come after the last generated file.
+    compiled = [
+        path
+        for path in (tmp_path / "assets").rglob("*")
+        if path.is_file() and path not in studio_ui.generated_outputs()
+    ]
+    for path in compiled:
+        os.utime(path, ns=(base + 10**8, base + 10**8))
+    assert first.stat().st_mtime_ns < last.stat().st_mtime_ns
+    assert studio_ui.assets_are_current()
+
+
+def test_a_generated_module_older_than_its_generator_is_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tree(tmp_path, monkeypatch)
+    generator = studio_ui.generator_inputs()[0]
+    module = studio_ui.generated_outputs()[0]
+    os.utime(generator, ns=(module.stat().st_mtime_ns + 10**9,) * 2)
+    assert not studio_ui.assets_are_current()
+
+
+def test_compiled_output_older_than_a_generated_module_is_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tree(tmp_path, monkeypatch)
+    module = studio_ui.generated_outputs()[1]
+    os.utime(module, ns=(time.time_ns() + 10**12,) * 2)
+    assert not studio_ui.assets_are_current()

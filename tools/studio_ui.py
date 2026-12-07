@@ -59,25 +59,34 @@ def generated_outputs() -> list[Path]:
 
 
 def assets_are_current() -> bool:
+    """Compare each product with what it comes from, never with a sibling product.
+
+    A generated module comes from the schemas and generators. The compiled output comes from every source file,
+    the generated modules, the build files and the generators. Generators that run one after the other write
+    their modules at different times: that order alone says nothing about staleness.
+    """
     source = STUDIO / "src"
-    inputs = [file for file in source.rglob("*") if file.is_file()]
-    inputs.extend(generator_inputs())
+    generated = set(generated_outputs())
+    sources = [file for file in source.rglob("*") if file.is_file()]
+    generators = generator_inputs()
+    if not all(file.is_file() for file in (*generated, *generators)):
+        return False
+    newest_generator = max(file.stat().st_mtime_ns for file in generators)
+    if any(file.stat().st_mtime_ns < newest_generator for file in generated):
+        return False
+    builders = (
+        STUDIO / "tsconfig.json",
+        STUDIO / "package-lock.json",
+        Path(__file__),
+        ROOT / "tools/browser-runtime/package-lock.json",
+    )
     outputs = [ASSETS / file for file in (BUNDLE, BUNDLE_CSS, LICENSES)]
-    outputs.extend(generated_outputs())
     outputs.extend(
         ASSETS / file.relative_to(source).with_suffix(".js")
-        for file in inputs
+        for file in sources
         if file.suffix in {".ts", ".tsx"} and not file.name.endswith(".d.ts")
     )
-    inputs.extend(
-        (
-            STUDIO / "tsconfig.json",
-            STUDIO / "package-lock.json",
-            Path(__file__),
-            ROOT / "tools/browser-runtime/package-lock.json",
-        )
-    )
-    latest = max(file.stat().st_mtime_ns for file in inputs)
+    latest = max(file.stat().st_mtime_ns for file in (*sources, *builders, *generators))
     return all(file.is_file() and file.stat().st_mtime_ns >= latest for file in outputs)
 
 
