@@ -186,18 +186,30 @@ const interfaceLayering = {
   "elk.spacing.nodeNode": "26",
 };
 
-export function signatureLine({ name, parameters, returns, errors, async }: DesignOperation) {
-  const args = parameters.map(parameter => parameter.type == null ? parameter.name
-    : `${parameter.name}: ${parameter.type}`).join(", ");
+export function signatureLine({ name, parameters, returns, errors, async, signatureStated, planned }: DesignOperation) {
+  const lifecycle = planned ? " «planned»" : "";
+  // The contract states no signature: say so. An empty parameter list is a signature (`name()`).
+  if (signatureStated === false) return `+ ${name} · signature not declared${async ? " «async»" : ""}${lifecycle}`;
+  const args = parameters.map(parameter => {
+    const label = parameter.omittable ? `${parameter.name}?` : parameter.name;
+    return parameter.type == null ? label : `${label}: ${parameter.type}`;
+  }).join(", ");
   const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
-  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}`;
+  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}${lifecycle}`;
 }
 
-// The member lines of a data type card: the fields of a record or the values of an enumeration, as declared.
-export function memberLines(type: { fields?: readonly { name: string; type: string; omittable: boolean }[]; values?: readonly string[] }) {
+// The member lines of a data type card, as declared: fields, enumeration values with their fields, and methods.
+export function memberLines(type: {
+  fields?: readonly { name: string; type: string; omittable: boolean }[];
+  values?: readonly { name: string; fields: readonly { name: string; type: string; omittable: boolean }[] }[];
+  methods?: readonly DesignOperation[];
+}) {
+  const field = (entry: { name: string; type: string; omittable: boolean }) =>
+    `${entry.name}${entry.omittable ? "?" : ""}: ${entry.type}`;
   return [
-    ...(type.fields ?? []).map(field => `${field.name}${field.omittable ? "?" : ""}: ${field.type}`),
-    ...(type.values ?? []),
+    ...(type.fields ?? []).map(field),
+    ...(type.values ?? []).map(value => value.fields.length ? `${value.name}(${value.fields.map(field).join(", ")})` : value.name),
+    ...(type.methods ?? []).map(signatureLine),
   ];
 }
 

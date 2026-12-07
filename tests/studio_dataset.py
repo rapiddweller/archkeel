@@ -237,6 +237,7 @@ def marker_6_documents() -> dict[str, Row]:
                             "parameters": [
                                 {"name": "cursor", "type": {"optional": "text"}},
                                 {"name": "level", "type": "Level"},
+                                {"name": "limit", "type": "int", "omittable": True},
                             ],
                             "returns": "bool",
                         },
@@ -247,7 +248,11 @@ def marker_6_documents() -> dict[str, Row]:
         ],
         "types": [
             {"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]},
-            {"kind": "enumeration", "name": "Level", "values": ["Low", "High"]},
+            {
+                "kind": "enumeration",
+                "name": "Level",
+                "values": ["Low", {"name": "High", "fields": [{"name": "by", "type": "int"}]}],
+            },
         ],
     }
     root = {

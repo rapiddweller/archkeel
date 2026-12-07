@@ -31,6 +31,8 @@ export type DeclaredHold = NonNullable<MapResponse["declared_hold"]>[number];
 export interface DesignParameter {
   name: string;
   type: string | null;
+  /** `true`: the argument may be left out. Not the same as a type that may hold null (`optional<T>`). */
+  omittable?: boolean;
 }
 
 // One operation of an interface, as declared. Signature fields stay absent when the contract states none.
@@ -44,6 +46,10 @@ export interface DesignOperation {
   errors?: readonly string[];
   /** `true` when the reply comes later. Absent: not stated. */
   async?: boolean;
+  /** `false`: the contract states no signature (not the same as an empty parameter list). Absent: not stated (marker 5). */
+  signatureStated?: boolean;
+  /** `true`: declared in the contract, not yet in code. */
+  planned?: boolean;
 }
 
 // A data type that a declared operation references.
@@ -56,8 +62,19 @@ export interface DesignDataType {
   referencedBy: readonly string[];
   /** The fields of a record, as declared. Absent: not stated. */
   fields?: readonly DesignField[];
-  /** The values of an enumeration, as declared. A value that carries fields shows them in the name. */
-  values?: readonly string[];
+  /** The values of an enumeration, as declared. A value may carry fields (a sum type). */
+  values?: readonly DesignEnumValue[];
+  /** The methods of the type, as declared. They reuse the operation model. */
+  methods?: readonly DesignOperation[];
+  /** The component whose document declares the type, when it is not the provider of the interface. */
+  owner?: string;
+  /** `true`: declared in the contract, not yet in code. */
+  planned?: boolean;
+}
+
+export interface DesignEnumValue {
+  name: string;
+  fields: readonly DesignField[];
 }
 
 export interface DesignField {

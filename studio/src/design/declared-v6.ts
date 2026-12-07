@@ -45,24 +45,30 @@ function operationOf(interfaceId: string, operation: Operation): DesignOperation
     id: `${interfaceId}.${operation.name}`,
     name: operation.name,
     visibility: null,
-    parameters: operation.signature?.parameters.map(parameter => ({ name: parameter.name, type: typeText(parameter.type) })) ?? [],
+    parameters: operation.signature?.parameters.map(parameter => ({
+      name: parameter.name, type: typeText(parameter.type), omittable: parameter.omittable === true })) ?? [],
+    signatureStated: operation.signature !== undefined,
+    planned: operation.lifecycle === "planned",
     returns: operation.signature ? typeText(operation.signature.returns) : null,
     errors: (operation.errors ?? []).map(typeText),
     async: operation.async === true,
   };
 }
 
-function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly string[]): DesignDataType {
+function fieldsOf(fields: readonly { name: string; type: TypeExpr; omittable?: boolean }[]) {
+  return fields.map(field => ({ name: field.name, type: typeText(field.type), omittable: field.omittable === true }));
+}
+
+function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly string[], owner?: string): DesignDataType {
+  const id = `${interfaceId}:${owner === undefined ? "" : `${owner}:`}${type.name}`;
   const base = {
-    id: `${interfaceId}:${type.name}`, name: type.name, qualifiedName: type.name, referencedBy,
+    id, name: type.name, qualifiedName: owner === undefined ? type.name : `${owner}.${type.name}`, referencedBy, planned: type.lifecycle === "planned",
+    methods: type.methods?.map(method => operationOf(id, method)), ...(owner === undefined ? {} : { owner }),
   };
-  if (type.kind === "record") {
-    return { ...base, kind: "record", fields: type.fields.map(field => ({
-      name: field.name, type: typeText(field.type), omittable: field.omittable === true })) };
-  }
+  if (type.kind === "record") return { ...base, kind: "record", fields: fieldsOf(type.fields) };
   if (type.kind === "enumeration") {
     return { ...base, kind: "enumeration", values: type.values.map(value =>
-      typeof value === "string" ? value : `${value.name}(${value.fields.map(field => field.name).join(", ")})`) };
+      typeof value === "string" ? { name: value, fields: [] } : { name: value.name, fields: fieldsOf(value.fields) }) };
   }
   return { ...base, kind: "opaque" };
 }
@@ -155,6 +161,8 @@ export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractN
   const parsed = [...documents].filter(([, view]) => view.marker === "archkeel-contract-6")
     .map(([componentId, view]) => parse(componentId, view, refused));
   const consumersOf = declaredConsumers(parsed, refused);
+  const providers = new Map<string, ParsedDocument>();
+  for (const document of parsed) if (document.contractId !== null) providers.set(document.contractId, document);
   const interfaces: DesignInterface[] = [];
   for (const document of parsed) {
     for (const entry of document.entries) {
@@ -169,8 +177,23 @@ export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractN
         ];
         for (const name of names) referenced.set(name, [...(referenced.get(name) ?? []), `${id}.${operation.name}`]);
       }
-      const dataTypes = document.types.filter(type => referenced.has(type.name))
-        .map(type => dataTypeOf(type, id, [...new Set(referenced.get(type.name))]));
+      const dataTypes: DesignDataType[] = [];
+      for (const [name, users] of referenced) {
+        const operationIds = [...new Set(users)];
+        // A name with a dot is `component.Type`: it resolves to the document of that component, by published id.
+        const [ownerId, ...rest] = name.split(".");
+        if (rest.length === 1) {
+          const owner = providers.get(ownerId);
+          const type = owner?.types.find(candidate => candidate.name === rest[0]);
+          if (owner && type) dataTypes.push(dataTypeOf(type, id, operationIds, owner.componentId));
+          else refused.push(`${document.componentId}: type ${name} does not resolve to a declared type`);
+          continue;
+        }
+        // A bare name is a type of this document or a builtin. The grammar publishes no list of builtins, so a bare
+        // name that no type of this document declares is shown as no card, not as a missing type.
+        const type = document.types.find(candidate => candidate.name === name);
+        if (type) dataTypes.push(dataTypeOf(type, id, operationIds));
+      }
       interfaces.push({
         id, name: entry.id, providerId: document.componentId, operations, dataTypes,
         consumers: consumersOf.get(id) ?? [],
