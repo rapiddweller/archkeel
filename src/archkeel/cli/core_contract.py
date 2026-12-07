@@ -38,6 +38,7 @@ from typing import Final
 
 from .core_binary import confirm, locate_core
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
+from .core_schema import schema_file
 from .native_scan import SCAN_PROTOCOL, exchange
 
 AUTHORIZATION: Final = (
@@ -56,15 +57,33 @@ _EDIT_SCHEMA: Final = "archkeel-core-edit-2"
 _MAX_RESPONSE_BYTES: Final = 64 << 20
 
 
-class Outcome(StrEnum):
-    """What an edit came to, as the Core defines it. Only the shell can state `could_not_run` for a
-    request that was not sent and `unknown_outcome` for an answer that is lost."""
+@dataclass(frozen=True)
+class Outcome:
+    """One outcome of an edit. The Core enum defines it; this is a row of the generated file
+    `schema/archkeel-edit-outcomes-1.json`, never a second table."""
 
-    APPLIED = "applied"
-    REFUSED = "refused"
-    COULD_NOT_RUN = "could_not_run"
-    FAILED_AFTER_WRITE = "failed_after_write"
-    UNKNOWN_OUTCOME = "unknown_outcome"
+    value: str
+    exit_code: int
+    caller_side: bool
+    core_sends: bool
+    read_revision_before_retry: bool
+
+
+def _load_outcomes() -> dict[str, Outcome]:
+    path = schema_file("archkeel-edit-outcomes-1.json")
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))["outcomes"]
+        return {row["name"]: Outcome(**{"value": row.pop("name"), **row}) for row in rows}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise CoreError(f"the outcome definition cannot be read: {error!r}") from error
+
+
+OUTCOMES: Final = _load_outcomes()
+APPLIED: Final = OUTCOMES["applied"]
+REFUSED: Final = OUTCOMES["refused"]
+COULD_NOT_RUN: Final = OUTCOMES["could_not_run"]
+FAILED_AFTER_WRITE: Final = OUTCOMES["failed_after_write"]
+UNKNOWN_OUTCOME: Final = OUTCOMES["unknown_outcome"]
 
 
 class Cause(StrEnum):
@@ -75,16 +94,6 @@ class Cause(StrEnum):
     UNSAFE = "unsafe"
     STORE = "store"
     EXISTS = "exists"
-
-
-_EXIT: Final = {
-    Outcome.APPLIED: 0,
-    Outcome.REFUSED: 1,
-    Outcome.COULD_NOT_RUN: 2,
-    Outcome.FAILED_AFTER_WRITE: 3,
-    Outcome.UNKNOWN_OUTCOME: 3,
-}
-_READ_BEFORE_RETRY: Final = {Outcome.FAILED_AFTER_WRITE, Outcome.UNKNOWN_OUTCOME}
 
 
 class RevisionReason(StrEnum):
@@ -123,11 +132,11 @@ class EditResult:
     @property
     def applied(self) -> bool:
         """True when the file was replaced."""
-        return self.outcome is Outcome.APPLIED
+        return self.outcome is APPLIED
 
     def exit_code(self) -> int:
         """The exit code of the command for this result."""
-        return _EXIT[self.outcome]
+        return self.outcome.exit_code
 
     def as_json(self) -> dict[str, object]:
         """The result as the command line and MCP show it."""
@@ -138,7 +147,7 @@ class EditResult:
             "files": list(self.files),
             "message": self.message,
             "exit_code": self.exit_code(),
-            "read_revision_before_retry": self.outcome in _READ_BEFORE_RETRY,
+            "read_revision_before_retry": self.outcome.read_revision_before_retry,
             "authorized": False,
             "authorization": AUTHORIZATION,
         }
@@ -192,7 +201,10 @@ def parse_answer(raw: bytes) -> EditResult:
         allowed = {"schema_version", "outcome", "cause", "revision", "files", "message"}
         if extra := sorted(set(answer) - allowed):
             raise CoreError(f"unknown fields: {', '.join(extra)}")
-        outcome = Outcome(as_text(answer["outcome"], "outcome"))
+        name = as_text(answer["outcome"], "outcome")
+        if name not in OUTCOMES or not OUTCOMES[name].core_sends:
+            raise CoreError(f"the Core never sends the outcome {name!r}")
+        outcome = OUTCOMES[name]
         files = as_text_list(answer["files"], "files")
         cause = Cause(as_text(answer["cause"], "cause")) if "cause" in answer else None
         message = as_text(answer["message"], "message") if "message" in answer else None
@@ -207,15 +219,15 @@ def _check_shape(
     outcome: Outcome, cause: Cause | None, revision: str | None, files: tuple[str, ...]
 ) -> None:
     """Each outcome has one shape. A mixed answer cannot be trusted."""
-    if outcome is Outcome.APPLIED:
+    if outcome is APPLIED:
         ok = cause is None and revision is not None and len(files) == 1
-    elif outcome is Outcome.REFUSED:
+    elif outcome is REFUSED:
         ok = (
             cause is not None and not files
         )  # a refusal that names a file is malformed: a write happened
-    elif outcome is Outcome.COULD_NOT_RUN:
+    elif outcome is COULD_NOT_RUN:
         ok = cause is not None and not files and revision is None
-    elif outcome is Outcome.FAILED_AFTER_WRITE:
+    elif outcome is FAILED_AFTER_WRITE:
         ok = cause in (Cause.UNSAFE, Cause.STORE) and len(files) == 1 and revision is None
     else:
         ok = False  # the Core never sends unknown_outcome
@@ -236,9 +248,9 @@ def run_edit(
         return apply_edit(root, binary, expected_revision, edit)
     except AnswerUnreadable as error:
         text = f"{error}; a write may have happened: read the current revision before retrying"
-        return shell_result(Outcome.UNKNOWN_OUTCOME, text)
+        return shell_result(UNKNOWN_OUTCOME, text)
     except (CoreError, OSError, ValueError, RecursionError) as error:
-        return shell_result(Outcome.COULD_NOT_RUN, str(error))
+        return shell_result(COULD_NOT_RUN, str(error))
 
 
 def apply_edit(
@@ -303,7 +315,7 @@ def run(argv: Sequence[str]) -> int:
             return 0
         result = run_edit(root, binary, options.expected_revision, _read_edit(options))
     except (CoreError, OSError, ValueError, RecursionError) as error:
-        result = shell_result(Outcome.COULD_NOT_RUN, str(error))
+        result = shell_result(COULD_NOT_RUN, str(error))
     print(json.dumps(result.as_json()))
     return result.exit_code()
 

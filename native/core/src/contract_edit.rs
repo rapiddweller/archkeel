@@ -46,8 +46,8 @@ fn failure(error: archkeel_collect::DirectoryReadError) -> WriteFailure {
 /// * `unknown_outcome`: the answer was lost or cannot be trusted. Only a caller that lost the answer can
 ///   report it; the Core never sends it. Read the current revision before retrying.
 ///
-/// Exit codes of the command line: 0 applied, 1 refused, 2 could_not_run, 3 failed_after_write and
-/// unknown_outcome.
+/// The exit class, the caller-side outcomes and the retry rule are methods of this enum; the shell reads them
+/// from the generated `schema/archkeel-edit-outcomes-1.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Outcome {
@@ -55,6 +55,61 @@ pub(crate) enum Outcome {
     Refused,
     CouldNotRun,
     FailedAfterWrite,
+    UnknownOutcome,
+}
+
+impl Outcome {
+    pub(crate) const ALL: [Outcome; 5] = [
+        Outcome::Applied,
+        Outcome::Refused,
+        Outcome::CouldNotRun,
+        Outcome::FailedAfterWrite,
+        Outcome::UnknownOutcome,
+    ];
+
+    /// The exit class of the command line. The one table; the shell reads it from the generated file.
+    pub(crate) const fn exit_code(self) -> u8 {
+        match self {
+            Outcome::Applied => 0,
+            Outcome::Refused => 1,
+            Outcome::CouldNotRun => 2,
+            Outcome::FailedAfterWrite | Outcome::UnknownOutcome => 3,
+        }
+    }
+
+    /// The caller states these two itself: a request it did not send, an answer it lost. The Core also
+    /// sends `could_not_run` for a request that is not an edit; it never sends `unknown_outcome`.
+    pub(crate) const fn caller_side(self) -> bool {
+        matches!(self, Outcome::CouldNotRun | Outcome::UnknownOutcome)
+    }
+
+    pub(crate) const fn core_sends(self) -> bool {
+        !matches!(self, Outcome::UnknownOutcome)
+    }
+
+    /// A write may have happened: the caller must read the current revision before it retries.
+    pub(crate) const fn read_revision_before_retry(self) -> bool {
+        matches!(self, Outcome::FailedAfterWrite | Outcome::UnknownOutcome)
+    }
+}
+
+/// The text of `schema/archkeel-edit-outcomes-1.json`, generated from `Outcome`.
+pub(crate) fn outcomes_text() -> String {
+    let rows: Vec<_> = Outcome::ALL
+        .iter()
+        .map(|outcome| {
+            serde_json::json!({
+                "name": serde_json::to_value(outcome).unwrap(),
+                "exit_code": outcome.exit_code(),
+                "caller_side": outcome.caller_side(),
+                "core_sends": outcome.core_sends(),
+                "read_revision_before_retry": outcome.read_revision_before_retry(),
+            })
+        })
+        .collect();
+    let document =
+        serde_json::json!({"schema_version": "archkeel-edit-outcomes-1", "outcomes": rows});
+    serde_json::to_string_pretty(&document).unwrap() + "\n"
 }
 
 /// Why an edit did not apply. A cause is separate from the outcome: the outcome says what happened to the

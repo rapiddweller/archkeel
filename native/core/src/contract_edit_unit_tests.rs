@@ -98,3 +98,44 @@ fn a_request_that_is_not_executed_is_could_not_run() {
     assert_eq!(found["files"], json!([]));
     assert_eq!(found["schema_version"], "archkeel-core-edit-2");
 }
+
+fn outcomes_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../schema/archkeel-edit-outcomes-1.json")
+}
+
+#[test]
+#[ignore = "writes the outcome definition"]
+fn write_outcomes_file() {
+    std::fs::write(outcomes_path(), super::outcomes_text()).unwrap();
+}
+
+#[test]
+fn the_committed_outcome_definition_is_the_one_the_enum_generates() {
+    let committed = std::fs::read_to_string(outcomes_path()).unwrap();
+    assert_eq!(
+        committed,
+        super::outcomes_text(),
+        "run `cargo test -p archkeel-core write_outcomes_file -- --ignored`"
+    );
+}
+
+#[test]
+fn the_core_never_sends_a_caller_side_outcome() {
+    assert!(
+        super::Outcome::ALL
+            .iter()
+            .filter(|o| o.caller_side())
+            .count()
+            == 2
+    );
+    for found in [
+        answer(Err(WriteError::Invalid("x".into()))),
+        answer(Err(WriteError::Exists("x".into()))),
+    ] {
+        assert!(!matches!(
+            found["outcome"].as_str(),
+            Some("could_not_run" | "unknown_outcome")
+        ));
+    }
+}

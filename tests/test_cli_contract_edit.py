@@ -17,10 +17,15 @@ import pytest
 from archkeel import explorer_mcp
 from archkeel.cli import core_contract
 from archkeel.cli.core_contract import (
+    APPLIED,
+    COULD_NOT_RUN,
+    FAILED_AFTER_WRITE,
+    OUTCOMES,
+    REFUSED,
+    UNKNOWN_OUTCOME,
     AnswerUnreadable,
     Cause,
     EditTooLarge,
-    Outcome,
     RevisionReason,
     RevisionUnavailable,
 )
@@ -159,7 +164,7 @@ def test_each_outcome_has_one_exit_code_and_a_cause_is_a_separate_field(
         raw = _answer(outcome="refused", cause=cause.value, files=[], message="text")
         _canned(monkeypatch, raw)
         result = core_contract.apply_edit(tmp_path, Path("core"), "r", {"op": "x"})
-        assert (result.outcome, result.cause, result.exit_code()) == (Outcome.REFUSED, cause, 1)
+        assert (result.outcome, result.cause, result.exit_code()) == (REFUSED, cause, 1)
         assert result.as_json()["read_revision_before_retry"] is False
     for cause in (Cause.UNSAFE, Cause.STORE):
         raw = _answer(
@@ -167,14 +172,14 @@ def test_each_outcome_has_one_exit_code_and_a_cause_is_a_separate_field(
         )
         _canned(monkeypatch, raw)
         result = core_contract.apply_edit(tmp_path, Path("core"), "r", {"op": "x"})
-        assert (result.outcome, result.cause) == (Outcome.FAILED_AFTER_WRITE, cause)
+        assert (result.outcome, result.cause) == (FAILED_AFTER_WRITE, cause)
         assert result.files == ("a/.archkeel.json",) and result.exit_code() == 3
         assert result.as_json()["read_revision_before_retry"] is True
         assert result.as_json()["authorized"] is False
     raw = _answer(outcome="could_not_run", cause="invalid", files=[], message="m")
     _canned(monkeypatch, raw)
     assert core_contract.apply_edit(tmp_path, Path("core"), "r", {}).exit_code() == 2
-    assert Outcome.UNKNOWN_OUTCOME.value == "unknown_outcome"
+    assert UNKNOWN_OUTCOME.exit_code == 3 and UNKNOWN_OUTCOME.caller_side
 
 
 MALFORMED = {
@@ -315,3 +320,46 @@ def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
     lost = edit_tool(revision, edit)
     assert (lost["outcome"], lost["exit_code"]) == ("unknown_outcome", 3)
     assert lost["read_revision_before_retry"] is True and lost["authorized"] is False
+
+
+def test_the_shell_takes_every_outcome_from_the_generated_definition() -> None:
+    import re
+
+    rust = (Path(__file__).parents[1] / "native/core/src/contract_edit.rs").read_text()
+    variants = re.search(r"pub\(crate\) enum Outcome \{(.*?)\}", rust, re.S).group(1)  # type: ignore[union-attr]
+    names = [
+        re.sub(r"(?<!^)(?=[A-Z])", "_", v.strip().rstrip(",")).lower()
+        for v in variants.split(",")
+        if v.strip()
+    ]
+    assert sorted(OUTCOMES) == sorted(names), "the file is generated from the Rust enum"
+    assert COULD_NOT_RUN.caller_side and not APPLIED.caller_side
+
+
+def test_mcp_revision_returns_the_typed_answer_for_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = _Server()
+    monkeypatch.setattr(
+        core_contract,
+        "locate_core",
+        lambda: (_ for _ in ()).throw(core_contract.CoreError("no core")),
+    )
+    from archkeel.cli import core_binary as binary_module
+
+    monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
+    explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
+    shown = server.tools["contract_revision"]()
+    assert (shown["outcome"], shown["exit_code"], shown["revision"]) == ("could_not_run", 2, None)
+    monkeypatch.setattr(core_contract, "locate_core", lambda: Path("core"))
+    monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
+    server = _Server()
+    explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
+    monkeypatch.setattr(core_contract, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        core_contract, "exchange", lambda *_a, **_k: (b'{"outcome": "refused", "issues": []}', 0)
+    )
+    refused = server.tools["contract_revision"]()
+    assert refused["outcome"] == "could_not_run" and "core_refused_the_contract" in str(
+        refused["message"]
+    )

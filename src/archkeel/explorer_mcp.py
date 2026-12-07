@@ -189,8 +189,8 @@ def _contract_tools(server: "FastMCP", root: Path) -> None:
     from .cli.core_binary import locate_core
     from .cli.core_contract import (
         AUTHORIZATION,
+        COULD_NOT_RUN,
         OUTCOME_TABLE,
-        Outcome,
         read_revision,
         run_edit,
         shell_result,
@@ -199,7 +199,10 @@ def _contract_tools(server: "FastMCP", root: Path) -> None:
 
     def contract_revision() -> Row:
         """Read the revision of the marker-6 contract that the next edit must carry."""
-        return {"revision": read_revision(root, locate_core())}
+        try:
+            return {"revision": read_revision(root, locate_core()), "authorized": False}
+        except (CoreError, OSError, ValueError, RecursionError) as error:
+            return shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None}
 
     def contract_edit(expected_revision: str, edit: Row) -> Row:
         """Send one typed edit to the one Contract Writer; the answer is always returned.
@@ -216,7 +219,7 @@ def _contract_tools(server: "FastMCP", root: Path) -> None:
         try:
             binary = locate_core()
         except (CoreError, OSError) as error:
-            result = shell_result(Outcome.COULD_NOT_RUN, str(error))
+            result = shell_result(COULD_NOT_RUN, str(error))
         else:
             result = run_edit(root, binary, expected_revision, dict(edit))
         return result.as_json() | {"pinned_snapshot_refreshed": False}
