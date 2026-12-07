@@ -98,6 +98,11 @@ test("a grant that resolves to no operation, or to none of one interface, gives 
   assert.deepEqual([lost.interfaces[0].consumers.length, lost.skipped.refused.length], [0, 1]);
 });
 
+test("a grant with the same reference twice is refused by the generated validator (uniqueItems, no require)", () => {
+  const { skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", ["calls.fetch", "calls.fetch"])])]));
+  assert.deepEqual(skipped.refused, ["component:app: a grant"]);
+});
+
 test("a type reference that resolves to no declared type is named, not drawn as a card", () => {
   const lost = { ...api, provides: [{ id: "calls", operations: [{ name: "get", signature: { parameters: [], returns: "nowhere.Type" } }] }] };
   const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(lost)]]));

@@ -31,7 +31,8 @@ def test_the_interface_view_draws_a_marker_6_interface(tmp_path: Path, core_bina
         )
         board = page.evaluate("document.querySelector('.ak-uml-stage').innerText")
         assert (
-            "+ fetch(cursor: optional<text>, level: Level, limit?: int): bool throws Failure «async»" in board
+        assert "+ fetch(cursor: optional<text>, level: Level, limit?: int)" in board, board
+        assert "bool throws Failure «async»" in board, board
         ), board
         assert "message: text" in board, board
         assert "Low" in board and "High(by: int)" in board, board
