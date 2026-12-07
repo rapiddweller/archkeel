@@ -6,11 +6,7 @@
 
 use crate::error::Parsed;
 use crate::json::{Json, Object};
-use crate::model::Component;
-use crate::model_declarations::Declarations;
 use crate::read::fields;
-use crate::rule::Rule;
-use crate::scan_scope::ScanScope;
 use crate::version::ContractVersion;
 
 /// The schema of a directory contract file.
@@ -33,81 +29,6 @@ closed_enum!(
         Value,
     }
 );
-
-record!(
-    pub(crate),
-    /// The original presence of optional fields on one requirement.
-    RequirementPresence {
-        /// The presence of the through field.
-        through: FieldPresence,
-        /// The presence of the decider field.
-        decided_by: FieldPresence,
-    }
-);
-
-record!(
-    pub(crate),
-    /// The original presence of optional node fields before semantic normalization.
-    NodePresence {
-        /// The presence of the layer field.
-        layer: FieldPresence,
-        /// The presence of the public field.
-        public: FieldPresence,
-        /// The presence of the planned field.
-        planned: FieldPresence,
-        /// The presence of the requires field.
-        requires: FieldPresence,
-        /// The presence of the scan field.
-        scan: FieldPresence,
-        /// The presence of the scan tsconfig field.
-        scan_tsconfig: FieldPresence,
-        /// The presence of the decider field.
-        decided_by: FieldPresence,
-        /// The presence of the rules field.
-        rules: FieldPresence,
-        /// The presence of the declarations field.
-        declarations: FieldPresence,
-        /// The presence of optional fields for each requirement, in source order.
-        requirements: Vec<RequirementPresence>,
-    }
-);
-
-/// One parsed node. Directory assembly checks its location and binds its references.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Node {
-    pub(crate) component: Component,
-    pub(crate) rules: Vec<Rule>,
-    pub(crate) declarations: Option<Declarations>,
-    pub(crate) presence: NodePresence,
-    pub(crate) uml_presence: Option<crate::node_uml::UmlPresence>,
-}
-
-impl Node {
-    /// The component that this node declares.
-    pub fn component(&self) -> &Component {
-        &self.component
-    }
-
-    /// The scan settings that this node declares.
-    pub fn scan(&self) -> Option<&ScanScope> {
-        self.component.scan.as_ref()
-    }
-
-    /// Rules declared by a root node.
-    pub fn rules(&self) -> &[Rule] {
-        &self.rules
-    }
-
-    /// Declarations made by a root node.
-    pub fn declarations(&self) -> Option<&Declarations> {
-        self.declarations.as_ref()
-    }
-
-    /// The presence of node and requirement fields in the source document.
-    pub fn presence(&self) -> &NodePresence {
-        &self.presence
-    }
-}
 
 /// An object in a directory contract whose fields the node grammar owns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

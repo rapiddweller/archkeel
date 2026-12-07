@@ -312,3 +312,45 @@ fn file_size_has_its_three_verdicts() {
         "UNKNOWN"
     );
 }
+
+/// One construct site in the module `data.local`: what a collector reports for a written `==` on a string.
+fn with_construct(value: &mut Value) {
+    let owner = "shop.src.data.local_x2e_ts";
+    let evidence = value["facts"]["files"][0]["evidence_id"].clone();
+    let record = json!({"id": "CONSTRUCT-site", "evidence_class": "FACT", "area": "constructs",
+        "kind": "string_literal_compare", "title": "original", "subjects": [owner],
+        "evidence_ids": [evidence], "fact_ids": [], "rule_ids": [], "provenance": [],
+        "data": {"owner": owner, "construct": "string_literal_compare"}});
+    for section in value["facts"]["sections"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        if section["name"] == "constructs" {
+            section["records"] = json!([record]);
+        }
+    }
+}
+
+/// `forbidden_construct` over the TypeScript reply: a written site fails; the absence of a site is UNKNOWN, because
+/// this adapter's support is partial and a partial adapter cannot prove absence; a narrower scan is UNKNOWN too.
+/// A PASS needs an adapter with a full receipt (Python or Rust): not covered here (named gap of this PR).
+#[test]
+fn forbidden_construct_has_its_verdicts_over_the_typescript_reply() {
+    let rules = only(
+        "forbidden_construct",
+        json!({"source": "shop", "constructs": ["string_literal_compare"]}),
+    );
+    let judged = |root: &str, site: bool| {
+        let model =
+            crate::directory_tree_tests::model_changed(&tree(rules.clone()), root, |value| {
+                if site {
+                    with_construct(value);
+                }
+            });
+        word(&model, "R")
+    };
+    assert_eq!(judged("src", true), "FAIL");
+    assert_eq!(judged("src", false), "UNKNOWN");
+    assert_eq!(judged("src/domain", false), "UNKNOWN");
+}

@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::{json, Map, Value};
 
-use crate::{rule_forms, Contract, Node, RuleKind, NODE_SCHEMA};
+use crate::{rule_forms, Contract, RuleKind, NODE_SCHEMA};
 
 fn properties(value: &mut Value) -> Option<&mut Map<String, Value>> {
     value
@@ -417,9 +417,13 @@ fn node_schema(generator: &mut SchemaGenerator) -> Option<Schema> {
     Schema::try_from(schema).ok()
 }
 
-impl JsonSchema for Node {
+/// The shared grammar of rules and declarations. Only its schema exists: the marker-6 schema takes the definitions
+/// of the rule forms and of the declarations from it.
+pub(crate) struct RuleGrammar;
+
+impl JsonSchema for RuleGrammar {
     fn schema_name() -> Cow<'static, str> {
-        "Node".into()
+        "RuleGrammar".into()
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
