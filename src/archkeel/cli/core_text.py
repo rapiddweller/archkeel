@@ -129,7 +129,7 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
         )
     if not counts[RuleStatus.UNKNOWN] and total:
         held = [gap for gap in frame.gaps if gap.kind is not GapKind.COLLECT]
-        draft = [gap for gap in held if gap.kind in DRAFT_KINDS | {GapKind.GRAPH_DRIFT}]
+        draft = [gap for gap in held if gap.kind in DRAFT_KINDS]
         if held and len(draft) == len(held) and any(gap.kind in DRAFT_KINDS for gap in draft):
             return (
                 f"all {total} rules pass; the run stays UNKNOWN because the contract draft "

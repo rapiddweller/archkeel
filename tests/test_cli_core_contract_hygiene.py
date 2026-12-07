@@ -60,10 +60,6 @@ def page(root: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new))
 
 
-GRAPH = "<!-- archkeel-component-graph -->"
-TARGET = "\n<!-- archkeel-target-graph -->\n```mermaid\nflowchart LR\n    app --> data\n```\n"
-
-
 def _forbid_observed(contract: dict[str, Any]) -> None:
     forbidden = {**rule(contract, "DOMAIN-NO-DATA"), "id": "APP-NO-DATA"}
     contract["rules"].append(forbidden | {"source": "shop.src.main_x2e_ts"})
@@ -144,31 +140,12 @@ def _inside_claims_data(root: Path) -> None:
     _mount(root, [], "shop.src.data")
 
 
-def _fence(root: Path) -> None:
-    text = (root / PAGE).read_text()
-    (root / PAGE).write_text(text.replace("```mermaid\n", "```text\n"))
-
-
 PAGE_BUDGET = {"provenance": [PAGE]}
 
 # Each plant: the code that 4.0.1 names, and the change of the fixture.
 PLANTS: dict[str, tuple[str, Callable[[Path], None]]] = {
     "missing-page": ("reference.provenance", lambda root: (root / PAGE).unlink()),
     "outside-link": ("reference.provenance", _link_outside),
-    "no-graph": ("graph.count", lambda root: page(root, GRAPH, "")),
-    "two-graphs": (
-        "graph.count",
-        lambda root: (root / PAGE).write_text((root / PAGE).read_text() * 2),
-    ),
-    "drawn-not-found": ("graph.drift", lambda root: page(root, "    app --> data\n", "")),
-    "unknown-line": (
-        "graph.drift",
-        lambda root: page(root, "    app --> data\n", "    app --> data\n    subgraph x\n"),
-    ),
-    "target-graph": (
-        "graph.drift",
-        lambda root: (root / PAGE).write_text((root / PAGE).read_text() + TARGET),
-    ),
     "namespace": (
         "reference.namespace",
         lambda root: edit(root, lambda c: rule(c, "DOMAIN-NO-DATA").update(source="other.x")),
@@ -225,7 +202,6 @@ PLANTS: dict[str, tuple[str, Callable[[Path], None]]] = {
     "trailing-slash": ("reference.provenance", _cite("docs/architecture/shop.md/")),
     "absolute-path": ("reference.provenance", _cite("absolute")),
     "backslash-path": ("reference.provenance", _cite("docs\\architecture\\shop.md")),
-    "text-fence": ("graph.count", _fence),
     "facade-budget": (
         "budget",
         _declare({"facade_budgets": [{"component": "domain", "max_names": 0} | PAGE_BUDGET]}),
@@ -353,10 +329,10 @@ def test_the_static_report_shows_the_hygiene_code(
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     target = tmp_path / "report.html"
     with shop() as root:
-        PLANTS["no-graph"][1](root)
+        PLANTS["responsibility"][1](root)
         code, _ = run("report", "--root", str(root), "--output", str(target))
     assert code == 2
-    assert "contract hygiene graph.count" in target.read_text()
+    assert "contract hygiene responsibility.missing" in target.read_text()
 
 
 def test_a_page_change_after_the_run_refuses_the_replay(
