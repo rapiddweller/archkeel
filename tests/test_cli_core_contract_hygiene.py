@@ -140,7 +140,6 @@ def _inside_claims_data(root: Path) -> None:
     _mount(root, [], "shop.src.data")
 
 
-
 # Each plant: the code that 4.0.1 names, and the change of the fixture.
 PLANTS: dict[str, tuple[str, Callable[[Path], None]]] = {
     "missing-page": ("reference.provenance", lambda root: (root / PAGE).unlink()),

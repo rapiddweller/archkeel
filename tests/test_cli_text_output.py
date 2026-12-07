@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 from test_cli_core_only_boundary import HEAD, frame
-from test_cli_report_output import project
+from v6_projects import project as v6_project
+from v6_tree import node
 
 from archkeel.cli import core_exit, core_only
 from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
@@ -201,7 +202,12 @@ def _scan(
     capsys: pytest.CaptureFixture[str],
     mutate: Callable[[Path], None],
 ) -> list[str]:
-    root = project(tmp_path / "p", release_core, "rust", "PASS")
+    root = v6_project(
+        tmp_path / "p",
+        "python",
+        {"src/app/__init__.py": "", "src/app/a/__init__.py": "", "src/app/b/__init__.py": ""},
+        nodes={"src/app/a": node("a"), "src/app/b": node("b")},
+    )
     mutate(root)
     monkeypatch.undo()
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
@@ -209,58 +215,66 @@ def _scan(
     return capsys.readouterr().out.splitlines()
 
 
-def test_a_broken_contract_names_the_file_the_place_and_the_fix(
+def _edit_node(root: Path, change: Callable[[dict], object]) -> None:
+    path = root / "src/app/a/.archkeel.json"
+    document = json.loads(path.read_text())
+    change(document)
+    path.write_text(json.dumps(document))
+
+
+def test_a_broken_contract_is_refused_with_the_cause_and_the_place(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1324: file, what the core read, what to write; the error is the second line."""
+    """#1324, v6: what the core read, and where. The refusal does not name the file of the root node
+    and its Fix line is the generic one: see the finding in the report of this change."""
     lines = _scan(
         tmp_path,
         release_core,
         monkeypatch,
         capsys,
-        lambda root: (root / "architecture-contract.json").write_text("{ broken"),
+        lambda root: (root / ".archkeel.json").write_text("{ broken"),
     )
-    assert lines[1].startswith("Problem: architecture-contract.json: invalid JSON: ")
-    assert lines[1].endswith("at line 1 column 3")
-    assert lines[2].startswith("Fix: fix the JSON syntax at line 1, column 3")
+    assert lines[0] == "validate: REFUSED -> exit 2"
+    assert "contract: invalid JSON" in lines[1] and lines[1].endswith("at line 1 column 3")
 
 
-def test_a_requires_entry_that_is_no_object_says_what_the_object_holds(
+def test_a_requires_entry_that_is_no_object_names_its_node_and_the_expected_shape(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def mutate(root: Path) -> None:
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        contract["components"][0]["requires"] = ["X"]
-        path.write_text(json.dumps(contract))
+    lines = _scan(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        capsys,
+        lambda r: _edit_node(r, lambda d: d.update(requires=["X"])),
+    )
+    assert "src/app/a/.archkeel.json" in lines[1]
+    assert 'invalid type: string "X", expected struct Grant' in lines[1]
 
-    lines = _scan(tmp_path, release_core, monkeypatch, capsys, mutate)
-    assert lines[1].endswith("components[0].requires[0] must be an object")
-    assert '{"component": "model", "rationale"' in lines[2]
 
-
-def test_requires_names_a_label_and_a_refused_contract_runs_no_rule(
+def test_a_grant_of_a_missing_component_refuses_the_contract_and_runs_no_rule(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def mutate(root: Path) -> None:
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        base, app = contract["components"]
-        app["requires"][0]["component"] = base["id"]
-        path.write_text(json.dumps(contract))
-
-    lines = _scan(tmp_path, release_core, monkeypatch, capsys, mutate)
-    assert "the contract is invalid; no rule ran" in lines[0]
-    assert "use the label, not the id" in lines[1]
+    """A grant names a component id: no label exists in v6, so the `use the label` hint is gone."""
+    grant = {"component": "nope", "rationale": "Read it.", "through": []}
+    lines = _scan(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        capsys,
+        lambda r: _edit_node(r, lambda d: d.update(requires=[grant])),
+    )
+    assert lines[0] == "validate: REFUSED -> exit 2"
+    assert 'SM2 component "a" requires "nope", which no node declares' in lines[1]
 
 
 @pytest.mark.parametrize(

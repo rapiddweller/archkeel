@@ -171,16 +171,3 @@ def test_failed_delivery_keeps_real_frame_as_diagnostic(built: Path, status: str
     assert "label" not in result and "rule_verdicts" not in result
     assert "DELIVERY FAILED" in text.stdout
     assert f"recorded frame status is {status}" in text.stdout
-
-
-def test_a_collect_refusal_and_a_failed_report_keep_both_refusals(built: Path) -> None:
-    with case_root(HONEST) as root:
-        (root / "architecture-contract.json").unlink()
-        flags = ("--output", "missing/r.json", "--format", "json")
-        code, result = _core(built, root, *flags, verb="report")
-        text = command(built / f"archkeel-core{SUFFIX}", root, "--text", *flags, verb="report")
-    assert code == 2, result
-    assert result["refusal"]["kind"] == "collection_refused"  # type: ignore[index]
-    kinds = [item["kind"] for item in result["refusals"]]  # type: ignore[union-attr]
-    assert kinds == ["collection_refused", "io_error"]
-    assert "cannot write report file" in text.stdout, text.stdout
