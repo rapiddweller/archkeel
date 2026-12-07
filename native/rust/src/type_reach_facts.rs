@@ -15,7 +15,6 @@ use std::path::Path;
 pub struct Facts {
     pub(crate) written: Written,
     pub(crate) analysis_written: Option<Written>,
-    pub(crate) analysis_matrix_complete: bool,
     pub(crate) configuration: Config,
 }
 

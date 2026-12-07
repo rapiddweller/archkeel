@@ -46,7 +46,9 @@ impl Builder {
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             let analysis = facts.analysis_written.take();
-            result.complete &= facts.analysis_matrix_complete && analysis.is_some();
+            // No analysis for this configuration (it failed, or the matrix was not available) leaves the
+            // written inventory partial: the release profile can see doors that the check does not.
+            result.complete &= analysis.is_some();
             let config = &facts.configuration;
             let check = (config.cfg_name(), checked);
             let release = analysis.map(|written| (config.analysis_name(), written));

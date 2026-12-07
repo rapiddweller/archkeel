@@ -152,6 +152,23 @@ INCOMPLETE = {
         "cargo_check_failed",
         "cargo check failed in the all-features configuration",
     ),
+    "partial coverage: a release configuration is missing from the analysis": (
+        {
+            "crates/app/src/lib.rs": "#[cfg(not(debug_assertions))]\n"
+            'compile_error!("the release analysis fails");\npub fn run() {}\n'
+        },
+        "Missing Rust written site coverage",
+        None,
+    ),
+    "partial coverage: a module that the scan cannot resolve (macro-generated)": (
+        {
+            "crates/app/src/lib.rs": "macro_rules! gen {\n"
+            "    () => { pub mod generated { pub fn g() { base_crate::make(); } } };\n}\n"
+            "gen!();\npub fn run() {}\n"
+        },
+        "Missing Rust written site coverage",
+        None,
+    ),
     "partial coverage: a file in no module tree": (
         {"crates/app/src/orphan.rs": "pub fn x() { base_crate::make(); }\n"},
         "unresolved Rust written sites",
@@ -179,13 +196,16 @@ def _decided(tmp: Path, core: Path, files: dict[str, str] | None) -> tuple[int, 
     return outcome(root, "validate", allow_build=True)
 
 
-def _holds_unknown_with(result: tuple[int, dict], hold: str, gap: str) -> None:
+def _holds_unknown_with(result: tuple[int, dict], hold: str, gap: str | None) -> None:
     code, document = result
     frame = document["frame"]
     assert (code, document["status"], frame["rules"]["REQUIRES"][1]) == (2, "UNKNOWN", "UNKNOWN")
     reasons = [item["reason"] for item in frame["rule_holds"]["REQUIRES"]]
     assert any(hold in why for why in reasons), reasons
-    assert any(gap in item["reason"] for item in frame["collection_gaps"]), frame["collection_gaps"]
+    if gap is not None:
+        assert any(gap in item["reason"] for item in frame["collection_gaps"]), frame[
+            "collection_gaps"
+        ]
 
 
 @pytest.mark.parametrize("name", INCOMPLETE)
