@@ -213,7 +213,9 @@ def parse_answer(raw: bytes) -> EditResult:
         if name not in OUTCOMES or not OUTCOMES[name].core_sends:
             raise CoreError(f"the Core never sends the outcome {name!r}")
         outcome = OUTCOMES[name]
-        if answer.get("exit_code") != outcome.exit_code:
+        code = answer.get("exit_code")
+        # `type` is exact on purpose: in JSON-as-Python `True == 1` and `1.0 == 1`.
+        if type(code) is not int or code != outcome.exit_code:
             raise CoreError("the exit class of the answer differs from the definition")
         files = as_text_list(answer["files"], "files")
         cause = Cause(as_text(answer["cause"], "cause")) if "cause" in answer else None
@@ -261,6 +263,9 @@ def run_edit(
         return shell_result(UNKNOWN_OUTCOME, text)
     except (CoreError, OSError, ValueError, RecursionError) as error:
         return shell_result(COULD_NOT_RUN, str(error))
+    except Exception as error:  # noqa: BLE001 - the request may have reached the Core: never claim less
+        text = f"{error!r}; a write may have happened: read the current revision before retrying"
+        return shell_result(UNKNOWN_OUTCOME, text)
 
 
 def apply_edit(

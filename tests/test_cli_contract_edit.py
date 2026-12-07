@@ -196,6 +196,10 @@ MALFORMED = {
     "applied without a revision": _answer(outcome="applied", files=["a"]),
     "applied with a cause": _answer(outcome="applied", cause="stale", revision="r", files=["a"]),
     "the Core sends unknown_outcome": _answer(outcome="unknown_outcome", cause="store", files=[]),
+    "exit_code true": b'{"schema_version": "archkeel-core-edit-2", "outcome": "refused", '
+    b'"exit_code": true, "cause": "stale", "files": []}',
+    "exit_code 1.0": b'{"schema_version": "archkeel-core-edit-2", "outcome": "refused", '
+    b'"exit_code": 1.0, "cause": "stale", "files": []}',
     "unknown field": _answer(outcome="applied", revision="r", files=["a"], extra=1),
     "not json": b"{not json",
     "deep json": b"[" * 100000 + b"]" * 100000,
@@ -360,3 +364,20 @@ def test_mcp_revision_returns_the_typed_answer_for_a_failure(
     assert refused["outcome"] == "could_not_run" and "core_refused_the_contract" in str(
         refused["message"]
     )
+
+
+def test_any_other_exception_from_the_exchange_is_a_typed_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(core_contract, "confirm", lambda _: None)
+
+    def boom(*_a: object, **_k: object) -> tuple[bytes, int]:
+        raise MemoryError("odd")
+
+    monkeypatch.setattr(core_contract, "exchange", boom)
+    result = core_contract.run_edit(tmp_path, Path("core"), "r", {"op": "x"})
+    assert result.outcome is UNKNOWN_OUTCOME and result.exit_code() == 3
+    server = _Server()
+    explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
+    shown = server.tools["contract_revision"]()
+    assert shown["outcome"] == "could_not_run" and shown["revision"] is None

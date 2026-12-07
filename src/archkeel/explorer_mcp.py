@@ -201,7 +201,7 @@ def _contract_tools(server: "FastMCP", root: Path) -> None:
         """Read the revision of the marker-6 contract that the next edit must carry."""
         try:
             return {"revision": read_revision(root, locate_core()), "authorized": False}
-        except (CoreError, OSError, ValueError, RecursionError) as error:
+        except Exception as error:  # noqa: BLE001 - a read changes nothing: any failure is could_not_run
             return shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None}
 
     def contract_edit(expected_revision: str, edit: Row) -> Row:
