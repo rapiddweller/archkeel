@@ -135,6 +135,14 @@ pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> 
     holds
 }
 
+/// The coverage precondition of every rule kind that ranges over the model: each component of the contract has
+/// its domain inside the scan roots. A component outside them has no evidence, so no rule may read PASS on the
+/// rest (#2495 for every kind). The kinds with their own receipt (`cycle`, `requires`, `interface`) apply the same
+/// check with their own text; `scope_order::needs_scan_coverage` states which kinds take this one.
+pub(crate) fn coverage(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
+    check_scan(scan, |roots| covered(model, roots))
+}
+
 fn check_scan(
     scan: Result<Roots<'_>, Vec<Reason>>,
     assess: impl FnOnce(&Roots<'_>) -> Result<(), Reason>,

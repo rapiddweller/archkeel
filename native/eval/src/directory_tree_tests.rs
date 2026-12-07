@@ -135,11 +135,20 @@ fn model_of(nodes: &[(&str, Value)]) -> Model {
 }
 
 /// The frozen reply of a scan that read only the files below `root`: the records of the other files are gone.
+/// `root` is one scan root, or several separated by a comma: the reply keeps the files below each of them.
 fn narrowed(value: &mut Value, root: &str) {
-    let below = |file: &str| file.starts_with(&format!("{root}/"));
+    let roots: Vec<&str> = root.split(',').collect();
+    let below = |file: &str| {
+        roots
+            .iter()
+            .any(|root| file.starts_with(&format!("{root}/")))
+    };
     let keep = |item: &Value, key: &str| item[key].as_str().is_some_and(below);
     let facts = &mut value["facts"];
-    facts["source"]["scope"] = json!([format!("{root}/**")]);
+    facts["source"]["scope"] = json!(roots
+        .iter()
+        .map(|root| format!("{root}/**"))
+        .collect::<Vec<_>>());
     let kept: Vec<Value> = facts["files"]
         .as_array()
         .into_iter()
@@ -196,6 +205,26 @@ fn narrowed(value: &mut Value, root: &str) {
             .collect();
         section["records"] = json!(records);
     }
+    // A record names the facts that it rests on: keep only the facts that remain.
+    let known: Vec<String> = facts["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|section| section["records"].as_array().cloned().unwrap_or_default())
+        .filter_map(|record| record["id"].as_str().map(str::to_owned))
+        .collect();
+    for section in facts["sections"].as_array_mut().into_iter().flatten() {
+        for record in section["records"].as_array_mut().into_iter().flatten() {
+            let kept: Vec<Value> = record["fact_ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|id| id.as_str().is_some_and(|id| known.iter().any(|k| k == id)))
+                .cloned()
+                .collect();
+            record["fact_ids"] = json!(kept);
+        }
+    }
     let kept_imports: Vec<String> = facts["sections"]
         .as_array()
         .into_iter()
@@ -247,7 +276,7 @@ pub(crate) fn model_set(
         .expect("reply"),
         settings(
             shop_settings()
-                .with_roots(vec![root.to_owned()])
+                .with_roots(root.split(',').map(str::to_owned).collect())
                 .with_contract_source(".archkeel.json", nodes[0].1.to_string().as_bytes()),
         ),
     )

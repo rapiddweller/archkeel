@@ -221,7 +221,8 @@ fn a_runtime_at_or_above_its_bound_passes() {
 
 #[test]
 fn a_reply_of_an_external_collector_is_a_fact() {
-    let external = Settings::new("shop".to_owned(), shop_profile(), Vec::new());
+    let external = Settings::new("shop".to_owned(), shop_profile(), Vec::new())
+        .with_roots(vec!["src".to_owned()]);
     all_unknown(
         decided(unchanged, unchanged, external.clone()),
         &not_complete(Cause::Producer),

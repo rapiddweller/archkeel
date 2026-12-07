@@ -48,6 +48,29 @@ pub(crate) fn seen(
     } else {
         shop_settings()
     };
+    seen_with(settings, rule, contract_change, reply_change)
+}
+
+/// The same run for settings with no scan roots: no rule that reads the roots can state its coverage.
+pub(crate) fn seen_unrooted(
+    rule: &str,
+    contract_change: impl FnOnce(&mut Value),
+    reply_change: impl FnOnce(&mut Value),
+) -> Option<Seen> {
+    seen_with(
+        crate::tests::unrooted_settings(),
+        rule,
+        contract_change,
+        reply_change,
+    )
+}
+
+fn seen_with(
+    settings: Settings,
+    rule: &str,
+    contract_change: impl FnOnce(&mut Value),
+    reply_change: impl FnOnce(&mut Value),
+) -> Option<Seen> {
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
     let model = Model::derive(&contract, &reply, settings).ok()?;

@@ -33,7 +33,7 @@ fn request_with(contract: &str, reply: Option<&[u8]>, sections: &[&str]) -> Valu
         "profile": golden_profile(),
         "standard_library": [],
         "insides": [],
-        "roots": [],
+        "roots": ["src"],
     })
 }
 

@@ -17,12 +17,19 @@ fn noise() -> Value {
         "rationale": "Data must not use domain.", "provenance": ["docs/a.md"], "decided_by": "architect"})
 }
 
-fn rule(id: &str, kind: &str, fields: Value) -> Value {
+pub(crate) fn rule(id: &str, kind: &str, fields: Value) -> Value {
     let mut rule = json!({"id": id, "kind": kind, "rationale": "Keep it.", "provenance": ["docs/a.md"], "decided_by": "architect"});
     for (key, value) in fields.as_object().into_iter().flatten() {
         rule[key] = value.clone();
     }
     rule
+}
+
+/// The authorized tree with exactly `rules` at the root and nothing beside them: the rule runs ALONE.
+fn bare(rules: Vec<Value>) -> Vec<(&'static str, Value)> {
+    let mut nodes = authorized();
+    nodes[0].1["rules"] = json!(rules);
+    nodes
 }
 
 /// The authorized tree with exactly `rules` at the root (plus `NOISE`).
@@ -107,7 +114,8 @@ fn run(kind: Kind) -> [String; 3] {
         change(&mut nodes);
     }
     let violating = judge(&nodes, "src", kind.violating_edge);
-    let incomplete = judge(&tree(kind.rules), "src/domain", None);
+    // The rule runs alone here: no always-failing rule makes the run UNKNOWN for another reason.
+    let incomplete = judge(&bare(kind.rules), "src/domain", None);
     [valid, violating, incomplete]
 }
 
@@ -252,7 +260,7 @@ fn forbidden_dependency_has_its_three_verdicts() {
     assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
 }
 
-fn with_layers(nodes: &mut [(&'static str, Value)]) {
+pub(crate) fn with_layers(nodes: &mut [(&'static str, Value)]) {
     nodes[1].1["layer"] = json!("Core");
     nodes[2].1["layer"] = json!("Adapters");
     nodes[3].1["layer"] = json!("Edge");
@@ -269,10 +277,12 @@ fn layer_order_has_its_three_verdicts() {
     with_layers(&mut violating);
     assert_eq!(judge(&valid, "src", None), "PASS");
     assert_eq!(judge(&violating, "src", None), "FAIL");
-    assert_eq!(judge(&valid, "src/domain", None), "UNKNOWN");
+    let mut alone = bare(order(["Core", "Adapters", "Edge"]));
+    with_layers(&mut alone);
+    assert_eq!(judge(&alone, "src/domain", None), "UNKNOWN");
 }
 
-fn sized(
+pub(crate) fn sized(
     lines: u64,
     listing_error: Option<&str>,
 ) -> impl FnOnce(archkeel_model::Settings) -> archkeel_model::Settings + '_ {
@@ -352,5 +362,6 @@ fn forbidden_construct_has_its_verdicts_over_the_typescript_reply() {
     };
     assert_eq!(judged("src", true), "FAIL");
     assert_eq!(judged("src", false), "UNKNOWN");
-    assert_eq!(judged("src/domain", false), "UNKNOWN");
+    let alone = crate::directory_tree_tests::model_changed(&bare(rules), "src/domain", |_| {});
+    assert_eq!(word(&alone, "R"), "UNKNOWN");
 }
