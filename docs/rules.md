@@ -77,7 +77,7 @@ Limits on contract declarations:
 | `no_component_cycles` | Reject component or module import cycles. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components` |
 | `interface_boundary` | Require imports to use the declared public interface. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
 | `sibling_isolation` | Prevent peers from importing each other. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
-| `unused_public` | Require each selected public name to have a user outside its component. | 3.16.0 | decided | refused | refused | decided | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
+| `unused_public` | Require each selected public name to have a user outside its component. | 3.16.0 | decided | refused | refused | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
 | `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | built-in | decided | decided | decided | decided | yes | `runtime_load` | — | — |
 | `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | built-in | decided | decided | decided | decided | no | `all` | — | — |
 
@@ -85,7 +85,7 @@ Limits on contract declarations:
 
 | Form | Path | Need | Since | Required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- |
-| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | 3.15.0 | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `door`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from` |
+| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | 3.15.0 | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from` |
 | `premises` | `declarations.premises[]` | Record a named premise and its provenance. | 3.17.0 | `id`, `provenance`, `name`, `rationale` | — |
 | `public_api` | `declarations.public_api` | Declare names and types promised to external consumers. | 2.1.0 | — | `public_api_provenance` |
 | `compat` | `declarations.compat[]` | Declare a permanent or migration compatibility shim. | 2.1.0 | `module`, `target`, `lifetime` | — |
