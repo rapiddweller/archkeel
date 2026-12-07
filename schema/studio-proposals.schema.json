@@ -37,6 +37,7 @@
         "invalid",
         "identity_mismatch",
         "tree_changed",
+        "tree_unknown",
         null
       ]
     },

@@ -8,11 +8,12 @@ proposal enters a `declared_*` table: this operation reads the file and answers 
 writes nothing. The reply has one authority, `schema/studio-proposals.schema.json`.
 
 A sidecar belongs to one measurement. It is served only when the `SnapshotIdentity` that it
-records equals the identity of the snapshot that answers, and the identity of the tree when the
-caller knows it. A missing sidecar is an empty answer. Any other case is a named refusal.
+records equals the identity of the snapshot that answers and the identity of the tree now. A
+missing sidecar is an empty answer. Any other case is a named refusal, an unknown tree too.
 """
 
 import json
+import os
 import sqlite3
 import stat
 from dataclasses import asdict
@@ -25,7 +26,7 @@ SIDECAR = ".archkeel.draft.json"
 _LIMIT = 16 << 20
 _MARKER = "archkeel-draft-1"
 
-Refusal = Literal["unreadable", "invalid", "identity_mismatch", "tree_changed"]
+Refusal = Literal["unreadable", "invalid", "identity_mismatch", "tree_changed", "tree_unknown"]
 
 
 class ProposedGrant(TypedDict):
@@ -167,34 +168,52 @@ def _empty(
     )
 
 
+def _read(path: Path) -> str:
+    """The text of the sidecar: at most `_LIMIT` bytes from a regular file that is no link.
+
+    The checks and the read use one descriptor, so a writer cannot change the file between them.
+    """
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    descriptor = os.open(path, flags)
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError("the sidecar is not a regular file")
+        data = stream.read(_LIMIT + 1)
+    if len(data) > _LIMIT:
+        raise OSError("the sidecar is larger than the limit")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError("the sidecar is not UTF-8 text") from error
+
+
 def proposals(
     db: sqlite3.Connection, root: Path, stem: str, current: SnapshotIdentity | None
 ) -> ProposalsReply:
     """The proposals of the project as PROPOSED, or the named reason that none is shown."""
-    path = root / SIDECAR
     try:
-        info = path.lstat()
+        text = _read(root / SIDECAR)
     except FileNotFoundError:
         return _empty(stem, "none")
     except OSError as error:
         return _empty(stem, "refused", "unreadable", str(error))
-    if not stat.S_ISREG(info.st_mode) or info.st_size > _LIMIT:
-        return _empty(
-            stem, "refused", "unreadable", "the sidecar is not a regular file within the limit"
-        )
-    try:
-        document = _object(json.loads(path.read_text(encoding="utf-8")), "sidecar")
-        recorded, reply = _parse(document)
     except ValueError as error:
         return _empty(stem, "refused", "invalid", str(error))
-    except OSError as error:
-        return _empty(stem, "refused", "unreadable", str(error))
+    try:
+        recorded, reply = _parse(_object(json.loads(text), "sidecar"))
+    except ValueError as error:
+        return _empty(stem, "refused", "invalid", str(error))
     row = db.execute("SELECT revision,contract,source FROM snapshot").fetchone()
     served = SnapshotIdentity(row["revision"], row["contract"], row["source"]) if row else None
     if served != recorded:
         detail = "the sidecar was measured on another identity than this snapshot"
         return _empty(stem, "refused", "identity_mismatch", detail, recorded)
-    if current is not None and current != served:
+    if current is None:
+        detail = (
+            "the identity of the tree cannot be computed, so the sidecar cannot be shown as current"
+        )
+        return _empty(stem, "refused", "tree_unknown", detail, recorded)
+    if current != served:
         detail = "the tree changed since this snapshot"
         return _empty(stem, "refused", "tree_changed", detail, recorded)
     reply["snapshot"] = stem

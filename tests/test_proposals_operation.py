@@ -8,18 +8,23 @@ sidecar, and no proposal enters a `declared_*` table."""
 
 import copy
 import json
+import os
 import sqlite3
 import subprocess
+from collections.abc import Iterator
 from dataclasses import fields
+from http.client import HTTPConnection
 from pathlib import Path
+from threading import Thread
 from typing import Any, get_type_hints
 
 import jsonschema
 import pytest
 
+from archkeel import explorer_proposals
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_explorer_identity import _fingerprint, current_identity
 from archkeel.explorer_proposals import (
     SIDECAR,
     OpenGap,
@@ -87,7 +92,7 @@ def _snapshot(tmp_path: Path, *, declared: bool = False) -> Path:
 
 
 def _ask(
-    tmp_path: Path, document: object | None, current: SnapshotIdentity | None = None
+    tmp_path: Path, document: object | None, current: SnapshotIdentity | None = IDENTITY
 ) -> dict[str, Any]:
     if document is not None:
         (tmp_path / SIDECAR).write_text(
@@ -125,6 +130,39 @@ def test_a_tree_that_changed_after_the_snapshot_refuses_the_sidecar(tmp_path: Pa
     reply = _ask(tmp_path, _sidecar(), current=changed)
     assert (reply["status"], reply["reason"]) == ("refused", "tree_changed")
     assert reply["grants"] == []
+
+
+def test_a_tree_that_cannot_be_measured_refuses_the_sidecar_by_name(tmp_path: Path) -> None:
+    reply = _ask(tmp_path, _sidecar(), current=None)
+    assert (reply["status"], reply["reason"]) == ("refused", "tree_unknown")
+    assert reply["grants"] == reply["operations"] == reply["gaps"] == []
+    # A missing sidecar stays an empty answer, whatever the tree.
+    (tmp_path / SIDECAR).unlink()
+    assert _ask(tmp_path, None, current=None)["status"] == "none"
+
+
+def test_a_sidecar_over_the_limit_or_not_a_plain_file_is_refused_as_unreadable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(explorer_proposals, "_LIMIT", 64)
+    reply = _ask(tmp_path, json.dumps(_sidecar()))
+    assert (reply["status"], reply["reason"]) == ("refused", "unreadable")
+    assert "larger than the limit" in reply["detail"]
+    (tmp_path / SIDECAR).unlink()
+    target = tmp_path / "elsewhere.json"
+    target.write_text("{}")
+    (tmp_path / SIDECAR).symlink_to(target)
+    assert _ask(tmp_path, None)["reason"] == "unreadable"
+    (tmp_path / SIDECAR).unlink()
+    os.mkfifo(tmp_path / SIDECAR)
+    assert _ask(tmp_path, None)["reason"] == "unreadable"
+
+
+def test_a_sidecar_that_is_not_text_is_refused_as_invalid(tmp_path: Path) -> None:
+    (tmp_path / SIDECAR).write_bytes(b"\xff\xfe{")
+    reply = query(_snapshot(tmp_path), tmp_path, "proposals", {}, current=IDENTITY)
+    VALIDATOR.validate(reply)
+    assert (reply["status"], reply["reason"]) == ("refused", "invalid")
 
 
 def test_a_missing_sidecar_is_an_empty_answer_and_no_error(tmp_path: Path) -> None:
@@ -226,3 +264,115 @@ def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(tmp_path: Path) ->
     assert _fingerprint(project, Path(__file__))[0] == before
     (repo / "b.rs").write_text("fn b() {}\n")
     assert _fingerprint(project, Path(__file__))[0] != before
+
+
+def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(tmp_path: Path) -> None:
+    """The exclusion is the exact root path, not the base name: a nested sidecar is an input."""
+    repo = tmp_path / "repo"
+    (repo / "sub").mkdir(parents=True)
+    (repo / "a.rs").write_text("fn a() {}\n")
+    for command in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+    project = ProjectRoot.of(repo, "archkeel.toml")
+    before = _fingerprint(project, Path(__file__))[0]
+    (repo / "sub" / SIDECAR).write_text("{}", encoding="utf-8")
+    assert _fingerprint(project, Path(__file__))[0] != before
+
+
+# --- the HTTP path: a stale sidecar is never served as current ------------------------------------
+
+
+class _Served:
+    """A real Explorer server on a repository with one commit and a sidecar of its identity."""
+
+    def __init__(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, fingerprint: bool
+    ) -> None:
+        assets = tmp_path / "assets"
+        assets.mkdir()
+        for route, (file, _) in core_explorer_http._ROUTES.items():
+            (assets / file).write_bytes(route.encode())
+        (assets / "explorer-tokens.css").write_bytes(b"")
+        monkeypatch.setattr(core_explorer_http, "_ASSETS", assets)
+        self.repo = tmp_path / "repo"
+        self.repo.mkdir()
+        (self.repo / "a.rs").write_text("fn a() {}\n")
+        for command in (
+            ["init", "-q"],
+            ["add", "."],
+            ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "x"],
+        ):
+            subprocess.run(["git", *command], cwd=self.repo, check=True)
+        self.project = ProjectRoot.of(self.repo, "archkeel.toml")
+        self.identity = _fingerprint(self.project, Path(__file__))[0]
+        document = _sidecar(self.identity.revision, self.identity.source)
+        document["snapshot"]["contract"] = self.identity.contract
+        (self.repo / SIDECAR).write_text(json.dumps(document), encoding="utf-8")
+        topology = {"version": 1, "components": [], "modules": [], "edges": []}
+        path = tmp_path / "http.sqlite3"
+        publish_snapshot(
+            path, self.identity, lambda db: populate(db, topology, self.repo), "UNKNOWN"
+        )
+        self.server = core_explorer_http._ExplorerServer(
+            path,
+            self.repo,
+            None,
+            0,
+            None,
+            (lambda: current_identity(self.project, Path(__file__))) if fingerprint else None,
+        )
+        Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def get(self) -> dict[str, Any]:
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        connection.request("GET", "/api/v1/proposals")
+        response = connection.getresponse()
+        assert response.status == 200
+        reply = json.loads(response.read())
+        VALIDATOR.validate(reply)
+        return reply  # type: ignore[no-any-return]
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Served]:
+    server = _Served(tmp_path, monkeypatch, fingerprint=True)
+    yield server
+    server.close()
+
+
+def test_http_serves_the_sidecar_of_the_tree_as_proposed(served: _Served) -> None:
+    reply = served.get()
+    assert (reply["status"], reply["reason"]) == ("proposed", None)
+    assert [g["status"] for g in reply["grants"]] == ["proposed"]
+
+
+def test_http_refuses_the_sidecar_after_a_source_edit_without_a_new_scan(served: _Served) -> None:
+    (served.repo / "a.rs").write_text("fn a() { /* edited */ }\n")
+    reply = served.get()
+    assert (reply["status"], reply["reason"]) == ("refused", "tree_changed")
+    assert reply["grants"] == reply["operations"] == reply["gaps"] == []
+
+
+def test_http_refuses_the_sidecar_after_a_contract_edit_without_a_new_scan(served: _Served) -> None:
+    (served.repo / ".archkeel.json").write_text(
+        '{"schema": "archkeel-contract-6"}', encoding="utf-8"
+    )
+    assert served.get()["reason"] == "tree_changed"
+
+
+def test_http_refuses_the_sidecar_when_the_tree_cannot_be_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    served = _Served(tmp_path, monkeypatch, fingerprint=False)
+    try:
+        assert served.get()["reason"] == "tree_unknown"
+    finally:
+        served.close()

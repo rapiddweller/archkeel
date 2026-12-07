@@ -28,6 +28,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
         "test_explorer_*.py",
+        "test_proposals_*.py",  # The operation `proposals` of the Shared Query.
         "test_studio_*.py",  # The Studio contract, vocabulary and TypeScript tests.
         "test_design_inspector.py",
         "test_native_interface_boundary.py",
