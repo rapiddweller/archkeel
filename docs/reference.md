@@ -139,11 +139,13 @@ The collector deadline defaults to 300 seconds. A large repository that times ou
 than the platform's thread timeout limit. It changes only how long a collector may run; a
 timeout still exits without a complete observation.
 
-`rust_type_reach = true` in `[scan]` asks for compiler type-reach facts. Producing them runs `cargo check` on the
-scanned repository, and so its build scripts and procedural macros. The repository cannot allow that for itself:
-the operator must also set `ARCHKEEL_ALLOW_BUILD=1` in the environment of the run. Without it no cargo command
-starts and the scan reports the gap `type reach not allowed by the operator`; the trait-impl, destructor and receiver
-gaps stay. See [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md).
+A Rust scan needs compiler facts when the rules of the contract need them (for example `complete_requires`,
+`interface_boundary` or a UML import relationship). The contract decides this; no key in `[scan]` asks for it. Producing
+the facts runs `cargo check` on the scanned repository, and so its build scripts and procedural macros. The repository
+cannot allow that for itself: the operator must set `ARCHKEEL_ALLOW_BUILD=1` in the environment of the run. Without it
+no cargo command starts, each rule that needs the facts is UNKNOWN with the cause `type reach not allowed by the
+operator`, and no such rule gives PASS. A key `rust_type_reach` in `[scan]` is refused. See
+[AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) and AD-3426.
 
 `typescript_declarations = true` in `[scan]` of a TypeScript scan asks for the declarations of the project's own
 TypeScript compiler. Producing them runs `node` and the `typescript` package that the project holds, and so code of

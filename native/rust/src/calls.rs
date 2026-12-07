@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Direct lexical calls to module functions: inside one crate target, and into the library of
-//! one other workspace crate that the manifest names (AD-3425).
+//! the reason when a call names a function of another crate (AD-3425).
 
 use std::collections::BTreeMap;
 
@@ -377,41 +377,44 @@ fn target<'a, 'm>(
             .or_else(|| relative(module, scope, call, uses))
             .and_then(|path| functions.get(&key(module, path)))
     };
-    local
-        .or_else(|| outside(module, call, (functions, uses, workspace)))
-        .ok_or(missing)
+    match local {
+        Some(function) => Ok(function),
+        None if through_dependency(module, call, uses, workspace) => Err(CROSS_CRATE),
+        None => Err(missing),
+    }
 }
 
-/// The function that a path names in the library of another workspace crate. The first name must
-/// be a dependency of the manifest that the scan can prove, with no local name over it, and the
-/// crate name must be unique; a function that the library only re-exports stays unresolved.
-fn outside<'a, 'm>(
-    module: &'m Module,
+/// The reason of a call into another crate. A name does not prove the target there: a glob, a
+/// macro, an attribute or a manifest path can bind the name to another item. A target in another
+/// crate is published only when the compiler evidence proves it (AD-3425).
+const CROSS_CRATE: &str =
+    "cross_crate_target_not_proven: the target is in another crate and no compiler evidence proves it";
+
+/// Whether the call starts with a dependency of the manifest, written or reached by a `use`.
+fn through_dependency(
+    module: &Module,
     call: &Call,
-    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
-) -> Option<&'a Function<'m>> {
-    let krate = workspace.crates.get(module.crate_index)?;
-    let head = call.path.first()?;
-    if module.scan.conditional_bindings.contains(head) {
-        return None;
-    }
-    let written: Vec<String> = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
-        Some(path) => (*path)?.iter().chain(&call.path[1..]).cloned().collect(),
-        None => call.path.clone(),
+    uses: &Uses<'_>,
+    workspace: &Workspace,
+) -> bool {
+    let Some(krate) = workspace.crates.get(module.crate_index) else {
+        return false;
     };
-    let [first, names @ ..] = &written[..] else {
-        return None;
+    let Some(head) = call.path.first() else {
+        return false;
     };
-    if names.is_empty() {
-        return None;
-    }
-    let Some(Found::Edge(Named::Package(package))) =
-        classify(first, krate, &module.scan.shadows, false)
-    else {
-        return None;
+    let first = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
+        Some(Some(path)) => path.first(),
+        Some(None) => None,
+        None if call.path.len() > 1 => Some(head),
+        None => None,
     };
-    let (index, root) = workspace.unique_library(&package)?;
-    functions.get(&(index, root.module.clone(), qualified(&root.module, names)))
+    first.is_some_and(|name| {
+        matches!(
+            classify(name, krate, &module.scan.shadows, false),
+            Some(Found::Edge(Named::Package(_) | Named::Registry(_)))
+        )
+    })
 }
 
 fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
@@ -461,12 +464,12 @@ fn direct_uses(module: &Module) -> Uses<'_> {
 }
 
 #[cfg(test)]
-#[path = "calls_tests.rs"]
-mod tests;
-
-#[cfg(test)]
 #[path = "cross_crate_calls_tests.rs"]
 mod cross_crate_calls_tests;
+
+#[cfg(test)]
+#[path = "calls_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "self_method_tests.rs"]

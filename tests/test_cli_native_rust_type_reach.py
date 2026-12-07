@@ -98,20 +98,132 @@ def test_warm_compiler_receipts_keep_the_cold_frame_coverage_and_verdict(
     assert warm_coverage == cold_coverage
 
 
-def test_a_scan_that_asks_for_facts_without_the_premise_does_not_pass(
+def test_without_a_premise_the_complete_facts_decide_and_a_violation_is_a_fail(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # AD-3426: no key asks for the facts and no premise is needed: the rules derive the need.
+    # A clean crate is decided on complete facts; without the grant of `app` it is a proven FAIL.
     _facts_run(tmp_path, monkeypatch)
-    root = repository(
-        tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True, premise=False
+    base = component("base", "base_crate")
+    base["public"] = ["native.base_crate:make"]  # a grant gives the public list of the provider
+    granted = (base, component("app", "app", ("base",)))
+    clean = validate(
+        repository(
+            tmp_path / "clean",
+            release_core,
+            rules=CRATE_RULES,
+            components=granted,
+            type_reach=False,
+        )
     )
-    result = validate(root)
-    reasons = [gap["reason"] for gap in result["frame"]["collection_gaps"]]
-    cause = (
-        "The compiler type-reach facts are unavailable: the contract does not declare the premise"
+    assert clean["frame"]["rules"]["REQUIRES"][1] == "PASS", clean["frame"]["explained"]
+    assert not any("premise" in gap["reason"] for gap in clean["frame"]["collection_gaps"])
+    ungranted = (component("base", "base_crate"), component("app", "app"))
+    broken = validate(
+        repository(
+            tmp_path / "broken",
+            release_core,
+            rules=CRATE_RULES,
+            components=ungranted,
+            type_reach=False,
+        )
     )
-    assert any(reason.startswith(cause) for reason in reasons), reasons
-    assert "PASS" not in {row[1] for row in result["frame"]["rules"].values()}
+    assert broken["frame"]["rules"]["REQUIRES"][1] == "FAIL", broken["frame"]["explained"]
+
+
+# AD-3426: the rule under test stays and the written coverage is incomplete in a way that the
+# product names.
+# Each plant is added to a granted crate that is otherwise PASS; the verdict must be UNKNOWN
+# with the named hold and
+# the named gap, never PASS. The clean crate is the mutation of each control: it must not
+# satisfy the check.
+INCOMPLETE = {
+    "no usable compiler receipt": (
+        {"crates/app/src/lib.rs": "pub fn run( {\n"},
+        "cargo_check_failed",
+        "compiler type-reach facts are unavailable",
+    ),
+    "partial coverage: one feature configuration fails to build": (
+        {
+            "crates/app/Cargo.toml": APP + "[features]\nf = []\n",
+            "crates/app/src/lib.rs": '#[cfg(feature = "f")]\ncompile_error!("one feature fails");\n'
+            "pub fn run() {}\n",
+        },
+        "cargo_check_failed",
+        "cargo check failed in the all-features configuration",
+    ),
+    "partial coverage: a release configuration is missing from the analysis": (
+        {
+            "crates/app/src/lib.rs": "#[cfg(not(debug_assertions))]\n"
+            'compile_error!("the release analysis fails");\npub fn run() {}\n'
+        },
+        "Missing Rust written site coverage",
+        None,
+    ),
+    "partial coverage: a module that the scan cannot resolve (macro-generated)": (
+        {
+            "crates/app/src/lib.rs": "macro_rules! gen {\n"
+            "    () => { pub mod generated { pub fn g() { base_crate::make(); } } };\n}\n"
+            "gen!();\npub fn run() {}\n"
+        },
+        "Missing Rust written site coverage",
+        None,
+    ),
+    "partial coverage: a file in no module tree": (
+        {"crates/app/src/orphan.rs": "pub fn x() { base_crate::make(); }\n"},
+        "unresolved Rust written sites",
+        "Source file is in no module tree",
+    ),
+    "partial coverage: a cfg gate on a module": (
+        {
+            "crates/app/src/lib.rs": '#[cfg(feature = "nope")]\nmod gated;\npub fn run() {}\n',
+            "crates/app/src/gated.rs": "pub fn g() { base_crate::make(); }\n",
+        },
+        "unresolved Rust written sites",
+        "A cfg condition gates a module",
+    ),
+}
+
+
+def _granted() -> tuple[dict, dict]:
+    base = component("base", "base_crate")
+    base["public"] = ["native.base_crate:make"]
+    return (base, component("app", "app", ("base",)))
+
+
+def _decided(tmp: Path, core: Path, files: dict[str, str] | None) -> tuple[int, dict]:
+    root = repository(tmp, core, files, rules=CRATE_RULES, components=_granted(), type_reach=False)
+    return outcome(root, "validate", allow_build=True)
+
+
+def _holds_unknown_with(result: tuple[int, dict], hold: str, gap: str | None) -> None:
+    code, document = result
+    frame = document["frame"]
+    assert (code, document["status"], frame["rules"]["REQUIRES"][1]) == (2, "UNKNOWN", "UNKNOWN")
+    reasons = [item["reason"] for item in frame["rule_holds"]["REQUIRES"]]
+    assert any(hold in why for why in reasons), reasons
+    if gap is not None:
+        assert any(gap in item["reason"] for item in frame["collection_gaps"]), frame[
+            "collection_gaps"
+        ]
+
+
+@pytest.mark.parametrize("name", INCOMPLETE)
+def test_incomplete_written_coverage_holds_the_rule_unknown_with_a_named_gap(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    files, hold, gap = INCOMPLETE[name]
+    _holds_unknown_with(_decided(tmp_path, release_core, files), hold, gap)
+
+
+@pytest.mark.parametrize("name", INCOMPLETE)
+def test_mutation_the_complete_crate_holds_no_coverage_gap(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    # The same check on the crate without the plant: REQUIRES is PASS, so the check must raise.
+    _, hold, gap = INCOMPLETE[name]
+    with pytest.raises(AssertionError):
+        _holds_unknown_with(_decided(tmp_path, release_core, None), hold, gap)
 
 
 def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
@@ -123,9 +235,12 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     )
     code, result = outcome(root, allow_build=False)
     assert code == 2, result
-    assert result["outcome"] == "command_refused"
-    assert "Rust door rules need compiler facts" in result["refusal"]["message"]
-    assert "frame" not in result
+    # AD-3426: the declaration is no permission and no evidence: UNKNOWN with the cause.
+    assert result["outcome"] == "verdict"
+    rows = result["frame"]["rules"]
+    assert "PASS" not in {rows[name][1] for name in ("REQUIRES", "NO-CYCLES")}, rows
+    reasons = [hold["reason"] for hold in result["frame"]["rule_holds"]["REQUIRES"]]
+    assert any("operator_not_allowed" in why for why in reasons), reasons
 
 
 @needs_rustc_dev
@@ -382,8 +497,12 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     )
     code, before = outcome(root, allow_build=False)
     assert code == 2, before
-    assert "Rust door rules need compiler facts" in before["refusal"]["message"]
-    assert "frame" not in before
+    # AD-3426: no permission gives UNKNOWN with its cause; the run is no verdict of the inventory.
+    assert before["frame"]["rules"]["NO-CYCLES"][1] == "UNKNOWN", before["frame"]["rules"]
+    assert any(
+        "operator_not_allowed" in hold["reason"]
+        for hold in before["frame"]["rule_holds"]["NO-CYCLES"]
+    )
 
     frame = validate(root)["frame"]
     result = frame["rust_indirect_calls"]

@@ -82,3 +82,24 @@ owner's change; pin `5.9.3` like `tools/browser-runtime`); calls.
 
 **Check.** `tests/test_typescript_provider.py` (the provider), `tests/test_cli_typescript_declarations.py` (the
 real core and the Shared Query) and `native/collect/src/typescript_declarations_tests.rs`.
+
+**Amended after the Codex review of #2491.** A configuration that fails to load (a missing `extends`, no input file)
+is a gap `tsconfig_error` with the compiler code, never silence. The digest of a measured input is the digest of the
+file bytes (the compiler strips a byte-order mark from its text, so a digest of that text never matches the core's).
+A re-export of an overload set is one alias record at its export specifier. The snapshot key takes the compiler from the
+folder of the configured `tsconfig` with the rules of Node, as the provider does. The `unknowns` answer reads the premise
+only when the snapshot holds a frame.
+
+**Amended after the independent review of #2508.** (1) A configuration that fails to load publishes NO symbol: the compiler
+ran on fallback settings, so its facts are not those of the project; each error is a gap `tsconfig_error`. (2) The digest of a
+measured input is taken from the bytes that the compiler host read, in the same read (a file that changes after the read
+cannot pair new bytes with an old text). (3) The public surface of an overloaded function is its overload signatures; the
+implementation signature is not published. (4) An alias of an overload set names the first overload and a gap
+`alias_overloads_not_carried` says that the others are not carried. (5) The compiler is a `node_modules/typescript` of the folder of the tsconfig or of a folder above it, the same folders
+that the snapshot key reads. A compiler that only a global folder of Node holds (`NODE_PATH`, `~/.node_modules`) is refused
+with the gap `typescript_not_found`, because the key could not see it change. (6) A tsconfig that cannot be read is the gap
+`tsconfig_unreadable` and the provider reports no run. Limits: the tsconfig and the files that it `extends` are not
+digested inputs of the snapshot (the digest of the tsconfig is evidence only); the default name `tsconfig.json` stands in
+`native/collect/src/config.rs` and in `core_explorer_identity.py`.
+The input read of the compiler host decodes as `ts.sys.readFile` does: a UTF-16 byte-order mark in either order, else UTF-8.
+The digest is always that of the raw bytes.

@@ -216,17 +216,6 @@ def test_older_story_without_steps_and_unchecked_kind_remains_unknown(tmp_path: 
     assert save_story(tmp_path, db, body)["steps"] == []
 
 
-def test_saved_story_conforms_to_view_schema(tmp_path: Path) -> None:
-    import jsonschema
-
-    db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
-    save_story(tmp_path, db, spec())
-    saved = json.loads((tmp_path / ".archkeel/stories/example.story.json").read_text())
-    schema = json.loads((Path(__file__).parents[1] / "schema/view-spec.schema.json").read_text())
-    jsonschema.validate(saved, schema)
-
-
 def test_list_does_not_recheck_source_content(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -348,7 +337,6 @@ def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:
 
 
 def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Path) -> None:
-    import jsonschema
 
     db = tmp_path / "snapshot.sqlite3"
     snapshot(tmp_path, db)
@@ -360,17 +348,17 @@ def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Pa
     assert step["status"] == "unknown"
     assert step["evidence"][0]["line"] == 2
     assert "runtime return" in step["reason"]
-    schema = json.loads((Path(__file__).parents[1] / "schema/view-spec.schema.json").read_text())
-    jsonschema.validate(body, schema)
     old = {
         "schema_version": "1.1.0",
         "title": "Old",
         "snapshot": body["snapshot"],
         "nodes": body["nodes"],
+        "story": body["story"],
         "steps": [{"node": "app.b", "transition": "return"}],
     }
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(old, schema)
+    # The one validator of a story refuses the old version at the version gate, not at another one.
+    with pytest.raises(ValueError, match="needs view spec 1.2.0"):
+        save_story(tmp_path, db, old)
 
 
 def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path: Path) -> None:

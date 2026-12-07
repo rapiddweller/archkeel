@@ -33,17 +33,32 @@ TSCONFIG = json.dumps(
 )
 
 
-def provide(project: Path, files: dict[str, str], *, toolchain: bool = True) -> dict:
+def provide(
+    project: Path,
+    files: dict[str, str | bytes],
+    *,
+    toolchain: bool = True,
+    tsconfig: str | None = TSCONFIG,
+    node_path: str = "",
+    preload: Path | None = None,
+) -> dict:
     """Write a project, run the provider on it, and return its document."""
-    (project / "tsconfig.json").write_text(TSCONFIG, encoding="utf-8")
+    if tsconfig is not None:
+        (project / "tsconfig.json").write_text(tsconfig, encoding="utf-8")
     for name, text in files.items():
         (project / "src" / name).parent.mkdir(parents=True, exist_ok=True)
-        (project / "src" / name).write_text(text, encoding="utf-8")
-    # A temporary project has no node_modules: its compiler is reached through NODE_PATH here.
-    environment = {**os.environ, "NODE_PATH": str(COMPILER) if toolchain else ""}
+        (project / "src" / name).write_bytes(
+            text if isinstance(text, bytes) else text.encode("utf-8")
+        )
+    # The compiler of a project stands in its `node_modules`: the tests link the one of the repo.
+    modules = project / "node_modules"
+    if toolchain and not modules.exists():
+        modules.mkdir()
+        (modules / "typescript").symlink_to(COMPILER / "typescript")
+    environment = {**os.environ, "NODE_PATH": node_path}
     done = subprocess.run(
         [
-            "node", str(PROVIDER),
+            "node", *(["--require", str(preload)] if preload else []), str(PROVIDER),
             "--tsconfig", str(project / "tsconfig.json"), "--root", str(project),
         ],  # fmt: skip
         capture_output=True, text=True, check=True, env=environment, timeout=60,
@@ -156,3 +171,117 @@ def test_a_document_larger_than_a_pipe_buffer_arrives_whole(tmp_path: Path) -> N
     document = provide(tmp_path, {"many.ts": functions})
     assert len(json.dumps(document)) > 200_000
     assert len(document["symbols"]) == 900
+
+
+def test_a_configuration_that_fails_to_load_is_a_gap(tmp_path: Path) -> None:
+    broken = json.dumps({"extends": "./missing.json", "include": ["src"]})
+    document = provide(tmp_path, {"a.ts": "export const a = 1;\n"}, tsconfig=broken)
+    causes = [gap["cause"] for gap in document["gaps"]]
+    assert "tsconfig_error" in causes, document["gaps"]
+    # Facts of a run on fallback settings are not those of the project: none is published.
+    assert document["symbols"] == [] and document["inputs"] == []
+    # No input file is the same kind of failure.
+    (tmp_path / "empty" / "src").mkdir(parents=True)
+    empty = provide(tmp_path / "empty", {}, tsconfig=json.dumps({"include": ["nothing"]}))
+    assert "tsconfig_error" in [gap["cause"] for gap in empty["gaps"]]
+    # A loadable configuration states no such gap.
+    (tmp_path / "clean").mkdir()
+    clean = provide(tmp_path / "clean", {"a.ts": "export const a = 1;\n"})
+    assert "tsconfig_error" not in [gap["cause"] for gap in clean["gaps"]]
+
+
+def test_the_input_digest_is_the_digest_of_the_file_bytes_with_a_byte_order_mark(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+
+    text = "\ufeffexport const a = 1;\n"
+    document = provide(tmp_path, {"a.ts": text})
+    (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == "src/a.ts"]
+    assert digest == hashlib.sha256((tmp_path / "src" / "a.ts").read_bytes()).hexdigest()
+    assert (tmp_path / "src" / "a.ts").read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_a_re_exported_overload_set_is_one_alias_record(tmp_path: Path) -> None:
+    files = {
+        "impl.ts": (
+            "export function f(a: string): void;\n"
+            "export function f(a: number): void;\n"
+            "export function f(a: unknown): void {}\n"
+        ),
+        "index.ts": 'export { f as g } from "./impl.js";\n',
+    }
+    document = provide(tmp_path, files)
+    aliases = [r for r in document["symbols"] if r["name"] == "g"]
+    assert len(aliases) == 1 and aliases[0]["alias"] is True, aliases
+    # The public surface is the two overload signatures, not the implementation with a body.
+    overloads = [r for r in document["symbols"] if r["name"] == "f"]
+    assert [r["declaration"]["line"] for r in overloads] == [1, 2], overloads
+    # The alias names the first overload only: a named gap says so.
+    assert "alias_overloads_not_carried" in [gap["cause"] for gap in document["gaps"]]
+
+
+def test_the_digest_is_taken_from_the_bytes_that_the_compiler_read(tmp_path: Path) -> None:
+    import hashlib
+
+    original = "export const a = 1;\n"
+    target = tmp_path / "src" / "a.ts"
+    # A preload that changes the file right after the first read of it: a second read by the
+    # provider would hash the new bytes while the compiler parsed the old ones.
+    preload = tmp_path / "preload.cjs"
+    preload.write_text(
+        """
+const fs = require("fs");
+const read = fs.readFileSync;
+let changed = false;
+fs.readFileSync = function (file, ...rest) {
+  const result = read.call(this, file, ...rest);
+  if (!changed && String(file).endsWith("src/a.ts")) {
+    changed = true;
+    fs.writeFileSync(file, "export const a = 2;\\n");
+  }
+  return result;
+};
+""",
+        encoding="utf-8",
+    )
+    document = provide(tmp_path, {"a.ts": original}, preload=preload)
+    (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == "src/a.ts"]
+    assert target.read_text(encoding="utf-8") != original  # the file did change during the run
+    assert digest == hashlib.sha256(original.encode()).hexdigest()
+
+
+def test_a_missing_tsconfig_is_tsconfig_unreadable_and_not_a_failed_run(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"a.ts": "export const a = 1;\n"}, tsconfig=None)
+    assert [gap["cause"] for gap in document["gaps"]] == ["tsconfig_unreadable"], document["gaps"]
+    assert document["symbols"] == []
+
+
+def test_a_compiler_that_only_a_global_folder_holds_is_not_the_compiler_of_the_project(
+    tmp_path: Path,
+) -> None:
+    # `NODE_PATH` is a global search folder of Node: the snapshot key never sees what it holds.
+    document = provide(
+        tmp_path, {"a.ts": "export const a = 1;\n"}, toolchain=False, node_path=str(COMPILER)
+    )
+    assert [gap["cause"] for gap in document["gaps"]] == ["typescript_not_found"]
+    assert document["symbols"] == []
+
+
+def test_a_utf_16_file_is_read_as_the_compiler_reads_it_and_digested_as_bytes(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+
+    source = "export function f(x: string): string { return x; }\n"
+    for name, bom, codec in (
+        ("be.ts", b"\xfe\xff", "utf-16-be"),
+        ("le.ts", b"\xff\xfe", "utf-16-le"),
+    ):
+        raw = bom + source.encode(codec)
+        project = tmp_path / codec
+        project.mkdir()
+        document = provide(project, {name: raw})
+        assert "f" in {record["name"] for record in document["symbols"]}, codec
+        (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == f"src/{name}"]
+        assert digest == hashlib.sha256(raw).hexdigest(), codec
