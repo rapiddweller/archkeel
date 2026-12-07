@@ -486,3 +486,24 @@ fn the_uml_target_of_a_contract_is_an_unknown_row_with_its_cause() {
         Some("UML-TARGET-a2e40c5592b1b06a: the UML target: it declares no entity, relationship or scope")
     );
 }
+
+/// A system run joins its parts; two parts that hold the same modules cannot be joined, and the run is refused by name
+/// instead of keeping the first part alone.
+#[test]
+fn two_parts_that_hold_the_same_modules_are_refused_by_name_and_never_reduced_to_one() {
+    let mut engine = Engine::default();
+    let _ = engine.answer(Request::Contract(ContractInput::root(
+        NATIVE_CONTRACT.as_bytes().to_vec(),
+    )));
+    let _ = ingest(&mut engine);
+    assert!(engine.inputs().1.is_ok(), "one part derives alone");
+    let reply = archkeel_store::ingest_reply(&golden_reply(), LIMIT).expect("the golden reply");
+    let settings = Settings::new("shop".to_owned(), golden_profile(), Vec::new());
+    engine.add_part(reply, settings);
+    let refused = engine.inputs().1.err().expect("the join is refused");
+    assert!(
+        refused.to_string().contains("cannot be joined"),
+        "{refused}"
+    );
+    assert!(refused.to_string().contains("DuplicateModule"), "{refused}");
+}

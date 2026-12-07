@@ -36,6 +36,9 @@ pub(crate) struct Engine {
     /// The root contract and the rules of its inside contracts (AD-379).
     contract: Option<Usable>,
     reply: Option<Ingested>,
+    /// The other parts of a system run, each with its validated reply and its own settings. The model of the run
+    /// joins them with the part above (`Graph::join`); a single scan has none.
+    others: Vec<(Ingested, Settings)>,
     /// Why a stored reply cannot supply evidence for this run.
     producer_hold: Option<Reason>,
     settings: Option<Settings>,
@@ -116,6 +119,14 @@ impl Engine {
             }
             Request::Report => Answer::Report(crate::report::answer()),
         }
+    }
+
+    /// Add a part to the system run: its reply and its settings. The model derives again. Test-only until the
+    /// `system: true` request calls it.
+    #[cfg(test)]
+    pub(crate) fn add_part(&mut self, reply: Ingested, settings: Settings) {
+        self.others.push((reply, settings));
+        self.derived = None;
     }
 
     /// The ruling and section rows from one evaluation of the model.
@@ -221,6 +232,7 @@ impl Engine {
             .map(Usable::needs)
             .unwrap_or_default();
         let (reply, settings) = (&self.reply, &self.settings);
+        let others = &self.others;
         let producer_hold = self.producer_hold.as_ref();
         let derivations = &mut self.derivations;
         let derived = self.derived.get_or_insert_with(|| {
@@ -232,7 +244,7 @@ impl Engine {
                 };
             }
             let inputs = (reply.as_ref(), settings.as_ref());
-            derive_model(contract, tree, directories, inputs, &needs)
+            derive_model(contract, tree, directories, (inputs, others), &needs)
         });
         (contract, derived)
     }
@@ -293,16 +305,34 @@ fn derive_model(
     contract: Option<&Contract>,
     tree: Option<&ContractTree>,
     directories: bool,
-    (reply, settings): (Option<&Ingested>, Option<&Settings>),
+    ((reply, settings), others): (
+        (Option<&Ingested>, Option<&Settings>),
+        &[(Ingested, Settings)],
+    ),
     needs: &Needs,
 ) -> Derived {
+    let part = |reply: &Ingested, settings: &Settings| {
+        let reach = contract.map_or_else(Default::default, |contract| {
+            archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
+        });
+        Graph::derive_for(reply, settings.clone(), needs, reach)
+    };
     let graph = match (reply, settings) {
-        (Some(reply), Some(settings)) => {
-            let reach = contract.map_or_else(Default::default, |contract| {
-                archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
-            });
-            Graph::derive_for(reply, settings.clone(), needs, reach)
-        }
+        (Some(reply), Some(settings)) => part(reply, settings).and_then(|own| {
+            if others.is_empty() {
+                return Ok(own);
+            }
+            let mut graphs = vec![own];
+            for (reply, settings) in others {
+                graphs.push(part(reply, settings)?);
+            }
+            Graph::join(graphs).map_err(|refusal| {
+                Reason::from(Cause::InputHold(
+                    GapKind::TreeScope,
+                    format!("the parts of the system cannot be joined: {refusal:?}"),
+                ))
+            })
+        }),
         (None, _) => Err(Reason::MissingInput(Input::Reply)),
         (_, None) => Err(Reason::MissingInput(Input::Settings)),
     };
