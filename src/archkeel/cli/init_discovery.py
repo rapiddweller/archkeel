@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from archkeel.explorer_queries import query
+from archkeel.explorer_records import _artifact
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
 from .core_schema import check_node6
@@ -218,8 +219,9 @@ def derive(snapshot: Path, repo: Path) -> Derived:
     """Derive the proposals from the published verification snapshot of `repo`; read only."""
     try:
         with open_snapshot(snapshot) as db:
-            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema")}
-            if "declared_document" in tables:
+            # The artifact kind is the Core's metadata: a Target with the old `declared_node`
+            # table is still a Target.
+            if _artifact(db)["kind"] == "target":
                 raise SnapshotRefused("a target snapshot holds no source facts")
             row = db.execute(
                 "SELECT revision,contract,source FROM snapshot WHERE complete=1"

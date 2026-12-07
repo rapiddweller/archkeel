@@ -31,6 +31,7 @@ from archkeel.cli.init_discovery import (
     write_skeleton,
 )
 from archkeel.explorer_queries import populate
+from archkeel.explorer_records import ContractRevision
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 CORE_MODULE = "native.archkeel_core.scan"
@@ -369,14 +370,17 @@ def test_an_unreadable_or_incomplete_snapshot_is_refused_by_name(tmp_path: Path)
         derive(tmp_path / "missing.sqlite3", repo)
 
 
-def test_a_target_snapshot_is_refused_by_name(tmp_path: Path) -> None:
+@pytest.mark.parametrize("table", ["declared_document", "declared_node"])
+def test_a_target_snapshot_is_refused_by_its_artifact_kind_whatever_its_documents_table(
+    tmp_path: Path, table: str
+) -> None:
     repo = _repo(tmp_path / "repo")
     path = tmp_path / "target.sqlite3"
     topology = {"version": 1, "components": [], "modules": [], "edges": []}
 
     def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, repo)
-        db.execute("CREATE TABLE declared_document(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
+        populate(db, topology, repo, contract_revision=ContractRevision("d", {}))
+        db.execute(f"CREATE TABLE {table}(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
 
     publish_snapshot(path, SnapshotIdentity("r", "c", "s"), build, "UNKNOWN")
     with pytest.raises(SnapshotRefused, match="target snapshot"):
