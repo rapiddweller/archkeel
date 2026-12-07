@@ -11,6 +11,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import tracemalloc
 from collections.abc import Iterator
 from dataclasses import fields
 from http.client import HTTPConnection
@@ -156,6 +157,19 @@ def test_a_sidecar_over_the_limit_or_not_a_plain_file_is_refused_as_unreadable(
     (tmp_path / SIDECAR).unlink()
     os.mkfifo(tmp_path / SIDECAR)
     assert _ask(tmp_path, None)["reason"] == "unreadable"
+
+
+def test_a_huge_sidecar_is_not_read_into_memory(tmp_path: Path) -> None:
+    with (tmp_path / SIDECAR).open("wb") as sparse:
+        sparse.truncate(512 << 20)
+    tracemalloc.start()
+    try:
+        reply = _ask(tmp_path, None)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert (reply["status"], reply["reason"]) == ("refused", "unreadable")
+    assert peak < 64 << 20
 
 
 def test_a_sidecar_that_is_not_text_is_refused_as_invalid(tmp_path: Path) -> None:
