@@ -252,7 +252,7 @@ mod source_port_tests {
         }))
         .unwrap();
         let reply: Reply<EvidenceFacts> = serde_json::from_value(json!({
-            "protocol_version": "11.0.0",
+            "protocol_version": "15.0.0",
             "provider_sources": [],
             "facts": {
                 "source": {"git_head": "a", "dirty": false, "scope": ["ops"], "source_digest": "a".repeat(64)},

@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{DirectCall, Facts, ProtocolVersion, Target};
+use archkeel_facts::envelope::{DirectCall, Facts, Target};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
@@ -16,11 +16,7 @@ use crate::validate::Envelope;
 
 type Index<'a, D> = HashMap<&'a FactId, &'a D>;
 
-pub(crate) fn check(
-    facts: &Facts,
-    envelope: &Envelope<'_>,
-    version: ProtocolVersion,
-) -> Result<(), String> {
+pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
     legacy_calls(facts)?;
     let mut written = facts
         .sections
@@ -53,8 +49,7 @@ pub(crate) fn check(
         .collect();
     let modules: HashSet<_> = facts.files.iter().map(|file| &file.module).collect();
     for (row, target) in written {
-        if !version.has_callable_evidence()
-            || legacy.contains(&row.id)
+        if legacy.contains(&row.id)
             || !symbols.contains(&target.definition_id)
             || !modules.contains(&target.source_root)
             || !envelope

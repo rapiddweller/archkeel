@@ -5,7 +5,7 @@
 use std::fs;
 
 use archkeel_facts::data::CallableData;
-use archkeel_facts::envelope::{Evidence, Facts, ProtocolVersion, Reply};
+use archkeel_facts::envelope::{Evidence, Facts, Reply};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::nested::Parameter;
 use archkeel_facts::type_shape::{Binding, TypeShape};
@@ -40,7 +40,7 @@ fn callables(facts: &mut Facts) -> impl Iterator<Item = &mut CallableData> {
 }
 
 #[test]
-fn admits_and_saves_signature_type_links_under_the_new_versions() {
+fn admits_signature_type_links() {
     let mut reply = collect("pub struct Model;\npub fn measured(model: &Model) {}\n");
     let id = reply
         .facts
@@ -69,14 +69,8 @@ fn admits_and_saves_signature_type_links_under_the_new_versions() {
     call.parameters[0].shape = Some(shape.clone());
 
     crate::run::check(&reply.facts).unwrap();
-    assert!(archkeel_store::ingest_typed(reply.clone()).is_err());
-    reply.protocol_version = ProtocolVersion::V15;
     let linked = archkeel_store::ingest_typed(reply).unwrap();
-    let bytes = archkeel_store::save_reply(&linked).unwrap();
-    let saved = archkeel_store::ingest_reply(&bytes, 1 << 26).unwrap();
-    assert!(!saved.linked());
-    let mut reply = saved.reply().clone();
-    assert_eq!(reply.protocol_version, ProtocolVersion::V16);
+    let mut reply = linked.reply().clone();
     assert_eq!(
         callables(&mut reply.facts).next().unwrap().parameters[0].shape,
         Some(shape)

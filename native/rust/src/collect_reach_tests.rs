@@ -394,7 +394,6 @@ fn a_failed_check_keeps_each_written_type_unproven() {
             })
         );
     }
-    assert!(reply.protocol_version.has_rust_signature_types());
     crate::claims::check(&reply.facts, None).unwrap();
 }
 
