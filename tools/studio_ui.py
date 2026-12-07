@@ -61,9 +61,9 @@ def generated_outputs() -> list[Path]:
 def assets_are_current() -> bool:
     """Compare each product with what it comes from, never with a sibling product.
 
-    A generated module comes from the schemas and generators. The compiled output comes from every source file,
-    the generated modules, the build files and the generators. Generators that run one after the other write
-    their modules at different times: that order alone says nothing about staleness.
+    A generated module comes from the schemas and generators. The compiled output comes from every
+    source file, the generated modules, the build files and the generators. Generators that run one
+    after the other write at different times: that order alone says nothing about staleness.
     """
     source = STUDIO / "src"
     generated = set(generated_outputs())

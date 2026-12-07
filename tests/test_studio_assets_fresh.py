@@ -76,7 +76,7 @@ def test_a_missing_generated_module_makes_the_assets_stale(
 def test_sequential_generator_writes_do_not_make_fresh_assets_stale(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Generator A writes, then generator B writes: A's file is older than B's. That is not stale."""
+    """Generator A writes, then B writes: A's file is older than B's. That is not stale."""
     _tree(tmp_path, monkeypatch)
     base = time.time_ns() + 10**10
     first, *_, last = studio_ui.generated_outputs()
