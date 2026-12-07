@@ -141,6 +141,12 @@ impl ContractDirectories {
         Ok(result)
     }
 
+    /// Run a read of the contract under the advisory lock, so a cooperative writer cannot change the files
+    /// between its reads. The platforms without the lock run the same read unguarded (`repository_directory.rs`).
+    pub fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+        self.exclusive(work)
+    }
+
     /// Replace or create a regular file below the root. Each parent directory is opened, or created, through
     /// the handle of the one before it, so no link is followed. The bytes go to a new temporary file with a
     /// unique name in the same directory and are flushed. Before the rename the whole chain is checked

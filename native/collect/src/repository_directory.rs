@@ -101,6 +101,13 @@ impl ContractDirectories {
         Err(Unreadable)
     }
 
+    /// Run a read of the contract. This platform has no advisory lock and no writer in this build (every write
+    /// is refused), so no cooperative writer exists to exclude: the read runs unguarded. The Unix store holds
+    /// the lock here; the revision of the answer comes from the same assembled tree on both (AD-3405).
+    pub fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+        Ok(work())
+    }
+
     /// Contract writes need open directory handles; this platform has none in this build.
     pub fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), DirectoryReadError> {
         Err(Unreadable)
@@ -164,6 +171,17 @@ fn same_file(before: &Metadata, after: &Metadata) -> bool {
 mod tests {
     use super::*;
     use crate::repository::tests::scratch;
+
+    /// Codex #2507 P1. A contract read must run on a platform without the store lock; writes stay refused.
+    #[cfg(not(unix))]
+    #[test]
+    fn a_read_runs_unguarded_and_a_write_is_still_refused_without_the_lock() {
+        let root = scratch("contract-guard");
+        let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 5).unwrap();
+        assert_eq!(files.guarded(|| 7), Ok(7));
+        assert_eq!(files.exclusive(|| 7), Err(Unreadable));
+        assert_eq!(files.write("a/node", b"x"), Err(Unreadable));
+    }
 
     #[test]
     fn listings_return_direct_paths_and_reads_charge_the_shared_byte_limit() {
