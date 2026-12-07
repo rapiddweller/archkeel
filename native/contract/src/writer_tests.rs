@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 
 use super::*;
+use crate::NO_CONTRACT_REVISION;
 
 /// What another writer does to the repository.
 type Another = Box<dyn FnOnce(&Memory)>;
@@ -289,7 +290,7 @@ fn a_file_that_went_elsewhere_is_never_reported_as_a_success() {
     let edit = json!({"op": "add_responsibility", "component": "eval", "text": "x"}).to_string();
     let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
     assert!(
-        matches!(&error, WriteError::Unsafe(text) if text.starts_with("unsafe after write")),
+        matches!(&error, WriteError::UnsafeAfterWrite { message, .. } if message.contains("was renamed")),
         "{error:?}"
     );
 }
@@ -329,11 +330,67 @@ fn a_failure_after_the_write_says_that_the_file_was_written() {
     let edit = json!({"op": "add_responsibility", "component": "eval", "text": "x"}).to_string();
     let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
     assert!(
-        matches!(&error, WriteError::Store(text) if text.contains("WAS written")),
+        matches!(&error, WriteError::StoreAfterWrite { message, .. } if message.contains("WAS written")),
         "{error:?}"
     );
     assert!(
         String::from_utf8_lossy(&store.0.files.borrow()[&format!("native/eval/{NODE_FILE}")])
             .contains('x')
     );
+}
+
+fn empty() -> Memory {
+    Memory {
+        files: RefCell::new(BTreeMap::new()),
+        refuse: None,
+        at_lock: RefCell::new(None),
+    }
+}
+
+#[test]
+fn init_contract_creates_the_root_document_and_nothing_else() {
+    let store = empty();
+    let edit = json!({"op": "init_contract", "id": "app", "responsibilities": ["Own the system."]});
+    let receipt = edit_contract(&store, NO_CONTRACT_REVISION, edit.to_string().as_bytes()).unwrap();
+    assert_eq!(receipt.files, [NODE_FILE.to_owned()]);
+    assert_eq!(
+        snapshot(&store).keys().collect::<Vec<_>>(),
+        [NODE_FILE],
+        "no scan configuration"
+    );
+    assert_eq!(receipt.revision, read_revision(&store).unwrap());
+    // The new Contract takes ordinary edits.
+    let more = apply(
+        &store,
+        json!({"op": "add_component", "directory": "core", "id": "core", "responsibilities": []}),
+    );
+    assert!(more.is_ok(), "{more:?}");
+}
+
+#[test]
+fn init_contract_never_overwrites_a_contract_and_never_writes_an_invalid_one() {
+    let existing = repository(None);
+    let before = snapshot(&existing);
+    let init = json!({"op": "init_contract", "id": "other", "responsibilities": []}).to_string();
+    let error = edit_contract(&existing, NO_CONTRACT_REVISION, init.as_bytes()).unwrap_err();
+    assert!(matches!(error, WriteError::Exists(_)), "{error:?}");
+    assert_eq!(snapshot(&existing), before);
+    // A root document of an older generation is a contract that exists too.
+    let old = empty();
+    old.files
+        .borrow_mut()
+        .insert(NODE_FILE.to_owned(), b"{}".to_vec());
+    let error = edit_contract(&old, NO_CONTRACT_REVISION, init.as_bytes()).unwrap_err();
+    assert!(matches!(error, WriteError::Exists(_)), "{error:?}");
+    assert_eq!(old.files.borrow().len(), 1);
+    let store = empty();
+    let bad =
+        json!({"op": "init_contract", "id": "Not A Slug", "responsibilities": []}).to_string();
+    assert!(matches!(
+        edit_contract(&store, NO_CONTRACT_REVISION, bad.as_bytes()),
+        Err(WriteError::Invalid(_))
+    ));
+    let wrong = edit_contract(&store, "abc", init.as_bytes());
+    assert!(matches!(wrong, Err(WriteError::Invalid(_))), "{wrong:?}");
+    assert!(snapshot(&store).is_empty());
 }

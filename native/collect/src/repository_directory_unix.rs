@@ -43,13 +43,15 @@ pub enum DirectoryReadError {
     TooMany,
     /// A write found the target or a parent directory changed between the check and the rename.
     Changed,
-    /// The write failed, and the temporary file of the writer could not be removed.
+    /// The write failed, and what it made (the temporary file or a directory) could not be removed.
     Residue,
     /// The rename succeeded, but the file is not at its path from the root: a directory moved in the window.
     Misplaced,
+    /// The write is done; earlier temporary files of this file could not be removed.
+    Leftover,
 }
 
-use DirectoryReadError::{Changed, Escape, Misplaced, Residue, TooMany, Unreadable};
+use DirectoryReadError::{Changed, Escape, Leftover, Misplaced, Residue, TooMany, Unreadable};
 
 const DIR_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -128,27 +130,14 @@ impl ContractDirectories {
     }
 
     /// Hold the one advisory lock of the contract root while `work` runs. Every writer of the contract takes
-    /// it, so two edits do not interleave. The lock file `.archkeel.lock` is not a contract file: no
-    /// revision reads it. The lock is advisory: a process that does not ask for it is not stopped.
+    /// it, so two edits do not interleave. The lock is `flock` on the open root directory: no lock file exists,
+    /// so nothing is created in the repository and no ignore rule is needed. Each store opens its own root
+    /// handle, so two stores conflict. The lock is advisory: a process that does not ask for it is not stopped.
     pub fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
-        let flags = OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        // Two processes that create the same lock file at once can see `ENOENT` on some systems: try again.
-        let mut attempts = 0;
-        let handle = loop {
-            match openat(
-                &self.handle,
-                LOCK_FILE,
-                flags,
-                Mode::from_bits_truncate(0o644),
-            ) {
-                Ok(handle) => break handle,
-                Err(Errno::NOENT) if attempts < 100 => attempts += 1,
-                Err(error) => return Err(directory_error(error)),
-            }
-        };
-        flock(&handle, FlockOperation::LockExclusive).map_err(|_| Unreadable)?;
+        flock(&self.handle, FlockOperation::LockExclusive).map_err(|_| Unreadable)?;
         let result = work();
-        drop(handle);
+        // The lock also ends when the handle closes; an explicit release lets this store lock again.
+        let _ = flock(&self.handle, FlockOperation::Unlock);
         Ok(result)
     }
 
@@ -162,68 +151,86 @@ impl ContractDirectories {
     /// Limit: between the last check and the rename another process, which does not take the lock, can
     /// still move a directory. The check narrows that window; it does not close it.
     pub fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
-        self.write_with(path, bytes, (|| {}, || {}))
+        self.write_with(path, bytes, (|| {}, || {}, false))
     }
 
+    /// The write with its injection points: one before the check of the chain, one before the rename, and a
+    /// failure of the data write itself (a full disk).
     fn write_with(
         &self,
         path: &str,
         bytes: &[u8],
-        (before_check, before_rename): (impl FnOnce(), impl FnOnce()),
+        hooks: (impl FnOnce(), impl FnOnce(), bool),
     ) -> Result<(), DirectoryReadError> {
         if path.is_empty() || !relative(path) {
             return Err(Escape);
         }
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
         let root = openat(&self.handle, ".", DIR_FLAGS, Mode::empty()).map_err(directory_error)?;
-        let mut chain: Vec<(OwnedFd, &str, (u64, u64))> = Vec::new();
+        let mut chain: Vec<Step> = Vec::new();
+        let mut temp: Option<String> = None;
+        let attempt = self.attempt(&root, (parent, name), bytes, (&mut chain, &mut temp), hooks);
+        let id = match attempt {
+            Ok(id) => id,
+            Err(error) => {
+                // Nothing replaced the target. Remove what this call made, and only that: the temporary file
+                // and the directories that it created. `refused` is told only when the tree is as it was.
+                return match undo(&root, &chain, temp.as_deref()) {
+                    Ok(()) => Err(error),
+                    Err(()) => Err(Residue),
+                };
+            }
+        };
+        self.is_at_its_path(path, id)?;
+        // The write is done. Earlier temporaries of this file are garbage: remove them now, and report a failure.
+        let dir = chain.last().map_or(&root, |step| &step.handle);
+        clear_stale_temporaries(dir, name).map_err(|_| Leftover)
+    }
+
+    /// Everything up to the rename. The caller keeps `chain` and `temp`, so it can undo them on a failure.
+    fn attempt(
+        &self,
+        root: &OwnedFd,
+        (parent, name): (&str, &str),
+        bytes: &[u8],
+        (chain, temp): (&mut Vec<Step>, &mut Option<String>),
+        (before_check, before_rename, fail_write): (impl FnOnce(), impl FnOnce(), bool),
+    ) -> Result<(u64, u64), DirectoryReadError> {
         for part in parent.split('/').filter(|part| !part.is_empty()) {
-            let above = chain.last().map_or(&root, |(handle, _, _)| handle);
-            let handle = match openat(above, part, DIR_FLAGS, Mode::empty()) {
-                Ok(handle) => handle,
-                Err(Errno::NOENT) => {
-                    mkdirat(above, part, Mode::from_bits_truncate(0o755))
-                        .map_err(|_| Unreadable)?;
-                    openat(above, part, DIR_FLAGS, Mode::empty()).map_err(directory_error)?
-                }
-                Err(error) => return Err(directory_error(error)),
-            };
+            let above = chain.last().map_or(root, |step| &step.handle);
+            let (handle, created) = open_or_make(above, part)?;
             let id = identity(&handle)?;
-            chain.push((handle, part, id));
+            chain.push(Step {
+                handle,
+                name: part.to_owned(),
+                id,
+                created,
+            });
         }
-        let dir = chain.last().map_or(&root, |(handle, _, _)| handle);
-        clear_stale_temporaries(dir, name)?;
+        let dir = chain.last().map_or(root, |step| &step.handle);
         let seen = target_state(dir, name)?;
-        let temp = unique_temporary(name);
+        let name_of_temp = unique_temporary(name);
         let flags =
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let handle =
-            openat(dir, &temp, flags, Mode::from_bits_truncate(0o644)).map_err(|_| Unreadable)?;
+        let handle = openat(dir, &name_of_temp, flags, Mode::from_bits_truncate(0o644))
+            .map_err(|_| Unreadable)?;
+        *temp = Some(name_of_temp.clone());
         let mut file = File::from(handle);
-        let written = file
-            .write_all(bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|_| Unreadable);
-        let written_id = written.and_then(|()| identity_of(&file));
-        before_check();
-        let result = written_id.and_then(|id| {
-            self.chain_is_intact(&root, &chain)?;
-            (target_state(dir, name)? == seen)
-                .then_some(())
-                .ok_or(Changed)?;
-            before_rename();
-            renameat(dir, &temp, dir, name).map_err(|_| Unreadable)?;
-            Ok(id)
-        });
-        match result {
-            Ok(id) => self.is_at_its_path(path, id),
-            Err(error) => {
-                if unlinkat(dir, &temp, AtFlags::empty()).is_err() {
-                    return Err(Residue);
-                }
-                Err(error)
-            }
+        if fail_write {
+            return Err(Unreadable);
         }
+        file.write_all(bytes)
+            .and_then(|()| file.sync_all())
+            .map_err(|_| Unreadable)?;
+        let id = identity_of(&file)?;
+        before_check();
+        self.chain_is_intact(root, chain)?;
+        if target_state(dir, name)? != seen {
+            return Err(Changed);
+        }
+        before_rename();
+        renameat(dir, &name_of_temp, dir, name).map_err(|_| Unreadable)?;
+        Ok(id)
     }
 
     /// After the rename: the file is reachable by its path from the root, with the identity that was written.
@@ -239,22 +246,19 @@ impl ContractDirectories {
     }
 
     /// The root is still the contract root, and each directory is still the entry that its parent names.
-    fn chain_is_intact(
-        &self,
-        root: &OwnedFd,
-        chain: &[(OwnedFd, &str, (u64, u64))],
-    ) -> Result<(), DirectoryReadError> {
+    fn chain_is_intact(&self, root: &OwnedFd, chain: &[Step]) -> Result<(), DirectoryReadError> {
         let named = statat(CWD, self.root.path(), AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Escape)?;
         if stat_id(&named) != identity(root)? {
             return Err(Escape);
         }
         let mut above = root;
-        for (handle, name, id) in chain {
-            let entry = statat(above, *name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Escape)?;
-            if stat_id(&entry) != *id {
+        for step in chain {
+            let entry =
+                statat(above, step.name.as_str(), AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Escape)?;
+            if stat_id(&entry) != step.id {
                 return Err(Escape);
             }
-            above = handle;
+            above = &step.handle;
         }
         Ok(())
     }
@@ -295,9 +299,49 @@ impl ContractDirectories {
     }
 }
 
-const LOCK_FILE: &str = ".archkeel.lock";
-
 static TEMPORARIES: AtomicU64 = AtomicU64::new(0);
+
+/// Open the child directory, or make it. `true` when this call made it.
+fn open_or_make(above: &OwnedFd, part: &str) -> Result<(OwnedFd, bool), DirectoryReadError> {
+    match openat(above, part, DIR_FLAGS, Mode::empty()) {
+        Ok(handle) => return Ok((handle, false)),
+        Err(Errno::NOENT) => {}
+        Err(error) => return Err(directory_error(error)),
+    }
+    mkdirat(above, part, Mode::from_bits_truncate(0o755)).map_err(|_| Unreadable)?;
+    match openat(above, part, DIR_FLAGS, Mode::empty()) {
+        Ok(handle) => Ok((handle, true)),
+        Err(error) => {
+            // A directory that this call made and cannot open is removed again.
+            let _ = unlinkat(above, part, AtFlags::REMOVEDIR);
+            Err(directory_error(error))
+        }
+    }
+}
+
+/// One directory of the chain from the root to the parent of the target.
+struct Step {
+    handle: OwnedFd,
+    name: String,
+    id: (u64, u64),
+    /// True when this call made the directory.
+    created: bool,
+}
+
+/// Remove the temporary file and the directories that this call created, deepest first. Never an existing one.
+fn undo(root: &OwnedFd, chain: &[Step], temp: Option<&str>) -> Result<(), ()> {
+    let dir = chain.last().map_or(root, |step| &step.handle);
+    if let Some(temp) = temp {
+        unlinkat(dir, temp, AtFlags::empty()).map_err(|_| ())?;
+    }
+    for (at, step) in chain.iter().enumerate().rev() {
+        if step.created {
+            let above = if at == 0 { root } else { &chain[at - 1].handle };
+            unlinkat(above, step.name.as_str(), AtFlags::REMOVEDIR).map_err(|_| ())?;
+        }
+    }
+    Ok(())
+}
 
 fn wide<T: TryInto<u64>>(value: T) -> u64 {
     value.try_into().unwrap_or(0)
@@ -399,7 +443,6 @@ mod tests {
     #[cfg(target_os = "linux")]
     use std::ffi::OsStr;
     use std::fs;
-    use std::io::Write;
     #[cfg(target_os = "linux")]
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::symlink;
@@ -514,6 +557,7 @@ mod tests {
                     fs::rename(root.join("child"), outside.join("child")).unwrap();
                 },
                 || {},
+                false,
             ),
         );
         assert_eq!(moved, Err(Escape));
@@ -545,6 +589,7 @@ mod tests {
             (
                 || {},
                 || fs::rename(root.join("child"), outside.join("child")).unwrap(),
+                false,
             ),
         );
         assert_eq!(moved, Err(Misplaced));
@@ -577,6 +622,7 @@ mod tests {
                     symlink(&outside, &root).unwrap();
                 },
                 || {},
+                false,
             ),
         );
         assert_eq!(moved, Err(Escape));
@@ -595,10 +641,79 @@ mod tests {
             (
                 || fs::write(root.join("node"), "another writer").unwrap(),
                 || {},
+                false,
             ),
         );
         assert_eq!(moved, Err(Changed));
         assert_eq!(fs::read(root.join("node")).unwrap(), b"another writer");
+    }
+
+    fn name_below(root: &std::path::Path, path: &std::path::Path) -> String {
+        path.strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn read_if_file(path: &std::path::Path) -> Option<Vec<u8>> {
+        path.is_file().then(|| fs::read(path).unwrap())
+    }
+
+    /// Every directory and file below `root`, with the bytes of each file.
+    fn tree_of(root: &std::path::Path) -> Vec<(String, Option<Vec<u8>>)> {
+        let mut found = Vec::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            let paths: Vec<_> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            for path in paths {
+                let bytes = read_if_file(&path);
+                found.push((name_below(root, &path), bytes.clone()));
+                pending.extend(bytes.is_none().then_some(path));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_failed_data_write_leaves_the_tree_exactly_as_it_was() {
+        let root = scratch("contract-write-full-disk");
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::write(root.join("a/keep"), "kept").unwrap();
+        fs::write(root.join(".node.tmp-1"), "an old temporary").unwrap();
+        let before = tree_of(&root);
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        // The directories `a/b/c` below the existing `a` are made, the temporary file is made, the data write fails.
+        let failed = files.write_with("a/b/c/node", b"data", (|| {}, || {}, true));
+        assert_eq!(failed, Err(Unreadable));
+        assert_eq!(
+            tree_of(&root),
+            before,
+            "refused is told only when the tree is byte-identical"
+        );
+    }
+
+    #[test]
+    fn a_failure_that_cannot_be_undone_is_not_a_refusal() {
+        let root = scratch("contract-write-undo");
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        let stranger = || {
+            fs::write(root.join("made/stranger"), "x").unwrap();
+            fs::write(root.join("made/node"), "another writer").unwrap();
+        };
+        // The target changes after the directory was made (the write fails with `Changed`), and another
+        // process has put a file into the new directory: the writer cannot remove it, so it says so.
+        let failed = files.write_with("made/node", b"data", (stranger, || {}, false));
+        assert_eq!(failed, Err(Residue));
+        assert!(
+            root.join("made/stranger").exists(),
+            "a file of another process is never removed"
+        );
     }
 
     #[test]
@@ -619,35 +734,39 @@ mod tests {
         assert_eq!(names, [".other.tmp-1", "node"]);
     }
 
+    /// One writer of the lock test: it notes when it holds the lock and, if first, keeps it for a while.
+    fn hold_the_lock(text: &str, order: &std::sync::Mutex<Vec<&'static str>>, first: bool) {
+        let files = ContractDirectories::new(Root::of(text).unwrap(), 1024).unwrap();
+        files
+            .exclusive(|| {
+                order
+                    .lock()
+                    .unwrap()
+                    .push(if first { "first in" } else { "second in" });
+                if first {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    order.lock().unwrap().push("first out");
+                }
+            })
+            .unwrap();
+    }
+
     #[test]
-    fn the_lock_is_exclusive_and_leaves_one_lock_file() {
+    fn the_lock_is_exclusive_and_creates_no_file() {
         let root = scratch("contract-write-lock");
         let text = root.to_str().unwrap().to_owned();
         let order = std::sync::Mutex::new(Vec::new());
         std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let files = ContractDirectories::new(Root::of(&text).unwrap(), 1024).unwrap();
-                files
-                    .exclusive(|| {
-                        order.lock().unwrap().push("first in");
-                        std::thread::sleep(std::time::Duration::from_millis(300));
-                        order.lock().unwrap().push("first out");
-                    })
-                    .unwrap();
-            });
+            scope.spawn(|| hold_the_lock(&text, &order, true));
             std::thread::sleep(std::time::Duration::from_millis(100));
-            scope.spawn(|| {
-                let files = ContractDirectories::new(Root::of(&text).unwrap(), 1024).unwrap();
-                files
-                    .exclusive(|| order.lock().unwrap().push("second in"))
-                    .unwrap();
-            });
+            scope.spawn(|| hold_the_lock(&text, &order, false));
         });
         assert_eq!(
             *order.lock().unwrap(),
             ["first in", "first out", "second in"]
         );
-        assert!(root.join(".archkeel.lock").is_file());
+        let count = fs::read_dir(&root).unwrap().count();
+        assert_eq!(count, 0, "the lock creates nothing in the repository");
     }
 
     #[test]

@@ -26,6 +26,8 @@ pub enum DirectoryReadError {
     Residue,
     /// The rename succeeded, but the file is not at its path from the root.
     Misplaced,
+    /// The write is done; earlier temporary files of this file could not be removed.
+    Leftover,
 }
 
 use DirectoryReadError::{Escape, TooMany, Unreadable};
