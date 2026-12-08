@@ -49,6 +49,10 @@ pub(super) struct Edge {
     pub(super) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) part: Option<String>,
+    /// The part that holds the target module, set only in a system frame and only for a local target that has
+    /// a module row. Absent when no part, or more than one other part, holds that name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) target_part: Option<String>,
     pub(super) source: String,
     pub(super) target: String,
     pub(super) resolution: Resolution,
@@ -142,6 +146,7 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
             Edge {
                 id: stable_id("EDGE", fields),
                 part: None,
+                target_part: None,
                 source,
                 target,
                 resolution,

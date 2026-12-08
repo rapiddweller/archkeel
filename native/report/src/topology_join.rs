@@ -4,9 +4,11 @@
 
 //! Join typed topology projections before a system is published.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::Serialize;
 
-use super::edge_rows::Edge;
+use super::edge_rows::{Edge, Resolution};
 use crate::topology_declared::{LayerOrder, Require};
 
 /// The bounded topology projection and its coverage markers.
@@ -152,7 +154,40 @@ impl Topology {
             self.gaps.push(reason.to_owned());
             self.complete = false;
         }
+        self.name_target_parts();
         self.apply_budgets();
+    }
+
+    /// The system lists every module, so only here can a module edge name the part of its target: the own part
+    /// first, else the one other part that holds the name.
+    fn name_target_parts(&mut self) {
+        let mut holders: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for module in &self.modules {
+            if let Some(part) = module.part.as_deref() {
+                holders
+                    .entry(module.name.as_str())
+                    .or_default()
+                    .insert(part);
+            }
+        }
+        let named: Vec<Option<String>> = self
+            .edges
+            .iter()
+            .map(|edge| {
+                let held = holders.get(edge.target.as_str())?;
+                let own = edge.part.as_deref().filter(|part| held.contains(part));
+                let only = (held.len() == 1)
+                    .then(|| held.iter().next().copied())
+                    .flatten();
+                if edge.resolution != Resolution::Resolved || edge.target_file.is_some() {
+                    return None;
+                }
+                own.or(only).map(str::to_owned)
+            })
+            .collect();
+        for (edge, part) in self.edges.iter_mut().zip(named) {
+            edge.target_part = part;
+        }
     }
 
     pub(super) fn apply_budgets(&mut self) {

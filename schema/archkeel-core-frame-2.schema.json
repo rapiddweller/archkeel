@@ -3841,6 +3841,13 @@
             "null"
           ]
         },
+        "target_part": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The part that holds the target module, set only in a system frame and only for a local target that has\na module row. Absent when no part, or more than one other part, holds that name."
+        },
         "source": {
           "type": "string"
         },

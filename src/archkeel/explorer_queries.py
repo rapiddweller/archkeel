@@ -162,7 +162,9 @@ def _relations(
                 elif kind == "import_site" and row.get("resolution") == "unknown":
                     target = None
                 elif domain == "module":
-                    target = _module_endpoint(connection, target, part, row.get("target_file"))
+                    target = _module_endpoint(
+                        connection, target, row.get("target_part", part), row.get("target_file")
+                    )
                 else:
                     target = _endpoint(domain, target)
             identity = row.get("id") or json.dumps([source, target])

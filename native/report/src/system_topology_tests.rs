@@ -10,6 +10,7 @@ fn edge(component: &str, path: &str, count: usize, lines: usize) -> Edge {
     Edge {
         id: format!("EDGE-{component}"),
         part: None,
+        target_part: None,
         source: component.to_owned(),
         target: component.to_owned(),
         resolution: Resolution::Resolved,
@@ -77,6 +78,32 @@ fn identical_edges_keep_their_ids_and_evidence_in_each_part() {
     let published = json!(result);
     assert_eq!(published["edges"][0]["part"], "one");
     assert_eq!(published["component_edges"][1]["part"], "two");
+}
+
+#[test]
+fn a_module_edge_names_the_part_that_holds_its_target() {
+    let part = |id: &str, target: &str| {
+        let mut row = edge(id, "x.rs", 1, 1);
+        row.target = target.to_owned();
+        let mut topology = topology(id, edge(id, "x.rs", 1, 1));
+        topology.edges.push(row);
+        topology.total.edges = 1;
+        topology.budgets.edges = 2;
+        topology
+    };
+    let result = Topology::join(
+        [
+            ("one".to_owned(), Some(part("a", "b"))),
+            ("two".to_owned(), Some(part("b", "b"))),
+        ],
+        None,
+    )
+    .unwrap();
+    let published = json!(result);
+    // The own part wins; a name that only the other part holds names that part.
+    assert_eq!(published["edges"][0]["target_part"], "two");
+    assert_eq!(published["edges"][1]["target_part"], "two");
+    assert!(published["component_edges"][0].get("target_part").is_none());
 }
 
 fn topology(id: &str, edge: Edge) -> Topology {

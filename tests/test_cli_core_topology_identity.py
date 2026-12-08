@@ -177,6 +177,7 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
         dict(
             _edge("EDGE-1", 1),
             part=part,
+            target_part=part,
             source="app",
             target="service",
             evidence=[{"path": f"{part}/app.py", "line": 1, "evidence_id": f"LOC-{part}-app"}],
@@ -258,20 +259,29 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     with pytest.raises(CoreError):
         frame_topology(frame, {})
     edges[0]["part"] = "one"
-    # The Core refuses a module name of two parts, so a name that only another part holds is a
-    # local import of that part (6ab074ce9): the unique target is accepted.
+    # A module that only another part holds: the producer names that part, the end is accepted.
     modules[1]["name"] = "local_service"
+    edges[0]["target_part"] = "two"
     assert frame_topology(frame, {}) is not None
-    # A target name that two other parts hold has no single target: refused by name.
+    # Homonym control: the end names the part that does not list it. Refused by name, no lookup by name.
+    edges[0]["target_part"] = "one"
+    with pytest.raises(CoreError, match="end is not listed in its declared part"):
+        frame_topology(frame, {})
+    # An end without a part is refused, even when another part holds the name.
+    edges[0].pop("target_part")
+    with pytest.raises(CoreError, match="end names no part"):
+        frame_topology(frame, {})
+    edges[0]["target_part"] = "two"
+    # A name that two other parts hold: the producer names no part, so the end is refused.
     system = frame["system"]
     assert isinstance(system, dict)
     system["parts"].append({"id": "three"})
     modules.append(dict(modules[3], part="three", fact_id="FILE-three-service"))
     topology_row["total"]["modules"] = 5
-    with pytest.raises(CoreError, match="module edge target is held by two parts"):
+    edges[0].pop("target_part")
+    with pytest.raises(CoreError, match="end names no part"):
         frame_topology(frame, {})
-    # A target that no part holds is refused by name.
-    modules[3]["name"] = "elsewhere"
-    modules[4]["name"] = "elsewhere"
-    with pytest.raises(CoreError, match="module edge names no listed module"):
+    # A target part that does not exist in the frame's modules is refused.
+    edges[0]["target_part"] = "elsewhere"
+    with pytest.raises(CoreError, match="end is not listed in its declared part"):
         frame_topology(frame, {})
