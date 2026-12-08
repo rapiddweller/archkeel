@@ -378,10 +378,41 @@ impl Specifier {
 }
 
 // File types that a bundler loads itself; the match is case-sensitive.
-const ASSET_SUFFIXES: &[&str] = &[
-    ".css", ".scss", ".sass", ".less", ".styl", ".pcss", ".svg", ".png", ".jpg", ".jpeg", ".gif",
-    ".webp", ".avif", ".ico", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp4", ".webm",
-    ".mp3", ".wav", ".ogg", ".json",
+/// Who treats a file type as an asset: `Plain` files carry no code and no dependency whatever the
+/// build; a `Bundler` file counts only where `bundler = true` asserts the build.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AssetScope {
+    Plain,
+    Bundler,
+}
+
+const ASSET_SUFFIXES: &[(&str, AssetScope)] = &[
+    (".css", AssetScope::Plain),
+    (".scss", AssetScope::Plain),
+    (".svg", AssetScope::Plain),
+    (".png", AssetScope::Plain),
+    (".jpg", AssetScope::Plain),
+    (".gif", AssetScope::Plain),
+    (".woff", AssetScope::Plain),
+    (".woff2", AssetScope::Plain),
+    (".sass", AssetScope::Bundler),
+    (".less", AssetScope::Bundler),
+    (".styl", AssetScope::Bundler),
+    (".pcss", AssetScope::Bundler),
+    (".jpeg", AssetScope::Bundler),
+    (".webp", AssetScope::Bundler),
+    (".avif", AssetScope::Bundler),
+    (".ico", AssetScope::Bundler),
+    (".bmp", AssetScope::Bundler),
+    (".ttf", AssetScope::Bundler),
+    (".otf", AssetScope::Bundler),
+    (".eot", AssetScope::Bundler),
+    (".mp4", AssetScope::Bundler),
+    (".webm", AssetScope::Bundler),
+    (".mp3", AssetScope::Bundler),
+    (".wav", AssetScope::Bundler),
+    (".ogg", AssetScope::Bundler),
+    (".json", AssetScope::Bundler),
 ];
 const ASSET_QUERIES: &[&str] = &["url", "raw", "inline", "worker", "sharedworker"];
 
@@ -402,12 +433,24 @@ fn splitext(path: &str) -> (&str, &str) {
 /// A query alone never turns a source file (`./w.ts?worker`) into an asset.
 pub(crate) fn classify_asset(specifier: &str) -> Option<&str> {
     let (path, query) = specifier.split_once('?').unwrap_or((specifier, ""));
-    if ASSET_SUFFIXES.contains(&splitext(path).1) {
+    if ASSET_SUFFIXES
+        .iter()
+        .any(|(suffix, _)| *suffix == splitext(path).1)
+    {
         return Some(path);
     }
     let queried = !query.is_empty() && query.split('&').any(|key| ASSET_QUERIES.contains(&key));
     let source = classify_file(path).and_then(Suffix::source_kind);
     (queried && source.is_none()).then_some(path)
+}
+
+/// `classify_plain_asset`: the path of a specifier whose file type is an asset in every build.
+pub(crate) fn classify_plain_asset(specifier: &str) -> Option<&str> {
+    let suffix = splitext(specifier).1;
+    ASSET_SUFFIXES
+        .iter()
+        .any(|(known, scope)| *known == suffix && *scope == AssetScope::Plain)
+        .then_some(specifier)
 }
 
 #[cfg(test)]

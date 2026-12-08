@@ -272,17 +272,6 @@
           },
           "description": "The gaps of the rules without a decision, each with its kind (AD-546)."
         },
-        "system": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SystemFrame"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The parts of a system run (AD-616); `crate::system::join` writes it."
-        },
         "mode": {
           "const": "verification"
         },
@@ -1011,8 +1000,6 @@
         "missing_source",
         "rule_kind_not_ported",
         "base",
-        "inside_contract_missing",
-        "inside_rule",
         "tree_scope",
         "scope_proof",
         "contract_refused",
@@ -7144,21 +7131,6 @@
         {
           "type": "object",
           "properties": {
-            "missing": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "missing"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
             "refused": {
               "type": "string"
             }
@@ -7664,203 +7636,6 @@
       ],
       "description": "One gap of the result, with the word that the shell reads (AD-546).",
       "additionalProperties": false
-    },
-    "SystemFrame": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string",
-          "description": "The title of the system."
-        },
-        "document": {
-          "type": "string",
-          "description": "The repository path of the system document."
-        },
-        "scope_complete": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "True if every part has complete scope, even when the display text explains an UNKNOWN rule."
-        },
-        "parts": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/PartRow"
-          },
-          "description": "Each part, in the order of the document."
-        },
-        "interfaces": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/InterfaceRow"
-          },
-          "description": "What crosses between the parts, in the order of the document."
-        }
-      },
-      "required": [
-        "title",
-        "document",
-        "parts",
-        "interfaces"
-      ],
-      "description": "The part `system` of a frame (AD-616): `crate::system::join` writes it.",
-      "additionalProperties": false
-    },
-    "PartRow": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "config": {
-          "type": "string",
-          "description": "The repository path of the configuration of the part."
-        },
-        "responsibilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the system document assigns to this part."
-        },
-        "forbidden_responsibilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the system document excludes from this part."
-        },
-        "provides": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the part provides to the rest of the system."
-        },
-        "profile": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The profile of the collector that read the part, from its collection request."
-        },
-        "status": {
-          "$ref": "#/$defs/Conformity"
-        },
-        "rules": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The ids of the rules of the part."
-        },
-        "rust_indirect_calls": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/IndirectReport"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The comparison inventory, when the part requests the Rust compiler analysis."
-        },
-        "platform_coverage": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "$ref": "#/$defs/PlatformGap"
-          },
-          "description": "The items that only another platform builds, listed and holding no rule (AD-2406)."
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "config",
-        "responsibilities",
-        "forbidden_responsibilities",
-        "provides",
-        "profile",
-        "status",
-        "rules"
-      ],
-      "description": "One part of a system frame.",
-      "additionalProperties": false
-    },
-    "InterfaceRow": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "source": {
-          "type": "string",
-          "description": "The id of the part that uses the interface."
-        },
-        "target": {
-          "type": "string",
-          "description": "The id of the part that provides it."
-        },
-        "title": {
-          "type": "string",
-          "description": "What crosses, in one line."
-        },
-        "schema": {
-          "type": "string",
-          "description": "The repository path of the schema of what crosses."
-        },
-        "provenance": {
-          "$ref": "#/$defs/InterfaceProvenance",
-          "description": "The declaration in the confirmed system contract."
-        }
-      },
-      "required": [
-        "id",
-        "source",
-        "target",
-        "title",
-        "schema",
-        "provenance"
-      ],
-      "description": "One interface between two parts of a system frame: a crossing that is no import.",
-      "additionalProperties": false
-    },
-    "InterfaceProvenance": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "declared"
-            },
-            "document": {
-              "type": "string"
-            },
-            "contract_digest": {
-              "type": "string"
-            },
-            "declaration_id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "document",
-            "contract_digest",
-            "declaration_id"
-          ],
-          "additionalProperties": false
-        }
-      ],
-      "description": "Evidence that the system contract declares an interface."
     },
     "RuleReasons": {
       "anyOf": [

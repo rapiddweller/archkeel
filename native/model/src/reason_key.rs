@@ -116,10 +116,7 @@ fn unsupported_kind(part: &Unsupported) -> GapKind {
     match part {
         Unsupported::ScopeProof(_) => GapKind::ScopeProof,
         Unsupported::Rule(_) => GapKind::RuleKindNotPorted,
-        Unsupported::InsideTree => GapKind::InsideContractMissing,
         Unsupported::Report => GapKind::Other,
-        Unsupported::InsideRule => GapKind::InsideRule,
-        Unsupported::TreeScope => GapKind::TreeScope,
         Unsupported::NoRules => GapKind::NoDecidedRule,
         Unsupported::Hygiene(_) => GapKind::ContractHygieneNotPorted,
         Unsupported::HygieneInput => GapKind::ContractHygieneNotRead,
@@ -133,11 +130,7 @@ fn unsupported(part: &Unsupported) -> Stable {
         Unsupported::Rule(rule) => Stable::of(kind, format!("{rule:?}")),
         Unsupported::Hygiene(codes) => Stable::of(kind, *codes),
         Unsupported::Report => Stable::of("report", "report"),
-        Unsupported::InsideTree
-        | Unsupported::InsideRule
-        | Unsupported::TreeScope
-        | Unsupported::NoRules
-        | Unsupported::HygieneInput => Stable::of(kind, kind),
+        Unsupported::NoRules | Unsupported::HygieneInput => Stable::of(kind, kind),
     }
 }
 
@@ -147,14 +140,11 @@ fn part_code(part: &Part) -> String {
         Part::RuntimeRequirement => plain("runtime_requirement"),
         Part::ProfileLimit(subject) => ("profile_limit", Some(subject.as_str())),
         Part::ForeignRule => plain("foreign_rule"),
-        Part::MountedTree => plain("mounted_tree"),
         Part::ScanRoots => plain("scan_roots"),
         Part::ScopedRequires => plain("scoped_requires"),
         Part::ContractSource => plain("contract_source"),
         Part::ScanLayout => plain("scan_layout"),
         Part::ReceiptSources => plain("receipt_sources"),
-        Part::MountedLayerOrder => plain("mounted_layer_order"),
-        Part::MountParent(parent) => ("mount_parent", Some(parent.as_str())),
     };
     coded(code, value)
 }
@@ -220,12 +210,12 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::DependencyScopeUnproven => ("dependency_scope_unproven", None),
         Cause::ProfileLimit(subject) => ("profile_limit", Some(subject.as_str())),
         Cause::LayerMetadata(rule) => ("layer_metadata", Some(rule.as_str())),
+        Cause::CrossProfileEdge(rule) => ("cross_profile_edge", Some(rule.as_str())),
         Cause::NoRuleSubjects(rule) => ("no_rule_subjects", Some(rule.as_str())),
         Cause::Receipt(why) => ("receipt", Some(*why)),
         Cause::WrittenSites(_) => ("receipt", Some("Unresolved Rust written site")),
         Cause::FactsFailed(cause) => ("facts_failed", Some(cause.as_str())),
         Cause::UnseenForm(site) => ("unseen_form", Some(site.as_str())),
-        Cause::InsideSourceDomain(parent) => ("inside_source_domain", Some(parent.as_str())),
         Cause::OutsideNamespace(reference) => ("outside_namespace", Some(reference.as_str())),
         Cause::OwnedFileOwner(path) => ("owned_file_owner", Some(path.as_str())),
         Cause::ClassSite(site) => ("class_site", Some(site.as_str())),

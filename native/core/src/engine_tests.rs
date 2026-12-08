@@ -11,12 +11,13 @@ use serde_json::{json, Value};
 
 use std::collections::BTreeMap;
 
+use archkeel_contract::testing::{shop_rule, shop_with};
 use archkeel_model::{Input, Reason, Settings, Unsupported};
 use archkeel_report::Section;
 use archkeel_report::{Named, RuleReasons};
 
 use super::{Answer, Engine};
-use crate::contract::{ContractInput, ContractState};
+use crate::contract::ContractState;
 use crate::ingest::ReplyState;
 use crate::request::Request;
 
@@ -45,27 +46,121 @@ fn run_sections(engine: &mut Engine, sections: &[Section]) -> crate::rules::Rule
         .expect("a consistent ruling")
 }
 
-/// The contract of the native workspace: only structural rule kinds.
-pub(crate) const NATIVE_CONTRACT: &str = include_str!("../../architecture-contract.json");
+/// The node files of a contract tree: repository path to bytes.
+pub(crate) type Nodes = BTreeMap<String, Vec<u8>>;
 
-/// The number of rules of the native contract, read from the file and not pinned.
-pub(crate) fn native_rule_count() -> usize {
-    let document: Value =
-        serde_json::from_str(NATIVE_CONTRACT).expect("the native contract is JSON");
-    document["rules"].as_array().map_or(0, Vec::len)
+/// The node files of the nodes `(directory, node)`; the root node has the directory `""`.
+pub(crate) fn nodes_of(tree: &[(&str, Value)]) -> Nodes {
+    tree.iter()
+        .map(|(dir, node)| {
+            let path = if dir.is_empty() {
+                ".archkeel.json".to_owned()
+            } else {
+                format!("{dir}/.archkeel.json")
+            };
+            (path, node.to_string().into_bytes())
+        })
+        .collect()
 }
 
-/// The contract of the frozen reply, without the UML target that needs symbol facts.
-pub(crate) fn golden_import_contract() -> Value {
-    let mut document: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/H-typescript/architecture-contract.json"
-    ))
-    .expect("the fixture contract is JSON");
-    document["declarations"]
-        .as_object_mut()
-        .expect("the fixture has declarations")
-        .remove("uml");
-    document
+/// A contract tree of the structural kinds that the engine decides, hand-written in the shape of the native
+/// workspace: a root `native` with the components `facts` and `model` below it.
+pub(crate) fn native_contract() -> Nodes {
+    let head = json!({"rationale": "Keep the layers apart.", "provenance": ["docs/architecture.md"],
+        "decided_by": "architect"});
+    let rule = |id: &str, kind: &str, extra: Value| {
+        let mut rule = json!({"id": id, "kind": kind});
+        for (key, value) in head
+            .as_object()
+            .into_iter()
+            .flatten()
+            .chain(extra.as_object().into_iter().flatten())
+        {
+            rule[key] = value.clone();
+        }
+        rule
+    };
+    let mut root = archkeel_contract::testing::node("native");
+    root["rules"] = json!([
+        rule("NATIVE-REQUIRES-COMPLETE", "complete_requires", json!({})),
+        rule(
+            "NATIVE-NO-COMPONENT-CYCLES",
+            "no_component_cycles",
+            json!({})
+        ),
+        rule(
+            "NATIVE-NO-MODULE-CYCLES",
+            "no_component_cycles",
+            json!({"level": "module"})
+        ),
+        rule(
+            "NATIVE-FACTS-NOT-MODEL",
+            "forbidden_dependency",
+            json!({"source": "native.archkeel_facts",
+            "target": "native.archkeel_model", "include_type_checking": true})
+        ),
+        rule(
+            "NATIVE-EXTERNAL-SYN",
+            "external_dependency_scope",
+            json!({"dependency": "syn",
+            "allowed_sources": ["native.archkeel_facts"]})
+        ),
+    ]);
+    nodes_of(&[
+        ("", root),
+        ("crates/facts", {
+            let mut facts = archkeel_contract::testing::node("facts");
+            facts["modules"] = json!(["native.archkeel_facts"]);
+            facts
+        }),
+        ("crates/model", archkeel_contract::testing::node("model")),
+    ])
+}
+
+/// The node files as a JSON object of path to text: the `contracts` field of a harness request.
+pub(crate) fn node_texts(nodes: &Nodes) -> Value {
+    Value::Object(
+        nodes
+            .iter()
+            .map(|(path, bytes)| (path.clone(), json!(String::from_utf8_lossy(bytes))))
+            .collect(),
+    )
+}
+
+/// A tree of one root node without rules: the run of the frozen reply passes with a complete scope.
+pub(crate) fn no_rules_contract() -> Nodes {
+    nodes_of(&[("", archkeel_contract::testing::node("shop"))])
+}
+
+/// The number of rules of the native contract, read from the nodes and not pinned.
+pub(crate) fn native_rule_count() -> usize {
+    native_contract()
+        .get(".archkeel.json")
+        .and_then(|root| serde_json::from_slice::<Value>(root).ok())
+        .map_or(0, |root| root["rules"].as_array().map_or(0, Vec::len))
+}
+
+/// The contract of the frozen reply: the shop tree with the nine rules of H-typescript.
+pub(crate) fn golden_import_contract() -> Nodes {
+    shop_nodes(|_| {})
+}
+
+/// The shop tree after `change` edited its nodes (root, `domain`, `data`, `presentation`).
+pub(crate) fn shop_nodes(change: impl FnOnce(&mut Vec<(&'static str, Value)>)) -> Nodes {
+    let ids = [
+        "REQUIRES",
+        "ASSIGNMENT",
+        "LAYOUT",
+        "COMPONENT-CYCLES",
+        "MODULE-CYCLES",
+        "DOMAIN-NO-DATA",
+        "DATA-PEERS",
+        "EXTERNAL-COMPLETE",
+        "EXTERNAL-SHOP",
+    ];
+    let mut tree = shop_with(ids.iter().filter_map(|id| shop_rule(id)).collect());
+    change(&mut tree);
+    nodes_of(&tree)
 }
 
 /// The frozen H-typescript reply (AD-343), with the provenance of a run, compressed.
@@ -165,9 +260,7 @@ fn ingest(engine: &mut Engine) -> Answer {
 #[test]
 fn the_engine_reads_the_rules_of_a_structural_contract() {
     let mut engine = Engine::default();
-    let answer = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let answer = engine.answer(Request::Contract(native_contract()));
     let rules = match answer {
         Answer::Contract(ContractState::Parsed(rules)) => rules,
         other => {
@@ -194,11 +287,8 @@ fn the_engine_reads_the_rules_of_a_structural_contract() {
 #[test]
 fn a_contract_without_rules_is_unknown_and_names_the_contract() {
     let mut engine = Engine::default();
-    let mut contract = golden_import_contract();
-    contract["rules"] = json!([]);
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        contract.to_string().into_bytes(),
-    )));
+    let contract = shop_nodes(|nodes| nodes[0].1["rules"] = json!([]));
+    let _ = engine.answer(Request::Contract(contract));
     let _ = ingest(&mut engine);
     let (frame, reasons) = ruled(&mut engine, Named::default());
     assert_eq!(frame["status"], "UNKNOWN");
@@ -206,29 +296,29 @@ fn a_contract_without_rules_is_unknown_and_names_the_contract() {
     assert_eq!(reasons["*"], "unsupported: contract has no decided rule");
 }
 
-/// The H-typescript contract with the packages of `data` moved away: two modules lose their owner.
-pub(crate) fn unowned_contract() -> Vec<u8> {
-    let mut value = golden_import_contract();
-    if let Some(components) = value["components"].as_array_mut() {
-        for component in components {
-            if component["id"] == "COMP-DATA" {
-                component["packages"] = json!(["shop.src.store"]);
-            }
+/// The H-typescript contract whose forbidden dependency runs from `data` to `domain`: two imports break it. (A v6
+/// tree gives every module an owner, so no module can be unowned and a violation of `complete_assignment` cannot
+/// be planted; the rule `DOMAIN-NO-DATA` is a violation that holds without a complete scope.)
+pub(crate) fn forbidden_contract() -> Nodes {
+    shop_nodes(|nodes| {
+        let rules = nodes[0].1["rules"].as_array_mut().into_iter().flatten();
+        for rule in rules.filter(|rule| rule["id"] == "DOMAIN-NO-DATA") {
+            rule["source"] = json!("shop.src.data");
+            rule["target"] = json!("shop.src.domain");
         }
-    }
-    value.to_string().into_bytes()
+    })
 }
 
 #[test]
 fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(unowned_contract())));
+    let _ = engine.answer(Request::Contract(forbidden_contract()));
     let _ = ingest(&mut engine);
     let run = run_sections(&mut engine, &[Section::Violations]);
     let frame = serde_json::to_value(&run.ruling).unwrap();
     assert_eq!(
-        frame["rules"]["ASSIGNMENT"],
-        json!(["complete_assignment", "FAIL"])
+        frame["rules"]["DOMAIN-NO-DATA"],
+        json!(["forbidden_dependency", "FAIL"])
     );
     // The settings name no producer, so the reply counts as one of an external collector: the
     // scope is not complete, and the rule is a decided UNKNOWN with its reason (AD-378).
@@ -237,7 +327,7 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
         frame["explained"]["LAYOUT"],
         "incomplete scope: the reply does not come from the bundled collector, and the collector pin is not verified by the core"
     );
-    assert_eq!(frame["violations"]["ASSIGNMENT"], 2);
+    assert_eq!(frame["violations"]["DOMAIN-NO-DATA"], 2);
     assert_eq!(frame["status"], "FAIL");
     let rows = run
         .sections
@@ -251,25 +341,30 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
         rows.clone(),
     )]));
     assert!(typed.is_ok(), "{:?}", typed.err());
-    let local = rows.iter().find(|row| row["id"] == "VIO-671ede9c9771d825");
-    let expected = json!({
-        "id": "VIO-671ede9c9771d825", "evidence_class": "VIOLATION", "area": "components",
-        "kind": "complete_assignment",
-        "subjects": ["shop.src.data.local_x2e_ts"], "evidence_ids": [local.map(|r| r["evidence_ids"][0].clone())],
-        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["FILE-18a1182dc796d79c"], "provenance": [],
-        "data": {"source": "shop", "module": "shop.src.data.local_x2e_ts"}
-    });
-    assert_eq!(local, Some(&expected));
+    let kinds: Vec<&Value> = rows.iter().map(|row| &row["kind"]).collect();
+    assert_eq!(
+        kinds,
+        [
+            &json!("forbidden_dependency"),
+            &json!("forbidden_dependency")
+        ]
+    );
+    assert!(rows
+        .iter()
+        .all(|row| row["rule_ids"] == json!(["DOMAIN-NO-DATA"])
+            && row["evidence_class"] == "VIOLATION"));
+    let subjects: Vec<&Value> = rows.iter().map(|row| &row["subjects"]).collect();
+    assert!(subjects.iter().all(|row| row[0]
+        .as_str()
+        .is_some_and(|name| name.starts_with("shop.src.data."))));
 }
 
 #[test]
 fn a_contract_with_declarations_parses_in_the_core() {
     let mut engine = Engine::default();
-    let answer = engine.answer(Request::Contract(ContractInput::root(
-        br#"{"schema_version": "3.14.0",
-        "components": [], "rules": [], "declarations": {}}"#
-            .to_vec(),
-    )));
+    let mut root = archkeel_contract::testing::node("shop");
+    root["declarations"] = json!({});
+    let answer = engine.answer(Request::Contract(nodes_of(&[("", root)])));
     assert!(
         matches!(answer, Answer::Contract(ContractState::Parsed(_))),
         "{answer:?}"
@@ -277,28 +372,9 @@ fn a_contract_with_declarations_parses_in_the_core() {
 }
 
 #[test]
-fn a_contract_that_mounts_an_inside_contract_names_the_missing_paths_and_is_never_used() {
-    let mut engine = Engine::default();
-    let answer = engine.answer(Request::Contract(ContractInput::root(
-        br#"{"schema_version": "2.1.0", "rules": [], "components": [{"id": "C-A",
-        "label": "a", "packages": ["p.a"], "responsibilities": ["A."],
-        "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "inner.json"}]}"#
-            .to_vec(),
-    )));
-    let text = format!("{answer:?}");
-    assert!(
-        matches!(answer, Answer::Contract(ContractState::Missing(paths)) if paths == ["inner.json"]),
-        "{text}"
-    );
-    assert!(engine.usable().is_none());
-}
-
-#[test]
 fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     assert!(matches!(ingest(&mut engine), Answer::Reply(ReplyState::Ingested(files)) if files > 0));
     let rows = run_sections(&mut engine, Section::ALL).sections;
     assert_eq!(rows.len(), Section::ALL.len());
@@ -328,18 +404,14 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
 #[test]
 fn a_run_derives_its_model_one_time_until_an_input_changes() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     let _ = ingest(&mut engine);
     assert_eq!(engine.derivations(), 0);
     let _ = run_sections(&mut engine, &[Section::Modules, Section::Violations]);
     let _ = run_sections(&mut engine, &[Section::DependencyEdges]);
     assert_eq!(engine.derivations(), 1);
     // A new contract drops the derivation, so the next request derives again.
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     let _ = run_sections(&mut engine, &[]);
     assert_eq!(engine.derivations(), 2);
 }
@@ -380,9 +452,7 @@ fn a_module_outside_the_namespace_refuses_the_four_sections_of_slice_s3() {
 #[test]
 fn new_settings_or_a_new_reply_drop_the_cached_model() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     let _ = ingest(&mut engine);
     let _ = run_sections(&mut engine, &[]);
     assert_eq!(engine.derivations(), 1);
@@ -404,9 +474,7 @@ fn new_settings_or_a_new_reply_drop_the_cached_model() {
 #[test]
 fn a_section_named_twice_has_its_rows_built_once() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     let _ = ingest(&mut engine);
     let repeated = vec![Section::Cycles, Section::Modules, Section::Cycles];
     let rows = run_sections(&mut engine, &repeated).sections;
@@ -455,9 +523,7 @@ fn a_section_without_a_contract_or_a_reply_names_the_missing_input() {
             Err("missing input: no valid collector reply".to_owned())
         )],
     );
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     let rows = run_sections(&mut engine, &[Section::Metrics]).sections;
     assert_eq!(
         rows,
@@ -471,19 +537,17 @@ fn a_section_without_a_contract_or_a_reply_names_the_missing_input() {
 #[test]
 fn the_uml_target_of_a_contract_is_an_unknown_row_with_its_cause() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        br#"{"schema_version": "2.2.0", "components": [], "rules": [],
-        "declarations": {"uml": {"schema_version": "1.1.0"}}}"#
-            .to_vec(),
-    )));
-    let row = crate::contract::uml_row(engine.usable(), "architecture-contract.json");
+    let mut root = archkeel_contract::testing::node("shop");
+    root["declarations"] = json!({"uml": {"schema_version": "1.1.0"}});
+    let _ = engine.answer(Request::Contract(nodes_of(&[("", root)])));
+    let row = crate::contract::uml_row(engine.usable(), ".archkeel.json");
     let row = row.map(|(id, target)| match target {
         archkeel_model::UmlTarget::Gap(gap) => format!("{id}: {}", Reason::Uml(gap)),
         archkeel_model::UmlTarget::Compare(_) => format!("{id}: compared"),
     });
     assert_eq!(
         row.as_deref(),
-        Some("UML-TARGET-a2e40c5592b1b06a: the UML target: it declares no entity, relationship or scope")
+        Some("UML-TARGET-c8154f2f7ddaf14c: the UML target: it declares no entity, relationship or scope")
     );
 }
 
@@ -492,9 +556,7 @@ fn the_uml_target_of_a_contract_is_an_unknown_row_with_its_cause() {
 #[test]
 fn two_parts_that_hold_the_same_modules_are_refused_by_name_and_never_reduced_to_one() {
     let mut engine = Engine::default();
-    let _ = engine.answer(Request::Contract(ContractInput::root(
-        NATIVE_CONTRACT.as_bytes().to_vec(),
-    )));
+    let _ = engine.answer(Request::Contract(native_contract()));
     let _ = ingest(&mut engine);
     assert!(engine.inputs().1.is_ok(), "one part derives alone");
     let reply = archkeel_store::ingest_reply(&golden_reply(), LIMIT).expect("the golden reply");

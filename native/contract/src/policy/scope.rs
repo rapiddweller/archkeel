@@ -8,9 +8,8 @@
 use std::collections::BTreeSet;
 
 use crate::document::Contract;
-use crate::model::{ItemId, RuleHead};
+use crate::model::RuleHead;
 use crate::model_declarations::Declarations;
-use crate::model_uml::Target;
 use crate::rule::Rule;
 
 /// The key of a component in the scope of its parent.
@@ -20,25 +19,6 @@ pub(crate) fn scope_key(parent: &str, label: &str) -> String {
     } else {
         format!("{parent}:{label}")
     }
-}
-
-fn texts<'a>(ids: impl Iterator<Item = &'a ItemId> + 'a) -> impl Iterator<Item = String> + 'a {
-    ids.map(|id| id.0.clone())
-}
-
-/// The IDs that two contracts of one tree must not share.
-pub(crate) fn record_ids(contract: &Contract) -> BTreeSet<String> {
-    let mut ids: BTreeSet<String> =
-        texts(contract.components.iter().map(|item| &item.id)).collect();
-    ids.extend(contract.rules.iter().map(|rule| head(rule).id.0.clone()));
-    let Some(declarations) = &contract.declarations else {
-        return ids;
-    };
-    if let Some(target) = &declarations.uml {
-        ids.extend(texts(target.entities.iter().map(|item| &item.id)));
-        ids.extend(texts(target.relationships.iter().map(|item| &item.id)));
-    }
-    ids
 }
 
 fn head(rule: &Rule) -> &RuleHead {
@@ -64,71 +44,4 @@ fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'
         lists.extend(target.scopes.iter().map(|item| &item.provenance));
     }
     lists.push(&d.public_api_provenance);
-}
-
-/// The declarations that only a root holds.
-pub(crate) fn unsupported_fields(contract: &Contract) -> Vec<&'static str> {
-    let Some(d) = &contract.declarations else {
-        return Vec::new();
-    };
-    let held = |values: Option<usize>| values.is_some_and(|count| count > 0);
-    let fields = [
-        ("public_api", Some(d.public_api.len())),
-        ("public_api_provenance", Some(d.public_api_provenance.len())),
-        ("compat", Some(d.compat.len())),
-    ];
-    fields
-        .into_iter()
-        .filter(|(_, count)| held(*count))
-        .map(|(name, _)| name)
-        .collect()
-}
-
-fn scoped_id(prefix: &str, id: &ItemId) -> ItemId {
-    ItemId(format!("{prefix}:{}", id.0))
-}
-
-/// Python `f"{prefix}:{value}" if value else None`: an empty ID has no scope.
-fn scoped_option(prefix: &str, id: Option<&ItemId>) -> Option<ItemId> {
-    id.filter(|value| !value.0.is_empty())
-        .map(|value| scoped_id(prefix, value))
-}
-
-/// The UML Target with each ID in the scope of the parent.
-fn scoped_target(target: &Target, prefix: &str) -> Target {
-    let mut scoped = target.clone();
-    for entity in &mut scoped.entities {
-        entity.id = scoped_id(prefix, &entity.id);
-        entity.parent_id = scoped_option(prefix, entity.parent_id.as_ref());
-    }
-    for edge in &mut scoped.relationships {
-        edge.id = scoped_id(prefix, &edge.id);
-        edge.source_id = scoped_id(prefix, &edge.source_id);
-        edge.target_id = scoped_option(prefix, edge.target_id.as_ref());
-    }
-    for scope in &mut scoped.scopes {
-        scope.scope_id = scoped_id(prefix, &scope.scope_id);
-    }
-    scoped
-}
-
-/// The IDs of components, rules and the UML Target in the scope
-/// of the parent. The digest stays the digest of the bytes.
-pub(crate) fn scoped_contract(parent_id: &str, contract: &Contract) -> Contract {
-    let mut scoped = contract.clone();
-    scoped.mount = Some(parent_id.to_owned());
-    for component in &mut scoped.components {
-        component.id = scoped_id(parent_id, &component.id);
-    }
-    for rule in &mut scoped.rules {
-        let head = crate::policy::heads::head_mut(rule);
-        head.id = scoped_id(parent_id, &head.id);
-    }
-    if let Some(declarations) = &mut scoped.declarations {
-        declarations.uml = declarations
-            .uml
-            .as_ref()
-            .map(|target| scoped_target(target, parent_id));
-    }
-    scoped
 }

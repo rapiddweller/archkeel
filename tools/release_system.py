@@ -16,19 +16,19 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from archkeel.cli.core_binding import parse_scan_toml
 from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE
 from tools.release_inputs import Object, array, loads, obj, require, text
+from tools.system_parts import part_nodes
 
+# The two rules that every system reports once, with their kinds.
 BUILT_IN_RULES = {
     "FIXED-RUNTIME-LOAD": "fixed_runtime_load",
     "WINDOWS-ACCEPTED": "windows_accepted",
 }
-SYSTEM = "docs/architecture/architecture-system.json"
+NODE = ".archkeel.json"
 MEMBER = "archkeel/_native/archkeel-core"
 FACTS_TOOLCHAIN = "tools/rustc-facts/rust-toolchain.toml"
 ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
-CE_CONFIG = "archkeel.toml"
 INVALID_EVIDENCE = (
     KeyError,
     TypeError,
@@ -58,22 +58,19 @@ def _verify_core(result: dict[str, object], binary: bytes) -> None:
     require(core.read_bytes() == binary, "core differs from wheel")
 
 
-def contract_rules(contract: Object, part: str) -> dict[str, str]:
-    """The rule IDs and kinds that one complete part must report."""
-    rules = {f"{name}/{part}" if part else name: kind for name, kind in BUILT_IN_RULES.items()}
-    for raw in array(contract["rules"]):
+def root_rules(node: Object) -> dict[str, str]:
+    """The rule IDs and kinds that the complete system must report: the root rules and the two
+    built-in rules, each once."""
+    rules = dict(BUILT_IN_RULES)
+    for raw in array(node.get("rules", [])):
         row = obj(raw)
         name = text(row["id"])
-        require(
-            name not in rules
-            and not any(name == b or name.startswith(f"{b}/") for b in BUILT_IN_RULES),
-            f"duplicate or reserved rule ID: {name}",
-        )
+        require(name not in rules, f"duplicate or reserved rule ID: {name}")
         rules[name] = text(row["kind"])
     return rules
 
 
-def check(result: object, root: Path, document: str, wheel: Path, commit: str) -> list[str]:
+def check(result: object, root: Path, wheel: Path, commit: str) -> list[str]:
     """Read decisions, not a badge or exit code. A malformed or unbound frame is refused."""
     try:
         envelope = obj(result)
@@ -88,47 +85,27 @@ def check(result: object, root: Path, document: str, wheel: Path, commit: str) -
             snapshot == {"root": str(root), "git_head": commit, "dirty": False}, "snapshot differs"
         )
         files = obj(collect["contract_files"])
-
-        def bound(name: str) -> bytes:
+        for name, digest in files.items():
             path = root / name
             require(
                 path.resolve(strict=True).is_relative_to(root) and path.is_file(), "unsafe file"
             )
-            data = path.read_bytes()
-            require(files[name] == hashlib.sha256(data).hexdigest(), f"unbound file: {name}")
-            return data
-
-        system = obj(loads(bound(document).decode()))
-        require(system["kind"] == "system" and not system["rules"], "unsupported system contract")
-        require(frame["contract_digest"] == files[document], "system digest differs")
-        actual = obj(frame["system"])
-        require(actual["document"] == document, "wrong system document")
-        expected: dict[str, str] = {}
-        for raw, reported in zip(array(system["parts"]), array(actual["parts"]), strict=True):
-            declared, part = obj(raw), obj(reported)
             require(
-                (part["id"], part["config"]) == (declared["id"], declared["config"]), "wrong part"
+                digest == hashlib.sha256(path.read_bytes()).hexdigest(), f"unbound file: {name}"
             )
-            config = parse_scan_toml((root / text(declared["config"])).read_bytes())
-            contract = obj(loads(bound(text(obj(config["scan"])["contract"])).decode()))
-            require(
-                not any(
-                    obj(component).get("inside") for component in array(contract["components"])
-                ),
-                "inside contracts need explicit rule identity support",
-            )
-            rules = contract_rules(contract, text(part["id"]))
-            require(not (rules.keys() & expected.keys()), "duplicate contract rule")
-            part_rules = list(map(text, array(part["rules"])))
-            require(
-                len(part_rules) == len(rules) and set(part_rules) == set(rules),
-                f"part {part['id']} has missing, repeated or foreign rules",
-            )
-            expected.update(rules)
-        rows = obj(frame["rules"])
+        require(NODE in files, "the root contract node is not bound")
+        node = obj(loads((root / NODE).read_bytes().decode()))
+        require(frame["contract_digest"] == files[NODE], "contract digest differs")
+        parts = part_nodes(root)
+        require(bool(parts), "no part holds an archkeel.toml and a contract node")
+        reported = [text(obj(row)["part"]) for row in array(frame["coverage"])]
         require(
-            bool(expected) and set(rows) == set(expected), "system rule IDs differ from contracts"
+            len(reported) == len(set(reported)) and set(reported) == set(parts.values()),
+            "the reported parts differ from the parts of the checkout",
         )
+        expected = root_rules(node)
+        rows = obj(frame["rules"])
+        require(set(rows) == set(expected), "system rule IDs differ from the contract")
         failed = []
         for name, kind in expected.items():
             row = rows[name]
@@ -189,7 +166,6 @@ def _capture(
     root: Path,
     config: str,
     *,
-    topology: bool = False,
     python: str | None = None,
     allow_build: bool | None = None,
 ) -> object:
@@ -203,15 +179,14 @@ def _capture(
         "python",
         "-m",
         "archkeel.cli",
-        "report" if topology else "validate",
+        "validate",
+        "--system",
         "--root",
         str(root),
         "--config",
         config,
         "--json",
     ]
-    if topology:
-        command.append("--topology")
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
@@ -237,7 +212,10 @@ def main(wheel: Path, commit: str) -> int:
     wheel_sha256 = hashlib.sha256(wheel.read_bytes()).hexdigest()
     print(f"release commit: {commit}; wheel sha256: {wheel_sha256}")
     try:
-        result = _capture(wheel, root, SYSTEM)
+        configs = part_nodes(root)
+        require(bool(configs), "no part holds an archkeel.toml and a contract node")
+        # Any part configuration names the whole system (`validate --system`).
+        result = _capture(wheel, root, next(iter(configs)))
         evidence = root / "test-artifacts" / "release-system.json"
         evidence.parent.mkdir(parents=True, exist_ok=True)
         frame = result.get("frame") if isinstance(result, dict) else None
@@ -255,7 +233,7 @@ def main(wheel: Path, commit: str) -> int:
         if isinstance(frame, dict):
             keys = ("premise", "premises", "assuming", "assumed", "trojan_horse_reach")
             print(json.dumps({key: frame.get(key) for key in keys}))
-        problems = check(result, root, SYSTEM, wheel, commit)
+        problems = check(result, root, wheel, commit)
     except INVALID_EVIDENCE as error:
         problems = [str(error)]
     for problem in problems:

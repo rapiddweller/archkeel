@@ -377,3 +377,113 @@ fn a_type_only_grant_stays_in_the_document_even_when_the_projection_drops_it() {
     let kept = tree.documents().as_ref().unwrap()[NODE_FILE]["requires"][0]["through"].clone();
     assert_eq!(kept, json!([]));
 }
+
+/// A test fixture holds its own root contract: below the root it is a node with `rules`, which a child may not hold.
+fn fixture_root() -> Value {
+    let mut fixture = node("fixture");
+    fixture["rules"] = json!([]);
+    fixture
+}
+
+fn with_exclude(paths: Value) -> Value {
+    let mut root = node("system");
+    root["scan"] = json!({"exclude": paths});
+    root
+}
+
+#[test]
+fn an_excluded_directory_with_a_nested_root_contract_is_skipped_by_the_node_walk() {
+    let tree = assemble_directory_tree(&repo(
+        with_exclude(json!(["fixtures"])),
+        &[("fixtures", fixture_root()), ("shell", node("shell"))],
+    ))
+    .expect("the fixture is outside the walk");
+    let files: Vec<String> = tree
+        .documents
+        .as_ref()
+        .expect("documents")
+        .keys()
+        .cloned()
+        .collect();
+    assert!(
+        files.iter().all(|file| !file.starts_with("fixtures")),
+        "{files:?}"
+    );
+    assert!(
+        files.iter().any(|file| file == "shell/.archkeel.json"),
+        "{files:?}"
+    );
+}
+
+#[test]
+fn the_same_directory_that_is_not_excluded_is_refused_by_name() {
+    let text = refusal(node("system"), &[("fixtures", fixture_root())]);
+    assert!(text.contains("fixtures/.archkeel.json"), "{text}");
+    let other = refusal(
+        with_exclude(json!(["generated"])),
+        &[("fixtures", fixture_root())],
+    );
+    assert!(other.contains("fixtures/.archkeel.json"), "{other}");
+}
+
+#[test]
+fn an_excluded_directory_below_a_node_is_skipped_and_its_sibling_is_not() {
+    let tree = assemble_directory_tree(&repo(
+        with_exclude(json!(["native/fixtures"])),
+        &[
+            ("native", node("native")),
+            ("native/fixtures", fixture_root()),
+            ("native/eval", node("eval")),
+        ],
+    ))
+    .expect("only native/fixtures is skipped");
+    let files: Vec<String> = tree
+        .documents
+        .as_ref()
+        .expect("documents")
+        .keys()
+        .cloned()
+        .collect();
+    assert!(
+        files
+            .iter()
+            .any(|file| file == "native/eval/.archkeel.json"),
+        "{files:?}"
+    );
+    assert!(
+        files.iter().all(|file| !file.contains("fixtures")),
+        "{files:?}"
+    );
+}
+
+#[test]
+fn an_excluded_path_that_does_not_exist_is_no_error() {
+    assert_eq!(
+        refusal(with_exclude(json!(["node_modules", "native/target"])), &[]),
+        "assembled"
+    );
+}
+
+#[test]
+fn an_excluded_path_that_is_absolute_or_leaves_the_repository_is_refused_by_name() {
+    for bad in ["/etc", "../outside", "a/../b", "a:b", "a//b", "a/"] {
+        let text = refusal(with_exclude(json!([bad])), &[]);
+        assert!(
+            text.contains("SafePath") && text.contains(bad),
+            "{bad}: {text}"
+        );
+    }
+    let empty = refusal(with_exclude(json!([])), &[]);
+    assert!(empty.contains("at least 1 item"), "{empty}");
+}
+
+#[test]
+fn a_scan_that_states_only_part_of_its_measuring_area_is_refused() {
+    let mut root = node("system");
+    root["scan"] = json!({"language": "rust", "exclude": ["fixtures"]});
+    let text = refusal(root, &[]);
+    assert!(
+        text.contains("language") && text.contains("together"),
+        "{text}"
+    );
+}

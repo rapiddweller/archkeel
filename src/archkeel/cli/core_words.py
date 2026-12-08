@@ -42,7 +42,6 @@ GAP_KINDS: Final = {
     "contract_refused": "the contract file cannot be read",
     "producer_not_verified": "a scan result that the core cannot verify",
     "implicit_test_exclusion": "test files left out by default, so the verdict is held",
-    "inside_contract_missing": "a contract file that the tree names and that is missing",
     "decision.open": "an open decision in the contract (a TODO)",
     "responsibility.missing": "a component without a written responsibility",
     "rationale.placeholder": "a rationale that is still a placeholder",
@@ -115,7 +114,7 @@ PART_FIXES: Final = {
     _RefusedPart.CONFIG: "create archkeel.toml (`archkeel init` drafts one) or pass --config PATH.",
     _RefusedPart.ROOT: "run inside a Git work tree, or pass --root PATH to one.",
     _RefusedPart.CONTRACT: ("check that the root node `.archkeel.json` exists below the root."),
-    _RefusedPart.SYSTEM: "check the system document that --config names, and its parts.",
+    _RefusedPart.SYSTEM: "check the part configurations of the system and its contract tree.",
     _RefusedPart.TYPE_REACH: "set ARCHKEEL_FACTS_CACHE to a directory that the scan can write.",
 }
 #: What to do for a refused configuration, by the words of its cause (#1708, first match wins).

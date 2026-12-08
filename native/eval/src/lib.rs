@@ -92,6 +92,7 @@ mod limits;
 mod needed;
 mod pair_reads;
 mod premises;
+mod profiles;
 mod proof;
 mod provider_door;
 mod published;
@@ -143,7 +144,7 @@ pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, Owners};
 pub use premises::{decide_reach, static_serving};
-pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
+pub use run::{decide_run, Evaluated, RunOutcome, RunRows, RunScope};
 pub use run_proof::{RunGap, RunPass};
 pub use sides::{shape, Direction, Shape};
 pub use uml::{UmlOutcome, UmlResult};
@@ -458,14 +459,6 @@ mod rule_kind_tests;
 #[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tree_tests;
-
-#[cfg(test)]
-#[path = "tree_scope_tests.rs"]
-mod tree_scope_tests;
-
-#[cfg(test)]
-#[path = "tree_edge_tests.rs"]
-mod tree_edge_tests;
 
 #[cfg(test)]
 #[path = "dropped_gap_tests.rs"]

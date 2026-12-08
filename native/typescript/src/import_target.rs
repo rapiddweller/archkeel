@@ -17,7 +17,8 @@ use crate::manifest::Lookup;
 use crate::references::{Form, Reference};
 use crate::resolve::Found;
 use crate::source_input::{
-    classify_asset, classify_file, ModuleFormat, SourceKind, Specifier, SpecifierKind,
+    classify_asset, classify_file, classify_plain_asset, ModuleFormat, SourceKind, Specifier,
+    SpecifierKind,
 };
 
 // The reserved identity of an asset edge; a colon cannot occur in an npm package name.
@@ -100,8 +101,17 @@ impl Collection<'_> {
         );
         match found {
             Lookup::Unknown(unknown) => {
-                if self.bundler && unknown.package_internal && source.npm_package() {
-                    // The bundler picks the file inside the package; the package is the dependency.
+                if unknown.package_internal
+                    && source.npm_package()
+                    && (self.bundler
+                        || self.resolver.installed_package_is_real(
+                            &mut self.snapshot,
+                            r.rel,
+                            &source.package,
+                        ))
+                {
+                    // The build picks the file inside an installed package; the package is the
+                    // dependency, whatever export condition applies.
                     return Target::External {
                         import_id,
                         package: PackageName::new(source.package.clone()),
@@ -116,7 +126,12 @@ impl Collection<'_> {
                         name: specifier.to_owned(),
                     };
                 }
-                if let Some(asset) = self.bundler.then(|| self.bundler_asset(r)).flatten() {
+                let asset = if self.bundler {
+                    self.bundler_asset(r)
+                } else {
+                    self.plain_asset(r)
+                };
+                if let Some(asset) = asset {
                     return asset;
                 }
                 let reason = format!("Unresolved module: {specifier}");
@@ -124,6 +139,16 @@ impl Collection<'_> {
             }
             Lookup::Hit(found) => self.local(r, &found),
         }
+    }
+
+    /// An existing file of a plain asset type (style, image, font): no code and no dependency.
+    fn plain_asset(&mut self, r: &Ref) -> Option<Target> {
+        let path = classify_plain_asset(r.specifier)?;
+        (r.class.relative_path() && self.resolver.file_exists(&mut self.snapshot, r.rel, path))
+            .then(|| Target::External {
+                import_id: r.import_id(),
+                package: PackageName::new(BUNDLER_ASSET),
+            })
     }
 
     /// An existing asset that a bundler loads itself; a missing one stays an unresolved module.

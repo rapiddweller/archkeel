@@ -5,10 +5,8 @@
 > `rule_kind_not_ported`, never PASS. The violation baseline is retired ([reference](reference.md#baselines)).
 > The core line refuses amendments and `check`.
 
-Choose policy from observable evidence. Use the [current contract schema](../schema/architecture-contract-3.26.schema.json)
-for field values and the catalog for rule availability. The
-[unversioned schema](../schema/architecture-contract.schema.json) serves contracts 2.1–2.4.
-[Valid examples](../tests/contracts/valid/) show accepted syntax.
+Choose policy from observable evidence. Use the [contract schema](../schema/archkeel-contract-6.schema.json)
+for field values and the catalog for rule availability.
 [Known limits](known-limits.md) define what a scan cannot prove.
 
 A rule kind is a check ArchKeel can decide. A contract rule selects a kind and its parameters,

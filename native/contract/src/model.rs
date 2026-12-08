@@ -36,11 +36,6 @@ text_type!(
 );
 text_type!(
     pub(crate),
-    /// The repository path of an inside contract that a component mounts (AD-20).
-    InsidePath
-);
-text_type!(
-    pub(crate),
     /// The SHA-256 of bytes in lower-case hex.
     ContractDigest
 );
@@ -105,9 +100,6 @@ record!(
         /// The components that this one may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         requires: Option<Vec<Requirement>>,
-        /// The path of the inside contract of the component.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        inside: Option<InsidePath>,
         /// The selectors of the public surface.
         #[serde(skip_serializing_if = "Option::is_none")]
         public: Option<Vec<Selector>>,

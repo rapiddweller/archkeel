@@ -18,7 +18,6 @@ use std::collections::BTreeSet;
 use archkeel_contract::{bare_reference, merge_targets, Entity, EntityKind, PresenceKind, Target};
 
 use crate::reason::UmlGap;
-use crate::tree::ModelTree;
 use crate::uml_declared::{UmlDeclared, UmlPart};
 
 fn key(item: &Entity) -> (String, String) {
@@ -109,39 +108,9 @@ fn link(parts: &[UmlPart]) -> Option<String> {
     None
 }
 
-/// The first module that a mount draws and the reply has, outside the source domain of the mount.
-fn outside(tree: &ModelTree, parts: &[UmlPart]) -> Option<String> {
-    let graph = tree.root().graph();
-    let observed = graph.observed();
-    for part in parts {
-        let Some(model) = part.mount.and_then(|at| tree.mounts().get(at)) else {
-            continue;
-        };
-        let stray = part.target.entities().iter().find(|item| {
-            *item.kind() == EntityKind::Module
-                && defined(item)
-                && item.language() == observed.analysis.language
-                && graph
-                    .module_rows()
-                    .any(|(_, module)| module.name() == item.qualified_name())
-                && !model.selects(item.qualified_name())
-        });
-        if let Some(item) = stray {
-            return Some(format!(
-                "the target of an inside contract draws the module {} outside the mount",
-                item.qualified_name()
-            ));
-        }
-    }
-    None
-}
-
 /// Resolve the declared intent of the tree to one target.
-pub fn read_tree(tree: &ModelTree, declared: &UmlDeclared) -> Result<Target, UmlGap> {
-    if let Some(reason) = conflict(&declared.parts)
-        .or_else(|| link(&declared.parts))
-        .or_else(|| outside(tree, &declared.parts))
-    {
+pub fn read_tree(declared: &UmlDeclared) -> Result<Target, UmlGap> {
+    if let Some(reason) = conflict(&declared.parts).or_else(|| link(&declared.parts)) {
         return Err(UmlGap::Nested(reason));
     }
     let targets: Vec<&Target> = declared.parts.iter().map(|part| &part.target).collect();

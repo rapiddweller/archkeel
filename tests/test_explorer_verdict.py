@@ -18,6 +18,7 @@ from urllib.request import urlopen
 import pytest
 from core_support import run
 from corpus_support import REPOSITORY, Case, materialized
+from shop_system import SHOP_PART, shop_alone
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
@@ -74,10 +75,11 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         pytest.MonkeyPatch.context() as patch,
         materialized(Case("shop", SHOP, files=files)) as root,
     ):
+        shop_alone(root)
         patch.setattr(core_only, "locate_core", lambda: core)
         patch.setenv("XDG_CACHE_HOME", str(cache))
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
-        options = parse(["explore", "--root", str(root), "--no-open"])
+        options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, render = launched[0]
         path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
@@ -103,8 +105,8 @@ def _bytes(value: object) -> str:
 
 def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) -> None:  # item 1
     first = broken.ask("verdict")
-    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 2)
-    assert first["rules_violated"] == 2
+    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 3)
+    assert first["rules_violated"] == 3
     assert first["freshness"] == "fresh"
     assert _bytes(broken.ask("verdict")) == _bytes(first)
 
@@ -113,9 +115,11 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
     answer = broken.ask("findings")
     items = answer["items"]
     assert isinstance(items, list)
+    # The layer break is also an import that no `requires` entry grants (v6: `REQUIRES-COMPLETE`).
     assert [item["rule"] for item in items] == [
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
+        "REQUIRES-COMPLETE",
     ]
     assert {item["basis"] for item in items} == {"proven"}
     by_rule = {item["rule"]: item for item in items}
@@ -124,15 +128,16 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "shop.model.entities -> shop.store.repository"
     )
     assert str(by_rule["DEP-MODEL-NO-STORE"]["at"]).startswith(f"{ENTITIES}:")
-    assert (answer["total"], answer["truncated"]) == (2, False)
-    only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="COMP-MODEL")
+    assert (answer["total"], answer["truncated"]) == (3, False)
+    only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="model")
     assert [item["rule"] for item in only["items"]] == ["DEP-MODEL-NO-STORE"]
-    in_store = broken.ask("findings", component="COMP-STORE")
+    in_store = broken.ask("findings", component="store")
     assert [item["rule"] for item in in_store["items"]] == [
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
-    ]  # the module of the second row is in a child component of COMP-STORE
-    assert broken.ask("findings", component="COMP-RENDER")["total"] == 0
+        "REQUIRES-COMPLETE",
+    ]  # the target of each row is in the store
+    assert broken.ask("findings", component="render")["total"] == 0
 
 
 def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:  # item 3
@@ -155,9 +160,11 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     rows = {row["rule"]: row for row in dynamic.ask("rules", limit=100)["items"]}
     acceptance = rows["WINDOWS-ACCEPTED"]
     assert acceptance["status"] == "FAIL"
-    assert rows["DEP-MODEL-NO-STORE"]["status"] == "UNKNOWN"
+    # Per rule (AD-2260 rule 9): the rule reads PASS over its written doors; the unapproved window
+    # is the FAIL of `WINDOWS-ACCEPTED`, and the window stays attached to the rule.
+    assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
     assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
-    [item] = dynamic.ask("windows", component="COMP-MODEL")["items"]
+    [item] = dynamic.ask("windows", component="model")["items"]
     window = item["window"]
     assert item["rule"] == "WINDOWS-ACCEPTED"
     assert window["origin"]["id"] == window["id"]
@@ -379,7 +386,7 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
 def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)
-        return run("validate", "--root", str(root))
+        return run("validate", "--config", SHOP_PART, "--root", str(root))
 
 
 @pytest.mark.parametrize(

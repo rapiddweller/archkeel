@@ -11,15 +11,12 @@ use archkeel_model::Settings;
 use archkeel_report::Section;
 use archkeel_store::Ingested;
 
-#[cfg(test)]
-use crate::contract::ContractInput;
-
 /// One request to the core.
 #[derive(Debug)]
 pub(crate) enum Request {
-    /// The root contract at its path and the inside contracts that the shell read (AD-379).
+    /// The node files of a marker-6 contract tree: repository path to bytes.
     #[cfg(test)]
-    Contract(ContractInput),
+    Contract(std::collections::BTreeMap<String, Vec<u8>>),
     /// The compressed collector reply (protocol 8 or 9), with the decompressed size limit.
     #[cfg(any(test, feature = "harness"))]
     Ingest { reply: Vec<u8>, inflate_limit: u64 },

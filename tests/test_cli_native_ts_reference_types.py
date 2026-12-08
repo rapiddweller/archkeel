@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
-from test_collector_false_pass_sources import BASE, CONTRACT
+from test_collector_false_pass_sources import BASE, ROOT_NODE
 
 from archkeel.cli import core_only
 
@@ -206,8 +206,7 @@ def _project(root: Path, files: dict[str, str], dependency: str, anchor: bool = 
             **files,
             "src/b/anchor.ts": f'import type {{}} from "{dependency}";\nexport const anchor = 1;\n',
         }
-    contract = json.loads(json.dumps(CONTRACT))
-    contract["schema_version"] = "3.4.0"
+    contract = json.loads(json.dumps(ROOT_NODE))
     contract["rules"].append(
         {
             "id": "EXT",
@@ -221,7 +220,7 @@ def _project(root: Path, files: dict[str, str], dependency: str, anchor: bool = 
     )
     for relative, text in {
         **BASE,
-        "architecture-contract.json": json.dumps(contract),
+        ".archkeel.json": json.dumps(contract),
         **files,
     }.items():
         path = root / relative

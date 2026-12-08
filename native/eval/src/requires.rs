@@ -76,10 +76,24 @@ fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], mod
 /// collector it holds the whole run; with a stated `Unsupported` it holds each `complete_requires`
 /// rule (AD-500).
 pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<'m>> {
-    if let Some(doors) = model.graph().written_doors() {
+    model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .flat_map(|evidence| profile_crossings(model, rule, evidence))
+        .collect()
+}
+
+/// The crossings of the modules of ONE profile, from the evidence of that profile: its written doors, or its imports.
+fn profile_crossings<'m>(
+    model: &'m Model,
+    rule: &CompleteRequires,
+    evidence: &'m Graph,
+) -> Vec<Crossing<'m>> {
+    if let Some(doors) = evidence.written_doors() {
         return crate::requires_written::crossings(model, doors);
     }
-    if model.graph().observed().analysis().written_sites_required {
+    if evidence.observed().analysis().written_sites_required {
         return Vec::new();
     }
     let components = model.components();
@@ -89,7 +103,7 @@ pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Cr
         .collect();
     // `dependency_symbols`: a profile judges symbol ports only with the symbol feature
     // (`check/evaluation/evaluate.py:1061`).
-    let observed = model.graph().observed();
+    let observed = evidence.observed();
     let symbols = observed.symbol_feature()
         || observed
             .profile_limits()
@@ -107,6 +121,9 @@ pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Cr
         target,
     } in model.observed_crossings()
     {
+        if !crate::profiles::in_profile(model, evidence, import.source_module()) {
+            continue;
+        }
         if import.under_type_checking() && !rule.include_type_checking() {
             continue;
         }
@@ -264,7 +281,10 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
     use archkeel_facts::profile_traits::PairGapDrop;
     let contract = model.contract();
     if gap.execution
-        || model.graph().observed().analysis().pair_gap_drop != PairGapDrop::Allowed
+        || model
+            .graph()
+            .analysis_of(&gap.source)
+            .is_none_or(|analysis| analysis.pair_gap_drop != PairGapDrop::Allowed)
         || named(contract, [&gap.source, &gap.target])
         || contract.rules().iter().any(|rule| {
             matches!(rule, Rule::NoComponentCycles(cycle)

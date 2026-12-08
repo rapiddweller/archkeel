@@ -60,13 +60,46 @@ CONTRACT = {
         },
     ],
 }
+
+
+def _node(name: str) -> str:
+    node = {"schema": "archkeel-contract-6", "id": name, "responsibilities": [f"Hold {name}."]}
+    return json.dumps(node)
+
+
+# A marker-6 tree: the root holds the two rules, and the nodes `a` and `b` hold nothing else.
+# `a` has no `requires`, so any edge from `a` to `b` fails `REQUIRES`.
+ROOT_NODE = {
+    "schema": "archkeel-contract-6",
+    "id": "app",
+    "responsibilities": ["Hold the two modules."],
+    "rules": [
+        {
+            "id": "REQUIRES",
+            "kind": "complete_requires",
+            "rationale": "a uses nothing.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        },
+        {
+            "id": "ASSIGNMENT",
+            "kind": "complete_assignment",
+            "source": "app",
+            "rationale": "Every module has a component.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        },
+    ],
+}
 BASE = {
     "tsconfig.json": '{"compilerOptions":{"allowJs":true},"include":["src"]}',
     "archkeel.toml": (
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
         'tsconfig = "tsconfig.json"\n'
     ),
-    "architecture-contract.json": json.dumps(CONTRACT),
+    ".archkeel.json": json.dumps(ROOT_NODE),
+    "src/a/.archkeel.json": _node("a"),
+    "src/b/.archkeel.json": _node("b"),
     "README.md": EMPTY_GRAPH,
     "src/b/t.ts": "export type T = number;\n",
 }

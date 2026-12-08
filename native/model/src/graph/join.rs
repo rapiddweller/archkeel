@@ -85,6 +85,37 @@ fn imports_of(parts: &mut [Graph]) -> Result<Vec<Import>, JoinRefusal> {
         .collect())
 }
 
+/// The names that the records bind and the platform names of the groups, united.
+fn names_and_builtins(groups: &[Graph]) -> (imports::Names, Vec<String>) {
+    let mut named = imports::Names::default();
+    let mut builtins: Vec<String> = Vec::new();
+    for group in groups {
+        named.extend(group.names.clone());
+        let new: Vec<String> = group
+            .builtins
+            .iter()
+            .filter(|builtin| !builtins.contains(*builtin))
+            .cloned()
+            .collect();
+        builtins.extend(new);
+    }
+    (named, builtins)
+}
+
+/// The profile of each module of a system of several profiles, by module name.
+fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, String> {
+    groups
+        .iter()
+        .flat_map(|group| {
+            let profile = group.settings.profile_name();
+            group
+                .modules
+                .iter()
+                .map(move |(_, module)| (module.name().to_owned(), profile.to_owned()))
+        })
+        .collect()
+}
+
 /// The macro bodies of the parts, as the topology reads them.
 fn macro_bodies_of(pairs: &[(String, String)]) -> Vec<MacroBody> {
     pairs
@@ -158,16 +189,8 @@ fn joined_observed(parts: &[Graph]) -> Observed {
     observed
 }
 
-/// The refusals that no union can answer: parts of two profiles, or a part with one import set for each build
-/// configuration.
+/// The refusals that no union can answer: a part with one import set for each build configuration.
 fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
-    let first = parts[0].settings.profile_name().to_owned();
-    if let Some(other) = parts
-        .iter()
-        .position(|part| part.settings.profile_name() != first)
-    {
-        return Err(JoinRefusal::ProfileMismatch { parts: [0, other] });
-    }
     if let Some(part) = parts
         .iter()
         .position(|part| part.configuration_imports.is_some())
@@ -178,12 +201,136 @@ fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
 }
 
 impl Graph {
-    /// Join the derived graphs of the parts of a system.
+    /// Join the derived graphs of the parts of a system. Parts of one profile are joined into one graph; a system of
+    /// several profiles keeps one such graph for each profile and adds a union that holds the topology only.
     ///
     /// # Errors
-    /// No part, two profiles, a module held by two parts, a part with one import set for each build configuration,
-    /// or more rows than a table holds: each is a named refusal, never a reduced scope.
-    pub fn join(mut parts: Vec<Graph>) -> Result<Graph, JoinRefusal> {
+    /// No part, a module held by two parts, a part with one import set for each build configuration, or more rows
+    /// than a table holds: each is a named refusal, never a reduced scope.
+    pub fn join(parts: Vec<Graph>) -> Result<Graph, JoinRefusal> {
+        if parts.is_empty() {
+            return Err(JoinRefusal::NoParts);
+        }
+        let mut groups: Vec<(String, Vec<Graph>)> = Vec::new();
+        for part in parts {
+            let profile = part.settings.profile_name().to_owned();
+            match groups.iter_mut().find(|(known, _)| *known == profile) {
+                Some((_, held)) => held.push(part),
+                None => groups.push((profile, vec![part])),
+            }
+        }
+        let mut graphs = Vec::with_capacity(groups.len());
+        for (_, held) in groups {
+            graphs.push(Self::join_profile(held)?);
+        }
+        if graphs.len() == 1 {
+            return Ok(graphs.remove(0));
+        }
+        Self::mixed(graphs)
+    }
+
+    /// The union of graphs of several profiles: the topology (modules, packages, imports, edges, cycles, gaps). The
+    /// evidence of each profile stays in its own graph, which this graph holds.
+    fn mixed(groups: Vec<Graph>) -> Result<Graph, JoinRefusal> {
+        let names: Vec<Vec<&str>> = groups
+            .iter()
+            .map(|group| {
+                group
+                    .modules
+                    .iter()
+                    .map(|(_, module)| module.name())
+                    .collect()
+            })
+            .collect();
+        distinct_modules(&names)?;
+        let capacity = |reason: Reason| JoinRefusal::Capacity(reason.to_string());
+        let (modules, packages) = modules::union(
+            &groups
+                .iter()
+                .map(|group| (&group.modules, &group.packages))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(capacity)?;
+        let settings = Settings::joined(
+            &groups
+                .iter()
+                .map(|group| &group.settings)
+                .collect::<Vec<_>>(),
+        )
+        .ok_or(JoinRefusal::NoParts)?;
+        let imports: Vec<Import> = groups
+            .iter()
+            .flat_map(|group| group.imports.iter().cloned())
+            .collect();
+        let macro_bodies: Vec<(String, String)> = groups
+            .iter()
+            .flat_map(|group| group.macro_bodies.iter().cloned())
+            .collect();
+        let bodies = macro_bodies_of(&macro_bodies);
+        let module_names: HashSet<&str> = modules.iter().map(|(_, module)| module.name()).collect();
+        let (module_edges, package_edges) = edges::of_names(&module_names, &imports, &settings);
+        let module_measured = topology::modules(&modules, &module_edges, &bodies);
+        let package_measured = topology::packages(&packages, &package_edges);
+        let cycles = cycles::cycles(
+            &modules,
+            &packages,
+            (&module_measured, &module_edges),
+            (&package_measured, &package_edges),
+        );
+        let module_profiles = module_profiles_of(&groups);
+        let (named, builtins) = names_and_builtins(&groups);
+        Ok(Graph {
+            modules,
+            packages,
+            incomplete: groups.iter().flat_map(|g| g.incomplete.clone()).collect(),
+            gaps: groups.iter().flat_map(|g| g.gaps.clone()).collect(),
+            windows: groups.iter().flat_map(|g| g.windows.clone()).collect(),
+            linked: groups.iter().all(Graph::linked),
+            settings,
+            imports,
+            fixed_runtime_loads: groups
+                .iter()
+                .flat_map(|g| g.fixed_runtime_loads.clone())
+                .collect(),
+            names: named,
+            macro_bodies,
+            published: groups.iter().try_fold(Vec::new(), |mut all, group| {
+                all.extend(group.published.clone()?);
+                Some(all)
+            }),
+            module_edges,
+            package_edges,
+            module_measures: module_measured.measures,
+            package_measures: package_measured.measures,
+            symbol_counts: None,
+            cycles,
+            observed: joined_observed(&groups),
+            builtins,
+            // The sites are keyed by module: the union serves a rule over modules of any profile. The flags, the
+            // capabilities and the limit stay in the graph of each profile (`constructs_under`).
+            constructs: Constructs::joined(
+                groups
+                    .iter()
+                    .map(|group| group.constructs.clone())
+                    .collect(),
+            ),
+            symbols: None,
+            written_doors: None,
+            configuration_imports: None,
+            trojan_horses: TrojanHorses::default(),
+            unresolved_imports: groups
+                .iter()
+                .flat_map(|g| g.unresolved_imports.clone())
+                .collect(),
+            joined: true,
+            lost_reach: groups.iter().any(|g| g.lost_reach),
+            module_profiles,
+            profile_graphs: groups,
+        })
+    }
+
+    /// Join the graphs of the parts of ONE profile.
+    fn join_profile(mut parts: Vec<Graph>) -> Result<Graph, JoinRefusal> {
         match parts.len() {
             0 => return Err(JoinRefusal::NoParts),
             1 => return Ok(parts.remove(0)),
@@ -235,8 +382,14 @@ impl Graph {
             Vec::new(),
             Vec::new(),
         );
+        let (mut constructs, mut published) = (Vec::new(), Some(Vec::new()));
         for part in parts {
             named.extend(part.names);
+            constructs.push(part.constructs);
+            published = published.zip(part.published).map(|(mut all, items)| {
+                all.extend(items);
+                all
+            });
             let new: Vec<String> = part
                 .builtins
                 .into_iter()
@@ -261,7 +414,7 @@ impl Graph {
             fixed_runtime_loads: loads,
             names: named,
             macro_bodies,
-            published: None,
+            published,
             module_edges,
             package_edges,
             module_measures: module_measured.measures,
@@ -270,7 +423,7 @@ impl Graph {
             cycles,
             observed,
             builtins,
-            constructs: Constructs::default(),
+            constructs: Constructs::joined(constructs),
             symbols: None,
             written_doors: None,
             configuration_imports: None,
@@ -278,6 +431,8 @@ impl Graph {
             unresolved_imports: unresolved,
             joined: true,
             lost_reach,
+            profile_graphs: Vec::new(),
+            module_profiles: std::collections::BTreeMap::new(),
         })
     }
 }

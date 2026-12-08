@@ -244,14 +244,13 @@ def _root(tmp: Path, source: str, version: str = "2.2.0", declared: list | None 
     root = tmp / "repo"
     root.mkdir(parents=True)
     build(root, Plant("trojan", source, ("app.lib",), {"src/app/lib/__init__.py": "value = 1\n"}))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule("NO-LIB", "forbidden_dependency", source="app.consumer", target="app.lib")
     forbidden["include_type_checking"] = True
     forbidden["provenance"] = ["docs/target.md"]
     contract["rules"] = [forbidden]
     if declared is not None:
-        contract["schema_version"] = version
         contract["declarations"] = {"trojan_horse_reach": declared}
     path.write_text(json.dumps(contract))
     return root

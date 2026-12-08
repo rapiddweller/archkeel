@@ -136,7 +136,6 @@ pub use gaps::{
 };
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.
-mod domain;
 /// Models for a contract tree and their observed component relationships.
 pub mod tree;
 

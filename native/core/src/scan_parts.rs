@@ -53,9 +53,6 @@ pub(super) fn parts_run(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if request.part_of.is_some() {
-        return stopped(request, "system: a system run is no part of a system");
-    }
     let parts = match parts_of_tree(identity) {
         Ok(parts) => parts,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
@@ -67,13 +64,7 @@ pub(super) fn parts_run(
             config: &config,
             ..*identity
         };
-        match scan_contracts::preflight(
-            &part_identity,
-            MAX_BYTES,
-            request.root_only,
-            request.explorer,
-            clock,
-        ) {
+        match scan_contracts::preflight(&part_identity, MAX_BYTES, request.explorer, clock) {
             Ok(Ok(ready)) => prepared.push((part.id.clone(), ready)),
             Ok(Err(refusal)) => {
                 return stopped(request, &format!("system: part {}: {refusal}", part.id))
@@ -108,8 +99,6 @@ pub(super) fn parts_run(
         primary,
         contracts,
         request,
-        None,
-        None,
         Some((primary_id, others)),
         clock,
     )?;

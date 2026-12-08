@@ -79,20 +79,21 @@ pub(crate) fn write(text: bool, mut out: impl Write) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::capability::Capability;
-    use crate::contract::ContractInput;
+    use crate::engine::tests::nodes_of;
     use archkeel_facts::language::Language;
     use serde_json::{json, Value};
 
     #[test]
     fn a_kind_word_outside_the_grammar_has_no_retirement_or_catalog_entry() {
         let word = "allowed_dependencies";
-        let raw = serde_json::json!({
-            "schema_version": "3.26.0", "components": [],
-            "rules": [{"kind": word}]
-        });
-        let error = archkeel_contract::parse(raw.to_string().as_bytes()).unwrap_err();
+        let mut root = archkeel_contract::testing::node("shop");
+        root["rules"] = serde_json::json!([{"kind": word}]);
+        let error = archkeel_contract::testing::tree(&[("", root)]).unwrap_err();
         assert!(!error.is_retired(), "{error}");
-        assert_eq!(error.to_string(), "rules[0].kind is unsupported");
+        assert!(
+            error.to_string().contains("rules[0].kind is unsupported"),
+            "{error}"
+        );
         let mut output = Vec::new();
         write(false, &mut output).unwrap();
         let catalog: serde_json::Value = serde_json::from_slice(&output).unwrap();
@@ -136,20 +137,19 @@ mod tests {
             .iter()
             .find(|entry| entry["kind"] == "forbidden_dependency")
             .unwrap()["status"];
-        let mut contract = json!({
-            "schema_version": "3.26.0", "components": [],
-            "rules": [{
-                "id": "BOUNDARY", "kind": "forbidden_dependency", "source": "shop.a",
-                "target": "shop.b", "include_type_checking": true,
-                "rationale": "Keep the boundary.", "provenance": ["README.md"],
-                "decided_by": "architect"
-            }]
-        });
-        let load = |body: &Value| {
-            crate::contract::load(&ContractInput::root(body.to_string().into_bytes())).unwrap()
+        let mut contract = json!([{
+            "id": "BOUNDARY", "kind": "forbidden_dependency", "source": "shop.a",
+            "target": "shop.b", "include_type_checking": true,
+            "rationale": "Keep the boundary.", "provenance": ["README.md"],
+            "decided_by": "architect"
+        }]);
+        let load = |rules: &Value| {
+            let mut root = archkeel_contract::testing::node("shop");
+            root["rules"] = rules.clone();
+            crate::contract::load(nodes_of(&[("", root)])).unwrap()
         };
         let import = load(&contract);
-        contract["rules"][0]["target_symbol"] = json!("item");
+        contract[0]["target_symbol"] = json!("item");
         let symbol = load(&contract);
 
         for language in [Language::TypeScript, Language::Dart] {
@@ -158,9 +158,9 @@ mod tests {
                 catalog["contract_limits"][language.as_str()],
                 json!(["symbol_ports_refused", "symbol_uml_refused"])
             );
-            let refused = Capability::requirements(language, &[&symbol.root]).unwrap_err();
+            let refused = Capability::requirements(language, &[&symbol.root], "").unwrap_err();
             assert!(refused.contains("BOUNDARY"), "{refused}");
-            assert!(Capability::requirements(language, &[&import.root])
+            assert!(Capability::requirements(language, &[&import.root], "")
                 .unwrap()
                 .is_empty());
         }
@@ -169,7 +169,7 @@ mod tests {
             catalog["contract_limits"]["rust"],
             json!(["symbol_uml_refused", "uml_imports_require_compiler_facts"])
         );
-        let required = Capability::requirements(Language::Rust, &[&import.root]).unwrap();
+        let required = Capability::requirements(Language::Rust, &[&import.root], "").unwrap();
         assert!(
             required.iter().any(|label| label.contains("BOUNDARY")),
             "{required:?}"
@@ -194,23 +194,21 @@ mod tests {
     #[test]
     fn compiler_requirements_keep_contract_order() {
         let contract = |id| {
-            let body = json!({
-                "schema_version": "3.26.0", "components": [],
-                "rules": [{
-                    "id": id, "kind": "forbidden_dependency", "source": "shop.a",
-                    "target": "shop.b", "include_type_checking": true,
-                    "rationale": "Keep the boundary.", "provenance": ["README.md"],
-                    "decided_by": "architect"
-                }]
-            });
-            crate::contract::load(&ContractInput::root(body.to_string().into_bytes())).unwrap()
+            let mut root = archkeel_contract::testing::node("shop");
+            root["rules"] = json!([{
+                "id": id, "kind": "forbidden_dependency", "source": "shop.a",
+                "target": "shop.b", "include_type_checking": true,
+                "rationale": "Keep the boundary.", "provenance": ["README.md"],
+                "decided_by": "architect"
+            }]);
+            crate::contract::load(nodes_of(&[("", root)])).unwrap()
         };
         let root = contract("ROOT");
-        let inside = contract("INSIDE");
+        let second = contract("SECOND");
         let requirements =
-            Capability::requirements(Language::Rust, &[&root.root, &inside.root]).unwrap();
+            Capability::requirements(Language::Rust, &[&root.root, &second.root], "").unwrap();
         assert_eq!(requirements.len(), 2);
         assert!(requirements[0].contains("ROOT"));
-        assert!(requirements[1].contains("INSIDE"));
+        assert!(requirements[1].contains("SECOND"));
     }
 }

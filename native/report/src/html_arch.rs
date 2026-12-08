@@ -22,10 +22,9 @@ fn components(payload: &Value, marks: Marks) -> Vec<(bool, bool)> {
         .flatten()
         .zip(marks)
         .filter(|(c, _)| {
-            c["system_part"] != true
-                && !c["id"]
-                    .as_str()
-                    .is_some_and(|id| ["LAYER:", "GROUP:"].iter().any(|p| id.starts_with(p)))
+            !c["id"]
+                .as_str()
+                .is_some_and(|id| ["LAYER:", "GROUP:"].iter().any(|p| id.starts_with(p)))
         })
         .map(|(_, mark)| mark)
         .collect()

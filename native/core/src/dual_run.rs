@@ -19,7 +19,7 @@ use serde::Deserialize;
 
 use crate::contract::{ContractInput, ContractState, RunTree};
 #[cfg(any(test, feature = "harness"))]
-use crate::decode::{decode, hex, insides, InsideJson, ReplyBytes, INFLATE_LIMIT};
+use crate::decode::{decode, hex, ReplyBytes, INFLATE_LIMIT};
 use crate::engine::{Answer, Engine};
 use crate::ingest::ReplyState;
 use crate::request::{self, Request};
@@ -34,26 +34,21 @@ pub(crate) use collection_frame::discovered;
 pub(crate) use collection_frame::{Discovered, ScopedCoverage};
 #[cfg(test)]
 pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
-pub(crate) use frame_parts::{
-    Answered, Collect, InterfaceProvenance, InterfaceRow, PartOf, PartRow, Phases, RunMode,
-    RunStop, StopKind, SystemFrame, CODE_DIGEST,
-};
+pub(crate) use frame_parts::{Answered, Collect, Phases, RunMode, RunStop, StopKind, CODE_DIGEST};
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 #[path = "evaluated_scan.rs"]
 mod evaluated_scan;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use evaluated_scan::run;
 pub(crate) use evaluated_scan::EvaluatedScan;
-#[path = "system.rs"]
-mod system;
-pub(crate) use system::join as join_system;
 
 /// Version 2 adds the settings of the shell: `namespace` and `standard_library` (AD-372).
 /// Version 3 adds `insides`: the inside contracts that the shell read (AD-379).
 /// Version 4 adds `roots`: the scan roots of the configuration (AD-384).
 /// Version 5 removes `pinned`: the core takes no trust statement from a request (AD-388).
+/// Version 6 removes `insides` and makes `contracts` the node files of a marker-6 tree (path to text).
 #[cfg(any(test, feature = "harness"))]
-const PROTOCOL: &str = "archkeel-dual-run-5";
+const PROTOCOL: &str = "archkeel-dual-run-6";
 /// The longest `collector_argv` that a test request can name (AD-378 point 4: the producer of the
 /// dual-run request is the word of a test caller, not evidence).
 #[cfg(any(test, feature = "harness"))]
@@ -83,8 +78,6 @@ struct DualRunRequest {
     /// The profile of the reply as the shell read it, and its standard library (AD-372).
     profile: String,
     standard_library: Vec<String>,
-    /// The inside contracts that the shell read for the paths of an earlier frame (AD-379).
-    insides: Vec<InsideJson>,
     /// The scan roots of the configuration, which the shell reads (AD-384). The model binds
     /// them to the scope of the reply, so they are not the word of the caller.
     roots: Vec<String>,
@@ -95,15 +88,18 @@ struct DualRunRequest {
 pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
     let request: DualRunRequest = decode(input, PROTOCOL)?;
     bounded(&request)?;
-    let [(path, contract)] =
-        <[(String, String); 1]>::try_from(request.contracts.into_iter().collect::<Vec<_>>())
-            .map_err(|found| {
-                let count = found.len();
-                format!(
-                    "{}: one root contract expected, {count} found",
-                    request.case
-                )
-            })?;
+    let nodes: BTreeMap<String, Vec<u8>> = request
+        .contracts
+        .into_iter()
+        .map(|(path, text)| (path, text.into_bytes()))
+        .collect();
+    let path = archkeel_contract::policy::NODE_FILE.to_owned();
+    let contract = nodes.get(&path).cloned().ok_or_else(|| {
+        format!(
+            "{}: the node files hold no root node `{path}`",
+            request.case
+        )
+    })?;
     let producer = producer(request.collector_argv.as_ref());
     let (profile, standard_library) = (request.profile, request.standard_library);
     run(
@@ -112,15 +108,14 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             explorer: false,
             case: request.case,
             path,
-            contract: contract.into_bytes(),
-            tree: RunTree::Supplied(insides(request.insides)?),
+            contract,
+            tree: RunTree::Supplied(nodes),
             reply: ReplyInput::bytes(request.reply.map(|bytes| hex(&bytes.hex)).transpose()?),
             sections: request::sections(&request.sections)?,
             namespace: request.namespace,
             roots: request.roots,
             report: true,
             html: false,
-            part_of: None,
             fixed_runtime_load: None,
             base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
             trust: move |namespace, _: Option<&Ingested>| Trust {
@@ -188,8 +183,6 @@ pub(crate) struct Run<B, T> {
     pub(crate) report: bool,
     /// Request a static presentation of the same ruling in the frame.
     pub(crate) html: bool,
-    /// The system that the page of a scan request is a part of (E4); `None` for the others.
-    pub(crate) part_of: Option<PartOf>,
     /// The reserved id of the mandatory rule in this linked scan.
     pub(crate) fixed_runtime_load: Option<FixedRuntimeLoadRule>,
     /// The reading of the base reply of a check request (AD-399); the dual run has none.
@@ -218,6 +211,8 @@ pub(crate) struct Run<B, T> {
 pub(crate) struct Shared {
     pub(crate) namespace: String,
     pub(crate) input: ContractInput,
+    /// The node files of the contract that the base shares (a harness request supplies them).
+    pub(crate) nodes: BTreeMap<String, Vec<u8>>,
     pub(crate) roots: Vec<String>,
 }
 
@@ -306,24 +301,20 @@ pub(crate) fn evaluate(
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<EvaluatedScan, String> {
     let evaluating = clock.map(|now| now());
-    let system_part = match &run.fixed_runtime_load {
-        Some(FixedRuntimeLoadRule::SystemPart(id)) => Some(id.clone()),
-        _ => None,
-    };
     let mut engine = Engine::default();
     let reply = ingest(&mut engine, run.reply);
     let input = ContractInput {
         path: run.path,
         bytes: run.contract,
-        #[cfg(any(test, feature = "harness"))]
-        insides: Vec::new(),
     };
-    let (contract, input) = match run.tree {
-        RunTree::Prepared(usable) => (engine.install_contract(*usable), input),
+    #[cfg_attr(not(any(test, feature = "harness")), allow(unused_mut))]
+    let mut shared_nodes = BTreeMap::new();
+    let contract = match run.tree {
+        RunTree::Prepared(usable) => engine.install_contract(*usable),
         #[cfg(any(test, feature = "harness"))]
-        RunTree::Supplied(insides) => {
-            let input = ContractInput { insides, ..input };
-            (engine.take_contract(&input), input)
+        RunTree::Supplied(nodes) => {
+            shared_nodes.clone_from(&nodes);
+            engine.take_contract(nodes)
         }
     };
     // Both commits in a harness check use the baseline contract (AD-399).
@@ -331,6 +322,7 @@ pub(crate) fn evaluate(
         let shared = Shared {
             namespace: run.namespace.clone(),
             input: input.clone(),
+            nodes: shared_nodes,
             roots: run.roots.clone(),
         };
         base(engine.reply(), shared)
@@ -402,9 +394,7 @@ pub(crate) fn evaluate(
     let holds = crate::rules::Holds {
         base,
         allowance_paths: hygiene.allowance_paths,
-        excluded_tests: run
-            .scope_hold
-            .map(|why| (run.part_of.as_ref().map(|part| part.part.clone()), why)),
+        excluded_tests: run.scope_hold.map(|why| (None, why)),
     };
     named.rules.extend(hygiene.rules);
     named.notes.extend(hygiene.notes);
@@ -453,8 +443,6 @@ pub(crate) fn evaluate(
         contract_digest,
         collection_gaps,
         gaps: crate::gap_rows::gap_rows(&ruling),
-        system: None,
-        part_of: run.part_of,
         engine: ENGINE,
         sections: frame_parts::typed_rows(rows)?,
         unsupported: UnsupportedParts {
@@ -475,7 +463,7 @@ pub(crate) fn evaluate(
         &ruling,
         engine.reply(),
         &parts.self_test.collect,
-        tag.as_deref().or(system_part.as_deref()),
+        tag.as_deref(),
     );
     for ((id, snapshot), (reply, _)) in joined.ids.iter().zip(engine.others()) {
         let mut coverage = collection_frame::ScopedCoverage::of(reply, snapshot, Some(id));
@@ -487,7 +475,6 @@ pub(crate) fn evaluate(
         ruling,
         parts,
         verification,
-        system_names: system_part.map(|_| evaluated_scan::SystemNames::of(&engine)),
         case: run.case,
         html: run.html,
         names_a_gap,
@@ -542,11 +529,7 @@ fn producer(collector_argv: Option<&Vec<String>>) -> Producer {
 fn named(contract: &ContractState, engine: &Engine, path: &str) -> Named {
     let whole = match contract {
         ContractState::Parsed(_) => None,
-        ContractState::Missing(paths) => Some((
-            archkeel_facts::reason::GapKind::InsideContractMissing,
-            crate::contract::missing_reason(paths),
-        )),
-        ContractState::Refused(message) | ContractState::Retired(message) => Some((
+        ContractState::Refused(message) => Some((
             archkeel_facts::reason::GapKind::ContractRefused,
             format!("refused: {message}"),
         )),
@@ -585,9 +568,6 @@ fn ingest(engine: &mut Engine, reply: ReplyInput) -> ReplyCheck {
 mod tests;
 
 #[cfg(test)]
-#[path = "tree_tests.rs"]
-mod tree_tests;
-
 #[cfg(test)]
 #[path = "hostile_tests.rs"]
 mod hostile_tests;

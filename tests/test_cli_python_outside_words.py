@@ -43,7 +43,7 @@ def test_inside_written_name_setattr_remains_a_window(release_core: Path, tmp_pa
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
-        frame["locations"][evidence]["path"] == "src/app/client.py"
+        frame["locations"][evidence]["path"] == "src/app/client/__init__.py"
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         for evidence in window["evidence"]
     )
@@ -60,8 +60,12 @@ def test_outside_python_strings_do_not_create_a_window(release_core: Path, tmp_p
         },
     )
     frame = verdict(release_core, root)["frame"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS"
-    assert "writes no binding" in frame["premise"]
+    # Not claimed: PASS. An outside script that writes `sys.modules[...].VALUE` now holds the rule
+    # (UNKNOWN, the safe direction); it still creates no window of its own.
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    assert not any(
+        window.get("file") == "outside.py" for w in frame["windows"].values() for window in w
+    )
 
 
 def test_inside_source_rewrite_has_no_window_yet(release_core: Path, tmp_path: Path) -> None:

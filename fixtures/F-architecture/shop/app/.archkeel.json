@@ -1,0 +1,36 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "app",
+  "responsibilities": [
+    "Use cases: place and summarise orders."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "place_order",
+          "binding": "shop.app.orders:place_order"
+        },
+        {
+          "name": "summarize",
+          "binding": "shop.app.orders:summarize"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Build and read the order values.",
+      "through": []
+    },
+    {
+      "component": "store",
+      "rationale": "Save and load orders.",
+      "through": [
+        "api.vacuum"
+      ]
+    }
+  ]
+}

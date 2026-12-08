@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::words::{spelling, value_of};
+use crate::words::spelling;
 
 macro_rules! versions {
     ($($(#[$meta:meta])* $variant:ident),+ $(,)?) => {
@@ -118,11 +118,6 @@ versions! {
     /// Contract schema 3.26.0.
     #[serde(rename = "3.26.0")]
     V3_26,
-}
-
-/// The version of its spelling, or `None` for an unknown spelling.
-pub(crate) fn version_of(text: &str) -> Option<ContractVersion> {
-    value_of(text)
 }
 
 /// The spelling of a version, as the contract writes it.

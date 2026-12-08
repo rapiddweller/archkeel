@@ -28,14 +28,13 @@ use crate::dual_run::CODE_DIGEST;
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared};
 use crate::scan_contracts::{self, Preflight, PreparedScan};
 
-#[path = "scan_system.rs"]
-mod system_scan;
-pub(crate) use system_scan::in_process;
-use system_scan::{part_of, PartOfRequest};
+#[path = "scan_trust.rs"]
+mod trust_scan;
+pub(crate) use trust_scan::in_process;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 #[cfg(any(test, feature = "harness"))]
-pub(crate) use system_scan::PRODUCER_NOT_VERIFIED;
+pub(crate) use trust_scan::PRODUCER_NOT_VERIFIED;
 /// The protocol of the scan request.
 const PROTOCOL: &str = "archkeel-core-scan-2";
 /// The byte bound for scan inputs.
@@ -58,8 +57,6 @@ struct ScanRequest {
     #[serde(default)]
     dirty: Option<bool>,
     #[serde(default)]
-    root_only: bool,
-    #[serde(default)]
     discover_root: bool,
     #[serde(default)]
     html: bool,
@@ -70,10 +67,6 @@ struct ScanRequest {
     /// Give the seconds of the phases on standard error (#659). The frame does not change.
     #[serde(default)]
     timings: bool,
-    /// The system document that this configuration is a part of, and the page of the system: the
-    /// report page names them and links up (E4, #1451).
-    #[serde(default)]
-    part_of: Option<PartOfRequest>,
     /// Verify the whole contract tree: each part collects with its own `archkeel.toml`, the parts join into one model,
     /// and Eval decides once (D1).
     #[serde(default)]
@@ -193,15 +186,6 @@ fn of_request(
     if request.system {
         return parts_run(request, identity, clock);
     }
-    match archkeel_collect::read_system(identity) {
-        Ok(Some(_)) if request.part_of.is_some() => {
-            let reason = "collect: unsupported: --part-of names the system of one part; this configuration is a system document";
-            return refused(request, reason).map_err(Into::into);
-        }
-        Ok(Some(system)) => return system_run(request, identity, &system, clock),
-        Ok(None) => {}
-        Err(refusal) => return refused(request, &refusal.to_string()).map_err(Into::into),
-    }
     one(request, identity, clock)
 }
 
@@ -210,9 +194,6 @@ fn discover(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if request.part_of.is_some() {
-        return refused(request, "Discovery does not read a system contract").map_err(Into::into);
-    }
     let prepared =
         archkeel_collect::LanguagePrepared::prepare(identity, None, clock, request.explorer)
             .map_err(|error| {
@@ -236,27 +217,14 @@ fn one(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let part_of = match (&request.part_of, request.html) {
-        (Some(asked), true) => match part_of(asked, identity) {
-            Ok(found) => Some(found),
-            Err(reason) => return refused(request, &reason).map_err(Into::into),
-        },
-        _ => None,
-    };
-    let part = scan_contracts::preflight(
-        identity,
-        MAX_BYTES,
-        request.root_only,
-        request.explorer,
-        clock,
-    )?;
+    let part = scan_contracts::preflight(identity, MAX_BYTES, request.explorer, clock)?;
     if let Ok(ready) = &part {
         ready
             .collector
             .check_inputs()
             .map_err(crate::refusal::Error::Refused)?;
     }
-    collect_scan(request, part, part_of, None, clock)?
+    collect_scan(request, part, clock)?
         .publish(clock, true)
         .map_err(Into::into)
 }
@@ -269,15 +237,9 @@ mod parts_tests;
 mod parts_part;
 use parts_part::parts_run;
 
-#[path = "scan_system_run.rs"]
-mod system_run_part;
-use system_run_part::system_run;
-
 fn collect_scan(
     request: &ScanRequest,
     preflight: Preflight,
-    part_of: Option<dual_run::PartOf>,
-    system_part: Option<&str>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let PreparedScan {
@@ -294,15 +256,7 @@ fn collect_scan(
         Ok(scanned) => {
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
-            let mut evaluated = decide(
-                scanned,
-                contracts,
-                request,
-                part_of,
-                system_part,
-                None,
-                clock,
-            )?;
+            let mut evaluated = decide(scanned, contracts, request, None, clock)?;
             evaluated.timings.prepare += prepared;
             evaluated.timings.collect = collected;
             evaluated.timings.validate = validated;
@@ -318,8 +272,6 @@ fn decide(
     scanned: Scanned,
     contracts: (Usable, u64),
     options: &ScanRequest,
-    part_of: Option<dual_run::PartOf>,
-    system_part: Option<&str>,
     joined: Option<(String, Vec<dual_run::ExtraPart>)>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
@@ -337,12 +289,6 @@ fn decide(
         .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
     let contract_files: std::collections::BTreeMap<_, _> =
         std::iter::once((path.clone(), tree.root.digest().as_text().to_owned()))
-            .chain(
-                tree.tree
-                    .iter()
-                    .flat_map(|tree| tree.mounts())
-                    .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
-            )
             .chain(
                 tree.node_files
                     .iter()
@@ -379,11 +325,7 @@ fn decide(
             roots,
             report: false,
             html: options.html,
-            part_of,
-            fixed_runtime_load: Some(match system_part {
-                Some(part) => FixedRuntimeLoadRule::SystemPart(part.to_owned()),
-                None => FixedRuntimeLoadRule::Standalone,
-            }),
+            fixed_runtime_load: Some(FixedRuntimeLoadRule::Standalone),
             topology: options.topology,
             explorer: options.explorer,
             base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
@@ -423,18 +365,6 @@ fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, String> {
     )
 }
 
-#[cfg(test)]
-thread_local! {
-    static PART_RULE_EXECUTIONS: std::cell::RefCell<Vec<(String, std::collections::BTreeMap<String, usize>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-#[cfg(test)]
-pub(crate) fn take_part_rule_executions() -> Vec<(String, std::collections::BTreeMap<String, usize>)>
-{
-    PART_RULE_EXECUTIONS.with(|rows| std::mem::take(&mut *rows.borrow_mut()))
-}
-
 /// The derived request of a frame, for the tests.
 #[cfg(test)]
 pub(crate) fn derived(frame: &Value) -> Option<&Value> {
@@ -464,7 +394,3 @@ mod symbol_preflight_tests;
 #[cfg(test)]
 #[path = "scan_work_tests.rs"]
 mod work_tests;
-
-#[cfg(test)]
-#[path = "scan_paired_tests.rs"]
-mod paired_tests;

@@ -8,47 +8,27 @@
     "Request data, own the selected scope or add an interface that is not published."
   ],
   "layer": "foundation",
-  "provides": [
-    {
-      "id": "design-interface",
-      "operations": [
-        {
-          "name": "contractExport",
-          "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:contractExport"
-        },
-        {
-          "name": "interfacesForScope",
-          "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:interfacesForScope"
-        },
-        {
-          "name": "scopeFromPublished",
-          "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:scopeFromPublished"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "ProjectionSkipped",
-      "binding": "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts:ProjectionSkipped"
-    },
-    {
-      "kind": "opaque",
-      "name": "PublishedScope",
-      "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:PublishedScope"
-    }
+  "modules": [
+    "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts",
+    "studio.studio.src.design_x2d_interface.declared_x2d_v6_x2e_ts",
+    "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
   ],
   "requires": [
     {
       "component": "design-model",
       "rationale": "Fill the typed interface model.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
     },
     {
       "component": "model",
       "rationale": "Read the published items and the declared UML records.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
     }
   ]
 }

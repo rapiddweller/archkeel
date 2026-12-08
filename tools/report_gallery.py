@@ -9,7 +9,7 @@ The tool decides nothing. It runs `archkeel report --output` for each run, reads
 the CLI prints, and shows the verdict, the counts and the refusal of the core as they are.
 A run that gives no envelope gets a row without links and makes the exit code 1.
 The entry page `index.html` is the report of the system: the core runs
-`docs/architecture/architecture-system.json` in one run and draws one page with the Explorer, which
+the contract tree in one `--system` run and draws one page with the Explorer, which
 starts at the system view and opens each part inside the same page. A link bar leads to the
 fixture table and to the page of each part; the page of a part links back to the system page. The
 fixture table is at
@@ -49,14 +49,14 @@ from tools.report_product import (
     Part,
     part_of,
 )
-from tools.system_parts import DOCUMENT, System, load
+from tools.system_parts import System, load
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "fixtures" / "matrix.json"
 RUN_TIMEOUT = 900
 
 
-# The self runs, one for each part of the system document (`tools/system_parts.py`).
+# The self runs, one for each part of the contract tree (`tools/system_parts.py`).
 def self_runs(system: System) -> tuple[dict[str, str], ...]:
     return tuple(
         {
@@ -71,7 +71,6 @@ def self_runs(system: System) -> tuple[dict[str, str], ...]:
     )
 
 
-SELF_RUNS = self_runs(load())
 # Shields endpoint colours (design-system palette): pass, fail and unknown. No result is grey.
 COLORS = {"PASS": "46bfd0", "CONDITIONAL_PASS": "46bfd0", "FAIL": "f2606b", "UNKNOWN": "ecb64a"}
 
@@ -112,11 +111,10 @@ def summarize(envelope: Mapping[str, Any]) -> dict[str, Any]:
 def command(cli: Sequence[str], run: Mapping[str, Any], target: Path, form: str) -> list[str]:
     root = run["root_path"] if "root_path" in run else f"fixtures/{run['root']}"
     arguments = [*cli, run["command"], "--root", root]
+    if run.get("system"):
+        arguments += ["--system"]
     if run.get("config"):
         arguments += ["--config", run["config"]]
-    # E4: the page of a part names its system and links to it; the core reads both titles.
-    if form == "html" and run.get("part_of"):
-        arguments += ["--part-of", run["part_of"], "--system-href", "index.html"]
     return [*arguments, "--output", str(target), "--format", form]
 
 
@@ -325,7 +323,7 @@ def nav(
     return re.sub(r"(<main[^>]*>)", lambda found: found.group(1) + bar, page, count=1)
 
 
-def build_system(cli: Sequence[str], system: System, document: Path, out: Path) -> dict[str, Any]:
+def build_system(cli: Sequence[str], system: System, out: Path) -> dict[str, Any]:
     """Write the report of the whole system, drawn by the core, at `self/system.{html,json}`.
 
     `self/index.html` and `index.html` are this page with a bar of links, and the page of each part
@@ -333,11 +331,14 @@ def build_system(cli: Sequence[str], system: System, document: Path, out: Path) 
     """
     folder = out / "self"
     folder.mkdir(exist_ok=True)
-    try:
-        config = str(document.resolve().relative_to(ROOT.resolve()))
-    except ValueError:
-        config = str(document)
-    run = {"name": "system", "command": "report", "root_path": ".", "config": config}
+    # Any part configuration names the whole system (`report --system`).
+    run = {
+        "name": "system",
+        "command": "report",
+        "root_path": ".",
+        "config": system.parts[0].config,
+        "system": True,
+    }
     row = _reports(cli, run, folder, "system", "self/", page_only=("explain",))
     page = folder / "system.html"
     if not page.is_file():
@@ -367,11 +368,8 @@ def build_system(cli: Sequence[str], system: System, document: Path, out: Path) 
     return row
 
 
-def build_self(
-    cli: Sequence[str], entry: Mapping[str, str], out: Path, document: str | None = None
-) -> dict[str, Any]:
-    """Write the reports and the badge file of one self run at their stable paths. With the
-    repository path of the system document, the page names the system and links to its page."""
+def build_self(cli: Sequence[str], entry: Mapping[str, str], out: Path) -> dict[str, Any]:
+    """Write the reports and the badge file of one self run at their stable paths."""
     folder = out / "self"
     folder.mkdir(exist_ok=True)
     run = {
@@ -380,7 +378,6 @@ def build_self(
         "root_path": ".",
         "config": entry["config"],
         "language": entry["title"],
-        **({"part_of": document} if document else {}),
     }
     row = _reports(cli, run, folder, entry["name"], "self/")
     (folder / f"{entry['name']}-badge.json").write_text(
@@ -416,7 +413,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--archkeel", default="archkeel", help="the CLI command, split like a shell"
     )
-    parser.add_argument("--system", type=Path, default=DOCUMENT, help="the system document")
+    parser.add_argument("--root", type=Path, default=ROOT, help="the repository of the system")
     parser.add_argument(
         "--source-cache",
         type=Path,
@@ -432,21 +429,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     cli = shlex.split(args.archkeel)
     sha = args.sha or _head_sha()
-    system = load(args.system)
-    try:
-        document = str(args.system.resolve().relative_to(ROOT.resolve()))
-    except ValueError:
-        document = None
+    system = load(args.root)
     # Generated HTML contains inline scripts: stage outside the repository so TypeScript scans of
     # the repo root (`browser`, `studio`, `system`) never parse gallery reports written so far.
     with tempfile.TemporaryDirectory(prefix="archkeel-gallery-") as staging:
         stage = Path(staging)
         browser = build_browser(cli, stage)
-        self_rows = [build_self(cli, entry, stage, document) for entry in self_runs(system)]
+        self_rows = [build_self(cli, entry, stage) for entry in self_runs(system)]
         rows = [build_run(cli, run, stage, args.source_cache) for run in showcase_runs(args.matrix)]
         built_at = args.built_at or datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
         parts: list[Part] = [row["part"] for row in self_rows]
-        system_row = build_system(cli, system, args.system, stage)
+        system_row = build_system(cli, system, stage)
         (stage / "self" / "badge.json").write_text(
             json.dumps(badge(system_row, "ArchKeel self-check"), ensure_ascii=False) + "\n",
             encoding="utf-8",

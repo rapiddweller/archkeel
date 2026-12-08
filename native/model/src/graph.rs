@@ -25,6 +25,7 @@ use crate::imports::{self, FixedRuntimeLoad, Import};
 use crate::modules::{self, Module, Package};
 use crate::needs::Needs;
 use crate::observed::{self, Observed};
+use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
@@ -108,6 +109,12 @@ pub struct Graph {
     /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
     /// but not the declarations that justify them.
     lost_reach: bool,
+    /// For a system of several profiles: the graph of each profile, joined within the profile. The evidence that
+    /// belongs to a profile (capabilities, limits, constructs, doors) is read there, never from this union, which
+    /// holds only the topology. Empty for a graph of one profile.
+    profile_graphs: Vec<Graph>,
+    /// The profile of each module of a system of several profiles.
+    module_profiles: std::collections::BTreeMap<String, String>,
 }
 
 impl Graph {
@@ -249,7 +256,126 @@ impl Graph {
             unresolved_imports: split.unknown,
             joined: false,
             lost_reach: false,
+            profile_graphs: Vec::new(),
+            module_profiles: std::collections::BTreeMap::new(),
         })
+    }
+
+    /// True for a system of several profiles (the Rust, Python and TypeScript parts of one tree).
+    pub fn is_mixed(&self) -> bool {
+        !self.profile_graphs.is_empty()
+    }
+
+    /// The profiles of the graph: one for a graph of one profile.
+    pub fn profile_names(&self) -> Vec<&str> {
+        if self.profile_graphs.is_empty() {
+            vec![self.settings.profile_name()]
+        } else {
+            self.profile_graphs
+                .iter()
+                .map(|graph| graph.settings.profile_name())
+                .collect()
+        }
+    }
+
+    /// The graph that holds the evidence of `profile`: this graph when it has one profile.
+    pub fn profile_graph(&self, profile: &str) -> Option<&Graph> {
+        if self.profile_graphs.is_empty() {
+            return (self.settings.profile_name() == profile).then_some(self);
+        }
+        self.profile_graphs
+            .iter()
+            .find(|graph| graph.settings.profile_name() == profile)
+    }
+
+    /// The profile of a module of the graph.
+    pub fn profile_of(&self, module: &str) -> Option<&str> {
+        if self.profile_graphs.is_empty() {
+            return self
+                .modules
+                .iter()
+                .any(|(_, row)| row.name() == module)
+                .then(|| self.settings.profile_name());
+        }
+        self.module_profiles.get(module).map(String::as_str)
+    }
+
+    /// The graph that holds the evidence of the profile of `module`: this graph when it has one profile, `None` for a
+    /// module of no profile of a system of several.
+    pub fn evidence_of(&self, module: &str) -> Option<&Graph> {
+        if self.profile_graphs.is_empty() {
+            return Some(self);
+        }
+        self.profile_graph(self.module_profiles.get(module)?)
+    }
+
+    /// The capabilities of the profile of `module`; the conjunction is not defined across profiles, so a module of no
+    /// profile has none.
+    pub fn analysis_of(&self, module: &str) -> Option<&AnalysisCapabilities> {
+        self.evidence_of(module)
+            .map(|graph| graph.observed.analysis())
+    }
+
+    /// The graph of each profile: this graph when it has one profile.
+    pub fn evidence_all(&self) -> Vec<&Graph> {
+        if self.profile_graphs.is_empty() {
+            vec![self]
+        } else {
+            self.profile_graphs.iter().collect()
+        }
+    }
+
+    /// The graphs of the profiles of the modules under `prefix`: a rule over a source reads these profiles and no
+    /// other. A prefix that holds no module reads every profile, since nothing says which profile it would hold.
+    pub fn evidence_under(&self, prefix: &str) -> Vec<&Graph> {
+        if self.profile_graphs.is_empty() {
+            return vec![self];
+        }
+        let mut found: Vec<&Graph> = Vec::new();
+        let graphs = self
+            .module_profiles
+            .iter()
+            .filter(|(module, _)| in_scope(module, prefix))
+            .filter_map(|(_, profile)| self.profile_graph(profile));
+        for graph in graphs {
+            if found.iter().all(|known| !std::ptr::eq(*known, graph)) {
+                found.push(graph);
+            }
+        }
+        if found.is_empty() {
+            self.evidence_all()
+        } else {
+            found
+        }
+    }
+
+    /// The construct inventory that a rule over the modules under `prefix` reads: the inventory of the one profile of
+    /// those modules, or the union of the profiles when they are several. Its flags and capabilities are the
+    /// stricter of those profiles, so a profile that the rule does not range over holds nothing back.
+    pub fn constructs_under(&self, prefix: &str) -> std::borrow::Cow<'_, Constructs> {
+        let evidence = self.evidence_under(prefix);
+        match evidence.as_slice() {
+            [one] => std::borrow::Cow::Borrowed(&one.constructs),
+            many => std::borrow::Cow::Owned(Constructs::joined(
+                many.iter().map(|graph| graph.constructs.clone()).collect(),
+            )),
+        }
+    }
+
+    /// True when `holds` is true of the graph of EVERY profile (a capability that the rule needs from all of them).
+    pub fn every_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
+        if self.profile_graphs.is_empty() {
+            return holds(self);
+        }
+        self.profile_graphs.iter().all(holds)
+    }
+
+    /// True when `holds` is true of the graph of ANY profile (a requirement that one profile makes).
+    pub fn any_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
+        if self.profile_graphs.is_empty() {
+            return holds(self);
+        }
+        self.profile_graphs.iter().any(holds)
     }
 
     /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.
@@ -260,12 +386,21 @@ impl Graph {
     /// True when a joined graph lacks the authority that a rule of its kind needs. A graph of one part never does:
     /// its absences are the ordinary ones of its reply.
     pub fn authority_lost(&self, authority: Authority) -> bool {
+        if !self.profile_graphs.is_empty() {
+            // A system of several profiles: the authority of a profile is lost only when that profile joined
+            // several parts; a profile of one part keeps its own.
+            return self
+                .profile_graphs
+                .iter()
+                .any(|graph| graph.authority_lost(authority));
+        }
         self.joined
             && match authority {
                 Authority::ProfileLimits => self.observed.profile_limits.is_none(),
                 Authority::WrittenDoors => self.observed.analysis.written_sites_required,
                 Authority::TrojanHorseReach => self.lost_reach,
-                Authority::PublicItems | Authority::ConstructEvidence => true,
+                Authority::PublicItems => self.published.is_none(),
+                Authority::ConstructEvidence => !self.constructs.constructs_measured,
             }
     }
 
@@ -283,9 +418,14 @@ impl Graph {
     pub fn written_named_uses(
         &self,
     ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
-        self.written_doors
-            .iter()
-            .flat_map(DoorInventory::named_uses)
+        self.written_door_sets().flat_map(DoorInventory::named_uses)
+    }
+
+    /// The compiler's written-site inventory of each profile that has one: a profile of one part keeps its own.
+    pub fn written_door_sets(&self) -> impl Iterator<Item = &DoorInventory> {
+        self.evidence_all()
+            .into_iter()
+            .filter_map(|graph| graph.written_doors.as_ref())
     }
 
     pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {

@@ -8,35 +8,29 @@
     "Edit contracts or decide a verdict."
   ],
   "layer": "presentation",
-  "provides": [
-    {
-      "id": "design-inspector",
-      "operations": [
-        {
-          "name": "ContractJsonView",
-          "binding": "studio.studio.src.inspector.design.DesignInspector_x2e_tsx:ContractJsonView"
-        },
-        {
-          "name": "DesignInspector",
-          "binding": "studio.studio.src.inspector.design.DesignInspector_x2e_tsx:DesignInspector"
-        }
-      ]
-    }
+  "modules": [
+    "studio.studio.src.inspector.design.ContractJson_x2e_tsx",
+    "studio.studio.src.inspector.design.DesignInspector_x2e_tsx",
+    "studio.studio.src.inspector.design.Panels_x2e_tsx",
+    "studio.studio.src.inspector.design.parts_x2e_tsx",
+    "studio.studio.src.inspector.design.view_x2d_model_x2e_ts"
   ],
   "requires": [
     {
       "component": "design-model",
       "rationale": "Read the interface model, its notices and its signatures.",
-      "through": [
-        "design-model.interfaceItems",
-        "design-model.interfaceNotice",
-        "design-model.signatureLine"
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
       ]
     },
     {
       "component": "model",
       "rationale": "Name the item records of a selection.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
     }
   ]
 }

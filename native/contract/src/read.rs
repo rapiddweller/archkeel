@@ -35,12 +35,17 @@ pub(crate) fn fields<'a>(
     label: &str,
 ) -> Parsed<&'a Object> {
     let item = object(raw, label)?;
-    let complete = required.iter().all(|key| has(item, key));
-    let known = keys(item).all(|key| required.contains(&key) || optional.contains(&key));
-    if complete && known {
-        Ok(item)
-    } else {
-        Err(invalid(format!("{label} fields mismatch")))
+    // The first key that is outside both lists, or the first required key that is absent, is named.
+    let unknown = keys(item).find(|key| !required.contains(key) && !optional.contains(key));
+    let absent = required.iter().find(|key| !has(item, key));
+    match (unknown, absent) {
+        (None, None) => Ok(item),
+        (Some(key), _) => Err(invalid(format!(
+            "{label} fields mismatch: unknown field `{key}`"
+        ))),
+        (None, Some(key)) => Err(invalid(format!(
+            "{label} fields mismatch: missing field `{key}`"
+        ))),
     }
 }
 
@@ -71,17 +76,6 @@ pub(crate) fn nonempty<T: Wrap>(raw: &Json, label: &str) -> Parsed<T> {
     } else {
         Err(invalid(format!("{label} must not be empty")))
     }
-}
-
-/// `_nonempty` of `item.get(key)` when the value is given.
-pub(crate) fn optional_nonempty<T: Wrap>(
-    item: &Object,
-    key: &str,
-    label: &str,
-) -> Parsed<Option<T>> {
-    given(item, key)
-        .map(|value| nonempty(value, &format!("{label}.{key}")))
-        .transpose()
 }
 
 /// `_nonempty` of a key that `fields` has proved present.

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_contract::{ParsedContract, Rule};
+use archkeel_contract::Rule;
 use archkeel_eval::ConstructViolation;
 use serde_json::Value;
 
@@ -26,10 +26,9 @@ fn replay_frozen_construct_rows() -> Result<(), Box<dyn std::error::Error>> {
     let cases: Vec<Value> = serde_json::from_slice(&std::fs::read(path)?)?;
     let mut count = 0;
     for case in cases {
-        let contract = match archkeel_contract::parse(case["contract"].to_string().as_bytes())? {
-            ParsedContract::Complete(c) => c,
-            _ => return Err("partial replay contract".into()),
-        };
+        let root =
+            archkeel_contract::testing::root_node_of_rules_and_declarations(&case["contract"]);
+        let contract = archkeel_contract::testing::tree(&[("", root)])?.flat_contract();
         let rule = contract.rules().first().ok_or("no replay rule")?;
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());

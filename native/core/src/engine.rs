@@ -6,14 +6,11 @@
 //! module that answers it. Each request has a file of its own (`contract`, `ingest`, `rules`,
 //! `sections`, `report`), so that the slices change different files.
 
-use archkeel_contract::policy::ContractTree;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Input, ModelTree, Needs, Reason, Settings};
 use archkeel_store::Ingested;
 
-#[cfg(any(test, feature = "harness"))]
-use crate::contract::ContractInput;
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
 use crate::request::Request;
@@ -94,7 +91,7 @@ impl Engine {
     pub(crate) fn answer(&mut self, request: Request) -> Answer {
         match request {
             #[cfg(test)]
-            Request::Contract(input) => Answer::Contract(self.take_contract(&input)),
+            Request::Contract(nodes) => Answer::Contract(self.take_contract(nodes)),
             #[cfg(any(test, feature = "harness"))]
             Request::Ingest {
                 reply,
@@ -140,10 +137,9 @@ impl Engine {
         keep_links: bool,
         sections: &[Section],
     ) -> Result<crate::rules::Ruled, String> {
-        let tree = self.contract.as_ref().map(crate::rules::Tree::of);
         let (contract, derived) = self.derived();
         let models = derived.models();
-        let core = crate::rules::named(contract, models.clone(), tree);
+        let core = crate::rules::named(contract, models.clone());
         named.rules.extend(core.rules);
         if let Some(reason) = models.as_ref().err().filter(|reason| {
             named.rules.is_empty()
@@ -178,14 +174,17 @@ impl Engine {
         state
     }
 
-    /// Load supplied bytes for a harness request, which does not start a collector.
+    /// Load the supplied node files of a harness request, which does not start a collector.
     #[cfg(any(test, feature = "harness"))]
-    pub(crate) fn take_contract(&mut self, input: &ContractInput) -> ContractState {
-        let contract = crate::contract::load(input).and_then(|contract| {
+    pub(crate) fn take_contract(
+        &mut self,
+        nodes: std::collections::BTreeMap<String, Vec<u8>>,
+    ) -> ContractState {
+        let contract = crate::contract::load(nodes).and_then(|contract| {
             if let Some(reply) = self.reply() {
                 let intent = contract.collection_intent();
                 let producer = archkeel_collect::LanguagePrepared::language_of(reply);
-                crate::capability::Capability::requirements(producer, &intent)
+                crate::capability::Capability::requirements(producer, &intent, "")
                     .map_err(ContractState::Refused)?;
             }
             Ok(contract)
@@ -221,14 +220,6 @@ impl Engine {
     /// until an input changes.
     fn derived(&mut self) -> (Option<&Contract>, &Derived) {
         let contract = self.contract.as_ref().map(|usable| &usable.root);
-        let tree = self
-            .contract
-            .as_ref()
-            .and_then(|usable| usable.tree.as_ref());
-        let directories = self
-            .contract
-            .as_ref()
-            .is_some_and(|usable| usable.directories);
         let needs = self
             .contract
             .as_ref()
@@ -247,7 +238,7 @@ impl Engine {
                 };
             }
             let inputs = (reply.as_ref(), settings.as_ref());
-            derive_model(contract, tree, directories, (inputs, others), &needs)
+            derive_model(contract, (inputs, others), &needs)
         });
         (contract, derived)
     }
@@ -264,12 +255,6 @@ impl Engine {
         self.derived.as_ref().map_or(Err(missing), Derived::models)
     }
 
-    /// The graph of the root model, when the run derived models (AD-546: the budgets read it).
-    pub(crate) fn graph(&self) -> Option<&archkeel_model::Graph> {
-        let derived = self.derived.as_ref()?;
-        derived.models().ok().map(|models| models.root().graph())
-    }
-
     /// Validate the collector facts at the harness byte boundary too (AD-688).
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
@@ -283,14 +268,14 @@ impl Engine {
     pub(crate) fn require_model(
         reply: Ingested,
         settings: Settings,
-        input: ContractInput,
+        nodes: std::collections::BTreeMap<String, Vec<u8>>,
     ) -> Result<(), Reason> {
         let mut engine = Self {
             reply: Some(reply),
             settings: Some(settings),
             ..Self::default()
         };
-        engine.take_contract(&input);
+        engine.take_contract(nodes);
         let (_, derived) = engine.derived();
         derived.models().map(|_| ())
     }
@@ -312,8 +297,6 @@ type Inputs<'a> = (
 /// contract of a tree (AD-385).
 fn derive_model(
     contract: Option<&Contract>,
-    tree: Option<&ContractTree>,
-    directories: bool,
     ((reply, settings), others): Inputs<'_>,
     needs: &Needs,
 ) -> Derived {
@@ -349,28 +332,8 @@ fn derive_model(
             Err(graph) => Derived::Neither { graph, model },
         };
     };
-    let models = |graph: Graph| match tree {
-        Some(tree) => {
-            // A root declaration may add an edge or narrow a gap. A mount reads neither projection.
-            let observed = match (reply, settings) {
-                (Some(reply), Some(settings))
-                    if !tree.mounts().is_empty() && !graph.trojan_horses().applied().is_empty() =>
-                {
-                    Graph::derive_for(reply, settings.clone(), needs, Default::default()).map(Some)
-                }
-                _ => Ok(None),
-            };
-            match observed {
-                Ok(observed) => {
-                    ModelTree::tree(tree, graph, observed, archkeel_eval::static_serving)
-                }
-                Err(reason) => Err(Box::new((graph, reason))),
-            }
-        }
-        None if directories => {
-            ModelTree::of_directories(contract, graph, archkeel_eval::static_serving(contract))
-        }
-        None => ModelTree::of(contract, graph, archkeel_eval::static_serving(contract)),
+    let models = |graph: Graph| {
+        ModelTree::of_directories(contract, graph, archkeel_eval::static_serving(contract))
     };
     match graph.map(models) {
         Ok(Ok(models)) => Derived::Model(Box::new(models)),

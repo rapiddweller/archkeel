@@ -4,7 +4,7 @@
 
 //! The contract form of a user-code site (#2239, AD-1620): the shape and the premise.
 
-use crate::contract::parse_file;
+use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 use crate::premises::PremiseName;
 
@@ -26,12 +26,12 @@ fn contract(version: &str, reach: &str, premises: &str) -> String {
 }
 
 fn read(text: &str) -> Result<Contract, String> {
-    parse_file(text.as_bytes()).map_err(|error| error.message)
+    read_rules_and_declarations(text.as_bytes()).map_err(|error| error.message)
 }
 
 #[test]
 fn legacy_partial_approval_is_refused_with_a_migration_hint() {
-    let contract = include_str!("../tests/fixtures/py-partial-approval/architecture-contract.json");
+    let contract = include_str!("../tests/fixtures/partial-approval.json");
     let error = read(contract).expect_err("legacy approval must be refused");
     assert!(
         error.contains("trojan_horse_reach approvals are retired"),
@@ -109,8 +109,6 @@ fn each_malformed_user_code_record_is_refused() {
             contract("3.23.0", &record(""), ""),
             "requires the premise user_code_outside_product",
         ),
-        // A contract older than 3.23.0 knows neither the field nor the premise.
-        (contract("3.22.0", &record(""), PREMISE), "3.23.0"),
         // Only the forms that run a text.
         (
             contract("3.23.0", &site("\"eval\"", "\"unpickle\""), PREMISE),
@@ -154,14 +152,7 @@ fn each_malformed_user_code_record_is_refused() {
 }
 
 #[test]
-fn the_premise_needs_contract_3_23_and_has_its_own_words() {
-    let old = read(&contract("3.22.0", "", PREMISE))
-        .err()
-        .unwrap_or_default();
-    assert!(
-        old.contains("requires contract schema_version 3.23.0"),
-        "{old}"
-    );
+fn the_premise_has_its_own_words() {
     let words = crate::assumption_words(PremiseName::UserCodeOutsideProduct);
     assert!(words.contains("user input") && words.contains("no product edge"));
 }

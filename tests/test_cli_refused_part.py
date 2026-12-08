@@ -124,7 +124,7 @@ def test_the_part_of_a_refusal_is_read_in_one_place(
         ("config: cannot read archkeel.toml", "create archkeel.toml"),
         ("root: not a Git work tree", "run inside a Git work tree"),
         ("contract: missing", "check that the root node `.archkeel.json` exists"),
-        ("system: bad part", "check the system document"),
+        ("system: bad part", "check the part configurations"),
         ("git head: moved", "read the problem above"),
         ("collector: file or folder not found", "check the path and run again."),
         ("dirty: permission denied", "check the permissions"),

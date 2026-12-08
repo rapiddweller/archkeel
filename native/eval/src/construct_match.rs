@@ -129,7 +129,7 @@ fn receipt(
     selected: (&[ConstructMatch<'_>], Option<&Reason>, bool),
     holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
-    let inventory = model.graph().constructs();
+    let inventory = model.graph().constructs_under(rule.source().as_text());
     holds.extend(inventory.limit.iter().cloned());
     let mut work = Work(4_000_000);
     let modules = model.graph().modules().len();
@@ -143,8 +143,7 @@ fn receipt(
     if inventory.limit.is_none()
         && !source_has_modules(model, rule.source().as_text())
         && !inventory.symbols().iter().any(|(module, name)| {
-            model.selects(module)
-                && in_scope(name, module)
+            in_scope(name, module)
                 && model
                     .graph()
                     .modules()
@@ -195,7 +194,7 @@ fn receipt(
         );
     }
     if rule.selector().is_some() {
-        selector_receipt(inventory, model, rule, &mut work, selected, holds)?;
+        selector_receipt(&inventory, model, rule, &mut work, selected, holds)?;
     }
     Ok(())
 }
@@ -238,8 +237,13 @@ fn selector_receipt(
     (matches, hold, selected_subject): (&[ConstructMatch<'_>], Option<&Reason>, bool),
     holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
-    let observed = model.graph().observed();
-    let complete = observed.construct_selectors() && observed.inventory_complete();
+    let complete = model
+        .graph()
+        .evidence_under(rule.source().as_text())
+        .iter()
+        .all(|graph| {
+            graph.observed().construct_selectors() && graph.observed().inventory_complete()
+        });
     if !complete {
         holds.push(Cause::Receipt("the selector inventory is not complete").into());
     }
@@ -276,7 +280,7 @@ fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -
         .graph()
         .modules()
         .iter()
-        .any(|(id, module)| model.holds(id) && in_scope(full_owner, module.name()))
+        .any(|(_, module)| in_scope(full_owner, module.name()))
         && in_scope(owner, rule.source().as_text())
 }
 
@@ -290,7 +294,7 @@ fn judges_unseen(model: &Model, rule: &ForbiddenConstruct, module: &str) -> bool
             .graph()
             .modules()
             .iter()
-            .any(|(id, scanned)| model.holds(id) && in_scope(module, scanned.name()))
+            .any(|(_, scanned)| in_scope(module, scanned.name()))
         && !rule
             .allowed_sources()
             .iter()

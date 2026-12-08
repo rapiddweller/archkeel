@@ -1,0 +1,53 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "store",
+  "responsibilities": [
+    "Persist orders as JSON files: the order-facing repository, the stored document format and the housekeeping of a store directory."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "vacuum",
+          "binding": "shop.store.sqlite:vacuum"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "OrderRepository",
+      "binding": "shop.store.repository:OrderRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "Connection",
+      "binding": "shop.store.sqlite:Connection"
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Persist the model values.",
+      "through": []
+    },
+    {
+      "component": "backend",
+      "rationale": "Read and replace the documents.",
+      "through": [
+        "api.read_document",
+        "api.write_document",
+        "api.discard_document",
+        "api.order_path",
+        "api.order_paths",
+        "api.read_document_direct",
+        "api.write_document_direct",
+        "api.discard_document_direct",
+        "api.order_path_direct",
+        "api.order_paths_direct"
+      ]
+    }
+  ]
+}

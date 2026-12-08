@@ -8,108 +8,29 @@
     "Decide architecture rules or collect source facts."
   ],
   "layer": "foundation",
-  "provides": [
-    {
-      "id": "api",
-      "operations": [
-        {
-          "name": "draftStory",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:draftStory"
-        },
-        {
-          "name": "fetchAggregate",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchAggregate"
-        },
-        {
-          "name": "fetchArtifact",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchArtifact"
-        },
-        {
-          "name": "fetchChildren",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchChildren"
-        },
-        {
-          "name": "fetchContractNode",
-          "binding": "studio.studio.src.api.contract_x2d_overview_x2e_ts:fetchContractNode"
-        },
-        {
-          "name": "fetchEvidence",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchEvidence"
-        },
-        {
-          "name": "fetchFindings",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchFindings"
-        },
-        {
-          "name": "fetchMapPage",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchMapPage"
-        },
-        {
-          "name": "fetchRelations",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchRelations"
-        },
-        {
-          "name": "fetchRules",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchRules"
-        },
-        {
-          "name": "fetchSearch",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchSearch"
-        },
-        {
-          "name": "fetchSource",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchSource"
-        },
-        {
-          "name": "fetchStories",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchStories"
-        },
-        {
-          "name": "fetchStory",
-          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchStory"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "EvidencePage",
-      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:EvidencePage"
-    },
-    {
-      "kind": "opaque",
-      "name": "FindingPage",
-      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:FindingPage"
-    },
-    {
-      "kind": "opaque",
-      "name": "Page",
-      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:Page"
-    },
-    {
-      "kind": "opaque",
-      "name": "RulePage",
-      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:RulePage"
-    },
-    {
-      "kind": "opaque",
-      "name": "fetchSource",
-      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchSource"
-    }
+  "modules": [
+    "studio.studio.src.api.contract_x2d_overview_x2e_ts",
+    "studio.studio.src.api.studio_x2d_api_x2d_map_x2e_ts",
+    "studio.studio.src.api.studio_x2d_api_x2d_source_x2e_ts",
+    "studio.studio.src.api.studio_x2d_api_x2e_ts"
   ],
   "requires": [
     {
       "component": "design-model",
       "rationale": "Name the design records that the contract-document reply carries.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
     },
     {
       "component": "model",
       "rationale": "Check the type shape of a reply with the one shape reader of the model.",
-      "through": [
-        "model.errorType",
-        "model.isTypeShape"
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.story_x2d_model_x2e_ts",
+        "studio.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.studio.src.model.type_x2d_shape_x2e_ts"
       ]
     }
   ]

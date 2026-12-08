@@ -1,0 +1,23 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "cli",
+  "responsibilities": [
+    "Argument parsing, composition and the single broad error boundary."
+  ],
+  "requires": [
+    {
+      "component": "app",
+      "rationale": "Run the use cases.",
+      "through": [
+        "api.place_order"
+      ]
+    },
+    {
+      "component": "render",
+      "rationale": "Print the result.",
+      "through": [
+        "api.render_order"
+      ]
+    }
+  ]
+}

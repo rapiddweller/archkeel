@@ -341,10 +341,36 @@ pub(crate) struct Grant {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Scan {
-    pub(crate) language: Text,
-    pub(crate) roots: Seq<RootPath, 1, true>,
+    /// The three fields `language`, `roots` and `namespace` are stated together or not at all: a root that only
+    /// excludes directories from the node walk states no measuring area.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub(crate) language: Option<Text>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub(crate) roots: Option<Seq<RootPath, 1, true>>,
     /// Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346). scan_scope.rs:44 reads a plain string.
-    pub(crate) namespace: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub(crate) namespace: Option<String>,
+    /// Repository-relative directories that the WALK OF THE CONTRACT NODES skips: a test fixture that holds its own
+    /// root contract, an installed package tree, a build output. It hides no code from any rule: the code scan reads
+    /// the roots of each part's `archkeel.toml`. A path that does not exist is no error.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub(crate) exclude: Option<Seq<SafePath, 1, true>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

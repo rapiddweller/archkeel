@@ -7,22 +7,15 @@
 //! store-accepted profile (`limits.rs`), so the scope state stops first. The check stays, so a
 //! profile that lifts a limit cannot pass `complete_requires` without the receipt scope.
 
-use archkeel_contract::{parse, ParsedContract, Rule};
+use archkeel_contract::Rule;
 
 fn rules(json: &str) -> Vec<Rule> {
-    let text = format!(
-        r#"{{"schema_version": "3.11.0", "components": [{{"id": "COMP-A", "label": "a",
-        "packages": ["app"], "responsibilities": ["Own it."],
-        "forbidden_responsibilities": [], "provenance": ["docs/a.md"], "requires": [],
-        "decided_by": "architect"}}], "rules": [{json}]}}"#
-    );
-    match parse(text.as_bytes()) {
-        Ok(ParsedContract::Complete(contract)) => contract.rules().to_vec(),
-        other => {
-            assert!(
-                matches!(other, Ok(ParsedContract::Complete(_))),
-                "{other:?}"
-            );
+    let mut root = archkeel_contract::testing::node("app");
+    root["rules"] = serde_json::from_str(&format!("[{json}]")).unwrap_or_default();
+    match archkeel_contract::testing::tree(&[("", root)]) {
+        Ok(tree) => tree.flat_contract().rules().to_vec(),
+        Err(error) => {
+            assert_eq!(error.to_string(), "", "the contract assembles");
             Vec::new()
         }
     }

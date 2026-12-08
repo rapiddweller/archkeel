@@ -27,7 +27,7 @@ from .init_areas import (
 )
 from .init_typescript import _typescript_layout, _typescript_project
 
-__all__ = ["CONFIG", "DOCUMENT", "SYSTEM", "File", "NothingToDraft", "write_missing"]
+__all__ = ["CONFIG", "DOCUMENT", "File", "NothingToDraft", "write_missing"]
 
 
 def _workspaces(folder: Path) -> bool:
@@ -96,8 +96,6 @@ def _detect(repo: Path, *, observed: bool) -> list[Area]:
 
 
 CONFIG: Final = "archkeel.toml"
-# The old system run still reads this path (core_only.py); it goes with the system run.
-SYSTEM: Final = "docs/architecture/architecture-system.json"
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ use archkeel_contract::{Rule, RuleKind};
 use archkeel_model::Model;
 
 use crate::gap_effects::{self, effect_window_kinds, WindowKind};
-use crate::pair_reads::{intersects_window, reads, reads_dispatch_windows};
+use crate::pair_reads::{intersects, reads, reads_dispatch_windows};
 use crate::scope_receipt::{dynamic_imports, reads_dynamic_imports};
 
 /// Possible window links of a rule kind, before a concrete rule and scan narrow them.
@@ -34,7 +34,7 @@ pub(crate) fn rule_windows(model: &Model, rule: &Rule) -> Vec<String> {
     let pair_ids = model
         .pairs()
         .iter()
-        .filter(|gap| intersects_window(model, gap, &reading))
+        .filter(|gap| intersects(gap, &reading))
         .map(|gap| gap.id.as_str());
     let declared = gap_effects::assumed(model, rule)
         .into_iter()

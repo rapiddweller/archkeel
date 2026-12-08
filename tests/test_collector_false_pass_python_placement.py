@@ -43,9 +43,8 @@ def test_unsupported_python_rule_is_refused(
     release_core: Path, tmp_path: Path, rule: dict, guidance: str
 ) -> None:
     root = project(tmp_path, {"src/app/__init__.py": ""}, contract_rules=[rule])
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.26.0"
     path.write_text(json.dumps(contract))
     result = command(release_core, root, "--json")
     envelope = json.loads(result.stdout)
