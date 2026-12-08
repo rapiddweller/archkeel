@@ -3,14 +3,12 @@
 # SPDX-License-Identifier: MIT
 """Import-time operations can change facts outside their written namespace (#2278)."""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from test_cli_native_python_imports import (
-    component,
     project,
     rows,
     use_standard_library_premise,
@@ -71,10 +69,6 @@ def test_import_time_effect_must_be_bounded(
         {"src/app/__init__.py": "", "src/app/client.py": client, "src/app/service.py": service},
         contract_rules=[rule],
     )
-    path = root / ".archkeel.json"
-    contract = json.loads(path.read_text())
-    contract["components"] = [component("app", ["app"])]
-    path.write_text(json.dumps(contract))
     use_standard_library_premise(root)
     live = subprocess.run(
         [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, 'src'); {witness}"],
@@ -85,5 +79,7 @@ def test_import_time_effect_must_be_bounded(
     )
     assert live.stdout.strip() == output
     result = verdict(release_core, root)
-    expected = "PASS" if trigger == "quiet" else "UNKNOWN"
+    # AD-2665: the declared premise has no approved decision, so even the quiet plant stays UNKNOWN.
+    # The split between a quiet and a patching plant needs an approvable premise (not built yet).
+    expected = "UNKNOWN"
     assert rows(result)[rule["id"]] == expected, result["frame"]

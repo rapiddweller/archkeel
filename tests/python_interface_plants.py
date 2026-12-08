@@ -408,14 +408,10 @@ def opens() -> list[Plant]:
 
 
 def build(root: Path, plant: Plant) -> Path:
-    """Write the tree of one plant below `root` and commit it.
-
-    A v6 node owns a directory, so the file `src/app/consumer.py` is the package
-    `src/app/consumer/__init__.py`: the module name `app.consumer` stays.
-    """
+    """Write the tree of one plant below `root` and commit it."""
     files = {
         "src/app/__init__.py": "",
-        "src/app/consumer/__init__.py": plant.consumer,
+        "src/app/consumer.py": plant.consumer,
         "docs/target.md": GRAPH,
         "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
         "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n',
@@ -449,7 +445,10 @@ BOUNDARY = {
 
 
 def write_contract(root: Path, plant: Plant) -> None:
-    """The marker-6 tree of a plant: a root node, `root`, `consumer` and `lib`.
+    """The marker-6 tree of a plant: a root node, `consumer` and `lib`.
+
+    The node `consumer` owns `src/app`: the package file and the consumer module stay single files,
+    so a relative import and `__spec__.parent` mean what they meant. `lib` is the nested node.
 
     A public entry `module:name` is the operation `name` that `lib` provides and `consumer` calls.
     A public entry without a name is a whole module: a module port of the node and of the grant.
@@ -471,8 +470,7 @@ def write_contract(root: Path, plant: Plant) -> None:
     if modules:
         grant["modules"] = modules
     nodes = {
-        "src/app": node("root"),
-        "src/app/consumer": node("consumer", requires=[grant] if plant.public is not None else []),
+        "src/app": node("consumer", requires=[grant] if plant.public is not None else []),
         "src/app/lib": node("lib", **lib),
     }
     write_tree(root, node("app", rules=[BOUNDARY]), nodes)
