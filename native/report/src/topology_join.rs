@@ -58,8 +58,6 @@ pub(super) struct Component {
     pub(super) forbidden_responsibilities: Vec<String>,
     /// The selectors of its planned surface. Empty when the contract states none.
     pub(super) planned_public: Vec<String>,
-    /// The documents that give the reasons of the component, as the contract names them.
-    pub(super) provenance: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

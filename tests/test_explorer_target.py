@@ -579,6 +579,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
         def __init__(self, path, served_root, port, confirm, fingerprint, core):
             assert served_root == root
             assert fingerprint is None and core() == binary
+            self.snapshot = path  # the launch reads it to record the first run
             assert query(path, root, "overview", {})["artifact"]["kind"] == "target"
 
         def __enter__(self):

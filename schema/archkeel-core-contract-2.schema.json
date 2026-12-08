@@ -209,13 +209,6 @@
             "type": "string"
           }
         },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "requires": {
           "description": "The components that this one may import.",
           "type": [
@@ -305,8 +298,7 @@
         "id",
         "label",
         "responsibilities",
-        "forbidden_responsibilities",
-        "provenance"
+        "forbidden_responsibilities"
       ]
     },
     "ItemId": {

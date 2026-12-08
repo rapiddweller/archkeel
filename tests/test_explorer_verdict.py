@@ -30,6 +30,11 @@ from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
+# One known conservative own-state window (AD-2260 rules 6 and 10, AD-2406): `OrderRepository` is
+# named in other modules, so `self._root = root` is not proven own state. The window rule FAILs and
+# adds a fourth violation beside the three planted ones; the door/window model intends it.
+STORE_WRITE = "shop/store/repository.py"
+OWN_STATE = "escaped_write: own-state not proven: the class is named in another module"
 ORDERS = "shop/app/orders.py"
 EVAL_LINE = 'value = eval("1")\n'
 
@@ -107,8 +112,8 @@ def _bytes(value: object) -> str:
 
 def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) -> None:  # item 1
     first = broken.ask("verdict")
-    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 3)
-    assert first["rules_violated"] == 3
+    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 4)
+    assert first["rules_violated"] == 4
     assert first["freshness"] == "fresh"
     assert _bytes(broken.ask("verdict")) == _bytes(first)
 
@@ -122,6 +127,7 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
         "REQUIRES-COMPLETE",
+        "WINDOWS-ACCEPTED",
     ]
     assert {item["basis"] for item in items} == {"proven"}
     by_rule = {item["rule"]: item for item in items}
@@ -130,7 +136,7 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "shop.model.entities -> shop.store.repository"
     )
     assert str(by_rule["DEP-MODEL-NO-STORE"]["at"]).startswith(f"{ENTITIES}:")
-    assert (answer["total"], answer["truncated"]) == (3, False)
+    assert (answer["total"], answer["truncated"]) == (4, False)
     only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="model")
     assert [item["rule"] for item in only["items"]] == ["DEP-MODEL-NO-STORE"]
     in_store = broken.ask("findings", component="store")
@@ -138,6 +144,7 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
         "REQUIRES-COMPLETE",
+        "WINDOWS-ACCEPTED",  # the own-state window of `shop/store/repository.py`
     ]  # the target of each row is in the store
     assert broken.ask("findings", component="render")["total"] == 0
 
@@ -145,7 +152,8 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
 def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:  # item 3
     answer = dynamic.ask("unknowns", kind="source_resolution_gap")
     line = _text(ENTITIES).count("\n") + 1
-    [row] = answer["items"]
+    [row, own_state] = answer["items"]
+    assert (own_state["at"], own_state["reason"]["text"]) == (f"{STORE_WRITE}:24", OWN_STATE)
     assert row["basis"] == "unknown"
     assert row["at"] == f"{ENTITIES}:{line}"
     assert row["fact_id"]
@@ -165,14 +173,19 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     # Per rule (AD-2260 rule 9): the rule reads PASS over its written doors; the unapproved window
     # is the FAIL of `WINDOWS-ACCEPTED`, and the window stays attached to the rule.
     assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
-    assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
+    # Both rows count the eval window and the own-state window of the shop repository.
+    assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 2
     [item] = dynamic.ask("windows", component="model")["items"]
     window = item["window"]
     assert item["rule"] == "WINDOWS-ACCEPTED"
     assert window["origin"]["id"] == window["id"]
     with sqlite3.connect(dynamic.snapshot) as db:
         frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    assert frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"] == [window["id"]]
+    [store_item] = dynamic.ask("windows", component="store")["items"]
+    assert store_item["window"]["file"] == STORE_WRITE
+    assert sorted(frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"]) == sorted(
+        [window["id"], store_item["window"]["id"]]
+    )
     assert window["file"] == ENTITIES
     assert "Make it a door" in window["action"]
     assert not dynamic.ask("unknowns", kind="window")["items"]
@@ -217,7 +230,9 @@ def test_no_gap_is_ever_proven(dynamic: Scan) -> None:  # item 5
         cursor = page["next_cursor"]
     assert seen == page["total"] > 0
     with sqlite3.connect(dynamic.snapshot) as db:
-        assert db.execute("SELECT count(*) FROM gap WHERE body LIKE '%proven%'").fetchone() == (0,)
+        bodies = [body for (body,) in db.execute("SELECT body FROM gap")]
+    # The only text that may say `proven` is the own-state cause: a gap that is not proven.
+    assert [b for b in bodies if "proven" in b.replace("own-state not proven", "")] == []
 
 
 def _synthetic(tmp_path: Path, rows: VerdictRows | None) -> Scan:

@@ -145,7 +145,6 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
                     .flatten()
                     .map(|p| p.as_text().to_owned())
                     .collect(),
-                provenance: component.provenance().clone(),
             });
         }
     }

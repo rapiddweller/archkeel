@@ -1,5 +1,5 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "studio",
   "responsibilities": [
     "Explore and author architecture."
@@ -7,15 +7,23 @@
   "forbidden_responsibilities": [
     "Decide conformance."
   ],
-  "public": [
-    "studio"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "studio",
+          "binding": "archkeel_studio:studio"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "shell",
       "rationale": "Shared Target and authoring query API.",
       "through": [
-        "http"
+        "api.http"
       ]
     }
   ]

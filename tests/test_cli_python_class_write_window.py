@@ -115,8 +115,16 @@ def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, p
     assert (root / written).is_file()
     frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    # `Local.patch(Store)` writes `self.page` of a class that the module reads other than as a
+    # construction: the write is no own state (a known conservative window), not a namespace write.
+    reason = (
+        "escaped_write: own-state not proven: the class is read other than as a construction "
+        "or an annotation"
+        if patch.startswith("class Local:\n    def patch(self):")
+        else "escaped_write: module namespace can change"
+    )
     assert any(
-        gap["reason"] == "escaped_write: module namespace can change"
+        gap["reason"] == reason
         and any(frame["locations"][site]["path"] == written for site in gap["evidence"])
         for gap in frame["collection_gaps"]
     )

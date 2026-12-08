@@ -33,6 +33,24 @@ CONSTRUCTS = {
         "a written form can hide a site of any_annotation in tests.integration.test_place_order"
     ),
 }
+# A known conservative own-state window (AD-2260 rules 6 and 10, AD-2406): `OrderRepository` is
+# named in other modules, so `self._root = root` is not proven own state. The window rule FAILs,
+# the written rules keep their verdicts, and the fourth violation is intended by the door/window
+# model.
+WINDOW = {"WINDOWS-ACCEPTED": "FAIL"}
+OWN_STATE = "escaped_write: own-state not proven: the class is named in another module"
+
+
+def _the_own_state_window(frame: dict[str, Any]) -> None:
+    """The one window of the shop, at its write: `shop/store/repository.py`, line 24."""
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert (window["file"], window["line"], window["cause"]) == (
+        "shop/store/repository.py",
+        24,
+        OWN_STATE,
+    )
+
+
 # The one `import` that `complete_requires` cannot decide: a name imported only for type checking
 # (`shop/app/orders.py`) has no proven use, so no port matches (`requires.rs`, `permission` None).
 TYPE_ONLY = "    from shop.store.sqlite import Connection\n"
@@ -58,12 +76,17 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     held = _held(_rows(frame))
     # Per rule: four construct rows hold with their cause; `REQUIRES-COMPLETE` holds one import
     # that only type checking reads (control below). The three other construct rows are PASS.
-    assert held == {**dict.fromkeys(CONSTRUCTS, "UNKNOWN"), "REQUIRES-COMPLETE": "UNKNOWN"}
+    assert held == {
+        **dict.fromkeys(CONSTRUCTS, "UNKNOWN"),
+        "REQUIRES-COMPLETE": "UNKNOWN",
+        **WINDOW,
+    }
+    _the_own_state_window(frame)
     for rule_id, cause in CONSTRUCTS.items():
         assert cause in frame["explained"][rule_id], frame["explained"][rule_id]
     assert "not measured" not in json.dumps(frame["explained"])
     assert frame["unknown_kinds"]["REQUIRES-COMPLETE"] == "undecided"
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)  # the window FAILs
     assert {frame["rules"][r][1] for r in _construct_rules(frame)} == {"PASS", "UNKNOWN"}
 
 
@@ -103,7 +126,7 @@ def test_without_the_type_only_import_the_requires_row_is_decided(release_core: 
     edit = {"path": "shop/app/orders.py", "old": TYPE_ONLY, "new": "    pass\n"}
     rows = _rows(_plant(release_core, edit)["frame"])
     assert rows["REQUIRES-COMPLETE"] == "PASS"
-    assert set(_held(rows)) == set(CONSTRUCTS)
+    assert set(_held(rows)) == set(CONSTRUCTS) | set(WINDOW)
 
 
 def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(
@@ -124,7 +147,7 @@ def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(
         "shop.model.entities",
         "undeclared component dependency",
     )
-    assert set(_held(rows)) - {"REQUIRES-COMPLETE"} == set(CONSTRUCTS)
+    assert set(_held(rows)) - {"REQUIRES-COMPLETE"} == set(CONSTRUCTS) | set(WINDOW)
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
@@ -142,6 +165,7 @@ def test_the_shop_cannot_import_its_tests(release_core: Path) -> None:
         "COMPONENT-NO-CYCLES": "FAIL",
         "INTERFACE-BOUNDARY": "FAIL",
         "REQUIRES-COMPLETE": "FAIL",
+        **WINDOW,
     }
     [cycle] = details["COMPONENT-NO-CYCLES"]
     assert cycle["source"] == "model -> support"
@@ -166,4 +190,5 @@ def test_any_part_config_names_the_same_system(release_core: Path, part: str) ->
     assert _held(_rows(result["frame"])) == {
         **dict.fromkeys(CONSTRUCTS, "UNKNOWN"),
         "REQUIRES-COMPLETE": "UNKNOWN",
+        **WINDOW,
     }
