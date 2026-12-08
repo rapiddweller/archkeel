@@ -41,7 +41,7 @@ else:
 
 SHOWN = 10
 NODE = ".archkeel.json"
-# A system run names the tree by the root and the configuration of one part; the core finds the others.
+# A system run names the tree by the root and one part configuration; the core finds the others.
 SELF_CONFIG = "native/archkeel.toml"
 # The two rules that every run reports once besides the rules of the root contract.
 BUILT_IN_RULES = ("FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED")
