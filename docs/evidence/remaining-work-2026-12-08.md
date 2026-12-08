@@ -1,26 +1,51 @@
-# Remaining work before the candidate (2026-12-08)
+# Remaining work register (2026-12-08)
 
-Head when written: `cutover/v6` at `602c8f3aa`. Effort is counted from the work done so far, in files, tests and hours of one person.
-G1 to G3 and the lint rows are fixed on `cutover/v6` in the same batch (listed for the record).
+One register. `cutover/v6` is the integration head. Audit reference `c64e9c46f`: the audit text is not in the repository and I could not find it (no issue, PR comment or scratch file); the finding IDs below come from the directive only, so each status says what the head shows for that ID, not what the audit wrote.
+Gate: **PR** = before #2527 merges; **REL** = before the 5.0 release; **OPT** = optional after the release.
 
-| Blocker | Owner | Affected files / tests | Acceptance evidence | Effort | Depends on |
-|---|---|---|---|---|---|
-| G1 collection errors (7 modules import deleted/renamed helpers) | Integrator | `test_cli_auto_init`, `test_cli_timings_targets`, `test_cli_python_literal_call`, `test_cli_typescript_import_call`, `test_collector_false_pass_hardening(_rust)`: 6 files | `pytest tests --collect-only -q` has 0 errors | done, 1 h | - |
-| G2 lint and typecheck | Integrator | 6 E501 lines, `tools/self_scan_cache.py`, 4 mypy files | `ruff check`/`ruff format --check`/`mypy` clean | done, 0.5 h | - |
-| G3 frozen grammar + `docs/rules.md` regeneration | Integrator | `schema/archkeel-contract-6.schema.json`, `contract/src/node6_tests.rs` | `node6_tests` green; `rule_catalog.py` exit 0 | done, once | merges of owners |
-| G3 `python_direct_call_tests.rs:110` | Compiler/Studio (F-architecture moved to `shop/`) | 1 test; config fixed, then `full_scope` false by gap `escaped_write` of the moved fixture | test green | 1-2 h | fixture content decision |
-| G3 `published_windows_keep_the_model_assignment_and_rejected_approval` | Compiler | 1 test (`core/src/scan_explorer_tests.rs:93`) | test green, or its guarantee moved with the reason | 1 h | writer anchors |
-| G4 `make self-check` on the v6 tree | Integrator | root, `native` nodes; all `native/*/.archkeel.json` grants | gate reads a verdict; findings listed with file:line and the decision per crossing | 8970 violations now: REQUIRES 8510, window approvals 437, file size 14, module cycles 24; 1-2 days for the decisions | owners of each crate |
-| G4 grants/provides: Data crates (core, report, contract, facts, store) | Data | 5 nodes | intended operation -> grant; unintended -> finding in the PR text | 5 nodes, 4-6 h | G4 run |
-| G4 grants/provides: collectors, wire, snapshot, collect, pytext, dart-grammar, build-support | Compiler | 12 nodes | same | 6-8 h | G4 run |
-| G4 shell and Studio nodes: intentional operations, permitted dependencies, ledger of dropped shell layer/interface rules | Studio + Integrator | `src/archkeel/.archkeel.json`, `studio/**/.archkeel.json`, `docs/evidence/dropped-self-contract-rules.md` | every old shell layer/interface rule named RETIRED, REPLACED or OPEN | 3-4 h | - |
-| G4 file size: 14 files over 500 lines | owners of the files | `facts/src/nested.rs`, `core/src/engine_tests.rs`, `model/src/graph/written.rs`, `python/src/survey/hazards_walk.rs`, `report/src/violation_detail.rs`, `report/src/verification.rs` and 8 more | rule `NATIVE-FILE-SIZE` PASS | 14 files, 4-6 h | - |
-| G4 module cycles: 24 found by `NATIVE-NO-MODULE-CYCLES` | owners of the crates | 24 cycles, 11 in `native` modules | rule PASS | 1-2 days | - |
-| G4 unresolved evidence: 393 written sites, 2661 collector gaps (serde/derive 1000+, Studio 800) | Compiler | collectors | rules wait without a hold that hides them; each cause named | open; not an estimate | - |
-| G4 unapproved windows: 437 | owners of the code | 437 sites | a person other than the author decides each approval, or the code becomes a door; no blanket approval | open | - |
-| G5 `test_cli_installed_wheel.py` needs `native/hatch_build.py` | Integrator | 1 test file; the file exists in the checkout, the hosted run lacks the copy | test green in a clean copy | 1 h | G1 |
-| G6 tests that read retired things (`test_cli_fixture_matrix`, `report_topology`) | Studio | fixture matrix: `F-architecture`, `F-architecture-tests`, `M-review-workflow` give UNKNOWN | expected verdict changes only with a named reason in the matrix, or a collector fix | 3 rows, 3-4 h | door/window decisions |
-| Lint `F811` in `tests/test_cli_native_core_scan_rust.py` | Studio | 1 file | ruff clean (not reproduced on the head; recheck on the candidate) | 0.2 h | - |
-| Full Python run | Integrator | whole suite; failures listed after the run | one full run, failures grouped by cause | running | G1 |
-| `interface_boundary` TypeScript/Rust crossing into a provider without `provides` | Integrator | Python done with tests; TypeScript held by its gap; Rust not tested | real-core test per language | 2 h | - |
-| Hosted gate: Node 22, esbuild, AJV | Studio + CI | `ci-pr-static`, `native-test-compiler` | green run on the candidate SHA | one run | candidate |
+| Blocker | Finding IDs | Owner | Affected code | Dependencies | Remaining effort | Acceptance evidence | Gate |
+|---|---|---|---|---|---|---|---|
+| Collection errors of 7 test modules | CI-01 | Integrator | 6 test files | - | REMOVED (`pytest --collect-only`: 0 errors) | `tests --collect-only -q` | PR |
+| Wheel test: `source/native` was a file, not a directory | CI-02 | Integrator | `tests/test_cli_installed_wheel.py:79` | Studio assets | REMOVED in `e1f565c39` (verified cause: `copy2` onto a missing directory); the wheel test itself not run on the head | test green in the hosted run (needs Node 22, esbuild) | PR |
+| Duplicate module `tools.system_parts` / `system_parts` | CI-03 | Integrator | `tools/self_scan_cache.py` | - | REMOVED: one import form; mypy 72 files clean | `mypy` as in the Makefile | PR |
+| Full Python run: 132 failed of 6286 (24 min) | CI-04 | per group below | 31 files | - | see groups | one green run | PR |
+| - group: Rust impl oracle (26) + orphan impl (17) | CI-04 | Compiler | `test_collector_native_rust_impl_oracle`, `..._orphan_impl` | - | 2-4 h; 3 of these pass alone, so part is contention | green in one run | PR |
+| - group: UML rows (`literal_call` 12, `ts_import_call` 6, `uml_needs` 12, `python_symbols` 7) | CI-04 | Data | UML tests after the v6 UML move: expected `UNKNOWN`, got `FAIL`; a row name | - | 4-6 h; guarantee per row | green; verdict changes carry a reason | PR |
+| - group: `interface_receipt` 9, `shop_system` 6, `fixture_matrix` 5 (F-architecture, F-architecture-tests, M-review-workflow UNKNOWN), `type_port` 4, `python_target_symbol` 4, `prototype_patch` 4, 14 single tests | CI-04 | Studio / Compiler / Data by file | 14 files | door/window decisions | 6-10 h | same | PR |
+| `make self-check` reads FAIL | AUTH-01, ARC-01 | Integrator + owners | root + 17 crate nodes | - | verdict read; 71 REQUIRES + 6 + 8 file size + 12 cycles + 444 windows listed in `self-check-findings-2026-12-08.md` | the list shrinks by named decisions | PR |
+| 71 REQUIRES crossings: items used outside the old public lists | ARC-01 | Data (core, report, contract, facts), Compiler (rust, collect) | `core`->`contract` 37, `eval`->`contract` 17, 17 more | Data/Compiler branches `cutover/*-fix-1` | 3-4 h each | each: public list extended with a reason, or code changed | PR |
+| 8 empty `through` in Core, 8 in Collect | ARC-02 | Data / Compiler | node grants | interface design | NOT DONE here: grants now carry the whole old public list, not a deliberate design | owner design per grant | PR |
+| 19 root rules `decided_by: agent` | AUTH-01 | OWNER decision | `.archkeel.json` | - | 18 external-scope rules + LAYERS are drafts that need the owner; NATIVE-INTERFACE-BOUNDARY is dropped; the other ported rules carry their old `architect` role | owner signs each rule | PR |
+| Bridge/holds classification (CON-01/02) | CON-01, CON-02 | Integrator | below | before the one regeneration | NOT REMOVED. Done: the classification below. Not done: any deletion; the grammar was regenerated once already (see below) | deletions + a second regeneration, decided by the owner | PR |
+| Legacy removal classification | SND-01, SND-02 | Integrator | below | - | classification only; no deletion | `git grep` consumers | REL |
+| 24 module cycles, 14 oversize files, 444 windows | ARC-01 | owners of files | `self-check-findings-2026-12-08.md` | - | 12 cycles, 14 files, 444 windows (403 Studio) | rules PASS or a named decision | PR for cycles and size, REL for windows |
+| Generated-artifact scope (serde/derive, 2661 gaps) | ARC-01 | OWNER decision | collectors | - | proposal only: a scope that excludes generated code needs an owner decision; not built | decision | REL |
+
+Critical path: owner decisions on the 71 crossings and on the 19 root rules, then one more regeneration if CON-01/02 changes the grammar, then the 132 test failures, then the hosted run (Node 22, esbuild, AJV).
+Largest uncertainty: how many of the 132 failures are contention or fixture moves and not defects (3 of 8 sampled pass alone).
+
+## Classification: node6_bridge, provisional, grants, flat_contract, directory_usable, Usable (CON-01/02)
+
+| Item | Consumer evidence | Class |
+|---|---|---|
+| `node6_bridge::provisional()` | `contract/src/policy/directory_tree.rs:155` (the only caller) | KEEP as the typed projection of a node into `Component` (meaning-preserving); name stays |
+| `node6_bridge::grants()` / `surface()` | `directory_tree.rs:181`; `node6_semantic.rs:324` has a second `grants` | MIGRATE: two readers of one rule; merge into one |
+| `Fate` table `FIELDS` with `Held("S4 layout" / "S6 lifecycle" / "S8 ...")` | `node6_bridge.rs:33-124`; `node6_tests.rs` (the unmapped-field control) | KEEP the control that every field is projected or held; DELETE the milestone names (S4, S6, S8) from the hold text: they are M0 migration words |
+| `ContractTree::flat_contract()` | `core/src/part.rs:30`, `core/src/contract.rs:157`, `contract/src/contract.rs:96`, `contract/src/testing.rs:289`, `policy/tree.rs:84` | MIGRATE: it builds the marker-5 `Contract` shape (`schema_version`, `mount`) that rules and the model read; DELETE when Model and Eval read the tree directly (not done: it is the one reader seam) |
+| `core::contract::directory_usable()` / `Usable` | `core/src/contract.rs:156,190`; 12 users in `provenance.rs`, `scan_contracts.rs`, `engine.rs` | KEEP `Usable` (verified tree + digests + node walk); rename after `flat_contract` goes |
+| marker-5 gates `... requires contract schema_version 3.x` | `contract/src/rules.rs:69-118` | DELETE: version words of the retired flat format; no flat contract is read |
+| `Contract.version`, `mount`, `schema` fields | `contract/src/document.rs`, `directory_tree.rs:78-86` | MIGRATE with `flat_contract` |
+
+## Classification: legacy (SND-01/02)
+
+| Item | Consumer evidence | Class |
+|---|---|---|
+| `fixtures/archkeel-target` | `tests/archkeel_target_fixture.py` and 8 tests (`test_explorer_target_real.py`, ...) | KEEP until those tests migrate; the owner of the Studio target tests decides |
+| `ARCHKEEL_TARGET_IS_MARKER_5` skips | `git grep` | MIGRATE per test |
+| Reach declarations `trojan_horse_reach`, `door_reach` | contract `declarations`, `eval/src/premises.rs`, `model/src/door_reach.rs` | KEEP the required compiler evidence (reach of declared sites); the retired Reach semantics are `door_reach`/`door` spellings, already refused by name |
+| `Component.packages` (always empty in v6) | `selection.rs`, `ownership.rs` | DEBT (named in the PR text) |
+| `native/report` HTML Rust | Data owner removes | OWNER Data |
+
+## Regeneration
+
+The grammar and `docs/rules.md` were regenerated once at `cc441ea7f` (budget definitions removed, `scan.exclude` and optional scan fields in). Nothing in this register changes the grammar yet. If CON-01/02 changes it, there is one more regeneration, and its digest change is justified by that change only.
