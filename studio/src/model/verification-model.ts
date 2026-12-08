@@ -137,3 +137,13 @@ export function componentHasViolation(page: VerificationPage, element: string): 
     page.verification.findings.some(finding =>
       finding.source_element === element || finding.target_element === element);
 }
+
+// What the run says about the conformity of a written signature. The words come from the frame: a gap that the Core
+// publishes for the contract hygiene names the capability limit. Nothing is claimed that the frame does not state.
+export function signatureEnforcement(page: VerificationPage | null): string {
+  if (page === null || page.verification === null) {
+    return "Not enforced: no verification result is loaded (a Discovery gives none).";
+  }
+  const gap = page.verification.gaps.find(row => row.kind.startsWith("contract_hygiene"));
+  return gap ? `Not enforced for this language: ${gap.reason}` : "Not established: the frame publishes no verdict row for signature conformity.";
+}

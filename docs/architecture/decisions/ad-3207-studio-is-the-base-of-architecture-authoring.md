@@ -94,27 +94,54 @@ request, and let a human reviewer approve and merge it. No command of ArchKeel a
 Studio never writes `decided_by` or says "authorized". The Core rejects every window approval with
 `human_authorization_missing` until trusted human evidence exists (AD-1810).
 
-**Manual acceptance (10 steps).**
+**After a save.** Studio reads the revision on disk again. The server scans the saved Contract again
+through the one scan path (`POST /api/v1/contract/rescan`), and the map and the verification are fetched
+anew in the same page. Until the scan ends, the earlier result is shown as historical. A new result names
+the revision that the scan started and ended on, as the Core reads it, and says "Draft verification of
+revision <id>: not authorized". The frame carries no authorization field, so Studio says that
+authorization is not established by ArchKeel (it is the Git review). The previous run stays inspectable
+beside the current one: the server keeps the earlier snapshot, and Studio shows its status, revision,
+commit, time and first findings under "Previous run (historical)". Studio evaluates nothing.
+An edit that another writer (MCP, the command line) saves is seen within seconds: the Edit tab shows
+"The Contract changed on disk" and a Reload button. Studio never replaces the loaded tree by itself, and a
+save from the older revision is refused as stale.
 
-1. Run `archkeel init --root <repository>` on a Cargo workspace. The draft has `TODO` responsibilities.
-2. Add the rules to the root `.archkeel.json` by hand (the Writer has no edit for rules). Commit.
-3. Run `ARCHKEEL_ALLOW_BUILD=1 archkeel explore --root <repository>` and open the URL.
-4. Open the **Edit** tab. Choose a component. Add a responsibility and remove the `TODO`.
-5. Add an interface with one operation (name and binding). Open **Changes**: the edits are pending.
-6. Choose the consumer component. Add a dependency on the provider through that operation.
-7. Press **Save**. The state reads "Saved to the working tree as a draft. Not authorized." Run `git diff`:
-   only the changed `.archkeel.json` files differ.
-8. Run `archkeel contract revision --root <repository>`. It prints the revision that the Edit tab shows.
-9. Edit the same component from MCP (`contract_edit`) and press **Save** in Studio with the old
-   revision: Studio shows "Not saved. Another edit changed the Contract first" and the current revision.
-10. Run `ARCHKEEL_ALLOW_BUILD=1 archkeel validate --root <repository>`: PASS. Remove the dependency in
-    Studio, save, validate again: FAIL with the import as evidence.
+**Manual acceptance (10 steps).** `<repo>` is a Cargo workspace. Run each command in a terminal.
+
+1. `git -C <repo> status --short` shows nothing to commit. `archkeel init --root <repo>` prints the files
+   that it wrote. Open `<repo>/crates/app/.archkeel.json`: the responsibility is `TODO`.
+2. Add rules by hand to `<repo>/.archkeel.json`: in `"rules"` put one `complete_assignment`, one
+   `complete_requires` and one `no_component_cycles` entry (see `fixtures/R-authoring` and
+   `tests/test_explorer_authoring_workflow_e2e.py` for the exact text). Then
+   `git -C <repo> add -A && git -C <repo> commit -m "Draft contract and rules"`.
+3. `ARCHKEEL_ALLOW_BUILD=1 archkeel explore --root <repo>`. Open the printed URL.
+4. Open the Verification panel (More menu). It shows FAIL: the app calls the base and no dependency exists.
+5. In the Inspector open **Edit**. Choose `base-crate`. Add a responsibility, remove `TODO`, add the
+   interface `api` with the operation `make` and the binding `crates.base_crate:make`. Press **Save**.
+6. Choose `app`. Add a dependency on `base-crate` through `api.make` with a reason. Press **Save**. The
+   state reads "Saved to the working tree as a draft. Not authorized." Without a restart the Verification
+   panel shows the new run, labelled "Draft verification of revision <id>: not authorized", and PASS.
+   The old FAIL is under "Previous run (historical)".
+7. `git -C <repo> diff --stat` lists only `.archkeel.json` files. `archkeel contract revision --root <repo>`
+   prints the revision that the Edit tab shows.
+8. In a second terminal, change the same contract through the command line:
+   `archkeel contract edit --root <repo> --expected-revision <revision of step 7> --edit '{"op":"add_responsibility","component":"app","text":"Run the base value."}'`.
+   Within a few seconds the Edit tab shows "The Contract changed on disk". Press **Reload**: it shows the
+   new revision. Press **Save** on a pending edit made before the reload: Studio says "Not saved. Another
+   edit changed the Contract first".
+9. Remove the dependency of `app` in **Edit** and press **Save**. The panel turns historical at once and
+   then shows FAIL with the import as evidence. `ARCHKEEL_ALLOW_BUILD=1 archkeel validate --root <repo>`
+   gives the same verdict (exit 1).
+10. Authorize: this is a human Git review, outside Studio. `git -C <repo> switch -c contract-draft`,
+    `git -C <repo> commit -am "Contract: base and app"`, push the branch, open a pull request, and let a
+    reviewer approve and merge it. Studio never says "authorized" before that.
 
 **Known limits.** (1) A typed signature (`signature`, `errors`) makes the whole run UNKNOWN today
-(`contract_hygiene_not_ported`, S8): the Writer accepts it, the Core cannot yet check it. (2) The Writer
-has no edit for rules, for `decided_by`, for a data type change, or for an operation signature after it is
-written; those stay edits of the file. (3) The map and the verification do not refresh after a save;
-start Studio again. (4) An empty interface is not possible: the schema requires one operation.
+(`contract_hygiene_not_ported`, S8): the Writer accepts it and `set_operation` changes it, the Core cannot
+yet check it. The Inspector shows each signature as declared, "not measured" and "not enforced" with the
+reason that the frame publishes. The fixture operation has no signature until that is resolved. (2) The
+Writer has no edit for rules, for `decided_by`, or for the type of a data type after it is written; those
+stay edits of the file. (3) An empty interface is not possible: the schema requires one operation.
 
 ## Install and start
 

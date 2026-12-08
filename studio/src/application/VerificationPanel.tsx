@@ -163,6 +163,8 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
               <details><summary>{row.id}: {label(row.status)}</summary>
                 <p>Rule type: {row.kind}</p>
                 <p>Rationale: {row.rationale ?? "none published for this rule"}</p>
+                {rows.unknown.filter(entry => entry.rule === row.id).map(entry =>
+                  <p key={entry.rule} data-missing={row.id}>Missing evidence: {entry.why ?? "not decided"}{entry.missing ? ` · ${entry.missing}` : ""}</p>)}
                 {rows.premises.filter(premise => premise.rule === row.id).map(premise =>
                   <p key={`${premise.subject}:${premise.premise_id ?? ""}`} data-premise={premise.premise_id ?? ""}>
                     Premise {premise.premise_id ?? "(none)"}: {premise.kind} · {premise.subject}

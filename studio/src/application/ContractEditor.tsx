@@ -49,7 +49,7 @@ function ComponentFields({ component, document, stage }: {
 }
 
 // Each form stages ONE typed edit. The Writer is the only judge: no field is checked here.
-export function ContractEditor({ draft, hint }: { draft: ContractDraft; hint: string | null }) {
+export function ContractEditor({ draft, hint, enforcement }: { draft: ContractDraft; hint: string | null; enforcement: string }) {
   const documents = useMemo(() => Object.values(draft.tree?.documents ?? {}), [draft.tree]);
   const ids = documents.map(document => document.id);
   const { chosen, setChosen } = draft;
@@ -79,7 +79,7 @@ export function ContractEditor({ draft, hint }: { draft: ContractDraft; hint: st
     <Choose id="ce-component" label="Component" value={component} options={ids} onChange={setChosen} />
     {document ? <section aria-label="Component">
       <ComponentFields component={component} document={document} stage={draft.stage} />
-      <InterfaceEditor component={component} document={document} stage={draft.stage} />
+      <InterfaceEditor component={component} document={document} stage={draft.stage} enforcement={enforcement} />
       <DependencyEditor component={component} document={document} ids={ids} all={documents} stage={draft.stage} />
     </section> : <p>Choose a component.</p>}
     <section aria-label="New component"><h3>New component</h3>
