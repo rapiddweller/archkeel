@@ -264,7 +264,9 @@ def test_an_impl_that_its_module_anchors_keeps_its_verdict(
     assert verdict == "PASS", claims(result)
 
 
-def _modules(requires: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
+def _modules(
+    requires: tuple[str, ...], base_public: tuple[str, ...] = ()
+) -> tuple[dict[str, Any], ...]:
     """A component for each module of `app` and for `base`. `requires` is what `a` and `c` need."""
     root = {
         "id": "COMP-ROOT",
@@ -280,8 +282,11 @@ def _modules(requires: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
         ],
         "decided_by": "architect",
     }
+    base = component("base", "base_crate")
+    if base_public:
+        base["public"] = [*base["public"], *base_public]
     return (
-        component("base", "base_crate"),
+        base,
         root,
         component("a", "app.a", ("base", *requires)),
         component("b", "app.b", ("base",)),
@@ -316,7 +321,8 @@ def test_an_unselected_impl_does_not_create_a_dependency(
     capsys: pytest.CaptureFixture[str],
     requires: tuple[str, ...],
 ) -> None:
-    components = _modules(requires)
+    # `a` and `b` write the type `S`: it is a door of `base`, so `base` publishes it (a v6 port).
+    components = _modules(requires, ("native.base_crate:S",))
     root = repository(tmp_path, core_binary, BASE_TYPE, components=components)
     result = validate(root, capsys)
 
