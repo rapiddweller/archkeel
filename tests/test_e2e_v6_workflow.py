@@ -114,10 +114,16 @@ def _wheel_install(wheel: Path, venv: Path) -> Install:
 def install(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Install:
     if request.param == "wheel":
         wheel = os.environ.get("ARCHKEEL_E2E_WHEEL")
+        # The workflow sets the guard: a missing or invalid wheel is a failure there, never a skip.
+        required = bool(os.environ.get("ARCHKEEL_E2E_REQUIRE_WHEEL"))
         if not wheel:
+            if required:
+                pytest.fail("ARCHKEEL_E2E_REQUIRE_WHEEL is set and ARCHKEEL_E2E_WHEEL is empty")
             pytest.skip(
                 "set ARCHKEEL_E2E_WHEEL to a platform wheel to run the installed-wheel flow"
             )
+        if required and not (Path(wheel).is_file() and wheel.endswith(".whl")):
+            pytest.fail(f"ARCHKEEL_E2E_WHEEL is not a wheel file: {wheel}")
         return _wheel_install(Path(wheel), tmp_path_factory.mktemp("venv") / "venv")
     # The core that `python -m archkeel.cli` finds in this checkout, built from this checkout.
     native = ROOT / "native" / "target"

@@ -92,8 +92,6 @@ export interface VerificationPage {
   // The rationale of each rule that a row of this page names, as the frame publishes it (`rule_rationales`).
   rationales: Readonly<Record<string, string>>;
   next_cursor: string | null;
-  // The revision of the Contract that this scan started and ended on, as the Core reads it; null when not established.
-  evaluated_revision: string | null;
   // When the snapshot was published (seconds since the epoch).
   run_at: number | null;
   freshness: "fresh" | "stale" | "unknown";

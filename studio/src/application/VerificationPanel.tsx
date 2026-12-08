@@ -106,9 +106,9 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
   }
 
   const verification = head?.verification ?? null;
-  // The revision that this scan evaluated, as the Core read it before and after the scan. A result of an older
+  // The revision that this run evaluated, as its own frame names it (`revision.contract_digest`). No revision is calculated here. A result of an older
   // revision, or one that waits for the scan of a saved edit, is historical at once: nothing is evaluated here.
-  const evaluated = head?.evaluated_revision ?? null;
+  const evaluated = verification?.revision.contract_digest ?? null;
   const outdated = rescanning || (loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated);
   const shownKind = head && outdated && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
@@ -117,20 +117,20 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
     <div className="verification-panel">
       {head ? <p id="verification-kind" role="status" data-kind={shownKind}>{KIND_TEXT[shownKind]}</p> : null}
       {head && verification ? <p id="verification-draft" data-revision={evaluated ?? ""}>
-        Draft verification of revision <code>{evaluated?.slice(0, 12) ?? "not established"}</code>: not authorized.
+        Draft verification of revision <code>{evaluated ?? "not established"}</code>: not authorized.
         {" "}Authorization: not established by ArchKeel (it is the Git review).
         {head.run_at ? ` Run at ${new Date(head.run_at * 1000).toLocaleString()}.` : ""}</p> : null}
       {previous && previous.verification ? <section id="verification-previous" aria-label="Previous run">
         <h3>Previous run (historical)</h3>
-        <p data-status={previous.verification.status} data-revision={previous.evaluated_revision ?? ""}>
-          {label(previous.verification.status)} · revision <code>{previous.evaluated_revision?.slice(0, 12) ?? "not established"}</code>
+        <p data-status={previous.verification.status} data-revision={previous.verification.revision.contract_digest ?? ""}>
+          {label(previous.verification.status)} · revision <code>{previous.verification.revision.contract_digest ?? "not established"}</code>
           {previous.verification.revision.git_head ? ` · commit ${previous.verification.revision.git_head.slice(0, 8)}` : ""}
           {previous.run_at ? ` · ${new Date(previous.run_at * 1000).toLocaleString()}` : ""}
           {` · ${previous.verification.findings_count} proven violations`}</p>
         <ul id="verification-previous-findings">{previous.verification.findings.slice(0, 10).map((row, at) =>
           <li key={row.id ?? at}>{row.rule}: {row.source}{row.target ? ` → ${row.target}` : ""}{" "}
             {row.locations.map(place => `${place.path}:${place.line}`).join(", ")}</li>)}</ul>
-        <p>Current run: {status ? label(status) : "none"} · revision <code>{evaluated?.slice(0, 12) ?? "not established"}</code></p>
+        <p>Current run: {status ? label(status) : "none"} · revision <code>{evaluated ?? "not established"}</code></p>
       </section> : null}
       {head && verification && status ? <>
         <p id="verification-status" data-status={status}>

@@ -368,9 +368,7 @@ def _launch_snapshot(
             lambda: binary,
         ) as server,
     ):
-        attach_rescan(
-            server, project.path, binary, rescan, later, lambda new: pinned.__setitem__(0, new)
-        )
+        attach_rescan(server, rescan, later, lambda new: pinned.__setitem__(0, new))
         confirm_snapshot()
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:

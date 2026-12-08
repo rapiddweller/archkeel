@@ -311,10 +311,7 @@ class _Browse(BaseHTTPRequestHandler):
                 )
                 path = run.path if run else self.server.snapshot
                 result = query(path, self.server.root, operation, arguments, current=current)
-                result = result | {
-                    "evaluated_revision": run.revision if run else None,
-                    "run_at": run.at if run else None,
-                }
+                result = result | {"run_at": run.at if run else None}
             elif operation in _FINGERPRINTED:
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
