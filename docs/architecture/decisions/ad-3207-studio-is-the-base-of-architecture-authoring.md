@@ -84,20 +84,24 @@ Option B, build it on the Mac. Warning: this needs Node.js 22, `uv`, `rustup` (t
 installs by itself) and `cargo-auditable`.
 
 1. `make studio-ui-generate`
-2. `ARCHKEEL_BUNDLE_NATIVE=1 uv build --wheel --no-sources --out-dir dist/native`
+2. `SETUPTOOLS_SCM_PRETEND_VERSION=5.0.0.dev1 ARCHKEEL_BUNDLE_NATIVE=1 uv build --wheel --no-sources --out-dir dist/native`
 
-The step 2 command is the one that `make native-wheel` runs; the make target also runs the wheel
-tests. The result is `dist/native/archkeel-<version>-py3-none-macosx_11_0_arm64.whl`. The version
-comes from the Git tags (hatch-vcs): without a 5.0 tag it reads `4.0.2.devN+g<sha>`.
+The step 2 command is the one that `make native-wheel` runs, plus the version variable; the make
+target also runs the wheel tests. The result is
+`dist/native/archkeel-5.0.0.dev1-py3-none-macosx_11_0_arm64.whl` (verified).
+`SETUPTOOLS_SCM_PRETEND_VERSION` sets the version for the acceptance build, and no Git tag is
+needed. Without it the version comes from the Git tags (hatch-vcs): the repository has no 5.0 tag, so
+the version reads `4.0.2.devN+g<sha>`. The hosted wheel job checks out with `fetch-depth: 0`, sets no
+version variable and reads the same tags, so its artifact has the same `4.0.2.devN` version until a
+5.0 tag exists. Option A therefore gives a wheel that reports 4.0.2.dev.
 
 ### Install
 
 1. `uv venv --python 3.12 venv`
 2. `uv pip install --python venv/bin/python "archkeel[mcp] @ file://$PWD/dist/native/<wheel file>"`
-3. `venv/bin/archkeel --version`
+3. `venv/bin/archkeel --version` prints `archkeel 5.0.0.dev1`.
 
-Leave out `[mcp]` when you do not need the MCP server. With pipx: `pipx install "<wheel file>[mcp]"`
-(not run here). The wheel is not on PyPI, so do not run `pip install archkeel` from the index.
+Leave out `[mcp]` when you do not need the MCP server. With pipx (verified): `pipx install --python 3.12 "archkeel[mcp] @ file://$PWD/dist/native/<wheel file>"`. The wheel is not on PyPI, so do not run `pip install archkeel` from the index.
 
 ### Python projects (the acceptance path)
 
