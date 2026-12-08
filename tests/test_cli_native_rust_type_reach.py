@@ -266,7 +266,7 @@ def test_an_existing_unknown_keeps_its_hold(
 ) -> None:
     root = tmp_path / "repo"
     shutil.copytree(Path(__file__).resolve().parents[1] / "fixtures" / "P-rust-story", root)
-    contract_path = root / "architecture-contract.json"
+    contract_path = root / ".archkeel.json"
     contract = json.loads(contract_path.read_text())
     contract["rules"][0]["source"] = "inventory.inventory.not_present"
     contract_path.write_text(json.dumps(contract))

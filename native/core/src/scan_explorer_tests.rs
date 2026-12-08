@@ -10,19 +10,34 @@ use super::*;
 #[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
 fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {
     let root = fixture_repository("compiler-topology", "P-rust-story");
-    let path = root.join(".archkeel.json");
-    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let components = contract["components"].as_array_mut().unwrap();
-    components[0]["packages"] = json!([]);
-    components[0]["exact_modules"] =
-        json!(["inventory.inventory", "inventory.inventory.reservation"]);
-    let mut stock = components[0].clone();
-    stock["id"] = json!("COMP-STOCK");
-    stock["label"] = json!("stock");
-    stock["exact_modules"] = json!(["inventory.inventory.stock"]);
-    stock["public"] = json!([]);
-    components.push(stock);
-    fs::write(path, contract.to_string()).unwrap();
+    // v6: a component is a directory with its own node, so the module files move into directories.
+    for name in ["reservation", "stock"] {
+        let directory = root.join("src").join(name);
+        fs::create_dir(&directory).unwrap();
+        fs::rename(
+            root.join(format!("src/{name}.rs")),
+            directory.join("mod.rs"),
+        )
+        .unwrap();
+        let node = json!({
+            "schema": "archkeel-contract-6", "id": name, "responsibilities": ["Own this directory."]
+        });
+        fs::write(directory.join(".archkeel.json"), node.to_string()).unwrap();
+    }
+    for args in [
+        vec!["add", "-A"],
+        vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "directories",
+        ],
+    ] {
+        assert!(git_at(&root).args(args).status().unwrap().success());
+    }
 
     let mut request = request(&root);
     request["topology"] = json!(true);
