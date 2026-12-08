@@ -5,7 +5,7 @@ import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
 import { isVerificationPage, joinRowParts } from "./studio-api-verification.js";
-export { EditRejected, isEditAnswer, readContract, sendEdit } from "./studio-api-contract.js";
+export { EditRejected, isEditAnswer, readContract, rescanViews, sendEdit } from "./studio-api-contract.js";
 import type { VerificationPage } from "../model/verification-model.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
 
