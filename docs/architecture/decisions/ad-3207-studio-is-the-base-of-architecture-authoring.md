@@ -75,7 +75,7 @@ test without a mock: the unit proof is `tests/test_cli_contract_edit.py` (the an
 ## Authoring workflow, start and manual acceptance
 
 The workflow is tested end to end on the real fixture `fixtures/R-authoring` (a Cargo workspace with
-two crates and no contract): `tests/test_authoring_workflow_e2e.py`. It covers: no contract is refused;
+two crates and no contract): `tests/test_explorer_authoring_workflow_e2e.py`. It covers: no contract is refused;
 `archkeel init` drafts the tree; a person decides the rules; Studio edits two components, a public
 operation and the allowed dependency; save and reload; the CLI and MCP read the same revision; verify
 gives PASS; Studio removes the dependency and verify gives FAIL with the import as evidence; Studio adds
