@@ -52,6 +52,7 @@ from .explorer_source import (
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
+from .explorer_verification import _verification
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -243,8 +244,10 @@ def query(
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
         artifact = _artifact(db)
-        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows"}:
+        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
+        if operation == "verification":
+            return _verification(db, root, args, path.stem, current)
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
         if operation == "proposals":

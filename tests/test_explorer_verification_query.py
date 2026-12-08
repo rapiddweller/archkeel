@@ -45,6 +45,19 @@ def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
     ) or counts["UNKNOWN"] >= 1
 
 
+def test_the_rationale_of_each_named_rule_is_the_one_the_frame_publishes(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _both(release_core, tmp_path / "cache") as scan:
+        reply = scan.ask("verification", limit=200)
+    named = {row["rule"] for row in reply["verification"]["findings"]}
+    # A built-in rule (`WINDOWS-ACCEPTED`) has no rationale in the frame: none is made up.
+    stated = named - {"WINDOWS-ACCEPTED", "FIXED-RUNTIME-LOAD"}
+    assert stated and set(reply["rationales"]) >= stated
+    assert not {"WINDOWS-ACCEPTED"} & set(reply["rationales"])
+    assert all(isinstance(text, str) and text for text in reply["rationales"].values())
+
+
 def test_the_rows_are_paged_by_the_cursor_without_a_gap_or_a_repeat(
     release_core: Path, tmp_path: Path
 ) -> None:
