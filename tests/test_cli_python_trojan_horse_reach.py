@@ -25,9 +25,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from test_cli_native_python_imports import rows, verdict
+from test_cli_native_python_imports import edit_json, project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
-from v6_projects import project as v6_project
 
 # The trojan horse: the module evaluates a text of the environment when it is imported (line 2).
 TROJAN_HORSE = "import os\nVALUE = eval(os.environ.get('DOOR', '1'))\n"
@@ -63,12 +62,11 @@ def scanned(
     binary: Path, root: Path, files: dict[str, str], declared: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """The verdict of the project with `files` and the trojan horse declarations `declared`."""
-    v6_project(
-        root,
-        "python",
-        {**FILES, **files},
-        rules=RULES,
-        declarations={"trojan_horse_reach": list(declared)},
+    made = project(root, {**FILES, **files}, contract_rules=RULES)
+    edit_json(
+        made,
+        ".archkeel.json",
+        lambda data: data.update(declarations={"trojan_horse_reach": list(declared)}),
     )
     return verdict(binary, root)
 
