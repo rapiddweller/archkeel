@@ -68,6 +68,15 @@
       ]
     },
     {
+      "component": "uml",
+      "rationale": "Hand the layout engine and its port to the one composition root.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.uml.layout_x2d_engine_x2e_ts",
+        "studio.studio.src.uml.use_x2d_placement_x2e_ts"
+      ]
+    },
+    {
       "component": "whiteboard",
       "rationale": "Mount the Whiteboard for the map.",
       "through": [],

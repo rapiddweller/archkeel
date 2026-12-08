@@ -16,7 +16,7 @@ from studio_dataset import marker_6_documents, publish_target_tree
 
 from archkeel.explorer_queries import query
 
-ASSETS = Path(__file__).resolve().parents[1] / "src/archkeel/cli/assets"
+ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 EDGE = {
@@ -32,10 +32,8 @@ EDGE = {
 
 SCRIPT = """
 import { readFileSync } from "node:fs";
-import map from "%(assets)s/api/map-page-validate.js";
-import {
-  validateInterface, validateDataType, validateGrant,
-} from "%(assets)s/design-interface/contract-validate.js";
+import map from "%(built)s/map.mjs";
+import { validateInterface, validateDataType, validateGrant } from "%(built)s/contract.mjs";
 const cases = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const validators = {
   map, interface: validateInterface, data_type: validateDataType, grant: validateGrant,
@@ -45,10 +43,33 @@ console.log(JSON.stringify(
 """
 
 
+def bundle_validators(out: Path) -> None:
+    """Bundle the two tracked generated modules: their ajv helpers are installed packages."""
+    esbuild = ROOT / "studio/node_modules/.bin/esbuild"
+    if not esbuild.is_file():
+        pytest.skip("the Studio packages are not installed")
+    for name, source in (
+        ("map", "studio/src/api/map-page-validate.ts"),
+        ("contract", "studio/src/design-interface/contract-validate.ts"),
+    ):
+        subprocess.run(
+            [
+                str(esbuild),
+                str(ROOT / source),
+                "--bundle",
+                "--format=esm",
+                f"--outfile={out}/{name}.mjs",
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+
 def _run(tmp_path: Path, cases: list[tuple[str, str, object]]) -> dict[str, bool]:
+    bundle_validators(tmp_path)
     (tmp_path / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
     script = tmp_path / "run.mjs"
-    script.write_text(SCRIPT % {"assets": ASSETS.as_uri()}, encoding="utf-8")
+    script.write_text(SCRIPT % {"built": tmp_path.as_uri()}, encoding="utf-8")
     result = subprocess.run(
         ["node", str(script), str(tmp_path / "cases.json")],
         capture_output=True,

@@ -54,7 +54,7 @@ def test_the_assets_are_current_when_every_output_is_newer(
     assert studio_ui.assets_are_current()
 
 
-@pytest.mark.parametrize("index", range(5), ids=lambda index: f"input-{index}")
+@pytest.mark.parametrize("index", range(4), ids=lambda index: f"input-{index}")
 def test_a_changed_schema_or_generator_makes_the_assets_stale(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: int
 ) -> None:

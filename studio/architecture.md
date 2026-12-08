@@ -85,9 +85,8 @@ each state in different words. `design/contracts.ts` owns the type.
 | One ELK call for every diagram | `uml/use-placement.ts` |
 | Hover, zoom, pan, a drag in progress, open panels, the expanded details of one Inspector section | the component that shows them |
 
-The Shell serves a fixed list of runtime modules: `api/studio-api.js`, `api/studio-api-source.js`, `model/type-shape.js`,
-`api/studio-api-map.js` and `api/map-page-validate.js`. A new runtime import from `api/studio-api.js` must name one of them, or the page
-does not start.
+The Shell serves one client module, `api/studio-api.js`: a bundle of the client, its modules and the helpers of ajv. It has no
+relative import, so a new module of the client needs no route.
 
 ## Data and layout
 
@@ -138,11 +137,7 @@ The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1
 | `/` | `explorer.html` | the browser |
 | `/explorer-app.js` | the bundle (built, not committed) | `explorer.html` |
 | `/explorer-app.css` | the bundle styles (built) | `explorer.html` |
-| `/api/studio-api.js` | `api/studio-api.ts` compiled | the bundle (external import `*/studio-api.js`) |
-| `/api/studio-api-source.js` | `api/studio-api-source.ts` compiled | `api/studio-api.js` |
-| `/model/type-shape.js` | `model/type-shape.ts` compiled | `api/studio-api.js` |
-| `/api/studio-api-map.js` | `api/studio-api-map.ts` compiled | `api/studio-api.js` |
-| `/api/map-page-validate.js` | generated from `schema/studio-map-page.schema.json` (AD-3419), tracked and checked by `tools/studio_ui.py --check` | `api/studio-api-map.js` |
+| `/api/studio-api.js` | `api/studio-api.ts` bundled with its modules and the ajv helpers | the main bundle (external import `*/studio-api.js`) |
 | `/explorer-story.css` | `explorer-story.css` | `explorer.html` |
 | `/explorer.css` | `explorer.css` | `explorer.html` |
 | `/explorer-tokens.css` | `explorer-tokens.css` | `explorer.html` |

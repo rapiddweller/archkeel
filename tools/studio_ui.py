@@ -45,7 +45,6 @@ def generator_inputs() -> list[Path]:
         ROOT / "schema/archkeel-contract-6.schema.json",
         STUDIO / "generate-schema.mjs",
         STUDIO / "generate-contract.mjs",
-        STUDIO / "portable-validator.mjs",
     ]
 
 
@@ -167,6 +166,19 @@ def compile_into(output: Path) -> None:
     generate_into(node, generated_outputs())
     subprocess.run(
         [node, str(COMPILER), "--project", str(STUDIO), "--outDir", str(output)],
+        check=True,
+    )
+    # The client module is one bundle: the generated validators need installed helper packages.
+    subprocess.run(
+        [
+            *esbuild,
+            "src/api/studio-api.ts",
+            "--bundle",
+            "--format=esm",
+            "--target=es2022",
+            f"--outfile={output / 'api/studio-api.js'}",
+        ],
+        cwd=STUDIO,
         check=True,
     )
     with TemporaryDirectory() as directory:

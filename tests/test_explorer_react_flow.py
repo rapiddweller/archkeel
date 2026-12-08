@@ -15,7 +15,14 @@ from studio_dataset import READY, open_studio, publish, show_measured_fixture, s
 
 from archkeel.cli import core_explorer_http
 
-SEAM = "the layout engine is part of the Studio bundle now; the test needs an injection seam (owner decision pending)"
+
+def mount_with(page, port: str) -> None:
+    """Remount the app with another layout function: `port` is `(realLayout) => (graph) => Promise`."""
+    page.wait("!!document.getElementById('studio-app')", timeout=10)
+    page.evaluate(
+        "import('/explorer-app.js').then(app => "
+        f"app.mount(document.getElementById('studio-app'), ({port})(app.layoutGraph)))"
+    )
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -43,23 +50,15 @@ def test_whiteboard_keyboard_opens_component(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("studio_assets")
-@pytest.mark.skip(reason=SEAM)
 def test_whiteboard_scope_waits_for_layout(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
     with studio(tmp_path, snapshot) as (page, url):
-        page.send(
-            "Page.addScriptToEvaluateOnNewDocument",
-            source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {
-              configurable: true, set(value) {
-                const layout = value.layout;
-                value.layout = graph => new Promise((resolve, reject) => {
-                  window.finishLayout = () => layout(graph).then(resolve, reject);
-                });
-                Object.defineProperty(window, 'ArchkeelReportPlacement', {value});
-              }
-            });""",
-        )
         page.send("Page.navigate", url=url)
+        mount_with(
+            page,
+            "real => graph => new Promise((resolve, reject) => {"
+            " window.finishLayout = () => real(graph).then(resolve, reject); })",
+        )
         page.wait("typeof window.finishLayout === 'function'", timeout=5)
         assert (
             page.evaluate("document.querySelector('.studio-whiteboard [role=status]').textContent")
@@ -100,27 +99,15 @@ def test_whiteboard_relation_list_marks_not_drawn(
 
 
 @pytest.mark.usefixtures("studio_assets")
-@pytest.mark.skip(reason=SEAM)
 def test_whiteboard_layout_failure_can_retry(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
     with studio(tmp_path, snapshot) as (page, url):
-        page.send(
-            "Page.addScriptToEvaluateOnNewDocument",
-            source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {
-              configurable: true, set(value) {
-                const layout = value.layout;
-                let first = true;
-                value.layout = graph => {
-                  if (first) {
-                    first = false; return Promise.reject(new Error('test layout failure'));
-                  }
-                  return layout(graph);
-                };
-                Object.defineProperty(window, 'ArchkeelReportPlacement', {value});
-              }
-            });""",
-        )
         page.send("Page.navigate", url=url)
+        mount_with(
+            page,
+            "real => { let first = true; return graph => { if (first) { first = false;"
+            " return Promise.reject(new Error('test layout failure')); } return real(graph); }; }",
+        )
         page.wait("!!document.querySelector('.studio-whiteboard [role=alert]')", timeout=5)
         notice = page.evaluate("document.querySelector('.studio-whiteboard').innerText")
         assert "layout failed" in notice
@@ -422,7 +409,6 @@ def test_missing_uml_information_in_chrome(
 
 
 @pytest.mark.usefixtures("studio_assets")
-@pytest.mark.skip(reason=SEAM)
 def test_layout_failure_keeps_uml_declarations(tmp_path: Path, release_core: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     project = Path(shutil.copytree(root / "fixtures" / "target-uml", tmp_path / "project"))
@@ -451,18 +437,12 @@ def test_layout_failure_keeps_uml_declarations(tmp_path: Path, release_core: Pat
         assert result["outcome"] == "completed", result
         with browser(tmp_path / "chrome") as page:
             show_measured_fixture(page)
-            page.send(
-                "Page.addScriptToEvaluateOnNewDocument",
-                source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {
-                  configurable: true, set(value) {
-                    const layout = value.layout;
-                    value.layout = graph => graph.id === 'declared-uml'
-                      ? Promise.reject(new Error('test layout failure')) : layout(graph);
-                    Object.defineProperty(window, 'ArchkeelReportPlacement', {value});
-                  }
-                });""",
-            )
             page.send("Page.navigate", url=result["url"])
+            mount_with(
+                page,
+                "real => graph => graph.id === 'declared-uml'"
+                " ? Promise.reject(new Error('test layout failure')) : real(graph)",
+            )
             page.wait("!!document.querySelector('[aria-label=\"Declared UML views\"]')", timeout=10)
             page.evaluate(
                 'document.querySelector(\'[aria-label="Declared UML views"] '
