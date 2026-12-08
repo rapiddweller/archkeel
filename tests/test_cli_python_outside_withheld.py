@@ -8,20 +8,21 @@ The gap holds only the rules that read symbols. Each edge, layout and cycle rule
 
 from __future__ import annotations
 
-import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
-from test_cli_native_python_imports import BASE, RULE, project, verdict
+from test_cli_native_python_imports import RULE, verdict
+from v6_projects import project as v6_project
+from v6_tree import node
 
 SCRIPT = "import app.service\ngetattr(app.service, 'f')\n"
 EDGE_RULES = ("FORBID", "CYCLES", "ASSIGN", "EXTERNAL")
 FILES = {
-    **BASE,
-    "src/app/client.py": "from app.service import f\n\nf()\n",
-    "src/app/service.py": "def f() -> None:\n    pass\n",
+    "src/app/__init__.py": "",
+    "src/app/client/__init__.py": "from app.service import f\n\nf()\n",
+    "src/app/service/__init__.py": "def f() -> None:\n    pass\n",
 }
+API = [{"id": "api", "operations": [{"name": "f", "binding": "app.service:f"}]}]
 
 
 def tree(root: Path, script: str | None) -> Path:
@@ -34,17 +35,12 @@ def tree(root: Path, script: str | None) -> Path:
         {**RULE, "id": "EXTERNAL", "kind": "complete_external_scope", "source": "app"},
         {**RULE, "id": "INTERFACE", "kind": "interface_boundary"},
     ]
-    project(root, files, contract_rules=rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    for component in contract["components"]:
-        if component["label"] == "service":
-            component["public"] = ["app.service:f"]
-    path.write_text(json.dumps(contract))
-    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
-    for step in (["add", "-A"], [*who, "commit", "-qm", "public"]):
-        subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
-    return root
+    grant = {"component": "service", "rationale": "Use it.", "through": ["api.f"]}
+    nodes = {
+        "src/app/client": node("client", requires=[grant]),
+        "src/app/service": node("service", provides=API),
+    }
+    return v6_project(root, "python", files, rules=rules, nodes=nodes)
 
 
 def statuses(result: dict[str, Any]) -> dict[str, str]:
