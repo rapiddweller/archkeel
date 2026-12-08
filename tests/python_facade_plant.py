@@ -11,11 +11,13 @@ declared facade signature names the type. Each variant changes the signature or 
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from python_deep_mount_plant import GRAPH, PROJECT, component, rules
+from corpus_support import commit_tree
+from python_deep_mount_plant import GRAPH, PROJECT, rules
+from v6_projects import project as v6_project
+from v6_tree import node
 
 ITEM = "pkg.lib.types:Item"
 MAKE = "pkg.lib.api:make"
@@ -100,30 +102,9 @@ def variants() -> list[Variant]:
 
 
 def build(root: Path, variant: Variant) -> Path:
+    """The library `lib` publishes the entries of the variant: `Item` as a type, `make` and
+    `other` as operations. `main` calls both operations."""
     other = "\n\ndef other() -> int:\n    return 1\n"
-    contracts = {
-        "architecture-contract.json": {
-            "schema_version": "2.2.0",
-            "rules": rules("pkg"),
-            "components": [
-                component(
-                    "main",
-                    [],
-                    None,
-                    exact_modules=["pkg", "pkg.main"],
-                    requires=[
-                        {
-                            "component": "lib",
-                            "through": ["pkg.lib.api:make", "pkg.lib.api:other"],
-                            "rationale": "main calls the library.",
-                            "decided_by": "agent",
-                        }
-                    ],
-                ),
-                component("lib", ["pkg.lib"], list(variant.public), exact_modules=[]),
-            ],
-        }
-    }
     files = {
         "pkg/__init__.py": "",
         "pkg/lib/__init__.py": "",
@@ -131,12 +112,34 @@ def build(root: Path, variant: Variant) -> Path:
         "pkg/lib/api.py": variant.api + other,
         "pkg/main/__init__.py": "from pkg.lib.api import make, other\n\nvalue = (make, other)\n",
         "docs/target.md": GRAPH.replace("main --> app", "main --> lib"),
-        "pyproject.toml": PROJECT,
-        "archkeel.toml": SCAN,
     }
-    for name, text in files.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
-    for name, contract in contracts.items():
-        (root / name).write_text(json.dumps(contract, indent=1))
-    return root
+    published = {
+        "types": [{"kind": "opaque", "name": "Item", "binding": ITEM}]
+        if ITEM in variant.public
+        else [],
+        "operations": [
+            {"name": name, "binding": binding}
+            for name, binding in (("make", MAKE), ("other", OTHER))
+            if binding in variant.public
+        ],
+    }
+    lib = node("lib", **({"types": published["types"]} if published["types"] else {}))
+    if published["operations"]:
+        lib["provides"] = [{"id": "api", "operations": published["operations"]}]
+    grant = {
+        "component": "lib",
+        "rationale": "main calls the library.",
+        "through": [f"api.{operation['name']}" for operation in published["operations"]],
+        "modules": ["pkg.lib.api"],
+    }
+    main = node("main", requires=[grant])
+    made = v6_project(
+        root,
+        "python",
+        {**files, "pyproject.toml": PROJECT},
+        rules=rules("pkg"),
+        nodes={"pkg/lib": lib, "pkg/main": main},
+    )
+    (made / "archkeel.toml").write_text(SCAN)
+    commit_tree(made)
+    return made
