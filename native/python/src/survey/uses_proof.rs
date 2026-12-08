@@ -28,13 +28,15 @@ use crate::module::Module;
 /// The classes of the scan whose own state is not proven, by module and class name.
 #[derive(Default)]
 pub(crate) struct Unproven {
-    classes: HashSet<(String, String)>,
-    modules: HashSet<String>,
+    classes: HashMap<(String, String), &'static str>,
+    modules: HashMap<String, &'static str>,
 }
 
 impl Unproven {
-    pub(super) fn contains(&self, module: &str, class: &str) -> bool {
-        self.modules.contains(module) || self.classes.contains(&(module.into(), class.into()))
+    /// Why the own state of the class is not proven, or `None` when it is.
+    pub(super) fn cause(&self, module: &str, class: &str) -> Option<&'static str> {
+        let own = self.classes.get(&(module.into(), class.into()));
+        own.or_else(|| self.modules.get(module)).copied()
     }
 }
 
@@ -139,10 +141,12 @@ pub(super) fn unproven<'m>(
             (module.name.as_str(), reads)
         })
         .collect();
-    let mut found = Unproven {
-        modules: stars.clone(),
-        ..Unproven::default()
-    };
+    let mut found = Unproven::default();
+    for module in stars {
+        found
+            .modules
+            .insert(module.clone(), "a star import takes its module");
+    }
     // The modules that import a module: a dynamic read there reaches its classes.
     let mut importers: HashMap<&str, Vec<&str>> = HashMap::new();
     for ((importer, _), origins) in &scan.imports {
@@ -155,15 +159,25 @@ pub(super) fn unproven<'m>(
             || (importers.get(name).into_iter().flatten())
                 .any(|importer| reads.iter().any(|(m, r)| m == importer && r.dynamic));
         if dynamic {
-            found.modules.insert((*name).to_owned());
+            let cause = "a module reads it by reflection (`getattr`, `vars`, `type`, `__class__`, `__dict__`)";
+            found.modules.entry((*name).to_owned()).or_insert(cause);
         }
         for class in &own.classes {
             let named_elsewhere = reads
                 .iter()
                 .any(|(m, r)| m != name && r.names.contains(class));
-            if named_elsewhere || own.exposed.contains(class) || own.listed.contains(class) {
-                found.classes.insert(((*name).to_owned(), class.clone()));
-            }
+            let cause = if named_elsewhere {
+                "the class is named in another module"
+            } else if own.exposed.contains(class) {
+                "the class is read other than as a construction or an annotation"
+            } else if own.listed.contains(class) {
+                "the class is listed in `__all__`"
+            } else {
+                continue;
+            };
+            found
+                .classes
+                .insert(((*name).to_owned(), class.clone()), cause);
         }
     }
     found
