@@ -127,3 +127,9 @@ ends the approval, a restored byte-identical item holds it again, and an edit in
 does not touch it. Two writes of one item that read the same are ambiguous: no approval applies to
 either (`ambiguous_operation`). The TypeScript, Dart and Rust anchors bind the item name and the
 statement but not the item digest: see the PR text.
+
+**A single name has its route in its `use` (rule 1).** The left operand of an overloaded operator, when it is a
+unit struct value, is the receiver of the selected method. Its facade is the module of its written path; for a
+single name (`Alias == Alias`, `Y == Y`) it is the module of the `use` that binds the name. The port that
+covers the type decides: PASS with it, FAIL without it. The probes are in
+`tests/test_cli_native_rust_written_path_last_segment.py`.

@@ -368,6 +368,17 @@ impl<'tcx> Written<'_, 'tcx> {
         if !matches!(path.res, Res::Def(kind, _) if kind == written) {
             return None;
         }
+        // A single name (`Alias == Alias`) has its route in the `use` that binds it (AD-2260 rule 1).
+        if let [name] = path.segments {
+            let Res::Def(_, ctor) = path.res else {
+                return None;
+            };
+            let source = self.tcx.hir_enclosing_body_owner(at).to_def_id();
+            let owner = self.tcx.parent(ctor);
+            return self
+                .enum_route(source, name.ident.name, owner)
+                .map(|(module, _)| module);
+        }
         // The resolved prefix of this written call proves the route. An alias elsewhere does not.
         let [.., provider, _] = path.segments else {
             return None;
