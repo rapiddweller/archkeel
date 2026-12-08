@@ -19,6 +19,21 @@ from pathlib import Path
 from typing import Final
 
 from .core_json import CoreError
+from .core_schema_compile import (
+    CHECKS as _CHECKS,
+)
+from .core_schema_compile import (
+    NOTES as _NOTES,
+)
+from .core_schema_compile import (
+    compiled_entry as _compiled_entry,
+)
+from .core_schema_compile import (
+    compiled_root as _compiled_root,
+)
+from .core_schema_compile import (
+    kind as _kind,
+)
 
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
@@ -34,29 +49,6 @@ LIVE_SCHEMAS: Final = (
     "archkeel-edit-outcomes-1.json",  # read by core_contract.py
     "studio-map-page.schema.json",
     "studio-proposals.schema.json",
-)
-# Keywords that describe and never constrain.
-_NOTES: Final = frozenset({"$schema", "title", "description", "format", "$defs", "x-tag"})
-_CHECKS: Final = frozenset(
-    {
-        "$ref",
-        "type",
-        "properties",
-        "required",
-        "additionalProperties",
-        "items",
-        "prefixItems",
-        "minItems",
-        "maxItems",
-        "uniqueItems",
-        "minimum",
-        "maximum",
-        "enum",
-        "const",
-        "pattern",
-        "anyOf",
-        "oneOf",
-    }
 )
 
 
@@ -129,6 +121,8 @@ def check_node6(node: object, *, root: bool) -> None:
     The schema is a filter for necessary conditions: the Rust reader stays the authority."""
     schema = _schema(_NODE6_NAME)
     entry = {"$ref": "#/$defs/" + ("RootNode" if root else "ChildNode")}
+    if _compiled_entry(schema, "RootNode" if root else "ChildNode")(node):
+        return
     problem = _problem(node, entry, schema, "node")
     if problem is not None:
         raise CoreError(f"the draft node breaks the marker-6 schema: {problem}")
@@ -136,25 +130,11 @@ def check_node6(node: object, *, root: bool) -> None:
 
 def _check(value: object, name: str, what: str) -> None:
     root = _schema(name)
+    if _compiled_root(root)(value):
+        return
     problem = _problem(value, root, root, what)
     if problem is not None:
         raise CoreError(f"the core {what} breaks its schema: {problem}")
-
-
-def _kind(value: object) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, int):
-        return "integer"
-    if isinstance(value, float):
-        return "number"
-    if isinstance(value, str):
-        return "string"
-    if isinstance(value, list):
-        return "array"
-    return "object"
 
 
 def _is(value: object, name: object) -> bool:
