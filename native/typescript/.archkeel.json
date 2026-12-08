@@ -16,7 +16,7 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "typescript emits build provenance metadata through build-support: emit.",
       "through": [
         "public.emit"
       ]

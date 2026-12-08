@@ -129,6 +129,7 @@ impl Hygiene {
     }
 
     /// The entries of the stable key: one for each part, in the contract file of the defect.
+    #[cfg(test)]
     pub(crate) fn parts(&self) -> (&str, &[String]) {
         (&self.place, &self.parts)
     }

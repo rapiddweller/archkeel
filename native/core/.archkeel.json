@@ -23,7 +23,7 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core runs the build-time contract tree check and emits build metadata through build-support: check_tree, emit.",
       "through": [
         "public.check_tree",
         "public.emit"
@@ -31,7 +31,7 @@
     },
     {
       "component": "native-collect",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on collect, and the public list of collect as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core invokes the linked collectors, prepares rustc facts and tracks progress through collect: check, prepare_rustc_facts, steps.",
       "through": [
         "public.check",
         "public.prepare_rustc_facts",
@@ -57,19 +57,14 @@
     },
     {
       "component": "native-eval",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE on eval, and the public list of eval as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core delegates contract hygiene, reach decisions, verification evaluation, run verdicts and rule window metadata to eval: contract_hygiene, decide_reach, decide_run, evaluate_verification, rule_window_kinds, static_serving.",
       "through": [
         "public.contract_hygiene",
-        "public.contract_hygiene_archkeel_eval",
         "public.decide_reach",
-        "public.decide_reach_archkeel_eval",
         "public.decide_run",
-        "public.decide_run_archkeel_eval",
         "public.evaluate_verification",
         "public.rule_window_kinds",
-        "public.rule_window_kinds_archkeel_eval",
-        "public.static_serving",
-        "public.static_serving_archkeel_eval"
+        "public.static_serving"
       ]
     },
     {
@@ -84,14 +79,11 @@
     },
     {
       "component": "native-model",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core reads gap classification, module scope and fact measures from the model: gap_kind, in_scope, measure_facts.",
       "through": [
         "public.gap_kind",
-        "public.gap_kind_archkeel_model",
         "public.in_scope",
-        "public.in_scope_archkeel_model",
-        "public.measure_facts",
-        "public.measure_facts_archkeel_model"
+        "public.measure_facts"
       ]
     },
     {

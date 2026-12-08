@@ -54,159 +54,35 @@
       "id": "public",
       "operations": [
         {
-          "name": "cycle_path",
-          "binding": "native.archkeel_model.closed_path:cycle_path"
-        },
-        {
-          "name": "cycles_of_components",
-          "binding": "native.archkeel_model.component_cycles:cycles_of_components"
-        },
-        {
-          "name": "component_members",
-          "binding": "native.archkeel_model.condensation:component_members"
-        },
-        {
-          "name": "data_of",
-          "binding": "native.archkeel_model.coverage:data_of"
-        },
-        {
-          "name": "incomplete",
-          "binding": "native.archkeel_model.coverage:incomplete"
-        },
-        {
-          "name": "shortest_import_chains",
-          "binding": "native.archkeel_model.direction_chains:shortest_import_chains"
-        },
-        {
-          "name": "near",
-          "binding": "native.archkeel_model.door_match:near"
-        },
-        {
-          "name": "sites_of",
-          "binding": "native.archkeel_model.door_match:sites_of"
-        },
-        {
-          "name": "classes",
-          "binding": "native.archkeel_model.gap_class:classes"
-        },
-        {
-          "name": "effect_gaps",
-          "binding": "native.archkeel_model.gap_class:effect_gaps"
-        },
-        {
-          "name": "effect_of",
-          "binding": "native.archkeel_model.gap_class:effect_of"
-        },
-        {
-          "name": "has_site",
-          "binding": "native.archkeel_model.gap_class:has_site"
-        },
-        {
-          "name": "nature",
-          "binding": "native.archkeel_model.gap_class:nature"
-        },
-        {
-          "name": "indirect_anchor",
-          "binding": "native.archkeel_model.gaps:indirect_anchor"
-        },
-        {
-          "name": "id_of",
-          "binding": "native.archkeel_model.ids:id_of"
-        },
-        {
-          "name": "opaque_surface",
-          "binding": "native.archkeel_model.interface:opaque_surface"
-        },
-        {
-          "name": "withheld_cause",
-          "binding": "native.archkeel_model.interface:withheld_cause"
-        },
-        {
-          "name": "withheld_hops",
-          "binding": "native.archkeel_model.interface:withheld_hops"
-        },
-        {
-          "name": "measure_facts",
-          "binding": "native.archkeel_model.measures:measure_facts"
-        },
-        {
           "name": "claims",
-          "binding": "native.archkeel_model.ownership:claims"
-        },
-        {
-          "name": "in_scope",
-          "binding": "native.archkeel_model.ownership:in_scope"
-        },
-        {
-          "name": "owner_of",
-          "binding": "native.archkeel_model.ownership:owner_of"
-        },
-        {
-          "name": "owners",
-          "binding": "native.archkeel_model.ownership:owners"
-        },
-        {
-          "name": "pairs",
-          "binding": "native.archkeel_model.pair_gaps:pairs"
-        },
-        {
-          "name": "kind_word",
-          "binding": "native.archkeel_model.premises:kind_word"
-        },
-        {
-          "name": "of_kind_word",
-          "binding": "native.archkeel_model.premises:of_kind_word"
-        },
-        {
-          "name": "premise_words",
-          "binding": "native.archkeel_model.premises:premise_words"
-        },
-        {
-          "name": "gap_kind",
-          "binding": "native.archkeel_model.reason_key:gap_kind"
-        },
-        {
-          "name": "stable",
-          "binding": "native.archkeel_model.reason_key:stable"
-        },
-        {
-          "name": "module_id",
-          "binding": "native.archkeel_model.symbols:module_id"
-        },
-        {
-          "name": "read_tree",
-          "binding": "native.archkeel_model.uml_tree:read_tree"
-        },
-        {
-          "name": "claims_archkeel_model",
           "binding": "native.archkeel_model:claims"
         },
         {
-          "name": "cycle_path_archkeel_model",
+          "name": "cycle_path",
           "binding": "native.archkeel_model:cycle_path"
         },
         {
-          "name": "cycles_of_components_archkeel_model",
+          "name": "cycles_of_components",
           "binding": "native.archkeel_model:cycles_of_components"
         },
         {
-          "name": "gap_kind_archkeel_model",
+          "name": "gap_kind",
           "binding": "native.archkeel_model:gap_kind"
         },
         {
-          "name": "in_scope_archkeel_model",
+          "name": "in_scope",
           "binding": "native.archkeel_model:in_scope"
         },
         {
-          "name": "indirect_anchor_archkeel_model",
+          "name": "indirect_anchor",
           "binding": "native.archkeel_model:indirect_anchor"
         },
         {
-          "name": "kind_word_archkeel_model",
+          "name": "kind_word",
           "binding": "native.archkeel_model:kind_word"
         },
         {
-          "name": "measure_facts_archkeel_model",
+          "name": "measure_facts",
           "binding": "native.archkeel_model:measure_facts"
         },
         {
@@ -214,16 +90,8 @@
           "binding": "native.archkeel_model:nearby_reach_sites"
         },
         {
-          "name": "of_kind_word_archkeel_model",
-          "binding": "native.archkeel_model:of_kind_word"
-        },
-        {
-          "name": "owner_of_archkeel_model",
+          "name": "owner_of",
           "binding": "native.archkeel_model:owner_of"
-        },
-        {
-          "name": "premise_words_archkeel_model",
-          "binding": "native.archkeel_model:premise_words"
         },
         {
           "name": "reach_sites",
@@ -234,23 +102,19 @@
           "binding": "native.archkeel_model:read_uml_tree"
         },
         {
-          "name": "shortest_import_chains_archkeel_model",
+          "name": "shortest_import_chains",
           "binding": "native.archkeel_model:shortest_import_chains"
-        },
-        {
-          "name": "stable_archkeel_model",
-          "binding": "native.archkeel_model:stable"
         },
         {
           "name": "symbol_module_id",
           "binding": "native.archkeel_model:symbol_module_id"
         },
         {
-          "name": "withheld_cause_archkeel_model",
+          "name": "withheld_cause",
           "binding": "native.archkeel_model:withheld_cause"
         },
         {
-          "name": "withheld_hops_archkeel_model",
+          "name": "withheld_hops",
           "binding": "native.archkeel_model:withheld_hops"
         }
       ]
@@ -846,11 +710,6 @@
       "kind": "opaque",
       "name": "SignatureRelation",
       "binding": "native.archkeel_model:SignatureRelation"
-    },
-    {
-      "kind": "opaque",
-      "name": "Stable",
-      "binding": "native.archkeel_model.reason_key:Stable"
     },
     {
       "kind": "opaque",

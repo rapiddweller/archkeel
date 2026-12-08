@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "uml",
   "responsibilities": [
-    "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data. Place the cards with `window.ArchkeelReportPlacement.layout`, a technical dependency: a script that `explorer.html` loads, served by the Shell."
+    "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data. Place the cards directly with `elkjs`."
   ],
   "forbidden_responsibilities": [
     "Request data, edit contracts or decide a verdict."

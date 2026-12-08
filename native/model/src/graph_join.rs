@@ -35,7 +35,7 @@ pub enum JoinRefusal {
 ///
 /// # Errors
 /// A module name held by two parts.
-pub fn distinct_modules(modules: &[Vec<&str>]) -> Result<(), JoinRefusal> {
+pub(crate) fn distinct_modules(modules: &[Vec<&str>]) -> Result<(), JoinRefusal> {
     let mut owner: BTreeMap<&str, usize> = BTreeMap::new();
     for (part, names) in modules.iter().enumerate() {
         for name in names {

@@ -39,28 +39,20 @@
     },
     {
       "component": "native-model",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-EVAL, COMP-NATIVE-EVAL-DECIDE, COMP-NATIVE-EVAL-RULES, COMP-NATIVE-EVAL-VIOLATION on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "eval reads topology, ownership, reach sites, UML trees and withheld route causes from the model: claims, cycle_path, cycles_of_components, in_scope, nearby_reach_sites, owner_of, reach_sites, read_uml_tree, shortest_import_chains, symbol_module_id, withheld_cause, withheld_hops.",
       "through": [
         "public.claims",
-        "public.claims_archkeel_model",
         "public.cycle_path",
-        "public.cycle_path_archkeel_model",
         "public.cycles_of_components",
-        "public.cycles_of_components_archkeel_model",
         "public.in_scope",
-        "public.in_scope_archkeel_model",
         "public.nearby_reach_sites",
         "public.owner_of",
-        "public.owner_of_archkeel_model",
         "public.reach_sites",
         "public.read_uml_tree",
         "public.shortest_import_chains",
-        "public.shortest_import_chains_archkeel_model",
         "public.symbol_module_id",
         "public.withheld_cause",
-        "public.withheld_cause_archkeel_model",
-        "public.withheld_hops",
-        "public.withheld_hops_archkeel_model"
+        "public.withheld_hops"
       ]
     }
   ],
@@ -69,211 +61,35 @@
       "id": "public",
       "operations": [
         {
-          "name": "check",
-          "binding": "native.archkeel_eval.assignment:check"
-        },
-        {
-          "name": "fixed_runtime_load",
-          "binding": "native.archkeel_eval.builtin:fixed_runtime_load"
-        },
-        {
-          "name": "windows_accepted",
-          "binding": "native.archkeel_eval.builtin:windows_accepted"
-        },
-        {
-          "name": "assess",
-          "binding": "native.archkeel_eval.construct_match:assess"
-        },
-        {
-          "name": "check_constructs",
-          "binding": "native.archkeel_eval.constructs:check"
-        },
-        {
-          "name": "check_cycles",
-          "binding": "native.archkeel_eval.cycles:check"
-        },
-        {
-          "name": "decide",
-          "binding": "native.archkeel_eval.decide:decide"
-        },
-        {
-          "name": "forbidden",
-          "binding": "native.archkeel_eval.direction:forbidden"
-        },
-        {
-          "name": "item_route_hold",
-          "binding": "native.archkeel_eval.direction:item_route_hold"
-        },
-        {
-          "name": "layers",
-          "binding": "native.archkeel_eval.direction:layers"
-        },
-        {
-          "name": "requires",
-          "binding": "native.archkeel_eval.direction:requires"
-        },
-        {
-          "name": "siblings",
-          "binding": "native.archkeel_eval.direction:siblings"
-        },
-        {
-          "name": "complete_scope",
-          "binding": "native.archkeel_eval.external:complete_scope"
-        },
-        {
-          "name": "dependency_named",
-          "binding": "native.archkeel_eval.external:dependency_named"
-        },
-        {
-          "name": "dependency_scope",
-          "binding": "native.archkeel_eval.external:dependency_scope"
-        },
-        {
-          "name": "reads_excluded_sources",
-          "binding": "native.archkeel_eval.gap_effects:reads_excluded_sources"
-        },
-        {
           "name": "contract_hygiene",
-          "binding": "native.archkeel_eval.hygiene:contract_hygiene"
-        },
-        {
-          "name": "check_interface",
-          "binding": "native.archkeel_eval.interface:check"
-        },
-        {
-          "name": "check_layout",
-          "binding": "native.archkeel_eval.layout:check"
-        },
-        {
-          "name": "decide_reach",
-          "binding": "native.archkeel_eval.premises:decide_reach"
-        },
-        {
-          "name": "for_rule",
-          "binding": "native.archkeel_eval.premises:for_rule"
-        },
-        {
-          "name": "static_serving",
-          "binding": "native.archkeel_eval.premises:static_serving"
-        },
-        {
-          "name": "interface_crossings",
-          "binding": "native.archkeel_eval.provider_door:interface_crossings"
-        },
-        {
-          "name": "unresolved_publications",
-          "binding": "native.archkeel_eval.provider_door:unresolved_publications"
-        },
-        {
-          "name": "judge",
-          "binding": "native.archkeel_eval.published:judge"
-        },
-        {
-          "name": "reads_pair",
-          "binding": "native.archkeel_eval.published:reads_pair"
-        },
-        {
-          "name": "receipt",
-          "binding": "native.archkeel_eval.published:receipt"
-        },
-        {
-          "name": "crossings",
-          "binding": "native.archkeel_eval.requires:crossings"
-        },
-        {
-          "name": "pair_dropped",
-          "binding": "native.archkeel_eval.requires:pair_dropped"
-        },
-        {
-          "name": "pair_permitted",
-          "binding": "native.archkeel_eval.requires:pair_permitted"
-        },
-        {
-          "name": "decide_run",
-          "binding": "native.archkeel_eval.run:decide_run"
-        },
-        {
-          "name": "decide_system",
-          "binding": "native.archkeel_eval.run:decide_system"
-        },
-        {
-          "name": "read_rule",
-          "binding": "native.archkeel_eval.scope_order:read_rule"
-        },
-        {
-          "name": "run_causes",
-          "binding": "native.archkeel_eval.scope_order:run_causes"
-        },
-        {
-          "name": "dependency_sides",
-          "binding": "native.archkeel_eval.selection:dependency_sides"
-        },
-        {
-          "name": "layer_components",
-          "binding": "native.archkeel_eval.selection:layer_components"
-        },
-        {
-          "name": "source_has_modules",
-          "binding": "native.archkeel_eval.selection:source_has_modules"
-        },
-        {
-          "name": "shape",
-          "binding": "native.archkeel_eval.sides:shape"
-        },
-        {
-          "name": "decide_uml",
-          "binding": "native.archkeel_eval.uml:decide_uml"
-        },
-        {
-          "name": "check_unused_public",
-          "binding": "native.archkeel_eval.unused_public:check"
-        },
-        {
-          "name": "rule_window_kinds",
-          "binding": "native.archkeel_eval.window_effects:rule_window_kinds"
-        },
-        {
-          "name": "rule_windows",
-          "binding": "native.archkeel_eval.window_effects:rule_windows"
-        },
-        {
-          "name": "contract_hygiene_archkeel_eval",
           "binding": "native.archkeel_eval:contract_hygiene"
         },
         {
-          "name": "decide_reach_archkeel_eval",
+          "name": "decide_reach",
           "binding": "native.archkeel_eval:decide_reach"
         },
         {
-          "name": "decide_run_archkeel_eval",
+          "name": "decide_run",
           "binding": "native.archkeel_eval:decide_run"
-        },
-        {
-          "name": "decide_system_archkeel_eval",
-          "binding": "native.archkeel_eval:decide_system"
         },
         {
           "name": "evaluate",
           "binding": "native.archkeel_eval:evaluate"
         },
         {
-          "name": "evaluate_tree",
-          "binding": "native.archkeel_eval:evaluate_tree"
-        },
-        {
           "name": "evaluate_verification",
           "binding": "native.archkeel_eval:evaluate_verification"
         },
         {
-          "name": "rule_window_kinds_archkeel_eval",
+          "name": "rule_window_kinds",
           "binding": "native.archkeel_eval:rule_window_kinds"
         },
         {
-          "name": "shape_archkeel_eval",
+          "name": "shape",
           "binding": "native.archkeel_eval:shape"
         },
         {
-          "name": "static_serving_archkeel_eval",
+          "name": "static_serving",
           "binding": "native.archkeel_eval:static_serving"
         }
       ]

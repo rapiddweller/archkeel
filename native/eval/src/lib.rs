@@ -16,7 +16,7 @@
 //! resolved imports with their typed targets, the modules and the owners (AD-372).
 //!
 //! An inside-contract tree (AD-385): each contract of the tree has its own model with the source
-//! domain of its mount, and each rule reads the model of its own contract (`evaluate_tree`).
+//! domain of its mount, and each rule reads the model of its own contract (`evaluate_verification`).
 //!
 //! Slice S5 decides the direction kinds (AD-380): `forbidden_dependency`, `sibling_isolation`,
 //! `complete_requires` and `layer_order`.
@@ -248,17 +248,6 @@ pub fn evaluate_verification<'m>(
         approvals,
         coverage,
     }
-}
-
-/// The outcome of each rule of each contract of a tree: the root rules first, then the rules of
-/// each mount in the order of the walk. Each rule reads the model of its own contract (AD-385).
-pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
-    let scope = proof::Scope::of(tree.root(), Some(tree));
-    tree.models()
-        .flat_map(|model| {
-            evaluate_scanned(model, None, None, &WindowApprovals::decide(model), &scope)
-        })
-        .collect()
 }
 
 #[cfg(feature = "test-rule-count")]

@@ -8,7 +8,7 @@
     "Read the project files of the command line (options, configuration and a missing configuration to draft) and run the local Studio HTTP server and its static routes."
   ],
   "forbidden_responsibilities": [
-    "Decide a verdict, a rule result or a status: the Core owns every verdict and the Shell only shows it.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it.",
     "Collect architecture facts or read source code to judge it.",
     "Widen what a component may use: a grant is a decision of a person, never a copy of what the code uses."
   ],

@@ -16,7 +16,7 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "dart emits build provenance metadata through build-support: emit.",
       "through": [
         "public.emit"
       ]
@@ -41,7 +41,7 @@
     },
     {
       "component": "native-pytext",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-RECORDS, COMP-NATIVE-DART-TEXT on pytext, and the public list of pytext as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "dart splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
       "through": [
         "public.line_count",
         "public.rstrip",

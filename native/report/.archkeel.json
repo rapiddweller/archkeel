@@ -26,10 +26,9 @@
     },
     {
       "component": "native-eval",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-PAYLOAD, COMP-NATIVE-REPORT-RULING on eval, and the public list of eval as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "report reads rule shapes from eval to build explain sections: shape.",
       "through": [
-        "public.shape",
-        "public.shape_archkeel_eval"
+        "public.shape"
       ]
     },
     {
@@ -42,16 +41,12 @@
     },
     {
       "component": "native-model",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-PAGE, COMP-NATIVE-REPORT-RULING on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "report reads ownership claims, gap classification, indirect anchors and premise words from the model: claims, gap_kind, indirect_anchor, kind_word.",
       "through": [
         "public.claims",
-        "public.claims_archkeel_model",
         "public.gap_kind",
-        "public.gap_kind_archkeel_model",
         "public.indirect_anchor",
-        "public.indirect_anchor_archkeel_model",
-        "public.kind_word",
-        "public.kind_word_archkeel_model"
+        "public.kind_word"
       ]
     }
   ],

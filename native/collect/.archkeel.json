@@ -104,10 +104,6 @@
           "binding": "native.archkeel_collect:prepare_rustc_facts"
         },
         {
-          "name": "read_system",
-          "binding": "native.archkeel_collect:read_system"
-        },
-        {
           "name": "steps",
           "binding": "native.archkeel_collect:steps"
         }
