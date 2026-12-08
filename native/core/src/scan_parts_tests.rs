@@ -366,3 +366,52 @@ fn a_declared_dependency_across_the_profiles_is_neither_a_violation_nor_a_measur
     assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
     assert_eq!(frame["violations"].as_object().map(|m| m.len()), Some(0));
 }
+
+fn with_python_not_ts(root: &Path) {
+    let mut shop = node(root, ".archkeel.json");
+    shop["rules"].as_array_mut().unwrap().push(json!({"id": "PY-NOT-TS", "kind": "forbidden_dependency",
+        "source": "p", "target": "t", "include_type_checking": true, "rationale": "Python must not import TypeScript.",
+        "provenance": ["docs/target.md"], "decided_by": "architect"}));
+    write(root, ".archkeel.json", &shop);
+}
+
+/// No import fact joins two languages: a dependency rule over a Python source and a TypeScript target is UNKNOWN and
+/// names its rule id. It is never PASS or FAIL from nothing.
+#[test]
+fn a_dependency_rule_across_the_profiles_is_unknown_and_names_its_rule() {
+    let root = mixed("mixed-e");
+    with_python_not_ts(&root);
+    let frame = system_mixed(&root);
+    assert_eq!(
+        verdict(&frame, "PY-NOT-TS"),
+        "UNKNOWN",
+        "{}",
+        summary(&frame)
+    );
+    assert_eq!(frame["status"], "UNKNOWN");
+    assert!(
+        summary(&frame).contains("PY-NOT-TS needs code-level evidence"),
+        "{}",
+        summary(&frame)
+    );
+}
+
+/// A declared `requires` across the profiles is no measured edge: the rule stays UNKNOWN beside it.
+#[test]
+fn a_declared_requires_does_not_decide_a_dependency_rule_across_the_profiles() {
+    let root = mixed("mixed-f");
+    with_python_not_ts(&root);
+    let mut web = node(&root, "ts/src/t/.archkeel.json");
+    web["requires"] = json!([{"component": "py", "rationale": "Call the Python service over HTTP.", "through": [], "modules": ["p.x"]}]);
+    let mut py = node(&root, "py/src/p/.archkeel.json");
+    py["modules"] = json!(["p.x"]);
+    write(&root, "py/src/p/.archkeel.json", &py);
+    write(&root, "ts/src/t/.archkeel.json", &web);
+    let frame = system_mixed(&root);
+    assert_eq!(
+        verdict(&frame, "PY-NOT-TS"),
+        "UNKNOWN",
+        "{}",
+        summary(&frame)
+    );
+}
