@@ -173,7 +173,7 @@ fn the_native_workspace_collects_without_a_shell_reply() {
     let root = crate::repository::tests::scratch("native");
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     fs::create_dir_all(root.join("native")).unwrap();
-    for entry in fs::read_dir(source).unwrap() {
+    for entry in fs::read_dir(&source).unwrap() {
         let entry = entry.unwrap();
         if entry.file_name() == "target" {
             continue;
@@ -185,6 +185,8 @@ fn the_native_workspace_collects_without_a_shell_reply() {
             fs::copy(entry.path(), target).unwrap();
         }
     }
+    // The root contract lives beside `native/`, not inside it.
+    fs::copy(source.join("../.archkeel.json"), root.join(".archkeel.json")).unwrap();
     commit(&root);
     let identity = Identity {
         config: "native/archkeel.toml",
