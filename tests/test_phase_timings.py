@@ -46,7 +46,7 @@ def test_the_receipt_sets_no_limit_and_the_table_says_so() -> None:
 def test_reference_report_writes_distinct_pages_and_measures_render(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The nightly command asks the real core for a report file: the published JSON frame.
+    """The nightly command asks the real core for a report file: the JSON frame.
 
     The HTML page and its render phase are retired with the HTML Report (#2527). What stays: the
     render phase of the frame encoding is measured (> 0), and each run writes its own file with
