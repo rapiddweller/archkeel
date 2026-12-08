@@ -121,6 +121,7 @@ class Options(argparse.Namespace):
     all: bool = False
     verbose: bool = False
     summary: bool = False
+    no_color: bool = False
     action: str = ""
     agent: str = ""
     output: Path | None = None
@@ -243,6 +244,7 @@ def parse(argv: Sequence[str]) -> Options:
     parser.add_argument("--root", type=Path)
     if command not in {Command.SKILL, Command.EXPLORE}:
         parser.add_argument("--all", action="store_true")
+        parser.add_argument("--no-color", action="store_true")
         parser.add_argument("--verbose", action="store_true")
     if command is Command.SKILL:
         parser.add_argument("action", choices=["install"])

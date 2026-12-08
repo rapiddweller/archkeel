@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import sys
 import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -41,6 +43,8 @@ from .core_init import _run_init
 from .core_json import CoreRefused, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
+from .core_verdict_view import Style, github_summary_path, terminal_style
+from .core_verdict_view import render as render_verdict
 from .core_words import fix_for, plain
 from .init_draft import DOCUMENT
 from .native_scan import SCAN_PROTOCOL, SCAN_RESPONSE_BYTES, exchange, identity, scan_progress
@@ -196,6 +200,7 @@ def _print_text(
             options.command, frame, code, files, problems, outcome=outcome, scanned=scanned
         )
         print("\n".join(lines))
+        _print_verdict(options, document)
     else:
         system = document.get("system")
         lines = render(
@@ -214,8 +219,25 @@ def _print_text(
             print(target)
         if options.output is not None and not failures:
             print(f"Report written to {options.output}")
+        _print_verdict(options, document)
         if options.verbose:
             print(f"Core: {binary}; engine: {frame.engine}; code digest: {frame.code_digest}")
+
+
+def _print_verdict(options: Options, document: Mapping[str, object]) -> None:
+    """The published verification result as text, and as Markdown for a GitHub job summary.
+
+    A refusal, a technical failure and a discovery carry no `verification`: nothing prints here,
+    so none of them can show a verification PASS.
+    """
+    result = document.get("verification")
+    if not isinstance(result, Mapping):
+        return
+    style = terminal_style(sys.stdout, os.environ, no_color=options.no_color)
+    print(render_verdict(result, style, show_all=options.all))
+    if (path := github_summary_path()) is not None:
+        with open(path, "a", encoding="utf-8") as stream:
+            stream.write(render_verdict(result, Style.MARKDOWN, show_all=options.all) + "\n")
 
 
 def _decide(options: Options, mode: OutputMode) -> int:

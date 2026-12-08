@@ -209,7 +209,10 @@ def test_a_dart_scan_of_a_tree_without_dart_sources_is_unknown(built: Path) -> N
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "no pubspec.yaml at the snapshot root" in done.stdout
-    assert '"PASS"' not in done.stdout
+    frame = json.loads(done.stdout)["frame"]
+    # No rule reads PASS, and the counter of PASS rules is zero (the counter key is named `PASS`).
+    assert frame["rules"] and all(row[1] != "PASS" for row in frame["rules"].values())
+    assert frame["verification"]["counts"]["PASS"] == 0
 
 
 @pytest.mark.parametrize("grant", [False, True])

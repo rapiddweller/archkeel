@@ -41,7 +41,8 @@ _COMMON: Final = """\
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
 usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
-                         [--json | --text | --summary] [--all] [--verbose]
+                         [--json | --text | --summary] [--all] [--no-color]
+                        [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 

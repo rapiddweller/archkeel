@@ -1,0 +1,246 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""One renderer of the published verification result, in three styles.
+
+Input: the key `verification` of the core frame (`native/report/src/verification.rs`). This module
+reads it and decides nothing: it counts nothing, groups nothing and never maps a status. The core
+published the counters, the findings, the gaps, the unknown rules and the premises.
+
+Styles: `PLAIN` (no escape code; the default), `ANSI` (a terminal that allows colour) and
+`MARKDOWN` (the GitHub job summary). A status is always a text label; colour only adds to it.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping, Sequence
+from enum import StrEnum
+from typing import Final, TextIO
+
+from .core_words import readable
+
+LABELS: Final = {
+    "PASS": "PASS",
+    "CONDITIONAL_PASS": "CONDITIONAL PASS",
+    "UNKNOWN": "UNKNOWN",
+    "FAIL": "FAIL",
+}
+_COLOURS: Final = {"PASS": "32", "CONDITIONAL_PASS": "33", "UNKNOWN": "33", "FAIL": "31"}
+LISTED: Final = 20
+GITHUB_SUMMARY: Final = "GITHUB_STEP_SUMMARY"
+
+
+class Style(StrEnum):
+    """How the result reads: plain text, a colour terminal or GitHub Markdown."""
+
+    PLAIN = "plain"
+    ANSI = "ansi"
+    MARKDOWN = "markdown"
+
+
+def terminal_style(stream: TextIO, environment: Mapping[str, str], *, no_color: bool) -> Style:
+    """ANSI only for a terminal, with NO_COLOR unset and no `--no-color`; plain text otherwise."""
+    if no_color or environment.get("NO_COLOR") or environment.get("TERM") == "dumb":
+        return Style.PLAIN
+    return Style.ANSI if stream.isatty() else Style.PLAIN
+
+
+def github_summary_path(environment: Mapping[str, str] | None = None) -> str | None:
+    """The file that a GitHub job reads as its summary, when the run is such a job."""
+    return (environment if environment is not None else os.environ).get(GITHUB_SUMMARY) or None
+
+
+def _label(status: str) -> str:
+    return LABELS.get(status, status)
+
+
+def _text(value: object) -> str:
+    return readable(str(value))
+
+
+def _place(places: object) -> str:
+    if not isinstance(places, Sequence) or not places:
+        return "no source location"
+    first = places[0]
+    if not isinstance(first, Mapping):
+        return "no source location"
+    column = first.get("column")
+    tail = f":{column}" if isinstance(column, int) else ""
+    return f"{first.get('path')}:{first.get('line')}{tail}"
+
+
+def _ends(row: Mapping[str, object]) -> str:
+    source, target = row.get("source_component"), row.get("target_component")
+    if source and target:
+        return f"{source} -> {target}"
+    return str(source or target or "-")
+
+
+def render(
+    result: Mapping[str, object], style: Style = Style.PLAIN, *, show_all: bool = False
+) -> str:
+    """The summary of one verification result."""
+    return _Writer(result, style, LISTED if not show_all else None).text()
+
+
+class _Writer:
+    def __init__(self, result: Mapping[str, object], style: Style, limit: int | None) -> None:
+        self.result, self.style, self.limit = result, style, limit
+
+    def tag(self, status: str) -> str:
+        label = f"[{_label(status)}]"
+        if self.style is Style.ANSI and status in _COLOURS:
+            return f"\x1b[1;{_COLOURS[status]}m{label}\x1b[0m"
+        return f"**{label}**" if self.style is Style.MARKDOWN else label
+
+    def rows(self, key: str) -> list[Mapping[str, object]]:
+        found = self.result.get(key)
+        return [row for row in found if isinstance(row, Mapping)] if isinstance(found, list) else []
+
+    def counts(self) -> Mapping[str, object]:
+        counts = self.result.get("counts")
+        return counts if isinstance(counts, Mapping) else {}
+
+    def head(self) -> list[str]:
+        status = str(self.result.get("status"))
+        revision = self.result.get("revision")
+        revision = revision if isinstance(revision, Mapping) else {}
+        head = str(revision.get("git_head") or "no revision")[:12]
+        state = "uncommitted changes" if revision.get("dirty") else "clean tree"
+        digest = str(revision.get("contract_digest") or "no contract")[:12]
+        counts = self.counts()
+        counters = " · ".join(f"{_label(word)} {counts.get(word, 0)}" for word in LABELS)
+        found = (
+            f"Findings (proven violations): {self.result.get('findings_count', 0)} · "
+            f"coverage gaps: {self.result.get('gaps_count', 0)}"
+        )
+        scope = f"Scope: {self.result.get('scope')} · revision {head} ({state}) · contract {digest}"
+        if self.style is Style.MARKDOWN:
+            table = ["| " + " | ".join(_label(w) for w in LABELS) + " |", "|---|---|---|---|"]
+            table.append("| " + " | ".join(str(counts.get(w, 0)) for w in LABELS) + " |")
+            return [
+                f"## ArchKeel verification: {self.tag(status)}",
+                "",
+                scope,
+                "",
+                *table,
+                "",
+                found,
+            ]
+        title = f"ArchKeel verification: {self.tag(status)}"
+        return [title, scope, f"Rules: {counters}", found]
+
+    def cut(self, rows: list[Mapping[str, object]]) -> tuple[list[Mapping[str, object]], int]:
+        if self.limit is None or len(rows) <= self.limit:
+            return rows, 0
+        return rows[: self.limit], len(rows) - self.limit
+
+    def bullet(self, tag: str, title: str, *details: str) -> list[str]:
+        if self.style is Style.MARKDOWN:
+            return [f"- {tag} {title}", *(f"  - {line}" for line in details if line)]
+        pad = " " * (len(_strip(tag)) + 3)
+        return [f"  {tag} {title}", *(f"{pad}{line}" for line in details if line)]
+
+    def section(self, title: str, count: int) -> list[str]:
+        heading = f"{title} ({count})"
+        return ["", f"### {heading}" if self.style is Style.MARKDOWN else heading]
+
+    def findings(self) -> list[str]:
+        rows, more = self.cut(self.rows("findings"))
+        if not rows:
+            return []
+        out = self.section("Findings", int(str(self.result.get("findings_count", len(rows)))))
+        for row in rows:
+            guidance = f"guidance: {row['guidance']}" if row.get("guidance") else ""
+            declared = "from a declared reach" if row.get("from_declared_reach") else ""
+            out += self.bullet(
+                self.tag("FAIL"),
+                f"{row.get('rule')}  {_ends(row)}  {_place(row.get('locations'))}",
+                _text(f"{row.get('source')} -> {row.get('target')}")
+                if row.get("target")
+                else _text(row.get("source")),
+                f"reason: {_text(row.get('cause'))}",
+                "evidence: " + ", ".join(str(e) for e in _items(row.get("evidence"))),
+                guidance,
+                declared,
+            )
+        return out + self.more(more, "findings")
+
+    def unknown(self) -> list[str]:
+        rows, more = self.cut(self.rows("unknown"))
+        if not rows:
+            return []
+        out = self.section("Unknown rules: evidence is missing", len(self.rows("unknown")))
+        for row in rows:
+            holds = [
+                f"hold: {_text(h.get('reason'))}"
+                for h in _items(row.get("holds"))
+                if isinstance(h, Mapping)
+            ]
+            out += self.bullet(
+                self.tag("UNKNOWN"),
+                f"{row.get('rule')}  ({row.get('why')})",
+                f"missing: {_text(row.get('missing') or 'the core names no text')}",
+                *holds[:3],
+            )
+        return out + self.more(more, "unknown rules")
+
+    def premises(self) -> list[str]:
+        rows, more = self.cut(self.rows("premises"))
+        if not rows:
+            return []
+        out = self.section("Premises of a pass", len(self.rows("premises")))
+        for row in rows:
+            who = ", ".join(
+                f"{name} {row[key]}"
+                for name, key in (("decided by", "decided_by"), ("approved by", "approved_by"))
+                if row.get(key)
+            )
+            out += self.bullet(
+                self.tag("CONDITIONAL_PASS") if row.get("premise_id") else "[PREMISE]",
+                f"{row.get('rule')}  {row.get('kind')}: {_text(row.get('subject'))}",
+                f"premise: {row.get('premise_id')}" if row.get("premise_id") else "",
+                who,
+            )
+        return out + self.more(more, "premises")
+
+    def gaps(self) -> list[str]:
+        rows, more = self.cut(self.rows("gaps"))
+        if not rows:
+            return []
+        out = self.section(
+            "Coverage gaps (not violations)", int(str(self.result.get("gaps_count", len(rows))))
+        )
+        for row in rows:
+            action = f"action: {row['action']}" if row.get("action") else ""
+            out += self.bullet(
+                "[GAP]",
+                f"{row.get('kind')} ({row.get('source')})",
+                _text(row.get("reason")),
+                action,
+            )
+        return out + self.more(more, "gaps")
+
+    def more(self, count: int, noun: str) -> list[str]:
+        return [f"  and {count} more {noun}; use --all or --json"] if count else []
+
+    def text(self) -> str:
+        lines = [*self.head(), *self.findings(), *self.unknown(), *self.premises(), *self.gaps()]
+        return "\n".join(lines)
+
+
+def _items(value: object) -> list[object]:
+    return list(value) if isinstance(value, list) else []
+
+
+def _strip(text: str) -> str:
+    out, skip = [], False
+    for char in text:
+        if skip:
+            skip = char != "m"
+        elif char == "\x1b":
+            skip = True
+        else:
+            out.append(char)
+    return "".join(out)
