@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument } from "../model/contract-edit-model.js";
+import { describeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument } from "../model/contract-edit-model.js";
 import { Choose, Field } from "./ContractFields.js";
 
 interface Props { component: string; document: NodeDocument; ids: readonly string[]; all: readonly NodeDocument[];
@@ -22,7 +22,7 @@ export function InterfaceEditor({ component, document, stage }: Pick<Props, "com
   return <>
     <h3>Interfaces</h3>
     <ul id="ce-interfaces">{faces.map(entry => <li key={entry.id}>{entry.id}:{" "}
-      {entry.operations.map(op => <span key={op.name}>{op.name}{" "}
+      {entry.operations.map(op => <span key={op.name} className="ce-operation">{describeOperation(op)}{" "}
         <button type="button" onClick={() => { const next = operationFields(op); setFace(entry.id); setName(op.name);
           setBinding(next.binding); setParameters(next.parameters); setReturns(next.returns); setErrors(next.errors); }}>
           Edit {op.name}</button>{" "}

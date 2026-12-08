@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchSearch, fetchVerification } from "../api/studio-api.js";
+import { fetchPreviousVerification, fetchSearch, fetchVerification } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 import {
   selectFindings, shownStatus, type Verification, type VerificationPage, type VerdictWord,
@@ -30,7 +30,9 @@ const NONE: Rows = { findings: [], gaps: [], unknown: [], premises: [], rules: [
 
 // The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
 // are the ones of the core. `onResult` gives the first page to the diagram, which marks the proven violations.
-export function VerificationPanel({ available, onResult, onSelect, onOpen, onDependency }: {
+export function VerificationPanel({ available, loadedRevision, rescanning, onResult, onSelect, onOpen, onDependency }: {
+  // The revision of the Contract on disk, and whether the scan of a saved edit runs: the result is then historical.
+  loadedRevision: string | null; rescanning: boolean;
   available: boolean; onResult(page: VerificationPage | null): void;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
   // Select the drawn dependency between two snapshot elements; false when this scope does not draw it.
@@ -46,6 +48,14 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen, onDep
   const [rule, setRule] = useState("");
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
+  const [previous, setPrevious] = useState<VerificationPage | null>(null);
+  // The run before this one stays inspectable as history: the server keeps its snapshot.
+  useEffect(() => {
+    if (!available) return;
+    let active = true;
+    void fetchPreviousVerification().then(page => { if (active) setPrevious(page); }, () => { if (active) setPrevious(null); });
+    return () => { active = false; };
+  }, [available]);
 
   // The diagram needs the result without the panel being open.
   useEffect(() => { if (available) setRequest({ cursor: "" }); }, [available]);
@@ -96,11 +106,32 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen, onDep
   }
 
   const verification = head?.verification ?? null;
+  // The revision that this scan evaluated, as the Core read it before and after the scan. A result of an older
+  // revision, or one that waits for the scan of a saved edit, is historical at once: nothing is evaluated here.
+  const evaluated = head?.evaluated_revision ?? null;
+  const outdated = rescanning || (loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated);
+  const shownKind = head && outdated && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
   return <details id="verification" hidden={!available} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Verification</summary>
     <div className="verification-panel">
-      {head ? <p id="verification-kind" role="status" data-kind={head.kind}>{KIND_TEXT[head.kind]}</p> : null}
+      {head ? <p id="verification-kind" role="status" data-kind={shownKind}>{KIND_TEXT[shownKind]}</p> : null}
+      {head && verification ? <p id="verification-draft" data-revision={evaluated ?? ""}>
+        Draft verification of revision <code>{evaluated?.slice(0, 12) ?? "not established"}</code>: not authorized.
+        {" "}Authorization: not established by ArchKeel (it is the Git review).
+        {head.run_at ? ` Run at ${new Date(head.run_at * 1000).toLocaleString()}.` : ""}</p> : null}
+      {previous && previous.verification ? <section id="verification-previous" aria-label="Previous run">
+        <h3>Previous run (historical)</h3>
+        <p data-status={previous.verification.status} data-revision={previous.evaluated_revision ?? ""}>
+          {label(previous.verification.status)} · revision <code>{previous.evaluated_revision?.slice(0, 12) ?? "not established"}</code>
+          {previous.verification.revision.git_head ? ` · commit ${previous.verification.revision.git_head.slice(0, 8)}` : ""}
+          {previous.run_at ? ` · ${new Date(previous.run_at * 1000).toLocaleString()}` : ""}
+          {` · ${previous.verification.findings_count} proven violations`}</p>
+        <ul id="verification-previous-findings">{previous.verification.findings.slice(0, 10).map((row, at) =>
+          <li key={row.id ?? at}>{row.rule}: {row.source}{row.target ? ` → ${row.target}` : ""}{" "}
+            {row.locations.map(place => `${place.path}:${place.line}`).join(", ")}</li>)}</ul>
+        <p>Current run: {status ? label(status) : "none"} · revision <code>{evaluated?.slice(0, 12) ?? "not established"}</code></p>
+      </section> : null}
       {head && verification && status ? <>
         <p id="verification-status" data-status={status}>
           <strong>{label(status)}</strong> · scope {verification.scope}

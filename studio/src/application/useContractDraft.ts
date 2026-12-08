@@ -21,6 +21,8 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
   const [rescan, setRescan] = useState<Rescan>({ phase: "idle", text: "" });
   // The component that the editor shows: it survives the new scan, which mounts the page again.
   const [chosen, setChosen] = useState("");
+  // The revision that the disk holds now, read in the background: it differs when another writer saved.
+  const [onDisk, setOnDisk] = useState<string | null>(null);
   const loaded = useRef<ContractTree | null>(null);
 
   const reload = useCallback(async (): Promise<ContractTree | null> => {
@@ -35,6 +37,14 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // Look at the disk every few seconds. The loaded tree is never replaced by this: the person presses Reload.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void readContract().then(value => { if ("documents" in value) setOnDisk(value.revision); }, () => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, []);
 
   const save = useCallback(async () => {
     const start = loaded.current;
@@ -80,7 +90,7 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
   }, [busy, draft, reload, onPersisted]);
 
   return {
-    tree, loadError, draft, applied, refusal, busy, rescan, reload, save, chosen, setChosen,
+    tree, loadError, draft, applied, refusal, busy, rescan, reload, save, chosen, setChosen, onDisk,
     stage: (edit: ContractEdit) => { setRefusal(null); setDraft(previous => [...previous, edit]); },
     unstage: (index: number) => setDraft(previous => previous.filter((_, at) => at !== index)),
     discard: () => { setDraft([]); setRefusal(null); },

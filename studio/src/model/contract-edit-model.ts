@@ -169,6 +169,14 @@ export function editState(input: {
 }
 
 // The fields of the operation form for a written operation: the inverse of operationInput.
+// One line for an operation as the Contract writes it: the typed inputs, the output and the errors.
+export function describeOperation(operation: WrittenOperation): string {
+  const inputs = (operation.signature?.parameters ?? []).map(item => `${item.name}: ${item.type}`).join(", ");
+  const typed = operation.signature ? `(${inputs}) → ${operation.signature.returns}` : "(no signature written)";
+  const errors = operation.errors?.length ? ` errors ${operation.errors.join(", ")}` : "";
+  return `${operation.name}${typed}${errors}`;
+}
+
 export function operationFields(operation: WrittenOperation): {
   binding: string; parameters: string; returns: string; errors: string;
 } {

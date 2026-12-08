@@ -189,5 +189,19 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
             editor.page.evaluate("document.getElementById('studio-more').open = true")
             editor.page.evaluate("document.getElementById('verification').open = true")
             editor.wait(f"{panel} === 'PASS'")
+            # The FAIL stays inspectable as history, beside the current PASS, with its revision.
+            editor.wait("document.getElementById('verification-previous') !== null")
+            previous = editor.text("verification-previous")
+            assert previous.startswith("Previous run (historical)") and "FAIL" in previous
+            assert "REQUIRES" in editor.text("verification-previous-findings")
+            assert "Current run: PASS" in previous
+            old = editor.page.evaluate(
+                "document.querySelector('#verification-previous p').dataset.revision"
+            )
+            new = editor.page.evaluate(
+                "document.getElementById('verification-draft').dataset.revision"
+            )
+            assert old and new and old != new
+            assert new == read_revision(root, release_core)
     commit_tree(root)
     assert _verdict(release_core, root)[0] == "PASS"
