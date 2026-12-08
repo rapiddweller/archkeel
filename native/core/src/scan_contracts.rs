@@ -103,8 +103,8 @@ fn prepared_tree(
     let (path, bytes) = &files.file;
     if contract::is_flat(bytes) {
         return Err(Error::contract(format!(
-            "{path}: not a marker-6 contract node (the flat contract file was removed in 5.0; \
-             write the contract as `.archkeel.json` nodes)"
+            "RETIRED FORMAT: {path}: not a marker-6 contract node (the flat contract file was removed in 5.0). \
+             Run `archkeel init` to draft `.archkeel.json` nodes, or rewrite the contract as nodes by hand"
         )));
     }
     // The path is the root node (`CONTRACT_FILE`): the key `contract` is removed, so no other path exists.
