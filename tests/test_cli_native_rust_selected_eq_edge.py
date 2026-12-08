@@ -254,16 +254,13 @@ def test_a_facade_port_fails_without_a_re_export_of_the_type(
 def test_a_module_port_covers_the_selected_impl(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
-    _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
+    # v6 has no module port: a grant without `through` covers everything that its provider
+    # publishes. The impl of `b` is no caller door (AD-2403), so no grant for it is needed.
+    _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"))
     frame = result["frame"]
-    # KNOWN FALSE FAIL (AD-2403: an impl in a third module is no caller door). v6 has no module
-    # port, so the old grant cannot be written: the edge `a -> d` of the selected impl is judged
-    # and FAILs. Never PASS; the old PASS needs the AD-2403 rule in Eval.
-    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
-    assert {row["cause"] for row in frame["details"]["REQUIRES"]} == {
-        "undeclared component dependency"
-    }
+    assert "REQUIRES" not in frame["details"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert "REQUIRES" not in frame.get("rule_holds", {})
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(

@@ -342,7 +342,6 @@ fn imports(site: &Site) -> Vec<Import> {
         Use::Operation {
             module,
             name,
-            implementation,
             nominal,
             ..
         } => {
@@ -350,11 +349,9 @@ fn imports(site: &Site) -> Vec<Import> {
                 .as_ref()
                 .filter(|_| *nominal)
                 .map(|module| import(module, Some(name)));
-            let physical = implementation
-                .as_ref()
-                .filter(|physical| Some(*physical) != module.as_ref())
-                .map(|module| import(module, None));
-            nominal.into_iter().chain(physical).collect()
+            // The implementation of a trait in a third module belongs to the door of the type
+            // (AD-2260 rule 2, AD-2403): the caller has no crossing to that module.
+            nominal.into_iter().collect()
         }
         Use::Unresolved(_) => vec![import(&site.source, None)],
         Use::Publication { name } => vec![import(&site.source, Some(name))],
