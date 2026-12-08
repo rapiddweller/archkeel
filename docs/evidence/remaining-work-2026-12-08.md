@@ -2,6 +2,22 @@
 
 Reference: the independent audit `c64e9c46f` (PR #2527 comment 7512829790). One register; finding IDs are the audit's. Head: `cutover/v6` (`git log`). Gate: **PR** = before #2527 merges, **REL** = before the 5.0 release, **POST** = after.
 
+## Current verified snapshot (2026-12-08, `cutover/v6` @ `19f23dea3`)
+
+- **Integrated P0 & SND-02 (`657ab4c8e`)**: P0.1 (`contract_revision`, `6f534fe5f`), P0.2 (lossless Studio authoring + legacy snapshot rejection, `c026956ec`), P0.3 (Python `signature_conformity` with measured receiver + selective S8, `e645120b3`), SND-02 (`DuplicateModule` with namespace/scan-roots, `619e1ab64`), P0.4 (installed-wheel E2E, `34fed4469` + `37fd4e452`).
+- **Installed `macOS-arm64` wheel E2E (`657ab4c8e`)**: `LOCAL VERIFIED` **11 passed, 1 skipped (manual protected Git authorization), 0 failed** (`dist/native-657ab4c8e/archkeel-4.0.2.dev3098+g657ab4c8e-py3-none-macosx_11_0_arm64.whl`), and Hosted CI **`48083277922`** `wheel-e2e / Native wheel: macOS arm64` **SUCCESS**.
+- **All 10 `Tests: CLI and core` CI failures resolved (`1e82a991b`)**:
+  - 4 Rust fixtures (`P-rust-story*`, `R-rust-*`): `test_cli_fixture_matrix.py` now sets `ARCHKEEL_ALLOW_BUILD=1` when `language == "rust"` and `facts_unavailable` is false (no lost violations: `UNKNOWN` on `operator_not_allowed` was intended by AD-1130/AD-3426).
+  - 1 TS reflective write (`data-again-value-of-set-prototype`): `Object.setPrototypeOf(table.valueOf(), ...)` is an unapproved runtime window under AD-2260 rule 9 (`FAIL`); moved to `WINDOW_FORMS`.
+  - 2 `K-python-realworld` UML refusals: deduplicated projected selectors in `native/contract/src/node6_projection.rs` (`grant_selectors`).
+  - 1 Python perf (`test_a_statement_with_thousands_of_sites_is_hashed_once`): bounded long-line excerpts in `native/python/src/module.rs` (`Module::evidence`), eliminating O(N^2) ~768 MB line duplication (3.29s local).
+  - 2 Studio tests: `SOURCE_LINE = 166` in `test_explorer_target_interface.py`; relative-to-parent-layer persistence check in `test_explorer_real_target_browser.py[target-shop]`.
+- **All 63 `REQUIRES` crossings resolved by intent (`19f23dea3`)**: declared 10 intentional provider symbols across `native/{contract,model,eval}/.archkeel.json` and narrow `through` grants on `native/{collect,snapshot}/.archkeel.json`.
+- **Gap delta (`1,108 -> 419` on Hosted CI, `-62%`)**: Hosted CI `48083277922` (`PR base checks` job `147536783213`) measured **419 gaps** (down from `1,108` at `c64e9c46f` via AJV function-write fix `-742`). The local `1,919` count was caused by the local worktree symlink `native/target/debug -> ak-cut-target/debug` triggering `+1,551` `Overrides.all` gaps in `native/rust/src/registry_overrides.rs`.
+- **Remaining #2527 / #2458 blockers**:
+  - **#2527 (`cutover/v6` → `release/5.0`)**: Hosted CI green on new candidate SHA; remaining Self-Check items (`13` module cycles, `21` files > 500 lines, `2` `SHELL-ONLY-*` violations, `99` windows) and `AUTH-01` (19 `decided_by: agent` root rules — `EXTERNAL-SHA2` must be tightened by removing `python_collector`, `snapshot`, `report` before owner authorization).
+  - **#2458 (`release/5.0` → `main`)**: Full Architecture Acceptance (`make self-check` exit 0, `AUTH-01`, Shell & Studio layer/interface contracts), real human protected-Git authorization, multi-platform wheels (`Full`), release notes and owner release approval.
+
 ## Delivery plan (top section)
 
 Goal: ONE frozen SHA with green hosted CI, a legacy-free tree, Studio authoring on the existing Writer, and the end-to-end workflow. Dates assume work starts 2026-12-09 and owners work in parallel; they are NOT promises. Effort comes from the affected code counted below.
