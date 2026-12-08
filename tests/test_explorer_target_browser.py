@@ -60,7 +60,8 @@ def test_target_shows_its_revision_and_no_source_checks(
         )
         # Authoring: the Edit and Changes tabs bind to the one Contract Writer.
         assert page.evaluate(
-            "['studio-tab-edit', 'studio-tab-changes'].map(id => document.getElementById(id) !== null)"
+            "['studio-tab-edit', 'studio-tab-changes']"
+            ".map(id => document.getElementById(id) !== null)"
         ) == [True, True]
         assert not re.search(r"Explain flow", page.evaluate("document.body.innerText"))
         assert page.evaluate("document.getElementById('story').hidden")

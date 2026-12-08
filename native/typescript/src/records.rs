@@ -10,8 +10,8 @@ use std::io::{self, Write};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{Profile, SectionName, Validation};
+use archkeel_facts::protocol::Version;
 use archkeel_facts::{GapFact, ImportFact, IntoSection, Record};
-use archkeel_wire::protocol::Version;
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 
 use crate::bound_names::expand;

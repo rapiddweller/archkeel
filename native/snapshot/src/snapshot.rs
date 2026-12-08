@@ -12,7 +12,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
+use archkeel_facts::identity::sha256_hex;
 
 use crate::paths::{is_outside, join, normpath};
 
@@ -320,7 +320,7 @@ impl Snapshot {
 }
 
 pub(super) fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    sha256_hex(bytes)
 }
 
 /// The entry as a dangling link or a name that is not UTF-8, or `None`.

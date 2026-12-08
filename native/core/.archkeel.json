@@ -35,555 +35,95 @@
       "through": [
         "public.check",
         "public.prepare_rustc_facts",
-        "public.read_system",
         "public.steps"
       ]
     },
     {
       "component": "native-contract",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core reads and writes the architecture through the typed interface of the contract: assemble_directory_tree, declaration_forms, edit_contract, head_of, kind_of, provenance_paths, rule_components, rule_forms, tree_revision, uml_target_id.",
       "through": [
-        "public.assemble_tree",
-        "public.assemble_tree_from",
-        "public.baseline_bytes",
-        "public.budget_word",
-        "public.clip_inside",
-        "public.declared_budgets",
-        "public.parse_baseline",
-        "public.provenance_paths",
-        "public.assumption_words",
-        "public.bare_reference",
-        "public.canonical_bytes",
+        "public.assemble_directory_tree",
         "public.declaration_forms",
-        "public.declared_premise_id",
-        "public.declared_premises",
         "public.edit_contract",
         "public.head_of",
         "public.kind_of",
-        "public.merge_targets",
-        "public.parse",
-        "public.premise_word",
+        "public.provenance_paths",
+        "public.rule_components",
         "public.rule_forms",
-        "public.serialize_node",
         "public.tree_revision",
         "public.uml_target_id"
-      ]
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-eval",
       "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE on eval, and the public list of eval as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
-        "public.check",
-        "public.fixed_runtime_load",
-        "public.windows_accepted",
-        "public.assess",
-        "public.check_constructs",
-        "public.check_cycles",
-        "public.decide",
-        "public.forbidden",
-        "public.item_route_hold",
-        "public.layers",
-        "public.requires",
-        "public.siblings",
-        "public.complete_scope",
-        "public.dependency_named",
-        "public.dependency_scope",
-        "public.reads_excluded_sources",
         "public.contract_hygiene",
-        "public.check_interface",
-        "public.check_layout",
-        "public.decide_reach",
-        "public.for_rule",
-        "public.static_serving",
-        "public.interface_crossings",
-        "public.unresolved_publications",
-        "public.judge",
-        "public.reads_pair",
-        "public.receipt",
-        "public.crossings",
-        "public.pair_dropped",
-        "public.pair_permitted",
-        "public.decide_run",
-        "public.decide_system",
-        "public.read_rule",
-        "public.run_causes",
-        "public.dependency_sides",
-        "public.layer_components",
-        "public.source_has_modules",
-        "public.shape",
-        "public.decide_uml",
-        "public.check_unused_public",
-        "public.rule_window_kinds",
-        "public.rule_windows",
         "public.contract_hygiene_archkeel_eval",
+        "public.decide_reach",
         "public.decide_reach_archkeel_eval",
+        "public.decide_run",
         "public.decide_run_archkeel_eval",
-        "public.decide_system_archkeel_eval",
-        "public.evaluate",
-        "public.evaluate_tree",
         "public.evaluate_verification",
+        "public.rule_window_kinds",
         "public.rule_window_kinds_archkeel_eval",
-        "public.shape_archkeel_eval",
+        "public.static_serving",
         "public.static_serving_archkeel_eval"
       ]
     },
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-DECODE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
         "public.evidence_id",
-        "public.inside",
-        "public.is_identifier",
-        "public.module_identity",
-        "public.outside_script_id",
-        "public.package_of",
-        "public.readable",
-        "public.sha256_hex",
-        "public.stable_id",
-        "public.reply_version",
-        "public.printable",
-        "public.string",
-        "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.library_family",
+        "public.sha256_hex"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-model",
       "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
-        "public.cycle_path",
-        "public.cycles_of_components",
-        "public.component_members",
-        "public.data_of",
-        "public.incomplete",
-        "public.shortest_import_chains",
-        "public.near",
-        "public.sites_of",
-        "public.classes",
-        "public.effect_gaps",
-        "public.effect_of",
-        "public.has_site",
-        "public.nature",
-        "public.indirect_anchor",
-        "public.id_of",
-        "public.opaque_surface",
-        "public.withheld_cause",
-        "public.withheld_hops",
-        "public.measure_facts",
-        "public.claims",
-        "public.in_scope",
-        "public.owner_of",
-        "public.owners",
-        "public.pairs",
-        "public.kind_word",
-        "public.of_kind_word",
-        "public.premise_words",
         "public.gap_kind",
-        "public.stable",
-        "public.module_id",
-        "public.read_tree",
-        "public.claims_archkeel_model",
-        "public.cycle_path_archkeel_model",
-        "public.cycles_of_components_archkeel_model",
         "public.gap_kind_archkeel_model",
+        "public.in_scope",
         "public.in_scope_archkeel_model",
-        "public.indirect_anchor_archkeel_model",
-        "public.kind_word_archkeel_model",
-        "public.measure_facts_archkeel_model",
-        "public.nearby_reach_sites",
-        "public.of_kind_word_archkeel_model",
-        "public.owner_of_archkeel_model",
-        "public.premise_words_archkeel_model",
-        "public.reach_sites",
-        "public.read_uml_tree",
-        "public.shortest_import_chains_archkeel_model",
-        "public.stable_archkeel_model",
-        "public.symbol_module_id",
-        "public.withheld_cause_archkeel_model",
-        "public.withheld_hops_archkeel_model"
+        "public.measure_facts",
+        "public.measure_facts_archkeel_model"
       ]
     },
     {
       "component": "native-report",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-REQUESTS on report, and the public list of report as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core publishes the result only through the report crate: answer_sections, answer_sections_archkeel_report, explorer_parts, explorer_parts_archkeel_report, project_topology, project_topology_archkeel_report, render_ruling, render_ruling_archkeel_report, split_sections, split_sections_archkeel_report.",
       "through": [
-        "public.words",
-        "public.construct_row",
-        "public.page",
-        "public.write",
-        "public.explorer_parts",
-        "public.render",
-        "public.word",
-        "public.render_ruling",
         "public.answer_sections",
-        "public.split_sections",
-        "public.project_topology",
         "public.answer_sections_archkeel_report",
-        "public.construct_row_archkeel_report",
+        "public.explorer_parts",
         "public.explorer_parts_archkeel_report",
-        "public.page_archkeel_report",
+        "public.project_topology",
         "public.project_topology_archkeel_report",
+        "public.render_ruling",
         "public.render_ruling_archkeel_report",
+        "public.split_sections",
         "public.split_sections_archkeel_report"
-      ]
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-store",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-REQUESTS on store, and the public list of store as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere.",
       "through": [
         "public.ingest_reply",
-        "public.ingest_typed",
         "public.sdk_libraries",
         "public.standard_library",
         "public.standard_library_at",
         "public.standard_library_everywhere"
-      ]
+      ],
+      "decided_by": "agent"
     }
   ],
   "decided_by": "architect",
-  "layer": "core",
-  "provides": [
-    {
-      "id": "public",
-      "operations": [
-        {
-          "name": "build",
-          "binding": "native.archkeel_core.baseline_frame:build"
-        },
-        {
-          "name": "compared_budgets",
-          "binding": "native.archkeel_core.baseline_frame:compared_budgets"
-        },
-        {
-          "name": "gap_rows",
-          "binding": "native.archkeel_core.baseline_frame:gap_rows"
-        },
-        {
-          "name": "holds_budgets",
-          "binding": "native.archkeel_core.baseline_frame:holds_budgets"
-        },
-        {
-          "name": "observed",
-          "binding": "native.archkeel_core.baseline_frame:observed"
-        },
-        {
-          "name": "answer",
-          "binding": "native.archkeel_core.check:answer"
-        },
-        {
-          "name": "answer_contract",
-          "binding": "native.archkeel_core.contract:answer"
-        },
-        {
-          "name": "load",
-          "binding": "native.archkeel_core.contract:load"
-        },
-        {
-          "name": "missing_reason",
-          "binding": "native.archkeel_core.contract:missing_reason"
-        },
-        {
-          "name": "scan_tree",
-          "binding": "native.archkeel_core.contract:scan_tree"
-        },
-        {
-          "name": "uml_row",
-          "binding": "native.archkeel_core.contract:uml_row"
-        },
-        {
-          "name": "decode",
-          "binding": "native.archkeel_core.decode:decode"
-        },
-        {
-          "name": "hex",
-          "binding": "native.archkeel_core.decode:hex"
-        },
-        {
-          "name": "insides",
-          "binding": "native.archkeel_core.decode:insides"
-        },
-        {
-          "name": "answer_dual_run",
-          "binding": "native.archkeel_core.dual_run:answer"
-        },
-        {
-          "name": "discovered",
-          "binding": "native.archkeel_core.dual_run:discovered"
-        },
-        {
-          "name": "evaluate",
-          "binding": "native.archkeel_core.dual_run:evaluate"
-        },
-        {
-          "name": "join_system",
-          "binding": "native.archkeel_core.dual_run:join_system"
-        },
-        {
-          "name": "run",
-          "binding": "native.archkeel_core.dual_run:run"
-        },
-        {
-          "name": "settings_of",
-          "binding": "native.archkeel_core.dual_run:settings_of"
-        },
-        {
-          "name": "check",
-          "binding": "native.archkeel_core.hygiene:check"
-        },
-        {
-          "name": "rule_allowances",
-          "binding": "native.archkeel_core.hygiene:rule_allowances"
-        },
-        {
-          "name": "unread",
-          "binding": "native.archkeel_core.hygiene:unread"
-        },
-        {
-          "name": "read",
-          "binding": "native.archkeel_core.provenance:read"
-        },
-        {
-          "name": "sections",
-          "binding": "native.archkeel_core.request:sections"
-        },
-        {
-          "name": "write",
-          "binding": "native.archkeel_core.rule_catalog:write"
-        },
-        {
-          "name": "ruling",
-          "binding": "native.archkeel_core.rules:ruling"
-        },
-        {
-          "name": "answer_scan",
-          "binding": "native.archkeel_core.scan:answer"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "GapRow",
-      "binding": "native.archkeel_core.baseline_frame:GapRow"
-    },
-    {
-      "kind": "opaque",
-      "name": "Input",
-      "binding": "native.archkeel_core.baseline_frame:Input"
-    },
-    {
-      "kind": "opaque",
-      "name": "Part",
-      "binding": "native.archkeel_core.baseline_frame:Part"
-    },
-    {
-      "kind": "opaque",
-      "name": "Capability",
-      "binding": "native.archkeel_core.capability:Capability"
-    },
-    {
-      "kind": "opaque",
-      "name": "Catalog",
-      "binding": "native.archkeel_core.capability:Catalog"
-    },
-    {
-      "kind": "opaque",
-      "name": "ContractLimit",
-      "binding": "native.archkeel_core.capability:ContractLimit"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleSupport",
-      "binding": "native.archkeel_core.capability:RuleSupport"
-    },
-    {
-      "kind": "opaque",
-      "name": "ContractInput",
-      "binding": "native.archkeel_core.contract:ContractInput"
-    },
-    {
-      "kind": "opaque",
-      "name": "ContractState",
-      "binding": "native.archkeel_core.contract:ContractState"
-    },
-    {
-      "kind": "opaque",
-      "name": "InsideFile",
-      "binding": "native.archkeel_core.contract:InsideFile"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunTree",
-      "binding": "native.archkeel_core.contract:RunTree"
-    },
-    {
-      "kind": "opaque",
-      "name": "Usable",
-      "binding": "native.archkeel_core.contract:Usable"
-    },
-    {
-      "kind": "opaque",
-      "name": "InsideJson",
-      "binding": "native.archkeel_core.decode:InsideJson"
-    },
-    {
-      "kind": "opaque",
-      "name": "ReplyBytes",
-      "binding": "native.archkeel_core.decode:ReplyBytes"
-    },
-    {
-      "kind": "opaque",
-      "name": "Answered",
-      "binding": "native.archkeel_core.dual_run:Answered"
-    },
-    {
-      "kind": "opaque",
-      "name": "Collect",
-      "binding": "native.archkeel_core.dual_run:Collect"
-    },
-    {
-      "kind": "opaque",
-      "name": "EvaluatedScan",
-      "binding": "native.archkeel_core.dual_run:EvaluatedScan"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceProvenance",
-      "binding": "native.archkeel_core.dual_run:InterfaceProvenance"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceRow",
-      "binding": "native.archkeel_core.dual_run:InterfaceRow"
-    },
-    {
-      "kind": "opaque",
-      "name": "PartOf",
-      "binding": "native.archkeel_core.dual_run:PartOf"
-    },
-    {
-      "kind": "opaque",
-      "name": "PartRow",
-      "binding": "native.archkeel_core.dual_run:PartRow"
-    },
-    {
-      "kind": "opaque",
-      "name": "Phases",
-      "binding": "native.archkeel_core.dual_run:Phases"
-    },
-    {
-      "kind": "opaque",
-      "name": "ReplyInput",
-      "binding": "native.archkeel_core.dual_run:ReplyInput"
-    },
-    {
-      "kind": "opaque",
-      "name": "Run",
-      "binding": "native.archkeel_core.dual_run:Run"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunMode",
-      "binding": "native.archkeel_core.dual_run:RunMode"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunStop",
-      "binding": "native.archkeel_core.dual_run:RunStop"
-    },
-    {
-      "kind": "opaque",
-      "name": "Shared",
-      "binding": "native.archkeel_core.dual_run:Shared"
-    },
-    {
-      "kind": "opaque",
-      "name": "StopKind",
-      "binding": "native.archkeel_core.dual_run:StopKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "SystemFrame",
-      "binding": "native.archkeel_core.dual_run:SystemFrame"
-    },
-    {
-      "kind": "opaque",
-      "name": "Trust",
-      "binding": "native.archkeel_core.dual_run:Trust"
-    },
-    {
-      "kind": "opaque",
-      "name": "Answer",
-      "binding": "native.archkeel_core.engine:Answer"
-    },
-    {
-      "kind": "opaque",
-      "name": "Engine",
-      "binding": "native.archkeel_core.engine:Engine"
-    },
-    {
-      "kind": "opaque",
-      "name": "Found",
-      "binding": "native.archkeel_core.hygiene:Found"
-    },
-    {
-      "kind": "opaque",
-      "name": "ReplyState",
-      "binding": "native.archkeel_core.ingest:ReplyState"
-    },
-    {
-      "kind": "opaque",
-      "name": "Documents",
-      "binding": "native.archkeel_core.provenance:Documents"
-    },
-    {
-      "kind": "opaque",
-      "name": "Error",
-      "binding": "native.archkeel_core.refusal:Error"
-    },
-    {
-      "kind": "opaque",
-      "name": "Collected",
-      "binding": "native.archkeel_core.request:Collected"
-    },
-    {
-      "kind": "opaque",
-      "name": "Request",
-      "binding": "native.archkeel_core.request:Request"
-    },
-    {
-      "kind": "opaque",
-      "name": "Holds",
-      "binding": "native.archkeel_core.rules:Holds"
-    },
-    {
-      "kind": "opaque",
-      "name": "Ruled",
-      "binding": "native.archkeel_core.rules:Ruled"
-    }
-  ],
-  "constants": [
-    {
-      "name": "MAX_INSIDE_FILES",
-      "binding": "native.archkeel_core.contract:MAX_INSIDE_FILES",
-      "type": "text"
-    },
-    {
-      "name": "INFLATE_LIMIT",
-      "binding": "native.archkeel_core.decode:INFLATE_LIMIT",
-      "type": "text"
-    },
-    {
-      "name": "CODE_DIGEST",
-      "binding": "native.archkeel_core.dual_run:CODE_DIGEST",
-      "type": "text"
-    }
-  ]
+  "layer": "core"
 }

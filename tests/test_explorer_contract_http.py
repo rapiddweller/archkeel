@@ -151,3 +151,27 @@ def test_a_foreign_origin_or_a_bad_body_is_refused_before_the_writer(
         status, _ = call(client, "POST", "/api/v1/contract/edit", {"edit": {}})
         assert status == 400
     assert _files(repository) == before
+
+
+def test_a_legacy_contract_is_refused_by_the_read_and_by_the_writer(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    """A marker-5 repository (the flat file) is not a v6 tree: Studio reads no revision from it
+    and the Writer refuses the edit without changing a file."""
+    root = tmp_path / "legacy"
+    root.mkdir()
+    (root / "archkeel.toml").write_text('[scan]\nlanguage = "rust"\nroots = ["."]\n', "utf-8")
+    (root / "architecture-contract.json").write_text(
+        json.dumps({"schema_version": "2.3.0", "components": [], "rules": []}), "utf-8"
+    )
+    before = _files(root)
+    with studio(root, core_binary) as client:
+        status, tree = call(client, "GET", "/api/v1/contract")
+        edit_answer = edit(
+            client,
+            "none",
+            {"op": "add_component", "directory": "a", "id": "a", "responsibilities": []},
+        )
+    assert status == 200 and tree["revision"] is None and tree["outcome"] == "could_not_run"
+    assert edit_answer["outcome"] in {"refused", "could_not_run"}, edit_answer
+    assert _files(root) == before

@@ -33,7 +33,6 @@ def _node(identifier: str, **fields: object) -> dict[str, object]:
 def _repository(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     shutil.copytree(ROOT / "fixtures" / "H-typescript", repo)
-    (repo / "architecture-contract.json").unlink()
     (repo / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "shop"\n'
         'tsconfig = "tsconfig.json"\n',

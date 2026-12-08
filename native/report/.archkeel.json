@@ -18,172 +18,40 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-RULING on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "report reads and writes the architecture through the typed interface of the contract: head_of.",
       "through": [
-        "public.assemble_tree",
-        "public.assemble_tree_from",
-        "public.baseline_bytes",
-        "public.budget_word",
-        "public.clip_inside",
-        "public.declared_budgets",
-        "public.parse_baseline",
-        "public.provenance_paths",
-        "public.assumption_words",
-        "public.bare_reference",
-        "public.canonical_bytes",
-        "public.declaration_forms",
-        "public.declared_premise_id",
-        "public.declared_premises",
-        "public.edit_contract",
-        "public.head_of",
-        "public.kind_of",
-        "public.merge_targets",
-        "public.parse",
-        "public.premise_word",
-        "public.rule_forms",
-        "public.serialize_node",
-        "public.tree_revision",
-        "public.uml_target_id"
-      ]
+        "public.head_of"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-eval",
       "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-PAYLOAD, COMP-NATIVE-REPORT-RULING on eval, and the public list of eval as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
-        "public.check",
-        "public.fixed_runtime_load",
-        "public.windows_accepted",
-        "public.assess",
-        "public.check_constructs",
-        "public.check_cycles",
-        "public.decide",
-        "public.forbidden",
-        "public.item_route_hold",
-        "public.layers",
-        "public.requires",
-        "public.siblings",
-        "public.complete_scope",
-        "public.dependency_named",
-        "public.dependency_scope",
-        "public.reads_excluded_sources",
-        "public.contract_hygiene",
-        "public.check_interface",
-        "public.check_layout",
-        "public.decide_reach",
-        "public.for_rule",
-        "public.static_serving",
-        "public.interface_crossings",
-        "public.unresolved_publications",
-        "public.judge",
-        "public.reads_pair",
-        "public.receipt",
-        "public.crossings",
-        "public.pair_dropped",
-        "public.pair_permitted",
-        "public.decide_run",
-        "public.decide_system",
-        "public.read_rule",
-        "public.run_causes",
-        "public.dependency_sides",
-        "public.layer_components",
-        "public.source_has_modules",
         "public.shape",
-        "public.decide_uml",
-        "public.check_unused_public",
-        "public.rule_window_kinds",
-        "public.rule_windows",
-        "public.contract_hygiene_archkeel_eval",
-        "public.decide_reach_archkeel_eval",
-        "public.decide_run_archkeel_eval",
-        "public.decide_system_archkeel_eval",
-        "public.evaluate",
-        "public.evaluate_tree",
-        "public.evaluate_verification",
-        "public.rule_window_kinds_archkeel_eval",
-        "public.shape_archkeel_eval",
-        "public.static_serving_archkeel_eval"
+        "public.shape_archkeel_eval"
       ]
     },
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-FRAME, COMP-NATIVE-REPORT-PAGE, COMP-NATIVE-REPORT-RULING on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
-        "public.evidence_id",
-        "public.inside",
-        "public.is_identifier",
-        "public.module_identity",
-        "public.outside_script_id",
-        "public.package_of",
-        "public.readable",
-        "public.sha256_hex",
-        "public.stable_id",
-        "public.reply_version",
-        "public.printable",
-        "public.string",
-        "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.stable_id"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-model",
       "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-PAGE, COMP-NATIVE-REPORT-RULING on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
-        "public.cycle_path",
-        "public.cycles_of_components",
-        "public.component_members",
-        "public.data_of",
-        "public.incomplete",
-        "public.shortest_import_chains",
-        "public.near",
-        "public.sites_of",
-        "public.classes",
-        "public.effect_gaps",
-        "public.effect_of",
-        "public.has_site",
-        "public.nature",
-        "public.indirect_anchor",
-        "public.id_of",
-        "public.opaque_surface",
-        "public.withheld_cause",
-        "public.withheld_hops",
-        "public.measure_facts",
         "public.claims",
-        "public.in_scope",
-        "public.owner_of",
-        "public.owners",
-        "public.pairs",
-        "public.kind_word",
-        "public.of_kind_word",
-        "public.premise_words",
-        "public.gap_kind",
-        "public.stable",
-        "public.module_id",
-        "public.read_tree",
         "public.claims_archkeel_model",
-        "public.cycle_path_archkeel_model",
-        "public.cycles_of_components_archkeel_model",
+        "public.gap_kind",
         "public.gap_kind_archkeel_model",
-        "public.in_scope_archkeel_model",
+        "public.indirect_anchor",
         "public.indirect_anchor_archkeel_model",
-        "public.kind_word_archkeel_model",
-        "public.measure_facts_archkeel_model",
-        "public.nearby_reach_sites",
-        "public.of_kind_word_archkeel_model",
-        "public.owner_of_archkeel_model",
-        "public.premise_words_archkeel_model",
-        "public.reach_sites",
-        "public.read_uml_tree",
-        "public.shortest_import_chains_archkeel_model",
-        "public.stable_archkeel_model",
-        "public.symbol_module_id",
-        "public.withheld_cause_archkeel_model",
-        "public.withheld_hops_archkeel_model"
+        "public.kind_word",
+        "public.kind_word_archkeel_model"
       ]
     }
   ],
@@ -194,72 +62,40 @@
       "id": "public",
       "operations": [
         {
-          "name": "words",
-          "binding": "native.archkeel_report.assumed:words"
-        },
-        {
-          "name": "construct_row",
-          "binding": "native.archkeel_report.construct:construct_row"
-        },
-        {
-          "name": "page",
-          "binding": "native.archkeel_report.engine_frame:page"
-        },
-        {
-          "name": "write",
-          "binding": "native.archkeel_report.engine_frame:write"
-        },
-        {
-          "name": "explorer_parts",
-          "binding": "native.archkeel_report.explorer:explorer_parts"
-        },
-        {
-          "name": "render",
-          "binding": "native.archkeel_report.html:render"
-        },
-        {
-          "name": "word",
-          "binding": "native.archkeel_report.kind:word"
-        },
-        {
-          "name": "render_ruling",
-          "binding": "native.archkeel_report.ruling:render_ruling"
-        },
-        {
           "name": "answer_sections",
           "binding": "native.archkeel_report.sections:answer_sections"
-        },
-        {
-          "name": "split_sections",
-          "binding": "native.archkeel_report.sections:split_sections"
-        },
-        {
-          "name": "project_topology",
-          "binding": "native.archkeel_report.topology_projection:project_topology"
         },
         {
           "name": "answer_sections_archkeel_report",
           "binding": "native.archkeel_report:answer_sections"
         },
         {
-          "name": "construct_row_archkeel_report",
-          "binding": "native.archkeel_report:construct_row"
+          "name": "explorer_parts",
+          "binding": "native.archkeel_report.explorer:explorer_parts"
         },
         {
           "name": "explorer_parts_archkeel_report",
           "binding": "native.archkeel_report:explorer_parts"
         },
         {
-          "name": "page_archkeel_report",
-          "binding": "native.archkeel_report:page"
+          "name": "project_topology",
+          "binding": "native.archkeel_report.topology_projection:project_topology"
         },
         {
           "name": "project_topology_archkeel_report",
           "binding": "native.archkeel_report:project_topology"
         },
         {
+          "name": "render_ruling",
+          "binding": "native.archkeel_report.ruling:render_ruling"
+        },
+        {
           "name": "render_ruling_archkeel_report",
           "binding": "native.archkeel_report:render_ruling"
+        },
+        {
+          "name": "split_sections",
+          "binding": "native.archkeel_report.sections:split_sections"
         },
         {
           "name": "split_sections_archkeel_report",
@@ -276,108 +112,13 @@
     },
     {
       "kind": "opaque",
-      "name": "EngineFrame",
-      "binding": "native.archkeel_report.engine_frame:EngineFrame"
-    },
-    {
-      "kind": "opaque",
-      "name": "FrameError",
-      "binding": "native.archkeel_report.engine_frame:FrameError"
-    },
-    {
-      "kind": "opaque",
-      "name": "ExplorerPart",
-      "binding": "native.archkeel_report.explorer:ExplorerPart"
-    },
-    {
-      "kind": "opaque",
-      "name": "ObservedFile",
-      "binding": "native.archkeel_report.explorer:ObservedFile"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleVerdict",
-      "binding": "native.archkeel_report.head:RuleVerdict"
-    },
-    {
-      "kind": "opaque",
-      "name": "Status",
-      "binding": "native.archkeel_report.head:Status"
-    },
-    {
-      "kind": "opaque",
-      "name": "HtmlPage",
-      "binding": "native.archkeel_report.html:HtmlPage"
-    },
-    {
-      "kind": "opaque",
       "name": "Decided",
       "binding": "native.archkeel_report.report:Decided"
     },
     {
       "kind": "opaque",
-      "name": "Section",
-      "binding": "native.archkeel_report.requested_sections:Section"
-    },
-    {
-      "kind": "opaque",
-      "name": "Explain",
-      "binding": "native.archkeel_report.ruling:Explain"
-    },
-    {
-      "kind": "opaque",
-      "name": "IndirectReport",
-      "binding": "native.archkeel_report.ruling:IndirectReport"
-    },
-    {
-      "kind": "opaque",
-      "name": "Named",
-      "binding": "native.archkeel_report.ruling:Named"
-    },
-    {
-      "kind": "opaque",
-      "name": "PartRuling",
-      "binding": "native.archkeel_report.ruling:PartRuling"
-    },
-    {
-      "kind": "opaque",
-      "name": "RulePublication",
-      "binding": "native.archkeel_report.ruling:RulePublication"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleReasons",
-      "binding": "native.archkeel_report.ruling:RuleReasons"
-    },
-    {
-      "kind": "opaque",
-      "name": "Ruling",
-      "binding": "native.archkeel_report.ruling:Ruling"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunScope",
-      "binding": "native.archkeel_report.run_scope:RunScope"
-    },
-    {
-      "kind": "opaque",
-      "name": "SectionAnswer",
-      "binding": "native.archkeel_report.sections:SectionAnswer"
-    },
-    {
-      "kind": "opaque",
-      "name": "Unexplained",
-      "binding": "native.archkeel_report.status:Unexplained"
-    },
-    {
-      "kind": "opaque",
-      "name": "Topology",
-      "binding": "native.archkeel_report.topology_projection:Topology"
-    },
-    {
-      "kind": "opaque",
-      "name": "WhyUnknown",
-      "binding": "native.archkeel_report.why:WhyUnknown"
+      "name": "EngineFrame",
+      "binding": "native.archkeel_report.engine_frame:EngineFrame"
     },
     {
       "kind": "opaque",
@@ -386,8 +127,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Explain",
+      "binding": "native.archkeel_report.ruling:Explain"
+    },
+    {
+      "kind": "opaque",
       "name": "Explain_archkeel_report",
       "binding": "native.archkeel_report:Explain"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExplorerPart",
+      "binding": "native.archkeel_report.explorer:ExplorerPart"
     },
     {
       "kind": "opaque",
@@ -396,8 +147,13 @@
     },
     {
       "kind": "opaque",
-      "name": "HtmlPage_archkeel_report",
-      "binding": "native.archkeel_report:HtmlPage"
+      "name": "FrameError",
+      "binding": "native.archkeel_report.engine_frame:FrameError"
+    },
+    {
+      "kind": "opaque",
+      "name": "IndirectReport",
+      "binding": "native.archkeel_report.ruling:IndirectReport"
     },
     {
       "kind": "opaque",
@@ -406,8 +162,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Named",
+      "binding": "native.archkeel_report.ruling:Named"
+    },
+    {
+      "kind": "opaque",
       "name": "Named_archkeel_report",
       "binding": "native.archkeel_report:Named"
+    },
+    {
+      "kind": "opaque",
+      "name": "ObservedFile",
+      "binding": "native.archkeel_report.explorer:ObservedFile"
     },
     {
       "kind": "opaque",
@@ -416,8 +182,8 @@
     },
     {
       "kind": "opaque",
-      "name": "PartRuling_archkeel_report",
-      "binding": "native.archkeel_report:PartRuling"
+      "name": "RulePublication",
+      "binding": "native.archkeel_report.ruling:RulePublication"
     },
     {
       "kind": "opaque",
@@ -426,8 +192,23 @@
     },
     {
       "kind": "opaque",
+      "name": "RuleReasons",
+      "binding": "native.archkeel_report.ruling:RuleReasons"
+    },
+    {
+      "kind": "opaque",
       "name": "RuleReasons_archkeel_report",
       "binding": "native.archkeel_report:RuleReasons"
+    },
+    {
+      "kind": "opaque",
+      "name": "RuleVerdict",
+      "binding": "native.archkeel_report.head:RuleVerdict"
+    },
+    {
+      "kind": "opaque",
+      "name": "Ruling",
+      "binding": "native.archkeel_report.ruling:Ruling"
     },
     {
       "kind": "opaque",
@@ -436,13 +217,23 @@
     },
     {
       "kind": "opaque",
+      "name": "RunScope",
+      "binding": "native.archkeel_report.run_scope:RunScope"
+    },
+    {
+      "kind": "opaque",
       "name": "RunScope_archkeel_report",
       "binding": "native.archkeel_report:RunScope"
     },
     {
       "kind": "opaque",
-      "name": "Section_archkeel_report",
-      "binding": "native.archkeel_report:Section"
+      "name": "Section",
+      "binding": "native.archkeel_report.requested_sections:Section"
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionAnswer",
+      "binding": "native.archkeel_report.sections:SectionAnswer"
     },
     {
       "kind": "opaque",
@@ -451,13 +242,28 @@
     },
     {
       "kind": "opaque",
-      "name": "Status_archkeel_report",
-      "binding": "native.archkeel_report:Status"
+      "name": "Section_archkeel_report",
+      "binding": "native.archkeel_report:Section"
+    },
+    {
+      "kind": "opaque",
+      "name": "Topology",
+      "binding": "native.archkeel_report.topology_projection:Topology"
     },
     {
       "kind": "opaque",
       "name": "Topology_archkeel_report",
       "binding": "native.archkeel_report:Topology"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unexplained",
+      "binding": "native.archkeel_report.status:Unexplained"
+    },
+    {
+      "kind": "opaque",
+      "name": "WhyUnknown",
+      "binding": "native.archkeel_report.why:WhyUnknown"
     }
   ]
 }

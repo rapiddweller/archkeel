@@ -19,35 +19,25 @@
       "component": "native-build-support",
       "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
-        "public.check_tree",
         "public.emit"
       ]
     },
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-DECLARE, COMP-NATIVE-PY-DUMP, COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-INPUTS, COMP-NATIVE-PY-MODULE, COMP-NATIVE-PY-PARSE, COMP-NATIVE-PY-REPLY, COMP-NATIVE-PY-SCOPE, COMP-NATIVE-PY-SURVEY, COMP-NATIVE-PY-UNPARSE on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
         "public.evidence_id",
-        "public.inside",
+        "public.gaps_are_unknowns",
         "public.is_identifier",
-        "public.module_identity",
-        "public.outside_script_id",
-        "public.package_of",
-        "public.readable",
+        "public.printable",
+        "public.reply_version",
         "public.sha256_hex",
         "public.stable_id",
-        "public.reply_version",
-        "public.printable",
         "public.string",
         "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.versioned_owner"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-pytext",
@@ -60,32 +50,22 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-DUMP, COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-INPUTS, COMP-NATIVE-PY-REPLY, COMP-NATIVE-PY-SCOPE, COMP-NATIVE-PY-SURVEY on snapshot, and the public list of snapshot as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "python reads the scanned snapshot only through the snapshot reader: is_cache_tag, join.",
       "through": [
-        "public.basename",
-        "public.dirname",
         "public.is_cache_tag",
-        "public.is_outside",
-        "public.join",
-        "public.normpath",
-        "public.within",
-        "public.bounded",
-        "public.depth_limit",
-        "public.refuse_depth"
-      ]
+        "public.join"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-wire",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-REPLY on wire, and the public list of wire as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "python speaks the collector wire only through the wire crate: assemble, decode_python, encode_stream.",
       "through": [
-        "public.reply_version",
-        "public.decode",
-        "public.decode_dart",
+        "public.assemble",
         "public.decode_python",
-        "public.decode_rust",
-        "public.encode_stream",
-        "public.assemble"
-      ]
+        "public.encode_stream"
+      ],
+      "decided_by": "agent"
     }
   ],
   "decided_by": "architect",

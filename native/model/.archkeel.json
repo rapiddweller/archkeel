@@ -21,71 +21,32 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-MATCH, COMP-NATIVE-MODEL-PROOF, COMP-NATIVE-MODEL-RUN, COMP-NATIVE-MODEL-TERMS, COMP-NATIVE-MODEL-UML on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "model reads and writes the architecture through the typed interface of the contract: assumption_words, bare_reference, merge_targets, premise_word.",
       "through": [
-        "public.assemble_tree",
-        "public.assemble_tree_from",
-        "public.baseline_bytes",
-        "public.budget_word",
-        "public.clip_inside",
-        "public.declared_budgets",
-        "public.parse_baseline",
-        "public.provenance_paths",
         "public.assumption_words",
         "public.bare_reference",
-        "public.canonical_bytes",
-        "public.declaration_forms",
-        "public.declared_premise_id",
-        "public.declared_premises",
-        "public.edit_contract",
-        "public.head_of",
-        "public.kind_of",
         "public.merge_targets",
-        "public.parse",
-        "public.premise_word",
-        "public.rule_forms",
-        "public.serialize_node",
-        "public.tree_revision",
-        "public.uml_target_id"
-      ]
+        "public.premise_word"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-MATCH, COMP-NATIVE-MODEL-PROOF, COMP-NATIVE-MODEL-RUN, COMP-NATIVE-MODEL-TERMS, COMP-NATIVE-MODEL-UML on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "model builds or reads typed evidence with the shared kernel: evidence_id, sha256_hex, stable_id.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
         "public.evidence_id",
-        "public.inside",
-        "public.is_identifier",
-        "public.module_identity",
-        "public.outside_script_id",
-        "public.package_of",
-        "public.readable",
         "public.sha256_hex",
-        "public.stable_id",
-        "public.reply_version",
-        "public.printable",
-        "public.string",
-        "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.stable_id"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-store",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-RUN on store, and the public list of store as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "model validates a collector reply once through the store: standard_library.",
       "through": [
-        "public.ingest_reply",
-        "public.ingest_typed",
-        "public.sdk_libraries",
-        "public.standard_library",
-        "public.standard_library_at",
-        "public.standard_library_everywhere"
-      ]
+        "public.standard_library"
+      ],
+      "decided_by": "agent"
     }
   ],
   "provides": [
@@ -298,88 +259,13 @@
   "types": [
     {
       "kind": "opaque",
-      "name": "Brand",
-      "binding": "native.archkeel_model.brand:Brand"
+      "name": "AbsentSymbol",
+      "binding": "native.archkeel_model.reason:AbsentSymbol"
     },
     {
       "kind": "opaque",
-      "name": "Cause",
-      "binding": "native.archkeel_model.causes:Cause"
-    },
-    {
-      "kind": "opaque",
-      "name": "Held",
-      "binding": "native.archkeel_model.causes:Held"
-    },
-    {
-      "kind": "opaque",
-      "name": "Part",
-      "binding": "native.archkeel_model.causes:Part"
-    },
-    {
-      "kind": "opaque",
-      "name": "HeldImport",
-      "binding": "native.archkeel_model.causes_interface:HeldImport"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceGap",
-      "binding": "native.archkeel_model.causes_interface:InterfaceGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceHold",
-      "binding": "native.archkeel_model.causes_interface:InterfaceHold"
-    },
-    {
-      "kind": "opaque",
-      "name": "Link",
-      "binding": "native.archkeel_model.closed_path:Link"
-    },
-    {
-      "kind": "opaque",
-      "name": "Step",
-      "binding": "native.archkeel_model.closed_path:Step"
-    },
-    {
-      "kind": "opaque",
-      "name": "ComponentCycle",
-      "binding": "native.archkeel_model.component_cycles:ComponentCycle"
-    },
-    {
-      "kind": "opaque",
-      "name": "ConstructSite",
-      "binding": "native.archkeel_model.constructs:ConstructSite"
-    },
-    {
-      "kind": "opaque",
-      "name": "Constructs",
-      "binding": "native.archkeel_model.constructs:Constructs"
-    },
-    {
-      "kind": "opaque",
-      "name": "Incomplete",
-      "binding": "native.archkeel_model.coverage:Incomplete"
-    },
-    {
-      "kind": "opaque",
-      "name": "PairOrigin",
-      "binding": "native.archkeel_model.coverage:PairOrigin"
-    },
-    {
-      "kind": "opaque",
-      "name": "Cycle",
-      "binding": "native.archkeel_model.cycles:Cycle"
-    },
-    {
-      "kind": "opaque",
-      "name": "Domain",
-      "binding": "native.archkeel_model.domain:Domain"
-    },
-    {
-      "kind": "opaque",
-      "name": "TrojanHorse",
-      "binding": "native.archkeel_model.door_match:TrojanHorse"
+      "name": "AbsentSymbol_archkeel_model",
+      "binding": "native.archkeel_model:AbsentSymbol"
     },
     {
       "kind": "opaque",
@@ -388,78 +274,23 @@
     },
     {
       "kind": "opaque",
-      "name": "ReachEvidence",
-      "binding": "native.archkeel_model.door_reach:ReachEvidence"
+      "name": "Applied_archkeel_model",
+      "binding": "native.archkeel_model:Applied"
     },
     {
       "kind": "opaque",
-      "name": "TrojanHorseProblem",
-      "binding": "native.archkeel_model.door_reach:TrojanHorseProblem"
+      "name": "Authority",
+      "binding": "native.archkeel_model:Authority"
     },
     {
       "kind": "opaque",
-      "name": "TrojanHorses",
-      "binding": "native.archkeel_model.door_reach:TrojanHorses"
+      "name": "Authority_definition",
+      "binding": "native.archkeel_model.graph.profiles:Authority"
     },
     {
       "kind": "opaque",
-      "name": "Edge",
-      "binding": "native.archkeel_model.edges:Edge"
-    },
-    {
-      "kind": "opaque",
-      "name": "Level",
-      "binding": "native.archkeel_model.edges:Level"
-    },
-    {
-      "kind": "opaque",
-      "name": "Class",
-      "binding": "native.archkeel_model.gap_class:Class"
-    },
-    {
-      "kind": "opaque",
-      "name": "Doubt",
-      "binding": "native.archkeel_model.gap_class:Doubt"
-    },
-    {
-      "kind": "opaque",
-      "name": "EffectGap",
-      "binding": "native.archkeel_model.gap_class:EffectGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "Nature",
-      "binding": "native.archkeel_model.gap_class:Nature"
-    },
-    {
-      "kind": "opaque",
-      "name": "Scoped",
-      "binding": "native.archkeel_model.gap_class:Scoped"
-    },
-    {
-      "kind": "opaque",
-      "name": "CoverageGap",
-      "binding": "native.archkeel_model.gaps:CoverageGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "Window",
-      "binding": "native.archkeel_model.gaps:Window"
-    },
-    {
-      "kind": "opaque",
-      "name": "WindowComponent",
-      "binding": "native.archkeel_model.gaps:WindowComponent"
-    },
-    {
-      "kind": "opaque",
-      "name": "WindowDiagnosis",
-      "binding": "native.archkeel_model.gaps:WindowDiagnosis"
-    },
-    {
-      "kind": "opaque",
-      "name": "WindowOrigin",
-      "binding": "native.archkeel_model.gaps:WindowOrigin"
+      "name": "Brand",
+      "binding": "native.archkeel_model.brand:Brand"
     },
     {
       "kind": "opaque",
@@ -468,18 +299,28 @@
     },
     {
       "kind": "opaque",
-      "name": "DoorInventory",
-      "binding": "native.archkeel_model.graph:DoorInventory"
+      "name": "Cause",
+      "binding": "native.archkeel_model.causes:Cause"
     },
     {
       "kind": "opaque",
-      "name": "ExactCall",
-      "binding": "native.archkeel_model.graph:ExactCall"
+      "name": "Cause_archkeel_model",
+      "binding": "native.archkeel_model:Cause"
     },
     {
       "kind": "opaque",
-      "name": "Graph",
-      "binding": "native.archkeel_model.graph:Graph"
+      "name": "Class",
+      "binding": "native.archkeel_model.gap_class:Class"
+    },
+    {
+      "kind": "opaque",
+      "name": "ComponentCycle",
+      "binding": "native.archkeel_model.component_cycles:ComponentCycle"
+    },
+    {
+      "kind": "opaque",
+      "name": "ComponentCycle_archkeel_model",
+      "binding": "native.archkeel_model:ComponentCycle"
     },
     {
       "kind": "opaque",
@@ -488,23 +329,118 @@
     },
     {
       "kind": "opaque",
-      "name": "Id",
-      "binding": "native.archkeel_model.ids:Id"
+      "name": "ComponentId_archkeel_model",
+      "binding": "native.archkeel_model:ComponentId"
     },
     {
       "kind": "opaque",
-      "name": "ModuleId",
-      "binding": "native.archkeel_model.ids:ModuleId"
+      "name": "ComponentRelationship",
+      "binding": "native.archkeel_model.tree:ComponentRelationship"
     },
     {
       "kind": "opaque",
-      "name": "PackageId",
-      "binding": "native.archkeel_model.ids:PackageId"
+      "name": "ConstructSite",
+      "binding": "native.archkeel_model.constructs:ConstructSite"
     },
     {
       "kind": "opaque",
-      "name": "Table",
-      "binding": "native.archkeel_model.ids:Table"
+      "name": "ConstructSite_archkeel_model",
+      "binding": "native.archkeel_model:ConstructSite"
+    },
+    {
+      "kind": "opaque",
+      "name": "Constructs",
+      "binding": "native.archkeel_model.constructs:Constructs"
+    },
+    {
+      "kind": "opaque",
+      "name": "Constructs_archkeel_model",
+      "binding": "native.archkeel_model:Constructs"
+    },
+    {
+      "kind": "opaque",
+      "name": "CoverageGap",
+      "binding": "native.archkeel_model.gaps:CoverageGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "CoverageGap_archkeel_model",
+      "binding": "native.archkeel_model:CoverageGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "Cycle",
+      "binding": "native.archkeel_model.cycles:Cycle"
+    },
+    {
+      "kind": "opaque",
+      "name": "Cycle_archkeel_model",
+      "binding": "native.archkeel_model:Cycle"
+    },
+    {
+      "kind": "opaque",
+      "name": "Domain",
+      "binding": "native.archkeel_model.domain:Domain"
+    },
+    {
+      "kind": "opaque",
+      "name": "DoorInventory",
+      "binding": "native.archkeel_model.graph:DoorInventory"
+    },
+    {
+      "kind": "opaque",
+      "name": "DoorInventory_archkeel_model",
+      "binding": "native.archkeel_model:DoorInventory"
+    },
+    {
+      "kind": "opaque",
+      "name": "Doubt",
+      "binding": "native.archkeel_model.gap_class:Doubt"
+    },
+    {
+      "kind": "opaque",
+      "name": "Doubt_archkeel_model",
+      "binding": "native.archkeel_model:Doubt"
+    },
+    {
+      "kind": "opaque",
+      "name": "Dynamic",
+      "binding": "native.archkeel_model.observed:Dynamic"
+    },
+    {
+      "kind": "opaque",
+      "name": "Dynamic_archkeel_model",
+      "binding": "native.archkeel_model:Dynamic"
+    },
+    {
+      "kind": "opaque",
+      "name": "Edge",
+      "binding": "native.archkeel_model.edges:Edge"
+    },
+    {
+      "kind": "opaque",
+      "name": "Edge_archkeel_model",
+      "binding": "native.archkeel_model:Edge"
+    },
+    {
+      "kind": "opaque",
+      "name": "Edge_symbols",
+      "binding": "native.archkeel_model.symbols:Edge"
+    },
+    {
+      "kind": "opaque",
+      "name": "EffectGap",
+      "binding": "native.archkeel_model.gap_class:EffectGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "Entity",
+      "binding": "native.archkeel_model.symbols:Entity"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExactCall",
+      "binding": "native.archkeel_model.graph:ExactCall"
     },
     {
       "kind": "opaque",
@@ -513,23 +449,123 @@
     },
     {
       "kind": "opaque",
+      "name": "FixedRuntimeLoad_archkeel_model",
+      "binding": "native.archkeel_model:FixedRuntimeLoad"
+    },
+    {
+      "kind": "opaque",
+      "name": "Graph",
+      "binding": "native.archkeel_model.graph:Graph"
+    },
+    {
+      "kind": "opaque",
+      "name": "Graph_archkeel_model",
+      "binding": "native.archkeel_model:Graph"
+    },
+    {
+      "kind": "opaque",
+      "name": "Held",
+      "binding": "native.archkeel_model.causes:Held"
+    },
+    {
+      "kind": "opaque",
+      "name": "HeldImport",
+      "binding": "native.archkeel_model.causes_interface:HeldImport"
+    },
+    {
+      "kind": "opaque",
+      "name": "HeldImport_archkeel_model",
+      "binding": "native.archkeel_model:HeldImport"
+    },
+    {
+      "kind": "opaque",
+      "name": "Held_archkeel_model",
+      "binding": "native.archkeel_model:Held"
+    },
+    {
+      "kind": "opaque",
+      "name": "Hygiene",
+      "binding": "native.archkeel_model.reason:Hygiene"
+    },
+    {
+      "kind": "opaque",
+      "name": "Hygiene_archkeel_model",
+      "binding": "native.archkeel_model:Hygiene"
+    },
+    {
+      "kind": "opaque",
+      "name": "Id",
+      "binding": "native.archkeel_model.ids:Id"
+    },
+    {
+      "kind": "opaque",
       "name": "Import",
       "binding": "native.archkeel_model.imports:Import"
     },
     {
       "kind": "opaque",
-      "name": "OwnedImport",
-      "binding": "native.archkeel_model.imports:OwnedImport"
+      "name": "Import_archkeel_model",
+      "binding": "native.archkeel_model:Import"
     },
     {
       "kind": "opaque",
-      "name": "Resolved",
-      "binding": "native.archkeel_model.imports:Resolved"
+      "name": "Incomplete",
+      "binding": "native.archkeel_model.coverage:Incomplete"
     },
     {
       "kind": "opaque",
-      "name": "UnresolvedImport",
-      "binding": "native.archkeel_model.imports:UnresolvedImport"
+      "name": "Incomplete_archkeel_model",
+      "binding": "native.archkeel_model:Incomplete"
+    },
+    {
+      "kind": "opaque",
+      "name": "Input",
+      "binding": "native.archkeel_model.reason:Input"
+    },
+    {
+      "kind": "opaque",
+      "name": "Input_archkeel_model",
+      "binding": "native.archkeel_model:Input"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceGap",
+      "binding": "native.archkeel_model.causes_interface:InterfaceGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceGap_archkeel_model",
+      "binding": "native.archkeel_model:InterfaceGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceHold",
+      "binding": "native.archkeel_model.causes_interface:InterfaceHold"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceHold_archkeel_model",
+      "binding": "native.archkeel_model:InterfaceHold"
+    },
+    {
+      "kind": "opaque",
+      "name": "Level",
+      "binding": "native.archkeel_model.edges:Level"
+    },
+    {
+      "kind": "opaque",
+      "name": "Level_archkeel_model",
+      "binding": "native.archkeel_model:Level"
+    },
+    {
+      "kind": "opaque",
+      "name": "Link",
+      "binding": "native.archkeel_model.closed_path:Link"
+    },
+    {
+      "kind": "opaque",
+      "name": "Link_archkeel_model",
+      "binding": "native.archkeel_model:Link"
     },
     {
       "kind": "opaque",
@@ -538,8 +574,33 @@
     },
     {
       "kind": "opaque",
+      "name": "Measures_archkeel_model",
+      "binding": "native.archkeel_model:Measures"
+    },
+    {
+      "kind": "opaque",
       "name": "Model",
       "binding": "native.archkeel_model.model:Model"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModelTree",
+      "binding": "native.archkeel_model.tree:ModelTree"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModelTree_archkeel_model",
+      "binding": "native.archkeel_model:ModelTree"
+    },
+    {
+      "kind": "opaque",
+      "name": "Model_archkeel_model",
+      "binding": "native.archkeel_model:Model"
+    },
+    {
+      "kind": "opaque",
+      "name": "Model_scope",
+      "binding": "native.archkeel_model.scope:Model"
     },
     {
       "kind": "opaque",
@@ -548,8 +609,33 @@
     },
     {
       "kind": "opaque",
+      "name": "ModuleId",
+      "binding": "native.archkeel_model.ids:ModuleId"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModuleId_archkeel_model",
+      "binding": "native.archkeel_model:ModuleId"
+    },
+    {
+      "kind": "opaque",
+      "name": "Module_archkeel_model",
+      "binding": "native.archkeel_model:Module"
+    },
+    {
+      "kind": "opaque",
+      "name": "Nature",
+      "binding": "native.archkeel_model.gap_class:Nature"
+    },
+    {
+      "kind": "opaque",
       "name": "Need",
       "binding": "native.archkeel_model.needs:Need"
+    },
+    {
+      "kind": "opaque",
+      "name": "Need_archkeel_model",
+      "binding": "native.archkeel_model:Need"
     },
     {
       "kind": "opaque",
@@ -558,8 +644,8 @@
     },
     {
       "kind": "opaque",
-      "name": "Dynamic",
-      "binding": "native.archkeel_model.observed:Dynamic"
+      "name": "Needs_archkeel_model",
+      "binding": "native.archkeel_model:Needs"
     },
     {
       "kind": "opaque",
@@ -573,8 +659,23 @@
     },
     {
       "kind": "opaque",
-      "name": "Runtime",
-      "binding": "native.archkeel_model.observed:Runtime"
+      "name": "Observed_archkeel_model",
+      "binding": "native.archkeel_model:Observed"
+    },
+    {
+      "kind": "opaque",
+      "name": "OwnedImport",
+      "binding": "native.archkeel_model.imports:OwnedImport"
+    },
+    {
+      "kind": "opaque",
+      "name": "OwnedImport_archkeel_model",
+      "binding": "native.archkeel_model:OwnedImport"
+    },
+    {
+      "kind": "opaque",
+      "name": "PackageId",
+      "binding": "native.archkeel_model.ids:PackageId"
     },
     {
       "kind": "opaque",
@@ -588,323 +689,13 @@
     },
     {
       "kind": "opaque",
-      "name": "PremiseKind",
-      "binding": "native.archkeel_model.premises:PremiseKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "UsedPremise",
-      "binding": "native.archkeel_model.premises:UsedPremise"
-    },
-    {
-      "kind": "opaque",
-      "name": "PublicItem",
-      "binding": "native.archkeel_model.published_items:PublicItem"
-    },
-    {
-      "kind": "opaque",
-      "name": "AbsentSymbol",
-      "binding": "native.archkeel_model.reason:AbsentSymbol"
-    },
-    {
-      "kind": "opaque",
-      "name": "Hygiene",
-      "binding": "native.archkeel_model.reason:Hygiene"
-    },
-    {
-      "kind": "opaque",
-      "name": "Input",
-      "binding": "native.archkeel_model.reason:Input"
-    },
-    {
-      "kind": "opaque",
-      "name": "Reason",
-      "binding": "native.archkeel_model.reason:Reason"
-    },
-    {
-      "kind": "opaque",
-      "name": "Refusal",
-      "binding": "native.archkeel_model.reason:Refusal"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlGap",
-      "binding": "native.archkeel_model.reason:UmlGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "Unsupported",
-      "binding": "native.archkeel_model.reason:Unsupported"
-    },
-    {
-      "kind": "opaque",
-      "name": "Stable",
-      "binding": "native.archkeel_model.reason_key:Stable"
-    },
-    {
-      "kind": "opaque",
-      "name": "Roots",
-      "binding": "native.archkeel_model.roots:Roots"
-    },
-    {
-      "kind": "opaque",
-      "name": "Model_scope",
-      "binding": "native.archkeel_model.scope:Model"
-    },
-    {
-      "kind": "opaque",
-      "name": "Producer",
-      "binding": "native.archkeel_model.settings:Producer"
-    },
-    {
-      "kind": "opaque",
-      "name": "Settings",
-      "binding": "native.archkeel_model.settings:Settings"
-    },
-    {
-      "kind": "opaque",
-      "name": "Edge_symbols",
-      "binding": "native.archkeel_model.symbols:Edge"
-    },
-    {
-      "kind": "opaque",
-      "name": "Entity",
-      "binding": "native.archkeel_model.symbols:Entity"
-    },
-    {
-      "kind": "opaque",
-      "name": "Param",
-      "binding": "native.archkeel_model.symbols:Param"
-    },
-    {
-      "kind": "opaque",
-      "name": "Signature",
-      "binding": "native.archkeel_model.symbols:Signature"
-    },
-    {
-      "kind": "opaque",
-      "name": "Symbols",
-      "binding": "native.archkeel_model.symbols:Symbols"
-    },
-    {
-      "kind": "opaque",
-      "name": "Visibility",
-      "binding": "native.archkeel_model.symbols:Visibility"
-    },
-    {
-      "kind": "opaque",
-      "name": "ComponentRelationship",
-      "binding": "native.archkeel_model.tree:ComponentRelationship"
-    },
-    {
-      "kind": "opaque",
-      "name": "ModelTree",
-      "binding": "native.archkeel_model.tree:ModelTree"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlTarget",
-      "binding": "native.archkeel_model.uml:UmlTarget"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlDeclared",
-      "binding": "native.archkeel_model.uml_declared:UmlDeclared"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlPart",
-      "binding": "native.archkeel_model.uml_declared:UmlPart"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlFacts",
-      "binding": "native.archkeel_model.uml_facts:UmlFacts"
-    },
-    {
-      "kind": "opaque",
-      "name": "WrittenCrossing",
-      "binding": "native.archkeel_model.written_doors:WrittenCrossing"
-    },
-    {
-      "kind": "opaque",
-      "name": "WrittenRoute",
-      "binding": "native.archkeel_model.written_doors:WrittenRoute"
-    },
-    {
-      "kind": "opaque",
-      "name": "AbsentSymbol_archkeel_model",
-      "binding": "native.archkeel_model:AbsentSymbol"
-    },
-    {
-      "kind": "opaque",
-      "name": "Applied_archkeel_model",
-      "binding": "native.archkeel_model:Applied"
-    },
-    {
-      "kind": "opaque",
-      "name": "Cause_archkeel_model",
-      "binding": "native.archkeel_model:Cause"
-    },
-    {
-      "kind": "opaque",
-      "name": "ComponentCycle_archkeel_model",
-      "binding": "native.archkeel_model:ComponentCycle"
-    },
-    {
-      "kind": "opaque",
-      "name": "ComponentId_archkeel_model",
-      "binding": "native.archkeel_model:ComponentId"
-    },
-    {
-      "kind": "opaque",
-      "name": "ConstructSite_archkeel_model",
-      "binding": "native.archkeel_model:ConstructSite"
-    },
-    {
-      "kind": "opaque",
-      "name": "Constructs_archkeel_model",
-      "binding": "native.archkeel_model:Constructs"
-    },
-    {
-      "kind": "opaque",
-      "name": "CoverageGap_archkeel_model",
-      "binding": "native.archkeel_model:CoverageGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "Cycle_archkeel_model",
-      "binding": "native.archkeel_model:Cycle"
-    },
-    {
-      "kind": "opaque",
-      "name": "DoorInventory_archkeel_model",
-      "binding": "native.archkeel_model:DoorInventory"
-    },
-    {
-      "kind": "opaque",
-      "name": "Doubt_archkeel_model",
-      "binding": "native.archkeel_model:Doubt"
-    },
-    {
-      "kind": "opaque",
-      "name": "Dynamic_archkeel_model",
-      "binding": "native.archkeel_model:Dynamic"
-    },
-    {
-      "kind": "opaque",
-      "name": "Edge_archkeel_model",
-      "binding": "native.archkeel_model:Edge"
-    },
-    {
-      "kind": "opaque",
-      "name": "FixedRuntimeLoad_archkeel_model",
-      "binding": "native.archkeel_model:FixedRuntimeLoad"
-    },
-    {
-      "kind": "opaque",
-      "name": "Graph_archkeel_model",
-      "binding": "native.archkeel_model:Graph"
-    },
-    {
-      "kind": "opaque",
-      "name": "Held_archkeel_model",
-      "binding": "native.archkeel_model:Held"
-    },
-    {
-      "kind": "opaque",
-      "name": "HeldImport_archkeel_model",
-      "binding": "native.archkeel_model:HeldImport"
-    },
-    {
-      "kind": "opaque",
-      "name": "Hygiene_archkeel_model",
-      "binding": "native.archkeel_model:Hygiene"
-    },
-    {
-      "kind": "opaque",
-      "name": "Import_archkeel_model",
-      "binding": "native.archkeel_model:Import"
-    },
-    {
-      "kind": "opaque",
-      "name": "Incomplete_archkeel_model",
-      "binding": "native.archkeel_model:Incomplete"
-    },
-    {
-      "kind": "opaque",
-      "name": "Input_archkeel_model",
-      "binding": "native.archkeel_model:Input"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceGap_archkeel_model",
-      "binding": "native.archkeel_model:InterfaceGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceHold_archkeel_model",
-      "binding": "native.archkeel_model:InterfaceHold"
-    },
-    {
-      "kind": "opaque",
-      "name": "Level_archkeel_model",
-      "binding": "native.archkeel_model:Level"
-    },
-    {
-      "kind": "opaque",
-      "name": "Link_archkeel_model",
-      "binding": "native.archkeel_model:Link"
-    },
-    {
-      "kind": "opaque",
-      "name": "Measures_archkeel_model",
-      "binding": "native.archkeel_model:Measures"
-    },
-    {
-      "kind": "opaque",
-      "name": "Model_archkeel_model",
-      "binding": "native.archkeel_model:Model"
-    },
-    {
-      "kind": "opaque",
-      "name": "ModelTree_archkeel_model",
-      "binding": "native.archkeel_model:ModelTree"
-    },
-    {
-      "kind": "opaque",
-      "name": "Module_archkeel_model",
-      "binding": "native.archkeel_model:Module"
-    },
-    {
-      "kind": "opaque",
-      "name": "ModuleId_archkeel_model",
-      "binding": "native.archkeel_model:ModuleId"
-    },
-    {
-      "kind": "opaque",
-      "name": "Need_archkeel_model",
-      "binding": "native.archkeel_model:Need"
-    },
-    {
-      "kind": "opaque",
-      "name": "Needs_archkeel_model",
-      "binding": "native.archkeel_model:Needs"
-    },
-    {
-      "kind": "opaque",
-      "name": "Observed_archkeel_model",
-      "binding": "native.archkeel_model:Observed"
-    },
-    {
-      "kind": "opaque",
-      "name": "OwnedImport_archkeel_model",
-      "binding": "native.archkeel_model:OwnedImport"
-    },
-    {
-      "kind": "opaque",
       "name": "PairGap_archkeel_model",
       "binding": "native.archkeel_model:PairGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "PairOrigin",
+      "binding": "native.archkeel_model.coverage:PairOrigin"
     },
     {
       "kind": "opaque",
@@ -913,8 +704,23 @@
     },
     {
       "kind": "opaque",
+      "name": "Param",
+      "binding": "native.archkeel_model.symbols:Param"
+    },
+    {
+      "kind": "opaque",
+      "name": "Part",
+      "binding": "native.archkeel_model.causes:Part"
+    },
+    {
+      "kind": "opaque",
       "name": "Part_archkeel_model",
       "binding": "native.archkeel_model:Part"
+    },
+    {
+      "kind": "opaque",
+      "name": "PremiseKind",
+      "binding": "native.archkeel_model.premises:PremiseKind"
     },
     {
       "kind": "opaque",
@@ -923,8 +729,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Producer",
+      "binding": "native.archkeel_model.settings:Producer"
+    },
+    {
+      "kind": "opaque",
       "name": "Producer_archkeel_model",
       "binding": "native.archkeel_model:Producer"
+    },
+    {
+      "kind": "opaque",
+      "name": "PublicItem",
+      "binding": "native.archkeel_model.published_items:PublicItem"
     },
     {
       "kind": "opaque",
@@ -933,8 +749,18 @@
     },
     {
       "kind": "opaque",
+      "name": "ReachEvidence",
+      "binding": "native.archkeel_model.door_reach:ReachEvidence"
+    },
+    {
+      "kind": "opaque",
       "name": "ReachEvidence_archkeel_model",
       "binding": "native.archkeel_model:ReachEvidence"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reason",
+      "binding": "native.archkeel_model.reason:Reason"
     },
     {
       "kind": "opaque",
@@ -943,8 +769,23 @@
     },
     {
       "kind": "opaque",
+      "name": "Refusal",
+      "binding": "native.archkeel_model.reason:Refusal"
+    },
+    {
+      "kind": "opaque",
+      "name": "Resolved",
+      "binding": "native.archkeel_model.imports:Resolved"
+    },
+    {
+      "kind": "opaque",
       "name": "Resolved_archkeel_model",
       "binding": "native.archkeel_model:Resolved"
+    },
+    {
+      "kind": "opaque",
+      "name": "Roots",
+      "binding": "native.archkeel_model.roots:Roots"
     },
     {
       "kind": "opaque",
@@ -953,8 +794,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Runtime",
+      "binding": "native.archkeel_model.observed:Runtime"
+    },
+    {
+      "kind": "opaque",
       "name": "RuntimeObservation",
       "binding": "native.archkeel_model:RuntimeObservation"
+    },
+    {
+      "kind": "opaque",
+      "name": "Scoped",
+      "binding": "native.archkeel_model.gap_class:Scoped"
     },
     {
       "kind": "opaque",
@@ -963,8 +814,28 @@
     },
     {
       "kind": "opaque",
+      "name": "Settings",
+      "binding": "native.archkeel_model.settings:Settings"
+    },
+    {
+      "kind": "opaque",
       "name": "Settings_archkeel_model",
       "binding": "native.archkeel_model:Settings"
+    },
+    {
+      "kind": "opaque",
+      "name": "Signature",
+      "binding": "native.archkeel_model.symbols:Signature"
+    },
+    {
+      "kind": "opaque",
+      "name": "Stable",
+      "binding": "native.archkeel_model.reason_key:Stable"
+    },
+    {
+      "kind": "opaque",
+      "name": "Step",
+      "binding": "native.archkeel_model.closed_path:Step"
     },
     {
       "kind": "opaque",
@@ -978,13 +849,28 @@
     },
     {
       "kind": "opaque",
+      "name": "Symbols",
+      "binding": "native.archkeel_model.symbols:Symbols"
+    },
+    {
+      "kind": "opaque",
       "name": "Symbols_archkeel_model",
       "binding": "native.archkeel_model:Symbols"
     },
     {
       "kind": "opaque",
-      "name": "TrojanHorse_archkeel_model",
-      "binding": "native.archkeel_model:TrojanHorse"
+      "name": "Table",
+      "binding": "native.archkeel_model.ids:Table"
+    },
+    {
+      "kind": "opaque",
+      "name": "TrojanHorse",
+      "binding": "native.archkeel_model.door_match:TrojanHorse"
+    },
+    {
+      "kind": "opaque",
+      "name": "TrojanHorseProblem",
+      "binding": "native.archkeel_model.door_reach:TrojanHorseProblem"
     },
     {
       "kind": "opaque",
@@ -993,8 +879,23 @@
     },
     {
       "kind": "opaque",
+      "name": "TrojanHorse_archkeel_model",
+      "binding": "native.archkeel_model:TrojanHorse"
+    },
+    {
+      "kind": "opaque",
+      "name": "TrojanHorses",
+      "binding": "native.archkeel_model.door_reach:TrojanHorses"
+    },
+    {
+      "kind": "opaque",
       "name": "TrojanHorses_archkeel_model",
       "binding": "native.archkeel_model:TrojanHorses"
+    },
+    {
+      "kind": "opaque",
+      "name": "UmlDeclared",
+      "binding": "native.archkeel_model.uml_declared:UmlDeclared"
     },
     {
       "kind": "opaque",
@@ -1003,8 +904,18 @@
     },
     {
       "kind": "opaque",
+      "name": "UmlFacts",
+      "binding": "native.archkeel_model.uml_facts:UmlFacts"
+    },
+    {
+      "kind": "opaque",
       "name": "UmlFacts_archkeel_model",
       "binding": "native.archkeel_model:UmlFacts"
+    },
+    {
+      "kind": "opaque",
+      "name": "UmlGap",
+      "binding": "native.archkeel_model.reason:UmlGap"
     },
     {
       "kind": "opaque",
@@ -1013,8 +924,18 @@
     },
     {
       "kind": "opaque",
+      "name": "UmlPart",
+      "binding": "native.archkeel_model.uml_declared:UmlPart"
+    },
+    {
+      "kind": "opaque",
       "name": "UmlPart_archkeel_model",
       "binding": "native.archkeel_model:UmlPart"
+    },
+    {
+      "kind": "opaque",
+      "name": "UmlTarget",
+      "binding": "native.archkeel_model.uml:UmlTarget"
     },
     {
       "kind": "opaque",
@@ -1023,8 +944,18 @@
     },
     {
       "kind": "opaque",
+      "name": "UnresolvedImport",
+      "binding": "native.archkeel_model.imports:UnresolvedImport"
+    },
+    {
+      "kind": "opaque",
       "name": "UnresolvedImport_archkeel_model",
       "binding": "native.archkeel_model:UnresolvedImport"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unsupported",
+      "binding": "native.archkeel_model.reason:Unsupported"
     },
     {
       "kind": "opaque",
@@ -1033,13 +964,28 @@
     },
     {
       "kind": "opaque",
+      "name": "UsedPremise",
+      "binding": "native.archkeel_model.premises:UsedPremise"
+    },
+    {
+      "kind": "opaque",
       "name": "UsedPremise_archkeel_model",
       "binding": "native.archkeel_model:UsedPremise"
     },
     {
       "kind": "opaque",
-      "name": "Window_archkeel_model",
-      "binding": "native.archkeel_model:Window"
+      "name": "Visibility",
+      "binding": "native.archkeel_model.symbols:Visibility"
+    },
+    {
+      "kind": "opaque",
+      "name": "Window",
+      "binding": "native.archkeel_model.gaps:Window"
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowComponent",
+      "binding": "native.archkeel_model.gaps:WindowComponent"
     },
     {
       "kind": "opaque",
@@ -1048,8 +994,18 @@
     },
     {
       "kind": "opaque",
+      "name": "WindowDiagnosis",
+      "binding": "native.archkeel_model.gaps:WindowDiagnosis"
+    },
+    {
+      "kind": "opaque",
       "name": "WindowDiagnosis_archkeel_model",
       "binding": "native.archkeel_model:WindowDiagnosis"
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowOrigin",
+      "binding": "native.archkeel_model.gaps:WindowOrigin"
     },
     {
       "kind": "opaque",
@@ -1058,8 +1014,23 @@
     },
     {
       "kind": "opaque",
+      "name": "Window_archkeel_model",
+      "binding": "native.archkeel_model:Window"
+    },
+    {
+      "kind": "opaque",
+      "name": "WrittenCrossing",
+      "binding": "native.archkeel_model.written_doors:WrittenCrossing"
+    },
+    {
+      "kind": "opaque",
       "name": "WrittenCrossing_archkeel_model",
       "binding": "native.archkeel_model:WrittenCrossing"
+    },
+    {
+      "kind": "opaque",
+      "name": "WrittenRoute",
+      "binding": "native.archkeel_model.written_doors:WrittenRoute"
     },
     {
       "kind": "opaque",

@@ -10,9 +10,15 @@
   "layer": "startup",
   "modules": [
     "studio.studio.src.application.App_x2e_tsx",
+    "studio.studio.src.application.ChangesView_x2e_tsx",
+    "studio.studio.src.application.ContractEditor_x2e_tsx",
+    "studio.studio.src.application.ContractFields_x2e_tsx",
+    "studio.studio.src.application.ContractStructure_x2e_tsx",
     "studio.studio.src.application.RulesPanel_x2e_tsx",
     "studio.studio.src.application.Search_x2e_tsx",
-    "studio.studio.src.application.main_x2e_tsx"
+    "studio.studio.src.application.VerificationPanel_x2e_tsx",
+    "studio.studio.src.application.main_x2e_tsx",
+    "studio.studio.src.application.useContractDraft_x2e_ts"
   ],
   "requires": [
     {
@@ -44,6 +50,7 @@
       "rationale": "Name the records of the artifact, the rules and the coverage.",
       "through": [],
       "modules": [
+        "studio.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
         "studio.studio.src.model.studio_x2d_model_x2e_ts",
         "studio.studio.src.model.verification_x2d_model_x2e_ts"
       ]

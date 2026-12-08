@@ -107,35 +107,58 @@ export function describeEdit(edit: ContractEdit): string {
   }
 }
 
-export type Refusal = { kind: "conflict" | "invalid" | "unsafe" | "failed" | "lost"; text: string; revision: string | null };
+export type Refusal = {
+  kind: "conflict" | "invalid" | "unsafe" | "failed" | "lost"; text: string; revision: string | null;
+};
 
 // What the person sees for an answer that did not apply. The words are the cause of the Writer; none is invented.
+// A refusal and a failure before the write say "Not saved": the Writer states that no Contract content changed.
 export function refusalOf(answer: EditAnswer): Refusal | null {
   if (answer.outcome === "applied") return null;
   const message = answer.message ?? "No reason was given.";
   if (answer.outcome === "refused") {
     switch (answer.cause) {
       case "stale": return { kind: "conflict", revision: answer.revision,
-        text: "Another edit changed the Contract first. Nothing was written. Your pending edits are kept." };
-      case "invalid": return { kind: "invalid", text: `The Contract would be invalid. ${message}`, revision: null };
-      case "unsafe": return { kind: "unsafe", text: `The edit is not safe. ${message}`, revision: null };
-      default: return { kind: "failed", text: `Refused (${answer.cause ?? "no cause"}). ${message}`, revision: null };
+        text: "Not saved. Another edit changed the Contract first. Nothing was written. Your pending edits are kept." };
+      case "invalid": return { kind: "invalid", text: `Not saved. The Contract would be invalid. ${message}`, revision: null };
+      case "unsafe": return { kind: "unsafe", text: `Not saved. The edit is not safe. ${message}`, revision: null };
+      default: return { kind: "failed", text: `Not saved. Refused (${answer.cause ?? "no cause"}). ${message}`, revision: null };
     }
   }
-  if (answer.outcome === "could_not_run") return { kind: "failed", text: `The edit did not run. ${message}`, revision: null };
+  if (answer.outcome === "could_not_run") {
+    return { kind: "failed", text: `Not saved. The edit did not run, so nothing was written. ${message}`, revision: null };
+  }
+  return lostAnswer(message);
+}
+
+// The answer is lost or says that a write may have happened. Nothing is claimed until the revision is read again.
+export function lostAnswer(message: string): Refusal {
   return { kind: "lost", revision: null,
-    text: `A write may have happened. Read the current revision before you retry. ${message}` };
+    text: `Unknown whether the edit was saved. The answer was lost. Reading the Contract again… ${message}` };
+}
+
+// The text after the revision on disk was read again, compared with the revision that the edit carried.
+export function afterLostAnswer(sent: string, now: string | null): Refusal {
+  if (now === null) {
+    return { kind: "lost", revision: null,
+      text: "Unknown whether the edit was saved, and the Contract cannot be read now. The edit stays pending. Retry the read." };
+  }
+  return now === sent
+    ? { kind: "failed", revision: now,
+      text: `Not saved. The answer was lost, and the Contract on disk is unchanged (revision ${now.slice(0, 12)}). The edit stays pending.` }
+    : { kind: "lost", revision: now,
+      text: `Unknown whether this edit was saved. The answer was lost, and the Contract on disk changed (revision ${sent.slice(0, 12)} to ${now.slice(0, 12)}). Check the files and the Changes tab. The edit stays pending until you discard it.` };
 }
 
 // The state of the editor, in words. Each is read from what the Writer answered or from the draft: none is guessed.
-export type EditState = "loaded" | "unsaved" | "saving" | "saved" | "conflict" | "invalid" | "failed";
+export type EditState = "loaded" | "unsaved" | "saving" | "saved" | "conflict" | "invalid" | "failed" | "unknown";
 
 export function editState(input: {
   busy: boolean; pending: number; refusal: Refusal | null; savedSinceLoad: boolean;
 }): EditState {
   if (input.busy) return "saving";
   if (input.refusal) {
-    return input.refusal.kind === "conflict" ? "conflict"
+    return input.refusal.kind === "conflict" ? "conflict" : input.refusal.kind === "lost" ? "unknown"
       : input.refusal.kind === "invalid" || input.refusal.kind === "unsafe" ? "invalid" : "failed";
   }
   if (input.pending > 0) return "unsaved";

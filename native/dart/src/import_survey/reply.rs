@@ -9,9 +9,9 @@ use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
     LimitSupport, OwnedFile, Profile, ProfileLimits, Provenance, Reply, SectionName, Validation,
 };
+use archkeel_facts::protocol::Version;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{GapFact, ImportFact};
-use archkeel_wire::protocol::Version;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 
 use super::survey;

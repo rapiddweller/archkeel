@@ -157,8 +157,8 @@ fn a_call_into_the_standard_library_keeps_the_plain_reason() {
 #[ignore = "measurement only: set ARCHKEEL_MEASURE_ROOT"]
 fn measure_calls_of_a_real_tree() {
     use archkeel_facts::envelope::{Dirty, Profile, Provenance};
+    use archkeel_facts::protocol::Version;
     use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
-    use archkeel_wire::protocol::Version;
     let root = std::env::var("ARCHKEEL_MEASURE_ROOT").expect("the root of the tree to measure");
     let request = RustRequest {
         protocol_version: Version::V8,

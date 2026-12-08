@@ -155,7 +155,6 @@ dependencies = [
  "ruff_python_parser",
  "ruff_text_size",
  "serde_json",
- "sha2",
  "toml",
 ]
 
@@ -193,7 +192,7 @@ dependencies = [
 name = "archkeel-snapshot"
 version = "0.0.0"
 dependencies = [
- "sha2",
+ "archkeel-facts",
 ]
 
 [[package]]
