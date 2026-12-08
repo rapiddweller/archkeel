@@ -24,10 +24,12 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Refuse a build that has a test feature, and check the source digest of a collector reply and of the compiler inputs against the content digest that the facts define (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides.",
       "through": [
-        "public.test_features",
-        "public.sha256_hex"
+        "public.sha256_hex",
+        "public.source_digest",
+        "public.stable_id",
+        "public.reply_version"
       ]
     },
     {
@@ -59,10 +61,12 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "Bound every read on the collector thread before a collector parses bytes (AD-420), and normalise the scan roots with the snapshot rule for repository paths. DRAFT by intent; the architect decides.",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the snapshot rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). DRAFT by intent; the architect decides.",
       "through": [
         "public.bounded",
-        "public.normpath"
+        "public.normpath",
+        "public.within",
+        "public.is_cache_tag"
       ]
     },
     {

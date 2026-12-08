@@ -115,16 +115,29 @@ Frame = dict[str, Any]
 
 
 def _flat(value: Any, path: str = "") -> dict[str, Any]:
-    """Every leaf of a frame under its path; a list index is part of the path."""
+    """Every leaf of a frame under its path; a list index is part of the path.
+
+    The `verification` block lists its rows in rule order. A row that appears shifts every index
+    after it, so there a row is addressed by its own id: the shift is no change of the other rows.
+    """
     if isinstance(value, dict):
         return {
             k: v for key, item in value.items() for k, v in _flat(item, f"{path}/{key}").items()
         }
     if isinstance(value, list):
+        keyed = path.startswith("/verification") and _row_keys(value)
         return {
-            k: v for i, item in enumerate(value) for k, v in _flat(item, f"{path}[{i}]").items()
+            k: v
+            for i, item in enumerate(value)
+            for k, v in _flat(item, f"{path}[{keyed[i] if keyed else i}]").items()
         }
     return {path: value}
+
+
+def _row_keys(rows: list[Any]) -> list[str]:
+    """The ids of a list of rows, or nothing when the rows have no unique `id` or `rule`."""
+    keys = [str(row.get("id", row.get("rule"))) for row in rows if isinstance(row, dict)]
+    return keys if len(keys) == len(rows) and len(set(keys)) == len(keys) else []
 
 
 def _moved(before: Frame, after: Frame) -> set[str]:
@@ -137,9 +150,13 @@ def _moved(before: Frame, after: Frame) -> set[str]:
 
 _ABSENT = object()
 # The snapshot binds the commit that carries the edit, so the UML edit moves the head: it is the
-# commit identity, not a verdict. Two exact JSON pointers hold it.
+# commit identity, not a verdict. Three exact JSON pointers hold it.
 COMMIT = frozenset(
-    {"/coverage[0]/snapshot/git_head", "/self_test/collect/request/snapshot/git_head"}
+    {
+        "/coverage[0]/snapshot/git_head",
+        "/self_test/collect/request/snapshot/git_head",
+        "/verification/revision/git_head",
+    }
 )
 NODE_DIGEST = re.compile(r"^/windows/[^/]+\[\d+\]/component/contract_digest$")
 
@@ -148,9 +165,14 @@ def _is_uml(path: str) -> bool:
     return UML in path or path.startswith(("/explain/audit", "/rule_holds", "/explained"))
 
 
+def _is_overall(path: str) -> bool:
+    """The overall verdict and its counts move with the UML row (class 2)."""
+    return path in {"/status", "/verification/status"} or path.startswith("/verification/counts/")
+
+
 def _is_identity(path: str, node: str) -> bool:
     return (
-        path == "/contract_digest"
+        path in {"/contract_digest", "/verification/revision/contract_digest"}
         or path == f"/self_test/collect/contract_files/{node}"
         or bool(NODE_DIGEST.match(path))
     )
@@ -161,7 +183,7 @@ def _unexplained(moved: set[str], node: str) -> set[str]:
     return {
         path
         for path in moved
-        if not (_is_uml(path) or path == "/status" or _is_identity(path, node) or path in COMMIT)
+        if not (_is_uml(path) or _is_overall(path) or _is_identity(path, node) or path in COMMIT)
     }
 
 

@@ -143,3 +143,25 @@ The first failed command was `cargo fmt --all --check` (`make native-fmt`): a di
 The head held an unformatted `fs::copy` line of the collector test. The fix `f5ca2c986` is in `cutover/v6` since `c9dd3f550`.
 `make -k` runs all native targets and prints the failure of the first one in the middle of the log; the end of the log shows only `native-check: Error 2`.
 Clippy (three variants), `cargo deny` and the workspace tests all passed in that run.
+
+## Test migration ledger (owner: CI-Rust, branch `cutover/ci-rust-1`)
+
+Files that still fail on `62e414362` (74 tests, run on the merged tree). The explorer files of the first hosted list pass now and are not in this table.
+Each file moves to a marker-6 tree through `tests/v6_projects.py` or `tests/v6_tree.py`. No assertion is relaxed.
+
+| File | Failing tests | Cause | State |
+|---|---|---|---|
+| `test_cli_v6_scan.py` | 1 | removes a flat contract file that the fixture no longer has | Done |
+| `test_cli_typescript_import_call.py` | 6 | expects the flat gap path `architecture-contract.json/components/1/public/N`; the public list was not in the v6 nodes | Done: v6 gap id; symbol entries go through operations and keep the refusal |
+| `test_cli_core_interface_receipt.py` | 9 | flat plants with `packages`, `exact_modules` and a `inside` mount | Done for 3 plants (hidden violation outside the scan roots). 6 plants not portable, see below |
+| `test_cli_core_uml_needs.py` | 12 | open | |
+| `test_cli_python_symbols.py` | 7 | open (`UML-TARGET` id) | |
+| `test_cli_python_literal_call.py` | 12 | open | |
+| `test_cli_shop_system.py` | 6 | open | |
+| `test_cli_fixture_matrix.py` | 5 | open | |
+| `test_cli_native_python_target_symbol.py` | 4 | open | |
+| `test_cli_native_prototype_patch.py` | 4 | open | |
+| `test_cli_core_topology_identity.py`, `test_cli_explorer_flat_python.py`, `test_cli_fetch_sources_gate.py`, `test_cli_frame_nullable.py`, `test_cli_native_windows.py`, `test_cli_python_gap_effects.py`, `test_cli_python_trojan_horse_name.py`, `test_cli_timings.py`, `test_cli_timings_protocol.py` | 1 each | open | |
+
+Retired guarantees (ledger lines, `interface-plants.json`): the plants `41`, `41b`, `41c`, `41f`, `41h` and `42` claimed ownership by package name (`app.gone`), by `exact_modules` or by a zero-module component. The marker-6 grammar has no `packages` or `exact_modules` field (commit `9c2554f39` retired them as unchecked); a node owns its directory.
+Open question for the Compiler owner: a v6 node without modules, and a public `modules` entry that names no module, both read PASS for `interface_boundary` (measured on `src/a/z` and `app.src.a.x.none_x2e_ts`). Decide whether a claim that no module satisfies must be UNKNOWN.
