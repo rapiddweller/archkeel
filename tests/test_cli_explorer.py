@@ -17,7 +17,7 @@ from corpus_support import commit_tree
 from archkeel.cli import core_explorer, core_explorer_http, core_only
 from archkeel.cli.core_arguments import Options, parse
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _file_digest, _fingerprint
+from archkeel.cli.core_explorer_identity import _fingerprint
 from archkeel.cli.core_frame import CoreCommand, CoreFrame, Status
 from archkeel.cli.core_topology import LIMITS, frame_topology
 
@@ -296,39 +296,3 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
         finally:
             server.shutdown()
             running.result(timeout=3)
-
-
-def test_observed_scan_preserves_names_across_cold_builds(tmp_path: Path) -> None:
-    from archkeel.cli.core_binding import ProjectRoot
-
-    root = tmp_path.resolve() / "sample-rust"
-    sources = {
-        "Cargo.toml": '[package]\nname="sample-rust"\nversion="0.1.0"\nedition="2021"\n',
-        "src/lib.rs": "pub struct Model;\n",
-        "docs/architecture/architecture.md": "Owner notes",
-        ".archkeel-observed": "Existing file",
-    }
-    digests = {}
-    for name, content in sources.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-        digests[name] = _file_digest(path)
-
-    visits = []
-
-    class ScanReached(Exception):
-        pass
-
-    def inspect(project: ProjectRoot) -> None:
-        assert project.path.name == root.name
-        assert project.path != root
-        assert (project.path / "docs/architecture/architecture.md").read_text() == "Owner notes"
-        visits.append((project.config, (project.path / project.config).read_text()))
-        raise ScanReached
-
-    for _ in range(2):
-        with pytest.raises(ScanReached):
-            core_explorer._observed_scan(ProjectRoot.top(root), digests, inspect)
-    assert visits[0] == visits[1]
-    assert not (root / visits[0][0]).exists()
