@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "facts",
+  "id": "native-facts",
   "responsibilities": [
     "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345).",
     "Define the typed observations, evidence references, coverage and blockers once (AD-1720).",

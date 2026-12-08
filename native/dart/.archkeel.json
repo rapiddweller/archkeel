@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "dart",
+  "id": "native-dart",
   "responsibilities": [
     "The text rules of the Dart collector: the Python str rules that it must equal, the module name of a path, the decode of pubspec.yaml and the byte rules of Dart strings and comments, and the Unicode tables of the oracle Python 3.11 (L-27).",
     "Select and read the Dart sources of a request through the snapshot, without following a link, and name each source that it cannot read as a problem.",
@@ -26,32 +26,32 @@
   ],
   "requires": [
     {
-      "component": "build-support",
+      "component": "native-build-support",
       "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
       "through": []
     },
     {
-      "component": "dart-grammar",
+      "component": "native-dart-grammar",
       "rationale": "Load the vendored Dart grammar that the Python collector also loads (AD-342). The manifest declares the vendored Dart grammar.",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Digest the pubspec.yaml with the shared hash. Write the typed facts that the reply holds (AD-345). Write the typed import, gap, file and coverage facts (AD-345). Uses the shared kernel vocabulary (AD-1840). The manifest declares the typed facts that the collector writes (AD-345).",
       "through": []
     },
     {
-      "component": "pytext",
+      "component": "native-pytext",
       "rationale": "Split a text into lines where Python str.splitlines splits. The manifest declares the shared Python text rules.",
       "through": []
     },
     {
-      "component": "snapshot",
+      "component": "native-snapshot",
       "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits. Open the snapshot, read pubspec.yaml and find a file that is not selected, through the one owner of reads. Open the snapshot and normalize the scan roots. The manifest declares the one owner of snapshot reads.",
       "through": []
     },
     {
-      "component": "wire",
+      "component": "native-wire",
       "rationale": "Decode the Dart request and assemble the typed reply with the shared wire (AD-406). Decode the Dart request with the shared wire (AD-368).",
       "through": []
     }

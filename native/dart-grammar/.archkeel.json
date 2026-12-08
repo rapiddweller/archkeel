@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "dart-grammar",
+  "id": "native-dart-grammar",
   "responsibilities": [
     "Expose the Dart grammar: the vendored C parser of tree-sitter-dart 0.1.0, which the Python collector also loads, as one Tree-sitter language (AD-342)."
   ],

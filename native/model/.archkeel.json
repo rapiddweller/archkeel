@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "model",
+  "id": "native-model",
   "responsibilities": [
     "Publish the model to the evaluator, the report and the core through one root, and hold the manifest of the crate (AD-363).",
     "Name IDs, coverage facts and the reasons why a part of a run has no result.",
@@ -32,17 +32,17 @@
   ],
   "requires": [
     {
-      "component": "contract",
+      "component": "native-contract",
       "rationale": "Read the typed components and rules of the parsed contract (AD-359). Name the rule kind in a reason (AD-359). Read typed component and reach declarations from the contract. Read contract components, mount declarations and window identities. Read the typed components and rules of the parsed contract (AD-359). Read a declared premise name when matching a boundary type (AD-1840). Read the typed components and rules of the parsed contract (AD-359). Read the declared premise names for scope and run proofs (AD-1840). Read declared entities and relationship IDs when binding a UML target and its endpo",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment). Read the coverage and the gap facts of the reply through the typed facts (AD-363 amendment). Uses the shared kernel vocabulary (AD-1840).",
       "through": []
     },
     {
-      "component": "store",
+      "component": "native-store",
       "rationale": "Read the records of the validated reply in their typed form (AD-359).",
       "through": []
     }

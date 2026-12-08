@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "eval",
+  "id": "native-eval",
   "responsibilities": [
     "Publish the evaluator to the report and the core through one root: one outcome for each rule of the contract, and the manifest of the crate (AD-363, AD-370).",
     "Fold a decision and its approved windows into one of the four results, and fold results in the fixed order FAIL, UNKNOWN, CONDITIONAL PASS, PASS (AD-2260 rule 9).",
@@ -22,17 +22,17 @@
   ],
   "requires": [
     {
-      "component": "contract",
+      "component": "native-contract",
       "rationale": "Read the typed rules of the parsed contract (AD-359).",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Give a violation the record id of Python with the one stable_id of the typed facts (AD-370). Uses the shared kernel vocabulary (AD-1840).",
       "through": []
     },
     {
-      "component": "model",
+      "component": "native-model",
       "rationale": "Read the modules, packages, owners and the scope proof of the run (AD-363). Call the methods of the model and of its contract tree (#953: a method of another module is a use of that module). Read the scope information of the model. Read the original module and import evidence when writing a violation. Call the methods of the modules, the imports and the graph of the model (#953: a method of another module is a use of that module). Read cycles, bindings, original import records and module assignments to apply the rules. Read the modules, packages, imports, cycles and settings of the model graph",
       "through": []
     }

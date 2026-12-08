@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "build-support",
+  "id": "native-build-support",
   "responsibilities": [
     "Record the native tree digest at build time and check it for local build tools (AD-2030)."
   ],

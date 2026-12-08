@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "wire",
+  "id": "native-wire",
   "responsibilities": [
     "The collector wire that every native collector shares: requests and replies."
   ],
@@ -9,7 +9,7 @@
   ],
   "requires": [
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Write and read the typed facts that the reply holds (AD-345).",
       "through": []
     }

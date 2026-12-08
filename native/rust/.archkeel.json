@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "rust",
+  "id": "native-rust",
   "responsibilities": [
     "Lexical reading of Rust source: tokens, attributes, nesting, nets and the scan of items, definitions, use paths and macros.",
     "Read the Cargo workspace: TOML, manifests, crates, paths, sources and the test scope.",
@@ -31,22 +31,22 @@
   ],
   "requires": [
     {
-      "component": "build-support",
+      "component": "native-build-support",
       "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Write and read the typed facts that the reply holds (AD-345). Read the written records and name compiler receipt failures.",
       "through": []
     },
     {
-      "component": "snapshot",
+      "component": "native-snapshot",
       "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
       "through": []
     },
     {
-      "component": "wire",
+      "component": "native-wire",
       "rationale": "Decode the request and encode the reply with the shared wire.",
       "through": []
     }

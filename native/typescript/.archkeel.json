@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "typescript",
+  "id": "native-typescript",
   "responsibilities": [
     "The typed input of the walk: source text with spans, nominal source inputs, closed node kinds and text helpers.",
     "Generic access to a syntax tree: children and named children of a node, the context of one file (grammar and text) and the ancestors of a node.",
@@ -44,22 +44,22 @@
   ],
   "requires": [
     {
-      "component": "build-support",
+      "component": "native-build-support",
       "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Write and read the typed facts that the reply holds (AD-345). Uses the shared kernel vocabulary (AD-1840).",
       "through": []
     },
     {
-      "component": "snapshot",
+      "component": "native-snapshot",
       "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
       "through": []
     },
     {
-      "component": "wire",
+      "component": "native-wire",
       "rationale": "Decode the request and encode the reply with the shared wire.",
       "through": []
     }

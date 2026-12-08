@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "report",
+  "id": "native-report",
   "responsibilities": [
     "Publish the report to the core through one root: the Report frame, its check and the ruling, and the manifest of the crate (AD-361, AD-371).",
     "Use the evaluator's verdict type in the engine frame.",
@@ -25,22 +25,22 @@
   ],
   "requires": [
     {
-      "component": "contract",
+      "component": "native-contract",
       "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381). Project declarations from the contract and write the word of each rule kind (AD-381). Write rule kinds and the typed identity of the mandatory runtime load rule (AD-1770).",
       "through": []
     },
     {
-      "component": "eval",
+      "component": "native-eval",
       "rationale": "Publish rule outcomes and their evaluated gap counts without reclassifying evidence (AD-359, AD-381). Project the evaluator's status words into the frame schema (AD-2610). Read the verdict and proof of a run (AD-2260 rule 13). Read rule outcomes and run scope from Eval (AD-359, AD-381). Copy Eval run scope into the topology projection. Read typed violations for the requested harness rows. Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381). Read the status, scope hold and premises from the rule result that eval supplies (AD-2",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "The manifest declares the typed facts that the page reads back (#1617). Uses the shared kernel vocabulary (AD-1840). Read a module identity back to the characters of its path for the page (#1617). Read the cause of a held import and the compiler evidence of a held Rust pair (AD-1210, AD-1791).",
       "through": []
     },
     {
-      "component": "model",
+      "component": "native-model",
       "rationale": "Copy scope blockers and referring import sites into the report (AD-363, AD-1930). Read the typed reason for the observation (AD-381). Read the model and the available evidence for the published projections. Read the contract tree and the model's component assignments for topology. Read observed imports and modules for topology and the requested graph rows. Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module). Format the published premises for the page (Round 4 D5). Write rule shapes and UML counts. Copy gap IDs, held pairs and ",
       "through": []
     }

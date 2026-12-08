@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "contract",
+  "id": "native-contract",
   "responsibilities": [
     "Parse the bytes of one architecture contract into typed and closed values, with the error kinds and the canonical bytes of the Python parser (AD-359).",
     "Assemble and check the tree of a root contract and its inside contracts from bytes that the shell sends, with the issues and the digests of the Python tree (AD-366).",

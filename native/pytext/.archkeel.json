@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "pytext",
+  "id": "native-pytext",
   "responsibilities": [
     "Share the text rules of Python str, such as str.splitlines, across native components."
   ],

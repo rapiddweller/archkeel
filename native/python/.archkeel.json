@@ -1,6 +1,6 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "python",
+  "id": "native-python",
   "responsibilities": [
     "Keep one parsed module and its source evidence below both consumers.",
     "The text of one Python source file: the decode of the Python collector and the line of a byte offset.",
@@ -37,27 +37,27 @@
   ],
   "requires": [
     {
-      "component": "build-support",
+      "component": "native-build-support",
       "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
       "through": []
     },
     {
-      "component": "facts",
+      "component": "native-facts",
       "rationale": "Build typed source evidence. Write and read the typed facts that the reply holds (AD-345). Read the characters that repr escapes in Unicode 14 (pyrepr). Build the stable id of a definition.",
       "through": []
     },
     {
-      "component": "pytext",
+      "component": "native-pytext",
       "rationale": "Strip Python white space with its one implementation. Declare the shared Python text dependency of the crate.",
       "through": []
     },
     {
-      "component": "snapshot",
+      "component": "native-snapshot",
       "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits. Read the files through the one owner of snapshot reads. Read the inputs through the one owner of snapshot reads.",
       "through": []
     },
     {
-      "component": "wire",
+      "component": "native-wire",
       "rationale": "Encode the reply with the shared stream. Decode the request with the shared wire.",
       "through": []
     }
