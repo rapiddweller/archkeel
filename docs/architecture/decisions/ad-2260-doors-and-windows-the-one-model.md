@@ -103,14 +103,33 @@ item, and a function that returns the type is a door of the function. The driver
 the type next to the path, so that a forbidden type cannot be reached through an alias that the
 provider publishes. The probes are in `tests/test_cli_native_rust_written_path_last_segment.py`.
 
-**Own state needs an instance (correction of the own-state paragraph, found 2026-12-08).** A method is
-a plain function: `Local.patch(Store)` runs it with the class `Store` as `self`, and `self.page = v`
-then changes `Store`. A write on the receiver is own state only when no read of the class can run a
-method without an instance. A class is exposed, and its writes stay windows, when its name is read
-other than as the callee of a construction `Local(...)`, as a base, or in an annotation: an attribute
-access on it, an argument, an assignment, a container, a return; the same read through an import in
-another module of the scan, also through a module alias or a dotted name; a star import of its
-module; `type(x)` or `__class__` in its module. A class that is exposed exposes its bases of the
-module, and only a class of the module level can be bounded. The probes are in
-`tests/test_cli_v6_python_own_state_exposure.py`. A call through a name that the scan cannot read
-(`getattr` of an object that holds the class) is a window at its own site, as before.
+**Own state needs a proof (replaces the own-state paragraph above, owner steering 2026-12-08).** A
+method is a plain function: `Local.patch(Store)` runs it with the class `Store` as `self`, and
+`self.page = v` then changes `Store`. A write on the receiver is own state only when the scan proves,
+inside the scanned scope (the part roots), that no read can run a method of the class without an
+instance. The proof is a presence check, no flow analysis. The class is not proven when: a name that
+denotes it (also through an import or a module alias) is read other than as the callee of `C(...)` or
+in an annotation; any class has it as a base; `__all__` lists it or a star import takes its module; or
+its module, or a module that imports it, reads `getattr`, `vars`, `setattr`, `delattr`, `type(x)`,
+`__class__` or `__dict__`. A class of a function body is never proven. The class has no decorator, no
+keyword, no user `__setattr__` or `__delattr__`, and no base but `object` or a builtin that nothing
+shadows. Missing observation is no proof: the write stays a window. The probes are in
+`tests/test_cli_v6_python_own_state_{writes,exposure,super,adversarial}.py`. Verdicts that moved
+(PASS to a window, because a class with a subclass is not proven): `same-module-base`,
+`base-chain`, `a subclass that nothing reaches`. The text of the window does not yet name the cause
+(`own-state not proven: <cause>`): the window text is asserted by the Studio tests, so the cause needs
+a gap field first.
+
+**An approval names one operation (owner decision 2026-12-08).** The anchor of a Python writer window
+binds the qualified name of its item, the digest of the whole item (the module for a write at the
+module level) and the normalised statement, without a position or an ordinal. A change in the item
+ends the approval, a restored byte-identical item holds it again, and an edit in another item or file
+does not touch it. Two writes of one item that read the same are ambiguous: no approval applies to
+either (`ambiguous_operation`). The TypeScript, Dart and Rust anchors bind the item name and the
+statement but not the item digest: see the PR text.
+
+**A single name has its route in its `use` (rule 1).** The left operand of an overloaded operator, when it is a
+unit struct value, is the receiver of the selected method. Its facade is the module of its written path; for a
+single name (`Alias == Alias`, `Y == Y`) it is the module of the `use` that binds the name. The port that
+covers the type decides: PASS with it, FAIL without it. The probes are in
+`tests/test_cli_native_rust_written_path_last_segment.py`.

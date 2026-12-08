@@ -27,7 +27,7 @@ from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, outp
 from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
 from .core_binding import ProjectRoot, RootMode, request_started_ns, resolve_root
 from .core_catalog import catalog_output
-from .core_delivery import _deliver, _explorer_report, _Refusal
+from .core_delivery import _deliver, _Refusal
 from .core_exit import Outcome, envelope, exit_for, outcome_of
 from .core_frame import CoreCommand as Command
 from .core_frame import (
@@ -303,7 +303,6 @@ def _explore(options: Options, mode: OutputMode) -> int:
             config=target.config,
             topology=True,
             explorer=True,
-            output=None if options.discovery else Path("report.html"),
         )
         if options.discovery:
             request = _request(report, target)
@@ -319,8 +318,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
             return stdout, read_discovery(stdout, status_code, request)
         return _exchange_scan(report, target, binary, [])
 
-    report = None if options.discovery else _explorer_report
-    return launch(options, mode, project, binary, scan, report)
+    return launch(options, mode, project, binary, scan, not options.discovery)
 
 
 def _exchange_scan(

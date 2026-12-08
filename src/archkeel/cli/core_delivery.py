@@ -9,12 +9,8 @@ A file that is not written keeps the frame of the run; the exit decision reads t
 
 from __future__ import annotations
 
-import hashlib
-import html
 import json
 from collections.abc import Mapping
-from pathlib import Path
-from urllib.parse import quote
 
 from .core_arguments import Options
 from .core_frame import CoreError, CoreFrame, GapKind, RefusalKind
@@ -48,31 +44,6 @@ def _deliver(
     return failures
 
 
-_GAP_MARKER = '<section id="gap-records-file">Gap records file unavailable.</section>'
-
-
-def _gap_file(
-    target: Path,
-    document: Mapping[str, object],
-    count: int,
-    *,
-    note: str = "Keep this file with the report. If the file is missing, the link cannot open it.",
-) -> tuple[str, Path, bytes]:
-    """Name the same run's frame by the digest of its bytes."""
-    content = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    digest = hashlib.sha256(content).hexdigest()
-    path = target.with_name(f"archkeel-gaps-{digest}.json")
-    href = html.escape(quote(path.name), quote=True)
-    markup = (
-        '<section id="gap-records-file"><h2>Gap records</h2>'
-        f'<p><a href="{href}">Open gap records JSON</a> · {count} gap records</p>'
-        f'<p>SHA-256: <code class="rp-code">{digest}</code></p>'
-        f"<p>{html.escape(note)}</p>"
-        "</section>"
-    )
-    return markup, path, content
-
-
 def _write_report(options: Options, frame: CoreFrame, document: Mapping[str, object]) -> None:
     if options.output is None:
         return
@@ -100,20 +71,3 @@ def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
         if gap.kind is GapKind.REPORT or (gap.kind is GapKind.SECTION and gap.subject == part):
             return CoreError(gap.reason)
     return CoreError(f"the core frame lacks the requested {part}")
-
-
-def _explorer_report(
-    page: str | None, document: Mapping[str, object]
-) -> tuple[str, tuple[str, bytes]]:
-    if page is None:
-        raise CoreError("the core did not give the native report")
-    gaps = document.get("collection_gaps")
-    if not isinstance(gaps, list):
-        raise CoreError("the core frame has no collection gaps")
-    markup, path, content = _gap_file(
-        Path("report.html"),
-        document,
-        len(gaps),
-        note="This link is available while the Explorer is running.",
-    )
-    return page.replace(_GAP_MARKER, markup, 1), (path.name, content)

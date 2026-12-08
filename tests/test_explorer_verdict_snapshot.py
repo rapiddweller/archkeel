@@ -72,7 +72,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 
         explorer_mcp._verdict_tools(Server(), path, root, lambda: current)
         assert registered["verify"]()["exit_code"] != 0
-        with _ExplorerServer(path, root, None, 0, fingerprint=lambda: current) as server:
+        with _ExplorerServer(path, root, 0, fingerprint=lambda: current) as server:
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(server.serve_forever)
                 try:

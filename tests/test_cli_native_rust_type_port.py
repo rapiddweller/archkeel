@@ -25,8 +25,10 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
         ("crate::d::Y == crate::d::Y", "FAIL"),
         ("crate::d::Y == Alias", "FAIL"),
         ("crate::b::make() == crate::b::make()", "FAIL"),
-        ('read(Alias) == ""', "PASS"),
-        ("copy(Alias)", "PASS"),
+        # PRECISION LIMIT: the operand reaches the operation through a parameter or a field, so no
+        # written path names its facade (no value flow, AD-2260 rule 6): the rule holds UNKNOWN.
+        ('read(Alias) == ""', "UNKNOWN"),
+        ("copy(Alias)", "UNKNOWN"),
         ("Wrapped(Alias) == Wrapped(Alias)", "PASS"),
     ],
 )
@@ -104,7 +106,7 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
     [
         ("let holder = crate::b::holder(); Alias == holder.value", "PASS"),
         ("Alias == crate::b::holder().value", "PASS"),
-        ("let holder = crate::b::holder(); holder.value == Alias", "PASS"),
+        ("let holder = crate::b::holder(); holder.value == Alias", "UNKNOWN"),  # a field: no path
         ("let value: Alias = Alias; Alias == value", "PASS"),
         ("let holder: crate::b::Holder = crate::b::holder(); Alias == holder.value", "PASS"),
         ("let value = crate::b::make(); let compare = || Alias == value; compare()", "PASS"),
@@ -176,6 +178,7 @@ def test_a_type_port_does_not_cover_an_impl_owned_by_another_component(
     }
     parts = list(_facade_parts(("b",)))
     parts[3]["public"] = ["native.app.b:Y"]
+    parts[4]["public"] = [*parts[4]["public"], "native.app.d:HITS"]  # `e` uses the static
     parts[1]["requires"].append({"component": "e", "rationale": "The root declares the module."})
     parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
     parts.append(

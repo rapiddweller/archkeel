@@ -90,7 +90,7 @@ def operation_inspector(
 ) -> str:
     """Open Core -> Eval -> module -> `decide_system` in Studio and return the Inspector text."""
     snapshot = _publish(tmp_path, symbol, more)
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

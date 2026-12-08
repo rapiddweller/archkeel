@@ -4,6 +4,8 @@ import type {
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
+import { isVerificationPage } from "./studio-api-verification.js";
+import type { VerificationPage } from "../model/verification-model.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
 
 export interface Page<T> {
@@ -398,6 +400,13 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
   changed_inputs_cut?: boolean;
   freshness_reason?: string;
   action?: string;
+}
+
+// One page of the published verification result, or the answer for a Discovery.
+export async function fetchVerification(cursor?: string): Promise<VerificationPage> {
+  const value = await request("verification", { cursor, limit: 50 });
+  if (!isVerificationPage(value)) throw new Error("Invalid verification reply.");
+  return value;
 }
 
 export async function fetchRules(cursor?: string): Promise<RulePage> {

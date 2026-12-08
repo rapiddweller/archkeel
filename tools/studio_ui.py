@@ -45,7 +45,6 @@ def generator_inputs() -> list[Path]:
         ROOT / "schema/archkeel-contract-6.schema.json",
         STUDIO / "generate-schema.mjs",
         STUDIO / "generate-contract.mjs",
-        STUDIO / "portable-validator.mjs",
     ]
 
 
@@ -169,6 +168,19 @@ def compile_into(output: Path) -> None:
         [node, str(COMPILER), "--project", str(STUDIO), "--outDir", str(output)],
         check=True,
     )
+    # The client module is one bundle: the generated validators need installed helper packages.
+    subprocess.run(
+        [
+            *esbuild,
+            "src/api/studio-api.ts",
+            "--bundle",
+            "--format=esm",
+            "--target=es2022",
+            f"--outfile={output / 'api/studio-api.js'}",
+        ],
+        cwd=STUDIO,
+        check=True,
+    )
     with TemporaryDirectory() as directory:
         metafile = Path(directory) / "esbuild.json"
         subprocess.run(
@@ -217,7 +229,7 @@ def _check_routes(output: Path) -> None:
         if Path(filename).parent == Path("archkeel/cli/assets"):
             shutil.copyfile(ROOT / original, output / Path(filename).name)
     with patch.object(core_explorer_http, "_ASSETS", output):
-        server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, None, 0)
+        server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, 0)
     with server:
         page = _PageAssets()
         page.feed(server.assets["/"][0].decode("utf-8"))

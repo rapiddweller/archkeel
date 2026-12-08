@@ -84,7 +84,7 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
     assert answer["historical"] is True
     assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
     assert scan.ask("verify")["exit_code"] != 0
-    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -112,7 +112,7 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
         presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
     )
     scan = _synthetic(tmp_path, rows)
-    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -155,7 +155,7 @@ def _violations_text(tmp_path: Path, at: str | None) -> str:
         rules=(rule,),
     )
     scan = _synthetic(tmp_path, rows)
-    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

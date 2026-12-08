@@ -172,7 +172,6 @@ fn publication<'m>(
     name: &'m str,
     name_known: bool,
 ) -> Option<Publication<'m>> {
-    component.public().as_ref()?;
     let listed = published_path(component, import.source_module(), Some(name), false, true);
     Some(Publication {
         import,

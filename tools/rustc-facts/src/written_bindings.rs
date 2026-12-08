@@ -111,7 +111,10 @@ impl Written<'_, '_> {
         alias: Symbol,
         resolutions: &[Res],
     ) {
-        let Some(Res::Def(DefKind::Enum, enumeration)) = resolutions.first() else {
+        let Some(enumeration) = resolutions.iter().find_map(|res| match res {
+            Res::Def(DefKind::Enum | DefKind::Struct, def) => Some(def),
+            _ => None,
+        }) else {
             return;
         };
         let Some((last, prefix)) = path.segments.split_last() else {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
@@ -14,6 +14,9 @@ import type { Workspace } from "../workspace/contracts.js";
 import { modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { RulesPanel } from "./RulesPanel.js";
+import { VerificationPanel } from "./VerificationPanel.js";
+import { violatingPairs, type VerificationPage } from "../model/verification-model.js";
+import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
 import { useWorkspace } from "../workspace/workspace.js";
 
@@ -79,6 +82,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const [showInspector, setShowInspector] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [verification, setVerification] = useState<VerificationPage | null>(null);
+  const violations = useMemo(() => verification ? violatingPairs(verification) : new Set<string>(), [verification]);
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
@@ -123,7 +128,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
     setRulesOpen(false);
   }
 
-  return <div className="studio-shell" data-theme={theme}>
+  return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme}>
     <header className="studio-top">
       <strong className="studio-brand"><span aria-hidden="true">◈</span> ArchKeel <b>/</b> Studio</strong>
       <div className="studio-mode" role="group" aria-label="Studio mode">
@@ -157,7 +162,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
-          <a id="native-report" href="/report" hidden={!verified}>Native report</a>
+          <VerificationPanel key={`v:${response?.snapshot}`} available={verified} onResult={setVerification}
+            onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open} />
           <RulesPanel key={response?.snapshot} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
           <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
@@ -232,7 +238,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
     {story.error && !storyActive ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
       <button type="button" onClick={story.error.retry}>Retry Story</button> : null}</p> : null}
     <StoryScreen story={story} />
-  </div>;
+  </div></ViolationContext.Provider>;
 }
 
 function ExploreControls({ workspace, observedOnly }: { workspace: Workspace; observedOnly: boolean }) {

@@ -81,8 +81,8 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        options, _, project, binary, scan, render = launched[0]
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
+        options, _, project, binary, scan, verified = launched[0]
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=not verified)
         yield Scan(root.resolve(), path, lambda: current_identity(project, binary))
 
 
@@ -334,7 +334,7 @@ def test_repository_text_is_marked_untrusted_and_cut(tmp_path: Path, size: int) 
     assert registered["findings"]()["rationales"] == findings["rationales"]
     assert registered["unknowns"](kind="scope")["items"] == unknowns["items"]
 
-    with core_explorer._ExplorerServer(scan.snapshot, tmp_path, None, 0) as server:
+    with core_explorer._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -455,8 +455,8 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        options, _, project, binary, scan, render = launched[0]
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
+        options, _, project, binary, scan, verified = launched[0]
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=not verified)
     return Scan(root.resolve(), path)
 
 

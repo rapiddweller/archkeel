@@ -2,32 +2,15 @@
   "schema": "archkeel-contract-6",
   "id": "native-rust",
   "responsibilities": [
-    "Lexical reading of Rust source: tokens, attributes, nesting, nets and the scan of items, definitions, use paths and macros.",
-    "Read the Cargo workspace: TOML, manifests, crates, paths, sources and the test scope.",
-    "Build the module tree of a crate and resolve a path to a module.",
-    "Return the observed language form, its location and the limit of the read to the record writer (AD-1720).",
-    "Collect the records of a reply in one builder.",
-    "Write the import edges between crates and modules, the declared dependencies and the symbol records of the definitions.",
-    "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720).",
-    "Encode the builder as a collection reply and check the Rust claims in that reply.",
-    "Check compiler receipts against the schema, toolchain, driver, configuration, Cargo.lock and source hashes. Read the verified written sites and bindings.",
-    "Orchestrate one collection of the Rust collector.",
-    "Pass the observed inputs and their blockers to the record writer (AD-1720).",
-    "The library root, build script and manifest of the Rust collector. The library produces the typed reply."
+    "Collect the Rust sources of one request: the module tree, the written doors, the declared items and the signatures, and join the compiler evidence of the receipts to them (AD-406, AD-2190).",
+    "Write the typed reply and its claims check; the facts are observations, and each doubt stays a named gap."
   ],
   "forbidden_responsibilities": [
-    "Reading the snapshot, resolving a path and building facts.",
-    "Parsing Rust items and building facts.",
-    "Building facts and reading the snapshot.",
-    "Deciding whether an observed form satisfies a model use (AD-1720).",
-    "Reading the snapshot and parsing source.",
-    "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720).",
-    "Selecting source files for collection.",
-    "Producing facts, running the compiler and deciding a gap.",
-    "Holding a rule of Rust syntax.",
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
     "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
-    "Reading TypeScript source.",
-    "Using the store, decision components or collector runner (AD-406)."
+    "Reading Python, TypeScript or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406)."
   ],
   "requires": [
     {
@@ -52,5 +35,156 @@
     }
   ],
   "decided_by": "architect",
-  "layer": "collector"
+  "layer": "collector",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "RustRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "Provenance"
+    },
+    {
+      "kind": "opaque",
+      "name": "Version"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerReceipts"
+    },
+    {
+      "kind": "opaque",
+      "name": "Analysis"
+    },
+    {
+      "kind": "opaque",
+      "name": "Snapshot"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reply"
+    },
+    {
+      "kind": "opaque",
+      "name": "WorkspaceMembers"
+    },
+    {
+      "kind": "opaque",
+      "name": "Facts"
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      }
+    }
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "Provenance"
+          }
+        },
+        {
+          "name": "typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "RustRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "Provenance"
+              },
+              {
+                "name": "version",
+                "type": "Version"
+              },
+              {
+                "name": "receipts",
+                "type": {
+                  "optional": "CompilerReceipts"
+                }
+              },
+              {
+                "name": "members",
+                "type": {
+                  "optional": "WorkspaceMembers"
+                }
+              },
+              {
+                "name": "analysis",
+                "type": {
+                  "list": "Analysis"
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "Reply",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "encoded_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "RustRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "Provenance"
+              },
+              {
+                "name": "version",
+                "type": "Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "bytes",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "Facts"
+              },
+              {
+                "name": "snapshot",
+                "type": {
+                  "optional": "Snapshot"
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -13,6 +13,7 @@
     "studio.studio.src.uml.UmlBoard_x2e_tsx",
     "studio.studio.src.uml.board_x2d_actions_x2e_ts",
     "studio.studio.src.uml.declared_x2d_drawing_x2e_ts",
+    "studio.studio.src.uml.layout_x2d_engine_x2e_ts",
     "studio.studio.src.uml.placement_x2e_ts",
     "studio.studio.src.uml.uml_x2d_elements_x2e_tsx",
     "studio.studio.src.uml.uml_x2d_geometry_x2e_ts",

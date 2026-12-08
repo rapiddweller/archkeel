@@ -41,7 +41,7 @@ def test_target_shows_its_revision_and_no_source_checks(
             "Target · contract revision 21c9d1b1 · not verified"
         )
         assert page.evaluate(
-            "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
+            "['verification', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
         ) == [True, True]
         assert page.evaluate(FACETS) == []
         text = page.evaluate("document.body.innerText")
@@ -141,7 +141,7 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         ]
         assert page.evaluate("document.getElementById('studio-tab-contract') === null")
         assert page.evaluate(
-            "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
+            "['verification', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
         ) == [True, True]
         facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
         for name in ("declared", "interfaces"):

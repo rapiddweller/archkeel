@@ -56,7 +56,7 @@ def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:
@@ -138,7 +138,7 @@ def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> No
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:
@@ -214,7 +214,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile", width=width, height=height) as page:
@@ -316,7 +316,7 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:
@@ -399,7 +399,7 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

@@ -27,14 +27,9 @@ _ROUTES = {
     "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
     "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
     "/api/studio-api.js": ("api/studio-api.js", "text/javascript; charset=utf-8"),
-    "/api/studio-api-source.js": ("api/studio-api-source.js", "text/javascript; charset=utf-8"),
-    "/model/type-shape.js": ("model/type-shape.js", "text/javascript; charset=utf-8"),
-    "/api/map-page-validate.js": ("api/map-page-validate.js", "text/javascript; charset=utf-8"),
-    "/api/studio-api-map.js": ("api/studio-api-map.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
-    "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
-    "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
     "/explorer.css": ("explorer.css", "text/css; charset=utf-8"),
+    "/explorer-tokens.css": ("explorer-tokens.css", "text/css; charset=utf-8"),
 }
 _OPERATIONS = frozenset(
     {
@@ -53,11 +48,12 @@ _OPERATIONS = frozenset(
         "unknowns",
         "windows",
         "proposals",
+        "verification",
     }
 )
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals"}
+    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals", "verification"}
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
@@ -73,7 +69,6 @@ class _ExplorerServer(ThreadingHTTPServer):
         self,
         path: Path,
         root: Path,
-        report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
         port: int,
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
@@ -81,25 +76,13 @@ class _ExplorerServer(ThreadingHTTPServer):
         self.snapshot = path
         self.map_pages = MapScopePages()
         self.root = root
-        self.report = report
         self.confirm = confirm
         self.fingerprint = fingerprint
         self.chat_lock = Lock()
-        self.report_lock = Lock()
-        tokens = _ASSETS / "explorer-tokens.css"
-        if not tokens.is_file():
-            tokens = _ASSETS.parents[3] / "native/report/assets/tokens.css"
-        self.css = tokens.read_bytes()
         # A running server must serve the client that matches its query protocol.
         self.assets: dict[str, tuple[bytes, str]] = {}
         for route, (file, content) in _ROUTES.items():
-            asset = _ASSETS / file
-            if not asset.is_file() and file in {
-                "report-placement.js",
-                "elkjs-0.12.0.bundled.js",
-            }:
-                asset = _ASSETS.parents[3] / "native/report/assets/explorer" / file
-            self.assets[route] = asset.read_bytes(), content
+            self.assets[route] = (_ASSETS / file).read_bytes(), content
         super().__init__(("127.0.0.1", port), _Browse)
 
 
@@ -208,12 +191,6 @@ class _Browse(BaseHTTPRequestHandler):
                 self._reply(200, *self.server.assets[url.path])
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
-            elif url.path == "/report":
-                self._native_report()
-            elif url.path.startswith("/archkeel-gaps-") and url.path.endswith(".json"):
-                self._report_gaps(url.path)
-            elif url.path == "/report.css":
-                self._reply(200, self.server.css, "text/css; charset=utf-8")
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:
@@ -221,7 +198,7 @@ class _Browse(BaseHTTPRequestHandler):
         except ValueError:
             self._reply(400, b"Invalid Explorer request.")
         except (OSError, CoreError):
-            self._reply(409, b"The report is unavailable for this snapshot. Restart the Explorer.")
+            self._reply(409, b"The snapshot is unavailable. Restart the Explorer.")
 
     def _stories(self, args: list[tuple[str, str]]) -> None:
         try:
@@ -239,32 +216,6 @@ class _Browse(BaseHTTPRequestHandler):
             self._reply(409, b"Studio could not read the story or its snapshot.")
         else:
             self._json(200, result)
-
-    def _native_report(self) -> None:
-        if self.server.report is None:
-            self._reply(404, b"The observed-only snapshot has no architecture contract report.")
-            return
-        link = '<a class="ui" href="/">Open architecture whiteboard</a>'
-        with self.server.report_lock:
-            page, _ = self.server.report()
-        page = page.replace("</header>", link + "</header>", 1)
-        self._reply(
-            200,
-            page.encode(),
-            "text/html; charset=utf-8",
-            csp="base-uri 'none'; frame-ancestors 'none'",
-        )
-
-    def _report_gaps(self, path: str) -> None:
-        if self.server.report is None:
-            self._reply(404, b"Page not found.")
-            return
-        with self.server.report_lock:
-            _, (name, content) = self.server.report()
-        if path != "/" + name:
-            self._reply(404, b"Page not found.")
-            return
-        self._reply(200, content, "application/json; charset=utf-8")
 
     def _api(self, operation: str, query_string: str) -> None:
         pairs = parse_qsl(query_string, keep_blank_values=True, max_num_fields=12)

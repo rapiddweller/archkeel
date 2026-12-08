@@ -45,6 +45,7 @@
       "through": [],
       "modules": [
         "studio.studio.src.workspace.contracts_x2e_ts",
+        "studio.studio.src.workspace.violation_x2d_context_x2e_ts",
         "studio.studio.src.workspace.workspace_x2d_state_x2e_ts"
       ]
     }

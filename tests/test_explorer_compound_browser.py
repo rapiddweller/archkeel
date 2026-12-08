@@ -67,7 +67,7 @@ def test_compound_diagram_follows_published_layers(
     }
 
     snapshot = publish(tmp_path, topology, "compound")
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:
@@ -173,7 +173,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
             )
         }
     assert elements
-    with _ExplorerServer(snapshot, root, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile", width=1440, height=900) as page:
