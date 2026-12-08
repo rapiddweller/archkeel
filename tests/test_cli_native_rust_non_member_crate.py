@@ -87,7 +87,7 @@ def test_a_non_member_manifest_inside_a_member_keeps_the_targets_of_the_member(
     result = validate(root)
     assert result["outcome"] == "verdict", result["gaps"]
     # The member keeps its library, and the foreign file is named as unclaimed.
-    assert not any("package_unscanned" in gap["kind"] for gap in result["gaps"]), result["gaps"]
+    assert not any("directory_unscanned" in gap["kind"] for gap in result["gaps"]), result["gaps"]
     assert any(r.startswith("Source file is in no module tree") for r in _reasons(result))
 
 

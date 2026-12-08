@@ -23,7 +23,7 @@ pub(crate) fn named_imports<'m>(
     model: &'m Model,
     rule: &'m ForbiddenDependency,
 ) -> impl Iterator<Item = &'m Import> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let [sources, targets] = dependency_sides(rule);
     let trusted = model.graph().settings().producer() == Producer::Trusted;
     let origins: BTreeSet<_> = model
         .graph()
@@ -69,7 +69,7 @@ pub(crate) fn forbidden<'m>(
         .target_symbol()
         .as_deref()
         .map(|symbol| (symbol, model.graph().renamed(symbol)));
-    let [_, targets] = dependency_sides(rule, model.contract().components());
+    let [_, targets] = dependency_sides(rule);
     let possible: BTreeSet<_> = rule
         .target_symbol()
         .as_deref()
@@ -135,7 +135,7 @@ pub(crate) fn forbidden_chains<'m>(
     model: &'m Model,
     rule: &ForbiddenDependency,
 ) -> std::collections::BTreeMap<&'m str, Vec<&'m Import>> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let [sources, targets] = dependency_sides(rule);
     shortest_import_chains(
         model.graph(),
         |import| !import.under_type_checking() || *rule.include_type_checking(),

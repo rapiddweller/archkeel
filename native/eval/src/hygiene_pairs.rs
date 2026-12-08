@@ -11,8 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{Contract, Rule};
-use archkeel_model::Model;
+use archkeel_contract::{Component, ForbiddenDependency, Rule, SelectorMatch, TargetKind};
+use archkeel_model::{in_scope, Model};
 
 /// A component pair: the source label and the target label.
 pub(crate) type Pair = (String, String);
@@ -20,36 +20,54 @@ pub(crate) type Pair = (String, String);
 /// One pair finding: the code, the subject and the claim.
 pub(crate) type Finding = (archkeel_facts::reason::GapKind, String, String);
 
-/// The component edges of the imports of the code (`observed_component_edges`).
-pub(crate) fn observed(model: &Model) -> BTreeSet<Pair> {
-    model
-        .observed_crossings()
-        .filter(|crossing| !crossing.import.declared())
-        .map(|crossing| {
-            (
-                crossing.source.label().as_text().to_owned(),
-                crossing.target.label().as_text().to_owned(),
-            )
-        })
-        .filter(|(source, target)| source != target)
-        .collect()
+/// The component that a whole-scope selector names: the one component whose claimed modules are
+/// exactly the scanned modules below the selector. A directory node claims the modules of its
+/// directory (S5a), so this is the same selection that the rules already use.
+fn component_of<'a>(model: &'a Model, scope: &str) -> Option<&'a Component> {
+    let selected: BTreeSet<&str> = model
+        .graph()
+        .module_rows()
+        .map(|(_, module)| module.name())
+        .filter(|name| in_scope(name, scope))
+        .collect();
+    if selected.is_empty() {
+        return None;
+    }
+    let mut found = model.component_rows().filter(|component| {
+        let claimed: BTreeSet<&str> = component
+            .exact_modules()
+            .iter()
+            .map(|module| module.as_text())
+            .collect();
+        claimed == selected
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
+fn is_whole(rule: &ForbiddenDependency) -> bool {
+    rule.target_symbol().is_none()
+        && *rule.source_match() == SelectorMatch::Prefix
+        && *rule.target_match() == SelectorMatch::Prefix
+        && *rule.target_kind() == TargetKind::Module
 }
 
 /// The pairs that the forbidden rules decide, with repeats, in rule order.
-fn decided(contract: &Contract) -> Vec<Pair> {
-    let components = contract.components();
-    contract
-        .rules()
+fn decided(model: &Model, rules: &[Rule]) -> Vec<Pair> {
+    rules
         .iter()
         .filter_map(|rule| match rule {
-            Rule::ForbiddenDependency(rule) => crate::selection::dependency_pair(rule, components)
-                .map(|[source, target]| {
-                    (
-                        source.label().as_text().to_owned(),
-                        target.label().as_text().to_owned(),
-                    )
-                }),
+            Rule::ForbiddenDependency(rule) if is_whole(rule) => Some((
+                component_of(model, rule.source().as_text())?,
+                component_of(model, rule.target().as_text())?,
+            )),
             _ => None,
+        })
+        .map(|(source, target)| {
+            (
+                source.label().as_text().to_owned(),
+                target.label().as_text().to_owned(),
+            )
         })
         .collect()
 }
@@ -66,29 +84,31 @@ fn repeated(items: &[Pair]) -> BTreeSet<Pair> {
         .collect()
 }
 
-/// The closed-world findings of the root contract and the observed edges
-/// (`closed_world_diagnostics`).
-pub(crate) fn closed_world(
-    contract: &Contract,
-    observed: &BTreeSet<Pair>,
-) -> (Option<String>, Vec<Finding>) {
-    let forbidden_items = decided(contract);
+/// The pairs that a component grants (`requires`) and that a forbidden rule forbids: the contract
+/// contradicts itself (`closed_world.observed_forbidden`), and the pairs that two rules forbid
+/// (`closed_world.duplicate`).
+pub(crate) fn closed_world(model: &Model) -> Vec<Finding> {
+    let forbidden_items = decided(model, model.contract().rules());
     let forbidden: BTreeSet<Pair> = forbidden_items.iter().cloned().collect();
-    let pairs = open_parts(contract, &forbidden);
-    let count = pairs.len();
-    let open = (count > 0).then(|| {
-        let plural = if count == 1 { "" } else { "s" };
-        format!(
-            "{count} open dependency decision{plural}: Component dependency directions remain undecided. {}",
-            pairs.join(", ")
-        )
-    });
-    let mut found: Vec<Finding> = Vec::new();
+    let granted: BTreeSet<Pair> = model
+        .component_rows()
+        .flat_map(|component| {
+            component.requires().iter().flatten().map(|entry| {
+                (
+                    component.label().as_text().to_owned(),
+                    entry.component().as_text().to_owned(),
+                )
+            })
+        })
+        .collect();
     let groups = [
         (
             archkeel_facts::reason::GapKind::ClosedWorldObservedForbidden,
-            observed.intersection(&forbidden).cloned().collect(),
-            "An observed component dependency is also forbidden.",
+            granted
+                .intersection(&forbidden)
+                .cloned()
+                .collect::<BTreeSet<_>>(),
+            "A component dependency is granted and also forbidden.",
         ),
         (
             archkeel_facts::reason::GapKind::ClosedWorldDuplicate,
@@ -96,40 +116,13 @@ pub(crate) fn closed_world(
             "The component pair has duplicate forbidden_dependency rules.",
         ),
     ];
+    let mut found = Vec::new();
     for (code, pairs, claim) in groups {
         for (source, target) in pairs {
             found.push((code, format!("{source} -> {target}"), claim.to_owned()));
         }
     }
-    (open, found)
-}
-
-/// The ordered pairs of distinct labels that no whole-package rule decides, as `a -> b`, for the
-/// stable key of `decision.open` (AD-546). The display row sums them, and a sum moves with each
-/// decision, so the key names each pair. A contract with `complete_requires` has none.
-fn open_parts(contract: &Contract, decided: &BTreeSet<Pair>) -> Vec<String> {
-    if contract
-        .rules()
-        .iter()
-        .any(|rule| matches!(rule, Rule::CompleteRequires(_)))
-    {
-        return Vec::new();
-    }
-    let labels: BTreeSet<&str> = contract
-        .components()
-        .iter()
-        .map(|c| c.label().as_text())
-        .collect();
-    let mut pairs = Vec::new();
-    for source in &labels {
-        for target in &labels {
-            let pair = ((*source).to_owned(), (*target).to_owned());
-            if source != target && !decided.contains(&pair) {
-                pairs.push(format!("{source} -> {target}"));
-            }
-        }
-    }
-    pairs
+    found
 }
 
 #[cfg(test)]

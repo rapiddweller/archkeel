@@ -89,7 +89,7 @@ pub fn shape(contract: &Contract, rule: &Rule) -> Shape {
     let (direction, source, target) = match rule {
         Rule::ForbiddenDependency(rule) => {
             let components = contract.components();
-            let [from, to] = dependency_sides(rule, components);
+            let [from, to] = dependency_sides(rule);
             let side = |selection: &crate::selection::Selection<'_>| {
                 ids(components.iter().filter(|component| {
                     component
