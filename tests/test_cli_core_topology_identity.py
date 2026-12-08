@@ -258,6 +258,20 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     with pytest.raises(CoreError):
         frame_topology(frame, {})
     edges[0]["part"] = "one"
+    # The Core refuses a module name of two parts, so a name that only another part holds is a
+    # local import of that part (6ab074ce9): the unique target is accepted.
     modules[1]["name"] = "local_service"
+    assert frame_topology(frame, {}) is not None
+    # A target name that two other parts hold has no single target: refused by name.
+    system = frame["system"]
+    assert isinstance(system, dict)
+    system["parts"].append({"id": "three"})
+    modules.append(dict(modules[3], part="three", fact_id="FILE-three-service"))
+    topology_row["total"]["modules"] = 5
+    with pytest.raises(CoreError, match="module edge target is held by two parts"):
+        frame_topology(frame, {})
+    # A target that no part holds is refused by name.
+    modules[3]["name"] = "elsewhere"
+    modules[4]["name"] = "elsewhere"
     with pytest.raises(CoreError, match="module edge names no listed module"):
         frame_topology(frame, {})

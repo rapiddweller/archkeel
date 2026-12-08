@@ -250,9 +250,12 @@ def _check_references(topology: "Topology") -> None:
     A local target without a module row names its file. Component edges name assigned components."""
     components = {item.id for item in topology.components}
     modules = {(item.part, item.name) for item in topology.modules}
-    # A module name is unique in a run of several parts: an edge of one part may end in
-    # a module of another part, so the end of an edge is looked up by its name alone.
-    names = {name for _, name in modules}
+    # The Core refuses a module name that two parts hold (DuplicateModule), so an edge of one part may end in
+    # a module of another part by name alone. A frame that still holds a name twice must keep each edge in its own
+    # part: a name that is not in the edge's part and is held by two other parts has no single target.
+    holders: dict[str, set[str | None]] = {}
+    for holder, name in modules:
+        holders.setdefault(name, set()).add(holder)
     qualified = any(part is not None for part, _ in modules)
     cut_components = topology.total["components"] > len(components)
     cut_modules = topology.total["modules"] > len(modules)
@@ -261,11 +264,14 @@ def _check_references(topology: "Topology") -> None:
         part = edge.part if qualified else None
         if qualified and part is None:
             raise CoreError("topology: module edge has no part")
-        if not cut_modules and (
-            (part, edge.source) not in modules
-            or (local and edge.target not in names and not edge.target_file)
-        ):
+        if not cut_modules and (part, edge.source) not in modules:
             raise CoreError("topology: a module edge names no listed module")
+        if not cut_modules and local and not edge.target_file and (part, edge.target) not in modules:
+            parts_of_target = holders.get(edge.target, set())
+            if not parts_of_target:
+                raise CoreError("topology: a module edge names no listed module")
+            if len(parts_of_target) > 1:
+                raise CoreError("topology: a module edge target is held by two parts")
     for edge in topology.component_edges:
         if not cut_components and (edge.source not in components or edge.target not in components):
             raise CoreError("topology: a component edge names no listed component")
