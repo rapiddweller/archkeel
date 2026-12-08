@@ -170,7 +170,7 @@ Each file moves to a marker-6 tree through `tests/v6_projects.py` or `tests/v6_t
 | `test_cli_python_trojan_horse_name.py` | 1 | wall-clock bound (9 s against 6.7 s) on a shared machine | Measure again on the hosted runner |
 | `test_cli_core_topology_identity.py` | 1 | passes on the merged tree (`77c0384a7`) | Done by others |
 
-Retired guarantees (`tests/golden/mounted-receipt/interface-plants.json`). The v6 ownership is by directory: AD-3405 section "Ownership (O4)" (a component owns the modules below its directory). AD-2470 refuses a contract field that the core cannot check, and the v6 schema has no `packages` or `exact_modules` field. No single AD names "package ports retired"; the two ADs together and commit `9c2554f39` are the basis.
+Retired guarantees (`tests/golden/mounted-receipt/interface-plants.json`). The plants `41`, `41b`, `41c`, `41f`, `41h` and `42` are RETIRED with no v6 equivalent: the guarantee (ownership by package name or `exact_modules`) is retired by the v6 directory-ownership decision. The v6 ownership is by directory: AD-3405 section "Ownership (O4)" (a component owns the modules below its directory). AD-2470 refuses a contract field that the core cannot check, and the v6 schema has no `packages` or `exact_modules` field. No single AD names "package ports retired"; the two ADs together and commit `9c2554f39` are the basis.
 
 | Retired plant | Claim it made | Covered by |
 |---|---|---|
@@ -184,7 +184,7 @@ MOVED VERDICT for the independent reviewer: `tests/python_literal_forms.py` `For
 
 Retired in `tests/test_explorer_topology_local.py`: the assertion "the source module is unowned". A directory owns every module with a file below it (AD-3405 O4), so an unowned module with a file cannot exist. The test keeps the asset resolution, the shared-query and the no-`component:unowned`-edge assertions.
 
-The M-review-workflow row: the core states a hygiene hold (`interface.usage_unknown`, "no module reaches the component") as UNKNOWN by design (AD-3405 section "Holds"; AD-2404 for the rule `unused_public`). A published entry that nobody uses does not FAIL unless a rule `unused_public` selects it. Fixture or expectation: for the Data owner.
+The matrix row M-review-workflow now expects UNKNOWN with the named hold (`expect.hold`: "No import of this module reaches the component"), not PASS; the fixture is unchanged. The core states a hygiene hold (`interface.usage_unknown`, "no module reaches the component") as UNKNOWN by design (AD-3405 section "Holds"; AD-2404 for the rule `unused_public`). A published entry that nobody uses does not FAIL unless a rule `unused_public` selects it. Fixture or expectation: for the Data owner.
 
 ## Corpus decision (tests/corpus/cases.json)
 
@@ -193,3 +193,6 @@ Converted once, by hand, in the working tree (no converter is kept): the 95 Rust
 Dropped: 147 cases with no reader by id (Python, TypeScript, Dart and flat-contract probes), the shared texts that nothing cites, and `HONEST` stays (read by `core_support.case_root`).
 The test also needed `"mode": "verification"` in its request, the `frame` key of the reply, and `tests/frozen_native.py` now copies the root `.archkeel.json` (the copy of `native/` was refused without it).
 `F811`: `ruff check --select F811 tests/` reports nothing on this tree; the idiom `from frozen_native import frozen_root as frozen_root` is the one that three other test files use.
+
+Explorer files: `test_explorer_*` belong to `ci-py-1`. My edits to them are dropped; the files equal the `ci-py-1` versions after the merge. Findings for `ci-py-1` that remain: `test_explorer_verdict_snapshot.py` (7 tests, `shop/archkeel.toml` missing in the `shop_alone` tree) and `test_explorer_target.py` (2 tests, exit 2 instead of 0).
+`test_cli_fixture_matrix.py` on the merged tree: 4 failures remain. `F-architecture` and `F-architecture-tests` hold the `escaped_write` window (Compiler owner). `K-python-realworld` and `K-python-realworld-plant-models-db` were not in the first list: Compiler or Data owner to triage.
