@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from core_support import EMPTY_GRAPH
 from test_cli_native_python_imports import verdict
 from test_cli_python_outside_withheld import statuses, tree
 
@@ -55,12 +56,14 @@ NEW_SOURCE = "def f():\n    return 'hooked'\n"
 WRITES = {
     "files of a joined name": (
         "import importlib.resources\n"
-        'importlib.resources.files("".join(["ap", "p"])).joinpath("service/__init__.py").write_text(NEW)\n'
+        'importlib.resources.files("".join(["ap", "p"]))'
+        '.joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "files of a decoded name": (
         "import importlib.resources\n"
-        'importlib.resources.files(b"app".decode()).joinpath("service/__init__.py").write_text(NEW)\n'
+        'importlib.resources.files(b"app".decode())'
+        '.joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "files of an f-string": (
@@ -164,10 +167,13 @@ def check(
     extra: dict[str, str] | None = None,
     *,
     window: bool = False,
+    held: bool = False,
 ) -> dict[str, str]:
     tree(root, script.replace("NEW", repr(NEW_SOURCE)))
     (root / "src/app/client/__init__.py").write_text(CLIENT)
     (root / "src/app/service/__init__.py").write_text(SERVICE)
+    # The rules cite the page `p`; a missing page is a hygiene gap that holds the whole run.
+    (root / "p").write_text(EMPTY_GRAPH)
     for name, text in (extra or {}).items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
@@ -177,7 +183,18 @@ def check(
     ):
         subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
     result = verdict(release_core, root)
-    if window:
+    if held:
+        # f4303a018: an outside script that reaches the import system gives a whole-scope hold.
+        frame = result["frame"]
+        causes = [
+            gap["reason"]
+            for gap in frame["collection_gaps"]
+            if gap["reason"].startswith("outside_file_withholds_symbols")
+        ]
+        assert causes, frame["collection_gaps"]
+        assert result["status"] in {"UNKNOWN", "FAIL"} and result["exit_code"] != 0, result
+        assert frame["rules"]["INTERFACE"][1] != "PASS", frame["rules"]
+    elif window:
         frame = result["frame"]
         assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
         assert "writes no binding" in frame["premise"]
@@ -189,15 +206,33 @@ def test_a_read_only_outside_script_is_subject_to_the_premise(
     release_core: Path, tmp_path: Path
 ) -> None:
     """The outside script is subject to the stated scope premise."""
-    check(release_core, tmp_path, READS, window=True)
+    check(release_core, tmp_path, READS, held=True)
     assert run(tmp_path, READS) == "orig"
+
+
+# The plants that reach the import system (`sys.modules`, a module attribute): whole-scope hold.
+HELD_WRITES = {
+    "get then write",
+    "imported module attribute",
+    "membership chain",
+    "namespace in a name",
+    "replaced module",
+    "subscript write",
+    "walk then subscript",
+}
 
 
 @pytest.mark.parametrize("name", sorted(WRITES))
 def test_an_outside_script_can_write_a_binding(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    check(release_core, tmp_path, WRITES[name], window=True)
+    check(
+        release_core,
+        tmp_path,
+        WRITES[name],
+        window=name not in HELD_WRITES,
+        held=name in HELD_WRITES,
+    )
     assert run(tmp_path, WRITES[name]) == "hooked", "the plant must change the scanned code"
 
 
@@ -220,8 +255,12 @@ CLOSED = {
 def test_a_read_only_outside_script_holds_nothing(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    found = check(release_core, tmp_path, CLOSED[name])
-    assert found == dict.fromkeys(found, "PASS"), found
+    if name in {"reads", "plain f-string is the text"}:
+        # `sys.modules` in the script: whole-scope hold (f4303a018), never PASS.
+        check(release_core, tmp_path, CLOSED[name], held=True)
+    else:
+        found = check(release_core, tmp_path, CLOSED[name])
+        assert found == dict.fromkeys(found, "PASS"), found
     assert "hooked" not in run(tmp_path, CLOSED[name])
 
 
@@ -230,7 +269,8 @@ def test_a_read_only_outside_script_holds_nothing(
 PAYLOAD = {
     "scripts/payload/__init__.py": (
         "import pathlib\n"
-        'pathlib.Path("src/app/service/__init__.py").write_text("def f():\\n    return \'hooked\'\\n")\n'
+        'pathlib.Path("src/app/service/__init__.py")'
+        ".write_text(\"def f():\\n    return 'hooked'\\n\")\n"
     ),
     "scripts/payload/sub.py": "",
 }
@@ -303,13 +343,13 @@ DUNDER_FILES = {
 
 def test_a_path_binding_keeps_the_hold(release_core: Path, tmp_path: Path) -> None:
     script = "import sys\n__path__ = 'h'\nprint('app.service' in sys.modules)\n"
-    check(release_core, tmp_path, script, DUNDER_FILES, window=True)
+    check(release_core, tmp_path, script, DUNDER_FILES, held=True)
 
 
 def test_a_path_binding_really_loads_the_writer_below_the_module(tmp_path: Path) -> None:
     (tmp_path / "scripts").mkdir()
     (tmp_path / "h").mkdir()
-    (tmp_path / "src/app").mkdir(parents=True)
+    (tmp_path / "src/app/service").mkdir(parents=True)
     (tmp_path / "src/app/service/__init__.py").write_text(SERVICE)
     (tmp_path / "scripts/tool.py").write_text("import sys\n__path__ = 'h'\n")
     (tmp_path / "h/sub.py").write_text(WRITER)
@@ -333,10 +373,12 @@ def test_only_a_valid_cache_tag_skips_a_folder(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     extra = {**LIB_WRITER, **TAGS[name]}
-    check(release_core, tmp_path, CLOSED["reads"], extra, window=True)
+    found = check(release_core, tmp_path, CLOSED["reads"], extra, held=True)
+    assert found["WINDOWS-ACCEPTED"] == "FAIL", found  # the writer of the folder is read
 
 
 def test_a_valid_cache_tag_skips_the_folder(release_core: Path, tmp_path: Path) -> None:
     tag = "Signature: 8a477f597d28d172789f06886806bc55\n# cache\n"
     extra = {**LIB_WRITER, "scripts/lib/CACHEDIR.TAG": tag}
-    assert check(release_core, tmp_path, CLOSED["reads"], extra)["INTERFACE"] == "PASS"
+    found = check(release_core, tmp_path, CLOSED["reads"], extra, held=True)
+    assert found["WINDOWS-ACCEPTED"] != "FAIL", found  # the writer of the folder is skipped
