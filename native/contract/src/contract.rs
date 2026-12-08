@@ -93,6 +93,6 @@ pub(crate) fn read_rules_and_declarations(
     let document = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
     let root = crate::testing::root_node_of_rules_and_declarations(&document);
     crate::testing::tree(&[("", root)])
-        .map(|tree| tree.flat_contract())
+        .map(|tree| tree.comparison().clone())
         .map_err(|error| invalid(error.to_string()))
 }

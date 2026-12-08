@@ -286,5 +286,5 @@ fn fixture_contract(
     }
     repo.0
         .insert(".archkeel.json".to_owned(), root.to_string().into_bytes());
-    Ok(assemble_directory_tree(&repo)?.flat_contract())
+    Ok(assemble_directory_tree(&repo)?.comparison().clone())
 }

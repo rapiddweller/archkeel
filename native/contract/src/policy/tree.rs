@@ -81,17 +81,10 @@ impl ContractTree {
         keep_component: impl Fn(&Component) -> bool,
         keep_rule: impl Fn(&Rule) -> bool,
     ) -> Contract {
-        let mut part = self.flat_contract();
+        let mut part = self.comparison.clone();
         part.components.retain(keep_component);
         part.rules.retain(keep_rule);
         part
-    }
-
-    /// The contract of a marker-6 directory tree as Eval reads it: every component in one flat contract,
-    /// with no mount (AD-3405). The v6 documents stay in the tree; this is the derived projection.
-    #[must_use]
-    pub fn flat_contract(&self) -> Contract {
-        self.comparison.clone()
     }
 }
 

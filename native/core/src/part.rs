@@ -27,7 +27,7 @@ const CONFIG_FILE: &str = "archkeel.toml";
 /// A configuration that cannot be read.
 pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<Vec<Part>, String> {
     let mut parts = Vec::new();
-    for component in tree.flat_contract().components() {
+    for component in tree.comparison().components() {
         let Some(dir) = component.path().as_deref().filter(|dir| !dir.is_empty()) else {
             continue;
         };

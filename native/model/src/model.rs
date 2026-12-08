@@ -83,7 +83,7 @@ impl Model {
         Model::owned(contract, graph, static_serving, false)
     }
 
-    /// The model of a marker-6 directory contract (`ContractTree::flat_contract`): a component with a
+    /// The model of a marker-6 directory contract (`ContractTree::comparison`): a component with a
     /// directory and no claim owns the modules below its directory (slice S5a, O4: crate level).
     pub fn of_directories(
         contract: &Contract,

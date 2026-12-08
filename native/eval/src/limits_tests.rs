@@ -32,7 +32,7 @@ fn two_nodes(rules: &str, extra_a: &str, extra_b: &str) -> Option<Contract> {
     let (a, b) = (node("a", extra_a)?, node("b", extra_b)?);
     archkeel_contract::testing::tree(&[("", root), ("a", a), ("b", b)])
         .ok()
-        .map(|tree| tree.flat_contract())
+        .map(|tree| tree.comparison().clone())
 }
 
 /// A contract of two components `a` and `b` and its rules.
