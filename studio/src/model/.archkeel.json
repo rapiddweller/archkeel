@@ -147,14 +147,17 @@
   "constants": [
     {
       "name": "BindingKind",
+      "type": "BindingKind",
       "binding": "studio.studio.src.model.type_x2d_shape_x2e_ts:BindingKind"
     },
     {
       "name": "Shape",
+      "type": "Shape",
       "binding": "studio.studio.src.model.type_x2d_shape_x2e_ts:Shape"
     },
     {
       "name": "Unproven",
+      "type": "Unproven",
       "binding": "studio.studio.src.model.type_x2d_shape_x2e_ts:Unproven"
     }
   ]

@@ -41,6 +41,7 @@
   "constants": [
     {
       "name": "SOURCE_LINES",
+      "type": "number",
       "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SOURCE_LINES"
     }
   ],

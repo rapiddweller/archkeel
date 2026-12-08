@@ -70,14 +70,23 @@
   "constants": [
     {
       "name": "facets",
+      "type": {
+        "list": "object"
+      },
       "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:facets"
     },
     {
       "name": "modes",
+      "type": {
+        "list": "object"
+      },
       "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:modes"
     },
     {
       "name": "views",
+      "type": {
+        "list": "object"
+      },
       "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:views"
     }
   ],
