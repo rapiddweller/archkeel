@@ -68,7 +68,7 @@ def test_a_loader_outside_the_scan_cannot_hide_a_forbidden_import(
         root,
         Plant(name, consumer, ("app.lib",), {"src/app/lib/__init__.py": "value = 1\n", **files}),
     )
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule(
         "NO-IMPORT",
