@@ -1807,13 +1807,20 @@
         "holds": {
           "type": "array",
           "items": true
+        },
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "rule",
         "why",
         "missing",
-        "holds"
+        "holds",
+        "guidance"
       ],
       "additionalProperties": false
     },

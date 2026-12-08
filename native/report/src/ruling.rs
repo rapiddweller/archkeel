@@ -174,10 +174,6 @@ impl IndirectReport {
 }
 
 impl Ruling {
-    pub(crate) fn publication(&self) -> &RulePublication {
-        &self.publication
-    }
-
     /// The verdict published in the frame.
     pub fn status(&self) -> Status {
         self.status
@@ -269,7 +265,12 @@ impl Ruling {
             .as_ref()
             .ok()
             .and_then(Value::as_object)
-            .and_then(|parts| crate::verification::Verification::of(self, parts));
+            .and_then(|parts| {
+                crate::verification::Verification::of(
+                    (self.status, &self.scope, &self.publication),
+                    parts,
+                )
+            });
         crate::engine_frame::write(ruling, reasons, parts, verification)
     }
 }
