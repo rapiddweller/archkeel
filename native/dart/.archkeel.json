@@ -28,100 +28,33 @@
     {
       "component": "build-support",
       "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-      "through": [],
-      "modules": []
+      "through": []
     },
     {
       "component": "dart-grammar",
       "rationale": "Load the vendored Dart grammar that the Python collector also loads (AD-342). The manifest declares the vendored Dart grammar.",
-      "through": [],
-      "modules": []
+      "through": []
     },
     {
       "component": "facts",
       "rationale": "Digest the pubspec.yaml with the shared hash. Write the typed facts that the reply holds (AD-345). Write the typed import, gap, file and coverage facts (AD-345). Uses the shared kernel vocabulary (AD-1840). The manifest declares the typed facts that the collector writes (AD-345).",
-      "through": [],
-      "modules": []
+      "through": []
     },
     {
       "component": "pytext",
       "rationale": "Split a text into lines where Python str.splitlines splits. The manifest declares the shared Python text rules.",
-      "through": [],
-      "modules": []
+      "through": []
     },
     {
       "component": "snapshot",
       "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits. Open the snapshot, read pubspec.yaml and find a file that is not selected, through the one owner of reads. Open the snapshot and normalize the scan roots. The manifest declares the one owner of snapshot reads.",
-      "through": [],
-      "modules": []
+      "through": []
     },
     {
       "component": "wire",
       "rationale": "Decode the Dart request and assemble the typed reply with the shared wire (AD-406). Decode the Dart request with the shared wire (AD-368).",
-      "through": [],
-      "modules": []
+      "through": []
     }
-  ],
-  "public": [
-    "native.archkeel_dart_collector.dartstr:decode_dart_string",
-    "native.archkeel_dart_collector.dartstr:directive_uri",
-    "native.archkeel_dart_collector.dartstr:string_sequence",
-    "native.archkeel_dart_collector.dartstr:unclosed_block_comment",
-    "native.archkeel_dart_collector.module:dart_module_name",
-    "native.archkeel_dart_collector.module:is_identifier",
-    "native.archkeel_dart_collector.pubspec:Pubspec",
-    "native.archkeel_dart_collector.pubspec:SdkState",
-    "native.archkeel_dart_collector.pubspec:read",
-    "native.archkeel_dart_collector.pytext:decimal",
-    "native.archkeel_dart_collector.pytext:first_chars",
-    "native.archkeel_dart_collector.pytext:is_assigned",
-    "native.archkeel_dart_collector.pytext:is_blank",
-    "native.archkeel_dart_collector.pytext:is_space",
-    "native.archkeel_dart_collector.pytext:is_space_byte",
-    "native.archkeel_dart_collector.pytext:is_word",
-    "native.archkeel_dart_collector.pytext:rstrip",
-    "native.archkeel_dart_collector.pytext:strip",
-    "native.archkeel_dart_collector.discover:Problem",
-    "native.archkeel_dart_collector.discover:Discovery",
-    "native.archkeel_dart_collector.discover:PACKAGE_FILES",
-    "native.archkeel_dart_collector.discover:Source",
-    "native.archkeel_dart_collector.discover:discover",
-    "native.archkeel_dart_collector.discover:pubspec_path",
-    "native.archkeel_dart_collector.discover:scan_roots",
-    "native.archkeel_dart_collector.parse:DartParser",
-    "native.archkeel_dart_collector.parse:MAX_DEPTH",
-    "native.archkeel_dart_collector.syntax:Combinator",
-    "native.archkeel_dart_collector.syntax:ConcernKind",
-    "native.archkeel_dart_collector.syntax:Directive",
-    "native.archkeel_dart_collector.syntax:DirectiveKind",
-    "native.archkeel_dart_collector.syntax:Span",
-    "native.archkeel_dart_collector.syntax:Syntax",
-    "native.archkeel_dart_collector.syntax:Concern",
-    "native.archkeel_dart_collector.records:Sections",
-    "native.archkeel_dart_collector.records:cite",
-    "native.archkeel_dart_collector.records:discovery_gaps",
-    "native.archkeel_dart_collector.records:file_evidence",
-    "native.archkeel_dart_collector.records:gap",
-    "native.archkeel_dart_collector.records:inputs",
-    "native.archkeel_dart_collector.records:parse_gaps",
-    "native.archkeel_dart_collector.records:sdk_support",
-    "native.archkeel_dart_collector.records:sections",
-    "native.archkeel_dart_collector.import_survey:Survey",
-    "native.archkeel_dart_collector.import_survey.claims:check",
-    "native.archkeel_dart_collector.import_survey.reply:decode",
-    "native.archkeel_dart_collector.import_survey.reply:typed_reply",
-    "native.archkeel_dart_collector.import_survey:edge_rows",
-    "native.archkeel_dart_collector.import_survey:gap_rows",
-    "native.archkeel_dart_collector.import_survey:survey",
-    "native.archkeel_dart_collector.dump:run",
-    "native.archkeel_dart_collector.dump:sdk",
-    "native.archkeel_dart_collector.dump:survey",
-    "native.archkeel_dart_collector.dump:syntax",
-    "native.archkeel_dart_collector:TEST_FEATURES",
-    "native.archkeel_dart_collector:check",
-    "native.archkeel_dart_collector:decode",
-    "native.archkeel_dart_collector:provenance",
-    "native.archkeel_dart_collector:typed_reply"
   ],
   "provenance": [
     "docs/architecture/decisions/ad-365-the-native-dart-discovery-equals-the-python-one-and-waits-for-a-dart-request.md",

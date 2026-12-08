@@ -8,9 +8,6 @@
     "Parsing source, collecting facts and reading a snapshot."
   ],
   "requires": [],
-  "public": [
-    "native.archkeel_dart_grammar:LANGUAGE"
-  ],
   "provenance": [
     "docs/architecture/decisions/ad-342-the-dart-grammar-is-vendored-from-the-python-release-and-gated-by-a-test-of-its-bytes.md"
   ],

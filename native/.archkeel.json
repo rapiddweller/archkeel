@@ -1,0 +1,9 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native",
+  "responsibilities": [
+    "Hold the Rust workspace of the core: collectors, model, eval, report and the core process."
+  ],
+  "provenance": ["docs/architecture/native.md"],
+  "decided_by": "architect"
+}

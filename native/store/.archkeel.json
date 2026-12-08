@@ -13,19 +13,8 @@
     {
       "component": "facts",
       "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-      "through": [],
-      "modules": []
+      "through": []
     }
-  ],
-  "public": [
-    "native.archkeel_store:Ingested",
-    "native.archkeel_store:StoreFacts",
-    "native.archkeel_store:ingest_reply",
-    "native.archkeel_store:ingest_typed",
-    "native.archkeel_store:sdk_libraries",
-    "native.archkeel_store:standard_library",
-    "native.archkeel_store:standard_library_at",
-    "native.archkeel_store:standard_library_everywhere"
   ],
   "provenance": [
     "docs/architecture/decisions/ad-346-the-rust-store-validates-a-reply-once-and-writes-architecture-json.md",

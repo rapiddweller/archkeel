@@ -1,0 +1,13 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio",
+  "responsibilities": [
+    "Present the system model, navigation, diagrams and checked stories.",
+    "Request data and story actions from the local Studio server."
+  ],
+  "forbidden_responsibilities": [
+    "Collect source facts or decide architecture rules and verdicts."
+  ],
+  "provenance": ["docs/architecture/browser.md"],
+  "decided_by": "architect"
+}

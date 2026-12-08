@@ -1,0 +1,16 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell",
+  "responsibilities": [
+    "The command line entry: read the options, find the repository and the configuration.",
+    "Locate the core binary and launch it as a process with one typed request.",
+    "Check the versioned frame or refusal and deliver it without deciding a verdict.",
+    "Serve pinned snapshot queries and story actions over the local Studio HTTP and MCP interfaces."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding any rule, status or verdict: the core decides, the shell only shows.",
+    "Collecting facts for architecture rule evaluation."
+  ],
+  "provenance": ["docs/architecture/shell.md"],
+  "decided_by": "architect"
+}

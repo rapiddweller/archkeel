@@ -1,0 +1,9 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "archkeel",
+  "responsibilities": ["Hold the shell, the Rust core and Studio as one system."],
+  "rules": [
+    {"id": "REQUIRES", "kind": "complete_requires", "rationale": "A part uses only what a requires grant names.", "provenance": ["docs/architecture/native.md"], "decided_by": "architect"},
+    {"id": "CYCLES", "kind": "no_component_cycles", "rationale": "No cycle between components.", "provenance": ["docs/architecture/native.md"], "decided_by": "architect"}
+  ]
+}
