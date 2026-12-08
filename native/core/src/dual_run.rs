@@ -422,6 +422,10 @@ pub(crate) fn evaluate(
         || !sections.is_empty()
         || !matches!(reply, ReplyCheck::Files(_))
         || !matches!(contract, ContractState::Parsed(_));
+    let node_walk = engine
+        .usable()
+        .map(|usable| usable.node_walk.clone())
+        .filter(|walk| !walk.excluded.is_empty());
     let parts = Parts {
         explorer,
         measures,
@@ -453,6 +457,7 @@ pub(crate) fn evaluate(
         },
         self_test: SelfTest {
             contract: ContractCheck::of(contract),
+            node_walk,
             reply,
             collect: run.collect,
             parts: joined.collects,

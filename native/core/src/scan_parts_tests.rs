@@ -568,3 +568,40 @@ fn a_rule_that_a_profile_cannot_decide_is_refused_by_its_rule_id() {
     let reason = refusal(&frame(&asked).0);
     assert!(reason.contains("SYMBOL"), "{reason}");
 }
+
+fn exclude(root: &Path, paths: Value) {
+    let mut shop = node(root, ".archkeel.json");
+    shop["scan"] = json!({"exclude": paths});
+    write(root, ".archkeel.json", &shop);
+}
+
+/// (e) The frame shows what the node walk skipped: the exclude list and the number of node files, so a reader sees
+/// what the tree does not hold. A foreign root contract in an excluded directory is skipped without a refusal.
+#[test]
+fn the_frame_shows_the_exclude_list_and_the_skipped_node_files() {
+    let root = mixed("mixed-x1");
+    let mut foreign = json!({"schema": "archkeel-contract-6", "id": "fixture", "responsibilities": ["A fixture."],
+        "rules": []});
+    foreign["rules"] = json!([]);
+    fs::create_dir_all(root.join("fixtures/demo")).unwrap();
+    write(&root, "fixtures/demo/.archkeel.json", &foreign);
+    exclude(&root, json!(["fixtures/demo", "node_modules"]));
+    let frame = system_mixed(&root);
+    assert_ne!(frame["outcome"], "refused", "{frame}");
+    assert_eq!(
+        frame["self_test"]["node_walk"],
+        json!({"excluded": ["fixtures/demo", "node_modules"], "node_files_skipped": 1})
+    );
+}
+
+/// (e) An exclude that would hide a component of THIS tree refuses the run by the component and its path.
+#[test]
+fn an_exclude_that_hides_a_component_of_the_tree_refuses_the_run_by_name() {
+    let root = mixed("mixed-x2");
+    exclude(&root, json!(["ts/src/t"]));
+    let reason = refusal(&system_mixed(&root));
+    assert!(
+        reason.contains("exclude hides component web at ts/src/t"),
+        "{reason}"
+    );
+}

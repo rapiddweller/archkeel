@@ -139,6 +139,14 @@ pub enum TreeError {
         /// The unknown component ID.
         id: String,
     },
+    /// A directory that `scan.exclude` lists holds a child node of this tree: a component boundary that the node
+    /// walk would skip. A foreign root contract is no boundary of this tree.
+    ExcludeHidesComponent {
+        /// The excluded directory.
+        path: String,
+        /// The ID of the component that its node declares.
+        id: String,
+    },
     /// A component requires itself.
     SelfDependency {
         /// The contract file that declares the requirement.
@@ -210,6 +218,9 @@ impl fmt::Display for TreeError {
             }
             TreeError::SelfDependency { path, id } => {
                 write!(formatter, "{path:?}: component {id:?} requires itself")
+            }
+            TreeError::ExcludeHidesComponent { path, id } => {
+                write!(formatter, "exclude hides component {id} at {path}")
             }
         }
     }

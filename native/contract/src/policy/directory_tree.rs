@@ -58,7 +58,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
     );
     let mut nodes = vec![located];
     let excluded = excluded(&v6);
-    walk(reader, &mut nodes, &mut v6, &excluded)?;
+    let skipped = walk(reader, &mut nodes, &mut v6, &excluded)?;
     resolve_v6(&mut nodes, &v6)?;
     let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
     check_references(&nodes, &root_ids)?;
@@ -94,6 +94,8 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     tree.holds = holds(&entries);
+    tree.excluded = excluded.into_iter().collect();
+    tree.skipped_node_files = skipped;
     tree.documents = Some(
         v6.into_iter()
             .map(|(file, _, document)| (file, document))
@@ -107,10 +109,11 @@ fn walk(
     nodes: &mut Vec<LocatedComponent>,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
     excluded: &BTreeSet<String>,
-) -> Result<(), TreeError> {
+) -> Result<usize, TreeError> {
     let mut pending = Vec::new();
+    let mut skipped = 0;
     if let Some(root) = nodes.first() {
-        enqueue(reader, &mut pending, "", &root.key, 1, excluded)?;
+        skipped += enqueue(reader, &mut pending, "", &root.key, 1, excluded)?;
     }
     while let Some(mut dir) = pending.pop() {
         let file = format!("{}/{NODE_FILE}", dir.path);
@@ -128,7 +131,7 @@ fn walk(
             dir.owner = located.key.clone();
             nodes.push(located);
         }
-        enqueue(
+        skipped += enqueue(
             reader,
             &mut pending,
             &dir.path,
@@ -137,7 +140,7 @@ fn walk(
             excluded,
         )?;
     }
-    Ok(())
+    Ok(skipped)
 }
 
 /// Read one marker-6 node. It is kept for the semantic checks and read as a component with its grants still
@@ -208,13 +211,22 @@ fn enqueue(
     owner: &str,
     depth: usize,
     excluded: &BTreeSet<String>,
-) -> Result<(), TreeError> {
+) -> Result<usize, TreeError> {
     let mut children = reader
         .child_dirs(parent)
         .map_err(|failure| read_error(parent, failure))?;
     children.sort_unstable();
     children.dedup();
-    children.retain(|path| !excluded.contains(path));
+    let mut skipped = 0;
+    let mut kept = Vec::with_capacity(children.len());
+    for path in children {
+        if excluded.contains(&path) {
+            skipped += usize::from(excluded_node(reader, &path)?);
+        } else {
+            kept.push(path);
+        }
+    }
+    let children = kept;
     for path in children.into_iter().rev() {
         if !is_direct_child(parent, &path) {
             return Err(read_error(&path, ReadFailure::Escape));
@@ -228,7 +240,37 @@ fn enqueue(
             owner: owner.to_owned(),
         });
     }
-    Ok(())
+    Ok(skipped)
+}
+
+/// Whether an excluded directory holds a node file that the walk skips. A FOREIGN root contract (a fixture, a
+/// golden repository) is skipped and counted; a child node of THIS tree is a component boundary, and the run
+/// is refused by its name: an exclude must never remove architecture. An unreadable node is refused too.
+fn excluded_node(reader: &impl TreeReader, directory: &str) -> Result<bool, TreeError> {
+    let file = format!("{directory}/{NODE_FILE}");
+    let Some(bytes) = reader
+        .read(&file)
+        .map_err(|failure| read_error(&file, failure))?
+    else {
+        return Ok(false);
+    };
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let foreign = value.as_object().is_some_and(|object| {
+        ["rules", "declarations", "scan"]
+            .iter()
+            .any(|key| object.contains_key(*key))
+    });
+    if foreign {
+        return Ok(true);
+    }
+    let id = value["id"]
+        .as_str()
+        .unwrap_or("(unreadable node)")
+        .to_owned();
+    Err(TreeError::ExcludeHidesComponent {
+        path: directory.to_owned(),
+        id,
+    })
 }
 
 /// The directories that the root `scan.exclude` takes out of the node walk. The code scan does not read this list.

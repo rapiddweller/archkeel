@@ -487,3 +487,38 @@ fn a_scan_that_states_only_part_of_its_measuring_area_is_refused() {
         "{text}"
     );
 }
+
+#[test]
+fn the_tree_states_what_the_node_walk_skipped() {
+    let tree = assemble_directory_tree(&repo(
+        with_exclude(json!(["fixtures", "node_modules", "native/target"])),
+        &[("fixtures", fixture_root()), ("shell", node("shell"))],
+    ))
+    .expect("a foreign root contract is no boundary of this tree");
+    // Sorted; a path that does not exist stays in the list. One node file of an excluded directory was skipped.
+    assert_eq!(tree.excluded, ["fixtures", "native/target", "node_modules"]);
+    assert_eq!(tree.skipped_node_files, 1);
+}
+
+#[test]
+fn an_exclude_never_hides_a_component_of_this_tree() {
+    let text = refusal(
+        with_exclude(json!(["shell"])),
+        &[("shell", node("shell")), ("fixtures", fixture_root())],
+    );
+    assert_eq!(text, "exclude hides component shell at shell", "{text}");
+}
+
+#[test]
+fn a_grant_to_a_component_declared_only_in_an_excluded_directory_is_refused() {
+    let mut foreign = fixture_root();
+    foreign["id"] = json!("ghost");
+    let mut root = with_exclude(json!(["fixtures"]));
+    root["requires"] =
+        json!([{"component": "ghost", "rationale": "Use the fixture.", "through": []}]);
+    let text = refusal(root, &[("fixtures", foreign)]);
+    assert!(
+        text.contains("SM2") && text.contains("ghost") && text.contains("no node declares"),
+        "{text}"
+    );
+}

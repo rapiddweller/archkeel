@@ -85,6 +85,15 @@ pub(crate) struct Usable {
     /// The path and digest of each node file of a marker-6 tree, children included. The frame binds them
     /// independently of how the model reads the tree (Codex #2496).
     pub(crate) node_files: Vec<(String, String)>,
+    /// The directories that `scan.exclude` took out of the node walk, and the node files that this skipped.
+    pub(crate) node_walk: NodeWalk,
+}
+
+/// What the node walk skipped: shown in the frame, so a reader sees what the tree does not hold.
+#[derive(Clone, Debug, Default, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct NodeWalk {
+    pub(crate) excluded: Vec<String>,
+    pub(crate) node_files_skipped: usize,
 }
 
 impl Usable {
@@ -157,6 +166,10 @@ pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
             .flat_map(|revision| revision.files())
             .map(|(path, digest)| (path.clone(), digest.as_text().to_owned()))
             .collect(),
+        node_walk: NodeWalk {
+            excluded: tree.excluded().clone(),
+            node_files_skipped: *tree.skipped_node_files(),
+        },
     }
 }
 
