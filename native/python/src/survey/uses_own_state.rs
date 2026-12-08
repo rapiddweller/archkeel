@@ -29,11 +29,10 @@ impl Uses<'_, '_> {
         let module_level = self.scopes.len() == 1;
         plain
             && module_level
-            && self
+            && !self
                 .scan
                 .unproven
-                .cause(&self.module.name, node.name.as_str())
-                .is_none()
+                .contains(&self.module.name, node.name.as_str())
             && node.decorator_list.is_empty()
             && !scope.defines("__setattr__")
             && !scope.defines("__delattr__")

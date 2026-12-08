@@ -95,6 +95,9 @@ EXPOSED = {
         CLASS + "class Sub(Local):\n    pass\n\n\nSub.set(object, 1)\n",
         None,
     ),
+    # Any occurrence of the name in another module makes the class not proven (owner decision
+    # 2026-12-08: a name-based presence check), also a plain construction.
+    "a construction in another module": (CLASS, "from app.m import Local\nx = Local()\n"),
     "a star import": (CLASS, "from app.m import *\nLocal.set(object, 1)\n"),
     # Any subclass makes the class not proven: no chain analysis (owner steering 2026-12-08).
     "a subclass that nothing reaches": (
@@ -105,7 +108,6 @@ EXPOSED = {
 
 BOUNDED = {
     "a construction in the module": (QUIET + "x = Local()\n", None),
-    "a construction in another module": (QUIET, "from app.m import Local\nx = Local()\n"),
     "an annotation": (QUIET + "def f(x: Local) -> Local:\n    return x\n", None),
 }
 
