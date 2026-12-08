@@ -67,13 +67,63 @@ The only enforced signature comparison that I found is for a UML target entity: 
 
 ## 4. TypeScript, Rust, Dart
 
-Not written yet (lower priority by the owner clarification). What the code already states, as pointers only and not as cell values:
+Read from the code and from the tests named. Only the plants marked "plant" were run by me for this note; for each other cell I name the test that I ran or say "read, not run". Rows (d) and (e) for these languages are shown together with (a) to (c) to keep the table short.
 
-- `Profile::import_level_only` is true for Dart and TypeScript (`native/facts/src/profile_traits.rs:162`). AD-2390 says: imports, targets and gaps; no symbols, calls, references, bindings or constructs.
-- `Capability::contract_limits` refuses symbol-level `through` ports, symbol-level `public` entries and symbol-level UML targets for Dart and TypeScript at contract load (`native/core/src/capability.rs`). Test: `tests/test_cli_native_dart_interface.py::test_a_symbol_level_publication_is_refused_by_name`.
-- Rust needs the compiler inventory for the requires and interface rules (`RuleSupport::CompilerFactsRequired`). `symbol_facts` is false for Rust (`profile_traits.rs:146`).
-- Comment and code disagree in `profile_traits.rs`: `symbol_facts()` returns true for TypeScript and Dart, while the doc comment of `import_level_only` says that their collectors state no symbol facts.
+### 4.1 TypeScript (import level only, AD-2390)
 
-## 5. Wording check (overstated claims)
+| Row | Value | Evidence and limit |
+|---|---|---|
+| (a) Ownership by directory claims | MEASURED | Module names come from the path (plant: `app.src.lib_x2e_ts`); a `.archkeel.json` claims the directory. Same mechanism as Python. |
+| (b) Technically public symbols | NOT MEASURED for the rules | The reply holds only the sections `imports` and `unknowns` (plant: one record set `imports`; `native/typescript/src/collect.rs:192`). `public_symbols` is false. `unused_public` is refused at load (`RuleSupport::Refused`). The compiler provider of AD-3420 publishes declarations for the Explorer only: no rule reads them. |
+| (c) Observed production dependencies | PARTIAL | Import level: MEASURED. A named import carries the written name (plant: `symbol: "a"`, `symbols_known: false`). Calls and references: NOT MEASURED. A computed `import()` or `require()` is a window ("Unproven or shadowed require call", "Computed ... cannot be resolved"). |
+| (d) Intended public interfaces | PARTIAL | A module path only. A `public` entry or a `through` port with `module:name` is refused at load: "TypeScript is supported at import level in 5.0 ... symbol-level through port" (test `tests/test_cli_v6_scan.py::test_a_refused_marker_6_run_is_not_a_pass_for_the_exit_code_or_the_frame`, ran: passes; the run is `command_refused`, status null). |
+| (e) Unauthorized cross-component access | MEASURED at module granularity | `complete_requires`, `interface_boundary` and `forbidden_dependency` decide on the import. A `forbidden_dependency` with `target_symbol` is refused (`RuleSupport::WithoutTargetSymbol`). I ran no TypeScript requires plant for this note; the evidence is the shared Eval path and the existing TypeScript tests (not run). |
+| (f) Signatures and types | NOT MEASURED | No collector record carries a parameter or a type. A declared contract signature is held by the same bridge hold as for Python (code: `node6_bridge.rs`; plant only for Python): the run reads UNKNOWN. |
+| (g) Missing evidence | MEASURED (plant) and listed | Plant: `source_resolution_gap` "moduleResolution classic is not observed" holds the run UNKNOWN. Listed from the code: unresolved module, `typescript_runtime` and `typescript_outside_script` windows (AD-2390), `TypeScript` cross-part import gap (`tests/test_cli_system_run.py::test_a_typescript_import_across_the_parts_holds_the_run_by_its_named_gap`, read, not run). |
 
-Not done yet for the whole repository. Done for the files above: no overstated claim found in the Python-slice code paths. The search of docs, schema, Studio and CLI text follows with the other columns.
+Flag: `Profile::symbol_facts()` returns true for TypeScript and Dart although their replies hold no symbol records. The comment now says so. A change to false is a behaviour change (the symbol part of a UML target becomes a named gap): for the Compiler or Model owner.
+
+### 4.2 Rust (facts from `rustc` only)
+
+| Row | Value | Evidence and limit |
+|---|---|---|
+| (a) Ownership by directory claims | MEASURED | Same tree mechanism; crates and modules map to nodes. `tests/test_cli_native_rust_interface.py` (ran, passes). |
+| (b) Technically public symbols | PARTIAL | The language visibility (`pub`) is read from the compiler inventory. `symbol_facts` is false in the profile, and `signatures_need_public_types` is true: `unused_public` keeps a type UNKNOWN when a signature may need it (`native/eval/src/published.rs`). |
+| (c) Observed production dependencies | MEASURED at the written-site level, with limits | Each written site (a path, a call, an operator) is a record from the compiler: `tests/test_cli_native_rust_target_symbol.py`, `test_cli_native_rust_type_port.py` (ran, pass). Limit KL-2: an operand that reaches a call through a parameter or a field has no written path: UNKNOWN, never PASS. |
+| (d) Intended public interfaces | MEASURED | A module, a `module:name` item or a type port. `tests/test_cli_native_rust_type_port.py::test_a_type_port_covers_the_operation_and_only_its_written_entry` (ran, passes). |
+| (e) Unauthorized access | MEASURED at the written site (symbol and call form) | `complete_requires`, `interface_boundary` and `target_symbol` rules need compiler facts (`RuleSupport::CompilerFactsRequired`). Without the facts the rules are UNKNOWN. Limit KL-1: an impl in a third module is judged as a caller crossing (sound false FAIL). |
+| (f) Signatures and types | PARTIAL | The Rust layer in `native/collect` links parameters and return types to type shapes (`native/collect/src/rust_signature_tests.rs`, read; the filter `rust_signature` matched 0 tests in `archkeel-collect`, so I did not run them). ENFORCED: no. The contract signature is held by the same S8 hold (code, not planted). |
+| (g) Missing evidence | MEASURED and listed | `compiler facts required` for the rules above; `callback_handover` and erased-dispatch windows; `type reach not allowed by the operator`. The run needs `ARCHKEEL_ALLOW_BUILD=1` for the type reach (`Makefile`, `self-check-run`). |
+
+### 4.3 Dart (import level only, AD-2390)
+
+| Row | Value | Evidence and limit |
+|---|---|---|
+| (a) Ownership by directory claims | MEASURED | A module is the namespace plus the path below its scan root (AD-468). `tests/test_cli_native_dart_interface.py` (ran, passes). |
+| (b) Technically public symbols | NOT MEASURED | `public_symbols` is false. |
+| (c) Observed dependencies | PARTIAL | Import level only (`tests/test_cli_native_dart_imports.py`, not run). |
+| (d) Intended public interfaces | PARTIAL | A module path. A `module:Name` entry is refused by name with no frame: `test_a_symbol_level_publication_is_refused_by_name` (ran, passes). |
+| (e) Unauthorized access | MEASURED at module granularity | `test_the_dart_interface_rule_reads_the_module_ports` (ran, passes). A rule that needs a symbol fact (`unused_public`, a target symbol) is refused at load: `test_dart_refuses_a_target_symbol_rule_at_load` (ran, passes). |
+| (f) Signatures and types | NOT MEASURED | The collector states no signature. |
+| (g) Missing evidence | listed | Refusal text "Dart is supported at import level in 5.0; contract items that need Dart symbol facts are refused" (`native/core/src/capability.rs`). Package and grammar gaps: `test_cli_native_dart_packages.py`, `test_cli_native_dart_grammar_gate.py` (not run). |
+
+## 5. Wording sweep (statements that could exceed the measurement)
+
+Searched: `docs/`, `README.md`, `studio/src`, `src/archkeel` (CLI text), `schema/`, `skills/`, and the Rust text of contract, eval, report and core for "symbol-level", "signature", "conformity", "verified", "type-checked", "type-safe".
+
+| File:line | Claim | Verdict |
+|---|---|---|
+| `studio/src/model/verification-model.ts:148` | "Not enforced for this language: <reason>" | Wrong scope: the hold is a missing check, not a language limit. Changed to "Not enforced: <reason>"; the browser test `tests/test_explorer_authoring_structure_browser.py:208` follows. |
+| `native/facts/src/profile_traits.rs:197-203` | "a use through [a Python module object] is no record" | Wrong: Python records a name row. Comment corrected. |
+| `native/facts/src/profile_traits.rs:146` | `symbol_facts` true for TypeScript and Dart | Code and reply disagree. Flagged in the comment, behaviour not changed. |
+| `studio/src/inspector/design/view-model.ts:189` | "Signature text as declared in the contract; not verified against the code." (planned interfaces only) | Honest. A declared, non-planned interface shows no such note (test `tests/design_inspector_checks.ts:136` expects `null`); the structure view labels "Declared / Measured / Enforced". Not changed. |
+| `docs/rules.md:41`, `docs/known-limits.md:114` | "Symbol ports are symbol-level `public` entries"; "decided from the publication route of each named import" | Accurate: they describe the port form and the import-level decision. |
+| `native/contract/src/node6_bridge.rs:10-12` | "Dropped for M0 ... signature (S8)" | Honest. |
+
+No claim of a verified signature, a type check or a call-level rule was found in the CLI text, the schema or the skills.
+
+## 6. Open items
+
+- `Profile::symbol_facts()` for TypeScript and Dart (section 4.1).
+- Rust signature tests were not run (section 4.2).
+- Python: the interface rule `interface_boundary` and a name that starts with an underscore have no plant.
