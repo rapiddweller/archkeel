@@ -97,7 +97,8 @@ pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
 pub use settings::{Producer, Settings};
 pub use signature_relation::{RelatedSignature, SignatureRelation};
 pub use symbols::{
-    module_id as symbol_module_id, Entity as SymbolEntity, Signature as SymbolSignature, Symbols,
+    module_id as symbol_module_id, Entity as SymbolEntity, Param as SymbolParam,
+    Signature as SymbolSignature, Symbols,
 };
 pub use uml::UmlTarget;
 pub use uml_declared::{UmlDeclared, UmlPart};

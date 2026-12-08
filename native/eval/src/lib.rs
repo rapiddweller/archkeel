@@ -105,6 +105,8 @@ mod scope_order;
 mod scope_receipt;
 mod selection;
 mod sides;
+mod signature_annotation;
+mod signature_conformity;
 mod subjects;
 mod uml;
 mod uml_assessment;
@@ -147,6 +149,7 @@ pub use premises::{decide_reach, static_serving};
 pub use run::{decide_run, Evaluated, RunOutcome, RunRows, RunScope};
 pub use run_proof::{RunGap, RunPass};
 pub use sides::{shape, Direction, Shape};
+pub use signature_conformity::MismatchedSignature;
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, ScopeComplete, Verdict};
@@ -307,8 +310,7 @@ fn outcome(
     let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
-        // Decided by the conformity of the signatures of the model; the receipt holds it UNKNOWN until then.
-        Rule::SignatureConformity(_) => violation::Check::default(),
+        Rule::SignatureConformity(_) => signature_conformity::check(id, model),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
             assignment::check(id, source, model).into()

@@ -165,7 +165,7 @@ fn a_declared_signature_that_no_check_reads_gives_the_named_unknown_s8() {
 
 /// The rule kind exists in the grammar. Until Eval decides it, it reads UNKNOWN and never PASS; the other rules decide.
 #[test]
-fn a_signature_conformity_rule_is_read_and_is_never_a_pass_before_eval_decides_it() {
+fn a_signature_conformity_rule_over_no_declared_signature_is_held_and_never_a_pass() {
     let mut nodes = authorized();
     nodes[0].1["rules"].as_array_mut().unwrap().push(
         json!({"id": "SIG", "kind": "signature_conformity",
@@ -173,8 +173,11 @@ fn a_signature_conformity_rule_is_read_and_is_never_a_pass_before_eval_decides_i
         "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"}),
     );
     let frame = run("v6-sigconf", &nodes);
-    assert_eq!(
-        frame["rule_holds"]["SIG"][0]["kind"], "rule_kind_not_ported",
+    // The contract declares no signature: the rule judges nothing, so it is held and never a PASS.
+    assert!(
+        frame["rule_holds"]["SIG"][0]["reason"]
+            .as_str()
+            .is_some_and(|text| text.contains("selects no module")),
         "{}",
         frame["rule_holds"]
     );

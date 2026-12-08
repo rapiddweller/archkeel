@@ -189,6 +189,11 @@ impl Model {
         &self.graph
     }
 
+    /// The signatures that the contract declares.
+    pub fn declared_signatures(&self) -> &[archkeel_contract::DeclaredSignature] {
+        self.contract.signatures()
+    }
+
     /// The declared signatures related to the observed entities of the reply. The Model relates; it maps no type and
     /// compares nothing: Eval decides from the pairs.
     pub fn related_signatures<'a>(

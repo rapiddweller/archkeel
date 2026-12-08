@@ -105,8 +105,28 @@ pub(crate) fn check(
         }
     }
     // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
-    let capabilities: std::collections::BTreeSet<&'static str> =
-        usable.holds.iter().map(|hold| hold.capability).collect();
+    // A `signature_conformity` rule decides the declared signatures: its own row holds them when it cannot.
+    let covered = usable
+        .root
+        .rules()
+        .iter()
+        .any(|rule| matches!(rule, archkeel_contract::Rule::SignatureConformity(_)));
+    // Only the signature and async holds of an operation that declares a signature: errors stay held.
+    let signatures = usable.root.signatures();
+    let retired = |hold: &archkeel_contract::Hold| {
+        covered
+            && hold.capability == archkeel_contract::SIGNATURE_CAPABILITY
+            && matches!(hold.field, "Operation.signature" | "Operation.async")
+            && signatures
+                .iter()
+                .any(|s| s.component == hold.component && s.operation == hold.item)
+    };
+    let capabilities: std::collections::BTreeSet<&'static str> = usable
+        .holds
+        .iter()
+        .filter(|hold| !retired(hold))
+        .map(|hold| hold.capability)
+        .collect();
     for capability in capabilities {
         found.gap(path, capability, capability);
     }

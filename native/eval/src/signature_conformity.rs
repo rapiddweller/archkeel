@@ -1,0 +1,247 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! `signature_conformity`: the declared signature of an operation agrees with the Python signature text that
+//! the collector measured. Eval compares the written text. It does not prove run-time types.
+
+use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{
+    Hygiene, Model, Reason, RelatedSignature, SignatureRelation, SymbolEntity, SymbolSignature,
+};
+
+use crate::signature_annotation::{compare, text, Compared};
+use crate::violation::{Check, Violation};
+
+/// A declared signature that differs from the measured one, at one place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MismatchedSignature {
+    /// The stable id of this violation.
+    pub id: String,
+    /// The rule that the signature breaks.
+    pub rule: String,
+    /// The component that declares the operation.
+    pub component: String,
+    /// The declared operation.
+    pub operation: String,
+    /// The place of the difference: a parameter, `parameters`, `return` or `async`.
+    pub place: String,
+    /// The declared form, as text.
+    pub declared: String,
+    /// The measured form, as written.
+    pub observed: String,
+    /// The evidence of the measured entity.
+    pub evidence: Vec<String>,
+}
+
+/// What one comparison found.
+#[derive(Default)]
+struct Found {
+    differences: Vec<(String, String, String)>,
+    unmeasured: Vec<String>,
+}
+
+impl Found {
+    fn differ(&mut self, place: &str, declared: String, observed: &str) {
+        self.differences
+            .push((place.to_owned(), declared, observed.to_owned()));
+    }
+}
+
+pub(crate) fn check(id: &str, model: &Model) -> Check {
+    let declared = model.declared_signatures();
+    let mut check = Check::default();
+    for related in model.related_signatures(declared) {
+        let found = of(&related);
+        let operation = &related.declared.operation;
+        let evidence = match &related.relation {
+            SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
+                entity.evidence.clone()
+            }
+            _ => Vec::new(),
+        };
+        for (place, declared, observed) in found.differences {
+            check.violations.push(Violation::SignatureMismatch(Box::new(
+                MismatchedSignature {
+                    id: stable_id(
+                        "VIO",
+                        &[
+                            Part::Text(id),
+                            Part::Text(&related.declared.component),
+                            Part::Text(operation),
+                            Part::Text(&place),
+                        ],
+                    ),
+                    rule: id.to_owned(),
+                    component: related.declared.component.clone(),
+                    operation: operation.clone(),
+                    place,
+                    declared,
+                    observed,
+                    evidence: evidence.clone(),
+                },
+            )));
+        }
+        if !found.unmeasured.is_empty() {
+            let detail = format!(
+                "Python signature text not compared for {}.{operation}: {} (errors are not compared)",
+                related.declared.component,
+                found.unmeasured.join("; ")
+            );
+            check.holds.push(Reason::Hygiene(Hygiene::keyed(
+                GapKind::SignatureUnmeasured,
+                detail,
+                &related.declared.component,
+                vec![operation.clone()],
+            )));
+        }
+    }
+    check
+}
+
+fn of(related: &RelatedSignature<'_>) -> Found {
+    let mut found = Found::default();
+    match &related.relation {
+        SignatureRelation::BindingMissing => found.unmeasured.push("binding missing".to_owned()),
+        SignatureRelation::NoSymbolTable => found
+            .unmeasured
+            .push("the collector states no signature evidence for this language".to_owned()),
+        SignatureRelation::NoObserved => found
+            .unmeasured
+            .push("no observed definition has the binding".to_owned()),
+        SignatureRelation::Ambiguous(_) => found
+            .unmeasured
+            .push("the binding names several definitions".to_owned()),
+        SignatureRelation::ObservedIncomplete(_) => found
+            .unmeasured
+            .push("the collector did not read the whole signature".to_owned()),
+        SignatureRelation::Matched(entity) => match &entity.signature {
+            Some(observed) => compare_signature(related.declared, entity, observed, &mut found),
+            None => found
+                .unmeasured
+                .push("the collector did not read the whole signature".to_owned()),
+        },
+    }
+    found
+}
+
+fn compare_signature(
+    declared: &DeclaredSignature,
+    entity: &SymbolEntity,
+    observed: &SymbolSignature,
+    found: &mut Found,
+) {
+    let is_async = entity.modifiers.contains(&ModifierKind::Async);
+    if declared.is_async != is_async {
+        found.differ(
+            "async",
+            declared.is_async.to_string(),
+            &is_async.to_string(),
+        );
+    }
+    let skip = usize::from(
+        declared.operation.contains('.')
+            && declared
+                .operation
+                .split('.')
+                .next()
+                .is_some_and(|head| head.chars().next().is_some_and(char::is_uppercase))
+            && observed
+                .parameters
+                .first()
+                .is_some_and(|first| first.name == "self" || first.name == "cls"),
+    );
+    let parameters = &observed.parameters[skip..];
+    if parameters.iter().any(|p| {
+        matches!(
+            p.kind,
+            ParameterKind::Varargs | ParameterKind::Kwargs | ParameterKind::Unknown
+        )
+    }) {
+        found.unmeasured.push(
+            "annotation form not mapped: *args, **kwargs or a parameter kind that is not read"
+                .to_owned(),
+        );
+    } else {
+        parameters_of(declared, parameters, found);
+    }
+    match observed.returns.as_deref() {
+        None => found
+            .unmeasured
+            .push("annotation missing: return".to_owned()),
+        Some(annotation) => annotation_of("return", &declared.returns, annotation, found),
+    }
+}
+
+/// The default of a parameter, as a word for a finding.
+fn default_word(has: bool) -> &'static str {
+    if has {
+        "has a default"
+    } else {
+        "has no default"
+    }
+}
+
+/// One parameter: the default and the annotation.
+fn parameter_of(
+    declared: &archkeel_contract::DeclaredParameter,
+    observed: &archkeel_model::SymbolParam,
+    found: &mut Found,
+) {
+    let place = format!("parameter {}", declared.name);
+    let has_default = observed.default.is_some();
+    if !observed.default_known {
+        found
+            .unmeasured
+            .push(format!("default not read: {}", declared.name));
+    } else if declared.omittable != has_default {
+        found.differ(
+            &place,
+            default_word(declared.omittable).to_owned(),
+            default_word(has_default),
+        );
+    }
+    match observed.annotation.as_deref() {
+        None => found
+            .unmeasured
+            .push(format!("annotation missing: {}", declared.name)),
+        Some(annotation) => annotation_of(&place, &declared.ty, annotation, found),
+    }
+}
+
+fn parameters_of(
+    declared: &DeclaredSignature,
+    observed: &[archkeel_model::SymbolParam],
+    found: &mut Found,
+) {
+    let want: Vec<&str> = declared
+        .parameters
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
+    let have: Vec<&str> = observed.iter().map(|p| p.name.as_str()).collect();
+    if want != have {
+        found.differ("parameters", want.join(", "), &have.join(", "));
+        return;
+    }
+    for (declared, observed) in declared.parameters.iter().zip(observed) {
+        parameter_of(declared, observed, found);
+    }
+}
+
+fn annotation_of(
+    place: &str,
+    declared: &archkeel_contract::DeclaredType,
+    annotation: &str,
+    found: &mut Found,
+) {
+    match compare(declared, annotation) {
+        Compared::Same => {}
+        Compared::Differ => found.differ(place, text(declared), annotation),
+        Compared::Unmapped => found.unmeasured.push(format!(
+            "annotation form not mapped: {place} `{annotation}`"
+        )),
+    }
+}

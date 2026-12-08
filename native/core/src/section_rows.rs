@@ -72,6 +72,7 @@ enum Body {
     NoComponentCycles(ComponentCycle),
     ModuleCycle(ModuleCycle),
     FileSize(FileSize),
+    SignatureMismatch(SignatureMismatch),
     UnusedPublic(UnusedPublic),
     ForbiddenConstruct(ConstructData),
 }
@@ -81,6 +82,16 @@ enum Body {
 struct FileSize {
     path: String,
     line_count: u64,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SignatureMismatch {
+    component: String,
+    operation: String,
+    place: String,
+    declared: String,
+    observed: String,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

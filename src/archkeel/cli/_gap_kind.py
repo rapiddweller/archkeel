@@ -42,6 +42,7 @@ class GapKind(StrEnum):
     RATIONALE_REPEATED = "rationale.repeated"
     RESPONSIBILITY_MISSING = "responsibility.missing"
     API_SURFACE_MISSING = "api_surface.missing"
+    SIGNATURE_UNMEASURED = "signature.unmeasured"
     INTERFACE_UNDECLARED = "interface.undeclared"
     INTERFACE_USAGE_UNKNOWN = "interface.usage_unknown"
     INTERFACE_PLANNED_BUILT = "interface.planned_built"

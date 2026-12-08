@@ -140,6 +140,8 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
             selected
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
+        // The subjects are the declared signatures: a contract that declares none has nothing to judge.
+        Rule::SignatureConformity(_) => !model.declared_signatures().is_empty(),
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
             rule.members()
                 .iter()
@@ -161,7 +163,6 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         }
         other @ (Rule::CompleteRequires(_)
         | Rule::FileSize(_)
-        | Rule::SignatureConformity(_)
         | Rule::NoComponentCycles(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_)) => {

@@ -994,6 +994,7 @@
         "rationale.repeated",
         "responsibility.missing",
         "api_surface.missing",
+        "signature.unmeasured",
         "interface.undeclared",
         "interface.usage_unknown",
         "interface.planned_built",
@@ -6332,6 +6333,70 @@
             },
             "kind": {
               "type": "string",
+              "const": "signature_mismatch"
+            },
+            "data": {
+              "$ref": "#/$defs/SignatureMismatch"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass"
+            },
+            "area": {
+              "$ref": "#/$defs/Area"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
               "const": "unused_public"
             },
             "data": {
@@ -6920,6 +6985,34 @@
       "required": [
         "path",
         "line_count"
+      ]
+    },
+    "SignatureMismatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "declared": {
+          "type": "string"
+        },
+        "observed": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "operation",
+        "place",
+        "declared",
+        "observed"
       ]
     },
     "UnusedPublic": {

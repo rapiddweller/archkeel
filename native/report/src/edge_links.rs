@@ -23,6 +23,7 @@ pub(crate) fn add(links: &mut Links, outcome: &Outcome) {
             Violation::Cycle(cycle) => cycle.facts.as_slice(),
             Violation::Unassigned { .. }
             | Violation::FileSize(_)
+            | Violation::SignatureMismatch(_)
             | Violation::NotAllowedChild { .. }
             | Violation::OuterLayer(_)
             | Violation::Construct(_)

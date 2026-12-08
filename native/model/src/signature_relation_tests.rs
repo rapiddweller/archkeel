@@ -79,7 +79,7 @@ fn a_matched_relation_holds_the_observed_entity_and_its_signature() {
     let list = [declared(Some("app:Service.run"))];
     let related = relate(&list, Some(&symbols));
     let SignatureRelation::Matched(found) = &related[0].relation else {
-        panic!("{:?}", related[0].relation);
+        unreachable!("{:?}", related[0].relation);
     };
     assert_eq!((found.id.as_str(), found.signature.is_some()), ("a", true));
     assert_eq!(related[0].declared.operation, "api.run");

@@ -79,6 +79,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         rules: root.rules,
         declarations: root.declarations,
         digest,
+        signatures: Vec::new(),
     };
     let mut paths = provenance_paths(&root);
     paths.extend(files.keys().cloned());
@@ -375,6 +376,7 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
                 rules: Vec::new(),
                 declarations: None,
                 digest: digest.clone(),
+                signatures: Vec::new(),
             };
             Some(InsideMount {
                 parent: node.component.clone(),

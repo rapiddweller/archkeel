@@ -57,6 +57,7 @@ mod node6_rules;
 mod node6_schema;
 mod node6_semantic;
 mod node6_signatures;
+pub use node6_bridge::SIGNATURE_CAPABILITY;
 pub use node6_parse::NODE6_SCHEMA;
 pub use node6_semantic::Hold;
 pub use node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
