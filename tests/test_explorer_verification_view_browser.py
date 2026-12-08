@@ -185,7 +185,7 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
 
 @pytest.mark.usefixtures("studio_assets")
 def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path, tmp_path: Path
 ) -> None:
     """A good scan, then a broken node file: the rescan is refused; Studio keeps the old one."""
     cache = tmp_path / "cache"
@@ -194,8 +194,10 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
         (scan.root / "shop/.archkeel.json").write_text("{ not json", encoding="utf-8")
         options = parse(["explore", "--config", SHOP_PART, "--root", str(scan.root), "--no-open"])
         launched: list[tuple[object, ...]] = []
-        monkeypatch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
-        core_only._explore(options, OutputMode.JSON)
+        # A nested context: it restores `launch` before the context of `_scan` does.
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
+            core_only._explore(options, OutputMode.JSON)
         _, _, project, binary, scan_again, _ = launched[0]
         with pytest.raises((CoreError, CoreRefused)):
             core_explorer._prepare_snapshot(project, binary, scan_again, observed=False)

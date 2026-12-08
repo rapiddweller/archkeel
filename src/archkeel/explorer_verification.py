@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
-from .explorer_verdict import _bounded, _Freshness, _freshness
+from .explorer_verdict import _ANSWER_BYTES, _bounded, _Freshness, _freshness
 
 _LISTS = ("findings", "gaps", "unknown", "premises")
 
@@ -59,26 +59,32 @@ def _verification(
     limit = _number(args, "limit", 25, 200)
     summary = {key: value for key, value in published.items() if key not in _LISTS}
     kind = "current" if freshness["freshness"] == _Freshness.FRESH else "historical"
-    pages = {name: published.get(name, [])[start : start + limit] for name in _LISTS}
-    pages["findings"] = [_located_finding(db, row) for row in pages["findings"]]
-    more = any(len(published.get(name, [])) > start + limit for name in _LISTS)
     stated = document.get("rule_rationales")
-    rules = {
-        row["rule"]
-        for name in _LISTS
-        for row in pages[name]
-        if isinstance(row, dict) and row.get("rule")
-    }
-    rationales = {
-        rule: stated[rule] for rule in sorted(rules) if isinstance(stated, dict) and rule in stated
-    }
-    return _bounded(
-        {
+
+    def answer(rows: int) -> Row:
+        pages = {name: published.get(name, [])[start : start + rows] for name in _LISTS}
+        pages["findings"] = [_located_finding(db, row) for row in pages["findings"]]
+        more = any(len(published.get(name, [])) > start + rows for name in _LISTS)
+        rules = {
+            row["rule"]
+            for name in _LISTS
+            for row in pages[name]
+            if isinstance(row, dict) and row.get("rule")
+        }
+        return {
             "snapshot": snapshot,
             "kind": kind,
-            "rationales": rationales,
+            "rationales": {
+                rule: stated[rule]
+                for rule in sorted(rules)
+                if isinstance(stated, dict) and rule in stated
+            },
             "verification": summary | pages | {"kind": kind},
-            "next_cursor": str(start + limit) if more else None,
-        }
-        | freshness
-    )
+            "next_cursor": str(start + rows) if more else None,
+        } | freshness
+
+    # A page that is over the byte budget is cut to fewer rows: the cursor then names the next row.
+    rows = limit
+    while len(json.dumps(answer(rows)).encode()) > _ANSWER_BYTES and rows > 1:
+        rows //= 2
+    return _bounded(answer(rows))

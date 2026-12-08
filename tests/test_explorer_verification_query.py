@@ -27,12 +27,27 @@ def _both(core: Path, cache: Path):
     return _scan(core, cache, files)
 
 
+def _pages(scan, limit: int) -> tuple[dict, dict[str, list]]:
+    """The first page and every row of every list, read page by page."""
+    rows: dict[str, list] = {"findings": [], "gaps": [], "unknown": [], "premises": []}
+    first = None
+    cursor = ""
+    while True:
+        page = scan.ask("verification", limit=limit, cursor=cursor)
+        first = first or page
+        for name in rows:
+            rows[name] += page["verification"][name]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            return first, rows
+
+
 def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _both(release_core, tmp_path / "cache") as scan:
-        reply = scan.ask("verification", limit=200)
-    verification = reply["verification"]
+        reply, rows = _pages(scan, 200)
+    verification = reply["verification"] | rows
     assert reply["kind"] == "current" and verification["kind"] == "current"
     assert verification["status"] == "FAIL"
     counts = verification["counts"]
@@ -81,16 +96,9 @@ def test_the_rows_are_paged_by_the_cursor_without_a_gap_or_a_repeat(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _both(release_core, tmp_path / "cache") as scan:
-        full = scan.ask("verification", limit=200)["verification"]["findings"]
-        seen: list[object] = []
-        cursor = ""
-        while True:
-            page = scan.ask("verification", limit=1, cursor=cursor)
-            seen += page["verification"]["findings"]
-            cursor = page["next_cursor"]
-            if cursor is None:
-                break
-    assert seen == full
+        _, wide = _pages(scan, 200)
+        _, narrow = _pages(scan, 1)
+    assert wide["findings"] and narrow == wide
 
 
 def test_a_changed_tree_makes_the_snapshot_historical(release_core: Path, tmp_path: Path) -> None:
