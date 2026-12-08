@@ -143,7 +143,7 @@ class _Writer:
         revision = revision if isinstance(revision, Mapping) else {}
         head = str(revision.get("git_head") or "no revision")
         state = "uncommitted changes" if revision.get("dirty") else "clean tree"
-        digest = str(revision.get("contract_digest") or "no contract")
+        digest = str(revision.get("contract_revision") or "no contract")
         counts = self.counts()
         counters = " · ".join(f"{_label(word)} {counts.get(word, 0)}" for word in LABELS)
         found = (
