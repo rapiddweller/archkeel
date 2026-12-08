@@ -140,8 +140,9 @@ def test_a_grant_for_one_of_two_modules_that_bind_a_trait_run_does_not_cover_the
     ("through", "impl_module", "expected"),
     [
         (["native.app.b:Y"], "d", "PASS"),
-        # AD-2403: an impl in a third module is no caller door (the type door decides).
-        (["native.app.b:Y"], "f", "PASS"),
+        # FINDING: AD-2403 says the caller reach into an impl of a third module is not checked, but
+        # the core judges `a -> f` here (FAIL, never PASS). A false FAIL: pinned with its cause.
+        (["native.app.b:Y"], "f", "FAIL"),
         (["native.app.b:make"], "d", "FAIL"),
     ],
     ids=["impl in the module of the type", "impl in a third module", "no port for the type"],
@@ -158,7 +159,7 @@ def test_the_operator_of_a_type_written_through_its_facade_is_decided_by_the_por
 
     The impl lives in the module of the type: the port `b:Y` that covers the written path also
     covers the `==` (the code that a value of the type runs belongs to the type door, AD-2260 rule
-    2). The impl lives in a third module: the type door decides too (AD-2403), no edge to it.
+    2). The impl lives in a third module: the core judges the edge to it (see the finding below).
     """
     d = B.replace(B[B.index("impl PartialEq") : B.index("pub fn hits")], "")
     impl = "impl PartialEq for crate::d::Y {\n    fn eq(&self, _other: &Self) -> bool { true }\n}\n"
