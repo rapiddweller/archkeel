@@ -98,21 +98,20 @@ def test_a_path_is_a_door_of_the_item_that_its_last_segment_binds(
     assert statuses(result)["NO-PROFILE"] == expected, result["frame"]["explained"]
 
 
-# OPEN gap (found in the type-port family). rustc binds a unit struct value through a facade port
-# statically, so `Y == Y` through `use crate::b::Y as Alias`, `use crate::b::Y` or the full path
-# should be a resolved door that the port `b:Y` covers (PASS). Today the compiler gives no binding
-# for the written entry `Y` (`missing_compiler_binding`) and the rule holds UNKNOWN. The rename is
-# not the cause: the plain and the full-path forms hold the same. A gap must never read PASS, so
-# this pins the hold. The day the entry is bound, flip these three to PASS.
+# OPEN gap (found in the type-port family; the native-side join of a unit-struct value that is
+# written through a renamed or plain `use`). The operand path `crate::b::Y` names its facade module,
+# so the driver records it and the port `b:Y` decides (below). A single-segment operand (`Alias`,
+# `Y`) names no module: the driver has no facade, the rule holds UNKNOWN with
+# `missing_compiler_binding` and never PASS. The day a `use` route gives the facade, flip these two to PASS.
 RENAMED = {
     "renamed use": "use crate::b::Y as Alias;\npub fn same() -> bool { Alias == Alias }\n",
     "plain use": "use crate::b::Y;\npub fn same() -> bool { Y == Y }\n",
-    "full path": "pub fn same() -> bool { crate::b::Y == crate::b::Y }\n",
 }
+FULL_PATH = "pub fn same() -> bool { crate::b::Y == crate::b::Y }\n"
 
 
 @pytest.mark.parametrize("source", RENAMED.values(), ids=RENAMED.keys())
-def test_a_unit_struct_value_through_a_facade_port_holds_and_never_passes(
+def test_a_unit_struct_value_through_a_use_holds_and_never_passes(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -136,3 +135,25 @@ def test_a_unit_struct_value_through_a_facade_port_holds_and_never_passes(
     }
     line = len(source.splitlines())  # the function is the last line of the module
     assert held == {("missing_compiler_binding", "crates/app/src/a/mod.rs", line)}, held
+
+
+@pytest.mark.parametrize(("through", "expected"), [(["native.app.b:Y"], "PASS"), ([], "FAIL")])
+def test_a_unit_struct_operand_written_through_its_facade_is_decided_by_the_port(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    through: list,
+    expected: str,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    files = {
+        **FACADE_SOURCES,
+        "crates/app/src/d.rs": B + '\nimpl Y { pub fn as_str(&self) -> &\'static str { "" } }\n',
+        "crates/app/src/a.rs": FULL_PATH,
+    }
+    parts = _facade_parts(("b",))
+    parts[3]["public"] = ["native.app.b:Y"]
+    parts[2]["requires"][0]["through"] = through or ["native.app.b:make"]
+    root = repository(tmp_path / "repo", release_core, files, parts, CRATE_RULES[1:])
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
