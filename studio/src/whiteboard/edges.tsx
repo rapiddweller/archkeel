@@ -40,7 +40,10 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
       activate(bundle);
     } },
     markerEnd: { type: marker, color, width: 14, height: 14 },
-    style: { stroke: color, strokeDasharray: dash },
+    // An inline stroke beats the style sheet: a proven violation sets its own colour and width here.
+    style: violation
+      ? { stroke: "var(--fail)", strokeWidth: 3, strokeDasharray: dash }
+      : { stroke: color, strokeDasharray: dash },
     className: [violation ? "ak-wb-edge-violation" : "", muted ? "ak-wb-edge-muted" : focused ? "ak-wb-edge-focused" : ""]
       .filter(Boolean).join(" ") || undefined,
     data: { bundle, route },

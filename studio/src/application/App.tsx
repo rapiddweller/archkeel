@@ -163,7 +163,14 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
           <VerificationPanel key={`v:${response?.snapshot}`} available={verified} onResult={setVerification}
-            onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open} />
+            onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
+            onDependency={(from, to) => {
+              const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
+              if (!found) return false;
+              workspace.selectEdge(found);
+              setShowInspector(true);
+              return true;
+            }} />
           <RulesPanel key={response?.snapshot} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
           <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
