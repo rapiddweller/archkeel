@@ -85,15 +85,15 @@ def included(root: Path, files: set[str]) -> set[str]:
 
 
 def cited(root: Path = ROOT) -> set[str]:
-    """The provenance documents that the native contract cites: a scan reads them (AD-466)."""
-    path = root / "native/architecture-contract.json"
+    """The provenance documents that the root contract cites: a scan reads them (AD-466)."""
+    path = root / ".archkeel.json"
     try:
         contract = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set()
     return {
         name
-        for item in [*contract["components"], *contract["rules"]]
+        for item in [*contract.get("components", []), *contract.get("rules", [])]
         for name in item.get("provenance", [])
         if (root / name).is_file()
     }

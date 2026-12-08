@@ -156,6 +156,6 @@ def test_a_declared_load_is_a_real_edge_that_a_rule_can_forbid(
 
 def test_the_native_self_check_declares_no_trojan_horse_reach() -> None:
     """AD-1051: ArchKeel checks itself with proofs only; a declaration there needs an owner."""
-    contract = json.loads(Path("native/architecture-contract.json").read_text())
+    contract = json.loads(Path(".archkeel.json").read_text())
 
     assert not (contract.get("declarations") or {}).get("trojan_horse_reach")

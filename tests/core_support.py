@@ -82,7 +82,7 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
     document = json.loads((source / contract).read_text(encoding="utf-8"))
     cited = {
         path
-        for item in [*document["components"], *document["rules"]]
+        for item in [*document.get("components", []), *document.get("rules", [])]
         for path in item.get("provenance", [])
     }
     for path in cited:

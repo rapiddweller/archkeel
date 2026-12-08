@@ -123,7 +123,7 @@ archkeel validate --summary --no-init
 ```
 
 The summary stays short in a CI log. For example, running
-`archkeel validate --config docs/architecture/shell.toml --summary` in this checkout printed:
+`archkeel validate --system --config src/archkeel/archkeel.toml --summary` in this checkout printed:
 
 ```text
 validate: PASS under 2 stated external users -> exit 0 (all 27 rules pass; 1 pass under 2 stated external users) · root . · config docs/architecture/shell.toml

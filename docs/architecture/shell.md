@@ -4,8 +4,8 @@ The Python shell in `src/archkeel` starts the core binary and presents its frame
 The core calls eval, the only authority for architecture verdicts
 ([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md),
 [AD-2610](decisions/ad-2610-eval-owns-rule-verdicts.md)).
-Archkeel checks the shell with its own core and the contract in
-`docs/architecture/target/shell-contract.json` (AD-478). Run `make self-check` to check it.
+Archkeel checks the shell with its own core and the contract tree in
+`.archkeel.json` and `src/archkeel/.archkeel.json` (AD-478). Run `make self-check` to check it.
 The target checks the shell, core and Studio in one system run.
 See [Gate acceptance](#5-decision-authority-matrix) for the frozen status policy.
 
