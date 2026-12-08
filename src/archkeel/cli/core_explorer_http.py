@@ -25,7 +25,6 @@ _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
     "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
-    "/explorer-start.js": ("explorer-start.js", "text/javascript; charset=utf-8"),
     "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
     "/api/studio-api.js": ("api/studio-api.js", "text/javascript; charset=utf-8"),
     "/api/studio-api-source.js": ("api/studio-api-source.js", "text/javascript; charset=utf-8"),
@@ -33,9 +32,8 @@ _ROUTES = {
     "/api/map-page-validate.js": ("api/map-page-validate.js", "text/javascript; charset=utf-8"),
     "/api/studio-api-map.js": ("api/studio-api-map.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
-    "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
-    "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
     "/explorer.css": ("explorer.css", "text/css; charset=utf-8"),
+    "/explorer-tokens.css": ("explorer-tokens.css", "text/css; charset=utf-8"),
 }
 _OPERATIONS = frozenset(
     {
@@ -87,21 +85,10 @@ class _ExplorerServer(ThreadingHTTPServer):
         self.fingerprint = fingerprint
         self.chat_lock = Lock()
         self.report_lock = Lock()
-        tokens = _ASSETS / "explorer-tokens.css"
-        if not tokens.is_file():
-            tokens = _ASSETS.parents[3] / "native/report/assets/tokens.css"
-        self.css = tokens.read_bytes()
         # A running server must serve the client that matches its query protocol.
         self.assets: dict[str, tuple[bytes, str]] = {}
         for route, (file, content) in _ROUTES.items():
-            asset = _ASSETS / file
-            if not asset.is_file() and file in {
-                "report-placement.js",
-                "explorer-start.js",
-                "elkjs-0.12.0.bundled.js",
-            }:
-                asset = _ASSETS.parents[3] / "native/report/assets/explorer" / file
-            self.assets[route] = asset.read_bytes(), content
+            self.assets[route] = (_ASSETS / file).read_bytes(), content
         super().__init__(("127.0.0.1", port), _Browse)
 
 
@@ -214,8 +201,6 @@ class _Browse(BaseHTTPRequestHandler):
                 self._native_report()
             elif url.path.startswith("/archkeel-gaps-") and url.path.endswith(".json"):
                 self._report_gaps(url.path)
-            elif url.path == "/report.css":
-                self._reply(200, self.server.css, "text/css; charset=utf-8")
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:

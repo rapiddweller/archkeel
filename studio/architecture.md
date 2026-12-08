@@ -110,18 +110,16 @@ them.
 
 The theme write was removed, not approved: the theme is React state and a `data-theme` attribute of `.studio-shell`, and Studio code does not write to the document (the Report pages do, in their own scripts).
 
-## Technical dependency: the shared placement library
+## Technical dependency: the layout engine
 
 | Item | Fact |
 | --- | --- |
-| Library | the pinned ELK engine (`elkjs-0.12.0.bundled.js`) and `report-placement.js`, owned by the offline Report (`native/report/assets/explorer/`) |
-| Declared in | the `uml` component of `studio/architecture-contract.json` (responsibilities and provenance) |
-| Loaded by | `explorer.html`, as two scripts; the Shell serves them as `/elkjs-0.12.0.bundled.js` and `/report-placement.js` |
-| API Studio reads | one function `layout(graph: ElkNode): Promise<ElkNode>`, passed to `mount` by the page loader `explorer-start.js`; the result is read by `readLayout`. Studio reads no global |
-| Used by | `uml/use-placement.ts` for every board and every map page (the one ELK call) |
-| Proof that the scripts are served | `tools/studio_ui.py --check` fetches every URL that `explorer.html` names from the real routes |
-| Proof of the API at run time | `tests/ts/placement_api.test.ts` loads both real files, places a drawing that Studio builds and reads it with `readLayout`; a relation to a missing node is refused |
-| Not proven | that the other functions of `ArchkeelReportPlacement` stay stable (Studio reads none); that the browser build of ELK behaves as the Node build |
+| Library | the pinned ELK engine (`elkjs` 0.12.0, `lib/elk.bundled.js`), bundled once into `explorer-app.js` |
+| Owner | `uml/layout-engine.ts` (`layoutGraph`): one engine for every board and every map page |
+| Used by | `uml/use-placement.ts`, through the `LayoutContext` port (a test can give another engine) |
+| Proof of the engine at run time | `tests/ts/placement_api.test.ts` places a drawing that Studio builds and reads it with `readLayout`; a relation to a missing node is refused |
+| Proof of the bundle | `test_the_bundle_holds_the_layout_engine_exactly_once` |
+| Not proven | that the browser build of ELK behaves as the Node build |
 
 The Contract grammar has no technical-dependency entry. The declaration is text in the component and this table, not an
 enforced rule.
@@ -139,7 +137,6 @@ The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1
 | --- | --- | --- |
 | `/` | `explorer.html` | the browser |
 | `/explorer-app.js` | the bundle (built, not committed) | `explorer.html` |
-| `/explorer-start.js` | `native/report/assets/explorer/explorer-start.js` | `explorer.html` (the page loader: passes the layout of the page to `mount`) |
 | `/explorer-app.css` | the bundle styles (built) | `explorer.html` |
 | `/api/studio-api.js` | `api/studio-api.ts` compiled | the bundle (external import `*/studio-api.js`) |
 | `/api/studio-api-source.js` | `api/studio-api-source.ts` compiled | `api/studio-api.js` |
@@ -147,9 +144,8 @@ The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1
 | `/api/studio-api-map.js` | `api/studio-api-map.ts` compiled | `api/studio-api.js` |
 | `/api/map-page-validate.js` | generated from `schema/studio-map-page.schema.json` (AD-3419), tracked and checked by `tools/studio_ui.py --check` | `api/studio-api-map.js` |
 | `/explorer-story.css` | `explorer-story.css` | `explorer.html` |
-| `/report-placement.js` | `native/report/assets/explorer/report-placement.js` | `explorer.html` (sets `window.ArchkeelReportPlacement`) |
-| `/elkjs-0.12.0.bundled.js` | `native/report/assets/explorer/elkjs-0.12.0.bundled.js` | `explorer.html` |
 | `/explorer.css` | `explorer.css` | `explorer.html` |
+| `/explorer-tokens.css` | `explorer-tokens.css` | `explorer.html` |
 <!-- /studio-routes -->
 
 Also served, not by Studio code: `/report.css`, `/report` (native report page), `/archkeel-gaps-*.json`.

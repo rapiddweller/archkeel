@@ -124,17 +124,18 @@ def test_every_import_of_the_external_api_module_names_its_route() -> None:
     assert "/api/studio-api.js" in core_explorer_http._ROUTES
 
 
-def test_studio_reads_no_global_of_the_page_and_the_loader_passes_the_layout() -> None:
-    """The page loader owns `ArchkeelReportPlacement`; Studio gets the function through `mount`."""
+def test_studio_reads_no_page_global_and_owns_its_layout_engine() -> None:
+    """The layout engine is a module of the Studio bundle; no classic script supplies a global."""
     named = [
         file.name
         for file in (STUDIO / "src").rglob("*.ts*")
         if "ArchkeelReportPlacement" in file.read_text(encoding="utf-8")
     ]
     assert named == []
-    loader = (ROOT / "native/report/assets/explorer/explorer-start.js").read_text(encoding="utf-8")
-    assert "mount(host, (graph) => window.ArchkeelReportPlacement.layout(graph))" in loader
-    assert '"/explorer-start.js"' in (ROOT / "src/archkeel/cli/core_explorer_http.py").read_text()
+    engine = (STUDIO / "src/uml/layout-engine.ts").read_text(encoding="utf-8")
+    assert 'from "elkjs/lib/elk.bundled.js"' in engine
+    page = (ROOT / "src/archkeel/cli/assets/explorer.html").read_text(encoding="utf-8")
+    assert page.count("<script") == 1 and "explorer-app.js" in page
 
 
 def test_every_operation_the_client_sends_is_declared(tmp_path: Path) -> None:

@@ -273,17 +273,15 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
             monkeypatch.setattr(core_explorer_http, "_ASSETS", tmp_path / "after-upgrade")
             code, body = request("/")
-            assert code == 200 and b'type="module" src="/explorer-start.js"' in body
-            assert request("/explorer-start.js")[0] == 200
+            assert code == 200 and b'type="module" src="/explorer-app.js"' in body
             assert request("/explorer-app.js")[0] == 200
             assert request("/api/studio-api.js")[0] == 200
-            assert request("/report-placement.js")[0] == 200
             assert request("/explorer-startup.js")[0] == 404
             assert request("/report")[0] == 200
             assert request("/archkeel-gaps-test.json") == (200, b'{"collection_gaps":[]}')
             assert request("/archkeel-gaps-wrong.json")[0] == 404
-            assert request("/report.css")[0] == 200
-            assert b"--surface-0:" in request("/report.css")[1]
+            assert request("/explorer-tokens.css")[0] == 200
+            assert b"--surface-0:" in request("/explorer-tokens.css")[1]
             code, body = request("/api/v1/children?parent=system")
             assert code == 200 and b'"parent": "system"' in body
             assert request("/api/children?parent=a&parent=b")[0] == 400
