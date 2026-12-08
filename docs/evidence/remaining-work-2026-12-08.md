@@ -168,7 +168,7 @@ Each file moves to a marker-6 tree through `tests/v6_projects.py` or `tests/v6_t
 | `test_cli_explorer_flat_python.py` (and `test_explorer_entry_points.py`) | 1 | `core_explorer._observed_scan` no longer exists (commit `05554c859`) | Studio owner |
 | `test_cli_timings.py`, `test_cli_timings_protocol.py` | 2 | the timings page is the JSON frame; the protocol error text differs | Data owner |
 | `test_cli_python_trojan_horse_name.py` | 1 | wall-clock bound (9 s against 6.7 s) on a shared machine | Measure again on the hosted runner |
-| `test_cli_core_topology_identity.py` | 1 | `DID NOT RAISE CoreError`: not triaged | open |
+| `test_cli_core_topology_identity.py` | 1 | passes on the merged tree (`77c0384a7`) | Done by others |
 
 Retired guarantees (ledger lines, `interface-plants.json`): the plants `41`, `41b`, `41c`, `41f`, `41h` and `42` claimed ownership by package name (`app.gone`), by `exact_modules` or by a zero-module component. The marker-6 grammar has no `packages` or `exact_modules` field (commit `9c2554f39` retired them as unchecked); a node owns its directory.
 Open question for the Compiler owner: a v6 node without modules, and a public `modules` entry that names no module, both read PASS for `interface_boundary` (measured on `src/a/z` and `app.src.a.x.none_x2e_ts`). Decide whether a claim that no module satisfies must be UNKNOWN.
