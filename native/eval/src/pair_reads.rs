@@ -55,7 +55,11 @@ pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
 fn by_kind(kind: RuleKind) -> Reads<'static> {
     use RuleKind as K;
     match kind {
-        K::RootLayout | K::LayerOrder | K::FileSize | K::CompleteAssignment => Reads::NoEdge,
+        K::RootLayout
+        | K::LayerOrder
+        | K::FileSize
+        | K::SignatureConformity
+        | K::CompleteAssignment => Reads::NoEdge,
         K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
         K::InterfaceBoundary => Reads::Interface,
         K::ForbiddenDependency

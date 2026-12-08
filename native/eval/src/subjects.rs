@@ -53,7 +53,7 @@ pub(crate) fn planned(components: &[Component]) -> impl Iterator<Item = &str> {
 pub(crate) fn check(rule: &Rule, names: &Names<'_>) -> Subjects {
     let count = |selectors: &[&str]| any_in(&names.subjects, selectors);
     let sides: Vec<Vec<&str>> = match rule {
-        Rule::FileSize(_) => Vec::new(),
+        Rule::FileSize(_) | Rule::SignatureConformity(_) => Vec::new(),
         Rule::ForbiddenDependency(rule) => return forbidden(rule, names),
         Rule::ExternalDependencyScope(rule) => [rule.allowed_sources(), rule.exact_sources()]
             .into_iter()

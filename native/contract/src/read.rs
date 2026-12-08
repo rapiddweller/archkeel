@@ -218,6 +218,7 @@ pub(crate) fn rule_fields(
         K::InterfaceBoundary => (&[], &["include_type_checking", "module_object_grants"]),
         K::SiblingIsolation => (&["members"], TYPE_CHECKING),
         K::UnusedPublic => (&["source"], &["item_kinds", "external_users"]),
+        K::SignatureConformity => (&[], &[]),
     }
 }
 

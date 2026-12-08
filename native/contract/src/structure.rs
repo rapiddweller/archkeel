@@ -10,7 +10,7 @@ use crate::json::{field, has, Json, Object};
 use crate::model::{
     wrap_all, CompleteRequires, ComponentLabel, CycleLevel, InterfaceBoundary, LayerOrder,
     ModuleObjectGrant, NoComponentCycles, RootLayout, RuleKind, Selector, SiblingIsolation,
-    SourceRule,
+    SignatureConformity, SourceRule,
 };
 use crate::names::dotted_name;
 use crate::read::{
@@ -45,6 +45,11 @@ pub(crate) fn root_layout(raw: &Json, label: &str) -> Parsed<RootLayout> {
         root: Selector(root),
         allowed_children: wrap_all(allowed_children),
     })
+}
+
+pub(crate) fn signature_conformity(raw: &Json, label: &str) -> Parsed<SignatureConformity> {
+    let (_, head) = rule_record(raw, RuleKind::SignatureConformity, label)?;
+    Ok(SignatureConformity { head })
 }
 
 pub(crate) fn complete_requires(raw: &Json, label: &str) -> Parsed<CompleteRequires> {

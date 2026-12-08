@@ -163,6 +163,29 @@ fn a_declared_signature_that_no_check_reads_gives_the_named_unknown_s8() {
     );
 }
 
+/// The rule kind exists in the grammar. Until Eval decides it, it reads UNKNOWN and never PASS; the other rules decide.
+#[test]
+fn a_signature_conformity_rule_is_read_and_is_never_a_pass_before_eval_decides_it() {
+    let mut nodes = authorized();
+    nodes[0].1["rules"].as_array_mut().unwrap().push(
+        json!({"id": "SIG", "kind": "signature_conformity",
+        "rationale": "A declared signature agrees with the measured one.",
+        "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"}),
+    );
+    let frame = run("v6-sigconf", &nodes);
+    assert_eq!(
+        frame["rule_holds"]["SIG"][0]["kind"], "rule_kind_not_ported",
+        "{}",
+        frame["rule_holds"]
+    );
+    assert!(
+        frame["rule_holds"].get("REQ").is_none(),
+        "{}",
+        frame["rule_holds"]
+    );
+    assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
+}
+
 #[test]
 fn an_item_grant_that_needs_symbol_facts_is_refused_not_passed() {
     let mut data = node("data");

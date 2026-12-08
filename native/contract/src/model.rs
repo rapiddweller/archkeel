@@ -166,6 +166,8 @@ closed_enum!(
         SiblingIsolation,
         /// A rule that each public name of a component has a user in another component.
         UnusedPublic,
+        /// A rule that a declared signature agrees with the measured signature.
+        SignatureConformity,
     }
 );
 
@@ -350,6 +352,15 @@ record!(
         /// Whether the source states the type-checking field.
         #[serde(skip)]
         include_type_checking_present: bool,
+    }
+);
+
+record!(
+    pub(crate),
+    /// A rule that the declared signature of each selected operation agrees with the measured one.
+    SignatureConformity {
+        /// The id, rationale, provenance and decider that every rule holds.
+        head: RuleHead,
     }
 );
 

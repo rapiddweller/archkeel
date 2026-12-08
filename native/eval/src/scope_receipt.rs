@@ -161,6 +161,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         }
         other @ (Rule::CompleteRequires(_)
         | Rule::FileSize(_)
+        | Rule::SignatureConformity(_)
         | Rule::NoComponentCycles(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_)) => {

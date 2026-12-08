@@ -307,6 +307,8 @@ fn outcome(
     let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
+        // Decided by the conformity of the signatures of the model; the receipt holds it UNKNOWN until then.
+        Rule::SignatureConformity(_) => violation::Check::default(),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
             assignment::check(id, source, model).into()

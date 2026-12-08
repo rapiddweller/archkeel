@@ -127,6 +127,7 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
             found.add(at("source"), rule.source().as_text());
         }
         Rule::CompleteRequires(_)
+        | Rule::SignatureConformity(_)
         | Rule::FileSize(_)
         | Rule::LayerOrder(_)
         | Rule::NoComponentCycles(_)
