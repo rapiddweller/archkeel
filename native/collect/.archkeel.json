@@ -24,9 +24,10 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Refuse a build that has a test feature: ask the facts for the list (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Intended: the compiler-reach inventory `inventory_written` is read by this crate (type_reach / rustc facts analysis cache). Refuse a build that has a test feature: ask the facts for the list (AD-406). DRAFT by intent; the architect decides.",
       "through": [
-        "public.test_features"
+        "public.test_features",
+        "public.inventory_written"
       ]
     },
     {
