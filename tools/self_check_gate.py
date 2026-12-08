@@ -40,6 +40,11 @@ else:
     from self_scan_cache import Uncovered, static_hash
 
 SHOWN = 10
+NODE = ".archkeel.json"
+# A system run names the tree by the root and the configuration of one part; the core finds the others.
+SELF_CONFIG = "native/archkeel.toml"
+# The two rules that every run reports once besides the rules of the root contract.
+BUILT_IN_RULES = ("FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED")
 STATUSES = tuple(status.value for status in Status)
 # The exit code of each status.
 EXIT_OF = {status.value: code for status, code in STATUS_EXIT.items()}
@@ -65,8 +70,9 @@ def read(path: str) -> dict[str, Any]:
     return found
 
 
-def one_part(frame: dict[str, Any], rules: list[str], label: str) -> list[str]:
-    """The rule rows, the violations and the counts of one set of rules of a frame."""
+def rule_findings(frame: dict[str, Any], rules: list[str]) -> list[str]:
+    """The rule rows, the violations and the counts of the one rule set of a frame."""
+    label = ""
     rows = {rule: frame["rules"].get(rule) for rule in rules} if rules else {}
     if not rows or any(row is None for row in rows.values()):
         return [f"{label}the result has no rules, so it proves nothing"]
@@ -99,12 +105,13 @@ def one_part(frame: dict[str, Any], rules: list[str], label: str) -> list[str]:
     return found
 
 
-def problems(result: dict[str, Any], document: dict[str, Any] | None = None) -> list[str]:
+def problems(result: dict[str, Any]) -> list[str]:
     """Why the run is not a usable answer or is not accepted; empty when the gate is green.
 
     The result is the JSON of `archkeel report --json` (the frame is inside) or a frame that
-    `--output` wrote. A frame of a system run holds its parts: each part is checked on its own
-    rules, so FAIL, UNKNOWN or a violation of one part fails the gate.
+    `--output` wrote. A system run is one evaluation: one rule set decides the whole contract tree,
+    and the frame names each part in its coverage. FAIL, UNKNOWN or a violation of any rule fails
+    the gate.
     """
     if refusal := result.get("refusal"):
         kind = refusal.get("kind") if isinstance(refusal, dict) else refusal
@@ -121,8 +128,8 @@ def problems(result: dict[str, Any], document: dict[str, Any] | None = None) -> 
         or not frame["contract_digest"]
     ):
         return ["the result is not a completed verification"]
-    rows = frame.get("rules") if isinstance(frame, dict) else None
-    if not isinstance(frame, dict) or not isinstance(rows, dict) or not rows:
+    rows = frame.get("rules")
+    if not isinstance(rows, dict) or not rows:
         return ["the result has no rules, so it proves nothing"]
     found: list[str] = []
     status = frame.get("status")
@@ -140,30 +147,23 @@ def problems(result: dict[str, Any], document: dict[str, Any] | None = None) -> 
     for field in ("details", "violations"):
         for rule in sorted((frame.get(field) or {}).keys() - rows.keys()):
             found.append(f"{field} names rule {rule} without a rule row")
-    system = frame.get("system")
-    if document is not None and not isinstance(system, dict):
-        return found + ["the result has no system parts, so it proves nothing"]
-    if isinstance(system, dict):
-        parts = system.get("parts")
-        if not isinstance(parts, list) or not parts:
-            return found + ["the system result has no parts, so it proves nothing"]
-        expected = document.get("parts") if document else None
-        if not isinstance(expected, list) or not expected:
-            return found + ["the system document has no parts, so it proves nothing"]
-        if [(p.get("id"), p.get("config")) for p in parts] != [
-            (p.get("id"), p.get("config")) for p in expected
-        ]:
-            found.append("the system parts differ from the system document")
-        assigned: set[str] = set()
-        for part in parts:
-            rules = part.get("rules") if isinstance(part, dict) else None
-            found += one_part(frame, rules or [], f"{part.get('id')}: " if rules else "part: ")
-            assigned.update(rules or [])
-        for rule in sorted(rows.keys() - assigned):
-            found.append(f"rule {rule} has no system part")
-        return found
-    found += one_part(frame, list(rows), "")
-    return found
+    coverage = frame.get("coverage")
+    parts = (
+        [row.get("part") for row in coverage if isinstance(row, dict)]
+        if isinstance(coverage, list)
+        else []
+    )
+    if not parts or not all(isinstance(part, str) and part for part in parts):
+        return found + ["the result names no part in its coverage, so it proves nothing"]
+    if len(parts) != len(set(parts)):
+        found.append("the coverage names a part twice")
+    files = ((frame.get("self_test") or {}).get("collect") or {}).get("contract_files")
+    if not isinstance(files, dict) or files.get(NODE) != frame["contract_digest"]:
+        found.append("the root contract node is not bound to the contract digest")
+    for built_in in BUILT_IN_RULES:
+        if built_in not in rows:
+            found.append(f"the built-in rule {built_in} has no row")
+    return found + rule_findings(frame, list(rows))
 
 
 def counts(result: dict[str, Any]) -> str:
@@ -208,34 +208,33 @@ def current_inputs(frame: dict[str, Any], root: Path) -> bool:
 
 def main(argv: list[str]) -> int:
     if not argv:
-        print(
-            "usage: self_check_gate.py <result.json> [system.json] | "
-            "--run <result.json> <system.json> [--timings path]"
-        )
+        print("usage: self_check_gate.py <result.json> | --run <result.json> [--timings path]")
         return 2
     live = argv[0] == "--run"
-    document: dict[str, Any] | None
     try:
         if live:
-            if len(argv) not in (3, 5) or (len(argv) == 5 and argv[3] != "--timings"):
-                raise ValueError("the live gate needs an output and system document")
-            output, system = argv[1:3]
-            project = ProjectRoot.of(None, system)
+            if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--timings"):
+                raise ValueError("the live gate needs an output file and optional --timings path")
+            output = argv[1]
+            project = ProjectRoot.of(Path.cwd(), SELF_CONFIG)
             binary = locate_core()
             before = (_fingerprint(project, binary)[0], static_hash(project.path))
             command = [
                 "report",
                 "--json",
                 "--topology",
+                "--system",
+                "--root",
+                str(project.path),
                 "--config",
-                system,
+                SELF_CONFIG,
                 "--output",
                 output,
                 "--format",
                 "json",
             ]
-            if len(argv) == 5:
-                command.extend(argv[3:5])
+            if len(argv) == 4:
+                command.extend(argv[2:4])
             stream = io.StringIO()
             with redirect_stdout(stream):
                 code = run(command)
@@ -252,20 +251,11 @@ def main(argv: list[str]) -> int:
                 raise ValueError("the delivered frame differs from the verification response")
             if not current_inputs(saved, project.path):
                 raise ValueError("the verification inputs do not match the published evidence")
-            document = read(system)
         else:
-            if len(argv) not in (1, 2):
+            if len(argv) != 1:
                 raise ValueError("invalid historical inspection arguments")
             result = read(argv[0])
-            frame = result.get("frame", result)
-            document = (
-                read(argv[1] if len(argv) == 2 else "docs/architecture/architecture-system.json")
-                if isinstance(frame, dict)
-                and frame.get("rules")
-                and (len(argv) == 2 or isinstance(frame.get("system"), dict))
-                else None
-            )
-        found = problems(result, document)
+        found = problems(result)
         if not found:
             print(counts(result))
     except (ValueError, TypeError, AttributeError, OSError, Uncovered, CoreError) as error:

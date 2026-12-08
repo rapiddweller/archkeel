@@ -24,16 +24,16 @@ GOOD: dict[str, Any] = {
     "outcome": "completed",
     "contract_digest": "0" * 64,
     "status": "PASS",
-    "rules": {"R": ["forbidden_dependency", "PASS"]},
+    "rules": {
+        "R": ["forbidden_dependency", "PASS"],
+        "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
+        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
+    },
     "details": {},
     "violations": {},
     "coverage": [{"part": "core"}],
     "topology": {"total": {"modules": 1}, "modules": [{"path": "native/lib.rs"}]},
-    "system": {
-        "document": "docs/architecture/architecture-system.json",
-        "parts": [{"id": "core", "config": "native/archkeel.toml", "rules": ["R"]}],
-    },
-    "self_test": {"collect": {"contract_files": {"native/archkeel.toml": "0" * 64}}},
+    "self_test": {"collect": {"contract_files": {".archkeel.json": "0" * 64}}},
 }
 
 
@@ -59,6 +59,7 @@ def repo(tmp_path: Path) -> Path:
         | {
             "coverage": [
                 {
+                    "part": "core",
                     "linked": True,
                     "snapshot": {"root": str(root)},
                     "inputs": [
@@ -97,9 +98,6 @@ def repo(tmp_path: Path) -> Path:
         "native/archkeel.toml": "[scan]\n",
         ".archkeel.json": '{"id": "archkeel"}',
         "native/.archkeel.json": '{"id": "core"}',
-        "docs/architecture/architecture-system.json": json.dumps(
-            {"parts": [{"id": "core", "config": "native/archkeel.toml"}]}
-        ),
     }.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
@@ -188,7 +186,6 @@ def test_a_passing_frame_alone_does_not_prove_a_current_run(repo: Path) -> None:
             sys.executable,
             "tools/self_check_gate.py",
             str(path),
-            "docs/architecture/architecture-system.json",
         ],
         cwd=repo,
         capture_output=True,
@@ -238,7 +235,6 @@ def test_a_nonverification_outcome_cannot_pass(repo: Path, mode: str, outcome: s
             sys.executable,
             "tools/self_check_gate.py",
             str(path),
-            "docs/architecture/architecture-system.json",
         ],
         cwd=repo,
         capture_output=True,
