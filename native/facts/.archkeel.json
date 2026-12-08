@@ -97,6 +97,10 @@
         {
           "name": "native_provenance",
           "binding": "native.archkeel_facts:native_provenance"
+        },
+        {
+          "name": "inventory_written",
+          "binding": "native.archkeel_facts.indirect_calls:inventory_written"
         }
       ]
     }

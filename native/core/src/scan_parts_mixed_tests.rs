@@ -404,3 +404,84 @@ fn an_import_into_a_typescript_provider_without_provides_is_held_and_never_passe
         frame["rule_holds"]
     );
 }
+
+/// Default-deny (AD-2260 rule 4: an absent or empty list publishes nothing). The provider `alpha` is used by `beta`
+/// through the one operation `run`. One plant for each case; the real core decides.
+fn deny_plant(name: &str, provides: Option<Value>, through: &[&str], user: &str) -> Value {
+    let root = repo(name);
+    interface_rule(&root);
+    let mut alpha = node(&root, "alpha/src/a/.archkeel.json");
+    alpha.as_object_mut().unwrap().remove("modules");
+    if let Some(provides) = provides {
+        alpha["provides"] = provides;
+    }
+    write(&root, "alpha/src/a/.archkeel.json", &alpha);
+    let mut beta = node(&root, "beta/src/b/.archkeel.json");
+    beta["requires"] = json!([{"component": "alpha", "rationale": "Use it.", "through": through}]);
+    write(&root, "beta/src/b/.archkeel.json", &beta);
+    fs::write(
+        root.join("alpha/src/a/z.py"),
+        "def other():\n    return 2\n",
+    )
+    .unwrap();
+    fs::write(root.join("beta/src/b/y.py"), user).unwrap();
+    system(&root)
+}
+
+const LISTED: fn() -> Value =
+    || json!([{"id": "api", "operations": [{"name": "run", "binding": "a.x:run"}]}]);
+
+#[test]
+fn default_deny_a_permitted_operation_passes() {
+    let frame = deny_plant(
+        "deny-1",
+        Some(LISTED()),
+        &["api.run"],
+        "from a.x import run\n\n\ndef go():\n    return run()\n",
+    );
+    assert_eq!(verdict(&frame, "IFACE"), "PASS", "{}", summary(&frame));
+}
+
+#[test]
+fn default_deny_a_non_permitted_operation_of_a_provider_with_a_list_fails() {
+    let frame = deny_plant(
+        "deny-2",
+        Some(LISTED()),
+        &["api.run"],
+        "from a.z import other\n\n\ndef go():\n    return other()\n",
+    );
+    assert_eq!(verdict(&frame, "IFACE"), "FAIL", "{}", summary(&frame));
+    assert_eq!(
+        frame["details"]["IFACE"][0]["cause"],
+        "missing provider publication"
+    );
+}
+
+#[test]
+fn default_deny_a_provider_without_provides_fails() {
+    let frame = deny_plant(
+        "deny-4",
+        None,
+        &[],
+        "from a.x import run\n\n\ndef go():\n    return run()\n",
+    );
+    assert_eq!(verdict(&frame, "IFACE"), "FAIL", "{}", summary(&frame));
+    assert_eq!(
+        frame["details"]["IFACE"][0]["cause"],
+        "missing provider publication"
+    );
+}
+
+#[test]
+fn default_deny_a_provider_with_an_empty_provides_list_is_refused_or_fails() {
+    let frame = deny_plant(
+        "deny-3",
+        Some(json!([])),
+        &[],
+        "from a.x import run\n\n\ndef go():\n    return run()\n",
+    );
+    if frame["outcome"] == "refused" {
+        return;
+    }
+    assert_eq!(verdict(&frame, "IFACE"), "FAIL", "{}", summary(&frame));
+}

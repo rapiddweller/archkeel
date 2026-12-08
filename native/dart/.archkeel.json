@@ -99,168 +99,20 @@
       "id": "public",
       "operations": [
         {
-          "name": "decode_dart_string",
-          "binding": "native.archkeel_dart_collector.dartstr:decode_dart_string"
-        },
-        {
-          "name": "directive_uri",
-          "binding": "native.archkeel_dart_collector.dartstr:directive_uri"
-        },
-        {
-          "name": "string_sequence",
-          "binding": "native.archkeel_dart_collector.dartstr:string_sequence"
-        },
-        {
-          "name": "unclosed_block_comment",
-          "binding": "native.archkeel_dart_collector.dartstr:unclosed_block_comment"
-        },
-        {
-          "name": "discover",
-          "binding": "native.archkeel_dart_collector.discover:discover"
-        },
-        {
-          "name": "pubspec_path",
-          "binding": "native.archkeel_dart_collector.discover:pubspec_path"
-        },
-        {
-          "name": "scan_roots",
-          "binding": "native.archkeel_dart_collector.discover:scan_roots"
-        },
-        {
-          "name": "run",
-          "binding": "native.archkeel_dart_collector.dump:run"
-        },
-        {
-          "name": "sdk",
-          "binding": "native.archkeel_dart_collector.dump:sdk"
-        },
-        {
-          "name": "survey",
-          "binding": "native.archkeel_dart_collector.dump:survey"
-        },
-        {
-          "name": "syntax",
-          "binding": "native.archkeel_dart_collector.dump:syntax"
-        },
-        {
           "name": "check",
-          "binding": "native.archkeel_dart_collector.import_survey.claims:check"
-        },
-        {
-          "name": "decode",
-          "binding": "native.archkeel_dart_collector.import_survey.reply:decode"
-        },
-        {
-          "name": "typed_reply",
-          "binding": "native.archkeel_dart_collector.import_survey.reply:typed_reply"
-        },
-        {
-          "name": "edge_rows",
-          "binding": "native.archkeel_dart_collector.import_survey:edge_rows"
-        },
-        {
-          "name": "gap_rows",
-          "binding": "native.archkeel_dart_collector.import_survey:gap_rows"
-        },
-        {
-          "name": "survey_import_survey",
-          "binding": "native.archkeel_dart_collector.import_survey:survey"
-        },
-        {
-          "name": "dart_module_name",
-          "binding": "native.archkeel_dart_collector.module:dart_module_name"
-        },
-        {
-          "name": "is_identifier",
-          "binding": "native.archkeel_dart_collector.module:is_identifier"
-        },
-        {
-          "name": "read",
-          "binding": "native.archkeel_dart_collector.pubspec:read"
-        },
-        {
-          "name": "decimal",
-          "binding": "native.archkeel_dart_collector.pytext:decimal"
-        },
-        {
-          "name": "first_chars",
-          "binding": "native.archkeel_dart_collector.pytext:first_chars"
-        },
-        {
-          "name": "is_assigned",
-          "binding": "native.archkeel_dart_collector.pytext:is_assigned"
-        },
-        {
-          "name": "is_blank",
-          "binding": "native.archkeel_dart_collector.pytext:is_blank"
-        },
-        {
-          "name": "is_space",
-          "binding": "native.archkeel_dart_collector.pytext:is_space"
-        },
-        {
-          "name": "is_space_byte",
-          "binding": "native.archkeel_dart_collector.pytext:is_space_byte"
-        },
-        {
-          "name": "is_word",
-          "binding": "native.archkeel_dart_collector.pytext:is_word"
-        },
-        {
-          "name": "rstrip",
-          "binding": "native.archkeel_dart_collector.pytext:rstrip"
-        },
-        {
-          "name": "strip",
-          "binding": "native.archkeel_dart_collector.pytext:strip"
-        },
-        {
-          "name": "cite",
-          "binding": "native.archkeel_dart_collector.records:cite"
-        },
-        {
-          "name": "discovery_gaps",
-          "binding": "native.archkeel_dart_collector.records:discovery_gaps"
-        },
-        {
-          "name": "file_evidence",
-          "binding": "native.archkeel_dart_collector.records:file_evidence"
-        },
-        {
-          "name": "gap",
-          "binding": "native.archkeel_dart_collector.records:gap"
-        },
-        {
-          "name": "inputs",
-          "binding": "native.archkeel_dart_collector.records:inputs"
-        },
-        {
-          "name": "parse_gaps",
-          "binding": "native.archkeel_dart_collector.records:parse_gaps"
-        },
-        {
-          "name": "sdk_support",
-          "binding": "native.archkeel_dart_collector.records:sdk_support"
-        },
-        {
-          "name": "sections",
-          "binding": "native.archkeel_dart_collector.records:sections"
-        },
-        {
-          "name": "check_archkeel_dart_collector",
           "binding": "native.archkeel_dart_collector:check"
         },
         {
-          "name": "decode_archkeel_dart_collector",
+          "name": "decode",
           "binding": "native.archkeel_dart_collector:decode"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_dart_collector:typed_reply"
         },
         {
           "name": "provenance",
           "binding": "native.archkeel_dart_collector:provenance"
-        },
-        {
-          "name": "typed_reply_archkeel_dart_collector",
-          "binding": "native.archkeel_dart_collector:typed_reply"
         }
       ]
     }
