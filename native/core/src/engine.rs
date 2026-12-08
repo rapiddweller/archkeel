@@ -169,7 +169,9 @@ impl Engine {
     /// Install the contract tree that preparation validated for this scan.
     /// The revision of the installed contract tree, or `None` when none is installed.
     pub(crate) fn contract_revision(&self) -> Option<String> {
-        self.contract.as_ref().map(|contract| contract.revision.clone())
+        self.contract
+            .as_ref()
+            .map(|contract| contract.revision.clone())
     }
 
     pub(crate) fn install_contract(&mut self, contract: Usable) -> ContractState {

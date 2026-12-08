@@ -361,7 +361,7 @@ fn the_frame_publishes_one_verification_result_that_counts_findings_and_gaps_apa
     let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     let frame = ruling
-        .frame(&json!({"mode": "verification", "contract_digest": "d"}))
+        .frame(&json!({"mode": "verification", "contract_revision": "d"}))
         .unwrap()
         .into_document();
     let result = &frame["verification"];

@@ -285,7 +285,8 @@ pub(crate) fn evaluate(
     if !joined.ids.is_empty() {
         measures = None;
     }
-    let contract_digest = engine.contract_revision().unwrap_or_default();
+    let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
+    let contract_revision = engine.contract_revision().unwrap_or_default();
     engine.hold_unverified_reply(trust.gap.or(joined.gap.clone()));
     engine.answer(Request::Settings(settings.clone()));
     let path = input.path;
@@ -368,6 +369,7 @@ pub(crate) fn evaluate(
             }))
             .collect(),
         contract_digest,
+        contract_revision,
         collection_gaps,
         gaps: crate::gap_rows::gap_rows(&ruling),
         engine: ENGINE,
