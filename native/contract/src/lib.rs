@@ -45,6 +45,7 @@ mod node6;
 mod node6_bridge;
 mod node6_names;
 mod node6_parse;
+mod node6_references;
 mod node6_rules;
 #[cfg_attr(
     not(test),
