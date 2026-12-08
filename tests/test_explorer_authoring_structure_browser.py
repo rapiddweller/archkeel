@@ -205,4 +205,4 @@ def test_a_written_signature_is_declared_not_measured_and_not_enforced_by_name(
             assert "Measured: not measured" in shown
             assert "Enforced:" in shown and "verified" not in shown.lower()
             # The run that follows the save says why the signature is not enforced.
-            assert "Not enforced for this language" in shown or "Not established" in shown
+            assert "Not enforced:" in shown or "Not established" in shown
