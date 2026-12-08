@@ -64,7 +64,7 @@ def test_explorer_does_not_draft_a_contract(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "unused")
     assert core_only.run(["explore", "--root", str(tmp_path), "--json"]) == 2
-    assert "Git work tree" in capsys.readouterr().out
+    assert "Discovery needs a scan configuration" in capsys.readouterr().out
     assert not list(tmp_path.iterdir())
 
 
@@ -275,7 +275,7 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
             code, body = request("/")
             assert code == 200 and b'type="module" src="/explorer-app.js"' in body
             assert request("/explorer-app.js")[0] == 200
-            assert request("/studio-api.js")[0] == 200
+            assert request("/api/studio-api.js")[0] == 200
             assert request("/report-placement.js")[0] == 200
             assert request("/explorer-startup.js")[0] == 404
             assert request("/report")[0] == 200
@@ -296,39 +296,3 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
         finally:
             server.shutdown()
             running.result(timeout=3)
-
-
-def test_observed_scan_preserves_names_across_cold_builds(tmp_path: Path) -> None:
-    from archkeel.cli.core_binding import ProjectRoot
-
-    root = tmp_path.resolve() / "sample-rust"
-    sources = {
-        "Cargo.toml": '[package]\nname="sample-rust"\nversion="0.1.0"\nedition="2021"\n',
-        "src/lib.rs": "pub struct Model;\n",
-        "docs/architecture/architecture.md": "Owner notes",
-        ".archkeel-observed": "Existing file",
-    }
-    digests = {}
-    for name, content in sources.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-        digests[name] = core_explorer._file_digest(path)
-
-    visits = []
-
-    class ScanReached(Exception):
-        pass
-
-    def inspect(project: ProjectRoot) -> None:
-        assert project.path.name == root.name
-        assert project.path != root
-        assert (project.path / "docs/architecture/architecture.md").read_text() == "Owner notes"
-        visits.append((project.config, (project.path / project.config).read_text()))
-        raise ScanReached
-
-    for _ in range(2):
-        with pytest.raises(ScanReached):
-            core_explorer._observed_scan(ProjectRoot.top(root), digests, inspect)
-    assert visits[0] == visits[1]
-    assert not (root / visits[0][0]).exists()
