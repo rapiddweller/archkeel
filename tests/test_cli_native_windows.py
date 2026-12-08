@@ -102,7 +102,9 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     assert "app.missing" in missing["blocker"]
     assert missing["first_action"].startswith("Provide the missing input")
     [cite] = missing["evidence"]
-    assert {"path": "src/app/client/__init__.py", "line": 1}.items() <= frame["locations"][cite].items()
+    assert {"path": "src/app/client/__init__.py", "line": 1}.items() <= (
+        frame["locations"][cite].items()
+    )
     assert any(row.get("id") == missing["id"] and row["rule"] == "CYCLES" for row in records)
     assert all(row["rule"] != "ASSIGN" for row in records)
 
