@@ -4,7 +4,7 @@ import type {
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
-import { isVerificationPage } from "./studio-api-verification.js";
+import { isVerificationPage, joinRowParts } from "./studio-api-verification.js";
 import type { VerificationPage } from "../model/verification-model.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
 
@@ -404,7 +404,15 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
 
 // One page of the published verification result, or the answer for a Discovery.
 export async function fetchVerification(cursor?: string): Promise<VerificationPage> {
-  const value = await request("verification", { cursor, limit: 50 });
+  const first = await request("verification", { cursor, limit: 50 });
+  // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
+  const later: unknown[] = [];
+  let last: unknown = first;
+  while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(":")) {
+    last = await request("verification", { cursor: last.next_cursor, limit: 50 });
+    later.push(last);
+  }
+  const value = joinRowParts(first, later);
   if (!isVerificationPage(value)) throw new Error("Invalid verification reply.");
   return value;
 }

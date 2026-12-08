@@ -40,5 +40,35 @@ function isVerification(value: unknown): value is Verification {
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
       (row.source === "collection" || row.source === "contract") && nullableText(row.rule) && nullableText(row.action)) &&
     rows(value.unknown, row => typeof row.rule === "string" && nullableText(row.why) && nullableText(row.missing)) &&
-    rows(value.premises, row => typeof row.rule === "string" && typeof row.subject === "string");
+    rows(value.premises, row => typeof row.rule === "string" && typeof row.subject === "string") &&
+    rows(value.rules, row => typeof row.id === "string" && typeof row.kind === "string" &&
+      WORDS.some(word => word === row.status) && nullableText(row.rationale));
+}
+
+// A row that is too big for one answer comes in parts: `{row_part: {offset, text}}` at its place in the list, and
+// the next parts in the next answers. The texts of a list join to one row, which is read again as JSON.
+export function joinRowParts(first: unknown, later: readonly unknown[]): unknown {
+  if (!isRecord(first) || !isRecord(first.verification)) return first;
+  const texts = new Map<string, string>();
+  const collect = (answer: unknown) => {
+    if (!isRecord(answer) || !isRecord(answer.verification)) return;
+    for (const [name, list] of Object.entries(answer.verification)) {
+      for (const row of Array.isArray(list) ? list : []) {
+        if (isRecord(row) && isRecord(row.row_part) && typeof row.row_part.text === "string") {
+          texts.set(name, (texts.get(name) ?? "") + row.row_part.text);
+        }
+      }
+    }
+  };
+  [first, ...later].forEach(collect);
+  if (texts.size === 0) return first;
+  const verification: Record<string, unknown> = { ...first.verification };
+  for (const [name, list] of Object.entries(verification)) {
+    if (Array.isArray(list)) {
+      verification[name] = list.map(row => isRecord(row) && isRecord(row.row_part)
+        ? JSON.parse(texts.get(name) ?? "null") as unknown : row);
+    }
+  }
+  const last = later.length > 0 ? later[later.length - 1] : first;
+  return { ...first, verification, next_cursor: isRecord(last) ? last.next_cursor : null };
 }

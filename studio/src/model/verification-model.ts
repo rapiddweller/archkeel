@@ -61,6 +61,14 @@ export interface VerificationPremise {
   approved_by: string | null;
 }
 
+// One rule with its verdict and the rationale of the contract, as the core publishes it (`rules`).
+export interface VerificationRule {
+  id: string;
+  kind: string;
+  status: VerdictWord;
+  rationale: string | null;
+}
+
 export interface Verification {
   kind: SnapshotKind;
   mode: "verification";
@@ -74,6 +82,7 @@ export interface Verification {
   gaps: readonly VerificationGap[];
   unknown: readonly VerificationUnknown[];
   premises: readonly VerificationPremise[];
+  rules: readonly VerificationRule[];
 }
 
 // The reply of the shared query `verification`: one page of the rows, or `null` for a Discovery.

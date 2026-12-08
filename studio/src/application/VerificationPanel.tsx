@@ -25,8 +25,8 @@ const SECTIONS = {
   findings: ["FAIL"], unknown: ["UNKNOWN"], gaps: ["UNKNOWN"], premises: ["PASS", "CONDITIONAL_PASS"],
 } as const;
 
-type Rows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises">;
-const NONE: Rows = { findings: [], gaps: [], unknown: [], premises: [] };
+type Rows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules">;
+const NONE: Rows = { findings: [], gaps: [], unknown: [], premises: [], rules: [] };
 
 // The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
 // are the ones of the core. `onResult` gives the first page to the diagram, which marks the proven violations.
@@ -64,6 +64,7 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen, onDep
         gaps: [...(cursor ? previous.gaps : []), ...(more?.gaps ?? [])],
         unknown: [...(cursor ? previous.unknown : []), ...(more?.unknown ?? [])],
         premises: [...(cursor ? previous.premises : []), ...(more?.premises ?? [])],
+        rules: [...(cursor ? previous.rules : []), ...(more?.rules ?? [])],
       }));
       setNext(page.next_cursor);
     }, (reason: unknown) => {
@@ -78,7 +79,7 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen, onDep
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [rows.findings, verdict, rule, component]);
   const rules = useMemo(() => [...new Set([
-    ...rows.findings.map(row => row.rule), ...rows.unknown.map(row => row.rule),
+    ...rows.rules.map(row => row.id), ...rows.findings.map(row => row.rule), ...rows.unknown.map(row => row.rule),
     ...rows.gaps.flatMap(row => row.rule === null ? [] : [row.rule]), ...rows.premises.map(row => row.rule),
   ])].sort(), [rows]);
   const components = useMemo(() => [...new Set(rows.findings.flatMap(row =>
@@ -123,6 +124,20 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen, onDep
           </select></label>
         </div>
         {lookup ? <p role="alert">{lookup}</p> : null}
+        <section aria-label="Rules">
+          <h3>Rules and their verdicts</h3>
+          <ul id="verification-rules">{rows.rules.filter(row =>
+            (verdict === "" || row.status === verdict) && (!rule || row.id === rule)).map(row =>
+            <li key={row.id} data-rule={row.id} data-verdict={row.status}>
+              <details><summary>{row.id}: {label(row.status)}</summary>
+                <p>Rule type: {row.kind}</p>
+                <p>Rationale: {row.rationale ?? "none published for this rule"}</p>
+                {rows.premises.filter(premise => premise.rule === row.id).map(premise =>
+                  <p key={`${premise.subject}:${premise.premise_id ?? ""}`} data-premise={premise.premise_id ?? ""}>
+                    Premise {premise.premise_id ?? "(none)"}: {premise.kind} · {premise.subject}
+                    {premise.approved_by ? ` · approved by ${premise.approved_by}` : ""}</p>)}
+              </details></li>)}</ul>
+        </section>
         <section aria-label="Findings" hidden={!shown("findings")}>
           <h3>Proven violations</h3>
           {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map(row =>

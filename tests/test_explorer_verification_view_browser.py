@@ -10,18 +10,25 @@ ids of the map and the findings to be equal; the pairs are tested in `tests/ts/v
 
 from __future__ import annotations
 
+import json
+import sqlite3
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
 from shop_system import SHOP_PART
 from studio_dataset import READY
-from test_explorer_verdict import ENTITIES, EVAL_LINE, _plants, _scan
+from test_explorer_verdict import ENTITIES, EVAL_LINE, Scan, _plants, _scan
+from v6_projects import project, rule
+from v6_tree import grants, node, provides
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.cli.core_frame import CoreError
 from archkeel.cli.core_json import CoreRefused
 
@@ -256,3 +263,112 @@ def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
             finally:
                 server.shutdown()
                 running.result(timeout=5)
+
+
+def _clean_project(root: Path) -> Path:
+    """Two components with one granted edge and two rules that both pass: a run with only PASS."""
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/a/__init__.py": "from app.b import value\n",
+        "src/app/b/__init__.py": "value = 1\n",
+    }
+    provided = {"b": {"value": "app.b:value"}}
+    grant = grants([{"component": "b", "rationale": "A reads the value of B."}], provided)
+    nodes = {
+        "src/app/a": node("a", requires=grant),
+        "src/app/b": node("b", provides=provides(provided["b"])),
+    }
+    rules = [
+        rule("ASSIGNMENT", "complete_assignment", source="app", rationale="Every module is owned."),
+        rule("REQUIRES", "complete_requires", rationale="Every dependency is granted."),
+    ]
+    return project(root, "python", files, rules=rules, nodes=nodes)
+
+
+@contextmanager
+def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
+    """Publish the snapshot of a project as `archkeel explore` does."""
+    launched: list[tuple[object, ...]] = []
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_only, "locate_core", lambda: core)
+        patch.setenv("XDG_CACHE_HOME", str(cache))
+        patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
+        core_only._explore(parse(["explore", "--root", str(root), "--no-open"]), OutputMode.TEXT)
+        _, _, found, binary, scan, verified = launched[0]
+        path, _ = core_explorer._prepare_snapshot(found, binary, scan, observed=not verified)
+        yield Scan(root.resolve(), path, lambda: current_identity(found, binary))
+
+
+def _open_rules(scan: Scan, tmp_path: Path) -> list[dict]:
+    """The rules list of the panel: id, verdict, rationale text and premise lines of each item."""
+    server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+    with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
+        running = pool.submit(server.serve_forever)
+        try:
+            page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+            page.wait(READY, 60)
+            page.evaluate("document.getElementById('studio-more').open = true")
+            page.evaluate("document.getElementById('verification').open = true")
+            page.wait("document.querySelectorAll('#verification-rules li').length > 0", timeout=15)
+            return page.evaluate(
+                "[...document.querySelectorAll('#verification-rules li')].map(li => ({"
+                "id: li.dataset.rule, verdict: li.dataset.verdict,"
+                "text: li.querySelector('details').textContent,"
+                "premises: [...li.querySelectorAll('[data-premise]')].map(p => p.textContent)}))"
+            )
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_clean_run_lists_every_passed_rule_with_its_rationale(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        stated = {
+            row["id"]: row["rationale"] for row in scan.ask("verification")["verification"]["rules"]
+        }
+        shown = _open_rules(scan, tmp_path)
+    assert stated["ASSIGNMENT"] and stated["REQUIRES"]
+    assert [row["id"] for row in shown] == sorted(stated)
+    assert {row["verdict"] for row in shown} == {"PASS"}
+    for row in shown:
+        # A built-in rule states no rationale: the panel says so and invents none.
+        text = stated[row["id"]] or "none published for this rule"
+        assert f"Rationale: {text}" in row["text"], row
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """No fixture carries the human evidence of an approval, so the premise is written into the
+    stored frame of a real clean scan: the panel is tested on the published words, not on a core."""
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        connection = sqlite3.connect(scan.snapshot)
+        document = json.loads(connection.execute("SELECT document FROM frame").fetchone()[0])
+        published = document["verification"]
+        published["premises"] = [
+            {
+                "rule": "REQUIRES",
+                "kind": "window_approval",
+                "subject": "app.a:run",
+                "premise_id": "P-REVIEWED",
+                "decided_by": "architect",
+                "authored_by": "agent",
+                "approved_by": "Reviewer",
+            }
+        ]
+        published["rules"] = [
+            row | ({"status": "CONDITIONAL_PASS"} if row["id"] == "REQUIRES" else {})
+            for row in published["rules"]
+        ]
+        connection.execute("UPDATE frame SET document = ?", (json.dumps(document),))
+        connection.commit()
+        connection.close()
+        shown = {row["id"]: row for row in _open_rules(scan, tmp_path)}
+    assert shown["REQUIRES"]["verdict"] == "CONDITIONAL_PASS"
+    assert shown["ASSIGNMENT"]["verdict"] == "PASS" and not shown["ASSIGNMENT"]["premises"]
+    [premise] = shown["REQUIRES"]["premises"]
+    assert "P-REVIEWED" in premise and "app.a:run" in premise and "approved by Reviewer" in premise

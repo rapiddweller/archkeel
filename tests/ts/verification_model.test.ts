@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { joinRowParts } from "../../studio/src/api/studio-api-verification.js";
 import {
   componentHasViolation,
   selectFindings,
@@ -27,6 +28,7 @@ const verification: Verification = {
   gaps: [{ id: "g", source: "collection", kind: "unresolved", rule: "R3", reason: "x", action: null }],
   unknown: [{ rule: "R3", why: "scope_incomplete", missing: "an import" }],
   premises: [],
+  rules: [],
 };
 const page = (kind: VerificationPage["kind"], value: Verification | null = verification): VerificationPage =>
   ({ kind, verification: value, rationales: { R1: "why" }, next_cursor: null, freshness: kind === "current" ? "fresh" : "stale" });
@@ -60,4 +62,18 @@ test("a current result draws the proven pairs only; a finding without both compo
   assert.deepEqual([...violatingPairs(page("current"))], ["component:core\u0000component:shell"]);
   assert.equal(componentHasViolation(page("current"), "component:studio"), true);
   assert.equal(componentHasViolation(page("current"), "component:browser"), false);
+});
+
+// A row over the byte budget of one answer comes in parts; the texts join to the row that the core published.
+test("the parts of one big row join to the row, and the cursor is the one of the last answer", () => {
+  const row = { rule: "COMPONENT-NO-CYCLES", evidence: Array.from({ length: 5 }, (_, index) => `EVD-${index}`) };
+  const text = JSON.stringify(row);
+  const answer = (offset: number, next: string | null, rows: unknown[]) =>
+    ({ kind: "current", next_cursor: next, verification: { findings: rows, gaps: [] } });
+  const first = answer(0, "0:20", [{ row_part: { offset: 0, text: text.slice(0, 20) } }]);
+  const second = answer(20, null, [{ row_part: { offset: 20, text: text.slice(20) } }]);
+  const joined = joinRowParts(first, [second]) as { next_cursor: unknown; verification: { findings: unknown[] } };
+  assert.deepEqual(joined.verification.findings, [row]);
+  assert.equal(joined.next_cursor, null);
+  assert.equal(joinRowParts(answer(0, "3", [row]), []) !== null, true);
 });
