@@ -30,6 +30,7 @@ from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
+from v6_tree import node, provides, write_tree
 
 from archkeel.cli import core_only
 
@@ -218,20 +219,16 @@ def _python(root: Path, binary: Path, app: str, users: tuple[str, ...] = ()) -> 
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
-    parts = [
-        {**component(label, label), "packages": [f"pkg.{label}"], "requires": []}
-        for label in ("base", "app")
-    ]
     unused = rule("UNUSED", "unused_public", source="pkg.base")
     unused["provenance"] = ["docs/target.md"]
     if users:
         unused["external_users"] = [{**USER, "symbol": symbol} for symbol in users]
-    for part in parts:
-        part["provenance"] = ["docs/target.md"]
-        if part["label"] == "base":
-            part["public"] = ["pkg.base:used", "pkg.base:unused", "pkg.base:Shape"]
-    contract = {"schema_version": "3.16.0", "components": parts, "rules": [unused]}
-    (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
+    public = {name: f"pkg.base:{name}" for name in ("used", "unused", "Shape")}
+    write_tree(
+        root,
+        node("pkg", rules=[unused]),
+        {"pkg/base": node("base", provides=provides(public)), "pkg/app": node("app")},
+    )
     commit_tree(root)
     truth = subprocess.run(
         ["python3.12", "-I", "-c", "import sys; sys.path.insert(0, '.'); import pkg.app"],
