@@ -251,6 +251,10 @@
       "kind": "opaque",
       "name": "SolvedDependency",
       "binding": "fastapi.dependencies.utils:SolvedDependency"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
     }
   ],
   "modules": [
@@ -261,552 +265,552 @@
   "constants": [
     {
       "name": "inspect",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:inspect"
     },
     {
       "name": "sys",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:sys"
     },
     {
       "name": "Callable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:Callable"
     },
     {
       "name": "dataclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:dataclass"
     },
     {
       "name": "field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:field"
     },
     {
       "name": "lru_cache",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:lru_cache"
     },
     {
       "name": "partial",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:partial"
     },
     {
       "name": "Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:Any"
     },
     {
       "name": "Literal",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:Literal"
     },
     {
       "name": "ModelField",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:ModelField"
     },
     {
       "name": "_DependencyConcurrency",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:_DependencyConcurrency"
     },
     {
       "name": "SecurityBase",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:SecurityBase"
     },
     {
       "name": "DependencyCacheKey",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:DependencyCacheKey"
     },
     {
       "name": "_UsesScopesCache",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.models:_UsesScopesCache"
     },
     {
       "name": "_CALLABLE_CLASSIFICATION_CACHE_SIZE",
-      "type": "int",
+      "type": "integer",
       "binding": "fastapi.dependencies.models:_CALLABLE_CLASSIFICATION_CACHE_SIZE"
     },
     {
       "name": "dataclasses",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:dataclasses"
     },
     {
       "name": "fastapi_dependencies_utils__inspect",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:inspect"
     },
     {
       "name": "fastapi_dependencies_utils__sys",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:sys"
     },
     {
       "name": "AsyncGenerator",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:AsyncGenerator"
     },
     {
       "name": "AsyncIterable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:AsyncIterable"
     },
     {
       "name": "AsyncIterator",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:AsyncIterator"
     },
     {
       "name": "fastapi_dependencies_utils__Callable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Callable"
     },
     {
       "name": "Generator",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Generator"
     },
     {
       "name": "Iterable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Iterable"
     },
     {
       "name": "Iterator",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Iterator"
     },
     {
       "name": "Mapping",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Mapping"
     },
     {
       "name": "Sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Sequence"
     },
     {
       "name": "AsyncExitStack",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:AsyncExitStack"
     },
     {
       "name": "contextmanager",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:contextmanager"
     },
     {
       "name": "copy",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:copy"
     },
     {
       "name": "deepcopy",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:deepcopy"
     },
     {
       "name": "fastapi_dependencies_utils__dataclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:dataclass"
     },
     {
       "name": "fastapi_dependencies_utils__partial",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:partial"
     },
     {
       "name": "Annotated",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Annotated"
     },
     {
       "name": "fastapi_dependencies_utils__Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Any"
     },
     {
       "name": "ForwardRef",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:ForwardRef"
     },
     {
       "name": "fastapi_dependencies_utils__Literal",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Literal"
     },
     {
       "name": "Union",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Union"
     },
     {
       "name": "cast",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:cast"
     },
     {
       "name": "get_args",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:get_args"
     },
     {
       "name": "get_origin",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:get_origin"
     },
     {
       "name": "CancelScope",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:CancelScope"
     },
     {
       "name": "params",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:params"
     },
     {
       "name": "fastapi_dependencies_utils__ModelField",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:ModelField"
     },
     {
       "name": "RequiredParam",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:RequiredParam"
     },
     {
       "name": "Undefined",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Undefined"
     },
     {
       "name": "copy_field_info",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:copy_field_info"
     },
     {
       "name": "create_body_model",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:create_body_model"
     },
     {
       "name": "evaluate_forwardref",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:evaluate_forwardref"
     },
     {
       "name": "field_annotation_is_scalar",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:field_annotation_is_scalar"
     },
     {
       "name": "field_annotation_is_scalar_sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:field_annotation_is_scalar_sequence"
     },
     {
       "name": "field_annotation_is_sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:field_annotation_is_sequence"
     },
     {
       "name": "get_cached_model_fields",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:get_cached_model_fields"
     },
     {
       "name": "get_missing_field_error",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:get_missing_field_error"
     },
     {
       "name": "is_bytes_or_nonable_bytes_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:is_bytes_or_nonable_bytes_annotation"
     },
     {
       "name": "is_bytes_sequence_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:is_bytes_sequence_annotation"
     },
     {
       "name": "is_scalar_field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:is_scalar_field"
     },
     {
       "name": "is_uploadfile_or_nonable_uploadfile_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:is_uploadfile_or_nonable_uploadfile_annotation"
     },
     {
       "name": "is_uploadfile_sequence_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:is_uploadfile_sequence_annotation"
     },
     {
       "name": "lenient_issubclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:lenient_issubclass"
     },
     {
       "name": "sequence_types",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:sequence_types"
     },
     {
       "name": "serialize_sequence_value",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:serialize_sequence_value"
     },
     {
       "name": "value_is_sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:value_is_sequence"
     },
     {
       "name": "BackgroundTasks",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:BackgroundTasks"
     },
     {
       "name": "_asynccontextmanager_with_shielded_exit",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_asynccontextmanager_with_shielded_exit"
     },
     {
       "name": "_contextmanager_with_concurrency_limit",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_contextmanager_with_concurrency_limit"
     },
     {
       "name": "fastapi_dependencies_utils___DependencyConcurrency",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_DependencyConcurrency"
     },
     {
       "name": "asynccontextmanager",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:asynccontextmanager"
     },
     {
       "name": "contextmanager_in_threadpool",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:contextmanager_in_threadpool"
     },
     {
       "name": "fastapi_dependencies_utils__Dependant",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Dependant"
     },
     {
       "name": "fastapi_dependencies_utils___get_cache_key",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_get_cache_key"
     },
     {
       "name": "fastapi_dependencies_utils___get_computed_scope",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_get_computed_scope"
     },
     {
       "name": "fastapi_dependencies_utils___get_oauth_scopes",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_get_oauth_scopes"
     },
     {
       "name": "fastapi_dependencies_utils___is_async_gen_callable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_is_async_gen_callable"
     },
     {
       "name": "fastapi_dependencies_utils___is_coroutine_callable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_is_coroutine_callable"
     },
     {
       "name": "fastapi_dependencies_utils___is_gen_callable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_is_gen_callable"
     },
     {
       "name": "fastapi_dependencies_utils___UsesScopesCache",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_UsesScopesCache"
     },
     {
       "name": "DependencyScopeError",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:DependencyScopeError"
     },
     {
       "name": "logger",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:logger"
     },
     {
       "name": "SecurityScopes",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:SecurityScopes"
     },
     {
       "name": "fastapi_dependencies_utils__DependencyCacheKey",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:DependencyCacheKey"
     },
     {
       "name": "UnionType",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:UnionType"
     },
     {
       "name": "create_model_field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:create_model_field"
     },
     {
       "name": "get_path_param_names",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:get_path_param_names"
     },
     {
       "name": "AliasChoices",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:AliasChoices"
     },
     {
       "name": "AliasPath",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:AliasPath"
     },
     {
       "name": "BaseModel",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:BaseModel"
     },
     {
       "name": "BeforeValidator",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:BeforeValidator"
     },
     {
       "name": "ConfigDict",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:ConfigDict"
     },
     {
       "name": "GetJsonSchemaHandler",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:GetJsonSchemaHandler"
     },
     {
       "name": "GetPydanticSchema",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:GetPydanticSchema"
     },
     {
       "name": "Json",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Json"
     },
     {
       "name": "Tag",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Tag"
     },
     {
       "name": "FieldInfo",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:FieldInfo"
     },
     {
       "name": "CoreSchema",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:CoreSchema"
     },
     {
       "name": "StarletteBackgroundTasks",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:StarletteBackgroundTasks"
     },
     {
       "name": "run_in_threadpool",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:run_in_threadpool"
     },
     {
       "name": "FormData",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:FormData"
     },
     {
       "name": "Headers",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Headers"
     },
     {
       "name": "ImmutableMultiDict",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:ImmutableMultiDict"
     },
     {
       "name": "QueryParams",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:QueryParams"
     },
     {
       "name": "UploadFile",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:UploadFile"
     },
     {
       "name": "HTTPConnection",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:HTTPConnection"
     },
     {
       "name": "Request",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Request"
     },
     {
       "name": "Response",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:Response"
     },
     {
       "name": "WebSocket",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:WebSocket"
     },
     {
       "name": "is_typealiastype",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:is_typealiastype"
     },
     {
       "name": "multipart_not_installed_error",
-      "type": "str",
+      "type": "text",
       "binding": "fastapi.dependencies.utils:multipart_not_installed_error"
     },
     {
       "name": "multipart_incorrect_install_error",
-      "type": "str",
+      "type": "text",
       "binding": "fastapi.dependencies.utils:multipart_incorrect_install_error"
     },
     {
       "name": "_STREAM_ORIGINS",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.dependencies.utils:_STREAM_ORIGINS"
     }
   ],

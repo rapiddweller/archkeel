@@ -69,17 +69,17 @@
   "constants": [
     {
       "name": "JWT_SUBJECT",
-      "type": "str",
+      "type": "text",
       "binding": "app.services.jwt:JWT_SUBJECT"
     },
     {
       "name": "ALGORITHM",
-      "type": "str",
+      "type": "text",
       "binding": "app.services.jwt:ALGORITHM"
     },
     {
       "name": "ACCESS_TOKEN_EXPIRE_MINUTES",
-      "type": "object",
+      "type": "Object",
       "binding": "app.services.jwt:ACCESS_TOKEN_EXPIRE_MINUTES"
     },
     {
@@ -109,6 +109,16 @@
         "app.models.domain.users",
         "app.models.schemas.jwt"
       ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Object"
+    },
+    {
+      "kind": "opaque",
+      "name": "CryptContext"
     }
   ]
 }

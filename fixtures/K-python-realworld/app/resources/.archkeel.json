@@ -10,87 +10,87 @@
   "constants": [
     {
       "name": "USER_DOES_NOT_EXIST_ERROR",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:USER_DOES_NOT_EXIST_ERROR"
     },
     {
       "name": "ARTICLE_DOES_NOT_EXIST_ERROR",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:ARTICLE_DOES_NOT_EXIST_ERROR"
     },
     {
       "name": "ARTICLE_ALREADY_EXISTS",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:ARTICLE_ALREADY_EXISTS"
     },
     {
       "name": "USER_IS_NOT_AUTHOR_OF_ARTICLE",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:USER_IS_NOT_AUTHOR_OF_ARTICLE"
     },
     {
       "name": "INCORRECT_LOGIN_INPUT",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:INCORRECT_LOGIN_INPUT"
     },
     {
       "name": "USERNAME_TAKEN",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:USERNAME_TAKEN"
     },
     {
       "name": "EMAIL_TAKEN",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:EMAIL_TAKEN"
     },
     {
       "name": "UNABLE_TO_FOLLOW_YOURSELF",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:UNABLE_TO_FOLLOW_YOURSELF"
     },
     {
       "name": "UNABLE_TO_UNSUBSCRIBE_FROM_YOURSELF",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:UNABLE_TO_UNSUBSCRIBE_FROM_YOURSELF"
     },
     {
       "name": "USER_IS_NOT_FOLLOWED",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:USER_IS_NOT_FOLLOWED"
     },
     {
       "name": "USER_IS_ALREADY_FOLLOWED",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:USER_IS_ALREADY_FOLLOWED"
     },
     {
       "name": "WRONG_TOKEN_PREFIX",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:WRONG_TOKEN_PREFIX"
     },
     {
       "name": "MALFORMED_PAYLOAD",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:MALFORMED_PAYLOAD"
     },
     {
       "name": "ARTICLE_IS_ALREADY_FAVORITED",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:ARTICLE_IS_ALREADY_FAVORITED"
     },
     {
       "name": "ARTICLE_IS_NOT_FAVORITED",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:ARTICLE_IS_NOT_FAVORITED"
     },
     {
       "name": "COMMENT_DOES_NOT_EXIST",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:COMMENT_DOES_NOT_EXIST"
     },
     {
       "name": "AUTHENTICATION_REQUIRED",
-      "type": "str",
+      "type": "text",
       "binding": "app.resources.strings:AUTHENTICATION_REQUIRED"
     }
   ],
@@ -107,5 +107,6 @@
         "app.services.security"
       ]
     }
-  ]
+  ],
+  "types": []
 }

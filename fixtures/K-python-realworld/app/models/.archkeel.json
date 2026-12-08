@@ -136,12 +136,12 @@
   "constants": [
     {
       "name": "DEFAULT_ARTICLES_LIMIT",
-      "type": "int",
+      "type": "integer",
       "binding": "app.models.schemas.articles:DEFAULT_ARTICLES_LIMIT"
     },
     {
       "name": "DEFAULT_ARTICLES_OFFSET",
-      "type": "int",
+      "type": "integer",
       "binding": "app.models.schemas.articles:DEFAULT_ARTICLES_OFFSET"
     }
   ],
