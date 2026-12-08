@@ -4,7 +4,7 @@
 
 //! Bind directory contract nodes to their repository paths and assemble the contract tree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::canonical::canonical_digest;
 use crate::contract::{check_rule_components, rule_declaration_ids};
