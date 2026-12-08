@@ -51,7 +51,7 @@ impl ModelTree {
         Model::of(contract, graph, static_serving).map(|root| ModelTree { root })
     }
 
-    /// The models of a marker-6 directory contract (`ContractTree::flat_contract`): the root model alone,
+    /// The models of a marker-6 directory contract (`ContractTree::as_contract`): the root model alone,
     /// with the directory ownership of slice S5a.
     pub fn of_directories(
         contract: &Contract,

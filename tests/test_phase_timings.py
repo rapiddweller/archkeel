@@ -46,7 +46,7 @@ def test_the_receipt_sets_no_limit_and_the_table_says_so() -> None:
 def test_reference_report_writes_distinct_pages_and_measures_render(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The nightly command asks the real core for an HTML page, not just a report frame."""
+    """The nightly command asks the real core for a report file (the JSON frame), not just stdout."""
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
     frames = []
     with case_root(HONEST) as root:
@@ -58,11 +58,11 @@ def test_reference_report_writes_distinct_pages_and_measures_render(
             )
             assert run.exit_code == 0
             assert run.phases["render"] > 0
-            assert timings.with_suffix(".html").read_bytes().startswith(b"<!doctype html>")
+            assert json.loads(timings.with_suffix(".report.json").read_bytes()), "the report file"
             frames.append(output.read_bytes())
         validate = reference_command(release_core, "validate", root, tmp_path / "validate.json")
         assert "--output" not in validate
-    assert frames[0] == frames[1], "the different page names do not change the JSON frame"
+    assert frames[0] == frames[1], "the different file names do not change the JSON frame"
 
 
 def test_one_run_separates_the_wall_time_of_the_command_from_the_core_and_the_memory(

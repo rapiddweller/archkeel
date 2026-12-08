@@ -37,7 +37,8 @@ def test_the_rendered_text_names_every_published_identity_and_count(
     # `--all` prints the block and then every rule with its verdict.
     text = render(result, Style.PLAIN, show_all=True) + "\n" + render_rules(result)
     # revision and scope: the commit the run verified, and the scope word
-    assert result["revision"]["git_head"][:12] in text
+    assert result["revision"]["git_head"] in text
+    assert result["revision"]["contract_digest"] in text
     assert str(result["scope"]) in text
     # the four counters and the two separate counts
     for word, count in result["counts"].items():
