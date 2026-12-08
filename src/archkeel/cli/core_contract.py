@@ -174,7 +174,11 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
         document = as_object(json.loads(raw, object_pairs_hook=unique_fields), "contract")
         revision = document.get("document_revision")
         if isinstance(revision, str):
-            return {"revision": revision, "documents": document.get("documents", {})}
+            return {
+                "revision": revision,
+                "documents": document.get("documents", {}),
+                "issues": document.get("issues", []),
+            }
         if as_text(document["outcome"], "outcome") != "completed":
             detail = json.dumps(document.get("issues"))[:300]
             raise RevisionUnavailable(RevisionReason.CORE_REFUSED_THE_CONTRACT, detail)

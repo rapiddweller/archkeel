@@ -1,0 +1,90 @@
+import { useState } from "react";
+import { operationInput, parseNamedTypes, type ContractEdit, type NodeDocument } from "../model/contract-edit-model.js";
+import { Choose, Field } from "./ContractFields.js";
+
+interface Props { component: string; document: NodeDocument; ids: readonly string[]; all: readonly NodeDocument[];
+  stage(edit: ContractEdit): void }
+
+// Interfaces, operations and data types of one component. Each button stages one typed edit; the Writer decides.
+export function InterfaceEditor({ component, document, stage }: Pick<Props, "component" | "document" | "stage">) {
+  const [face, setFace] = useState("");
+  const [newFace, setNewFace] = useState("");
+  const [name, setName] = useState("");
+  const [binding, setBinding] = useState("");
+  const [parameters, setParameters] = useState("");
+  const [returns, setReturns] = useState("");
+  const [errors, setErrors] = useState("");
+  const [typeKind, setTypeKind] = useState<"opaque" | "record">("opaque");
+  const [typeName, setTypeName] = useState("");
+  const [typeFields, setTypeFields] = useState("");
+  const faces = document.provides ?? [];
+  const operation = () => operationInput(name, binding, parameters, returns, errors);
+  return <>
+    <h3>Interfaces</h3>
+    <ul id="ce-interfaces">{faces.map(entry => <li key={entry.id}>{entry.id}:{" "}
+      {entry.operations.map(op => <span key={op.name}>{op.name}{" "}
+        <button type="button" onClick={() => stage({ op: "remove_operation", component, interface: entry.id, name: op.name })}>
+          Remove {op.name}</button>{" "}</span>)}
+      <button type="button" onClick={() => stage({ op: "remove_interface", component, id: entry.id })}>
+        Remove interface {entry.id}</button></li>)}</ul>
+    {faces.length === 0 ? <p className="ce-note">No interface: this component publishes no operation to a consumer.</p> : null}
+    <Choose id="ce-if-select" label="Interface" value={face} options={faces.map(entry => entry.id)} onChange={setFace} />
+    <Field id="ce-if-id" label="New interface id (to add an interface)" value={newFace} onChange={setNewFace} />
+    <Field id="ce-op-name" label="Operation name" value={name} onChange={setName} />
+    <Field id="ce-op-binding" label="Binding (module:item, optional)" value={binding} onChange={setBinding} />
+    <Field id="ce-op-params" label="Inputs (name: Type per line)" value={parameters} onChange={setParameters} multiline />
+    <Field id="ce-op-returns" label="Output (a type)" value={returns} onChange={setReturns} />
+    <Field id="ce-op-errors" label="Errors (a type per line)" value={errors} onChange={setErrors} multiline />
+    <button type="button" id="ce-op-add" disabled={!faces.some(entry => entry.id === face)}
+      onClick={() => stage({ op: "add_operation", component, interface: face, operation: operation() })}>
+      Add operation to the interface</button>{" "}
+    <button type="button" id="ce-if-add"
+      onClick={() => stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() })}>
+      Add new interface with this operation</button>
+
+    <h3>Data types</h3>
+    <ul id="ce-types">{(document.types ?? []).map(type => <li key={type.name}>{type.name} ({type.kind}){" "}
+      <button type="button" onClick={() => stage({ op: "remove_type", component, name: type.name })}>
+        Remove {type.name}</button></li>)}</ul>
+    <Choose id="ce-type-kind" label="Kind" value={typeKind} options={["opaque", "record"]}
+      onChange={next => setTypeKind(next === "record" ? "record" : "opaque")} />
+    <Field id="ce-type-name" label="Type name" value={typeName} onChange={setTypeName} />
+    {typeKind === "record" ? <Field id="ce-type-fields" label="Fields (name: Type per line)" value={typeFields}
+      onChange={setTypeFields} multiline /> : null}
+    <button type="button" id="ce-type-add" onClick={() => stage({ op: "add_type", component, data_type: typeKind === "record"
+      ? { kind: "record", name: typeName.trim(), fields: parseNamedTypes(typeFields) } : { kind: "opaque", name: typeName.trim() } })}>
+      Add data type</button>
+  </>;
+}
+
+// The declared dependencies of one component. An observed dependency is a fact, not an authorization.
+export function DependencyEditor({ component, document, ids, all, stage }: Props) {
+  const [provider, setProvider] = useState("");
+  const [rationale, setRationale] = useState("");
+  const [through, setThrough] = useState<readonly string[]>([]);
+  const offered = all.find(candidate => candidate.id === provider)?.provides
+    ?.flatMap(face => face.operations.map(operation => `${face.id}.${operation.name}`)) ?? [];
+  const declared = (document.requires ?? []).some(need => need.component === provider);
+  const grant = { component: provider, rationale, through };
+  return <>
+    <h3>Dependencies</h3>
+    <p className="ce-note">Declared dependencies only. An observed dependency is not authorized by this list.</p>
+    <ul id="ce-requires">{(document.requires ?? []).map(need => <li key={need.component}>
+      {need.component} through {(need.through ?? []).join(", ") || "types only"}: {need.rationale ?? "no reason"}{" "}
+      <button type="button" onClick={() => { setProvider(need.component); setRationale(need.rationale ?? "");
+        setThrough(need.through ?? []); }}>Edit {need.component}</button>{" "}
+      <button type="button" onClick={() => stage({ op: "remove_grant", component, provider: need.component })}>
+        Remove {need.component}</button></li>)}</ul>
+    <Choose id="ce-grant-provider" label="Provider" value={provider} options={ids.filter(id => id !== component)}
+      onChange={next => { setProvider(next); setThrough([]); }} />
+    <label className="ce-field">Operations used
+      <select id="ce-grant-through" multiple value={[...through]}
+        onChange={event => setThrough([...event.currentTarget.selectedOptions].map(option => option.value))}>
+        {offered.map(operation => <option key={operation} value={operation}>{operation}</option>)}</select></label>
+    <Field id="ce-grant-rationale" label="Reason" value={rationale} onChange={setRationale} />
+    <button type="button" id="ce-grant-add" disabled={declared} onClick={() => stage({ op: "add_grant", component, grant })}>
+      Add dependency</button>{" "}
+    <button type="button" id="ce-grant-set" disabled={!declared} onClick={() => stage({ op: "set_grant", component, grant })}>
+      Change dependency</button>
+  </>;
+}
