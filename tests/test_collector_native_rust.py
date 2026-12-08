@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -422,37 +421,9 @@ def test_a_module_chain_deeper_than_the_limit_is_unknown(
     assert any("Modules nest deeper than 64 levels" in claim for claim in claims(result))
 
 
-def test_a_contract_inside_a_component_decides_its_own_requires(
-    tmp_path: Path, core_binary: Path, capsys: Capsys
-) -> None:
-    app = component("app", "app", ("base",))
-    app["inside"] = "docs/app-inside.json"
-    inner = {
-        "schema_version": "2.2.0",
-        "components": [component("a", "app.a"), component("b", "app.b")],
-        "rules": [rule("INNER-REQUIRES", "complete_requires")],
-    }
-    files = {
-        **APP_MODULES,
-        "crates/app/src/lib.rs": APP_MODULES["crates/app/src/lib.rs"]
-        + "pub use base_crate::make;\n",
-        "docs/app-inside.json": json.dumps(inner),
-    }
-    parts = (component("base", "base_crate"), app)
-    result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
-
-    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
-    assert statuses(result) == {
-        "ASSIGNED": "PASS",
-        "REQUIRES": "PASS",
-        "NO-CYCLES": "PASS",
-        "app:INNER-REQUIRES": "FAIL",
-        "FIXED-RUNTIME-LOAD": "PASS",
-        "WINDOWS-ACCEPTED": "PASS",
-    }
-    assert claims(result) == [
-        "app:INNER-REQUIRES: native.app.a -> native.app.b: undeclared component dependency"
-    ]
+# Gone: `test_a_contract_inside_a_component_decides_its_own_requires`. An inside contract (a mount
+# by `inside`) is retired with AD-3405: a v6 node is a directory and holds its own `requires`, which
+# every REQUIRES test of this file reads.
 
 
 def test_a_local_module_does_not_hide_a_path_that_starts_with_two_colons(

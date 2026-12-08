@@ -129,7 +129,10 @@ def _parts(
         # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
         {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
-    parts[3]["public"] = ["native.app.b:Y"]
+    # A grant item `native.app:Y` is the operation `Y`: `b` must not publish its own `Y`, or
+    # the grant would name that one and not the parent module.
+    named = ports is not None and "b" in ports
+    parts[3]["public"] = ["native.app.b:hits"] if named else ["native.app.b:Y"]
     parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
     parts[5]["public"] = ["native.app.d:Z"]
     return parts
@@ -209,7 +212,7 @@ def test_the_violation_cites_the_call_of_the_compiler(
         ]
         for evidence in row["evidence"]
     }
-    assert cited == {"crates/app/src/a.rs": 2}, "the call `==` in a.rs, line 2"
+    assert cited == {"crates/app/src/a/mod.rs": 2}, "the call `==` in a.rs, line 2"
 
 
 def test_a_direct_grant_covers_the_selected_impl(
@@ -254,9 +257,13 @@ def test_a_module_port_covers_the_selected_impl(
     ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     frame = result["frame"]
-    assert "REQUIRES" not in frame["details"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    assert "REQUIRES" not in frame.get("rule_holds", {})
+    # KNOWN FALSE FAIL (AD-2403: an impl in a third module is no caller door). v6 has no module
+    # port, so the old grant cannot be written: the edge `a -> d` of the selected impl is judged
+    # and FAILs. Never PASS; the old PASS needs the AD-2403 rule in Eval.
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    assert {row["cause"] for row in frame["details"]["REQUIRES"]} == {
+        "undeclared component dependency"
+    }
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(

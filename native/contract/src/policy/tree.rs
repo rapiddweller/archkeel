@@ -63,6 +63,12 @@ record!(
         /// What a marker-6 contract declares and this build cannot check, so a verdict must not rest on it.
         #[serde(skip)]
         holds: Vec<crate::node6_semantic::Hold>,
+        /// The directories that the root `scan.exclude` takes out of the node walk, sorted.
+        #[serde(skip)]
+        excluded: Vec<String>,
+        /// The node files of the excluded directories that the walk did not read (a foreign root contract each).
+        #[serde(skip)]
+        skipped_node_files: usize,
     }
 );
 
@@ -141,5 +147,7 @@ pub(crate) fn finish(
         revision,
         documents: None,
         holds: Vec::new(),
+        excluded: Vec::new(),
+        skipped_node_files: 0,
     }
 }

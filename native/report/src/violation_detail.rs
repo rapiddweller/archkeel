@@ -71,6 +71,9 @@ pub(crate) struct PathStep {
 }
 
 impl ViolationDetail {
+    pub(crate) fn window_id(&self) -> Option<&str> {
+        self.window_id.as_deref()
+    }
     pub(crate) fn id(&self) -> Option<&str> {
         self.id.as_deref()
     }

@@ -31,7 +31,7 @@
 //! `target` (string or null), `cause` (string), `evidence` (array of evidence ids),
 //! `locations` (array of `{path: string, line: integer, column: integer, end_line: integer}`,
 //! resolved from the frame key `locations`), `origin` (the evidence origin word),
-//! `guidance` (string or null; null where the rule kind gives none), `from_declared_reach` (boolean).
+//! `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean).
 //!
 //! Gap (a coverage or contract gap, never a violation): `id` (string), `source`
 //! (`"collection"` or `"contract"`), `kind` (the gap kind word), `rule` (string or null),
@@ -39,7 +39,7 @@
 //!
 //! Unknown (one per UNKNOWN rule): `rule`, `why` (`scope_incomplete`, `no_receipt`, `undecided`,
 //! `ownership_blocker` or `no_decided_rule`), `missing` (string, the text of `explained`),
-//! `holds` (array of `{kind, reason, gap_ids}`).
+//! `holds` (array of `{kind, reason, gap_ids}`), `guidance` (string or null; the `first_action` of the first audit row of the rule).
 //!
 //! Premise (one per premise of a PASS or CONDITIONAL_PASS rule): `rule`, `kind`, `subject`,
 //! `premise_id` (string or null), `decided_by`, `authored_by`, `approved_by` (string or null,
@@ -52,8 +52,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::assumed::Premise;
-use crate::ruling::Ruling;
+use crate::rule_publication::RulePublication;
 use crate::violation_detail::ViolationDetail;
+use archkeel_eval::RunScope;
 
 #[derive(Debug, Default, Deserialize)]
 struct Parts {
@@ -69,6 +70,29 @@ struct Parts {
     collection_gaps: Vec<CollectionGap>,
     #[serde(default)]
     coverage: Vec<Coverage>,
+    #[serde(default)]
+    explain: Option<ExplainPart>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ExplainPart {
+    #[serde(default)]
+    audit: Option<AuditPart>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct AuditPart {
+    #[serde(default)]
+    pages: Vec<Vec<AuditRow>>,
+}
+
+/// The row of the rule-blocker audit that already carries the first action to take.
+#[derive(Debug, Deserialize)]
+struct AuditRow {
+    rule: String,
+    #[serde(default)]
+    id: Option<String>,
+    first_action: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -170,6 +194,7 @@ struct Unknown {
     why: Option<Value>,
     missing: Option<String>,
     holds: Vec<Value>,
+    guidance: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -202,7 +227,10 @@ pub struct Verification {
 
 impl Verification {
     /// Count and group what the ruling and the parts of the core already hold. Nothing runs again.
-    pub(crate) fn of(ruling: &Ruling, parts: &Map<String, Value>) -> Option<Self> {
+    pub(crate) fn of(
+        (status, scope, publication): (Conformity, &RunScope, &RulePublication),
+        parts: &Map<String, Value>,
+    ) -> Option<Self> {
         let parts: Parts = serde_json::from_value(Value::Object(parts.clone())).ok()?;
         let mode = parts
             .mode
@@ -211,7 +239,12 @@ impl Verification {
         if mode != "verification" {
             return None;
         }
-        let publication = ruling.publication();
+        let audit: Vec<&AuditRow> = parts
+            .explain
+            .iter()
+            .filter_map(|explain| explain.audit.as_ref())
+            .flat_map(|audit| audit.pages.iter().flatten())
+            .collect();
         let mut counts = Counts::default();
         for (_, verdict) in publication.rules.values() {
             match verdict {
@@ -226,48 +259,20 @@ impl Verification {
             .details
             .iter()
             .flat_map(|(rule, rows)| rows.iter().map(move |row| (rule, row)))
-            .map(|(rule, row)| finding(rule, row, &parts.locations, declared))
-            .collect();
-        let mut gaps: Vec<Gap> = parts
-            .gaps
-            .iter()
-            .map(|gap| Gap {
-                id: gap.subject.clone(),
-                source: "contract",
-                kind: gap.kind.clone(),
-                rule: None,
-                reason: gap.reason.clone(),
-                action: gap.action.clone(),
+            .map(|(rule, row)| {
+                finding(
+                    rule,
+                    row,
+                    Lookups {
+                        places: &parts.locations,
+                        declared,
+                        audit: &audit,
+                    },
+                )
             })
             .collect();
-        gaps.extend(parts.collection_gaps.iter().map(|gap| Gap {
-            id: gap.id.clone(),
-            source: "collection",
-            kind: gap.kind.clone(),
-            rule: None,
-            reason: gap.reason.clone(),
-            action: None,
-        }));
-        let unknown = publication
-            .rules
-            .iter()
-            .filter(|(_, (_, verdict))| *verdict == Conformity::Unknown)
-            .map(|(rule, _)| Unknown {
-                rule: rule.clone(),
-                why: publication
-                    .unknown_kinds
-                    .get(rule)
-                    .and_then(|why| serde_json::to_value(why).ok()),
-                missing: publication.explained.get(rule).cloned(),
-                holds: publication
-                    .rule_holds
-                    .get(rule)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|hold| serde_json::to_value(hold).ok())
-                    .collect(),
-            })
-            .collect();
+        let gaps = gap_rows(&parts);
+        let unknown = unknown_rows(publication, &audit);
         let snapshot = parts
             .coverage
             .first()
@@ -276,8 +281,8 @@ impl Verification {
         Some(Self {
             kind: "current",
             mode,
-            status: ruling.status(),
-            scope: serde_json::to_value(ruling.scope()).unwrap_or(Value::Null),
+            status,
+            scope: serde_json::to_value(scope).unwrap_or(Value::Null),
             revision: Revision {
                 git_head: snapshot.git_head,
                 dirty: snapshot.dirty,
@@ -294,12 +299,19 @@ impl Verification {
     }
 }
 
-fn finding(
-    rule: &str,
-    row: &ViolationDetail,
-    places: &BTreeMap<String, Place>,
-    declared: &BTreeMap<String, Vec<String>>,
-) -> Finding {
+/// What a finding looks up beside its own row.
+struct Lookups<'a> {
+    places: &'a BTreeMap<String, Place>,
+    declared: &'a BTreeMap<String, Vec<String>>,
+    audit: &'a [&'a AuditRow],
+}
+
+fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
+    let Lookups {
+        places,
+        declared,
+        audit,
+    } = lookups;
     let (source_component, target_component) = row.components();
     let (source, target) = row.ends();
     Finding {
@@ -324,7 +336,12 @@ fn finding(
             })
             .collect(),
         origin: row.origin(),
-        guidance: None,
+        guidance: row.window_id().and_then(|window| {
+            audit
+                .iter()
+                .find(|row| row.id.as_deref() == Some(window))
+                .map(|row| row.first_action.clone())
+        }),
         from_declared_reach: declared.contains_key(rule),
     }
 }
@@ -347,3 +364,58 @@ fn premises(by_rule: &BTreeMap<String, Vec<Premise>>) -> Vec<PremiseRow> {
         })
         .collect()
 }
+
+fn gap_rows(parts: &Parts) -> Vec<Gap> {
+    let mut gaps: Vec<Gap> = parts
+        .gaps
+        .iter()
+        .map(|gap| Gap {
+            id: gap.subject.clone(),
+            source: "contract",
+            kind: gap.kind.clone(),
+            rule: None,
+            reason: gap.reason.clone(),
+            action: gap.action.clone(),
+        })
+        .collect();
+    gaps.extend(parts.collection_gaps.iter().map(|gap| Gap {
+        id: gap.id.clone(),
+        source: "collection",
+        kind: gap.kind.clone(),
+        rule: None,
+        reason: gap.reason.clone(),
+        action: None,
+    }));
+    gaps
+}
+
+fn unknown_rows(publication: &RulePublication, audit: &[&AuditRow]) -> Vec<Unknown> {
+    publication
+        .rules
+        .iter()
+        .filter(|(_, (_, verdict))| *verdict == Conformity::Unknown)
+        .map(|(rule, _)| Unknown {
+            rule: rule.clone(),
+            why: publication
+                .unknown_kinds
+                .get(rule)
+                .and_then(|why| serde_json::to_value(why).ok()),
+            missing: publication.explained.get(rule).cloned(),
+            holds: publication
+                .rule_holds
+                .get(rule)
+                .into_iter()
+                .flatten()
+                .filter_map(|hold| serde_json::to_value(hold).ok())
+                .collect(),
+            guidance: audit
+                .iter()
+                .find(|row| &row.rule == rule)
+                .map(|row| row.first_action.clone()),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "verification_tests.rs"]
+mod tests;

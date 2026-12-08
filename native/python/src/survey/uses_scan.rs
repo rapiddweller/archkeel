@@ -19,8 +19,8 @@ pub(super) struct Scan<'m> {
     pub(super) bounds: HashMap<&'m str, &'m Bound>,
     /// The imports of each module by bound name: (target module, symbol).
     pub(super) imports: HashMap<(&'m str, &'m str), Vec<Origin<'m>>>,
-    /// The classes whose methods can run with a receiver that is no instance.
-    pub(super) exposed: super::uses::Exposed,
+    /// The classes whose own state the scan does not prove.
+    pub(super) unproven: super::uses::Unproven,
 }
 
 impl Scan<'_> {

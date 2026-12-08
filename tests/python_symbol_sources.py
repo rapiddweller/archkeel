@@ -10,12 +10,13 @@ Python binds the planned entities when the module runs (`PASS`) or not (`DIFF`).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from v6_tree import node, write_tree
 
 PUBLIC = {"kind": "public", "basis": "declared"}
 
@@ -58,7 +59,8 @@ def entity(identity: str, kind: str, name: str, parent: str, extra: dict) -> dic
     }
 
 
-def contract(plant: Plant) -> dict:
+def declarations(plant: Plant) -> dict:
+    """The root declarations of a plant: its UML target (the component is the node `demo`)."""
     wants = plant.wants
     ids = {want.name: f"e{index}" for index, want in enumerate(wants)}
     entities = [entity("m", "module", "demo.m", "demo-component", {"file_path": "demo/m.py"})]
@@ -68,15 +70,6 @@ def contract(plant: Plant) -> dict:
         entities.append(
             entity(ids[want.name], want.kind, f"demo.m.{want.name}", parent, want.extra)
         )
-    component = {
-        "id": "demo-component",
-        "label": "demo",
-        "packages": ["demo"],
-        "responsibilities": ["Hold the plants."],
-        "forbidden_responsibilities": [],
-        "provenance": ["docs/target.md"],
-        "decided_by": "architect",
-    }
     edges = [
         {
             "id": f"r{index}",
@@ -103,12 +96,7 @@ def contract(plant: Plant) -> dict:
         "relationships": edges,
         "scopes": scopes,
     }
-    return {
-        "schema_version": "2.2.0",
-        "components": [component],
-        "rules": [],
-        "declarations": {"uml": uml},
-    }
+    return {"uml": uml}
 
 
 def project(root: Path, plant: Plant) -> Path:
@@ -116,13 +104,10 @@ def project(root: Path, plant: Plant) -> Path:
     (root / "demo").mkdir(parents=True)
     (root / "docs").mkdir()
     (root / "docs/target.md").write_text("# Plant\n")
-    (root / "archkeel.toml").write_text(
-        '[scan]\nroots = ["demo"]\nnamespace = "demo"\n'
-    )
+    (root / "archkeel.toml").write_text('[scan]\nroots = ["demo"]\nnamespace = "demo"\n')
     (root / "pyproject.toml").write_text(
         '[project]\nname = "plant"\nversion = "0.0.0"\nrequires-python = ">=3.11"\n'
     )
-    (root / "architecture-contract.json").write_text(json.dumps(contract(plant)))
     (root / "demo/__init__.py").write_text("")
     (root / "demo/m.py").write_text(plant.source)
     for name, text in plant.files.items():
@@ -134,6 +119,11 @@ def project(root: Path, plant: Plant) -> Path:
         "GIT_COMMITTER_NAME": "t",
         "GIT_COMMITTER_EMAIL": "t@t",
     }
+    write_tree(
+        root,
+        node("plant", declarations=declarations(plant)),
+        {"demo": node("demo-component")},
+    )
     for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "init"]):
         subprocess.run(["git", "-C", str(root), *step], check=True, env=env)
     return root

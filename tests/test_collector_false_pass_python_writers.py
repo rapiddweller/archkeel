@@ -83,9 +83,16 @@ def test_an_outside_python_writer_keeps_a_window(
     assert truth.returncode == 0, truth.stderr
 
     frame = result["frame"]
-    assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
+    # AD-1118: the script names modules of the scan, so their symbol records are withheld and the
+    # rule that reads them is UNKNOWN (the evidence is missing, never a PASS). The write is a window.
+    assert any(
+        gap["reason"].startswith("outside_file_withholds_symbols: outside.py")
+        for gap in frame["collection_gaps"]
+    ), frame["collection_gaps"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN", frame
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert any(window["file"] == "outside.py" for window in frame["windows"]["WINDOWS-ACCEPTED"])
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 def test_a_native_writer_outside_the_scan_is_the_stated_premise(

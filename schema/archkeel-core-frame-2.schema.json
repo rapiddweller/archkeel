@@ -1807,13 +1807,20 @@
         "holds": {
           "type": "array",
           "items": true
+        },
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "rule",
         "why",
         "missing",
-        "holds"
+        "holds",
+        "guidance"
       ],
       "additionalProperties": false
     },
@@ -7050,6 +7057,17 @@
         "contract": {
           "$ref": "#/$defs/ContractCheck"
         },
+        "node_walk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeWalk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The directories that the root `scan.exclude` took out of the node walk, and how many node files it skipped."
+        },
         "reply": {
           "$ref": "#/$defs/ReplyCheck"
         },
@@ -7107,6 +7125,28 @@
           "additionalProperties": false
         }
       ]
+    },
+    "NodeWalk": {
+      "type": "object",
+      "properties": {
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "node_files_skipped": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "excluded",
+        "node_files_skipped"
+      ],
+      "description": "What the node walk skipped: shown in the frame, so a reader sees what the tree does not hold.",
+      "additionalProperties": false
     },
     "ReplyCheck": {
       "oneOf": [

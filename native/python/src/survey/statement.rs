@@ -16,7 +16,7 @@ use ruff_text_size::{Ranged, TextRange};
 use crate::module::Module;
 
 #[derive(Default)]
-pub(super) struct ItemPath(Vec<String>);
+pub(super) struct ItemPath(Vec<(String, TextRange)>);
 
 impl ItemPath {
     pub(super) fn enter(&mut self, stmt: &Stmt) -> bool {
@@ -25,7 +25,7 @@ impl ItemPath {
             Stmt::FunctionDef(node) => &node.name,
             _ => return false,
         };
-        self.0.push(name.to_string());
+        self.0.push((name.to_string(), stmt.range()));
         true
     }
 
@@ -34,7 +34,13 @@ impl ItemPath {
     }
 
     pub(super) fn snapshot(&self) -> String {
-        self.0.join(".")
+        let names: Vec<&str> = self.0.iter().map(|(name, _)| name.as_str()).collect();
+        names.join(".")
+    }
+
+    /// The source range of the innermost item that holds the place.
+    fn range(&self) -> Option<TextRange> {
+        self.0.last().map(|(_, range)| *range)
     }
 }
 
@@ -69,41 +75,40 @@ pub(super) fn namespace_site(
     )
 }
 
-/// The statements of one module that read the same under the same item, in source order. Two writes
-/// `service.VALUE = 2; service.VALUE = 2` are two sites: the Nth of them has its own anchor, so an
-/// approval of one never matches the other. The first keeps the anchor of the content alone.
+/// The digest of the normalised text of each item that holds a site, for one module.
 #[derive(Default)]
-pub(super) struct Ordinals(HashMap<(String, String), Vec<TextRange>>);
+pub(super) struct ItemDigests(HashMap<Option<TextRange>, String>);
 
-impl Ordinals {
-    fn of(&mut self, item: &str, text: &str, range: TextRange) -> usize {
-        let seen = self
-            .0
-            .entry((item.to_owned(), text.to_owned()))
-            .or_default();
-        seen.iter()
-            .position(|known| *known == range)
-            .unwrap_or_else(|| {
-                seen.push(range);
-                seen.len() - 1
+impl ItemDigests {
+    fn of(&mut self, module: &Module, item: Option<TextRange>) -> String {
+        let whole = module.tree.range();
+        self.0
+            .entry(item)
+            .or_insert_with(|| {
+                let text = module.source_of(&item.unwrap_or(whole)).unwrap_or_default();
+                hash(text)
             })
+            .clone()
     }
 }
 
+/// The anchor binds the qualified name of the item, the digest of the whole item (the module for a
+/// statement at the module level) and the normalised statement: no position. A change anywhere in
+/// the item changes the anchor, so an approval of an operation ends with the item that it named; a
+/// restored, byte-identical item holds it again. Two writes of one item that read the same share
+/// the anchor: they are ambiguous, and no approval applies to either.
 pub(super) fn anchored(
     module: &Module,
     item: &ItemPath,
     statement: &impl Ranged,
-    ordinals: &mut Ordinals,
+    digests: &mut ItemDigests,
 ) -> Option<AnchoredStatement> {
     let text = normalize(module.source_of(statement)?);
-    let item = item.snapshot();
-    let ordinal = ordinals.of(&item, &text, statement.range());
-    let scope = if ordinal == 0 {
-        item
-    } else {
-        format!("{item}\u{1f}{ordinal}")
-    };
+    let scope = format!(
+        "{}\u{1f}{}",
+        item.snapshot(),
+        digests.of(module, item.range())
+    );
     let anchor = OperationAnchor::of(&scope, &text)?;
     Some(AnchoredStatement {
         anchor,

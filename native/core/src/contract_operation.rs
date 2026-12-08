@@ -257,7 +257,9 @@ fn issue(error: TreeError) -> Issue {
             id, second_path, ..
         } => (IssueKind::DuplicateId, second_path, Some(id)),
         TreeError::UnknownReference { id, path } => (IssueKind::UnknownReference, path, Some(id)),
-        TreeError::SelfDependency { id, path } => (IssueKind::InvalidNode, path, Some(id)),
+        TreeError::SelfDependency { id, path } | TreeError::ExcludeHidesComponent { id, path } => {
+            (IssueKind::InvalidNode, path, Some(id))
+        }
         TreeError::UnsafeRootPath | TreeError::Source(..) | TreeError::Issues(_) => {
             (IssueKind::InvalidNode, NODE_FILE.to_owned(), None)
         }

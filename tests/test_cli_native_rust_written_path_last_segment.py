@@ -98,45 +98,18 @@ def test_a_path_is_a_door_of_the_item_that_its_last_segment_binds(
     assert statuses(result)["NO-PROFILE"] == expected, result["frame"]["explained"]
 
 
-# OPEN gap (found in the type-port family; the native-side join of a unit-struct value that is
-# written through a renamed or plain `use`). The operand path `crate::b::Y` names its facade module,
-# so the driver records it and the port `b:Y` decides (below). A single-segment operand (`Alias`,
-# `Y`) names no module: the driver has no facade, the rule holds UNKNOWN with
-# `missing_compiler_binding` and never PASS. The day a `use` route gives the facade, flip these two to PASS.
-RENAMED = {
+# A unit struct value through its facade (found in the type-port family): the facade is the module
+# of the written path. A full path names it; a single name (`Alias`, `Y`) has it in the `use` that
+# binds the name (the driver records that route, AD-2260 rule 1). The port `b:Y` decides: PASS with
+# it, FAIL without it. The old hold (`missing_compiler_binding`) for the single names is gone.
+FORMS = {
+    "full path": "pub fn same() -> bool { crate::b::Y == crate::b::Y }\n",
     "renamed use": "use crate::b::Y as Alias;\npub fn same() -> bool { Alias == Alias }\n",
     "plain use": "use crate::b::Y;\npub fn same() -> bool { Y == Y }\n",
 }
-FULL_PATH = "pub fn same() -> bool { crate::b::Y == crate::b::Y }\n"
 
 
-@pytest.mark.parametrize("source", RENAMED.values(), ids=RENAMED.keys())
-def test_a_unit_struct_value_through_a_use_holds_and_never_passes(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
-) -> None:
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    files = {
-        **FACADE_SOURCES,
-        "crates/app/src/d.rs": B + '\nimpl Y { pub fn as_str(&self) -> &\'static str { "" } }\n',
-        "crates/app/src/a.rs": source,
-    }
-    parts = _facade_parts(("b",))
-    parts[3]["public"] = ["native.app.b:Y"]
-    parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
-    root = repository(tmp_path / "repo", release_core, files, parts, CRATE_RULES[1:])
-    frame = validate(root)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
-    held = {
-        (row["written_cause"], frame["locations"][site]["path"], frame["locations"][site]["line"])
-        for page in frame["explain"]["audit"]["pages"]
-        for row in page
-        if row["rule"] == "REQUIRES"
-        for site in row["evidence"]
-    }
-    line = len(source.splitlines())  # the function is the last line of the module
-    assert held == {("missing_compiler_binding", "crates/app/src/a/mod.rs", line)}, held
-
-
+@pytest.mark.parametrize("form", FORMS)
 @pytest.mark.parametrize(("through", "expected"), [(["native.app.b:Y"], "PASS"), ([], "FAIL")])
 def test_a_unit_struct_operand_written_through_its_facade_is_decided_by_the_port(
     tmp_path: Path,
@@ -144,12 +117,13 @@ def test_a_unit_struct_operand_written_through_its_facade_is_decided_by_the_port
     monkeypatch: pytest.MonkeyPatch,
     through: list,
     expected: str,
+    form: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     files = {
         **FACADE_SOURCES,
         "crates/app/src/d.rs": B + '\nimpl Y { pub fn as_str(&self) -> &\'static str { "" } }\n',
-        "crates/app/src/a.rs": FULL_PATH,
+        "crates/app/src/a.rs": FORMS[form],
     }
     parts = _facade_parts(("b",))
     parts[3]["public"] = ["native.app.b:Y"]
