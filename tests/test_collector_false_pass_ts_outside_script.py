@@ -128,8 +128,7 @@ def _writer_pattern(site: dict) -> dict:
     [
         ("none", "FAIL", 1),
         ("value", "FAIL", 0),
-        # FINDING: the pattern binds to both identical writers (site, caller, witness are equal).
-        # Nothing is accepted without human authorization, so no window passes.
+        # Two identical writers: the pattern names the same operation twice, so it covers neither.
         ("same_global", "FAIL", 2),
         ("other_script", "FAIL", 1),
     ],
@@ -165,10 +164,8 @@ def test_a_page_writer_approval_covers_only_the_reviewed_operation(
     assert not [window for window in windows if "approval" in window], windows
     matched = [window for window in windows if window.get("rejected_approvals")]
     assert len(matched) == matched_count, windows
-    assert all(
-        window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
-        for window in matched
-    ), windows
+    reason = "ambiguous_operation" if change == "same_global" else "human_authorization_missing"
+    assert all(window["rejected_approvals"][0]["reason"] == reason for window in matched), windows
     assert len(windows) == (2 if change in {"same_global", "other_script"} else 1), windows
     if matched_count == 1:
         assert matched[0]["id"] == original["id"], windows
