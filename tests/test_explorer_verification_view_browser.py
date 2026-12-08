@@ -219,3 +219,38 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
             finally:
                 server.shutdown()
                 running.result(timeout=5)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Replaces: no box, cell or edge of an UNKNOWN run shows PASS (the retired page)."""
+    # The clean shop: 30 rules pass, 4 are undecided, none fails.
+    with _scan(release_core, tmp_path / "cache", {}) as scan:
+        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
+            running = pool.submit(server.serve_forever)
+            try:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait(READY, 60)
+                page.evaluate("document.getElementById('studio-more').open = true")
+                page.evaluate("document.getElementById('verification').open = true")
+                page.wait(f"{PANEL} === 'UNKNOWN'", timeout=15)
+                assert not page.evaluate("document.querySelector('[data-status=\"PASS\"]')")
+                assert page.evaluate(
+                    "document.getElementById('verification-status').innerText.startsWith('UNKNOWN')"
+                )
+                assert (
+                    page.evaluate("document.querySelectorAll('#verification-unknown li').length")
+                    >= 1
+                )
+                assert (
+                    page.evaluate("document.querySelectorAll('#verification-gaps li').length") >= 1
+                )
+                assert (
+                    page.evaluate("document.querySelectorAll('.ak-wb-edge-violation').length") == 0
+                )
+            finally:
+                server.shutdown()
+                running.result(timeout=5)

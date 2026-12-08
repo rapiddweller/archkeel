@@ -45,6 +45,25 @@ def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
     ) or counts["UNKNOWN"] >= 1
 
 
+def test_every_gap_row_keeps_its_reason_and_the_count_is_the_one_of_the_core(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Replaces the companion file of the retired page: the gap records stay whole in the result."""
+    with _both(release_core, tmp_path / "cache") as scan:
+        rows: list[dict] = []
+        cursor = ""
+        while True:
+            page = scan.ask("verification", limit=5, cursor=cursor)
+            rows += page["verification"]["gaps"]
+            cursor = page["next_cursor"]
+            if cursor is None:
+                break
+        stated = page["verification"]["gaps_count"]
+    assert stated == len(rows) >= 1
+    assert all(row["reason"] and row["source"] in {"collection", "contract"} for row in rows)
+    assert len({row["id"] for row in rows}) == len(rows)
+
+
 def test_the_rationale_of_each_named_rule_is_the_one_the_frame_publishes(
     release_core: Path, tmp_path: Path
 ) -> None:
