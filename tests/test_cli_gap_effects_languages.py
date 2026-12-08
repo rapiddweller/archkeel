@@ -93,7 +93,7 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    # The component `a` owns the directory of the first language file (`.../src/a`), `b` its sibling.
+    # `a` owns the directory of the first language file (`.../src/a`); `b` owns its sibling.
     directory = Path(language.source[0]).parent
     write_tree(
         root,
