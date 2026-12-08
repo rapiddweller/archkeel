@@ -62,13 +62,31 @@ pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
 
 /// The profile limits that hold one rule: its own capability and any symbol capability it reads.
 pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<Limit> {
-    let mut limits = own_limit(rule, graph);
-    limits.extend(
-        symbol_readers(contract, rule)
-            .into_iter()
-            .filter_map(|subject| symbol_limit(graph, &subject)),
-    );
+    let mut limits = Vec::new();
+    for evidence in rule_evidence(rule, graph) {
+        let mut found = own_limit(rule, evidence);
+        found.extend(
+            symbol_readers(contract, rule)
+                .into_iter()
+                .filter_map(|subject| symbol_limit(evidence, &subject)),
+        );
+        for limit in found {
+            if !limits.contains(&limit) {
+                limits.push(limit);
+            }
+        }
+    }
     limits
+}
+
+/// The graph of each profile that the rule reads: the profiles of the modules under the source of a rule over one,
+/// else every profile. A profile that the rule does not range over holds nothing back.
+pub(crate) fn rule_evidence<'g>(rule: &Rule, graph: &'g Graph) -> Vec<&'g Graph> {
+    match rule {
+        Rule::ForbiddenConstruct(rule) => graph.evidence_under(rule.source().as_text()),
+        Rule::UnusedPublic(rule) => graph.evidence_under(rule.source().as_text()),
+        _ => graph.evidence_all(),
+    }
 }
 
 /// A limit of a store-accepted profile for one rule. A stated unsupported feature is not a limit
@@ -184,10 +202,19 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
 
 /// The subjects held when the linked collector cannot supply dependency symbols (AD-500).
 pub(crate) fn stated_holds(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<String> {
-    graph
-        .observed()
-        .profile_limits()
-        .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated))
+    let mut held: Vec<String> = Vec::new();
+    for evidence in rule_evidence(rule, graph) {
+        let stated = evidence
+            .observed()
+            .profile_limits()
+            .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated));
+        for subject in stated {
+            if !held.contains(&subject) {
+                held.push(subject);
+            }
+        }
+    }
+    held
 }
 
 /// `stated_holds` for the statements of one linked collector.

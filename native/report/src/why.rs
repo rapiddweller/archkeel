@@ -94,6 +94,7 @@ fn not_complete(cause: &Cause) -> WhyUnknown {
         | Cause::ProfileLimit(_)
         | Cause::LayerMetadata(_)
         | Cause::NoRuleSubjects(_)
+        | Cause::CrossProfileEdge(_)
         // A claim of a mount outside its parent is a coverage failure of the run (AD-385).
         | Cause::InsideSourceDomain(_)
         | Cause::OutsideNamespace(_)

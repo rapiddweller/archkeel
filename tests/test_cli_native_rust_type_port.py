@@ -83,11 +83,20 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
         # The compiler resolves the operation to its owner: a door, no window (AD-2260 rule 2).
         assert not frame.get("rule_windows", {}).get("REQUIRES", {}).get("ids")
     if comparison == "crate::d::Y == Alias":
-        [row] = frame["details"]["REQUIRES"]
-        [site] = [frame["locations"][key] for key in row["evidence"]]
-        assert (site["path"], site["line"]) == ("crates/app/src/a/mod.rs", 2)
-        assert row["target"] == "native.app.d"
-        assert row["cause"] == "undeclared component dependency"
+        # The entry and the operation of `crate::d::Y` cite the same site and missing grant.
+        cited = {
+            (
+                frame["locations"][key]["path"],
+                frame["locations"][key]["line"],
+                row["target"],
+                row["cause"],
+            )
+            for row in frame["details"]["REQUIRES"]
+            for key in row["evidence"]
+        }
+        assert cited == {
+            ("crates/app/src/a/mod.rs", 2, "native.app.d", "undeclared component dependency")
+        }, cited
 
 
 @pytest.mark.parametrize(

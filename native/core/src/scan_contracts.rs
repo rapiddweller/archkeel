@@ -58,8 +58,12 @@ pub(super) fn preflight(
     let intent = contracts.0.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
-    let requirements = crate::capability::Capability::requirements(collector.language, &intent)
-        .map_err(Error::contract)?;
+    let requirements = crate::capability::Capability::requirements(
+        collector.language,
+        &intent,
+        collector.namespace(),
+    )
+    .map_err(Error::contract)?;
     collector.bind_contract(&requirements);
     Ok(Ok(PreparedScan {
         collector,

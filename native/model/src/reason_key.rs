@@ -220,6 +220,7 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::DependencyScopeUnproven => ("dependency_scope_unproven", None),
         Cause::ProfileLimit(subject) => ("profile_limit", Some(subject.as_str())),
         Cause::LayerMetadata(rule) => ("layer_metadata", Some(rule.as_str())),
+        Cause::CrossProfileEdge(rule) => ("cross_profile_edge", Some(rule.as_str())),
         Cause::NoRuleSubjects(rule) => ("no_rule_subjects", Some(rule.as_str())),
         Cause::Receipt(why) => ("receipt", Some(*why)),
         Cause::WrittenSites(_) => ("receipt", Some("Unresolved Rust written site")),

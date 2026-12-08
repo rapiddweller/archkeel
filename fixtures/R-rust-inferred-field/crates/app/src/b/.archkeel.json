@@ -1,0 +1,1 @@
+{"schema": "archkeel-contract-6", "id": "b", "responsibilities": ["Own this directory."], "requires": [], "provides": [{"id": "api", "operations": [{"name": "Item", "binding": "native.app.b:Item"}]}]}

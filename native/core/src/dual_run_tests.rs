@@ -412,7 +412,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
         .collector
         .collect(None::<&fn() -> Duration>, false)
         .unwrap();
-    let contract = std::fs::read(root.join("architecture-contract.json")).unwrap();
+    let contract = std::fs::read(root.join(".archkeel.json")).unwrap();
     let rule = "RESERVATION-NO-STOCK";
     let mut frames = Vec::new();
     for sections in [vec![], vec![Section::Violations]] {
@@ -421,12 +421,23 @@ fn paired_held_failure_empty_and_named_sections_once() {
         let collector = scanned.collector();
         let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
         let before = archkeel_eval::rule_execution_count();
+        // A v6 tree is read from the directories: each run prepares its own tree.
+        let (tree, _) = crate::scan_contracts::preflight(
+            &identity,
+            1 << 30,
+            false,
+            false,
+            None::<&fn() -> Duration>,
+        )
+        .unwrap()
+        .unwrap()
+        .contracts;
         let answered = crate::dual_run::run(
             Run {
                 case: "paired-held-sections".to_owned(),
-                path: "architecture-contract.json".to_owned(),
+                path: ".archkeel.json".to_owned(),
                 contract: contract.clone(),
-                tree: RunTree::Supplied(Vec::new()),
+                tree: RunTree::Prepared(Box::new(tree)),
                 reply: ReplyInput::Collected(Box::new(Ok(reply))),
                 sections: sections.clone(),
                 namespace: scanned.namespace.clone(),
