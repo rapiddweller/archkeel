@@ -117,8 +117,8 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "chrome") as page:
-                    # The input changes before the page asks: the snapshot is old for every query. A change
-                    # after the navigation raced the first verdict query on a fast page.
+                    # The input changes before the page asks: the snapshot is old for every
+                    # query. A change after the navigation raced the first verdict query.
                     (tmp_path / "scanned.txt").write_text("changed")
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait("document.querySelector('#rule-verdicts summary') !== null")
