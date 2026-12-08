@@ -85,13 +85,7 @@ pub(crate) fn check(
     if let Err(detail) = provenance(documents, &usable.root, models.is_some()) {
         found.provenance_gap(path, detail);
     }
-    let mounts = usable.tree.as_ref().map_or(&[][..], |tree| tree.mounts());
-    let contracts = iter::once((path, &usable.root, None)).chain(
-        mounts
-            .iter()
-            .enumerate()
-            .map(|(at, mount)| (mount.path().as_str(), mount.contract(), Some(at))),
-    );
+    let contracts = iter::once((path, &usable.root, None));
     let owners = if usable.directories {
         archkeel_eval::Owners::Model
     } else {
@@ -103,7 +97,7 @@ pub(crate) fn check(
             (namespaces, sdk),
             models,
             owners,
-            (mounts, index),
+            (&[], index),
         );
         for (finding, action) in rows.findings {
             found.defect(place, finding, action);

@@ -4,25 +4,12 @@
 
 //! Decode the protocol and the byte fields shared by core request kinds.
 
-#[cfg(any(test, feature = "harness"))]
-use crate::contract::InsideFile;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
 /// The decompressed size limit of a reply in the dual run.
 #[cfg(any(test, feature = "harness"))]
 pub(crate) const INFLATE_LIMIT: u64 = 1 << 32;
-
-/// One inside contract of a request: the reference of the mount, the repository-relative path
-/// that the shell resolved it to, and the bytes in hex.
-#[cfg(any(test, feature = "harness"))]
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct InsideJson {
-    reference: String,
-    identity: String,
-    hex: String,
-}
 
 /// The protocol of a request, read before the fields that the protocol defines.
 #[derive(Deserialize)]
@@ -46,23 +33,6 @@ pub(crate) fn decode<T: DeserializeOwned>(input: &[u8], protocol: &str) -> Resul
         return Err(format!("unknown protocol {}", head.protocol));
     }
     serde_json::from_slice(input).map_err(|error| format!("invalid request: {error}"))
-}
-
-/// The inside contracts of the request, decoded. The whole request is already read, so the
-/// bounds of the count and the size are checked in `contract::answer` and give a named refusal
-/// (exit 3), not an unreadable request (AD-379).
-#[cfg(any(test, feature = "harness"))]
-pub(crate) fn insides(files: Vec<InsideJson>) -> Result<Vec<InsideFile>, String> {
-    files
-        .into_iter()
-        .map(|file| {
-            Ok(InsideFile {
-                bytes: hex(&file.hex)?,
-                reference: file.reference,
-                identity: file.identity,
-            })
-        })
-        .collect()
 }
 
 /// The bytes of a hex text.

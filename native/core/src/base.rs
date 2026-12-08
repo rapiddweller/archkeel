@@ -54,7 +54,7 @@ fn read(
     let settings = dual_run::settings_of(trust.settings, &shared.input, shared.roots);
     // The base has the contract bytes of the candidate, so the frame already names a contract
     // that the core cannot use; without it, the base has no model.
-    Engine::require_model(reply, settings, shared.input)
+    Engine::require_model(reply, settings, shared.nodes)
         .map_err(|reason| format!("it gives no model: {reason}"))
 }
 

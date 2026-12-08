@@ -338,12 +338,6 @@ fn decide(
     let contract_files: std::collections::BTreeMap<_, _> =
         std::iter::once((path.clone(), tree.root.digest().as_text().to_owned()))
             .chain(
-                tree.tree
-                    .iter()
-                    .flat_map(|tree| tree.mounts())
-                    .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
-            )
-            .chain(
                 tree.node_files
                     .iter()
                     .filter(|(file, _)| file != path)
