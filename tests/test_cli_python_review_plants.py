@@ -12,53 +12,15 @@ These plants fail against `05a34180b`, the head that the review attacked.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
-from python_interface_plants import GRAPH
+from python_interface_plants import GRAPH, Plant, write_contract
 from python_review_plants import OPEN
 from python_review_plants import PLANTS as WRITES
 from python_review_shadows import PLANTS as SHADOWS
 from test_cli_native_python_imports import rows, verdict
-
-
-def contract(plant: dict[str, Any]) -> dict[str, Any]:
-    base = {
-        "responsibilities": ["Own the modules."],
-        "forbidden_responsibilities": [],
-        "provenance": ["docs/target.md"],
-        "decided_by": "architect",
-        "requires": [],
-    }
-
-    def part(name: str, **owned: Any) -> dict[str, Any]:
-        return {**base, "id": name, "label": name, **owned}
-
-    extra = [
-        "app." + key[len("src/app/") : -3].replace("/", ".")
-        for key in plant["files"]
-        if key.startswith("src/app/")
-    ]
-    return {
-        "schema_version": "2.2.0",
-        "components": [
-            part("root", packages=[], exact_modules=["app"]),
-            part("consumer", packages=[], exact_modules=["app.consumer", *extra]),
-            part("lib", packages=["app.lib"], public=plant["public"]),
-        ],
-        "rules": [
-            {
-                "id": "BOUNDARY",
-                "kind": "interface_boundary",
-                "rationale": "Callers use the declared interface.",
-                "provenance": ["docs/target.md"],
-                "decided_by": "architect",
-                "include_type_checking": True,
-            }
-        ],
-    }
 
 
 def build(root: Path, plant: dict[str, Any]) -> Path:
@@ -67,10 +29,7 @@ def build(root: Path, plant: dict[str, Any]) -> Path:
         "src/app/consumer.py": plant["consumer"],
         "docs/target.md": GRAPH,
         "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
-        "archkeel.toml": (
-            '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-            ''
-        ),
+        "archkeel.toml": ('[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'),
     }
     for key, text in plant["files"].items():
         place = key if key.startswith(("src/", "ROOT/")) else "src/app/lib/" + key
@@ -79,7 +38,7 @@ def build(root: Path, plant: dict[str, Any]) -> Path:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    (root / "architecture-contract.json").write_text(json.dumps(contract(plant), indent=1))
+    write_contract(root, Plant("review", plant["consumer"], tuple(plant["public"])))
     from corpus_support import commit_tree
 
     commit_tree(root)
