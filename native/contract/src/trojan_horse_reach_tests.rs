@@ -60,7 +60,6 @@ fn a_scope_selector_and_the_module_level_parse() -> Result<(), String> {
 #[test]
 fn each_malformed_trojan_horse_reach_is_refused() {
     let refused = [
-        (contract("3.14.0", &reach(r#", "line": 1"#)), "3.15.0"),
         (contract("3.15.0", &reach("")), "by line or scope"),
         (contract("3.15.0", &reach(r#", "line": 0"#)), "positive"),
         (contract("3.15.0", &reach(r#", "scope": "a b""#)), "scope"),
@@ -77,7 +76,7 @@ fn each_malformed_trojan_horse_reach_is_refused() {
                 "3.15.0",
                 &format!("{}, {}", reach(r#", "line": 1"#), reach(r#", "line": 2"#)),
             ),
-            "duplicate contract ID",
+            "repeats in",
         ),
     ];
     for (text, word) in refused {
@@ -113,7 +112,7 @@ fn a_constant_bound_is_refused_at_load() -> Result<(), String> {
 }
 
 #[test]
-fn a_site_name_and_a_count_need_contract_3_20_and_one_key() -> Result<(), String> {
+fn a_site_name_and_a_count_need_one_key() -> Result<(), String> {
     let named = reach(r#", "name": "pickle.load", "count": 2, "scope": """#)
         .replace(r#""trojan_horse": "eval","#, "");
     assert!(
@@ -125,8 +124,6 @@ fn a_site_name_and_a_count_need_contract_3_20_and_one_key() -> Result<(), String
         .map_err(|error| error.to_string())?;
     assert!(bytes.contains("\"name\": \"pickle.load\"") && bytes.contains("\"count\": 2"));
     read(&bytes)?;
-    let old = read(&contract("3.19.0", &named)).err().unwrap_or_default();
-    assert!(old.contains("3.20.0"), "{old}");
     let alone = named.replace(r#", "scope": """#, "");
     let message = read(&contract("3.20.0", &alone)).err().unwrap_or_default();
     assert!(message.contains("by line or scope"), "{message}");

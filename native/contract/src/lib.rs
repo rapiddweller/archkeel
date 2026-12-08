@@ -22,7 +22,6 @@ pub use catalog::{
     declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
 };
 mod canonical;
-mod component;
 mod construct;
 mod contract;
 mod declarations;
@@ -90,12 +89,9 @@ pub mod window_patterns;
 mod words;
 
 pub use canonical::canonical_bytes;
-#[cfg(test)]
-pub(crate) use canonical::canonical_digest;
-pub use contract::parse;
 #[cfg(feature = "test-parse-count")]
 pub use contract::parse_count;
-pub use document::{declared_premise_id, declared_premises, Contract, ParsedContract};
+pub use document::{declared_premise_id, declared_premises, Contract};
 pub use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;

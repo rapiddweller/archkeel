@@ -78,17 +78,6 @@ pub(crate) fn nonempty<T: Wrap>(raw: &Json, label: &str) -> Parsed<T> {
     }
 }
 
-/// `_nonempty` of `item.get(key)` when the value is given.
-pub(crate) fn optional_nonempty<T: Wrap>(
-    item: &Object,
-    key: &str,
-    label: &str,
-) -> Parsed<Option<T>> {
-    given(item, key)
-        .map(|value| nonempty(value, &format!("{label}.{key}")))
-        .transpose()
-}
-
 /// `_nonempty` of a key that `fields` has proved present.
 pub(crate) fn nonempty_field<T: Wrap>(item: &Object, key: &str, label: &str) -> Parsed<T> {
     nonempty(present(item, key, label)?, &format!("{label}.{key}"))

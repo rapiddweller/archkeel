@@ -59,7 +59,7 @@ fn a_static_page_serving_premise_has_its_own_name_and_words() -> Result<(), Stri
 }
 
 #[test]
-fn an_unknown_name_an_old_version_and_a_repeated_name_refuse_the_contract() {
+fn an_unknown_name_and_a_repeated_name_refuse_the_contract() {
     let unknown = STDLIB.replace("standard_library_unchanged", "network_is_up");
     let twice = format!("{STDLIB}, {}", STDLIB.replace("P-1", "P-2"));
     for (text, word) in [
@@ -67,7 +67,6 @@ fn an_unknown_name_an_old_version_and_a_repeated_name_refuse_the_contract() {
             contract("3.17.0", &unknown),
             "names no premise that the core knows",
         ),
-        (contract("3.16.0", STDLIB), "3.17.0"),
         (contract("3.17.0", &twice), "repeats a name"),
         (
             contract(

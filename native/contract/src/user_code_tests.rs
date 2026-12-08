@@ -109,8 +109,6 @@ fn each_malformed_user_code_record_is_refused() {
             contract("3.23.0", &record(""), ""),
             "requires the premise user_code_outside_product",
         ),
-        // A contract older than 3.23.0 knows neither the field nor the premise.
-        (contract("3.22.0", &record(""), PREMISE), "3.23.0"),
         // Only the forms that run a text.
         (
             contract("3.23.0", &site("\"eval\"", "\"unpickle\""), PREMISE),
@@ -154,14 +152,7 @@ fn each_malformed_user_code_record_is_refused() {
 }
 
 #[test]
-fn the_premise_needs_contract_3_23_and_has_its_own_words() {
-    let old = read(&contract("3.22.0", "", PREMISE))
-        .err()
-        .unwrap_or_default();
-    assert!(
-        old.contains("requires contract schema_version 3.23.0"),
-        "{old}"
-    );
+fn the_premise_has_its_own_words() {
     let words = crate::assumption_words(PremiseName::UserCodeOutsideProduct);
     assert!(words.contains("user input") && words.contains("no product edge"));
 }

@@ -4,9 +4,6 @@
 
 //! The node grammar and the display policy for its keys.
 
-use crate::error::Parsed;
-use crate::json::{Json, Object};
-use crate::read::fields;
 use crate::version::ContractVersion;
 
 /// The schema of a directory contract file.
@@ -65,13 +62,12 @@ pub struct NodeField {
     pub name: &'static str,
     /// The display policy. The Core preservation test requires a decision for each key.
     pub projection: Option<ProjectionStatus>,
-    presence: Presence,
 }
 
 impl NodeField {
     const fn new(
         object: NodeObject,
-        presence: Presence,
+        _presence: Presence,
         name: &'static str,
         projection: Option<ProjectionStatus>,
     ) -> Self {
@@ -79,7 +75,6 @@ impl NodeField {
             object,
             name,
             projection,
-            presence,
         }
     }
 }
@@ -123,22 +118,3 @@ pub const NODE_FIELDS: &[NodeField] = &[
     NodeField::new(Scan, Required, "namespace", Some(Projected)),
     NodeField::new(Scan, Optional, "tsconfig", Some(Projected)),
 ];
-
-pub(crate) fn node_fields<'a>(
-    raw: &'a Json,
-    object: NodeObject,
-    root: bool,
-    label: &str,
-) -> Parsed<&'a Object> {
-    let mut required = Vec::new();
-    let mut optional = Vec::new();
-    for field in NODE_FIELDS.iter().filter(|field| field.object == object) {
-        match field.presence {
-            Required => required.push(field.name),
-            Optional => optional.push(field.name),
-            RootOnly if root => optional.push(field.name),
-            RootOnly => {}
-        }
-    }
-    fields(raw, &required, &optional, label)
-}

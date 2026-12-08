@@ -39,6 +39,8 @@ struct LocatedComponent {
 
 /// Read and validate a directory contract tree. The revision covers only the node files read.
 pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree, TreeError> {
+    #[cfg(feature = "test-parse-count")]
+    crate::contract::count_assembly();
     let bytes = reader
         .read(NODE_FILE)
         .map_err(|failure| read_error(NODE_FILE, failure))?
@@ -281,13 +283,7 @@ fn check_policy(contract: &Contract) -> Parsed<()> {
     check_rule_components(components, rules)?;
     if let Some(declarations) = declarations {
         if let Some(target) = &declarations.uml {
-            check_declared_graph(
-                components,
-                rules,
-                declarations,
-                target,
-                crate::graph::ComponentOrigin::Directory,
-            )?;
+            check_declared_graph(components, rules, declarations, target)?;
         }
     }
     Ok(())
