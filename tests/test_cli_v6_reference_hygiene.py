@@ -221,3 +221,48 @@ def test_a_hygiene_defect_keeps_the_run_from_pass_and_its_control_passes(
         gap["kind"] for gap in envelope["frame"]["collection_gaps"]
     }
     assert code in kinds, (name, sorted(kinds))
+
+
+GROUPED = {
+    "src/app/grp/a/__init__.py": "x = 1\n",
+    "src/app/grp/b/__init__.py": "y = 1\n",
+}
+
+
+def _grouped_nodes(*, empty: bool) -> dict[str, dict]:
+    nodes = {
+        "src/app/grp": _node("grp"),
+        "src/app/grp/a": _node("grp-a"),
+        "src/app/grp/b": _node("grp-b"),
+    }
+    if empty:
+        nodes["src/app/void"] = _node("void")
+    return nodes
+
+
+def _unscanned(release_core: Path, root: Path) -> list[str]:
+    envelope = _validate(release_core, root)
+    return [
+        gap["kind"] for gap in envelope["gaps"] if gap["kind"] == "reference.directory_unscanned"
+    ]
+
+
+def _grouped(root: Path, *, empty: bool, files: dict[str, str] | None = None) -> Path:
+    return project(
+        root,
+        "python",
+        {**FILES, **GROUPED, **(files or {})},
+        rules=[_plain("ASSIGN")],
+        nodes=_grouped_nodes(empty=empty),
+    )
+
+
+def test_a_grouping_node_with_scanned_children_is_no_unscanned_directory(
+    release_core: Path, tmp_path: Path
+) -> None:
+    assert _unscanned(release_core, _grouped(tmp_path, empty=False)) == []
+
+
+def test_a_node_with_an_empty_subtree_is_the_named_gap(release_core: Path, tmp_path: Path) -> None:
+    root = _grouped(tmp_path, empty=True, files={"src/app/void/NOTES.md": "none\n"})
+    assert _unscanned(release_core, root) == ["reference.directory_unscanned"]
