@@ -45,14 +45,14 @@ def red(done, *shown: str) -> None:  # type: ignore[no-untyped-def]
 
 
 def test_a_real_result_with_an_unknown_rule_and_a_gap_is_red() -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     assert result["frame"]["status"] == "UNKNOWN" and result["exit_code"] == 2
     done = gate(str(FIXTURES / "frame2.json"))
     red(done, "UNKNOWN")
 
 
 def test_an_all_pass_result_without_a_gap_is_historical(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     worse("PASS", result)
     result["gaps"] = []
     result["frame"]["collection_gaps"] = []
@@ -65,20 +65,20 @@ def test_an_all_pass_result_without_a_gap_is_historical(tmp_path: Path) -> None:
 
 
 def test_more_gaps_and_a_changed_rule_set_keep_unknown_red(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     result["gaps"] = result["gaps"] * 50
     result["frame"]["rules"]["NEW-RULE"] = ["forbidden_dependency", "UNKNOWN"]
     red(gate(save(tmp_path, "r.json", result)), "NEW-RULE is UNKNOWN")
 
 
 def test_a_fail_or_a_violation_is_red_and_the_log_names_it(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     violation(result)
     red(gate(save(tmp_path, "r.json", result)), f"rule {RULE} is FAIL", "violation:")
 
 
 def test_the_log_shows_ten_violations_and_counts_the_rest(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     violation(result, 500)
     done = gate(save(tmp_path, "r.json", result))
     red(done, "and 490 more violations")
@@ -108,7 +108,7 @@ def test_a_refusal_names_its_kind_and_a_missing_file_names_itself(tmp_path: Path
 
 
 def test_a_status_the_core_never_writes_is_red(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     worse("MAYBE", result)
     red(gate(save(tmp_path, "r.json", result)), "not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN")
 
@@ -118,7 +118,7 @@ def test_a_status_the_core_never_writes_is_red(tmp_path: Path) -> None:
 def test_missing_or_invalid_frame_status_is_red(
     tmp_path: Path, system: bool, status: str | None
 ) -> None:
-    frame = system_frame(tmp_path) if system else real("base.json")["frame"]
+    frame = system_frame(tmp_path) if system else real("frame2.json")["frame"]
     if status is None:
         frame.pop("status")
     else:
@@ -127,10 +127,10 @@ def test_missing_or_invalid_frame_status_is_red(
 
 
 def test_an_exit_code_that_its_statuses_do_not_give_is_red(tmp_path: Path) -> None:
-    unknown = real("base.json")
+    unknown = real("frame2.json")
     unknown["exit_code"] = 0  # UNKNOWN must not read as PASS
     red(gate(save(tmp_path, "u.json", unknown)), "exit code 0 differs from 2")
-    counted = real("base.json")
+    counted = real("frame2.json")
     violation(counted)
     counted["frame"]["details"] = {}
     red(gate(save(tmp_path, "c.json", counted)), "counts 1 violations and lists 0")
@@ -145,7 +145,7 @@ def test_a_newline_in_a_message_never_starts_a_log_line(tmp_path: Path) -> None:
 
 def system_frame(tmp_path: Path, **changes: object) -> dict[str, object]:
     """The bare frame of a system run: one rule set, two parts named in the coverage (D1)."""
-    result = real("base.json")
+    result = real("frame2.json")
     worse("UNKNOWN", result)
     frame = result["frame"]
     frame["rules"]["SHELL-RULE"] = ["forbidden_dependency", "PASS"]
@@ -196,7 +196,7 @@ def test_a_frame_without_a_built_in_rule_is_red(tmp_path: Path, built_in: str) -
 
 
 def test_a_conditional_pass_result_is_historical(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     worse("CONDITIONAL_PASS", result)
     result["gaps"] = []
     result["frame"]["collection_gaps"] = []
@@ -213,7 +213,7 @@ def test_a_conditional_pass_result_is_historical(tmp_path: Path) -> None:
     [("PASS", 0, True), ("CONDITIONAL_PASS", 0, True), ("FAIL", 1, False), ("UNKNOWN", 2, False)],
 )
 def test_rule_status_policy(tmp_path: Path, status: str, code: int, accepted: bool) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     worse(status, result)
     result["frame"]["status"] = status
     result["status"] = status
@@ -224,7 +224,7 @@ def test_rule_status_policy(tmp_path: Path, status: str, code: int, accepted: bo
 
 @pytest.mark.parametrize("system", [False, True])
 def test_an_overall_fail_with_no_fail_rows_is_red(tmp_path: Path, system: bool) -> None:
-    frame = system_frame(tmp_path) if system else real("base.json")["frame"]
+    frame = system_frame(tmp_path) if system else real("frame2.json")["frame"]
     frame["status"] = "FAIL"
     red(
         gate(save(tmp_path, "fail.json", {"frame": frame, "status": "FAIL", "exit_code": 1})),
