@@ -2,16 +2,14 @@
   "schema": "archkeel-contract-6",
   "id": "native-facts",
   "responsibilities": [
-    "The typed facts, defined once: closed kinds, newtype ids, reason codes, the protocol 9 wire and the generated schema (AD-345).",
-    "Define the typed observations, evidence references, coverage and blockers once (AD-1720).",
-    "Publish the neutral language key for the one capability authority, #8.",
-    "Own the shared kernel vocabulary for typed facts across the native components (AD-1840).",
-    "Publish runtime site kinds for collectors and the model.",
-    "Publish the TypeScript assembly request for the collector."
+    "Define the typed facts once: closed kinds, newtype ids, the reason codes of the frame and the types of observations, evidence references, coverage and blockers (AD-345, AD-1720).",
+    "Own the shared vocabulary of the native crates: the neutral language key of the one capability authority and the runtime site kinds (AD-1840).",
+    "Generate the schemas of the protocol from the types."
   ],
   "forbidden_responsibilities": [
-    "Reading a snapshot, parsing source and storing facts.",
-    "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720)."
+    "Reading a snapshot, parsing source or storing facts.",
+    "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720).",
+    "Deciding a rule or a verdict."
   ],
   "requires": [],
   "decided_by": "architect",

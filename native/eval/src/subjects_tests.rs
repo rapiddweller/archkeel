@@ -56,7 +56,7 @@ fn subjects_with(
         subjects,
         builtins,
     };
-    Some(check(&contract.rules()[0], contract.components(), &names))
+    Some(check(&contract.rules()[0], &names))
 }
 
 fn forbidden(fields: &str) -> String {
@@ -152,7 +152,7 @@ fn a_target_side_reads_every_module_and_a_source_side_only_the_domain() {
             targets,
             builtins: &[],
         };
-        check(&contract.rules()[0], contract.components(), &names)
+        check(&contract.rules()[0], &names)
     };
     assert_eq!(
         check_with(vec!["x.a.m"], vec!["x.a.m", "x.b.m"]),

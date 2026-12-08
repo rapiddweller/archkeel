@@ -50,11 +50,11 @@ pub(crate) fn planned(components: &[Component]) -> impl Iterator<Item = &str> {
 }
 
 /// The subject check of one rule.
-pub(crate) fn check(rule: &Rule, components: &[Component], names: &Names<'_>) -> Subjects {
+pub(crate) fn check(rule: &Rule, names: &Names<'_>) -> Subjects {
     let count = |selectors: &[&str]| any_in(&names.subjects, selectors);
     let sides: Vec<Vec<&str>> = match rule {
         Rule::FileSize(_) => Vec::new(),
-        Rule::ForbiddenDependency(rule) => return forbidden(rule, components, names),
+        Rule::ForbiddenDependency(rule) => return forbidden(rule, names),
         Rule::ExternalDependencyScope(rule) => [rule.allowed_sources(), rule.exact_sources()]
             .into_iter()
             .filter(|side| !side.is_empty())
@@ -102,8 +102,8 @@ fn texts(selectors: &[Selector]) -> Vec<&str> {
 
 /// `forbidden_dependency`: the sides of `DependencySelector.select`. A target that names a
 /// builtin target or an import namespace has no target side.
-fn forbidden(rule: &ForbiddenDependency, components: &[Component], names: &Names<'_>) -> Subjects {
-    let [source, target] = dependency_sides(rule, components);
+fn forbidden(rule: &ForbiddenDependency, names: &Names<'_>) -> Subjects {
+    let [source, target] = dependency_sides(rule);
     let target_side = !(*rule.target_kind() == TargetKind::ImportNamespace
         || names
             .builtins

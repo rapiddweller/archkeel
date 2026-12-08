@@ -74,7 +74,7 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 let source = import.source_module();
                 match rule {
                     Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                        dependency_sides(rule, model.contract().components())[0].matches(source)
+                        dependency_sides(rule)[0].matches(source)
                     }
                     Rule::SiblingIsolation(rule) => rule
                         .members()

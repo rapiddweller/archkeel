@@ -10,7 +10,7 @@
 
 use archkeel_contract::{Component, Contract, DecidedBy, PresenceKind, Rule, TargetKind};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{claims, in_scope, Graph};
+use archkeel_model::{claims, in_scope, Graph, Model};
 
 /// One reference finding: the code, the pointer, the subject and the claim.
 pub(crate) type Finding = (GapKind, String, String, String);
@@ -327,35 +327,30 @@ pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
         .collect()
 }
 
-/// The packages and exact modules with no scanned module (`reference.package_unscanned`).
-pub(crate) fn unscanned(contract: &Contract, graph: &Graph) -> Vec<Finding> {
-    let modules: Vec<&str> = graph.module_rows().map(|(_, m)| m.name()).collect();
-    let mut found = Vec::new();
-    for (index, component) in contract.components().iter().enumerate() {
-        for (item, package) in component.packages().iter().enumerate() {
-            let package = package.as_text();
-            if !modules.iter().any(|module| in_scope(module, package)) {
-                found.push((
-                    GapKind::ReferencePackageUnscanned,
-                    format!("/components/{index}/packages/{item}"),
-                    package.to_owned(),
-                    "The component package has no scanned module.".to_owned(),
-                ));
-            }
-        }
-        for (item, exact) in component.exact_modules().iter().enumerate() {
-            let exact = exact.as_text();
-            if !modules.contains(&exact) {
-                found.push((
-                    GapKind::ReferencePackageUnscanned,
-                    format!("/components/{index}/exact_modules/{item}"),
-                    exact.to_owned(),
-                    "The exact module has no scanned source file.".to_owned(),
-                ));
-            }
-        }
-    }
-    found
+/// The nodes whose directory holds no scanned module (`reference.directory_unscanned`). A directory
+/// node claims the modules of its directory; a node with none is stale or points at nothing. The
+/// root node owns the rest of the tree and may hold none.
+pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
+    model
+        .component_rows()
+        .enumerate()
+        .filter(|(_, component)| {
+            component
+                .path()
+                .as_deref()
+                .is_some_and(|dir| !dir.is_empty())
+                && component.exact_modules().is_empty()
+                && component.packages().is_empty()
+        })
+        .map(|(index, component)| {
+            (
+                GapKind::ReferenceDirectoryUnscanned,
+                format!("/components/{index}"),
+                component.label().as_text().to_owned(),
+                "The directory of the node holds no scanned module.".to_owned(),
+            )
+        })
+        .collect()
 }
 
 /// Check declared API entries against scanned modules and their stated exports.

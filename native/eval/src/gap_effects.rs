@@ -301,7 +301,7 @@ fn read_set(
             ..read.in_scope(module.is_none_or(selects))
         },
         Rule::ForbiddenDependency(rule) => {
-            let [sources, _] = dependency_sides(rule, model.contract().components());
+            let [sources, _] = dependency_sides(rule);
             let unowned = |name: &str| owner_of(model.components(), name).is_none();
             let exempt = |name: &str| rule.allowed_sources().iter().any(|a| a.as_text() == name);
             ReadSet {

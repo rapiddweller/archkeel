@@ -2,26 +2,18 @@
   "schema": "archkeel-contract-6",
   "id": "native-report",
   "responsibilities": [
-    "Publish the report to the core through one root: the Report frame, its check and the ruling, and the manifest of the crate (AD-361, AD-371).",
-    "Use the evaluator's verdict type in the engine frame.",
-    "Encode the verdict from eval and hold the run proof.",
-    "Name ruling errors, rule kinds and UNKNOWN reasons, and write construct violation rows.",
-    "Build bounded topology and Explorer projections from the model, ruling and validated source records.",
-    "Project the evidence and typed data of the requested harness rows.",
-    "Render the static HTML page of one engine frame and derive its script hashes at build time (AD-440, AD-496, AD-498).",
-    "Write the bytes of one engine frame of the core (AD-388).",
-    "Write the status and rule verdicts supplied by eval, with the violation evidence and the explain part (AD-2610, AD-484).",
-    "Name each PASS that holds only under a declared trojan horse reach, with the trojan horse sites, and each applied declaration (AD-664)."
+    "Publish the verification result of one run, once: the ruling of the frame, the typed evidence and the key `verification` with its counts, findings, gaps, unknown rules, premises and windows (AD-361, AD-388).",
+    "Preserve the semantics of Eval: write each status and rule verdict as Eval decided it, with the violation evidence, the explain part and the premises of each pass (AD-2610, AD-484, AD-664).",
+    "Encode the run proof and the rule kinds; name ruling errors and the reasons of UNKNOWN.",
+    "Build the bounded topology and the Explorer records from the model and the validated source records, and project the typed data of the harness rows.",
+    "Write the bytes of one engine frame of the core, and refuse a part of the core that holds a key of the ruling."
   ],
   "forbidden_responsibilities": [
-    "Holding a check, a builder or markup.",
-    "Using the core or collector runner, or linking a collector directly (AD-359, AD-406).",
-    "Checking a payload and reading the model.",
-    "Building a row from an outcome of the evaluator.",
-    "Deciding a verdict and writing the bytes of an engine frame.",
-    "Reading the model, the evaluator or the contract, and inferring a verdict.",
-    "Deciding a key of the frame.",
-    "Deciding rule or run verdicts, rendering markup and checking a payload."
+    "Deciding a rule or a run verdict, or inferring one from the model, the evaluator or the contract.",
+    "Rendering a page or any markup: the interactive view belongs to Studio and the human text to the shell, which both read the published result.",
+    "Counting or grouping anywhere else: this crate is the one place that counts.",
+    "Using the core or a collector runner, or linking a collector (AD-359, AD-406).",
+    "Checking a collector payload: Store validates it once."
   ],
   "requires": [
     {

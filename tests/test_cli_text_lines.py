@@ -18,6 +18,7 @@ from python_interface_plants import DEFINES, IMPL, LIB, Plant, build
 from test_cli_core_only_boundary import frame
 from test_cli_native_python_imports import verdict
 from test_cli_text_output import _run, environment  # noqa: F401
+from verification_literals import finding, result
 
 from archkeel.cli.core_frame import Status
 
@@ -33,6 +34,12 @@ def _violations(count: int) -> dict:
     row = document["details"]["R1"][0]
     document["details"]["R1"] = [dict(row, source=f"app.m{n}") for n in range(count)]
     document["violations"] = {"R1": count}
+    document["verification"] = result(
+        "FAIL",
+        {"FAIL": 1},
+        findings_count=count,
+        findings=[finding("R1", f"app.m{n}", "app.b") for n in range(count)],
+    )
     return document
 
 

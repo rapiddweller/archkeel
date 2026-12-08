@@ -10,6 +10,7 @@ import json
 import pytest
 from test_cli_core_only_boundary import frame
 from test_cli_text_output import _run
+from verification_literals import result
 from test_cli_text_output import environment as environment
 
 from archkeel.cli.core_frame import Status
@@ -20,6 +21,21 @@ def test_a_pass_under_a_premise_is_never_the_bare_word(capsys: pytest.CaptureFix
     document = json.loads(frame(Status.PASS))
     rule = next(iter(document["rules"]))
     document["premises"] = {rule: [{"kind": "external_user", "subject": "app.api:serve"}]}
+    document["verification"] = result(
+        "PASS",
+        {"PASS": 1},
+        premises=[
+            {
+                "rule": rule,
+                "kind": "external_user",
+                "subject": "app.api:serve",
+                "premise_id": None,
+                "decided_by": None,
+                "authored_by": None,
+                "approved_by": None,
+            }
+        ],
+    )
     done, text = _run(document, ["validate", "--text"], capsys)
     first = text.splitlines()[0]
     assert done == 0, text

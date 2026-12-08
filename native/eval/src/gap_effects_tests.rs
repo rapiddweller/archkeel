@@ -60,7 +60,7 @@ pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
 /// The model of the reply whose first three files are the modules `APP`, `STORE` and `LOOSE`: the directory of a
 /// component owns the files below it (v6), so each module needs a file below its directory. The path moves in
 /// every record of the reply that names it.
-fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {
+pub(crate) fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {
     let facts = facts()?;
     let places = [
         (APP, "shop/app/orders.py"),
