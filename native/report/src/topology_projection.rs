@@ -124,11 +124,6 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
                 name,
                 parent: None,
                 part: None,
-                packages: component
-                    .packages()
-                    .iter()
-                    .map(|p| p.as_text().to_owned())
-                    .collect(),
                 exact_modules: component
                     .exact_modules()
                     .iter()

@@ -62,9 +62,7 @@ def _components(topology: Topology) -> list[str]:
         lines.append(f"- Status: {status}")
         lines.append(f"- Layer: {item.layer or 'not set'}")
         lines.append(f"- Parent: {_code(item.parent) if item.parent else 'none'}")
-        lines += ["", "Packages:", ""]
-        lines += _bullets(item.packages, code=True)
-        lines += ["Exact modules:", ""]
+        lines += ["", "Exact modules:", ""]
         lines += _bullets(item.exact_modules, code=True)
         lines += ["Responsibilities:", ""]
         lines += _bullets(item.responsibilities)

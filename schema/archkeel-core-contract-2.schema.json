@@ -195,13 +195,6 @@
           "description": "The name that a person reads.",
           "$ref": "#/$defs/ComponentLabel"
         },
-        "packages": {
-          "description": "The packages that the component owns.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Package"
-          }
-        },
         "responsibilities": {
           "description": "What the element is responsible for.",
           "type": "array",
@@ -311,7 +304,6 @@
       "required": [
         "id",
         "label",
-        "packages",
         "responsibilities",
         "forbidden_responsibilities",
         "provenance"
@@ -323,10 +315,6 @@
     },
     "ComponentLabel": {
       "description": "The label of a component. A `requires` entry and a rule name a component by its label.",
-      "type": "string"
-    },
-    "Package": {
-      "description": "A package or a module that a component owns: dotted names.",
       "type": "string"
     },
     "Requirement": {
@@ -384,6 +372,10 @@
           "const": "agent"
         }
       ]
+    },
+    "Package": {
+      "description": "A package or a module that a component owns: dotted names.",
+      "type": "string"
     },
     "Lifecycle": {
       "description": "A planned component owns no module yet.",

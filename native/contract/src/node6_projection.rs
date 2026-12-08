@@ -251,7 +251,6 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
     let component = Component {
         id: ItemId::wrap(p.id.to_owned()),
         label: ComponentLabel::wrap(p.id.to_owned()),
-        packages: Vec::new(),
         exact_modules: Vec::new(),
         responsibilities: p
             .responsibilities

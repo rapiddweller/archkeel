@@ -34,7 +34,6 @@ def _frame(edges: list[dict[str, object]]) -> dict[str, object]:
             "id": name,
             "name": name,
             "parent": None,
-            "packages": [],
             "exact_modules": [],
             "planned": False,
             "layer": None,

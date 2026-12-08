@@ -38,10 +38,6 @@ fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
     for (index, component) in contract.components().iter().enumerate() {
         let at = |field| format!("/components/{index}/{field}");
         found.list(
-            &at("packages"),
-            component.packages().iter().map(|p| p.as_text()),
-        );
-        found.list(
             &at("exact_modules"),
             component.exact_modules().iter().map(|p| p.as_text()),
         );
@@ -340,7 +336,6 @@ pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
                 .as_deref()
                 .is_some_and(|dir| !dir.is_empty())
                 && component.exact_modules().is_empty()
-                && component.packages().is_empty()
         })
         .map(|(index, component)| {
             (
