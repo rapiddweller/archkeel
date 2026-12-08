@@ -104,7 +104,10 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
 
     let root = crate::tests::repository("F-architecture");
     let scan = || {
-        let identity = crate::tests::identity(root.to_str().unwrap());
+        let identity = crate::Identity {
+            config: "shop/archkeel.toml",
+            ..crate::tests::identity(root.to_str().unwrap())
+        };
         let clock = None::<&fn() -> Duration>;
         LanguagePrepared::prepare(&identity, Some(1 << 26), clock, true)
             .unwrap()
