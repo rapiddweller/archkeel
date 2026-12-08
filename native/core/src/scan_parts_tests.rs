@@ -415,3 +415,18 @@ fn a_declared_requires_does_not_decide_a_dependency_rule_across_the_profiles() {
         summary(&frame)
     );
 }
+
+/// A symbol-level port of the Python part is no concern of the TypeScript part: its collector refuses only the
+/// symbol ports of its own namespace.
+#[test]
+fn a_symbol_port_of_the_python_part_does_not_refuse_the_typescript_part() {
+    let root = mixed("mixed-g");
+    let mut py = node(&root, "py/src/p/.archkeel.json");
+    py["provides"] = json!([{"id": "api", "operations": [{"name": "run", "binding": "p.x:run"}]}]);
+    let mut web = node(&root, "ts/src/t/.archkeel.json");
+    web["requires"] = json!([{"component": "py", "rationale": "Call the Python service.", "through": ["api.run"]}]);
+    write(&root, "py/src/p/.archkeel.json", &py);
+    write(&root, "ts/src/t/.archkeel.json", &web);
+    let frame = system_mixed(&root);
+    assert_ne!(frame["outcome"], "refused", "{frame}");
+}
