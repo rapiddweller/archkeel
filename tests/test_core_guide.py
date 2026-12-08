@@ -15,7 +15,6 @@ APP = Component(
     id="COMP-APP",
     name="app",
     parent=None,
-    packages=("app",),
     exact_modules=("app.main",),
     planned=False,
     layer="application",
@@ -28,7 +27,6 @@ BASE = Component(
     id="COMP-BASE",
     name="base",
     parent=None,
-    packages=("base", "base.types"),
     exact_modules=(),
     planned=True,
     layer=None,
@@ -81,10 +79,6 @@ The core lists every component and requirement of the contract.
 - Layer: application
 - Parent: none
 
-Packages:
-
-- `app`
-
 Exact modules:
 
 - `app.main`
@@ -106,11 +100,6 @@ Public interfaces:
 - Status: planned
 - Layer: not set
 - Parent: none
-
-Packages:
-
-- `base`
-- `base.types`
 
 Exact modules:
 

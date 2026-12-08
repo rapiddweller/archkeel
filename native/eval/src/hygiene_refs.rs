@@ -38,10 +38,6 @@ fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
     for (index, component) in contract.components().iter().enumerate() {
         let at = |field| format!("/components/{index}/{field}");
         found.list(
-            &at("packages"),
-            component.packages().iter().map(|p| p.as_text()),
-        );
-        found.list(
             &at("exact_modules"),
             component.exact_modules().iter().map(|p| p.as_text()),
         );
@@ -332,9 +328,7 @@ pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
 /// in its directory or below is stale or points at nothing. The root node owns the rest of the tree and
 /// may hold none.
 pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
-    let holds = |component: &Component| {
-        !component.exact_modules().is_empty() || !component.packages().is_empty()
-    };
+    let holds = |component: &Component| !component.exact_modules().is_empty();
     let scanned_dirs: Vec<String> = model
         .component_rows()
         .filter(|component| holds(component))

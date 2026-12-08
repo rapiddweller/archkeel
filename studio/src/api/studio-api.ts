@@ -5,7 +5,7 @@ import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
 import { isVerificationPage, joinRowParts } from "./studio-api-verification.js";
-export { EditRejected, isEditAnswer, readContract, sendEdit } from "./studio-api-contract.js";
+export { EditRejected, isEditAnswer, readContract, rescanViews, sendEdit } from "./studio-api-contract.js";
 import type { VerificationPage } from "../model/verification-model.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
 
@@ -404,18 +404,27 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
 }
 
 // One page of the published verification result, or the answer for a Discovery.
-export async function fetchVerification(cursor?: string): Promise<VerificationPage> {
-  const first = await request("verification", { cursor, limit: 50 });
+export async function fetchVerification(cursor?: string, previous = false): Promise<VerificationPage> {
+  const first = await request("verification", { cursor, limit: 50, previous: previous ? "1" : undefined });
   // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
   const later: unknown[] = [];
   let last: unknown = first;
   while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(":")) {
-    last = await request("verification", { cursor: last.next_cursor, limit: 50 });
+    last = await request("verification", { cursor: last.next_cursor, limit: 50, previous: previous ? "1" : undefined });
     later.push(last);
   }
   const value = joinRowParts(first, later);
   if (!isVerificationPage(value)) throw new Error("Invalid verification reply.");
   return value;
+}
+
+// The run before the current one, kept by the server: null when there is none.
+export async function fetchPreviousVerification(): Promise<VerificationPage | null> {
+  try { return await fetchVerification(undefined, true); }
+  catch (error) {
+    if (error instanceof Error && error.message === "There is no previous run.") return null;
+    throw error;
+  }
 }
 
 export async function fetchRules(cursor?: string): Promise<RulePage> {

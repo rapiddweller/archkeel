@@ -18,7 +18,6 @@ use crate::contract::parse_rules;
 use crate::declarations::{declarations_object, finish, later_records};
 use crate::json::{read, Json};
 use crate::model_declarations::Declarations as DeclarationRecords;
-use crate::node::NODE_FEATURES;
 use crate::rule::Rule;
 
 /// The value as the contract crate's own JSON tree.
@@ -35,7 +34,7 @@ impl<'de> Deserialize<'de> for Rules {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
         match contract_json::<D::Error>(&value)? {
-            Json::Array(items) => parse_rules(NODE_FEATURES, &items)
+            Json::Array(items) => parse_rules(&items)
                 .map(Self)
                 .map_err(|error| D::Error::custom(error.message)),
             _ => Err(D::Error::custom("rules must be an array")),
@@ -74,7 +73,7 @@ impl<'de> Deserialize<'de> for Declarations {
         let json = contract_json::<D::Error>(&value)?;
         let read_all = || -> Result<Declarations, crate::error::ParseError> {
             let object = declarations_object(&json)?;
-            let records = finish(object, later_records(object, NODE_FEATURES)?)?;
+            let records = finish(object, later_records(object)?)?;
             let uml = crate::json::field(object, "uml")
                 .map(crate::node_uml::read)
                 .transpose()?;

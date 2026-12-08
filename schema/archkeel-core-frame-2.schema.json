@@ -3715,12 +3715,6 @@
             "null"
           ]
         },
-        "packages": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "exact_modules": {
           "type": "array",
           "items": {
@@ -3777,7 +3771,6 @@
         "contract_digest",
         "name",
         "parent",
-        "packages",
         "exact_modules",
         "planned",
         "layer",

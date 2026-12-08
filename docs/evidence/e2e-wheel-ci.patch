@@ -1,0 +1,20 @@
+diff --git a/.github/workflows/native-wheels.yml b/.github/workflows/native-wheels.yml
+index fe8bdd64e..6486243b5 100644
+--- a/.github/workflows/native-wheels.yml
++++ b/.github/workflows/native-wheels.yml
+@@ -130,6 +130,15 @@ jobs:
+       - name: Run the installed wheel smoke test
+         run: uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
+ 
++      # Acceptance on the installed product: a clean Python 3.12 venv that holds only the wheel,
++      # with the real Core, Studio and MCP, and the headless Chrome of the runner.
++      - name: Run the v6 end-to-end workflow on the installed wheel
++        if: matrix.artifact == 'macos-arm64'
++        run: |
++          ARCHKEEL_E2E_WHEEL="$(ls $PWD/dist/native/*.whl)" \
++            uv run --locked --extra mcp python -m pytest -p no:xdist -q \
++            tests/test_e2e_v6_workflow.py tests/test_e2e_v6_browser.py
++
+       - name: Upload the platform wheel
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+         with:

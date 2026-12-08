@@ -18,6 +18,11 @@ use crate::policy::reference::safe;
 
 const BUILTIN: [&str; 6] = ["bool", "integer", "number", "text", "bytes", "unit"];
 
+/// Whether the name is a builtin type.
+pub(crate) fn is_builtin(value: &str) -> bool {
+    BUILTIN.contains(&value)
+}
+
 /// A builtin, a type of this component (`Name`) or a type of another (`component.Name`).
 fn type_name(value: &str) -> bool {
     BUILTIN.contains(&value)
@@ -58,7 +63,6 @@ macro_rules! checked {
         }
         impl $name {
             /// The text of the name.
-            #[allow(dead_code, reason = "S8 reads the type names")]
             pub(crate) fn as_str(&self) -> &str {
                 &self.0
             }

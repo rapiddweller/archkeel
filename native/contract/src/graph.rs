@@ -115,16 +115,12 @@ fn plain_entity(id: ItemId, kind: EntityKind, name: String, language: String) ->
     }
 }
 
-/// A sole package names the component; multiple packages keep the component label.
+/// The component entity, named by the component label.
 fn owner(component: &Component) -> Entity {
-    let name = match component.packages.as_slice() {
-        [package] => package.0.clone(),
-        _ => component.label.0.clone(),
-    };
     let mut entity = plain_entity(
         component.id.clone(),
         EntityKind::Component,
-        name,
+        component.label.0.clone(),
         "architecture".to_owned(),
     );
     entity.responsibilities = sorted(&component.responsibilities);

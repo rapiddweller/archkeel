@@ -28,7 +28,9 @@ fn replay_frozen_construct_rows() -> Result<(), Box<dyn std::error::Error>> {
     for case in cases {
         let root =
             archkeel_contract::testing::root_node_of_rules_and_declarations(&case["contract"]);
-        let contract = archkeel_contract::testing::tree(&[("", root)])?.as_contract();
+        let contract = archkeel_contract::testing::tree(&[("", root)])?
+            .comparison()
+            .clone();
         let rule = contract.rules().first().ok_or("no replay rule")?;
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());

@@ -4,15 +4,16 @@
 """The door verdict and the frame verdict have different proof obligations."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
-from test_cli_native_python_imports import BASE, command, project, rows, verdict
+from test_cli_native_python_imports import BASE, command, project, rows, rules, verdict
 
 WINDOWS = "WINDOWS-ACCEPTED"
 
 
-def _project(root: Path, source: str) -> Path:
-    tree = project(root, {**BASE, "src/app/client.py": source})
+def _project(root: Path, source: str, **fixture: Any) -> Path:
+    tree = project(root, {**BASE, "src/app/client.py": source}, **fixture)
     assert (tree / "src/app/client/__init__.py").is_file()  # a component file is a package
     return tree
 
@@ -110,7 +111,9 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
 
 
 def test_no_open_window_passes(release_core: Path, tmp_path: Path):
-    root = _project(tmp_path, "import os\n")
+    # The default FORBID rule contradicts the grant of `client` to `service`: that hygiene gap keeps
+    # the whole verdict UNKNOWN, so this test names only the rules that do not contradict.
+    root = _project(tmp_path, "import os\n", contract_rules=rules()[1:])
     result = verdict(release_core, root)
     assert rows(result)[WINDOWS] == "PASS"
     assert result["frame"]["windows"][WINDOWS] == []
