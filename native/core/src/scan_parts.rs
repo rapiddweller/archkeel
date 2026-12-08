@@ -83,6 +83,8 @@ pub(super) fn parts_run(
             collector,
             contracts,
         } = ready;
+        #[cfg(test)]
+        super::COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
         match collector.collect(clock, request.explorer) {
             Ok(scanned) => scans.push((id, scanned, contracts)),
             Err(refusal) => return stopped(request, &format!("system: part {id}: {refusal}")),

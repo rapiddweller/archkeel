@@ -445,3 +445,126 @@ fn a_symbol_port_of_the_python_part_does_not_refuse_the_typescript_part() {
     let frame = system_mixed(&root);
     assert_ne!(frame["outcome"], "refused", "{frame}");
 }
+
+/// A window belongs to ITS part: in a system of two parts that each hold one window, the window carries the component
+/// and the file of its own part, and the fact that binds it lies in the coverage of that part and of no other.
+#[test]
+fn a_window_stays_bound_to_the_facts_and_the_file_of_its_part() {
+    let root = repo("system-window");
+    fs::write(
+        root.join("alpha/src/a/x.py"),
+        "def run():\n    exec(\"1\")\n    return 1\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("beta/src/b/y.py"),
+        "import a.x\n\n\ndef go():\n    exec(\"2\")\n    return a.x.run()\n",
+    )
+    .unwrap();
+    let frame = system(&root);
+    let windows = frame["windows"]["WINDOWS-ACCEPTED"].as_array().unwrap();
+    assert_eq!(windows.len(), 2, "{}", frame["windows"]);
+    let coverage = frame["coverage"].as_array().unwrap();
+    let files_of = |part: &str| -> Vec<Value> {
+        let row = coverage
+            .iter()
+            .find(|row| row["part"] == part)
+            .expect("the coverage of the part");
+        row["source_observations"]["files"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    for (part, other) in [("alpha", "beta"), ("beta", "alpha")] {
+        let own: Vec<&Value> = windows
+            .iter()
+            .filter(|w| {
+                w["file"]
+                    .as_str()
+                    .is_some_and(|f| f.starts_with(&format!("{part}/")))
+            })
+            .collect();
+        assert_eq!(own.len(), 1, "one window in {part}: {windows:?}");
+        let component = &own[0]["component"];
+        assert_eq!(component["component_id"], part, "{part}: {component}");
+        let bound = |files: Vec<Value>| {
+            files.iter().any(|file| {
+                file["id"] == component["module_fact_id"]
+                    && file["evidence_id"] == component["evidence"]
+            })
+        };
+        assert!(
+            bound(files_of(part)),
+            "{part}: the fact is not in its own coverage"
+        );
+        assert!(
+            !bound(files_of(other)),
+            "{part}: the fact is in the coverage of {other}"
+        );
+    }
+}
+
+fn refusal(frame: &Value) -> String {
+    assert_eq!(frame["outcome"], "refused", "{frame}");
+    frame["reason"].as_str().unwrap().to_owned()
+}
+
+/// (b1) An invalid node in a LATER part refuses the whole run by its path, before any part is collected.
+#[test]
+fn an_invalid_node_of_a_later_part_refuses_the_run_before_any_collection() {
+    let root = repo("system-b1");
+    let mut beta = node(&root, "beta/src/b/.archkeel.json");
+    beta["unknown_key"] = json!(true);
+    write(&root, "beta/src/b/.archkeel.json", &beta);
+    let before = super::COLLECTION_STARTS.get();
+    let reason = refusal(&system(&root));
+    assert!(
+        reason.contains("beta/src/b/.archkeel.json") && reason.contains("unknown_key"),
+        "{reason}"
+    );
+    assert_eq!(
+        super::COLLECTION_STARTS.get(),
+        before,
+        "a part was collected"
+    );
+}
+
+/// (b2) A part configuration that names an external collector refuses the run by the id of the part: the core runs
+/// only its own collector.
+#[test]
+fn a_part_configuration_naming_an_external_collector_refuses_the_run_by_its_part() {
+    let root = repo("system-b3");
+    let config = fs::read_to_string(root.join("beta/src/b/archkeel.toml")).unwrap();
+    fs::write(
+        root.join("beta/src/b/archkeel.toml"),
+        format!("{config}\ncollector_argv = [\"/unused\"]\n"),
+    )
+    .unwrap();
+    let before = super::COLLECTION_STARTS.get();
+    let reason = refusal(&system(&root));
+    assert!(
+        reason.contains("part beta") && reason.contains("the configured collector"),
+        "{reason}"
+    );
+    assert_eq!(
+        super::COLLECTION_STARTS.get(),
+        before,
+        "a part was collected"
+    );
+}
+
+/// (b3) A rule that the core cannot decide for the profile of its source is refused by its rule id.
+#[test]
+fn a_rule_that_a_profile_cannot_decide_is_refused_by_its_rule_id() {
+    let root = fixture_repository("system-b4", "U-two-ts");
+    let mut shop = node(&root, ".archkeel.json");
+    shop["rules"].as_array_mut().unwrap().push(json!({"id": "SYMBOL", "kind": "forbidden_dependency",
+        "source": "ua", "target": "ub", "target_symbol": "item", "include_type_checking": true,
+        "rationale": "Keep the boundary.", "provenance": ["docs/target.md"], "decided_by": "architect"}));
+    write(&root, ".archkeel.json", &shop);
+    let mut asked = request(&root);
+    asked["system"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    let reason = refusal(&frame(&asked).0);
+    assert!(reason.contains("SYMBOL"), "{reason}");
+}
