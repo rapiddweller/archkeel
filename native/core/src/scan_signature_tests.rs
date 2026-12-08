@@ -33,8 +33,11 @@ fn put(root: &std::path::Path, path: &str, value: &Value) {
 
 /// `lib` declares `api.decide` bound to `app.lib.impl:decide`; `cli` may call it. `code` is `impl.py`.
 fn plant(name: &str, code: &str, signature: &Value, rule: bool) -> Value {
+    plant_at(name, code, signature, (rule, "app.lib.impl:decide"))
+}
+
+fn plant_at(name: &str, code: &str, signature: &Value, (rule, binding): (bool, &str)) -> Value {
     let root = fixture_repository(name, "e2e-v6-python");
-    fs::remove_file(root.join("src/app/cli/shortcut.py")).unwrap();
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\n",
@@ -54,12 +57,18 @@ fn plant(name: &str, code: &str, signature: &Value, rule: bool) -> Value {
     put(&root, ".archkeel.json", &shop);
     let mut lib = node("lib");
     lib["types"] = json!([{"kind": "opaque", "name": "Order"}]);
-    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide", "signature": signature}]}]);
+    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": binding, "signature": signature}]}]);
     put(&root, "src/app/lib/.archkeel.json", &lib);
     let mut cli = node("cli");
     cli["requires"] = json!([{"component": "lib", "rationale": "Decide through the library.", "through": ["api.decide"]}]);
     put(&root, "src/app/cli/.archkeel.json", &cli);
     fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
+    // The fixture keeps a controllable violation in `main.py`; this plant uses the published operation only.
+    fs::write(
+        root.join("src/app/cli/main.py"),
+        "from app.lib.impl import decide\n\n\ndef run(amount: int) -> bool:\n    return decide(amount)\n",
+    )
+    .unwrap();
     frame(&request(&root)).0
 }
 
@@ -204,4 +213,62 @@ fn a_binding_that_the_code_does_not_define_is_unknown() {
     );
     let hold = frame["rule_holds"]["SIG"].to_string();
     assert!(hold.contains("no observed definition"), "{hold}");
+}
+
+const METHOD: &str =
+    "class Service:\n    def decide(self, amount: int) -> bool:\n        return amount > 0\n";
+
+fn method_signature() -> Value {
+    json!({"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"})
+}
+
+/// The receiver is measured (an instance method of the collector): the comparison leaves it out.
+#[test]
+fn a_method_with_a_measured_receiver_is_compared_without_the_receiver() {
+    let at = "app.lib.impl.Service:decide";
+    let frame = plant_at("sig-method", METHOD, &method_signature(), (true, at));
+    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
+    let changed = METHOD.replace("amount: int", "amount: str");
+    let frame = plant_at(
+        "sig-method-differ",
+        &changed,
+        &method_signature(),
+        (true, at),
+    );
+    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
+}
+
+/// A method that a decorator may replace has no measured method kind: the collector states no definition for it, so
+/// the signature is UNKNOWN although the first parameter is called `self`. No name is read as a receiver.
+#[test]
+fn the_same_method_without_measured_evidence_is_unknown() {
+    let code = format!(
+        "def wrap(function):\n    return function\n\n\n{}",
+        METHOD.replace("    def decide", "    @wrap\n    def decide")
+    );
+    let frame = plant_at(
+        "sig-method-unmeasured",
+        &code,
+        &method_signature(),
+        (true, "app.lib.impl.Service:decide"),
+    );
+    assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
+    assert!(
+        frame["rule_holds"]["SIG"]
+            .to_string()
+            .contains("no observed definition"),
+        "{}",
+        frame["rule_holds"]
+    );
+}
+
+/// A function whose first parameter is called `self` has no receiver: the parameter is compared.
+#[test]
+fn a_function_with_a_parameter_called_self_is_compared_as_declared() {
+    let code = "def decide(self: int, amount: int) -> bool:\n    return True\n";
+    let signature =
+        json!({"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"});
+    let frame = plant("sig-self-function", code, &signature, true);
+    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
+    assert!(frame["details"]["SIG"].to_string().contains("parameters"));
 }

@@ -30,7 +30,9 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
     for case in cases {
         let root =
             archkeel_contract::testing::root_node_of_rules_and_declarations(&case["contract"]);
-        let contract = archkeel_contract::testing::tree(&[("", root)])?.flat_contract();
+        let contract = archkeel_contract::testing::tree(&[("", root)])?
+            .comparison()
+            .clone();
         let reply = recorded(&case)?;
         let namespace = case["namespace"].as_str().ok_or("no namespace")?;
         let settings = Settings::new(

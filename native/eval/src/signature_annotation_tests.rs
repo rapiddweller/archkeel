@@ -43,6 +43,10 @@ fn the_forms_of_the_table_map() {
         assert_eq!(compare(&optional, form), Compared::Same, "{form}");
     }
     assert_eq!(compare(&optional, "str"), Compared::Differ);
+}
+
+#[test]
+fn the_map_and_tuple_forms_map() {
     let map = T::Map(Box::new(name("text")), Box::new(name("integer")));
     assert_eq!(compare(&map, "dict[str, int]"), Compared::Same);
     assert_eq!(compare(&map, "Dict[str, str]"), Compared::Differ);
@@ -64,6 +68,15 @@ fn the_forms_of_the_table_map() {
     // A proven difference elsewhere still wins over a named type.
     let pair = T::Tuple(vec![name("Order"), name("integer")]);
     assert_eq!(compare(&pair, "tuple[Order, str]"), Compared::Differ);
+}
+
+#[test]
+fn a_dotted_name_is_never_reduced_to_its_last_segment() {
+    let list = T::List(Box::new(name("text")));
+    assert_eq!(compare(&list, "typing.List[str]"), Compared::Same);
+    assert_eq!(compare(&list, "builtins.list[str]"), Compared::Same);
+    assert_eq!(compare(&list, "mymod.list[str]"), Compared::Unmapped);
+    assert_eq!(compare(&name("text"), "mymod.str"), Compared::Unmapped);
 }
 
 #[test]

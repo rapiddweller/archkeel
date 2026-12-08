@@ -286,14 +286,13 @@ fn direction_record(violation: &Violation) -> Value {
         _ => row(violation),
     }
 }
-/// Cite the rule receipt, contract file and source component provenance.
+/// Cite the rule receipt and the contract file.
 fn layer_record(layered: &Layered) -> Value {
     let Layered {
         id,
         rule,
         receipt,
         evidence,
-        provenance,
         source_component,
         target_component,
         source_layer,
@@ -309,7 +308,7 @@ fn layer_record(layered: &Layered) -> Value {
         "evidence_ids": [evidence],
         "rule_ids": [rule],
         "fact_ids": [receipt],
-        "provenance": provenance,
+        "provenance": [],
         "data": {"source_component": source_component, "target_component": target_component,
                  "source_layer": source_layer, "target_layer": target_layer,
                  "rationale": rationale},

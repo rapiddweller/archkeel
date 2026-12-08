@@ -59,7 +59,7 @@ record!(
         revision: Option<ContractRevision>,
         /// The validated marker-6 documents, as read, keyed by file. This is the one export of a marker-6 contract (AD-3405).
         #[serde(skip)]
-        documents: Option<BTreeMap<String, serde_json::Value>>,
+        documents: BTreeMap<String, serde_json::Value>,
         /// What a marker-6 contract declares and this build cannot check, so a verdict must not rest on it.
         #[serde(skip)]
         holds: Vec<crate::node6_semantic::Hold>,
@@ -84,19 +84,10 @@ impl ContractTree {
         keep_component: impl Fn(&Component) -> bool,
         keep_rule: impl Fn(&Rule) -> bool,
     ) -> Contract {
-        let mut part = self.flat_contract();
+        let mut part = self.comparison.clone();
         part.components.retain(keep_component);
         part.rules.retain(keep_rule);
         part
-    }
-
-    /// The contract of a marker-6 directory tree as Eval reads it: every component in one flat contract,
-    /// with no mount (AD-3405). The v6 documents stay in the tree; this is the derived projection.
-    #[must_use]
-    pub fn flat_contract(&self) -> Contract {
-        let mut flat = self.comparison.clone();
-        flat.signatures.clone_from(&self.signatures);
-        flat
     }
 }
 
@@ -150,7 +141,7 @@ pub(crate) fn finish(
         comparison_digest,
         comparison,
         revision,
-        documents: None,
+        documents: BTreeMap::new(),
         holds: Vec::new(),
         signatures: Vec::new(),
         excluded: Vec::new(),

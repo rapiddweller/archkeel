@@ -86,7 +86,10 @@ fn the_removed_contract_key_is_refused_by_name_and_its_absence_is_fine() {
             let text = format!("{BASE}contract = {value}\n");
             let refused = parse(text.as_bytes(), "archkeel.toml", verification).unwrap_err();
             let message = format!("{:?}", refused.reason);
-            assert!(message.contains("scan.contract was removed"), "{message}");
+            assert!(
+                message.contains("RETIRED FORMAT: scan.contract was removed"),
+                "{message}"
+            );
             assert!(
                 message.contains("removed in 5.0: the contract tree is found from the root"),
                 "{message}"
@@ -271,5 +274,15 @@ fn the_declarations_key_is_a_boolean_of_a_typescript_scan_only() {
         rust("typescript_declarations = true\n"),
     ] {
         assert!(matches!(bad, Err(Refused::Invalid(_))));
+    }
+}
+
+#[test]
+fn a_json_system_document_is_refused_as_a_retired_format() {
+    for verification in [true, false] {
+        let refused = parse(b"{\"system\": {}}", "system.json", verification).unwrap_err();
+        let message = format!("{:?}", refused.reason);
+        assert!(message.contains("RETIRED FORMAT: system.json"), "{message}");
+        assert!(message.contains("archkeel init"), "{message}");
     }
 }

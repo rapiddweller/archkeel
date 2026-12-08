@@ -839,6 +839,11 @@
     },
     {
       "kind": "opaque",
+      "name": "Sha256Stream",
+      "binding": "native.archkeel_facts.identity:Sha256Stream"
+    },
+    {
+      "kind": "opaque",
       "name": "Signal",
       "binding": "native.archkeel_facts.vocab:Signal"
     },

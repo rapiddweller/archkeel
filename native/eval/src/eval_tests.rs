@@ -37,7 +37,7 @@ fn read_json(path: &str) -> Value {
 pub(crate) fn contract(change: impl FnOnce(&mut Vec<(&'static str, Value)>)) -> Option<Contract> {
     tree(&shop_nodes(change))
         .ok()
-        .map(|tree| tree.flat_contract())
+        .map(|tree| tree.comparison().clone())
 }
 
 /// The nodes of the shop tree after `change`.

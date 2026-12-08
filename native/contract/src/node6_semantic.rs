@@ -12,9 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::node6::{
     Constant, DataType, DecidedBy, EnumValue, Grant, Interface, Lifecycle, Operation, Signature,
 };
-use crate::node6_bridge::{held, LIFECYCLE_CAPABILITY};
 use crate::node6_names::{ModulePath, Text};
 use crate::node6_parse::Node6;
+use crate::node6_projection::{held, LIFECYCLE_CAPABILITY};
 
 /// One node of the tree and the file that holds it.
 pub(crate) struct Entry<'a> {
@@ -24,7 +24,7 @@ pub(crate) struct Entry<'a> {
     pub(crate) node: &'a Node6,
 }
 
-/// A declaration that this build reads but cannot check (AD-3405, bridge table). A verdict must not rest on it.
+/// A declaration that this build reads but cannot check (AD-3405, projection table). A verdict must not rest on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hold {
     /// The slice that adds the check, for example `S8 signature conformity`.
@@ -226,7 +226,7 @@ impl Holds<'_> {
         });
     }
 
-    /// A field that the projection drops is held; the table in `node6_bridge` says which.
+    /// A field that the projection drops is held; the table in `node6_projection` says which.
     fn field(&mut self, name: &'static str, present: bool, item: &str) {
         if let Some(capability) = held(name).filter(|_| present) {
             self.push(capability, name, item);

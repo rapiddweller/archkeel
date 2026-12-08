@@ -5,7 +5,7 @@
 //! The closed error kinds of the contract parser.
 //!
 //! The first three kinds are the three error classes of the Python parser (`ir/codec_contract.py`):
-//! `ValueError`, `ContractVersionError` and `ContractInputError`. `DuplicateKey` is stricter than
+//! `ValueError` and `ContractInputError`. `DuplicateKey` is stricter than
 //! Python, which keeps the last value of a repeated key.
 
 use std::fmt;
@@ -17,7 +17,7 @@ pub enum ErrorKind {
     Invalid,
     /// The contract names a field or rule that the product no longer supports.
     Retired,
-    /// The schema version is not a known contract version (the deleted Python `ContractVersionError`).
+    /// The file is not a marker-6 node: another generation or a flat contract.
     Version,
     /// A component label repeats or a `requires` entry names no label (Python
     /// `ContractInputError`).

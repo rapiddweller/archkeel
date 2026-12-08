@@ -97,12 +97,14 @@ def test_a_line_that_breaks_the_protocol_is_an_error(stderr: bytes) -> None:
 
 
 @pytest.mark.parametrize(
-    ("stderr", "broken_config", "cause"),
+    ("stderr", "cause"),
     [
-        (b"", False, "one timings line"),
-        (REFUSED, False, "its frame says"),
-        (_line(), True, "its frame says"),
-        (_line(phases={**PHASES, "prepare": 10**400}), False, "too large"),
+        (b"", "one timings line"),
+        (REFUSED, "its frame says"),
+        # A refused frame with a decided timings line is no longer reachable here: the shell has no
+        # frame-level refusal (b165fa269), the core refusal raises before the line is read. The unit
+        # test `test_a_line_that_disagrees_with_its_frame_is_an_error` covers `(_line(), True)`.
+        (_line(phases={**PHASES, "prepare": 10**400}), "too large"),
     ],
 )
 def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
@@ -110,7 +112,6 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
     core_binary: Path,
     monkeypatch: pytest.MonkeyPatch,
     stderr: bytes,
-    broken_config: bool,
     cause: str,
 ) -> None:
     real = core_only.exchange
@@ -124,8 +125,6 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
     monkeypatch.setattr(core_only, "exchange", other)
     with case_root(HONEST) as root:
-        if broken_config:
-            (root / "archkeel.toml").write_text("[scan\n", encoding="utf-8")
         code, result = run("validate", "--root", str(root), "--timings", str(target))
     assert code == 2, result
     assert cause in json.dumps(result)

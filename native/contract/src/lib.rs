@@ -18,9 +18,7 @@
 #[macro_use]
 mod macros;
 mod catalog;
-pub use catalog::{
-    declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
-};
+pub use catalog::{declaration_forms, rule_forms, DeclarationForm, RuleForm};
 mod canonical;
 mod construct;
 mod contract;
@@ -42,9 +40,9 @@ mod model_uml;
 mod names;
 mod node;
 mod node6;
-mod node6_bridge;
 mod node6_names;
 mod node6_parse;
+mod node6_projection;
 mod node6_references;
 mod node6_rules;
 #[cfg_attr(
@@ -57,8 +55,8 @@ mod node6_rules;
 mod node6_schema;
 mod node6_semantic;
 mod node6_signatures;
-pub use node6_bridge::SIGNATURE_CAPABILITY;
 pub use node6_parse::NODE6_SCHEMA;
+pub use node6_projection::SIGNATURE_CAPABILITY;
 pub use node6_semantic::Hold;
 pub use node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
 #[cfg(test)]
@@ -87,7 +85,6 @@ mod trojan_horse_reach;
 mod uml;
 mod uml_merge;
 mod unused_public;
-mod version;
 /// The typed declaration of a reviewed set of runtime windows.
 pub mod window_patterns;
 mod words;
@@ -111,10 +108,9 @@ pub use model_uml::{
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
-pub use node::{FieldPresence, NodeField, NodeObject, ProjectionStatus, NODE_FIELDS, NODE_SCHEMA};
+pub use node::FieldPresence;
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
 pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
-pub use version::ContractVersion;

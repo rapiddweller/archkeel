@@ -303,8 +303,6 @@ pub struct Layered {
     pub receipt: String,
     /// The evidence of the contract file.
     pub evidence: String,
-    /// Where the facts of the violation come from.
-    pub provenance: Vec<String>,
     /// The component of the importing module.
     pub source_component: String,
     /// The component of the imported module.

@@ -6,9 +6,9 @@
 Each form is the source of `app/a/one.py`, which declares the edge `one -> t` of the UML target.
 `proven` is true when the callable edge has no additional binding gap. `four` is the
 row of the UML target of release 4.0.1 (`rule_assessments` of one `validate` on the same tree; it
-reads statements only, so it never sees the call). `core` is the row of the core: FAIL for a
-proven literal call (the edge is a call, not a statement), UNKNOWN for each form that the survey
-does not prove.
+reads statements only, so it never sees the call). `core` is the row of the core: FAIL for every
+form. A proven literal call is not the declared import statement. A form that the survey does not
+prove is a window that no contract approves, and AD-2260 rule 3 makes it a FAIL.
 """
 
 from __future__ import annotations
@@ -22,9 +22,7 @@ class Form(NamedTuple):
     proven: bool
     four: str = "FAIL"
 
-    @property
-    def core(self) -> str:
-        return "FAIL" if self.proven else "UNKNOWN"
+    core: str = "FAIL"
 
 
 T = "app.b.t"

@@ -135,3 +135,64 @@ Each row names the FIRST causal error of the job.
 | Tests: self-check and CI | 1 test | `test_phase_timings.py::test_reference_report_writes_distinct_pages_and_measures_render`: the timings page is the JSON frame, not HTML | Data (publication) | Open |
 | PR base checks | 1 | `make self-check`: system FAIL, 542 violations (NATIVE-FILE-SIZE on 15 files over 500 lines; 12 module cycles) and 1108 UNKNOWN gaps (first: `Unbounded runtime operation`, 403) | Compiler / Integrator | Open |
 | PR gate | 1 | Aggregates the jobs above | n/a | n/a |
+
+## Hosted native job, run 48040167607 (head 62e414362)
+
+The job "Native: Rust checks and dependency policy" failed in the step "Run native checks" with exit code 2.
+The first failed command was `cargo fmt --all --check` (`make native-fmt`): a diff in `native/collect/src/rust_tests.rs:186`.
+The head held an unformatted `fs::copy` line of the collector test. The fix `f5ca2c986` is in `cutover/v6` since `c9dd3f550`.
+`make -k` runs all native targets and prints the failure of the first one in the middle of the log; the end of the log shows only `native-check: Error 2`.
+Clippy (three variants), `cargo deny` and the workspace tests all passed in that run.
+
+## Test migration ledger (owner: CI-Rust, branch `cutover/ci-rust-1`)
+
+Files that still fail on `62e414362` (74 tests, run on the merged tree). The explorer files of the first hosted list pass now and are not in this table.
+Each file moves to a marker-6 tree through `tests/v6_projects.py` or `tests/v6_tree.py`. No assertion is relaxed.
+
+| File | Failing tests | Cause | State |
+|---|---|---|---|
+| `test_cli_v6_scan.py` | 1 | removes a flat contract file that the fixture no longer has | Done |
+| `test_cli_typescript_import_call.py` | 6 | expects the flat gap path `architecture-contract.json/components/1/public/N`; the public list was not in the v6 nodes | Done: v6 gap id; symbol entries go through operations and keep the refusal |
+| `test_cli_core_interface_receipt.py` | 9 | flat plants with `packages`, `exact_modules` and a `inside` mount | Done for 3 plants (hidden violation outside the scan roots). 6 plants not portable, see below |
+| `test_cli_core_uml_needs.py` | 12 | the `verification` block shifts list indexes; new commit-head pointer | Done: the block is keyed by row id; its status, counts and digest join the existing classes; no class widened |
+| `test_cli_python_symbols.py` | 7 | fixed UML row digest | Done: the row id comes from the frame |
+| `test_cli_python_literal_call.py` | 12 | pinned UNKNOWN for an unproven import call | Done: the pin is FAIL for every form; an unapproved window is FAIL (AD-2260 rule 3); never PASS is kept |
+| `test_cli_native_python_target_symbol.py` | 4 | flat contract | Done: `forbidden_dependency` with `target_symbol` in a v6 tree; the four statuses are unchanged |
+| `test_cli_frame_nullable.py`, `test_cli_native_windows.py` | 2 | the shared fixture grants `client -> service` and a rule forbids it: hygiene exit 2 | Done: the clean run states no FORBID rule |
+| `test_cli_fetch_sources_gate.py` | 1 | the test cut comment lines of the next workflow step into the script | Done |
+| `test_cli_shop_system.py` (6), `test_cli_fixture_matrix.py` F-architecture and F-architecture-tests (2) | 8 | `escaped_write` false window at `shop/store/repository.py:24` | Compiler owner |
+| `test_cli_fixture_matrix.py` I-flutter-shop, J-compass (2) | 2 | hygiene `directory_unscanned`: a grouping node (`lib/presentation`) holds no module itself, only its child nodes | Decision: core or fixture |
+| `test_cli_fixture_matrix.py` M-review-workflow (1) | 1 | hygiene: a `public` entry that no module reaches | Decision: fixture or core |
+| `test_cli_native_prototype_patch.py` | 4 | TypeScript collection gap `role: resolution` on `tsconfig.json`, so no PASS | Compiler owner |
+| `test_cli_python_gap_effects.py` | 1 | `x: eval('1') = 1` in a function reads UNKNOWN, the test expects PASS | Compiler owner |
+| `test_cli_explorer_flat_python.py` (and `test_explorer_entry_points.py`) | 1 | `core_explorer._observed_scan` no longer exists (commit `05554c859`) | Studio owner |
+| `test_cli_timings.py`, `test_cli_timings_protocol.py` | 2 | the timings page is the JSON frame; the protocol error text differs | Data owner |
+| `test_cli_python_trojan_horse_name.py` | 1 | wall-clock bound (9 s against 6.7 s) on a shared machine | Measure again on the hosted runner |
+| `test_cli_core_topology_identity.py` | 1 | passes on the merged tree (`77c0384a7`) | Done by others |
+
+Retired guarantees (`tests/golden/mounted-receipt/interface-plants.json`). The plants `41`, `41b`, `41c`, `41f`, `41h` and `42` are RETIRED with no v6 equivalent: the guarantee (ownership by package name or `exact_modules`) is retired by the v6 directory-ownership decision. The v6 ownership is by directory: AD-3405 section "Ownership (O4)" (a component owns the modules below its directory). AD-2470 refuses a contract field that the core cannot check, and the v6 schema has no `packages` or `exact_modules` field. No single AD names "package ports retired"; the two ADs together and commit `9c2554f39` are the basis.
+
+| Retired plant | Claim it made | Covered by |
+|---|---|---|
+| `41`, `41f` | a component package `app.gone` that the scan never sees | not covered: no package claim exists in v6 |
+| `42` | the same, at the root | not covered |
+| `41b`, `41h` | `exact_modules` that names no module | not covered; the nearest v6 case (a public entry that names no module) reads PASS: routed to `iface-1` |
+| `41c` | a component with zero modules | not covered; v6 node with zero modules reads PASS: routed to `iface-1` |
+| `41i`, `61`, `62` (kept) | a hidden violation outside the scan roots | `test_an_interface_row_without_the_scan_check_is_never_pass[41i-...]`, `[61-...]`, `[62-...]` in `tests/test_cli_core_interface_receipt.py` |
+
+MOVED VERDICT for the independent reviewer: `tests/python_literal_forms.py` `Form.core` for an unproven Python import call moved from UNKNOWN to FAIL. Reason: the effect of the call is not bounded, so it is a window; an unapproved window is FAIL (AD-2260 rule 3, confirmed by the Integrator). A coverage or evidence gap stays UNKNOWN. The assertion "never PASS" and the proven-call text check are unchanged.
+
+Retired in `tests/test_explorer_topology_local.py`: the assertion "the source module is unowned". A directory owns every module with a file below it (AD-3405 O4), so an unowned module with a file cannot exist. The test keeps the asset resolution, the shared-query and the no-`component:unowned`-edge assertions.
+
+The matrix row M-review-workflow now expects UNKNOWN with the named hold (`expect.hold`: "No import of this module reaches the component"), not PASS; the fixture is unchanged. The core states a hygiene hold (`interface.usage_unknown`, "no module reaches the component") as UNKNOWN by design (AD-3405 section "Holds"; AD-2404 for the rule `unused_public`). A published entry that nobody uses does not FAIL unless a rule `unused_public` selects it. Fixture or expectation: for the Data owner.
+
+## Corpus decision (tests/corpus/cases.json)
+
+The only reader of the corpus is `tests/test_cli_native_core_scan_rust.py`. Its guarantee is unique: the facts of the Rust collector are byte-equal through both store doors, over many Rust inputs. The Rust tests `equal()` in `native/collect/src/rust_tests.rs` give the same check for 3 inputs only, so the corpus is kept for its Rust breadth.
+Converted once, by hand, in the working tree (no converter is kept): the 95 Rust cases got a marker-6 root `.archkeel.json` and lost the retired `contract =` key of their `archkeel.toml`. Before the change those cases were refused at the config and the test passed with named refusals. After the change the run prints "99 equal fact sets; 0 named refusals".
+Dropped: 147 cases with no reader by id (Python, TypeScript, Dart and flat-contract probes), the shared texts that nothing cites, and `HONEST` stays (read by `core_support.case_root`).
+The test also needed `"mode": "verification"` in its request, the `frame` key of the reply, and `tests/frozen_native.py` now copies the root `.archkeel.json` (the copy of `native/` was refused without it).
+`F811`: `ruff check --select F811 tests/` reports nothing on this tree; the idiom `from frozen_native import frozen_root as frozen_root` is the one that three other test files use.
+
+Explorer files: `test_explorer_*` belong to `ci-py-1`. My edits to them are dropped; the files equal the `ci-py-1` versions after the merge. Findings for `ci-py-1` that remain: `test_explorer_verdict_snapshot.py` (7 tests, `shop/archkeel.toml` missing in the `shop_alone` tree) and `test_explorer_target.py` (2 tests, exit 2 instead of 0).
+`test_cli_fixture_matrix.py` on the merged tree: 4 failures remain. `F-architecture` and `F-architecture-tests` hold the `escaped_write` window (Compiler owner). `K-python-realworld` and `K-python-realworld-plant-models-db` were not in the first list: Compiler or Data owner to triage.

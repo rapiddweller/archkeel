@@ -9,13 +9,20 @@ export interface Applied { edit: ContractEdit; from: string; to: string; files: 
 
 // The pending edits against the loaded revision. Save sends each edit as one Writer call, in order, and stops at the
 // first refusal. The Writer decides every edit; this hook writes nothing and keeps no copy of the Contract.
-export function useContractDraft() {
+export type Rescan = { phase: "idle" | "running" | "done" | "failed"; text: string };
+
+export function useContractDraft(onPersisted?: () => Promise<void>) {
   const [tree, setTree] = useState<ContractTree | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<readonly ContractEdit[]>([]);
   const [applied, setApplied] = useState<readonly Applied[]>([]);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rescan, setRescan] = useState<Rescan>({ phase: "idle", text: "" });
+  // The component that the editor shows: it survives the new scan, which mounts the page again.
+  const [chosen, setChosen] = useState("");
+  // The revision that the disk holds now, read in the background: it differs when another writer saved.
+  const [onDisk, setOnDisk] = useState<string | null>(null);
   const loaded = useRef<ContractTree | null>(null);
 
   const reload = useCallback(async (): Promise<ContractTree | null> => {
@@ -30,6 +37,14 @@ export function useContractDraft() {
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // Look at the disk every few seconds. The loaded tree is never replaced by this: the person presses Reload.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void readContract().then(value => { if ("documents" in value) setOnDisk(value.revision); }, () => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, []);
 
   const save = useCallback(async () => {
     const start = loaded.current;
@@ -61,11 +76,21 @@ export function useContractDraft() {
     const now = await reload();
     setRefusal(sent === null ? failure : afterLostAnswer(sent, now?.revision ?? null));
     setDraft(previous => previous.slice(done));
+    // Every edit is saved and nothing is unknown: the views are scanned again from the revision on disk.
+    const persisted = sent === null && failure === null && done === draft.length && now !== null;
+    if (persisted && onPersisted) setRescan({ phase: "running", text: "Scanning the saved revision. The map and the verification are historical until the scan ends." });
     setBusy(false);
-  }, [busy, draft, reload]);
+    if (persisted && onPersisted) {
+      try { await onPersisted(); setRescan({ phase: "done", text: "The map and the verification show the saved revision." }); }
+      catch (error) {
+        setRescan({ phase: "failed",
+          text: `The scan failed (${error instanceof Error ? error.message : "no reason"}). The map and the verification stay historical.` });
+      }
+    }
+  }, [busy, draft, reload, onPersisted]);
 
   return {
-    tree, loadError, draft, applied, refusal, busy, reload, save,
+    tree, loadError, draft, applied, refusal, busy, rescan, reload, save, chosen, setChosen, onDisk,
     stage: (edit: ContractEdit) => { setRefusal(null); setDraft(previous => [...previous, edit]); },
     unstage: (index: number) => setDraft(previous => previous.filter((_, at) => at !== index)),
     discard: () => { setDraft([]); setRefusal(null); },

@@ -12,9 +12,9 @@ use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
 use crate::model::{Component, ContractDigest, ItemId};
-use crate::node::{NODE_FEATURES, NODE_FILE};
-use crate::node6_bridge::{grants, provisional, surface, Provisional, Surface};
+use crate::node::NODE_FILE;
 use crate::node6_parse::{parse_node6, Node6};
+use crate::node6_projection::{grants, project, surface, NodeRead, Surface};
 use crate::node6_semantic::{check, holds, parts, Entry};
 use crate::policy::reference::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
@@ -69,8 +69,6 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .collect();
     let mounts = mounts(&mut nodes);
     let root = Contract {
-        version: NODE_FEATURES,
-        schema: None,
         components: nodes
             .into_iter()
             .take(1)
@@ -96,13 +94,14 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .collect();
     tree.holds = holds(&entries);
     tree.signatures = crate::node6_signatures::declared(&entries);
+    // The contract that Eval reads carries them, so the Model can relate them.
+    tree.comparison.signatures.clone_from(&tree.signatures);
     tree.excluded = excluded.into_iter().collect();
     tree.skipped_node_files = skipped;
-    tree.documents = Some(
-        v6.into_iter()
-            .map(|(file, _, document)| (file, document))
-            .collect(),
-    );
+    tree.documents = v6
+        .into_iter()
+        .map(|(file, _, document)| (file, document))
+        .collect();
     Ok(tree)
 }
 
@@ -152,9 +151,9 @@ fn parse_node(
     root: bool,
     file: &str,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
-) -> Result<Provisional, ParseError> {
+) -> Result<NodeRead, ParseError> {
     let node = parse_node6(bytes, root)?;
-    let read = provisional(&node)?;
+    let read = project(&node)?;
     // The document is the typed node, serialized: the normalized form of what the reader accepted.
     let document = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
     v6.push((file.to_owned(), node, document));
@@ -370,8 +369,6 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
             let components = groups.remove(node.key.as_str())?;
             let digest = node.digest.clone();
             let contract = Contract {
-                version: NODE_FEATURES,
-                schema: None,
                 components,
                 rules: Vec::new(),
                 declarations: None,

@@ -1,5 +1,5 @@
-from app.lib.impl import decide
+from app.lib.internal import secret
 
 
 def run(amount: int) -> bool:
-    return decide(amount)
+    return amount > secret()

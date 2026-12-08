@@ -47,7 +47,6 @@ class Component:
     id: str
     name: str
     parent: str | None
-    packages: tuple[str, ...]
     exact_modules: tuple[str, ...]
     planned: bool
     layer: str | None
@@ -150,7 +149,6 @@ def _component(value: object) -> Component:
         as_text(row["id"], "id"),
         as_text(row["name"], "name"),
         _optional(row["parent"]),
-        _strings(row["packages"]),
         _strings(row["exact_modules"]),
         _bool(row["planned"]),
         _optional(row["layer"]),

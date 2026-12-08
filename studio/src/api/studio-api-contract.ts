@@ -50,3 +50,11 @@ export async function sendEdit(expectedRevision: string, edit: ContractEdit): Pr
   if (!response.ok && !isEditAnswer(value)) throw new EditRejected(`Studio refused the edit before the Writer. ${reason}`);
   throw new Error("Invalid edit reply.");
 }
+
+// Scan the Contract on disk again, through the one scan path of the server. The old views stay historical until it ends.
+export async function rescanViews(): Promise<void> {
+  const response = await fetch("/api/v1/contract/rescan", { method: "POST" });
+  const value: unknown = await response.json();
+  if (response.ok) return;
+  throw new Error(isRecord(value) && typeof value.error === "string" ? value.error : `HTTP ${response.status}`);
+}

@@ -94,7 +94,8 @@ fn contract(components: Vec<Value>, rules: Vec<Value>) -> Contract {
     );
     archkeel_contract::testing::tree(&nodes)
         .expect("a complete contract")
-        .flat_contract()
+        .comparison()
+        .clone()
 }
 
 fn codes(found: Vec<super::Finding>) -> Vec<String> {

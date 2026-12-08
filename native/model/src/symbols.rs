@@ -57,6 +57,17 @@ pub struct Signature {
     pub returns: Option<String>,
 }
 
+/// What the collector measured about the receiver of a callable (its first parameter, when it has one).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Receiver {
+    /// The collector does not state it: nothing is known about the first parameter.
+    NotMeasured,
+    /// The callable has no receiver: a plain function or a static method.
+    None,
+    /// The named parameter is the receiver (an instance method or a class method).
+    Parameter(String),
+}
+
 /// One observed entity: a module, a symbol, a member, a binding or a referenced name.
 #[derive(Clone, Debug)]
 pub struct Entity {
@@ -74,6 +85,8 @@ pub struct Entity {
     pub visibility: Visibility,
     /// The recorded signature of an operation.
     pub signature: Option<Signature>,
+    /// The measured receiver of a callable.
+    pub receiver: Receiver,
     /// The written annotation.
     pub annotation: Option<String>,
     /// A proved built-in type and the written names that resolve to built-in types.
@@ -277,6 +290,7 @@ impl Entity {
             defined: true,
             visibility: visibility(None, None),
             signature: None,
+            receiver: Receiver::NotMeasured,
             annotation: None,
             inferred_builtin_type: None,
             inferred_type: None,
@@ -427,6 +441,7 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
         _ => {}
     }
     entity.annotation = nullable(&data.annotation);
+    entity.receiver = receiver(entity.kind, data);
     if data.signature_complete != Some(false) {
         entity.signature = Some(Signature {
             parameters: data.parameters.iter().map(param).collect(),
@@ -434,6 +449,24 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
         });
     }
     (&data.visibility_detail, data.definition_contexts.as_ref())
+}
+
+/// The receiver that the collector measured: from the entity kind and the method kind it states. Nothing is
+/// inferred from a parameter name.
+fn receiver(kind: EntityKind, data: &CallableData) -> Receiver {
+    match (kind, data.method_kind) {
+        (EntityKind::Function, _) | (EntityKind::Method, Some(MethodKind::Static)) => {
+            Receiver::None
+        }
+        (
+            EntityKind::Method,
+            Some(MethodKind::Instance | MethodKind::Class | MethodKind::Constructor),
+        ) => match &data.receiver_parameter {
+            Nullable::Value(name) => Receiver::Parameter(name.clone()),
+            Nullable::Absent | Nullable::Null => Receiver::NotMeasured,
+        },
+        _ => Receiver::NotMeasured,
+    }
 }
 
 fn param(item: &Parameter) -> Param {

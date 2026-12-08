@@ -113,6 +113,9 @@ def test_fixture_matches_its_product_expectation(
         assert ("app/db/migrations/env.py", 3) not in sites
     for scenario in entry.get("scenarios", []):
         assert frame["rules"][scenario["rule"]] == [scenario["kind"], scenario["expected"]]
+    if "hold" in expected:
+        # A contract hygiene hold is a named UNKNOWN of the frame, not a collection gap.
+        assert expected["hold"] in json.dumps(frame["unsupported"]), frame["unsupported"]
     if "gap_reason" in expected:
         assert any(expected["gap_reason"] in gap["reason"] for gap in frame["collection_gaps"]), (
             frame

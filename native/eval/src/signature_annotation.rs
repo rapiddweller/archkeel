@@ -58,14 +58,22 @@ fn parse(text: &str) -> Option<Annotation> {
     Some(Annotation::Name(last(text)?))
 }
 
-/// The last dotted segment of a name, when the text is a plain dotted name.
+/// A plain dotted name. Only the module prefixes `typing` and `builtins` are dropped: any other dotted name stays
+/// whole, so it equals no builtin and no declared name.
 fn last(text: &str) -> Option<String> {
     let name = text.trim();
     let valid = !name.is_empty()
         && name
             .split('.')
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_'));
-    valid.then(|| name.rsplit('.').next().unwrap_or(name).to_owned())
+    if !valid {
+        return None;
+    }
+    let bare = ["typing.", "builtins."]
+        .iter()
+        .find_map(|prefix| name.strip_prefix(prefix))
+        .unwrap_or(name);
+    Some(bare.to_owned())
 }
 
 /// Split at a top-level separator. `None` for an unbalanced text.

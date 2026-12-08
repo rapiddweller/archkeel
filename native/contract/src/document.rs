@@ -8,16 +8,11 @@ use crate::model::{Component, ContractDigest};
 use crate::model_declarations::Declarations;
 use crate::premises::PremiseName;
 use crate::rule::Rule;
-use crate::version::ContractVersion;
 
 record!(
     pub(crate),
     /// One parsed contract. Its digest is the SHA-256 of the bytes: the contract identity of a run.
     Contract {
-        /// The schema version of the contract.
-        version: ContractVersion,
-        /// The URL of the JSON schema that the contract names, if any.
-        schema: Option<String>,
         /// The components of the contract.
         components: Vec<Component>,
         /// The rules of the contract.

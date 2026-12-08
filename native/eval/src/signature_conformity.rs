@@ -9,7 +9,8 @@ use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
-    Hygiene, Model, Reason, RelatedSignature, SignatureRelation, SymbolEntity, SymbolSignature,
+    Hygiene, Model, Reason, RelatedSignature, SignatureRelation, SymbolEntity, SymbolReceiver,
+    SymbolSignature,
 };
 
 use crate::signature_annotation::{compare, text, Compared};
@@ -141,31 +142,25 @@ fn compare_signature(
             &is_async.to_string(),
         );
     }
-    let skip = usize::from(
-        declared.operation.contains('.')
-            && declared
-                .operation
-                .split('.')
-                .next()
-                .is_some_and(|head| head.chars().next().is_some_and(char::is_uppercase))
-            && observed
-                .parameters
-                .first()
-                .is_some_and(|first| first.name == "self" || first.name == "cls"),
-    );
-    let parameters = &observed.parameters[skip..];
-    if parameters.iter().any(|p| {
-        matches!(
-            p.kind,
-            ParameterKind::Varargs | ParameterKind::Kwargs | ParameterKind::Unknown
-        )
-    }) {
-        found.unmeasured.push(
-            "annotation form not mapped: *args, **kwargs or a parameter kind that is not read"
-                .to_owned(),
-        );
-    } else {
-        parameters_of(declared, parameters, found);
+    // The receiver comes from the measured evidence only (the entity kind and the method kind of the collector).
+    match receiver_skip(&entity.receiver, observed) {
+        None => found.unmeasured.push("receiver not measured".to_owned()),
+        Some(skip) => {
+            let parameters = &observed.parameters[skip..];
+            if parameters.iter().any(|p| {
+                matches!(
+                    p.kind,
+                    ParameterKind::Varargs | ParameterKind::Kwargs | ParameterKind::Unknown
+                )
+            }) {
+                found.unmeasured.push(
+                    "annotation form not mapped: *args, **kwargs or a parameter kind that is not read"
+                        .to_owned(),
+                );
+            } else {
+                parameters_of(declared, parameters, found);
+            }
+        }
     }
     match observed.returns.as_deref() {
         None => found
@@ -211,6 +206,19 @@ fn parameter_of(
     }
 }
 
+/// How many leading parameters are the receiver, from the measured evidence only. `None`: not measured.
+fn receiver_skip(receiver: &SymbolReceiver, observed: &SymbolSignature) -> Option<usize> {
+    match receiver {
+        SymbolReceiver::None => Some(0),
+        SymbolReceiver::Parameter(name) => observed
+            .parameters
+            .first()
+            .filter(|first| &first.name == name)
+            .map(|_| 1),
+        SymbolReceiver::NotMeasured => None,
+    }
+}
+
 fn parameters_of(
     declared: &DeclaredSignature,
     observed: &[archkeel_model::SymbolParam],
@@ -243,5 +251,46 @@ fn annotation_of(
         Compared::Unmapped => found.unmeasured.push(format!(
             "annotation form not mapped: {place} `{annotation}`"
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use archkeel_contract::ParameterKind;
+    use archkeel_model::{SymbolParam, SymbolReceiver, SymbolSignature};
+
+    use super::receiver_skip;
+
+    fn signature(names: &[&str]) -> SymbolSignature {
+        SymbolSignature {
+            parameters: names
+                .iter()
+                .map(|name| SymbolParam {
+                    name: (*name).to_owned(),
+                    annotation: None,
+                    kind: ParameterKind::Positional,
+                    default: None,
+                    default_known: true,
+                })
+                .collect(),
+            returns: None,
+        }
+    }
+
+    /// No parameter name is read as a receiver: only the measured evidence decides.
+    #[test]
+    fn the_receiver_comes_from_the_measured_evidence_and_never_from_a_name() {
+        let named = signature(&["self", "amount"]);
+        assert_eq!(receiver_skip(&SymbolReceiver::None, &named), Some(0));
+        assert_eq!(receiver_skip(&SymbolReceiver::NotMeasured, &named), None);
+        assert_eq!(
+            receiver_skip(&SymbolReceiver::Parameter("self".to_owned()), &named),
+            Some(1)
+        );
+        // The measured receiver is not the first parameter: the evidence disagrees with the signature.
+        assert_eq!(
+            receiver_skip(&SymbolReceiver::Parameter("this".to_owned()), &named),
+            None
+        );
     }
 }

@@ -5,9 +5,9 @@
 
 Consumer: a CI job that reads the UML target row of a Python project whose `one.py` declares the
 edge `one -> t` and reaches `t` by an import call. 4.0.1 reads import statements only, so its row
-is FAIL for every form. The core gives FAIL for the two proven literal calls (the call is a real
-edge, but not the statement that the target declares) and UNKNOWN for each form that it does not
-prove. It never gives PASS.
+is FAIL for every form. The core gives FAIL for a proven literal call (the call is a real edge, but
+not the statement that the target declares) and FAIL for each form that it does not prove (an
+unapproved window, AD-2260 rule 3). It never gives PASS.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def plant(form: Form) -> tuple:
 
 
 @pytest.mark.parametrize("form", FORMS, ids=[form.name for form in FORMS])
-def test_a_call_gives_the_row_of_4_0_1_or_unknown_and_never_a_pass(
+def test_a_call_gives_the_row_of_4_0_1_and_never_a_pass(
     release_core: Path, tmp_path: Path, form: Form
 ) -> None:
     done = command(release_core, project(tmp_path, plant(form)), "--json")

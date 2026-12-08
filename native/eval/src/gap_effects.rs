@@ -289,8 +289,7 @@ fn read_set(
             selects(name) && !exact && !allowed
         })),
         Rule::CompleteExternalScope(rule) => read.in_scope(
-            module
-                .is_none_or(|name| selects(name) && sourced(model, rule.source().as_text(), name)),
+            module.is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name)),
         ),
         // The edges of the source side; a module without one owner can be on either side. A
         // `target_symbol` reads the members of the target and each binding on the way to it.
@@ -331,9 +330,8 @@ fn read_set(
         // module. No proof yet that an effect on the edges leaves the constructs known.
         Rule::ForbiddenConstruct(rule) => {
             let selected = rule.selector().is_some()
-                || module.is_none_or(|name| {
-                    selects(name) && sourced(model, rule.source().as_text(), name)
-                });
+                || module
+                    .is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name));
             read.in_scope(selected)
         }
         Rule::LayerOrder(_)
@@ -343,13 +341,9 @@ fn read_set(
     }
 }
 
-/// True when a rule `source` can select `module`: the module lies below the source, or a
-/// component that declares the source as a package claims it (`ownership::source_modules`).
-fn sourced(model: &Model, source: &str, module: &str) -> bool {
+/// True when a rule `source` can select `module`: the module lies below the source.
+fn sourced(source: &str, module: &str) -> bool {
     in_scope(module, source)
-        || model.components().iter().any(|(_, component)| {
-            component.packages().iter().any(|p| p.as_text() == source) && claims(component, module)
-        })
 }
 
 #[cfg(test)]

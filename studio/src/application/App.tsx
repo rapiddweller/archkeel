@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
-import { fetchArtifact } from "../api/studio-api.js";
+import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ChangesView } from "./ChangesView.js";
 import { ContractEditor } from "./ContractEditor.js";
-import { useContractDraft } from "./useContractDraft.js";
+import { useContractDraft, type ContractDraft } from "./useContractDraft.js";
+import type { InspectorTab } from "../shell/InspectorPanel.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
 import { StoryScreen } from "../story/StoryScreen.js";
 import { useStory } from "../story/use-story.js";
@@ -18,7 +19,7 @@ import { modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { RulesPanel } from "./RulesPanel.js";
 import { VerificationPanel } from "./VerificationPanel.js";
-import { violatingPairs, type VerificationPage } from "../model/verification-model.js";
+import { signatureEnforcement, violatingPairs, type VerificationPage } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
 import { useWorkspace } from "../workspace/workspace.js";
@@ -30,6 +31,14 @@ type ArtifactRequest =
 
 export function App() {
   const [request, setRequest] = useState<ArtifactRequest>({ status: "loading" });
+  const [round, setRound] = useState(0);
+  const [tab, setTab] = useState<InspectorTab>("inspector");
+  // After a save the server scans the saved revision again; the views are then fetched anew and Studio mounts again.
+  const draft = useContractDraft(useCallback(async () => {
+    await rescanViews();
+    setRequest({ status: "ready", artifact: await fetchArtifact() });
+    setRound(previous => previous + 1);
+  }, []));
 
   useEffect(() => {
     if (request.status !== "loading") return;
@@ -45,7 +54,7 @@ export function App() {
     return () => { active = false; };
   }, [request]);
 
-  if (request.status === "ready") return <Studio artifact={request.artifact} />;
+  if (request.status === "ready") return <Studio key={round} artifact={request.artifact} draft={draft} tab={tab} onTab={setTab} />;
   return <main>
     <h1>ArchKeel Studio</h1>
     {request.status === "loading" ? <p role="status">Loading artifact…</p>
@@ -77,7 +86,9 @@ function ExportButton({ text, refusal }: { text: string | null; refusal: string 
   </>;
 }
 
-function Studio({ artifact }: { artifact: StudioArtifact }) {
+function Studio({ artifact, draft: contractDraft, tab, onTab }: {
+  artifact: StudioArtifact; draft: ContractDraft; tab: InspectorTab; onTab(next: InspectorTab): void;
+}) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
   // The theme is state of this component and an attribute of the shell. Nothing writes to the document.
   const [theme, setTheme] = useState<"dark" | "light">("dark");
@@ -87,7 +98,6 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [verification, setVerification] = useState<VerificationPage | null>(null);
   const violations = useMemo(() => verification ? violatingPairs(verification) : new Set<string>(), [verification]);
-  const contractDraft = useContractDraft();
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
@@ -166,7 +176,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
-          <VerificationPanel key={`v:${response?.snapshot}`} available={verified} onResult={setVerification}
+          <VerificationPanel key={`v:${response?.snapshot}`} available={verified}
+            loadedRevision={contractDraft.tree?.revision ?? null} rescanning={contractDraft.rescan.phase === "running"} onResult={setVerification}
             onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
             onDependency={(from, to) => {
               const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
@@ -228,7 +239,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
               onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition} /> : null}
         </section>
-        <InspectorPanel design={target} hiddenOnSmallScreen={!showInspector}
+        <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <DesignInspector scope={designScope} selectedId={selectedId}
             selectedInterfaceId={workspace.interfaceId} onSelectInterface={workspace.selectInterface}
             selectedDependency={designScope.dependencies.find(dependency => dependency.edge.id === edge?.id) ?? null}
@@ -238,7 +249,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
               backTo={workspace.back} revealError={workspace.revealError}
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
-          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} />}
+          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={signatureEnforcement(verification)} />}
           changes={<ChangesView draft={contractDraft} />} pending={contractDraft.draft.length} />
       </div>
       <footer className="studio-footer">

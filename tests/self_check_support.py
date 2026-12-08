@@ -18,8 +18,6 @@ RULE = "CONSTRUCT-NO-ANY"
 
 
 def real(name: str) -> dict[str, Any]:
-    if name == "base.json":
-        name = "frame2.json"
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
