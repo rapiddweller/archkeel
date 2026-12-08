@@ -170,5 +170,26 @@ Each file moves to a marker-6 tree through `tests/v6_projects.py` or `tests/v6_t
 | `test_cli_python_trojan_horse_name.py` | 1 | wall-clock bound (9 s against 6.7 s) on a shared machine | Measure again on the hosted runner |
 | `test_cli_core_topology_identity.py` | 1 | passes on the merged tree (`77c0384a7`) | Done by others |
 
-Retired guarantees (ledger lines, `interface-plants.json`): the plants `41`, `41b`, `41c`, `41f`, `41h` and `42` claimed ownership by package name (`app.gone`), by `exact_modules` or by a zero-module component. The marker-6 grammar has no `packages` or `exact_modules` field (commit `9c2554f39` retired them as unchecked); a node owns its directory.
-Open question for the Compiler owner: a v6 node without modules, and a public `modules` entry that names no module, both read PASS for `interface_boundary` (measured on `src/a/z` and `app.src.a.x.none_x2e_ts`). Decide whether a claim that no module satisfies must be UNKNOWN.
+Retired guarantees (`tests/golden/mounted-receipt/interface-plants.json`). The v6 ownership is by directory: AD-3405 section "Ownership (O4)" (a component owns the modules below its directory). AD-2470 refuses a contract field that the core cannot check, and the v6 schema has no `packages` or `exact_modules` field. No single AD names "package ports retired"; the two ADs together and commit `9c2554f39` are the basis.
+
+| Retired plant | Claim it made | Covered by |
+|---|---|---|
+| `41`, `41f` | a component package `app.gone` that the scan never sees | not covered: no package claim exists in v6 |
+| `42` | the same, at the root | not covered |
+| `41b`, `41h` | `exact_modules` that names no module | not covered; the nearest v6 case (a public entry that names no module) reads PASS: routed to `iface-1` |
+| `41c` | a component with zero modules | not covered; v6 node with zero modules reads PASS: routed to `iface-1` |
+| `41i`, `61`, `62` (kept) | a hidden violation outside the scan roots | `test_an_interface_row_without_the_scan_check_is_never_pass[41i-...]`, `[61-...]`, `[62-...]` in `tests/test_cli_core_interface_receipt.py` |
+
+MOVED VERDICT for the independent reviewer: `tests/python_literal_forms.py` `Form.core` for an unproven Python import call moved from UNKNOWN to FAIL. Reason: the effect of the call is not bounded, so it is a window; an unapproved window is FAIL (AD-2260 rule 3, confirmed by the Integrator). A coverage or evidence gap stays UNKNOWN. The assertion "never PASS" and the proven-call text check are unchanged.
+
+Retired in `tests/test_explorer_topology_local.py`: the assertion "the source module is unowned". A directory owns every module with a file below it (AD-3405 O4), so an unowned module with a file cannot exist. The test keeps the asset resolution, the shared-query and the no-`component:unowned`-edge assertions.
+
+The M-review-workflow row: the core states a hygiene hold (`interface.usage_unknown`, "no module reaches the component") as UNKNOWN by design (AD-3405 section "Holds"; AD-2404 for the rule `unused_public`). A published entry that nobody uses does not FAIL unless a rule `unused_public` selects it. Fixture or expectation: for the Data owner.
+
+## Corpus decision (tests/corpus/cases.json)
+
+The only reader of the corpus is `tests/test_cli_native_core_scan_rust.py`. Its guarantee is unique: the facts of the Rust collector are byte-equal through both store doors, over many Rust inputs. The Rust tests `equal()` in `native/collect/src/rust_tests.rs` give the same check for 3 inputs only, so the corpus is kept for its Rust breadth.
+Converted once, by hand, in the working tree (no converter is kept): the 95 Rust cases got a marker-6 root `.archkeel.json` and lost the retired `contract =` key of their `archkeel.toml`. Before the change those cases were refused at the config and the test passed with named refusals. After the change the run prints "99 equal fact sets; 0 named refusals".
+Dropped: 147 cases with no reader by id (Python, TypeScript, Dart and flat-contract probes), the shared texts that nothing cites, and `HONEST` stays (read by `core_support.case_root`).
+The test also needed `"mode": "verification"` in its request, the `frame` key of the reply, and `tests/frozen_native.py` now copies the root `.archkeel.json` (the copy of `native/` was refused without it).
+`F811`: `ruff check --select F811 tests/` reports nothing on this tree; the idiom `from frozen_native import frozen_root as frozen_root` is the one that three other test files use.
