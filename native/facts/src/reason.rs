@@ -89,7 +89,7 @@ closed! {
         /// A public entry names a private symbol.
         ReferencePublicUnderscore = "reference.public_underscore",
         /// A referenced package was not scanned.
-        ReferencePackageUnscanned = "reference.package_unscanned",
+        ReferenceDirectoryUnscanned = "reference.directory_unscanned",
         /// An observed dependency is forbidden.
         ClosedWorldObservedForbidden = "closed_world.observed_forbidden",
         /// A dependency decision is repeated.

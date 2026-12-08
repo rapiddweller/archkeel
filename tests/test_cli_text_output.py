@@ -16,7 +16,7 @@ import pytest
 from test_cli_core_only_boundary import HEAD, frame
 from v6_projects import project as v6_project
 from v6_tree import node
-from verdict_fixture import published
+from verification_literals import finding, gap, place, result, unknown
 
 from archkeel.cli import core_exit, core_only
 from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
@@ -33,7 +33,6 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
     """Run one command line against a planted frame; the core exits 3 when the frame names parts."""
-    document = published(document)
     names_parts = bool(document["gaps"] or document["unsupported"]["rules"])
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:
@@ -147,6 +146,21 @@ def _many_gaps(count: int = 78) -> dict:
         for n in range(1, count + 1)
     ]
     document["scope"] = f"incomplete scope: the collector reports {count} coverage gaps"
+    document["verification"] = result(
+        "UNKNOWN",
+        {"UNKNOWN": 1},
+        gaps_count=count,
+        gaps=[
+            gap(
+                f"CGAP-{n:016x}",
+                "source_resolution_gap" if n % 4 else "import_system_change",
+                "A name cannot be resolved by the scan",
+                locations=[place(f"src/m{n}.py", n)],
+            )
+            for n in range(1, count + 1)
+        ],
+        unknown=[unknown("R1", "scope_incomplete", "pair gap at app.a -> app.b (src/a.ts:4)")],
+    )
     return document
 
 
@@ -186,6 +200,10 @@ def test_no_internal_word_reaches_the_text(capsys: pytest.CaptureFixture[str]) -
     document["gaps"] = [
         {"kind": "rule_kind_not_ported", "subject": "R2", "reason": "rule kind X (#880) AD-522"}
     ]
+    document["verification"]["gaps"].append(
+        gap("R2", "rule_kind_not_ported", "rule kind X (#880) AD-522", source="contract")
+    )
+    document["verification"]["gaps_count"] = 9
     document["unsupported"]["rules"] = {"R2": "rule kind X (#880) AD-522"}
     document["unknown_kinds"] = {"R1": "scope_incomplete"}
     _, text = _run(document, ["validate", "--text", "--all"], capsys)
@@ -377,6 +395,12 @@ def test_the_summary_is_text_in_a_pipe(
     row = document["details"]["R1"][0]
     document["details"]["R1"] = [dict(row, source=f"app.m{n}") for n in range(40)]
     document["violations"] = {"R1": 40}
+    document["verification"] = result(
+        "FAIL",
+        {"FAIL": 1},
+        findings_count=40,
+        findings=[finding("R1", f"app.m{n}", "app.b") for n in range(40)],
+    )
     done, text = _run(document, ["validate", "--summary"], capsys)
     lines = text.splitlines()
     assert done == 1 and not text.startswith("{")
@@ -426,6 +450,20 @@ def _hygiene_gaps(kinds: list[str]) -> dict:
         }
         for n, kind in enumerate(kinds)
     ]
+    document["verification"] = result(
+        "UNKNOWN",
+        {"PASS": 1},
+        gaps_count=len(kinds),
+        gaps=[
+            gap(
+                f"hygiene:{kind}:{n}",
+                kind,
+                f"contract hygiene {kind}: C{n} is open",
+                source="contract",
+            )
+            for n, kind in enumerate(kinds)
+        ],
+    )
     return document
 
 
@@ -464,6 +502,12 @@ def test_a_rule_without_a_row_is_named_and_the_run_is_not_a_pass(
     document["gaps"] = [
         {"kind": "rule_kind_not_ported", "subject": "PROTOCOLS-IN-SERVICE", "reason": reason}
     ]
+    document["verification"] = result(
+        "UNKNOWN",
+        {"PASS": 1},
+        gaps_count=1,
+        gaps=[gap("PROTOCOLS-IN-SERVICE", "rule_kind_not_ported", reason, source="contract")],
+    )
     done, text = _run(document, ["validate", "--text"], capsys)
     assert done == 2 and "all 1 rules pass" not in text.splitlines()[0]
     assert "ArchKeel verification: [UNKNOWN]" in text

@@ -104,7 +104,7 @@ pub(crate) fn forbidden_holds(
     rule: &ForbiddenDependency,
     pairs: &[(&Import, Option<bool>)],
 ) -> Vec<Reason> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let [sources, targets] = dependency_sides(rule);
     let mut holds = Vec::new();
     if let Some(symbol) = rule.target_symbol() {
         let mut undecided = 0;

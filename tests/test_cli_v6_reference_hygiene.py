@@ -10,7 +10,7 @@ missing, not a plain file inside the repository, or written in another form of t
 the named gap `contract_hygiene_not_ported` for a `compat` entry. Each defect has the same tree as
 its control: the control reads PASS, the defect reads UNKNOWN with the code. Gone from the Core:
 the drawn graph (`graph.count`, `graph.drift`, commit fcfa64d12). Findings that did not fire on a
-marker-6 plant (`reference.package_unscanned`, `closed_world.*`) are in the report of the change.
+marker-6 plant (`reference.directory_unscanned`, `closed_world.*`) are in the report of the change.
 """
 
 from __future__ import annotations

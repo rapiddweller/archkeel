@@ -34,7 +34,7 @@ class GapKind(StrEnum):
     REFERENCE_NAMESPACE = "reference.namespace"
     REFERENCE_PUBLIC_OWNER = "reference.public_owner"
     REFERENCE_PUBLIC_UNDERSCORE = "reference.public_underscore"
-    REFERENCE_PACKAGE_UNSCANNED = "reference.package_unscanned"
+    REFERENCE_DIRECTORY_UNSCANNED = "reference.directory_unscanned"
     CLOSED_WORLD_OBSERVED_FORBIDDEN = "closed_world.observed_forbidden"
     CLOSED_WORLD_DUPLICATE = "closed_world.duplicate"
     DECISION_CONFLICT = "decision.conflict"

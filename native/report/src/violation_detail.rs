@@ -71,6 +71,12 @@ pub(crate) struct PathStep {
 }
 
 impl ViolationDetail {
+    pub(crate) fn members(&self) -> Option<&[String]> {
+        self.members.as_deref()
+    }
+    pub(crate) fn steps(&self) -> &[PathStep] {
+        self.path.as_deref().unwrap_or_default()
+    }
     pub(crate) fn window_id(&self) -> Option<&str> {
         self.window_id.as_deref()
     }
@@ -98,6 +104,16 @@ impl ViolationDetail {
 }
 
 impl PathStep {
+    pub(crate) fn parts(&self) -> (&str, &str, usize, &[String], bool) {
+        (
+            &self.from,
+            &self.to,
+            self.imports,
+            &self.evidence_ids,
+            self.possible,
+        )
+    }
+
     fn of(step: &CycleStep) -> Self {
         Self {
             from: step.from.clone(),

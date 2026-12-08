@@ -25,14 +25,13 @@ pub(crate) enum Reads<'r> {
 }
 
 pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
-    let components = model.contract().components();
     match rule {
         Rule::CompleteAssignment(rule) => Reads::Modules(rule.source().as_text()),
         Rule::ForbiddenDependency(rule) if *rule.indirect() => Reads::Every,
         Rule::ForbiddenDependency(rule) if *rule.source_symbol_only() => {
-            Reads::SourceNames(dependency_sides(rule, components))
+            Reads::SourceNames(dependency_sides(rule))
         }
-        Rule::ForbiddenDependency(rule) => Reads::Sides(dependency_sides(rule, components)),
+        Rule::ForbiddenDependency(rule) => Reads::Sides(dependency_sides(rule)),
         Rule::SiblingIsolation(rule) => {
             Reads::Members(rule.members().iter().map(|m| m.as_text()).collect())
         }

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from verdict_fixture import published
+from verification_literals import finding, gap, place, result, unknown
 
 from archkeel.cli import core_binary, core_only, core_text, native_scan
 from archkeel.cli.core_exit import Outcome
@@ -103,7 +103,7 @@ def test_a_scan_frame_of_a_language_with_a_premise_must_state_it(language: str) 
 def test_the_text_verdict_prints_the_assumption(status: Status) -> None:
     document = json.loads(frame(status))
     document["premise"] = "code outside the scan roots hands in no global object"
-    published(document)
+    document["verification"]["assumption"] = document["premise"]
     lines = core_text.render("validate", _read(document), EXIT[status], outcome=Outcome.VERDICT)
     assert lines[0].startswith(f"validate: {status} -> exit {EXIT[status]} (")
     assert "Assumption: code outside the scan roots hands in no global object" in "\n".join(lines)
@@ -123,7 +123,22 @@ def _stated_once_frame() -> dict:
             "detail": "7 uses of 2 free standard names depend on it",
         }
     ]
-    return published(document)
+    document["verification"] = result(
+        "UNKNOWN",
+        {"UNKNOWN": 1},
+        gaps_count=1,
+        gaps=[
+            gap(
+                "UNKNOWN-test",
+                "source_resolution_gap",
+                "A form that can write any global keeps every free name from a proof",
+                detail="7 uses of 2 free standard names depend on it",
+                locations=[place(f"src/u{n}.ts", n) for n in range(1, 8)],
+            )
+        ],
+        unknown=[unknown("R1", "scope_incomplete", "pair gap at app.a -> app.b (src/a.ts:4)")],
+    )
+    return document
 
 
 def test_a_collection_gap_may_carry_a_detail_and_the_text_names_it_once() -> None:
@@ -206,8 +221,28 @@ def _document(status: Status) -> dict:
     }
 
 
+_FOUND = finding(
+    "R1",
+    "app.a",
+    "app.b",
+    evidence=["E1"],
+    locations=[place("src/a.ts", 4)],
+)
+_VERIFICATION = {
+    Status.PASS: result("PASS", {"PASS": 1}),
+    Status.FAIL: result("FAIL", {"FAIL": 1}, findings_count=1, findings=[_FOUND]),
+    Status.UNKNOWN: result(
+        "UNKNOWN",
+        {"UNKNOWN": 1},
+        unknown=[unknown("R1", "scope_incomplete", "pair gap at app.a -> app.b (src/a.ts:4)")],
+    ),
+}
+
+
 def frame(status: Status = Status.PASS) -> bytes:
-    return json.dumps(published(_document(status))).encode()
+    document = _document(status)
+    document["verification"] = _VERIFICATION[status]
+    return json.dumps(document).encode()
 
 
 def test_shell_copies_the_core_scope_without_redeciding_the_verdict() -> None:
@@ -369,7 +404,12 @@ def test_an_unported_rule_names_its_missing_kind(
     reason = "unsupported: rule kind symbol_placement"
     document["unsupported"]["rules"] = {"R2": reason}
     document["gaps"] = [{"kind": "rule_kind_not_ported", "subject": "R2", "reason": reason}]
-    published(document)
+    document["verification"] = result(
+        "UNKNOWN",
+        {"PASS": 1},
+        gaps_count=1,
+        gaps=[gap("R2", "rule_kind_not_ported", reason, source="contract")],
+    )
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(document), 3))
     assert core_only.run(["validate", "--text"]) == 2

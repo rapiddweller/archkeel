@@ -2,12 +2,13 @@
   "schema": "archkeel-contract-6",
   "id": "native-store",
   "responsibilities": [
-    "Validate one collector reply once and keep its typed facts, and hold the pinned standard library of each profile (AD-346).",
-    "Validate the shape, references and witness consistency of a reply (AD-1720)."
+    "Validate one collector reply once (its shape, its references and the consistency of its witnesses) and keep its typed facts as evidence for the model (AD-346, AD-1720).",
+    "Hold the pinned standard library of each profile."
   ],
   "forbidden_responsibilities": [
-    "Parsing source and reading a snapshot.",
-    "Turning a valid reply into a certificate for a model use (AD-1720)."
+    "Parsing source or reading a snapshot.",
+    "Turning a valid reply into a certificate for a model use (AD-1720).",
+    "Deciding a rule or reading the contract."
   ],
   "requires": [
     {

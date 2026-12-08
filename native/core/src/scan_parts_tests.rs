@@ -292,3 +292,41 @@ fn a_forbidden_construct_rule_is_decided_across_the_parts() {
     );
     assert_eq!(verdict(&dirty, "NO-ASSERT-A"), "PASS");
 }
+
+/// The topology of a system run holds the module edges of EVERY part, judged by the facts of the part that wrote the
+/// import: the edge of the second part to a module of the first part is there, and each resolved edge ends in a listed
+/// module (the shell refuses a topology whose edge names no listed module).
+#[test]
+fn the_topology_of_a_system_holds_the_edges_of_every_part() {
+    let root = repo("system-topology");
+    let mut asked = super::tests::request(&root);
+    asked["system"] = json!(true);
+    asked["topology"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    let frame = super::tests::frame(&asked).0;
+    let topology = &frame["topology"];
+    let modules: Vec<&str> = topology["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        modules.contains(&"a.x") && modules.contains(&"b.y"),
+        "{modules:?}"
+    );
+    let edges = topology["edges"].as_array().unwrap();
+    assert!(
+        edges.iter().any(|edge| edge["source"] == "b.y"
+            && edge["target"] == "a.x"
+            && edge["resolution"] == "resolved"),
+        "the edge of the second part is missing: {edges:?}"
+    );
+    for edge in edges.iter().filter(|edge| edge["resolution"] == "resolved") {
+        let target = edge["target"].as_str().unwrap();
+        assert!(
+            modules.contains(&target) || !edge["target_file"].is_null(),
+            "{edge}"
+        );
+    }
+}

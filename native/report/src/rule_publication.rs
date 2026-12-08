@@ -39,6 +39,10 @@ pub(crate) enum ComponentAssignment {
 }
 
 impl PublishedWindow {
+    pub(crate) fn approval(&self) -> Option<&WindowDecision> {
+        self.approval.as_ref()
+    }
+
     pub(crate) fn of(observed: Window, model: &Model, approvals: &WindowApprovals) -> Self {
         let component = match model.window_component(&observed) {
             WindowComponent::Assigned {

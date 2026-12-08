@@ -1,0 +1,101 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Literal `verification` results for a frame that a test plants by hand.
+
+A real run gets this key from the core (`native/report/src/verification.rs`). A planted frame has
+none, so the text would print "no verification result". These functions only shape the data that
+the test states: they count nothing, group nothing and decide nothing. The caller writes each
+number. No product code uses this module.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def result(
+    status: str,
+    counts: dict[str, int],
+    **more: Any,
+) -> dict[str, Any]:
+    """A result: `counts` is written by the caller, every list defaults to empty."""
+    return {
+        "kind": "current",
+        "mode": "verification",
+        "status": status,
+        "scope": "complete",
+        "revision": {"git_head": None, "dirty": False, "contract_digest": None},
+        "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "UNKNOWN": 0, "FAIL": 0, **counts},
+        "findings_count": 0,
+        "gaps_count": 0,
+        "findings": [],
+        "gaps": [],
+        "unknown": [],
+        "premises": [],
+        "assumption": None,
+        "excluded_sources": [],
+        "gap_groups": [],
+        "missing_packages": None,
+        "windows": [],
+        "window_rules": [],
+        "rules": [],
+        **more,
+    }
+
+
+def finding(rule: str, source: str, target: str | None, **more: Any) -> dict[str, Any]:
+    """A finding row of the rule `rule`."""
+    return {
+        "id": None,
+        "rule": rule,
+        "status": "FAIL",
+        "source_component": None,
+        "target_component": None,
+        "source": source,
+        "target": target,
+        "cause": "forbidden dependency",
+        "evidence": [],
+        "locations": [],
+        "origin": "observed",
+        "guidance": None,
+        "rationale": None,
+        "from_declared_reach": False,
+        "declared_by": [],
+        "members": None,
+        "path": [],
+        **more,
+    }
+
+
+def gap(identifier: str, kind: str, reason: str, **more: Any) -> dict[str, Any]:
+    """A gap row (a collection gap unless `source` says otherwise)."""
+    return {
+        "id": identifier,
+        "source": "collection",
+        "kind": kind,
+        "rule": None,
+        "reason": reason,
+        "action": None,
+        "detail": None,
+        "locations": [],
+        **more,
+    }
+
+
+def unknown(rule: str, why: str, missing: str, **more: Any) -> dict[str, Any]:
+    """An UNKNOWN rule with the evidence that is missing."""
+    return {
+        "rule": rule,
+        "why": why,
+        "missing": missing,
+        "holds": [],
+        "guidance": None,
+        "rationale": None,
+        **more,
+    }
+
+
+def place(path: str, line: int) -> dict[str, Any]:
+    """A source location."""
+    return {"path": path, "line": line, "column": None, "end_line": None}

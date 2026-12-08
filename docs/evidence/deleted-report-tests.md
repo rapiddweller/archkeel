@@ -53,3 +53,36 @@ test file or test, the guarantee it stated and what became of it.
 
 - "Studio: keyboard and screen-reader acceptance tests (skip to the diagram, whole names for chips and menu items)"
 - "Studio: inspector wording check (no filler word in the fact text)"
+
+## `tests/test_cli_native_system_run.py` (old system document run)
+
+The file tested the system document: parts with `config` and `interfaces`, one verdict built from
+the verdicts of each part, and one HTML page for the system. The system document, the per-part
+aggregation and the HTML page are retired. One run now reads the contract tree and Eval decides the
+complete contract once (`system: true`, AD-3432).
+
+| Test | Guarantee it stated | Disposition |
+|---|---|---|
+| `test_the_system_status_is_the_status_rule_over_its_parts` | The system status is the strongest finding among its parts. | COVERED, in one evaluation: Eval folds the rule rows in the order FAIL, UNKNOWN, CONDITIONAL PASS, PASS: `eval/src/run.rs` `tests` (`run_verdict`); a part that cannot give evidence holds the rules that read it: `core/src/scan_parts_tests.rs::a_component_without_a_part_configuration_holds_the_run_and_is_never_a_pass`, `…::a_proven_violation_beside_an_uncovered_component_is_fail_with_the_hold`. |
+| `test_a_system_run_that_the_core_cannot_decide_is_refused` | A system the core cannot decide is refused by name. | COVERED: `scan_parts_mixed_tests.rs::an_invalid_node_of_a_later_part_refuses_the_run_before_any_collection`, `…::a_part_configuration_naming_an_external_collector_refuses_the_run_by_its_part`, `…::a_rule_that_a_profile_cannot_decide_is_refused_by_its_rule_id`; `scan_parts_tests.rs::a_part_with_a_broken_configuration_refuses_the_system_by_its_id`. |
+| `test_the_report_of_a_system_is_one_page_with_a_separate_part` | One HTML page with a box for each part. | RETIRED (HTML Report). |
+| `test_the_report_of_two_parts_that_name_one_component_is_refused` | Two parts that name one component are refused. | COVERED: `contract/src/policy/directory_tree_tests.rs::duplicate_id_reports_both_file_paths`; the model refuses two parts that hold one module (`JoinRefusal::DuplicateModule`): `model/src/graph/join_tests.rs`. |
+| `test_an_interface_names_two_parts_and_a_schema_file_that_exists` | A system interface names two parts and an existing schema file. | RETIRED with the system document `interfaces`. In v6 a crossing between two parts is a declared `requires` with operations; the cross-language edge is declared and not measured: `scan_parts_mixed_tests.rs::a_declared_dependency_across_the_profiles_is_neither_a_violation_nor_a_measured_edge`. |
+| `test_a_part_that_the_core_cannot_run_leaves_the_system_unknown` | A part that cannot run leaves the system UNKNOWN. | COVERED, stricter: the whole run is refused by the part id (`a_part_with_a_broken_configuration_refuses_the_system_by_its_id`); a component without a part holds the rules that read it. |
+| `test_system_report_keeps_each_parts_order_and_unchecked_interfaces` | The page keeps the order of the parts and lists unchecked interfaces. | RETIRED (HTML Report; system `interfaces`). Each coverage row names its part: `scan_parts_tests.rs::a_valid_system_passes_and_every_part_is_named_in_the_frame`. |
+| `test_system_report_browser_distinguishes_parts_from_components` | The page shows a part and a component differently. | RETIRED (HTML Report). |
+
+## Topology and fixture-matrix tests (migrated, not deleted)
+
+These tests read the `report --topology` frame, not the HTML page. They failed because they still wrote
+the retired contract file (`architecture-contract.json`), read `COMP-*` ids, or read a scan response
+as a bare frame. Each is migrated to a marker-6 tree. Guarantees kept, with the changes below.
+
+| File / test | Guarantee | Disposition |
+|---|---|---|
+| `test_cli_report_topology.py` (budgets, forged section, old/forged topology refused, links the existing FAIL, unique module names) | The topology is a bounded read of the same run; a forged or absent section is refused; the budgets name the exact total. | COVERED, migrated: root node holds the rules; the frame is wrapped as a scan response (`wire`); mode `verification` is in the request. |
+| `test_inside_components_keep_their_mount_parent` | An inside component keeps the mount parent of its node. | RETIRED: v6 has no mount parent. The node tree is covered by `test_cli_core_inside_trees.py`. |
+| `test_a_planned_owner_...`, `test_an_external_import_...` | A planned owner owns no module; an import of a built-in is an edge. | COVERED, migrated. Changed fact: a built-in import is `builtin` and gives no component edge (`test_a_builtin_import_is_a_module_edge_and_no_component_edge`). The pseudo-component target `external` is RETIRED. |
+| `test_cli_report_topology_declared.py` | Each requirement is a row with its import count, rationale and through-items; layers state the rule; a forged row is refused. | COVERED, migrated to nodes with `requires` grants and a `layer_order` rule. The through-item is the granted operation item. |
+| `test_cli_report_topology_python.py` | A Python import of the platform or a library is typed. | COVERED, migrated. Platform imports are `builtin`, libraries are `external`; component edges hold only resolved imports (`test_the_component_edges_hold_only_the_resolved_imports`); the count of external imports on a component edge is RETIRED. |
+| `test_cli_fixture_matrix.py` | Each fixture meets its product expectation. | Reads no HTML (no page block left). Three entries fail with UNKNOWN verdicts, not with a missing report: `F-architecture`, `F-architecture-tests`, `M-review-workflow`. They belong to the fixture owner; the expectation or the fixture changes, not this test. |

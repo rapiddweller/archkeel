@@ -250,6 +250,9 @@ def _check_references(topology: "Topology") -> None:
     A local target without a module row names its file. Component edges name assigned components."""
     components = {item.id for item in topology.components}
     modules = {(item.part, item.name) for item in topology.modules}
+    # A module name is unique in a run, also in a run of several parts: an edge of one part may end in a module of
+    # another part, so the end of an edge is looked up by its name alone.
+    names = {name for _, name in modules}
     qualified = any(part is not None for part, _ in modules)
     cut_components = topology.total["components"] > len(components)
     cut_modules = topology.total["modules"] > len(modules)
@@ -260,7 +263,7 @@ def _check_references(topology: "Topology") -> None:
             raise CoreError("topology: module edge has no part")
         if not cut_modules and (
             (part, edge.source) not in modules
-            or (local and (part, edge.target) not in modules and not edge.target_file)
+            or (local and edge.target not in names and not edge.target_file)
         ):
             raise CoreError("topology: a module edge names no listed module")
     for edge in topology.component_edges:

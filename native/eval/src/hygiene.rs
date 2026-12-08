@@ -16,8 +16,6 @@ pub struct HygieneRows {
     pub findings: Vec<(hygiene_refs::Finding, Option<&'static str>)>,
     /// Applicable checks for which no assessment is available.
     pub unread: Vec<(&'static str, &'static str)>,
-    /// An informational summary of the component pairs that remain undecided.
-    pub open: Option<String>,
 }
 
 impl HygieneRows {
@@ -109,13 +107,10 @@ pub fn contract_hygiene(
                 )
             }),
     );
-    rows.add(hygiene_refs::unscanned(contract, graph));
+    rows.add(hygiene_refs::unscanned(model));
     rows.add(hygiene_refs::api_surface(contract, graph));
-    let observed = hygiene_pairs::observed(model);
-    let (open, findings) = hygiene_pairs::closed_world(contract, &observed);
-    rows.open = open;
     rows.add(
-        findings
+        hygiene_pairs::closed_world(model)
             .into_iter()
             .map(|(code, subject, claim)| (code, "/rules".to_owned(), subject, claim)),
     );
