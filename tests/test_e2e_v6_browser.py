@@ -45,7 +45,7 @@ from test_e2e_v6_workflow import (
 )
 
 PANEL = "document.getElementById('verification-status')?.dataset.status"
-TYPED = {"parameters": [{"name": "amount", "type": "int"}], "returns": "bool"}
+TYPED = {"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"}
 
 
 @pytest.fixture

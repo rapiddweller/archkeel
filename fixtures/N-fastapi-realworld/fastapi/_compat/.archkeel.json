@@ -157,6 +157,14 @@
       "kind": "opaque",
       "name": "fastapi__compat_v2__ModelField",
       "binding": "fastapi._compat.v2:ModelField"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeVar"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
     }
   ],
   "modules": [
@@ -167,242 +175,242 @@
   "constants": [
     {
       "name": "PYDANTIC_VERSION_MINOR_TUPLE",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:PYDANTIC_VERSION_MINOR_TUPLE"
     },
     {
       "name": "annotation_is_pydantic_v1",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:annotation_is_pydantic_v1"
     },
     {
       "name": "field_annotation_is_scalar",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:field_annotation_is_scalar"
     },
     {
       "name": "field_annotation_is_scalar_sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:field_annotation_is_scalar_sequence"
     },
     {
       "name": "field_annotation_is_sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:field_annotation_is_sequence"
     },
     {
       "name": "is_bytes_or_nonable_bytes_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:is_bytes_or_nonable_bytes_annotation"
     },
     {
       "name": "is_bytes_sequence_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:is_bytes_sequence_annotation"
     },
     {
       "name": "is_pydantic_v1_model_instance",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:is_pydantic_v1_model_instance"
     },
     {
       "name": "is_uploadfile_or_nonable_uploadfile_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:is_uploadfile_or_nonable_uploadfile_annotation"
     },
     {
       "name": "is_uploadfile_sequence_annotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:is_uploadfile_sequence_annotation"
     },
     {
       "name": "lenient_issubclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:lenient_issubclass"
     },
     {
       "name": "sequence_types",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:sequence_types"
     },
     {
       "name": "value_is_sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:value_is_sequence"
     },
     {
       "name": "ModelField",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:ModelField"
     },
     {
       "name": "PydanticSchemaGenerationError",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:PydanticSchemaGenerationError"
     },
     {
       "name": "RequiredParam",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:RequiredParam"
     },
     {
       "name": "Undefined",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:Undefined"
     },
     {
       "name": "Url",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:Url"
     },
     {
       "name": "copy_field_info",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:copy_field_info"
     },
     {
       "name": "create_body_model",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:create_body_model"
     },
     {
       "name": "evaluate_forwardref",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:evaluate_forwardref"
     },
     {
       "name": "get_cached_model_fields",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:get_cached_model_fields"
     },
     {
       "name": "get_definitions",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:get_definitions"
     },
     {
       "name": "get_flat_models_from_fields",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:get_flat_models_from_fields"
     },
     {
       "name": "get_missing_field_error",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:get_missing_field_error"
     },
     {
       "name": "get_model_name_map",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:get_model_name_map"
     },
     {
       "name": "get_schema_from_model_field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:get_schema_from_model_field"
     },
     {
       "name": "is_scalar_field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:is_scalar_field"
     },
     {
       "name": "serialize_sequence_value",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:serialize_sequence_value"
     },
     {
       "name": "with_info_plain_validator_function",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat:with_info_plain_validator_function"
     },
     {
       "name": "types",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:types"
     },
     {
       "name": "typing",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:typing"
     },
     {
       "name": "warnings",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:warnings"
     },
     {
       "name": "deque",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:deque"
     },
     {
       "name": "Mapping",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:Mapping"
     },
     {
       "name": "Sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:Sequence"
     },
     {
       "name": "is_dataclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:is_dataclass"
     },
     {
       "name": "Annotated",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:Annotated"
     },
     {
       "name": "Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:Any"
     },
     {
       "name": "TypeGuard",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:TypeGuard"
     },
     {
       "name": "TypeVar",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:TypeVar"
     },
     {
       "name": "Union",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:Union"
     },
     {
       "name": "get_args",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:get_args"
     },
     {
       "name": "get_origin",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:get_origin"
     },
     {
       "name": "UnionType",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:UnionType"
     },
     {
       "name": "BaseModel",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:BaseModel"
     },
     {
       "name": "PYDANTIC_VERSION",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:PYDANTIC_VERSION"
     },
     {
       "name": "UploadFile",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:UploadFile"
     },
     {
@@ -412,237 +420,237 @@
     },
     {
       "name": "WithArgsTypes",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:WithArgsTypes"
     },
     {
       "name": "fastapi__compat_shared__PYDANTIC_VERSION_MINOR_TUPLE",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:PYDANTIC_VERSION_MINOR_TUPLE"
     },
     {
       "name": "sequence_annotation_to_type",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:sequence_annotation_to_type"
     },
     {
       "name": "fastapi__compat_shared__sequence_types",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.shared:sequence_types"
     },
     {
       "name": "re",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:re"
     },
     {
       "name": "fastapi__compat_v2__warnings",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:warnings"
     },
     {
       "name": "fastapi__compat_v2__Sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Sequence"
     },
     {
       "name": "copy",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:copy"
     },
     {
       "name": "dataclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:dataclass"
     },
     {
       "name": "fastapi__compat_v2__is_dataclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:is_dataclass"
     },
     {
       "name": "Enum",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Enum"
     },
     {
       "name": "lru_cache",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:lru_cache"
     },
     {
       "name": "fastapi__compat_v2__Annotated",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Annotated"
     },
     {
       "name": "fastapi__compat_v2__Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Any"
     },
     {
       "name": "Literal",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Literal"
     },
     {
       "name": "fastapi__compat_v2__Union",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Union"
     },
     {
       "name": "cast",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:cast"
     },
     {
       "name": "fastapi__compat_v2__get_args",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:get_args"
     },
     {
       "name": "fastapi__compat_v2__get_origin",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:get_origin"
     },
     {
       "name": "fastapi__compat_v2__lenient_issubclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:lenient_issubclass"
     },
     {
       "name": "shared",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:shared"
     },
     {
       "name": "REF_TEMPLATE",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:REF_TEMPLATE"
     },
     {
       "name": "IncEx",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:IncEx"
     },
     {
       "name": "ModelNameMap",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:ModelNameMap"
     },
     {
       "name": "fastapi__compat_v2__UnionType",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:UnionType"
     },
     {
       "name": "fastapi__compat_v2__BaseModel",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:BaseModel"
     },
     {
       "name": "ConfigDict",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:ConfigDict"
     },
     {
       "name": "Field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Field"
     },
     {
       "name": "TypeAdapter",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:TypeAdapter"
     },
     {
       "name": "create_model",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:create_model"
     },
     {
       "name": "fastapi__compat_v2__PydanticSchemaGenerationError",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:PydanticSchemaGenerationError"
     },
     {
       "name": "PydanticUndefinedAnnotation",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:PydanticUndefinedAnnotation"
     },
     {
       "name": "ValidationError",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:ValidationError"
     },
     {
       "name": "_pydantic_typing_extra",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:_pydantic_typing_extra"
     },
     {
       "name": "GetJsonSchemaHandler",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:GetJsonSchemaHandler"
     },
     {
       "name": "FieldInfo",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:FieldInfo"
     },
     {
       "name": "_GenerateJsonSchema",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:_GenerateJsonSchema"
     },
     {
       "name": "JsonSchemaValue",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:JsonSchemaValue"
     },
     {
       "name": "CoreSchema",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:CoreSchema"
     },
     {
       "name": "PydanticUndefined",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:PydanticUndefined"
     },
     {
       "name": "fastapi__compat_v2__Url",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Url"
     },
     {
       "name": "fastapi__compat_v2__with_info_plain_validator_function",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:with_info_plain_validator_function"
     },
     {
       "name": "fastapi__compat_v2__RequiredParam",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:RequiredParam"
     },
     {
       "name": "fastapi__compat_v2__Undefined",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:Undefined"
     },
     {
       "name": "_Attrs",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:_Attrs"
     },
     {
       "name": "TypeModelOrEnum",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:TypeModelOrEnum"
     },
     {
       "name": "TypeModelSet",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi._compat.v2:TypeModelSet"
     }
   ],
