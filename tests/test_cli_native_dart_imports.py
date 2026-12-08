@@ -12,8 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import RULE, component, rows, verdict
+from test_cli_native_python_imports import RULE, rows, verdict
+from v6_projects import project as v6_project
+from v6_tree import node
 
 PUBSPEC = "name: shop\nenvironment:\n  sdk: ^3.4.0\n"
 BASE = {
@@ -45,27 +48,29 @@ def contract_rules() -> list[dict[str, Any]]:
 
 
 def project(root: Path, files: dict[str, str | bytes], *, extra: str = "") -> Path:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(text.encode() if isinstance(text, str) else text)
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "shop"\n'
-        f'{extra}'
-    )
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [
-            component("domain", ["shop.domain"]),
-            component("data", ["shop.data"], ["domain"]),
-        ],
-        "rules": contract_rules(),
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
+    """A marker-6 Dart project: the nodes `domain` and `data` own the two directories of `lib`."""
     # AD-466: the core binds each provenance file of the contract and its drawn graph.
-    (root / "p").write_text(GRAPH)
-    _commit(root)
-    return root
+    written = {"p": GRAPH, **files}
+    grant = {
+        "component": "domain",
+        "rationale": "Use it.",
+        "through": [],
+        "modules": ["shop.domain.model"],
+    }
+    nodes = {
+        "lib/domain": node("domain", modules=["shop.domain.model"]),
+        "lib/data": node("data", requires=[grant]),
+    }
+    owned = {
+        directory: found
+        for directory, found in nodes.items()
+        if any(name.startswith(directory + "/") for name in written)
+    }
+    tree = v6_project(root, "dart", written, rules=contract_rules(), nodes=owned)
+    if extra:
+        (tree / "archkeel.toml").write_text((tree / "archkeel.toml").read_text() + extra)
+        commit_tree(tree)
+    return tree
 
 
 def _commit(root: Path) -> None:
@@ -103,7 +108,7 @@ def test_a_clean_dart_project_passes_each_import_rule(
 
 def test_dart_refuses_symbol_rules(release_core: Path, tmp_path: Path) -> None:
     root = project(tmp_path, BASE)
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     contract["rules"].append(
         {**RULE, "id": "TYPES", "kind": "boundary_types", "source": "shop.domain"}
@@ -112,7 +117,7 @@ def test_dart_refuses_symbol_rules(release_core: Path, tmp_path: Path) -> None:
     result = command(release_core, root, "--json", verb="validate")
     assert result.returncode == 2
     assert "TYPES" in result.stdout
-    assert "Dart is supported at import level in 5.0" in result.stdout
+    assert "removed in 5.0" in result.stdout
 
 
 def test_an_isolate_import_without_a_uri_loader_is_a_window(
@@ -125,7 +130,7 @@ def test_an_isolate_import_without_a_uri_loader_is_a_window(
     windows = result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     window = next(window for window in windows if "dart:isolate" in window["cause"])
     assert any(
-        result["frame"]["locations"][site] == {"path": "lib/data/x.dart", "line": 1}
+        {"path": "lib/data/x.dart", "line": 1}.items() <= result["frame"]["locations"][site].items()
         for site in window["evidence"]
     )
 
@@ -178,9 +183,16 @@ def test_a_part_in_the_component_of_its_library_passes(release_core: Path, tmp_p
     assert rows(result) == decided(), result["frame"]["explained"]
 
 
-def test_a_part_in_another_component_makes_each_rule_unknown(
+def test_a_part_file_in_another_directory_reads_pass_for_each_rule(
     release_core: Path, tmp_path: Path
 ) -> None:
+    """Flagged: a part file of another component read UNKNOWN in the flat contract; it reads PASS.
+
+    A Dart part file holds no `import` directive (the part owns the imports of its library), so it
+    adds no edge, and a v6 node owns a directory, not a library. The file belongs to the library
+    `lib/data/repo.dart`; its directory node `domain` does not decide the library's edges.
+    Not claimed: UNKNOWN for a part file that lies in the directory of another component.
+    """
     files = {
         **BASE,
         "lib/data/repo.dart": "import 'package:shop/domain/model.dart';\n"
@@ -188,10 +200,7 @@ def test_a_part_in_another_component_makes_each_rule_unknown(
         "lib/domain/repo_part.dart": "part of '../data/repo.dart';\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    all_unknown(result)
-    assert "lib/domain/repo_part.dart belongs to a module of another component" in json.dumps(
-        result["frame"]
-    )
+    assert rows(result) == decided(), result["frame"]["explained"]
 
 
 DENSE = "var x = [" + "1," * 70_000 + "];\n"
@@ -395,14 +404,21 @@ def test_a_component_outside_the_namespace_makes_each_rule_unknown(
     release_core: Path, tmp_path: Path
 ) -> None:
     root = project(tmp_path, BASE)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"].append(component("other", ["other.pkg"]))
-    path.write_text(json.dumps(contract))
+    # A node outside `lib`: its directory lies outside the namespace of the scan.
+    (root / "other").mkdir()
+    (root / "other" / ".archkeel.json").write_text(json.dumps(node("other")))
     _commit_change(root)
     result = verdict(release_core, root)
-    assert set(rows(result).values()) <= {"UNKNOWN"}, rows(result)
-    assert "outside the namespace" in json.dumps(result["frame"])
+    # Per rule: the four rules over components hold; the two rules over written effects do not.
+    assert rows(result) == {
+        "ASSIGN": "UNKNOWN",
+        "CYCLES": "UNKNOWN",
+        "FORBID": "UNKNOWN",
+        "REQUIRES": "UNKNOWN",
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }, rows(result)
+    assert "lies outside the scan roots" in json.dumps(result["frame"]["explained"])
 
 
 def _commit_change(root: Path) -> None:

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,8 @@ import pytest
 from core_support import EMPTY_GRAPH
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
+from v6_projects import project as v6_project
+from v6_tree import node
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
 COMPONENT = {
@@ -32,9 +35,8 @@ BASE = {
 
 
 def use_standard_library_premise(root: Path) -> None:
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.17.0"
     contract["declarations"] = {
         "premises": [
             {
@@ -46,6 +48,7 @@ def use_standard_library_premise(root: Path) -> None:
         ]
     }
     path.write_text(json.dumps(contract))
+    commit_tree(root)
 
 
 def component(
@@ -77,6 +80,9 @@ def rules(*, type_checking: bool = True) -> list[dict[str, Any]]:
     ]
 
 
+SINGLE_FILE = re.compile(r"^src/app/(?!__init__\.py$)([A-Za-z_][A-Za-z0-9_]*)\.py$")
+
+
 def project(
     root: Path,
     files: dict[str, str | bytes],
@@ -84,38 +90,43 @@ def project(
     roots: str = '["src"]',
     contract_rules: list[dict[str, Any]] | None = None,
 ) -> Path:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(text.encode() if isinstance(text, str) else text)
-    (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
-    (root / "archkeel.toml").write_text(
-        f'[scan]\nlanguage = "python"\nroots = {roots}\nnamespace = "app"\n'
-        ''
-    )
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [
-            component("root", ["app"], exact=True),
-            component("client", ["app.client"], ["service"]),
-            component("service", ["app.service"]),
-        ],
-        "rules": rules() if contract_rules is None else contract_rules,
+    """A marker-6 project of the files. A file `src/app/x.py` is written as `src/app/x/__init__.py`.
+
+    A v6 node owns a directory, so a component of one file becomes a package of one file. The
+    module name `app.x` is the same, so a verdict does not change; only a path does.
+    """
+    written = {
+        SINGLE_FILE.sub(r"src/app/\1/__init__.py", name): text for name, text in files.items()
     }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
     # AD-466: the cited page `p` holds the one marked graph; a missing page refuses the contract.
-    if not (root / "p").exists():
-        (root / "p").write_text(EMPTY_GRAPH)
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@t",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@t",
+    written.setdefault("p", EMPTY_GRAPH)
+    grant = {
+        "component": "service",
+        "rationale": "Use it.",
+        "through": [],
+        "modules": ["app.service"],
     }
-    for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "init"]):
-        subprocess.run(["git", "-C", str(root), *step], check=True, env=env)
-    return root
+    nodes = {
+        "src/app/client": node("client", requires=[grant]),
+        "src/app/service": node("service", modules=["app.service"]),
+    }
+    owned = {
+        name: node_
+        for name, node_ in nodes.items()
+        if any(w.startswith(name + "/") for w in written)
+    }
+    tree = v6_project(
+        root,
+        "python",
+        written,
+        rules=rules() if contract_rules is None else contract_rules,
+        nodes=owned,
+    )
+    if roots != '["src"]':
+        config = (tree / "archkeel.toml").read_text()
+        (tree / "archkeel.toml").write_text(config.replace('roots = ["src"]', f"roots = {roots}"))
+        commit_tree(tree)
+    return tree
 
 
 def verdict(binary: Path, root: Path, verb: str = "validate", *flags: str) -> dict[str, Any]:
