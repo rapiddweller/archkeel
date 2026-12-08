@@ -123,7 +123,6 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
     with case_root(HONEST) as root:
         contract_path = root / ".archkeel.json"
         contract = json.loads(contract_path.read_text())
-        contract["schema_version"] = "3.26.0"
         contract["rules"].append(
             {
                 "id": "FILE-SIZE",
@@ -245,15 +244,16 @@ def _node(identifier: str) -> dict:
     return {"schema": "archkeel-contract-6", "id": identifier, "responsibilities": ["Own it."]}
 
 
-def test_an_inside_contract_is_refused_by_its_path(built: Path) -> None:
+def test_a_mount_reference_is_refused_by_name(built: Path) -> None:
     with case_root(HONEST) as root:
         path = root / ".archkeel.json"
         contract = json.loads(path.read_text())
-        contract["components"][0]["inside"] = "inside.json"
+        contract["inside"] = "inside.json"
         path.write_text(json.dumps(contract))
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
-    assert "inside contracts" in done.stdout and "inside.json" in done.stdout
+    # A mount reference is no field of a v6 node: it is refused by name, with no frame.
+    assert "unknown field `inside`" in done.stdout
     result = json.loads(done.stdout)
     assert result["outcome"] == "command_refused"
     assert "frame" not in result

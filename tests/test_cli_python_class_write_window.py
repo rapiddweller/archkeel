@@ -3,13 +3,12 @@
 # SPDX-License-Identifier: MIT
 """A foreign class write is a window, not a dependency of the caller."""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import RULE, component, project, verdict
+from test_cli_native_python_imports import RULE, project, verdict
 
 STORE = "class Store:\n    def page(self): return 'store'\n"
 IMPORTED = "from app.service import Store\ndef run(): return Store().page()\n"
@@ -33,11 +32,6 @@ def test_class_write_has_a_window_at_its_site(
             }
         ],
     )
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.7.0"
-    contract["components"] = [component("app", ["app"])]
-    contract_path.write_text(json.dumps(contract))
     (root / "src/app/secret.py").write_text("def secret(self): return 'secret'\n")
     (root / "src/app/patch.py").write_text(
         "from app.service import Store\n"
@@ -107,11 +101,6 @@ def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, p
         },
         contract_rules=[],
     )
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.7.0"
-    contract["components"] = [component("app", ["app"])]
-    contract_path.write_text(json.dumps(contract))
     subprocess.run(
         [
             sys.executable,

@@ -45,7 +45,7 @@ def _refused(done: Any, cause: str) -> None:
     "target",
     [
         "archkeel.toml",
-        "architecture-contract.json",
+        ".archkeel.json",
         "tsconfig.json",
         "src/a/a.ts",
         "outside.js",

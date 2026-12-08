@@ -11,7 +11,6 @@ run must find the edge or name a gap; it must not give PASS.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +18,7 @@ import pytest
 from core_support import run
 from corpus_support import commit_tree
 from rust_repository import CRATE_RULES, claims, repository, rule, statuses, validate
+from test_collector_false_pass_sources import BASE as TS_BASE
 
 from archkeel.cli import core_only
 
@@ -119,43 +119,9 @@ def test_build_output_that_no_source_names_does_not_change_a_pass(
     assert not result["gaps"]
 
 
-def _component(name: str) -> dict[str, Any]:
-    return {
-        "id": f"COMP-{name.upper()}",
-        "label": name,
-        "packages": [f"app.src.{name}"],
-        "public": [f"app.src.{name}"],
-        "responsibilities": [f"Hold {name}."],
-        "forbidden_responsibilities": [],
-        "provenance": ["README.md"],
-        "requires": [],
-        "decided_by": "architect",
-    }
-
-
+# The shared TypeScript base: `a` uses nothing, so an import from `a` to `b` fails REQUIRES.
 TYPESCRIPT = {
-    "tsconfig.json": '{"compilerOptions":{"allowJs":true},"include":["src"]}',
-    "archkeel.toml": (
-        '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'tsconfig = "tsconfig.json"\n'
-    ),
-    "architecture-contract.json": json.dumps(
-        {
-            "schema_version": "2.2.0",
-            "components": [_component("a"), _component("b")],
-            "rules": [
-                {
-                    "id": "REQUIRES",
-                    "kind": "complete_requires",
-                    "rationale": "a uses nothing.",
-                    "provenance": ["README.md"],
-                    "decided_by": "architect",
-                }
-            ],
-        }
-    ),
-    "README.md": "# probe\n",
-    "src/b/t.ts": "export type T = number;\n",
+    **TS_BASE,
     "src/a/dist/CACHEDIR.TAG": TAG,
     "src/a/dist/planted.ts": 'import type { T } from "../../b/t";\nexport const x: T = 1;\n',
 }

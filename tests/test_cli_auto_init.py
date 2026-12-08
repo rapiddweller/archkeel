@@ -277,7 +277,7 @@ def test_the_removed_contract_key_is_refused_by_name_and_its_absence_is_fine(
     assert "contract" not in config.read_text()  # init writes no key
     code, text = run(capsys, root, command, "--json")
     assert "scan.contract" not in text  # absent: the run does not complain about it
-    config.write_text(config.read_text() + '')
+    config.write_text(config.read_text() + 'contract = ".archkeel.json"\n')
     code, text = run(capsys, root, command, "--json")
     refusal = json.loads(text)["refusal"]
     assert code == 2 and refusal["kind"] == "collection_refused"

@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +79,15 @@ def rules(*, type_checking: bool = True) -> list[dict[str, Any]]:
         {**RULE, "id": "CYCLES", "kind": "no_component_cycles"},
         {**RULE, "id": "EXTERNAL", "kind": "complete_external_scope", "source": "app"},
     ]
+
+
+def edit_json(root: Path, relative: str, change: Callable[[dict[str, Any]], object]) -> None:
+    """Change one contract node file and commit the tree."""
+    path = root / relative
+    data = json.loads(path.read_text())
+    change(data)
+    path.write_text(json.dumps(data))
+    commit_tree(root)
 
 
 SINGLE_FILE = re.compile(r"^src/app/(?!__init__\.py$)([A-Za-z_][A-Za-z0-9_]*)\.py$")
@@ -150,18 +160,10 @@ def test_forbidden_dependency_does_not_hide_the_interface_finding(
         {**BASE, "src/app/client.py": "from app.service import VALUE\n"},
         contract_rules=[boundary],
     )
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"][2]["public"] = []
-    path.write_text(json.dumps(contract))
-    (root / "p").write_text(
-        EMPTY_GRAPH.replace("flowchart LR\n", "flowchart LR\n    client --> service\n")
-    )
-    commit_tree(root)
+    # The service publishes nothing: no `modules` port.
+    edit_json(root, "src/app/service/.archkeel.json", lambda node: node.pop("modules"))
     alone = verdict(release_core, root, "report")["frame"]
-    contract["rules"].append(rules()[0])
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    edit_json(root, ".archkeel.json", lambda node: node["rules"].append(rules()[0]))
     together = verdict(release_core, root, "report")["frame"]
 
     assert alone["rules"]["BOUNDARY"][1] == together["rules"]["BOUNDARY"][1] == "FAIL"
@@ -173,24 +175,9 @@ def test_forbidden_dependency_does_not_hide_the_interface_finding(
     assert forbidden["fact_ids"] == retained["fact_ids"]
     assert forbidden["evidence"] == retained["evidence"]
     assert forbidden["id"] != retained["id"]
-    assert set(together["explain"]["holds"]["rules"]) == {
-        "hygiene:closed_world.observed_forbidden:architecture-contract.json/rules:client -> service"
-    }
-    assert not together["explained"]
-
-    contract["components"][2]["public"] = ["app.service:VALUE"]
-    contract["rules"] = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
-    grant = contract["components"][1]["requires"][0]
-    for through, expected in [
-        ([], "PASS"),
-        (["app.service:VALUE"], "PASS"),
-        (["app.service:OTHER"], "FAIL"),
-    ]:
-        grant["through"] = through
-        path.write_text(json.dumps(contract))
-        commit_tree(root)
-        published = verdict(release_core, root, "report")
-        assert published["status"] == rows(published)["REQUIRES"] == expected
+    # Not claimed: the hold row `closed_world.observed_forbidden` (it does not fire on a v6 tree;
+    # the contradiction shows as `FORBID` FAIL beside `BOUNDARY`), and the symbol grants
+    # `through: ["app.service:VALUE"]` of the flat contract (a v6 port is a module or an operation).
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])
@@ -217,9 +204,12 @@ def test_a_clean_project_passes_each_import_rule(
 def test_import_system_site_keeps_its_scope_evidence(
     release_core: Path, tmp_path: Path, inside: bool
 ) -> None:
-    site = "src/app/tool.py" if inside else "tools/tool.py"
-    files = {**BASE, site: "import sys\nsys.path.append('other')\n"}
-    result = verdict(release_core, project(tmp_path, files))
+    written = "src/app/tool.py" if inside else "tools/tool.py"
+    site = "src/app/tool/__init__.py" if inside else written
+    files = {**BASE, written: "import sys\nsys.path.append('other')\n"}
+    root = project(tmp_path, files)
+    assert (root / site).is_file()
+    result = verdict(release_core, root)
     windows = result["frame"]["windows"].get("WINDOWS-ACCEPTED", [])
     if inside:
         assert any(
@@ -270,7 +260,7 @@ def test_an_import_that_can_load_an_outside_writer_stays_unknown(
     ("source", "column"),
     [
         ("import app.service\n", 0),
-        ("from . import service\n", 0),
+        ("from .. import service\n", 0),
         ("from app.service import VALUE\n", 0),
         ("try:\n    import app.service\nexcept ImportError:\n    pass\n", 4),
         ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.service\n", 4),
@@ -283,14 +273,17 @@ def test_a_forbidden_import_fails_and_names_its_file_and_line(
     release_core: Path, tmp_path: Path, source: str, column: int
 ) -> None:
     files = {**BASE, "src/app/client.py": source}
-    result = verdict(release_core, project(tmp_path, files))
+    root = project(tmp_path, files)
+    # A component file is a package of one file: `..` is `app`, and the path is the package file.
+    assert (root / "src/app/client/__init__.py").is_file()
+    result = verdict(release_core, root)
     assert rows(result)["FORBID"] == "FAIL", result
     assert result["exit_code"] == 1
     frame = result["frame"]
     line = next(n for n, text in enumerate(source.splitlines(), 1) if "service" in text)
     sites = [frame["locations"][e] for d in frame["details"]["FORBID"] for e in d["evidence"]]
     assert {
-        "path": "src/app/client.py",
+        "path": "src/app/client/__init__.py",
         "line": line,
         "end_line": line,
         "column": column,
@@ -300,7 +293,8 @@ def test_a_forbidden_import_fails_and_names_its_file_and_line(
 def test_a_relative_import_above_the_package_is_not_a_proven_forbidden_edge(
     release_core: Path, tmp_path: Path
 ) -> None:
-    source = "from .. import service\n"
+    # The file is a package of one file: `...` leaves the top package, `..` is `app`.
+    source = "from ... import service\n"
     result = verdict(release_core, project(tmp_path, {**BASE, "src/app/client.py": source}))
     assert rows(result)["FORBID"] == "UNKNOWN", result["frame"]
     assert result["exit_code"] == 2
@@ -311,18 +305,13 @@ def test_a_relative_import_above_the_package_is_not_a_proven_forbidden_edge(
     )
 
 
-@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
-def test_python_unpublished_provider_fails(
-    release_core: Path, tmp_path: Path, publication: list[str] | None
-) -> None:
+def test_python_unpublished_provider_fails(release_core: Path, tmp_path: Path) -> None:
     files = {**BASE, "src/app/client.py": "from app.service import VALUE\n"}
     boundary = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
     root = project(tmp_path, files, contract_rules=[boundary])
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    if publication is not None:
-        contract["components"][2]["public"] = publication
-    path.write_text(json.dumps(contract))
+    control = verdict(release_core, root)
+    assert rows(control)["BOUNDARY"] == "PASS", control["frame"]  # the helper publishes the module
+    edit_json(root, "src/app/service/.archkeel.json", lambda node: node.pop("modules"))
     result = verdict(release_core, root)
     assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]
 
@@ -440,28 +429,25 @@ def test_a_component_outside_the_namespace_gives_no_pass(
     release_core: Path, tmp_path: Path
 ) -> None:
     root = project(tmp_path, BASE)
-    contract = json.loads((root / "architecture-contract.json").read_text())
-    contract["components"].append(component("outside", ["zzz.other"]))
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    subprocess.run(
-        ["git", "-C", str(root), "commit", "-qam", "outside"],
-        check=True,
-        env={
-            **os.environ,
-            "GIT_AUTHOR_NAME": "t",
-            "GIT_AUTHOR_EMAIL": "t@t",
-            "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@t",
-        },
-    )
+    # A node outside the scan roots: its directory lies outside the namespace of the scan.
+    (root / "zzz" / "other").mkdir(parents=True)
+    (root / "zzz" / "other" / ".archkeel.json").write_text(json.dumps(node("outside")))
+    commit_tree(root)
     result = verdict(release_core, root)
-    assert "PASS" not in rows(result).values(), result
-    assert "outside the namespace" in result["frame"]["scope"], result
+    # Per rule: the four rules over components hold; the rule over written effects does not.
+    held = {rule for rule, status in rows(result).items() if status == "UNKNOWN"}
+    assert held == {"ASSIGN", "CYCLES", "EXTERNAL", "FORBID"}, rows(result)
+    assert "lies outside the scan roots" in json.dumps(result["frame"]["explained"]), result
 
 
 def test_a_stub_beside_its_source_passes(release_core: Path, tmp_path: Path) -> None:
-    files = {"src/app/client.pyi": "__import__('app.service')\n", "src/app/__init__.pyi": ""}
-    result = verdict(release_core, project(tmp_path, {**BASE, **files}))
+    files = {
+        "src/app/client/__init__.pyi": "__import__('app.service')\n",
+        "src/app/__init__.pyi": "",
+    }
+    root = project(tmp_path, {**BASE, **files})
+    assert (root / "src/app/client/__init__.py").is_file()  # the source beside the stub
+    result = verdict(release_core, root)
     assert set(rows(result).values()) == {"PASS"}, result
 
 
