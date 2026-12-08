@@ -44,13 +44,11 @@
       "Marker",
       "ModulePath",
       "Name",
-      "NodeDocumentBudgetName",
       "NodeDocumentCompat",
       "NodeDocumentCompletenessMode",
       "NodeDocumentComponentLabel",
       "NodeDocumentConstructKind",
       "NodeDocumentConstructSelector",
-      "NodeDocumentCouplingBudget",
       "NodeDocumentCycleLevel",
       "NodeDocumentDecidedBy",
       "NodeDocumentDeclarations",
@@ -61,12 +59,10 @@
       "NodeDocumentEntity",
       "NodeDocumentEntityKind",
       "NodeDocumentExternalUser",
-      "NodeDocumentFacadeBudget",
       "NodeDocumentFileSource",
       "NodeDocumentGraphSchemaVersion",
       "NodeDocumentItemId",
       "NodeDocumentLifetime",
-      "NodeDocumentMeasurementBudget",
       "NodeDocumentModifierKind",
       "NodeDocumentModuleObjectGrant",
       "NodeDocumentOperationWitness",
@@ -634,10 +630,21 @@
       "type": "object",
       "properties": {
         "language": {
-          "$ref": "#/$defs/Text"
+          "description": "The three fields `language`, `roots` and `namespace` are stated together or not at all: a root that only\nexcludes directories from the node walk states no measuring area.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "roots": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/RootPath"
           },
@@ -646,18 +653,28 @@
         },
         "namespace": {
           "description": "Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346). scan_scope.rs:44 reads a plain string.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exclude": {
+          "description": "Repository-relative directories that the WALK OF THE CONTRACT NODES skips: a test fixture that holds its own\nroot contract, an installed package tree, a build output. It hides no code from any rule: the code scan reads\nthe roots of each part's `archkeel.toml`. A path that does not exist is no error.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/SafePath"
+          },
+          "minItems": 1,
+          "uniqueItems": true
         },
         "tsconfig": {
           "$ref": "#/$defs/SafePath"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "language",
-        "roots",
-        "namespace"
-      ]
+      "additionalProperties": false
     },
     "RootPath": {
       "type": "string",
@@ -666,12 +683,6 @@
     "SafePath": {
       "type": "string",
       "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
-    },
-    "LayoutMarker": {
-      "type": "string",
-      "enum": [
-        "archkeel-layout-1"
-      ]
     },
     "Position": {
       "type": "object",
@@ -693,6 +704,12 @@
         "id",
         "x",
         "y"
+      ]
+    },
+    "LayoutMarker": {
+      "type": "string",
+      "enum": [
+        "archkeel-layout-1"
       ]
     },
     "NodeDocumentComponentLabel": {
@@ -893,31 +910,6 @@
             "$ref": "#/$defs/NodeDocumentCompat"
           }
         },
-        "measurement_budgets": {
-          "description": "The budgets of the measures.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/NodeDocumentMeasurementBudget"
-          }
-        },
-        "facade_budgets": {
-          "description": "The budgets of the names of a facade.",
-          "type": [
-            "array"
-          ],
-          "items": {
-            "$ref": "#/$defs/NodeDocumentFacadeBudget"
-          }
-        },
-        "coupling_budgets": {
-          "description": "The budgets of the coupling between two components.",
-          "type": [
-            "array"
-          ],
-          "items": {
-            "$ref": "#/$defs/NodeDocumentCouplingBudget"
-          }
-        },
         "uml": {
           "$ref": "#/$defs/NodeDocumentTarget"
         }
@@ -948,45 +940,6 @@
         "module",
         "target",
         "lifetime"
-      ],
-      "additionalProperties": false
-    },
-    "NodeDocumentCouplingBudget": {
-      "description": "A budget for the names that one component imports from another.",
-      "type": "object",
-      "properties": {
-        "source": {
-          "description": "The selector of the modules that the rule judges.",
-          "$ref": "#/$defs/NodeDocumentComponentLabel",
-          "pattern": "\\S"
-        },
-        "target": {
-          "description": "The selector of the modules that the rule names as the other side.",
-          "$ref": "#/$defs/NodeDocumentComponentLabel",
-          "pattern": "\\S"
-        },
-        "max_names": {
-          "description": "The most names that the budget accepts.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
-          },
-          "minItems": 1,
-          "uniqueItems": true
-        }
-      },
-      "required": [
-        "source",
-        "target",
-        "max_names",
-        "provenance"
       ],
       "additionalProperties": false
     },
@@ -1049,39 +1002,6 @@
       ],
       "additionalProperties": false
     },
-    "NodeDocumentFacadeBudget": {
-      "description": "A budget for the names of one facade.",
-      "type": "object",
-      "properties": {
-        "component": {
-          "description": "The component that is required.",
-          "$ref": "#/$defs/NodeDocumentComponentLabel",
-          "pattern": "\\S"
-        },
-        "max_names": {
-          "description": "The most names that the budget accepts.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
-          },
-          "minItems": 1,
-          "uniqueItems": true
-        }
-      },
-      "required": [
-        "component",
-        "max_names",
-        "provenance"
-      ],
-      "additionalProperties": false
-    },
     "NodeDocumentFileSource": {
       "description": "A set of repository-relative Git glob patterns.",
       "type": "object",
@@ -1127,66 +1047,6 @@
           "description": "The entry stays until a migration ends.",
           "type": "string",
           "const": "migration"
-        }
-      ]
-    },
-    "NodeDocumentMeasurementBudget": {
-      "description": "A budget for one measure.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "description": "The name as written.",
-          "$ref": "#/$defs/NodeDocumentBudgetName"
-        },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
-          },
-          "minItems": 1,
-          "uniqueItems": true
-        }
-      },
-      "required": [
-        "name",
-        "provenance"
-      ],
-      "additionalProperties": false
-    },
-    "NodeDocumentBudgetName": {
-      "description": "The name of a measure budget.",
-      "oneOf": [
-        {
-          "description": "The edges that lie in a cycle.",
-          "type": "string",
-          "const": "cycle_edges"
-        },
-        {
-          "description": "The imports of a private name across components.",
-          "type": "string",
-          "const": "private_crossings"
-        },
-        {
-          "description": "The positions without a type.",
-          "type": "string",
-          "const": "typing_positions"
-        },
-        {
-          "description": "The calls with no proven target.",
-          "type": "string",
-          "const": "calls_unresolved"
-        },
-        {
-          "description": "The accesses to a private member that no type proves.",
-          "type": "string",
-          "const": "untyped_private_accesses"
-        },
-        {
-          "description": "The positions that the collector does not read.",
-          "type": "string",
-          "const": "unknown_positions"
         }
       ]
     },
@@ -2652,6 +2512,11 @@
       ]
     },
     "ChildNode": {
+      "required": [
+        "schema",
+        "id",
+        "responsibilities"
+      ],
       "title": "ChildNode",
       "description": "A `.archkeel.json` below the repository root.",
       "type": "object",
@@ -2732,14 +2597,14 @@
           "x-tag": "today"
         }
       },
-      "additionalProperties": false,
+      "additionalProperties": false
+    },
+    "RootNode": {
       "required": [
         "schema",
         "id",
         "responsibilities"
-      ]
-    },
-    "RootNode": {
+      ],
       "title": "RootNode",
       "description": "The `.archkeel.json` at the repository root: adds the measuring area and the rules.",
       "type": "object",
@@ -3638,14 +3503,13 @@
           "x-tag": "today"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "schema",
-        "id",
-        "responsibilities"
-      ]
+      "additionalProperties": false
     },
     "LayoutFile": {
+      "required": [
+        "schema",
+        "positions"
+      ],
       "title": "LayoutFile",
       "description": "Layout only, in its own file `.archkeel.layout.json` beside the node: outside the revision digest of the contract.",
       "type": "object",
@@ -3661,11 +3525,7 @@
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "schema",
-        "positions"
-      ]
+      "additionalProperties": false
     }
   }
 }
