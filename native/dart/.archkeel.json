@@ -16,138 +16,353 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.check_tree",
+        "public.emit"
+      ]
     },
     {
       "component": "native-dart-grammar",
-      "rationale": "Load the vendored Dart grammar that the Python collector also loads (AD-342). The manifest declares the vendored Dart grammar.",
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
       "through": []
     },
     {
       "component": "native-facts",
-      "rationale": "Digest the pubspec.yaml with the shared hash. Write the typed facts that the reply holds (AD-345). Write the typed import, gap, file and coverage facts (AD-345). Uses the shared kernel vocabulary (AD-1840). The manifest declares the typed facts that the collector writes (AD-345).",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.library_family",
+        "public.versioned_owner",
+        "public.source_digest",
+        "public.test_features",
+        "public.evidence_id",
+        "public.inside",
+        "public.is_identifier",
+        "public.module_identity",
+        "public.outside_script_id",
+        "public.package_of",
+        "public.readable",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.reply_version",
+        "public.printable",
+        "public.string",
+        "public.string_with",
+        "public.gaps_are_unknowns",
+        "public.matrix",
+        "public.native_provenance"
+      ]
     },
     {
       "component": "native-pytext",
-      "rationale": "Split a text into lines where Python str.splitlines splits. The manifest declares the shared Python text rules.",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.line_count",
+        "public.rstrip",
+        "public.splitlines"
+      ]
     },
     {
       "component": "native-snapshot",
-      "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits. Open the snapshot, read pubspec.yaml and find a file that is not selected, through the one owner of reads. Open the snapshot and normalize the scan roots. The manifest declares the one owner of snapshot reads.",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.basename",
+        "public.dirname",
+        "public.is_cache_tag",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within",
+        "public.bounded",
+        "public.depth_limit",
+        "public.refuse_depth"
+      ]
     },
     {
       "component": "native-wire",
-      "rationale": "Decode the Dart request and assemble the typed reply with the shared wire (AD-406). Decode the Dart request with the shared wire (AD-368).",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.reply_version",
+        "public.decode",
+        "public.decode_dart",
+        "public.decode_python",
+        "public.decode_rust",
+        "public.encode_stream",
+        "public.assemble"
+      ]
     }
   ],
   "decided_by": "architect",
   "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "decode_dart_string",
+          "binding": "native.archkeel_dart_collector.dartstr:decode_dart_string"
+        },
+        {
+          "name": "directive_uri",
+          "binding": "native.archkeel_dart_collector.dartstr:directive_uri"
+        },
+        {
+          "name": "string_sequence",
+          "binding": "native.archkeel_dart_collector.dartstr:string_sequence"
+        },
+        {
+          "name": "unclosed_block_comment",
+          "binding": "native.archkeel_dart_collector.dartstr:unclosed_block_comment"
+        },
+        {
+          "name": "discover",
+          "binding": "native.archkeel_dart_collector.discover:discover"
+        },
+        {
+          "name": "pubspec_path",
+          "binding": "native.archkeel_dart_collector.discover:pubspec_path"
+        },
+        {
+          "name": "scan_roots",
+          "binding": "native.archkeel_dart_collector.discover:scan_roots"
+        },
+        {
+          "name": "run",
+          "binding": "native.archkeel_dart_collector.dump:run"
+        },
+        {
+          "name": "sdk",
+          "binding": "native.archkeel_dart_collector.dump:sdk"
+        },
+        {
+          "name": "survey",
+          "binding": "native.archkeel_dart_collector.dump:survey"
+        },
+        {
+          "name": "syntax",
+          "binding": "native.archkeel_dart_collector.dump:syntax"
+        },
+        {
+          "name": "check",
+          "binding": "native.archkeel_dart_collector.import_survey.claims:check"
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_dart_collector.import_survey.reply:decode"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_dart_collector.import_survey.reply:typed_reply"
+        },
+        {
+          "name": "edge_rows",
+          "binding": "native.archkeel_dart_collector.import_survey:edge_rows"
+        },
+        {
+          "name": "gap_rows",
+          "binding": "native.archkeel_dart_collector.import_survey:gap_rows"
+        },
+        {
+          "name": "survey_import_survey",
+          "binding": "native.archkeel_dart_collector.import_survey:survey"
+        },
+        {
+          "name": "dart_module_name",
+          "binding": "native.archkeel_dart_collector.module:dart_module_name"
+        },
+        {
+          "name": "is_identifier",
+          "binding": "native.archkeel_dart_collector.module:is_identifier"
+        },
+        {
+          "name": "read",
+          "binding": "native.archkeel_dart_collector.pubspec:read"
+        },
+        {
+          "name": "decimal",
+          "binding": "native.archkeel_dart_collector.pytext:decimal"
+        },
+        {
+          "name": "first_chars",
+          "binding": "native.archkeel_dart_collector.pytext:first_chars"
+        },
+        {
+          "name": "is_assigned",
+          "binding": "native.archkeel_dart_collector.pytext:is_assigned"
+        },
+        {
+          "name": "is_blank",
+          "binding": "native.archkeel_dart_collector.pytext:is_blank"
+        },
+        {
+          "name": "is_space",
+          "binding": "native.archkeel_dart_collector.pytext:is_space"
+        },
+        {
+          "name": "is_space_byte",
+          "binding": "native.archkeel_dart_collector.pytext:is_space_byte"
+        },
+        {
+          "name": "is_word",
+          "binding": "native.archkeel_dart_collector.pytext:is_word"
+        },
+        {
+          "name": "rstrip",
+          "binding": "native.archkeel_dart_collector.pytext:rstrip"
+        },
+        {
+          "name": "strip",
+          "binding": "native.archkeel_dart_collector.pytext:strip"
+        },
+        {
+          "name": "cite",
+          "binding": "native.archkeel_dart_collector.records:cite"
+        },
+        {
+          "name": "discovery_gaps",
+          "binding": "native.archkeel_dart_collector.records:discovery_gaps"
+        },
+        {
+          "name": "file_evidence",
+          "binding": "native.archkeel_dart_collector.records:file_evidence"
+        },
+        {
+          "name": "gap",
+          "binding": "native.archkeel_dart_collector.records:gap"
+        },
+        {
+          "name": "inputs",
+          "binding": "native.archkeel_dart_collector.records:inputs"
+        },
+        {
+          "name": "parse_gaps",
+          "binding": "native.archkeel_dart_collector.records:parse_gaps"
+        },
+        {
+          "name": "sdk_support",
+          "binding": "native.archkeel_dart_collector.records:sdk_support"
+        },
+        {
+          "name": "sections",
+          "binding": "native.archkeel_dart_collector.records:sections"
+        },
+        {
+          "name": "check_archkeel_dart_collector",
+          "binding": "native.archkeel_dart_collector:check"
+        },
+        {
+          "name": "decode_archkeel_dart_collector",
+          "binding": "native.archkeel_dart_collector:decode"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_dart_collector:provenance"
+        },
+        {
+          "name": "typed_reply_archkeel_dart_collector",
+          "binding": "native.archkeel_dart_collector:typed_reply"
+        }
+      ]
+    }
+  ],
   "types": [
     {
       "kind": "opaque",
-      "name": "DartRequest"
+      "name": "Discovery",
+      "binding": "native.archkeel_dart_collector.discover:Discovery"
     },
     {
       "kind": "opaque",
-      "name": "Provenance"
+      "name": "Problem",
+      "binding": "native.archkeel_dart_collector.discover:Problem"
     },
     {
       "kind": "opaque",
-      "name": "Version"
+      "name": "Source",
+      "binding": "native.archkeel_dart_collector.discover:Source"
     },
     {
       "kind": "opaque",
-      "name": "Reply"
+      "name": "Survey",
+      "binding": "native.archkeel_dart_collector.import_survey:Survey"
     },
     {
       "kind": "opaque",
-      "name": "Facts"
+      "name": "DartParser",
+      "binding": "native.archkeel_dart_collector.parse:DartParser"
+    },
+    {
+      "kind": "opaque",
+      "name": "Pubspec",
+      "binding": "native.archkeel_dart_collector.pubspec:Pubspec"
+    },
+    {
+      "kind": "opaque",
+      "name": "SdkState",
+      "binding": "native.archkeel_dart_collector.pubspec:SdkState"
+    },
+    {
+      "kind": "opaque",
+      "name": "Sections",
+      "binding": "native.archkeel_dart_collector.records:Sections"
+    },
+    {
+      "kind": "opaque",
+      "name": "Combinator",
+      "binding": "native.archkeel_dart_collector.syntax:Combinator"
+    },
+    {
+      "kind": "opaque",
+      "name": "Concern",
+      "binding": "native.archkeel_dart_collector.syntax:Concern"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConcernKind",
+      "binding": "native.archkeel_dart_collector.syntax:ConcernKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Directive",
+      "binding": "native.archkeel_dart_collector.syntax:Directive"
+    },
+    {
+      "kind": "opaque",
+      "name": "DirectiveKind",
+      "binding": "native.archkeel_dart_collector.syntax:DirectiveKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Span",
+      "binding": "native.archkeel_dart_collector.syntax:Span"
+    },
+    {
+      "kind": "opaque",
+      "name": "Syntax",
+      "binding": "native.archkeel_dart_collector.syntax:Syntax"
     }
   ],
   "constants": [
     {
-      "name": "TEST_FEATURES",
-      "type": {
-        "list": "text"
-      }
-    }
-  ],
-  "provides": [
+      "name": "PACKAGE_FILES",
+      "binding": "native.archkeel_dart_collector.discover:PACKAGE_FILES",
+      "type": "text"
+    },
     {
-      "id": "api",
-      "operations": [
-        {
-          "name": "provenance",
-          "signature": {
-            "parameters": [],
-            "returns": "Provenance"
-          }
-        },
-        {
-          "name": "decode",
-          "signature": {
-            "parameters": [
-              {
-                "name": "payload",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "DartRequest",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "typed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "DartRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "Provenance"
-              },
-              {
-                "name": "version",
-                "type": "Version"
-              }
-            ],
-            "returns": {
-              "result": [
-                "Reply",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "Facts"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
-        }
-      ]
+      "name": "MAX_DEPTH",
+      "binding": "native.archkeel_dart_collector.parse:MAX_DEPTH",
+      "type": "text"
+    },
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_dart_collector:TEST_FEATURES",
+      "type": "text"
     }
   ]
 }

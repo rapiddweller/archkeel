@@ -447,16 +447,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "SHELL-NO-MODULE-CYCLES",
-      "kind": "no_component_cycles",
-      "level": "module",
-      "rationale": "A module is read after the modules it uses.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "SHELL-EXTERNAL-COMPLETE",
       "kind": "complete_external_scope",
       "source": "archkeel",

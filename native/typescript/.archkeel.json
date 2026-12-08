@@ -16,123 +16,535 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.check_tree",
+        "public.emit"
+      ]
     },
     {
       "component": "native-facts",
-      "rationale": "Write and read the typed facts that the reply holds (AD-345). Uses the shared kernel vocabulary (AD-1840).",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.library_family",
+        "public.versioned_owner",
+        "public.source_digest",
+        "public.test_features",
+        "public.evidence_id",
+        "public.inside",
+        "public.is_identifier",
+        "public.module_identity",
+        "public.outside_script_id",
+        "public.package_of",
+        "public.readable",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.reply_version",
+        "public.printable",
+        "public.string",
+        "public.string_with",
+        "public.gaps_are_unknowns",
+        "public.matrix",
+        "public.native_provenance"
+      ]
     },
     {
       "component": "native-snapshot",
-      "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.basename",
+        "public.dirname",
+        "public.is_cache_tag",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within",
+        "public.bounded",
+        "public.depth_limit",
+        "public.refuse_depth"
+      ]
     },
     {
       "component": "native-wire",
-      "rationale": "Decode the request and encode the reply with the shared wire.",
-      "through": []
+      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
+      "decided_by": "agent",
+      "through": [
+        "public.reply_version",
+        "public.decode",
+        "public.decode_dart",
+        "public.decode_python",
+        "public.decode_rust",
+        "public.encode_stream",
+        "public.assemble"
+      ]
     }
   ],
   "decided_by": "architect",
   "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "gather",
+          "binding": "native.archkeel_typescript_collector.collect:gather"
+        },
+        {
+          "name": "records",
+          "binding": "native.archkeel_typescript_collector.collect:records"
+        },
+        {
+          "name": "reply",
+          "binding": "native.archkeel_typescript_collector.collect:reply"
+        },
+        {
+          "name": "load_config",
+          "binding": "native.archkeel_typescript_collector.config:load_config"
+        },
+        {
+          "name": "of_export",
+          "binding": "native.archkeel_typescript_collector.import_bindings:of_export"
+        },
+        {
+          "name": "of_statement",
+          "binding": "native.archkeel_typescript_collector.import_bindings:of_statement"
+        },
+        {
+          "name": "in_node_modules",
+          "binding": "native.archkeel_typescript_collector.installed:in_node_modules"
+        },
+        {
+          "name": "installed",
+          "binding": "native.archkeel_typescript_collector.installed:installed"
+        },
+        {
+          "name": "condition",
+          "binding": "native.archkeel_typescript_collector.manifest:condition"
+        },
+        {
+          "name": "declares_exports",
+          "binding": "native.archkeel_typescript_collector.manifest:declares_exports"
+        },
+        {
+          "name": "is_module",
+          "binding": "native.archkeel_typescript_collector.manifest:is_module"
+        },
+        {
+          "name": "plain_target",
+          "binding": "native.archkeel_typescript_collector.manifest:plain_target"
+        },
+        {
+          "name": "read",
+          "binding": "native.archkeel_typescript_collector.manifest:read"
+        },
+        {
+          "name": "selected",
+          "binding": "native.archkeel_typescript_collector.manifest:selected"
+        },
+        {
+          "name": "global_accesses",
+          "binding": "native.archkeel_typescript_collector.outside_forms:global_accesses"
+        },
+        {
+          "name": "runtime_site",
+          "binding": "native.archkeel_typescript_collector.outside_forms:runtime_site"
+        },
+        {
+          "name": "writes_of",
+          "binding": "native.archkeel_typescript_collector.outside_forms:writes_of"
+        },
+        {
+          "name": "is_html",
+          "binding": "native.archkeel_typescript_collector.outside_page:is_html"
+        },
+        {
+          "name": "script_sources",
+          "binding": "native.archkeel_typescript_collector.outside_page:script_sources"
+        },
+        {
+          "name": "brackets_too_deep",
+          "binding": "native.archkeel_typescript_collector.parse:brackets_too_deep"
+        },
+        {
+          "name": "parse",
+          "binding": "native.archkeel_typescript_collector.parse:parse"
+        },
+        {
+          "name": "parse_for",
+          "binding": "native.archkeel_typescript_collector.parse:parse_for"
+        },
+        {
+          "name": "has_backslash",
+          "binding": "native.archkeel_typescript_collector.pytext:has_backslash"
+        },
+        {
+          "name": "is_space",
+          "binding": "native.archkeel_typescript_collector.pytext:is_space"
+        },
+        {
+          "name": "is_word",
+          "binding": "native.archkeel_typescript_collector.pytext:is_word"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_typescript_collector.records:typed_reply"
+        },
+        {
+          "name": "write_reply",
+          "binding": "native.archkeel_typescript_collector.records:write_reply"
+        },
+        {
+          "name": "literal",
+          "binding": "native.archkeel_typescript_collector.references:literal"
+        },
+        {
+          "name": "trusted",
+          "binding": "native.archkeel_typescript_collector.references:trusted"
+        },
+        {
+          "name": "format_of",
+          "binding": "native.archkeel_typescript_collector.resolve:format_of"
+        },
+        {
+          "name": "scan",
+          "binding": "native.archkeel_typescript_collector.scan:scan"
+        },
+        {
+          "name": "classify_asset",
+          "binding": "native.archkeel_typescript_collector.source_input:classify_asset"
+        },
+        {
+          "name": "classify_file",
+          "binding": "native.archkeel_typescript_collector.source_input:classify_file"
+        },
+        {
+          "name": "classify_specifier",
+          "binding": "native.archkeel_typescript_collector.source_input:classify_specifier"
+        },
+        {
+          "name": "code_address",
+          "binding": "native.archkeel_typescript_collector.source_input:code_address"
+        },
+        {
+          "name": "installed_directory",
+          "binding": "native.archkeel_typescript_collector.source_input:installed_directory"
+        },
+        {
+          "name": "is_window_name",
+          "binding": "native.archkeel_typescript_collector.source_input:is_window_name"
+        },
+        {
+          "name": "shadowed",
+          "binding": "native.archkeel_typescript_collector.source_input:shadowed"
+        },
+        {
+          "name": "split_file",
+          "binding": "native.archkeel_typescript_collector.source_input:split_file"
+        },
+        {
+          "name": "bounded_wrapper",
+          "binding": "native.archkeel_typescript_collector.syntax:bounded_wrapper"
+        },
+        {
+          "name": "is_test_source",
+          "binding": "native.archkeel_typescript_collector.test_sources:is_test_source"
+        },
+        {
+          "name": "children",
+          "binding": "native.archkeel_typescript_collector.tree.nodes:children"
+        },
+        {
+          "name": "named_children",
+          "binding": "native.archkeel_typescript_collector.tree.nodes:named_children"
+        },
+        {
+          "name": "is_page",
+          "binding": "native.archkeel_typescript_collector.unselected:is_page"
+        },
+        {
+          "name": "page_with_code",
+          "binding": "native.archkeel_typescript_collector.unselected:page_with_code"
+        },
+        {
+          "name": "page_with_other_code",
+          "binding": "native.archkeel_typescript_collector.unselected:page_with_other_code"
+        },
+        {
+          "name": "project_sources",
+          "binding": "native.archkeel_typescript_collector.unselected:project_sources"
+        },
+        {
+          "name": "reference_types",
+          "binding": "native.archkeel_typescript_collector.unselected:reference_types"
+        },
+        {
+          "name": "type_candidates",
+          "binding": "native.archkeel_typescript_collector.unselected:type_candidates"
+        },
+        {
+          "name": "unread_form",
+          "binding": "native.archkeel_typescript_collector.unselected:unread_form"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_typescript_collector:provenance"
+        },
+        {
+          "name": "reply_archkeel_typescript_collector",
+          "binding": "native.archkeel_typescript_collector:reply"
+        },
+        {
+          "name": "typed_reply_archkeel_typescript_collector",
+          "binding": "native.archkeel_typescript_collector:typed_reply"
+        }
+      ]
+    }
+  ],
   "types": [
     {
       "kind": "opaque",
-      "name": "TypeScriptRequest"
+      "name": "Facts",
+      "binding": "native.archkeel_typescript_collector.collected:Facts"
     },
     {
       "kind": "opaque",
-      "name": "Provenance"
+      "name": "ImportRecord",
+      "binding": "native.archkeel_typescript_collector.collected:ImportRecord"
     },
     {
       "kind": "opaque",
-      "name": "Version"
+      "name": "Records",
+      "binding": "native.archkeel_typescript_collector.collected:Records"
     },
     {
       "kind": "opaque",
-      "name": "Reply"
+      "name": "Concern",
+      "binding": "native.archkeel_typescript_collector.concerns:Concern"
     },
     {
       "kind": "opaque",
-      "name": "Writer"
+      "name": "Config",
+      "binding": "native.archkeel_typescript_collector.config:Config"
+    },
+    {
+      "kind": "opaque",
+      "name": "LocalExports",
+      "binding": "native.archkeel_typescript_collector.export_names:LocalExports"
+    },
+    {
+      "kind": "opaque",
+      "name": "ImportBinding",
+      "binding": "native.archkeel_typescript_collector.import_bindings:ImportBinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "Kept",
+      "binding": "native.archkeel_typescript_collector.kept:Kept"
+    },
+    {
+      "kind": "opaque",
+      "name": "Pending",
+      "binding": "native.archkeel_typescript_collector.kept:Pending"
+    },
+    {
+      "kind": "opaque",
+      "name": "F",
+      "binding": "native.archkeel_typescript_collector.kinds:F"
+    },
+    {
+      "kind": "opaque",
+      "name": "Info",
+      "binding": "native.archkeel_typescript_collector.kinds:Info"
+    },
+    {
+      "kind": "opaque",
+      "name": "K",
+      "binding": "native.archkeel_typescript_collector.kinds:K"
+    },
+    {
+      "kind": "opaque",
+      "name": "KindMap",
+      "binding": "native.archkeel_typescript_collector.kinds:KindMap"
+    },
+    {
+      "kind": "opaque",
+      "name": "Condition",
+      "binding": "native.archkeel_typescript_collector.manifest:Condition"
+    },
+    {
+      "kind": "opaque",
+      "name": "Json",
+      "binding": "native.archkeel_typescript_collector.manifest:Json"
+    },
+    {
+      "kind": "opaque",
+      "name": "Lookup",
+      "binding": "native.archkeel_typescript_collector.manifest:Lookup"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unknown",
+      "binding": "native.archkeel_typescript_collector.manifest:Unknown"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModuleKind",
+      "binding": "native.archkeel_typescript_collector.options:ModuleKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Options",
+      "binding": "native.archkeel_typescript_collector.options:Options"
+    },
+    {
+      "kind": "opaque",
+      "name": "Resolution",
+      "binding": "native.archkeel_typescript_collector.options:Resolution"
+    },
+    {
+      "kind": "opaque",
+      "name": "Found",
+      "binding": "native.archkeel_typescript_collector.outside_forms:Found"
+    },
+    {
+      "kind": "opaque",
+      "name": "PageScript",
+      "binding": "native.archkeel_typescript_collector.outside_page:PageScript"
+    },
+    {
+      "kind": "opaque",
+      "name": "PageScripts",
+      "binding": "native.archkeel_typescript_collector.outside_page:PageScripts"
+    },
+    {
+      "kind": "opaque",
+      "name": "Parsed",
+      "binding": "native.archkeel_typescript_collector.parse:Parsed"
+    },
+    {
+      "kind": "opaque",
+      "name": "Syntax",
+      "binding": "native.archkeel_typescript_collector.parse:Syntax"
+    },
+    {
+      "kind": "opaque",
+      "name": "Extracted",
+      "binding": "native.archkeel_typescript_collector.references:Extracted"
+    },
+    {
+      "kind": "opaque",
+      "name": "Form",
+      "binding": "native.archkeel_typescript_collector.references:Form"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reference",
+      "binding": "native.archkeel_typescript_collector.references:Reference"
+    },
+    {
+      "kind": "opaque",
+      "name": "Found_resolve",
+      "binding": "native.archkeel_typescript_collector.resolve:Found"
+    },
+    {
+      "kind": "opaque",
+      "name": "Resolver",
+      "binding": "native.archkeel_typescript_collector.resolver:Resolver"
+    },
+    {
+      "kind": "opaque",
+      "name": "Kinds",
+      "binding": "native.archkeel_typescript_collector.scan:Kinds"
+    },
+    {
+      "kind": "opaque",
+      "name": "Scan",
+      "binding": "native.archkeel_typescript_collector.scan:Scan"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileSite",
+      "binding": "native.archkeel_typescript_collector.source:FileSite"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileSiteKey",
+      "binding": "native.archkeel_typescript_collector.source:FileSiteKey"
+    },
+    {
+      "kind": "opaque",
+      "name": "Source",
+      "binding": "native.archkeel_typescript_collector.source:Source"
+    },
+    {
+      "kind": "opaque",
+      "name": "Span",
+      "binding": "native.archkeel_typescript_collector.source:Span"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModuleFormat",
+      "binding": "native.archkeel_typescript_collector.source_input:ModuleFormat"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reach",
+      "binding": "native.archkeel_typescript_collector.source_input:Reach"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceKind",
+      "binding": "native.archkeel_typescript_collector.source_input:SourceKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Specifier",
+      "binding": "native.archkeel_typescript_collector.source_input:Specifier"
+    },
+    {
+      "kind": "opaque",
+      "name": "SpecifierKind",
+      "binding": "native.archkeel_typescript_collector.source_input:SpecifierKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Suffix",
+      "binding": "native.archkeel_typescript_collector.source_input:Suffix"
+    },
+    {
+      "kind": "opaque",
+      "name": "Grammar",
+      "binding": "native.archkeel_typescript_collector.syntax:Grammar"
+    },
+    {
+      "kind": "opaque",
+      "name": "Parsers",
+      "binding": "native.archkeel_typescript_collector.syntax:Parsers"
+    },
+    {
+      "kind": "opaque",
+      "name": "Cx",
+      "binding": "native.archkeel_typescript_collector.tree.cx:Cx"
     }
   ],
   "constants": [
     {
-      "name": "TEST_FEATURES",
-      "type": {
-        "list": "text"
-      }
-    }
-  ],
-  "provides": [
+      "name": "HOST_NAMES",
+      "binding": "native.archkeel_typescript_collector.source_input:HOST_NAMES",
+      "type": "text"
+    },
     {
-      "id": "api",
-      "operations": [
-        {
-          "name": "provenance",
-          "signature": {
-            "parameters": [],
-            "returns": "Provenance"
-          }
-        },
-        {
-          "name": "typed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "TypeScriptRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "Provenance"
-              },
-              {
-                "name": "version",
-                "type": "Version"
-              }
-            ],
-            "returns": {
-              "result": [
-                "Reply",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "TypeScriptRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "Provenance"
-              },
-              {
-                "name": "version",
-                "type": "Version"
-              },
-              {
-                "name": "out",
-                "type": "Writer"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
-        }
-      ]
+      "name": "NO_PRODUCTION_SOURCE",
+      "binding": "native.archkeel_typescript_collector.test_sources:NO_PRODUCTION_SOURCE",
+      "type": "text"
+    },
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_typescript_collector:TEST_FEATURES",
+      "type": "text"
     }
   ]
 }

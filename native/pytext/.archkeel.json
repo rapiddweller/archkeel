@@ -13,45 +13,19 @@
   "layer": "foundation",
   "provides": [
     {
-      "id": "api",
+      "id": "public",
       "operations": [
         {
-          "name": "splitlines",
-          "signature": {
-            "parameters": [
-              {
-                "name": "text",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "list": "text"
-            }
-          }
-        },
-        {
           "name": "line_count",
-          "signature": {
-            "parameters": [
-              {
-                "name": "text",
-                "type": "text"
-              }
-            ],
-            "returns": "integer"
-          }
+          "binding": "native.archkeel_pytext:line_count"
         },
         {
           "name": "rstrip",
-          "signature": {
-            "parameters": [
-              {
-                "name": "text",
-                "type": "text"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_pytext:rstrip"
+        },
+        {
+          "name": "splitlines",
+          "binding": "native.archkeel_pytext:splitlines"
         }
       ]
     }

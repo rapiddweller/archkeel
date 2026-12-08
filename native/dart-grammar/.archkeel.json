@@ -11,16 +11,11 @@
   "requires": [],
   "decided_by": "architect",
   "layer": "foundation",
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "LanguageFn"
-    }
-  ],
   "constants": [
     {
       "name": "LANGUAGE",
-      "type": "LanguageFn"
+      "binding": "native.archkeel_dart_grammar:LANGUAGE",
+      "type": "text"
     }
   ]
 }

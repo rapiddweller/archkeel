@@ -9,8 +9,8 @@ OPEN = a finding for the owner; nothing replaces it yet.
 
 | Old rule | Guarantee | Disposition |
 |---|---|---|
-| SHELL-ASSIGNMENT-COMPLETE, SHELL-NO-MODULE-CYCLES, SHELL-EXTERNAL-COMPLETE, SHELL-ONLY-* (7), SHELL-PUBLIC-HAS-A-USER, SHELL-FILE-SIZE | each module has an owner; no module cycle; external imports are named; one module owns each dangerous stdlib use; a public name has a user; 500 lines | REPLACED: same ids in the root `.archkeel.json`, rules unchanged. |
-| SHELL-NO-COMPONENT-CYCLES, SHELL-REQUIRES-COMPLETE | no cycle between components; each import is granted | REPLACED: root rules `CYCLES` and `REQUIRES` over the tree. |
+| SHELL-ASSIGNMENT-COMPLETE, SHELL-EXTERNAL-COMPLETE, SHELL-ONLY-* (7), SHELL-PUBLIC-HAS-A-USER, SHELL-FILE-SIZE | each module has an owner; no module cycle; external imports are named; one module owns each dangerous stdlib use; a public name has a user; 500 lines | REPLACED: same ids in the root `.archkeel.json`, rules unchanged. |
+| SHELL-NO-MODULE-CYCLES, SHELL-NO-COMPONENT-CYCLES, SHELL-REQUIRES-COMPLETE | no cycle between components; each import is granted | REPLACED: root rules `NATIVE-NO-MODULE-CYCLES` (it reads the whole tree; a second shell copy repeated every native cycle), `CYCLES` and `REQUIRES`. |
 | SHELL-LAYER-ORDER | a shell layer uses only lower layers (foundation, decoding, frame, process, present, commands ...) | OPEN: the shell is one node `src/archkeel/.archkeel.json`; its 25 layered components were not carried over. The layers hold no check now. Finding for the shell owner: split the node by directory and declare the layers, or decide that the layering is retired. |
 | SHELL-INTERFACE-BOUNDARY | other components use only the public names of a shell component | OPEN: the shell node declares no `provides` yet, so `interface_boundary` (root, not ported for the shell) has no interface to check. Finding for the shell owner: declare the intentional operations of the shell parts. |
 
