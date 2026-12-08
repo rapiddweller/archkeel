@@ -124,7 +124,6 @@ fn owner(component: &Component) -> Entity {
         "architecture".to_owned(),
     );
     entity.responsibilities = sorted(&component.responsibilities);
-    entity.provenance = sorted(&component.provenance);
     entity
 }
 
@@ -166,7 +165,7 @@ fn requirements(components: &[Component]) -> Vec<Relationship> {
                 candidate_ids: Vec::new(),
                 expression: None,
                 evidence_ids: Vec::new(),
-                provenance: sorted(&component.provenance),
+                provenance: Vec::new(),
                 record_ids: Vec::new(),
                 candidate_count: None,
                 candidates_truncated: false,
