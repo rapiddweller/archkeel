@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust runs
 PRODUCER = "native.app.producer"
 RECORD = "native.base_crate.record"
 SKIP = "native.base_crate.skip"
-RECORD_FILE = "crates/base/src/record.rs"
+RECORD_FILE = "crates/base/src/record/mod.rs"
 RECORD_SOURCE = """\
 use serde::Serialize;
 #[derive(Serialize)]
@@ -49,8 +49,12 @@ pub fn encode_field<T: crate::skip::Present>(field: &T) -> bool {
 """
 
 
-def _exact(label: str, needs: tuple[str, ...], *modules: str) -> dict[str, Any]:
-    return {**component(label, label, needs), "packages": [], "exact_modules": list(modules)}
+def _exact(
+    label: str, needs: tuple[str, ...], *modules: str, public: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    # v6 grants the operations that the provider publishes (`public`: the items of its modules).
+    found = component(label, label, needs)
+    return {**found, "packages": [], "exact_modules": list(modules), "public": list(public)}
 
 
 def _check(result: dict[str, Any], allow_callback: bool) -> None:
@@ -120,9 +124,20 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             ),
         }
         parts = (
-            _exact("base", ("record", "skip"), "native.base_crate", "native.base_crate.cargo_toml"),
-            _exact("record", ("skip",) if allow_callback else (), RECORD),
-            _exact("skip", (), SKIP),
+            _exact(
+                "base",
+                ("record", "skip"),
+                "native.base_crate",
+                "native.base_crate.cargo_toml",
+                public=("native.base_crate:take_hit",),
+            ),
+            _exact(
+                "record",
+                ("skip",) if allow_callback else (),
+                RECORD,
+                public=(f"{RECORD}:Record", f"{RECORD}:encode_field"),
+            ),
+            _exact("skip", (), SKIP, public=(f"{SKIP}:omitted", f"{SKIP}:Present", f"{SKIP}:HIT")),
             _exact(
                 "app",
                 ("base", "producer", "record", "skip"),
@@ -130,7 +145,7 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
                 "native.app.cargo_toml",
                 "native.app.bin_app",
             ),
-            _exact("producer", ("record",), PRODUCER),
+            _exact("producer", ("record",), PRODUCER, public=(f"{PRODUCER}:make",)),
         )
         root = repository(
             tmp_path / name,

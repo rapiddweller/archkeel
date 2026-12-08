@@ -96,16 +96,17 @@ EXPOSED = {
         None,
     ),
     "a star import": (CLASS, "from app.m import *\nLocal.set(object, 1)\n"),
+    # Any subclass makes the class not proven: no chain analysis (owner steering 2026-12-08).
+    "a subclass that nothing reaches": (
+        CLASS + "class Sub(Local):\n    pass\n\n\nx = Sub()\n",
+        None,
+    ),
 }
 
 BOUNDED = {
     "a construction in the module": (QUIET + "x = Local()\n", None),
     "a construction in another module": (QUIET, "from app.m import Local\nx = Local()\n"),
     "an annotation": (QUIET + "def f(x: Local) -> Local:\n    return x\n", None),
-    "a subclass that nothing reaches": (
-        QUIET + "class Sub(Local):\n    pass\n\n\nx = Sub()\n",
-        None,
-    ),
 }
 
 

@@ -2,12 +2,58 @@
   "schema": "archkeel-contract-6",
   "id": "native-pytext",
   "responsibilities": [
-    "Share the text rules of Python str, such as str.splitlines, across native components."
+    "Give the text rules of Python `str` (`splitlines`, line count, `rstrip`) to the collectors and the line measure, so that each component counts lines as Python does."
   ],
   "forbidden_responsibilities": [
-    "Reading a snapshot, parsing source, building facts and using a collector crate."
+    "Reading a snapshot, parsing source or building facts.",
+    "Using any other crate of the workspace."
   ],
   "requires": [],
   "decided_by": "architect",
-  "layer": "foundation"
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "splitlines",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
+        },
+        {
+          "name": "line_count",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "text"
+              }
+            ],
+            "returns": "integer"
+          }
+        },
+        {
+          "name": "rstrip",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "text"
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
+    }
+  ]
 }

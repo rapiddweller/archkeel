@@ -2,12 +2,15 @@
   "schema": "archkeel-contract-6",
   "id": "native-collect",
   "responsibilities": [
-    "Read the repository configuration and derive the collection request. Run the linked collector and give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
-    "Measure physical lines in the selected repository files (AD-1870)."
+    "Compose one scan: read the configuration, derive the profile, the scan roots, the namespace and the test scope, run the linked collector of the language and give the store the typed reply (AD-406).",
+    "Own the compiler evidence of a Rust scan: the pinned toolchain, the driver build, the cargo matrix, the receipts and the facts cache (AD-3426).",
+    "Measure the physical lines of the selected repository files (AD-1870) and read the entry points that the manifests declare (AD-1140).",
+    "Own the typed refusals of a collection and the progress counter of a run."
   ],
   "forbidden_responsibilities": [
-    "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives.",
-    "Parsing a contract or using the model, evaluator, report or core (AD-406)."
+    "Deciding a rule, writing a frame or giving a verdict.",
+    "Accepting reply bytes, a digest or a profile from a caller as the result of a collection (AD-406).",
+    "Parsing a contract, or using the model, the evaluator, the report or the core."
   ],
   "requires": [
     {
@@ -52,5 +55,233 @@
     }
   ],
   "decided_by": "architect",
-  "layer": "collection"
+  "layer": "collection",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Identity"
+    },
+    {
+      "kind": "opaque",
+      "name": "Refusal"
+    },
+    {
+      "kind": "opaque",
+      "name": "RefusalKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractFiles"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractDirectories"
+    },
+    {
+      "kind": "opaque",
+      "name": "DirectoryReadError"
+    },
+    {
+      "kind": "opaque",
+      "name": "Over"
+    },
+    {
+      "kind": "opaque",
+      "name": "PrepareError"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileSizes"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntryPoints"
+    },
+    {
+      "kind": "opaque",
+      "name": "Facts"
+    },
+    {
+      "kind": "opaque",
+      "name": "LanguagePrepared",
+      "methods": [
+        {
+          "name": "prepare",
+          "signature": {
+            "parameters": [
+              {
+                "name": "identity",
+                "type": "Identity"
+              },
+              {
+                "name": "contract_budget",
+                "type": {
+                  "optional": "integer"
+                }
+              },
+              {
+                "name": "explorer",
+                "type": "bool"
+              }
+            ],
+            "returns": {
+              "result": [
+                "LanguagePrepared",
+                "PrepareError"
+              ]
+            }
+          }
+        },
+        {
+          "name": "collect",
+          "signature": {
+            "parameters": [
+              {
+                "name": "explorer",
+                "type": "bool"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Scanned",
+                "Refusal"
+              ]
+            }
+          }
+        },
+        {
+          "name": "check_inputs",
+          "signature": {
+            "parameters": [],
+            "returns": {
+              "result": [
+                "unit",
+                "Refusal"
+              ]
+            }
+          }
+        },
+        {
+          "name": "bind_contract",
+          "signature": {
+            "parameters": [
+              {
+                "name": "requirements",
+                "type": {
+                  "list": "text"
+                }
+              }
+            ],
+            "returns": "unit"
+          }
+        },
+        {
+          "name": "namespace",
+          "signature": {
+            "parameters": [],
+            "returns": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Scanned",
+      "methods": [
+        {
+          "name": "file_sizes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "include",
+                "type": {
+                  "list": "text"
+                }
+              },
+              {
+                "name": "exclude",
+                "type": {
+                  "list": "text"
+                }
+              },
+              {
+                "name": "max_lines",
+                "type": "integer"
+              },
+              {
+                "name": "max_bytes",
+                "type": "integer"
+              }
+            ],
+            "returns": "FileSizes"
+          }
+        },
+        {
+          "name": "entry_points",
+          "signature": {
+            "parameters": [],
+            "returns": {
+              "optional": "EntryPoints"
+            }
+          }
+        },
+        {
+          "name": "collector",
+          "signature": {
+            "parameters": [],
+            "returns": "text"
+          }
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "CONTRACT_FILE",
+      "type": "text"
+    }
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "steps",
+          "signature": {
+            "parameters": [],
+            "returns": "integer"
+          }
+        },
+        {
+          "name": "prepare_rustc_facts",
+          "signature": {
+            "parameters": [],
+            "returns": {
+              "result": [
+                "text",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
 }

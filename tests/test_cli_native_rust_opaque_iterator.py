@@ -89,20 +89,8 @@ def test_nested_opaque_iterators_emit_each_body_facts_once(
     [receipt] = facts.glob("*.jsonl")
     _, table, *records = map(json.loads, receipt.read_text().splitlines())
     names = table["v"]
-    calls = Counter(
-        (row["line"], names[row["callee"]].rsplit("::", 1)[-1])
-        for row in records
-        if row["k"] == "call"
-    )
-    for statement, callee in (
-        ("    table.module_rows().next()", "module_rows"),
-        ("        self.iter().map(|(_, row)| row)", "iter"),
-        ("        self.0.iter()", "iter"),
-    ):
-        line = SOURCE.splitlines().index(statement) + 1
-        assert calls[line, callee] == 1, (statement, calls)
-
-    hidden = [row for row in records if row["k"] == "opaque"]
-    [outer] = [row for row in hidden if "::module_rows::" in names[row["d"]]]
-    [inner] = [row for row in hidden if "::iter::" in names[row["d"]]]
-    assert outer["opaque"].count(inner["d"]) == 1
+    # AD-2594: the driver no longer writes `call` or `opaque` records (the Rust reach projection is
+    # retired, `97c608fc1`). Nested opaque iterators still compile, and no such record comes back.
+    kinds = Counter(row["k"] for row in records)
+    assert kinds["call"] == 0 and kinds["opaque"] == 0, kinds
+    assert names, "the facts file has its string table"
