@@ -235,8 +235,9 @@ def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
     release_core: Path, tmp_path: Path
 ) -> None:
     """Replaces: no box, cell or edge of an UNKNOWN run shows PASS (the retired page)."""
-    # The clean shop: 30 rules pass, 4 are undecided, none fails.
-    with _scan(release_core, tmp_path / "cache", {}) as scan:
+    # A module that cannot be read: every rule is undecided, none passes and none fails.
+    project_root = _clean_project(tmp_path / "p", "def broken(:\n")
+    with _explore_scan(release_core, tmp_path / "cache", project_root) as scan:
         server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
@@ -265,12 +266,14 @@ def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
                 running.result(timeout=5)
 
 
-def _clean_project(root: Path) -> Path:
-    """Two components with one granted edge and two rules that both pass: a run with only PASS."""
+def _clean_project(root: Path, extra: str = "") -> Path:
+    """Two components with one granted edge and two rules that both pass: a run with only PASS.
+
+    `extra` is added to module `b`: a line that cannot be read leaves every rule undecided (UNKNOWN, no FAIL)."""
     files = {
         "src/app/__init__.py": "",
         "src/app/a/__init__.py": "from app.b import value\n",
-        "src/app/b/__init__.py": "value = 1\n",
+        "src/app/b/__init__.py": f"value = 1\n{extra}",
     }
     provided = {"b": {"value": "app.b:value"}}
     grant = grants([{"component": "b", "rationale": "A reads the value of B."}], provided)
