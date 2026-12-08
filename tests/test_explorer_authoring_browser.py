@@ -156,3 +156,80 @@ def test_an_invalid_edit_shows_the_reason_and_writes_nothing(
             assert "The Contract would be invalid." in editor.text("ce-refusal")
             assert git_diff_files(scan.root) == []
             assert editor.pending().startswith("1 pending")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_failure_before_the_write_says_not_saved_and_keeps_the_draft(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """An edit over the bound of the Writer is never sent: the shell answers could_not_run."""
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile") as ed:
+            ed.fill("ce-component", "b")
+            ed.fill("ce-resp-text", "x" * 524_300)
+            ed.press("ce-resp-add")
+            ed.save()
+            assert ed.refusal_kind() == "failed"
+            assert ed.text("ce-refusal").startswith("Not saved. The edit did not run")
+            assert ed.text("ce-state").startswith("Not saved")
+            assert ed.pending().startswith("1 pending"), "the draft stays unsaved"
+            assert git_diff_files(scan.root) == []
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_writer_that_cannot_run_is_unknown_until_the_disk_is_read_and_claims_nothing(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The core binary is gone: the shell cannot say whether a write happened, and the disk
+    cannot be read either. Studio says so and keeps the draft."""
+    holder = {"core": release_core}
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        profile = tmp_path / "profile"
+        with studio_editor(scan, release_core, profile, lambda: holder["core"]) as ed:
+            ed.fill("ce-component", "b")
+            ed.fill("ce-resp-text", "Never written.")
+            ed.press("ce-resp-add")
+            holder["core"] = tmp_path / "no-such-core"
+            ed.save()
+            assert ed.refusal_kind() == "lost"
+            assert "cannot be read now" in ed.text("ce-refusal")
+            assert ed.text("ce-state").startswith("Unknown")
+            assert "Not saved" not in ed.text("ce-refusal") and "was saved" not in ed.text(
+                "ce-state"
+            )
+            assert ed.pending().startswith("1 pending")
+            assert git_diff_files(scan.root) == []
+            holder["core"] = release_core
+            ed.press("ce-reload")
+            ed.wait("document.getElementById('ce-revision') !== null")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_lost_answer_after_the_writer_ran_reads_the_disk_and_never_claims_saved(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The Writer ran and the answer never arrived: Studio reads the disk and says it is unknown."""
+    drop = (
+        "(() => { const real = window.fetch.bind(window);"
+        " window.fetch = async (url, init) => {"
+        "  if (String(url).includes('/contract/edit')) {"
+        "    await real(url, init); throw new TypeError('Failed to fetch'); }"
+        "  return real(url, init); }; })()"
+    )
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            editor.page.evaluate(drop)
+            editor.fill("ce-component", "b")
+            editor.fill("ce-resp-text", "Written, answer lost.")
+            editor.press("ce-resp-add")
+            editor.save()
+            assert editor.refusal_kind() == "lost"
+            shown = editor.text("ce-refusal")
+            assert shown.startswith("Unknown whether this edit was saved")
+            assert "saved." not in editor.text("ce-state").lower().replace("unknown", "")
+            assert editor.text("ce-state").startswith("Unknown")
+            assert editor.pending().startswith("1 pending"), "the draft is kept"
+            # The disk is read: the file did change, and the editor lists it.
+            assert git_diff_files(scan.root) == [B]
+            assert "Written, answer lost." in editor.text("ce-responsibilities")
+            assert read_revision(scan.root, release_core)[:12] in shown

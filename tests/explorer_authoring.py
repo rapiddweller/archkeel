@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -75,10 +75,16 @@ class Editor:
 
 
 @contextmanager
-def studio_editor(scan, core: Path, profile: Path) -> Iterator[Editor]:
+def studio_editor(
+    scan, core: Path, profile: Path, core_of: Callable[[], Path] | None = None
+) -> Iterator[Editor]:
     """Serve the snapshot with the one Writer, open Studio and the Edit tab."""
     server = _ExplorerServer(
-        scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint, core=lambda: core
+        scan.snapshot,
+        scan.root,
+        0,
+        fingerprint=scan.fingerprint,
+        core=core_of or (lambda: core),
     )
     with server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
