@@ -4,14 +4,14 @@
 
 //! Bind directory contract nodes to their repository paths and assemble the contract tree.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::canonical::canonical_digest;
 use crate::contract::{check_rule_components, rule_declaration_ids};
 use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
-use crate::model::{Component, ContractDigest, InsidePath, ItemId};
+use crate::model::{Component, ContractDigest, ItemId};
 use crate::node::{NODE_FEATURES, NODE_FILE};
 use crate::node6_bridge::{grants, provisional, surface, Provisional, Surface};
 use crate::node6_parse::{parse_node6, Node6};
@@ -39,6 +39,8 @@ struct LocatedComponent {
 
 /// Read and validate a directory contract tree. The revision covers only the node files read.
 pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree, TreeError> {
+    #[cfg(feature = "test-parse-count")]
+    crate::contract::count_assembly();
     let bytes = reader
         .read(NODE_FILE)
         .map_err(|failure| read_error(NODE_FILE, failure))?
@@ -77,7 +79,6 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         rules: root.rules,
         declarations: root.declarations,
         digest,
-        mount: None,
     };
     let mut paths = provenance_paths(&root);
     paths.extend(files.keys().cloned());
@@ -305,29 +306,13 @@ fn check_policy(contract: &Contract) -> Parsed<()> {
     check_rule_components(components, rules)?;
     if let Some(declarations) = declarations {
         if let Some(target) = &declarations.uml {
-            check_declared_graph(
-                components,
-                rules,
-                declarations,
-                target,
-                crate::graph::ComponentOrigin::Directory,
-            )?;
+            check_declared_graph(components, rules, declarations, target)?;
         }
     }
     Ok(())
 }
 
 fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
-    let branches: BTreeSet<_> = nodes
-        .iter()
-        .skip(1)
-        .map(|node| node.owner.clone())
-        .collect();
-    for node in nodes.iter_mut() {
-        if branches.contains(node.key.as_str()) {
-            node.component.inside = node.component.path.clone().map(InsidePath);
-        }
-    }
     let mut groups = BTreeMap::<&str, Vec<Component>>::new();
     for node in nodes.iter().skip(1) {
         groups
@@ -347,7 +332,6 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
                 rules: Vec::new(),
                 declarations: None,
                 digest: digest.clone(),
-                mount: Some(node.key.clone()),
             };
             Some(InsideMount {
                 parent: node.component.clone(),

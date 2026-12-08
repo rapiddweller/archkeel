@@ -267,7 +267,6 @@ pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
         forbidden_responsibilities: p.forbidden.iter().map(|text| (*text).to_owned()).collect(),
         provenance: Vec::new(),
         requires: None,
-        inside: None,
         public: selectors(public),
         planned: selectors(planned),
         decided_by: p.decided_by.map(|by| match by {

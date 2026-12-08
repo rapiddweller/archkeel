@@ -28,12 +28,15 @@ def scan(
     (root / "tsconfig.json").write_text(
         (Path(__file__).parents[1] / "fixtures/H-typescript/tsconfig.json").read_text()
     )
-    template = json.loads(
-        (Path(__file__).parents[1] / "fixtures/H-typescript/architecture-contract.json").read_text()
-    )
     components = []
     for label, modules in (("client", ["app.client"]), ("service", ["app.api", "app.impl"])):
-        component = {**template["components"][0], "id": f"COMP-{label.upper()}", "label": label}
+        component = {
+            "id": f"COMP-{label.upper()}",
+            "label": label,
+            "responsibilities": ["Own the module."],
+            "forbidden_responsibilities": [],
+            "decided_by": "architect",
+        }
         component.update(
             packages=[m.replace("app.", "app.src.") + "_x2e_ts" for m in modules],
             requires=[],
@@ -71,7 +74,6 @@ def scan(
     )
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        ''
     )
     for args in (
         ["init", "-q"],

@@ -11,28 +11,17 @@ use crate::tests::{contract, reply_or_refusal, shop_settings};
 const OWNER: &str = "shop.src.data.local_x2e_ts";
 
 fn run_fixture(options: Value, records: usize, gap: bool) -> Result<crate::Outcome, String> {
-    let mut bytes = Vec::new();
     let parsed = contract(|c| {
-        c["schema_version"] = json!("3.14.0");
-        c["declarations"] = json!({});
-        c["rules"] = json!([{"id": "CONSTRUCT", "kind": "forbidden_construct", "source": "shop",
+        c[0].1["declarations"] = json!({});
+        c[0].1["rules"] = json!([{"id": "CONSTRUCT", "kind": "forbidden_construct", "source": "shop",
             "constructs": ["string_literal_compare"], "rationale": "r", "provenance": ["p"], "decided_by": "architect"}]);
         if let Some(options) = options.as_object() {
             for (key, value) in options {
-                c["rules"][0][key] = value.clone();
+                c[0].1["rules"][0][key] = value.clone();
             }
         }
-        bytes = c.to_string().into_bytes();
     });
-    let contract = match parsed {
-        Some(c) => c,
-        None => {
-            return Err(format!(
-                "contract refused: {:?}",
-                archkeel_contract::parse(&bytes)
-            ))
-        }
-    };
+    let contract = parsed.ok_or("the contract tree is refused")?;
     let reply = reply_or_refusal(|v| {
         let evidence = v["facts"]["files"][0]["evidence_id"].clone();
         let record = json!({"id": "CONSTRUCT-site", "evidence_class": "FACT", "area": "constructs",

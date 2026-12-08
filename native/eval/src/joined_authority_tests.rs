@@ -16,12 +16,10 @@ const JOINED: &str = "authority exists only per part, not joined";
 
 /// The word and the holds of rule `R` over the joined graph of the parts `data` and `domain`, with the contract rules
 /// `rules` and the change `change` of the contract.
-fn joined(rules: &[Value], change: fn(&mut Value)) -> (String, Vec<String>) {
+fn joined(rules: &[Value], change: fn(&mut Vec<(&'static str, Value)>)) -> (String, Vec<String>) {
     let rules = rules.to_vec();
     let contract = contract(|value| {
-        // The newest flat grammar states every kind of rule.
-        value["schema_version"] = json!("3.26.0");
-        value["rules"] = json!(rules);
+        value[0].1["rules"] = json!(rules);
         change(value);
     })
     .expect("the contract loads");
@@ -30,7 +28,7 @@ fn joined(rules: &[Value], change: fn(&mut Value)) -> (String, Vec<String>) {
         part("src/domain", Cross::Holds),
     ])
     .expect("the parts join");
-    let model = Model::of(&contract, graph, None)
+    let model = Model::of_directories(&contract, graph, None)
         .map_err(|refused| refused.1)
         .expect("the model");
     let outcomes = crate::evaluate(&model, None);
@@ -47,7 +45,7 @@ fn joined(rules: &[Value], change: fn(&mut Value)) -> (String, Vec<String>) {
     (crate::tree_tests::verdict(&outcomes, "R").0, holds)
 }
 
-fn keep(_: &mut Value) {}
+fn keep<T>(_: &mut T) {}
 
 fn one(kind: &str, fields: Value) -> Vec<Value> {
     vec![rule("R", kind, fields)]

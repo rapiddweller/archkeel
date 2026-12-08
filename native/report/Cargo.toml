@@ -23,6 +23,7 @@ schemars.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+archkeel-contract = { path = "../contract", features = ["test-support"] }
 archkeel-store = { path = "../store" }
 flate2.workspace = true
 sha2.workspace = true

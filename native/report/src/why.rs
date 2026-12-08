@@ -69,11 +69,9 @@ impl WhyUnknown {
 fn unsupported(part: &Unsupported) -> WhyUnknown {
     match part {
         Unsupported::NoRules => WhyUnknown::NoDecidedRule,
-        Unsupported::Rule(_) | Unsupported::InsideRule => WhyUnknown::NoReceipt,
+        Unsupported::Rule(_) => WhyUnknown::NoReceipt,
         Unsupported::ScopeProof(_)
         | Unsupported::Report
-        | Unsupported::InsideTree
-        | Unsupported::TreeScope
         | Unsupported::Hygiene(_)
         | Unsupported::HygieneInput => WhyUnknown::ScopeIncomplete,
     }
@@ -95,8 +93,6 @@ fn not_complete(cause: &Cause) -> WhyUnknown {
         | Cause::LayerMetadata(_)
         | Cause::NoRuleSubjects(_)
         | Cause::CrossProfileEdge(_)
-        // A claim of a mount outside its parent is a coverage failure of the run (AD-385).
-        | Cause::InsideSourceDomain(_)
         | Cause::OutsideNamespace(_)
         | Cause::DependencyScopeUnproven
         | Cause::InputHold(_, _)

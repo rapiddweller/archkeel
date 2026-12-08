@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::canonical::canonical_bytes;
-use crate::contract::parse_file as parse;
+use crate::contract::read_rules_and_declarations as parse;
 use crate::error::ErrorKind;
 
 const COMPONENT: &str = r#"{"id": "C-A", "label": "a", "packages": ["p.a"],

@@ -1011,8 +1011,6 @@
         "missing_source",
         "rule_kind_not_ported",
         "base",
-        "inside_contract_missing",
-        "inside_rule",
         "tree_scope",
         "scope_proof",
         "contract_refused",
@@ -7138,21 +7136,6 @@
           },
           "required": [
             "rules"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "missing": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "missing"
           ],
           "additionalProperties": false
         },

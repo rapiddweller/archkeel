@@ -126,6 +126,26 @@ def test_an_invalid_node_file_never_gives_pass(
             assert result["status"] == expected and result["exit_code"] == 2
 
 
+def test_a_valid_node_file_over_the_byte_bound_is_refused_by_the_bound_alone(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """A valid node padded with white space is refused only because of its size (the control passes)."""
+    root = tree(tmp_path / "plant")
+    leaf = root / LEAF
+    node = json.dumps(_node("leaf")).encode()
+    leaf.write_bytes(node + b" " * (1 << 20))
+    recommit(root)
+    done = command(release_core, root, "--json", verb="validate")
+    assert done.returncode == 0, done.stdout + done.stderr
+    leaf.write_bytes(node + b" " * ((64 << 20) + 1))
+    recommit(root)
+    done = command(release_core, root, "--json", verb="validate")
+    assert done.returncode == 2, done.stdout + done.stderr
+    message = json.loads(done.stdout)["refusal"]["message"]
+    assert "over the byte or entry limit" in message, message
+    assert "PASS" not in done.stdout
+
+
 @pytest.mark.parametrize("when", ["before-read", "backdated-write", "after-read", "replay"])
 def test_a_nested_only_change_refuses_the_frame(
     release_core: Path,

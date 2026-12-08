@@ -81,11 +81,10 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         return PublicUse::default();
     };
     let users = Users::of(model);
-    let unresolved = model.graph().written_door_sets().any(|doors| {
-        doors
-            .unresolved()
-            .any(|(_, import)| model.selects(import.source_module()))
-    });
+    let unresolved = model
+        .graph()
+        .written_door_sets()
+        .any(|doors| doors.unresolved().next().is_some());
     let exempt: HashSet<&str> = rule
         .external_users()
         .iter()
@@ -107,8 +106,7 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
 
 fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
     let kinds = rule.item_kinds();
-    model.selects(&item.module)
-        && in_scope(&item.module, rule.source().as_text())
+    in_scope(&item.module, rule.source().as_text())
         && (!interface_by_contract(model, &item.module) || listed(model, item))
         // An item whose name is unread can have any kind (AD-718).
         && (kinds.is_empty()

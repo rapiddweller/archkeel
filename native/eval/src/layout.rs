@@ -21,10 +21,9 @@ pub(crate) fn check(id: &str, rule: &RootLayout, model: &Model) -> Check {
     // A mount reads the packages below the packages of its parent (`package_facts`) and the
     // modules of its domain (`module_facts`, AD-385).
     let graph = model.graph();
-    let modules = || graph.module_rows().filter(|(id, _)| model.holds(*id));
+    let modules = || graph.module_rows();
     let names = graph
         .package_names()
-        .filter(|name| model.below_roots(name))
         .chain(modules().map(|(_, module)| module.name()));
     // The reference engine sorts the children as `str`: by code point, as `BTreeSet` does.
     let children: BTreeSet<&str> = names

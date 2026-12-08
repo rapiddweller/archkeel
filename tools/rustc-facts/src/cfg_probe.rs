@@ -461,10 +461,10 @@ pub(crate) fn rows(root: &str, names: &mut crate::names::Names) -> Vec<String> {
     let mut lines = Vec::new();
     for gate in gates.iter() {
         let (file, line, col, end_line, end_col) = &gate.position;
-        let Some(relative) = file.strip_prefix(root) else {
+        if !file.starts_with(root) {
             continue;
-        };
-        let relative = names.text(relative);
+        }
+        let relative = names.text(&crate::items::relative(root, file));
         let cfg = names.text(&gate.cfg);
         lines.push(format!(
             "{{\"k\":\"cfg_gate\",\"file\":{relative},\"line\":{line},\"col\":{col},\"end_line\":{end_line},\"end_col\":{end_col},\"platform\":{},\"test\":{},\"cfg\":{cfg},\"built\":{}}}",

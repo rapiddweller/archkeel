@@ -182,7 +182,6 @@ pub(crate) struct PartCollect {
 #[serde(rename_all = "snake_case")]
 pub(super) enum ContractCheck {
     Rules(#[schemars(with = "BTreeMap<String, String>")] BTreeMap<String, RuleKind>),
-    Missing(Vec<String>),
     Refused(String),
 }
 
@@ -191,10 +190,7 @@ impl ContractCheck {
         use crate::contract::ContractState;
         match state {
             ContractState::Parsed(rules) => Self::Rules(rules),
-            ContractState::Missing(paths) => Self::Missing(paths),
-            ContractState::Refused(message) | ContractState::Retired(message) => {
-                Self::Refused(message)
-            }
+            ContractState::Refused(message) => Self::Refused(message),
         }
     }
 }

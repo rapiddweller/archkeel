@@ -7,12 +7,12 @@
 use std::time::Duration;
 
 use archkeel_collect::{
-    ContractFiles, Identity, LanguagePrepared, Over, PrepareError, Refusal, RefusalKind, Scanned,
+    ContractFiles, Identity, LanguagePrepared, PrepareError, Refusal, RefusalKind, Scanned,
 };
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
-use crate::contract::{self, Usable, MAX_INSIDE_FILES};
+use crate::contract::{self, Usable};
 use crate::contract_operation::RepositoryReader;
 use crate::refusal::Error;
 
@@ -32,7 +32,6 @@ thread_local! {
 pub(super) fn preflight(
     identity: &Identity<'_>,
     max_bytes: u64,
-    root_only: bool,
     explorer: bool,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Preflight, Error> {
@@ -41,7 +40,7 @@ pub(super) fn preflight(
         Ok(prepared) => prepared,
         Err(PrepareError::Configuration { refusal, contract }) => {
             if let Some(files) = contract {
-                prepared_tree(&files, max_bytes, root_only, identity.config)?;
+                prepared_tree(&files, max_bytes, identity.config)?;
             }
             return Err(Error::Refused(refusal));
         }
@@ -54,7 +53,7 @@ pub(super) fn preflight(
         .contract
         .as_ref()
         .ok_or_else(|| Error::contract("verification requires a contract"))?;
-    let contracts = prepared_tree(contract, max_bytes, root_only, identity.config)?;
+    let contracts = prepared_tree(contract, max_bytes, identity.config)?;
     let intent = contracts.0.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
@@ -76,14 +75,10 @@ pub(crate) fn file_sizes(
     contract: &Usable,
     max_bytes: u64,
 ) -> FileSizeInventory {
-    std::iter::once(&contract.root)
-        .chain(
-            contract
-                .tree
-                .iter()
-                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
-        )
-        .flat_map(|contract| contract.rules())
+    contract
+        .root
+        .rules()
+        .iter()
         .filter_map(|rule| match rule {
             Rule::FileSize(rule) => Some((
                 rule.head().id().as_text().to_owned(),
@@ -99,58 +94,29 @@ pub(crate) fn file_sizes(
         .collect()
 }
 
-/// Follow the inside contract references before collection.
+/// Read the marker-6 contract tree before collection. A file that is no node is refused by name.
 fn prepared_tree(
     files: &ContractFiles,
     max_bytes: u64,
-    root_only: bool,
     config: &str,
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
-    if contract::is_directory(bytes) {
-        // The path is the root node (`CONTRACT_FILE`): the key `contract` is removed, so no other path exists.
-        let reader = files
-            .directories(max_bytes)
-            .map_err(|refusal| Error::contract(refusal.to_string()))?;
-        let usable = contract::directory_tree(
-            &RepositoryReader(reader),
-            config.rsplit_once('/').map_or("", |(dir, _)| dir),
-        )
-        .map_err(Error::contract)?;
-        return Ok((usable, 0));
+    if contract::is_flat(bytes) {
+        return Err(Error::contract(format!(
+            "{path}: not a marker-6 contract node (the flat contract file was removed in 5.0; \
+             write the contract as `.archkeel.json` nodes)"
+        )));
     }
-    let (mut count, mut total, mut exceeded) = (0, 0u64, None);
-    let tree = contract::scan_tree(path, bytes, |reference| {
-        if root_only || exceeded.is_some() {
-            return None;
-        }
-        if count == MAX_INSIDE_FILES {
-            exceeded = Some(format!(
-                "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
-            ));
-            return None;
-        }
-        match files.read_inside(reference, max_bytes - total) {
-            Ok(Some((identity, bytes))) => {
-                total += bytes.len() as u64;
-                count += 1;
-                Some((identity, bytes))
-            }
-            Ok(None) => None,
-            Err(Over(_)) => {
-                exceeded = Some(format!(
-                    "the inside contracts hold more than {max_bytes} bytes"
-                ));
-                None
-            }
-        }
-    });
-    match exceeded {
-        Some(reason) => Err(Error::contract(reason)),
-        None => tree
-            .map(|tree| (tree, total))
-            .map_err(|reason| Error::contract(format!("{path}: {reason}"))),
-    }
+    // The path is the root node (`CONTRACT_FILE`): the key `contract` is removed, so no other path exists.
+    let reader = files
+        .directories(max_bytes)
+        .map_err(|refusal| Error::contract(refusal.to_string()))?;
+    let usable = contract::directory_tree(
+        &RepositoryReader(reader),
+        config.rsplit_once('/').map_or("", |(dir, _)| dir),
+    )
+    .map_err(Error::contract)?;
+    Ok((usable, 0))
 }
 
 #[cfg(test)]

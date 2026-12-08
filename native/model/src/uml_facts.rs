@@ -38,7 +38,6 @@ impl<'m> UmlFacts<'m> {
             .written_doors()
             .into_iter()
             .flat_map(crate::graph::DoorInventory::unresolved)
-            .filter(|(_, import)| self.model.selects(import.source_module()))
     }
 
     /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).

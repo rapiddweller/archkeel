@@ -115,23 +115,23 @@ fn run_with(declarations: Vec<Value>, reply_change: impl FnOnce(&mut Value)) -> 
 
 /// `run_with` for the contract `version`, with the premises `premises`.
 fn run_in(
-    (version, premises): (&'static str, Value),
+    (_version, premises): (&'static str, Value),
     declarations: Vec<Value>,
     reply_change: impl FnOnce(&mut Value),
 ) -> Found {
     let declarations_of = declarations.clone();
-    let contract = contract(move |value: &mut Value| {
-        value["schema_version"] = json!(version);
-        value["declarations"] = json!({"trojan_horse_reach": declarations_of});
+    let contract = contract(move |value: &mut Vec<(&'static str, Value)>| {
+        value[0].1["declarations"] = json!({"trojan_horse_reach": declarations_of});
         if premises != json!([]) {
-            value["declarations"]["premises"] = premises;
+            value[0].1["declarations"]["premises"] = premises;
         }
     })
     .expect("the contract parses");
     let reply = reply(reply_change).expect("the reply");
     let reach = crate::decide_reach(&contract, &reply.reply().facts, &rooted());
     let graph = Graph::derive_for(&reply, rooted(), &Needs::default(), reach).expect("the graph");
-    let model = Model::of(&contract, graph, crate::static_serving(&contract)).expect("the model");
+    let model = Model::of_directories(&contract, graph, crate::static_serving(&contract))
+        .expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
     let mut attributed = BTreeMap::new();

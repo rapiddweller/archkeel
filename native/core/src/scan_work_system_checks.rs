@@ -4,7 +4,7 @@
 
 //! Assertions for system scan publication and preflight tests.
 
-use super::{assert_refusal, empty_contract, mount, write_contract, COLLECTION_STARTS};
+use super::{assert_refusal, empty_contract, write_contract, COLLECTION_STARTS};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -49,7 +49,7 @@ fn component_rows_keep_identity(system: &Value, standalone: &Value) {
     }
 }
 
-pub(super) fn unavailable_and_mounted(
+pub(super) fn unavailable(
     root: &Path,
     request: &Value,
     second_config: &str,
@@ -73,12 +73,6 @@ pub(super) fn unavailable_and_mounted(
         write_contract(root, "two.json", invalid);
     }
     std::fs::write(root.join("two.toml"), second_config).unwrap();
-    let mut mounted = empty_contract();
-    mounted["components"] = json!([mount("inside.json")]);
-    write_contract(root, "two.json", &mounted);
-    assert_refusal(request, "contract", "inside.json");
-    write_contract(root, "inside.json", invalid);
-    assert_refusal(request, "contract", "inside.json");
     std::fs::write(root.join("two.toml"), external).unwrap();
     assert_refusal(request, "contract", "rules[0].kind");
     std::fs::write(root.join("two.toml"), second_config).unwrap();
