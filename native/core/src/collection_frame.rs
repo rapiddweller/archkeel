@@ -181,10 +181,8 @@ fn observed(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
     (!section.is_empty()).then_some(section)
 }
 
-/// Eval's verdict and scope, also used to decide the system.
+/// The coverage that a verification run binds to its frame.
 pub(crate) struct Verification {
-    pub(crate) status: archkeel_report::Status,
-    pub(crate) scope: Result<(), String>,
     pub(crate) coverage: Vec<ScopedCoverage>,
 }
 
@@ -210,10 +208,6 @@ impl Verification {
         collect: &Option<Collect>,
         part: Option<&str>,
     ) -> Self {
-        let scope = match ruling.scope() {
-            archkeel_report::RunScope::Complete => Ok(()),
-            archkeel_report::RunScope::Open(reason) => Err(reason.to_string()),
-        };
         let coverage = match (reply, collect) {
             (Some(reply), Some(Collect::Derived { request, .. })) => {
                 let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
@@ -222,11 +216,7 @@ impl Verification {
             }
             _ => Vec::new(),
         };
-        Self {
-            status: ruling.status(),
-            scope,
-            coverage,
-        }
+        Self { coverage }
     }
 }
 

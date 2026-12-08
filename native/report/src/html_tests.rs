@@ -437,8 +437,8 @@ fn each_evidence_path_of_a_page_has_its_row_tracks() {
     }
 }
 
-#[path = "html_system_tests.rs"]
-mod system_tests;
+#[path = "html_payload_tests.rs"]
+mod payload_tests;
 
 #[path = "html_groups_tests.rs"]
 mod groups_tests;

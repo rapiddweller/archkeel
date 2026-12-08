@@ -42,24 +42,20 @@ row! {
     RuleHolds { kind: String, pairs: Vec<Pair>, total: usize, unnamed_imports: usize }
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
-    Interface { id: String, source: String, target: String, title: String, schema: String }
-    SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String>, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
     ReachRow { user_code: bool }
     Note { code: String, text: String }
     Explain { rules: BTreeMap<String, Shape>, cycles: BTreeMap<String, Cycles>, holds: Holds }
 }
 
-pub(super) fn module_key(part: Option<&str>, name: &str) -> String {
-    part.map_or_else(
-        || name.to_owned(),
-        |part| serde_json::json!([part, name]).to_string(),
-    )
+/// A module name is unique in a run, also in a run of several parts (the join refuses a duplicate).
+pub(super) fn module_key(name: &str) -> String {
+    name.to_owned()
 }
 
 impl Module {
     pub(super) fn key(&self) -> String {
-        module_key(self.part.as_deref(), &self.name)
+        module_key(&self.name)
     }
 }
 
@@ -70,14 +66,6 @@ pub(super) struct Identity {
     pub(super) contract_digest: String,
     pub(super) contract_files: BTreeMap<String, String>,
     pub(super) engine: String,
-}
-
-/// The system of the page of a part (E4): an input of the page that the frame does not carry.
-#[derive(Clone, Debug, Deserialize)]
-pub(super) struct PartOf {
-    pub(super) system: String,
-    pub(super) part: String,
-    pub(super) href: Option<String>,
 }
 
 /// The parts of the frame that the page shows.
@@ -91,14 +79,6 @@ pub(super) struct Frame {
     pub(super) details: BTreeMap<String, Vec<Detail>>,
     pub(super) locations: BTreeMap<String, Location>,
     pub(super) topology: Option<Topology>,
-    /// What crosses between the parts of a system: a crossing that is no import.
-    pub(super) interfaces: Vec<Interface>,
-    pub(super) system_parts: Vec<SystemPart>,
-    /// The title of the system of a system frame, empty for the run of one configuration.
-    pub(super) system_title: String,
-    pub(super) rule_parts: BTreeMap<String, String>,
-    /// The system that this page is a part of, when the request names one (E4).
-    pub(super) part_of: Option<PartOf>,
     pub(super) explain: Explain,
     pub(super) head: String,
     pub(super) explained: BTreeMap<String, String>,
@@ -169,7 +149,6 @@ impl Frame {
                 .to_owned(),
         };
         let premises: BTreeMap<String, Vec<PremiseRow>> = field(frame, "premises");
-        let system_parts: Vec<SystemPart> = field(&frame["system"], "parts");
         let reaches: Vec<ReachRow> = field(frame, "trojan_horse_reach");
         let used: Option<Vec<_>> = premises
             .values()
@@ -205,22 +184,6 @@ impl Frame {
             locations: field(frame, "locations"),
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
             explain: field(frame, "explain"),
-            interfaces: field(&frame["system"], "interfaces"),
-            rule_parts: system_parts
-                .iter()
-                .flat_map(|part| {
-                    part.rules
-                        .iter()
-                        .cloned()
-                        .map(move |rule| (rule, part.id.clone()))
-                })
-                .collect(),
-            system_parts,
-            system_title: frame["system"]["title"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            part_of: serde_json::from_value(frame["part_of"].clone()).ok(),
             head,
         }
     }

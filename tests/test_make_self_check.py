@@ -63,13 +63,11 @@ def test_a_self_check_without_a_usable_core_result_fails(
         "esac\n"
     )
     uv.chmod(0o755)
-    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py"):
+    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes((ROOT / name).read_bytes())
-    document = tmp_path / "docs/architecture/architecture-system.json"
-    document.parent.mkdir(parents=True, exist_ok=True)
-    document.write_text('{"parts": []}')
     (tmp_path / "native").mkdir()
+    (tmp_path / "native/archkeel.toml").write_text('[scan]\nlanguage = "rust"\n')
     (tmp_path / "native/lib.rs").write_text("// one\n")
     env = {
         **os.environ,

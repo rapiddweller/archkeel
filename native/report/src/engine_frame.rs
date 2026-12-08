@@ -79,7 +79,6 @@ pub(crate) fn write<P: Serialize>(
 ) -> Result<EngineFrame, FrameError> {
     let ruling = object(ruling)?;
     let mut parts = object(serde_json::to_value(parts))?;
-    let part_of = parts.remove("part_of");
     if parts.contains_key("html") {
         return Err(FrameError::RulingKey("html".to_owned()));
     }
@@ -104,20 +103,7 @@ pub(crate) fn write<P: Serialize>(
     frame.extend(ruling);
     frame.extend(parts);
     frame.insert("unsupported".to_owned(), Value::Object(merged));
-    let html = if html {
-        // E4: the system of a part is an input of the page only; the frame does not carry it.
-        let rendered = match part_of {
-            Some(link) => {
-                let mut input = frame.clone();
-                input.insert("part_of".to_owned(), link);
-                html::render(&input)
-            }
-            None => html::render(&frame),
-        };
-        Some(rendered)
-    } else {
-        None
-    };
+    let html = html.then(|| html::render(&frame));
     Ok(EngineFrame {
         document: frame,
         html,

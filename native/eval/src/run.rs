@@ -213,51 +213,6 @@ pub fn decide_run<'m>(
     Ok(Evaluated { rows, run })
 }
 
-/// The verdict and coverage of a system, with each part's verdict in input order.
-#[derive(Debug, PartialEq, Eq)]
-pub struct SystemOutcome<T> {
-    /// The strongest finding among the parts.
-    pub status: Conformity,
-    /// The verdict of each part after checking its scope.
-    pub parts: Vec<Conformity>,
-    /// The first open scope, or complete if every part has complete scope.
-    /// `None` means no part reports an open scope and at least one scope is unavailable.
-    pub scope: Option<Result<(), T>>,
-}
-
-/// Decide a system from each part's verdict and scope. Only complete scope supports a pass.
-pub fn decide_system<T>(
-    parts: impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>,
-) -> SystemOutcome<T> {
-    let mut verdicts = Vec::new();
-    let mut scope_complete = true;
-    let mut open = None;
-    for (status, scope) in parts {
-        let reported = status.unwrap_or(Conformity::Unknown);
-        let complete = matches!(scope, Some(Ok(())));
-        verdicts.push(if complete {
-            reported
-        } else {
-            reported.max(Conformity::Unknown)
-        });
-        scope_complete &= complete;
-        if let Some(Err(reason)) = scope {
-            open = open.or(Some(reason));
-        }
-    }
-    SystemOutcome {
-        status: verdicts
-            .iter()
-            .copied()
-            .max()
-            .unwrap_or(Conformity::Unknown),
-        scope: open
-            .map(Err)
-            .or_else(|| (scope_complete && !verdicts.is_empty()).then_some(Ok(()))),
-        parts: verdicts,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,38 +248,5 @@ mod tests {
             unknown.reason(),
             Some(&archkeel_model::Cause::Runtime.into())
         );
-    }
-
-    #[test]
-    fn a_system_takes_the_strongest_finding_and_keeps_each_part() {
-        assert_eq!(decide_system::<&str>([]).status, Unknown);
-        assert_eq!(decide_system::<&str>([]).scope, None);
-        assert_eq!(
-            decide_system::<&str>([
-                (Some(Pass), Some(Ok(()))),
-                (Some(ConditionalPass), Some(Ok(())))
-            ]),
-            SystemOutcome {
-                status: ConditionalPass,
-                parts: vec![Pass, ConditionalPass],
-                scope: Some(Ok(())),
-            }
-        );
-        let unknown = decide_system::<&str>([(Some(Pass), Some(Ok(()))), (None, None)]);
-        assert_eq!(unknown.status, Unknown);
-        assert_eq!(unknown.scope, None);
-        let fail = decide_system([(None, Some(Err("open"))), (Some(Fail), Some(Ok(())))]);
-        assert_eq!(fail.status, Fail);
-        assert_eq!(fail.parts, vec![Unknown, Fail]);
-        assert_eq!(fail.scope, Some(Err("open")));
-        for scope in [None, Some(Err("open"))] {
-            for status in [Pass, ConditionalPass, Fail] {
-                let expected = status.max(Unknown);
-                let system = decide_system([(Some(status), scope)]);
-                assert_eq!(system.status, expected);
-                assert_eq!(system.parts, vec![expected]);
-                assert_eq!(system.scope, scope);
-            }
-        }
     }
 }

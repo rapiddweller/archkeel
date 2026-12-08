@@ -53,9 +53,6 @@ pub(super) fn parts_run(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if request.part_of.is_some() {
-        return stopped(request, "system: a system run is no part of a system");
-    }
     let parts = match parts_of_tree(identity) {
         Ok(parts) => parts,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
@@ -86,6 +83,8 @@ pub(super) fn parts_run(
             collector,
             contracts,
         } = ready;
+        #[cfg(test)]
+        super::COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
         match collector.collect(clock, request.explorer) {
             Ok(scanned) => scans.push((id, scanned, contracts)),
             Err(refusal) => return stopped(request, &format!("system: part {id}: {refusal}")),
@@ -102,8 +101,6 @@ pub(super) fn parts_run(
         primary,
         contracts,
         request,
-        None,
-        None,
         Some((primary_id, others)),
         clock,
     )?;

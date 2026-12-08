@@ -220,12 +220,11 @@ core-run:
 # for the self-check. `report-gallery` runs the self runs for the report pages.
 self-check-run report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
 
-# AD-616, AD-1380: ArchKeel as one system. One core run checks each part of the system document (the
-# shell, the core, Studio and the report Explorer) and gives one status by the status rule of the core, then one line for
-# each part. The gate (AD-1260) then checks each part on its own rules: it fails when the core gave no
-# usable answer, or says FAIL, UNKNOWN or a violation for any part. A FAIL or UNKNOWN exit
-# (1 or 2) of the run does not stop the gate from reporting its result, but never passes the target.
-SYSTEM_DOCUMENT := docs/architecture/architecture-system.json
+# ArchKeel as one system: one core run reads the contract tree, collects each part with its own
+# `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
+# when the core gave no usable answer, or says FAIL, UNKNOWN or a violation for any rule. A FAIL or
+# UNKNOWN exit (1 or 2) of the run does not stop the gate from reporting its result, but never
+# passes the target.
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
 SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
 # AD-1088: read the frame for the summary and keep the gate's exit code.
@@ -233,7 +232,7 @@ self-check-run:
 	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
 	@status=0; \
-	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
+	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
 		> $(SYSTEM_LOG) 2>&1 || status=$$?; \
 	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
 	exit $$status

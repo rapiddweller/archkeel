@@ -30,9 +30,8 @@ def save(tmp_path: Path, name: str, result: dict[str, Any] | str) -> str:
 
 
 def gate(path: str) -> subprocess.CompletedProcess[str]:
-    document = Path(path).parent / "system.json"
     return subprocess.run(
-        [sys.executable, str(TOOL), path, *([str(document)] if document.exists() else [])],
+        [sys.executable, str(TOOL), path],
         capture_output=True,
         text=True,
         timeout=60,

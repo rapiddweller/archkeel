@@ -107,7 +107,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             roots: request.roots,
             report: false,
             html: false,
-            part_of: None,
             fixed_runtime_load: None,
             base,
             trust: stage_one_shell_trust,

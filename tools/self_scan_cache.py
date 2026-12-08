@@ -42,7 +42,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from system_parts import part_nodes  # a sibling: the tool runs as a script from `tools/`
+if __package__:
+    from tools.system_parts import part_nodes
+else:  # the tool runs as a script from `tools/`: its sibling is a top-level module
+    from system_parts import part_nodes
 
 VERSION = 1
 # A collector walks the repository and reads many kinds of file: scripts, extensions, preload and

@@ -34,19 +34,13 @@ pub(crate) use collection_frame::discovered;
 pub(crate) use collection_frame::{Discovered, ScopedCoverage};
 #[cfg(test)]
 pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
-pub(crate) use frame_parts::{
-    Answered, Collect, InterfaceProvenance, InterfaceRow, PartOf, PartRow, Phases, RunMode,
-    RunStop, StopKind, SystemFrame, CODE_DIGEST,
-};
+pub(crate) use frame_parts::{Answered, Collect, Phases, RunMode, RunStop, StopKind, CODE_DIGEST};
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 #[path = "evaluated_scan.rs"]
 mod evaluated_scan;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use evaluated_scan::run;
 pub(crate) use evaluated_scan::EvaluatedScan;
-#[path = "system.rs"]
-mod system;
-pub(crate) use system::join as join_system;
 
 /// Version 2 adds the settings of the shell: `namespace` and `standard_library` (AD-372).
 /// Version 3 adds `insides`: the inside contracts that the shell read (AD-379).
@@ -122,7 +116,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             roots: request.roots,
             report: true,
             html: false,
-            part_of: None,
             fixed_runtime_load: None,
             base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
             trust: move |namespace, _: Option<&Ingested>| Trust {
@@ -190,8 +183,6 @@ pub(crate) struct Run<B, T> {
     pub(crate) report: bool,
     /// Request a static presentation of the same ruling in the frame.
     pub(crate) html: bool,
-    /// The system that the page of a scan request is a part of (E4); `None` for the others.
-    pub(crate) part_of: Option<PartOf>,
     /// The reserved id of the mandatory rule in this linked scan.
     pub(crate) fixed_runtime_load: Option<FixedRuntimeLoadRule>,
     /// The reading of the base reply of a check request (AD-399); the dual run has none.
@@ -310,10 +301,6 @@ pub(crate) fn evaluate(
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<EvaluatedScan, String> {
     let evaluating = clock.map(|now| now());
-    let system_part = match &run.fixed_runtime_load {
-        Some(FixedRuntimeLoadRule::SystemPart(id)) => Some(id.clone()),
-        _ => None,
-    };
     let mut engine = Engine::default();
     let reply = ingest(&mut engine, run.reply);
     let input = ContractInput {
@@ -407,9 +394,7 @@ pub(crate) fn evaluate(
     let holds = crate::rules::Holds {
         base,
         allowance_paths: hygiene.allowance_paths,
-        excluded_tests: run
-            .scope_hold
-            .map(|why| (run.part_of.as_ref().map(|part| part.part.clone()), why)),
+        excluded_tests: run.scope_hold.map(|why| (None, why)),
     };
     named.rules.extend(hygiene.rules);
     named.notes.extend(hygiene.notes);
@@ -458,8 +443,6 @@ pub(crate) fn evaluate(
         contract_digest,
         collection_gaps,
         gaps: crate::gap_rows::gap_rows(&ruling),
-        system: None,
-        part_of: run.part_of,
         engine: ENGINE,
         sections: frame_parts::typed_rows(rows)?,
         unsupported: UnsupportedParts {
@@ -480,7 +463,7 @@ pub(crate) fn evaluate(
         &ruling,
         engine.reply(),
         &parts.self_test.collect,
-        tag.as_deref().or(system_part.as_deref()),
+        tag.as_deref(),
     );
     for ((id, snapshot), (reply, _)) in joined.ids.iter().zip(engine.others()) {
         let mut coverage = collection_frame::ScopedCoverage::of(reply, snapshot, Some(id));
@@ -492,7 +475,6 @@ pub(crate) fn evaluate(
         ruling,
         parts,
         verification,
-        system_names: system_part.map(|_| evaluated_scan::SystemNames::of(&engine)),
         case: run.case,
         html: run.html,
         names_a_gap,

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use super::atlas_tree::{Finding, Refs, Tree};
-use super::frame::{module_key, Frame, Topology};
+use super::frame::{module_key, Topology};
 use super::status::Shown;
 
 /// One import between two modules of the topology.
@@ -64,8 +64,7 @@ fn cells(topology: &Topology, tree: &Tree, found: &[Finding]) -> Vec<Cell> {
         .iter()
         .filter(|e| e.resolution == "resolved" && e.target_file.is_none())
         .filter_map(|e| {
-            let part = e.part.as_deref();
-            let pair = (module_key(part, &e.source), module_key(part, &e.target));
+            let pair = (module_key(&e.source), module_key(&e.target));
             let (source, target) = (*index.get(&pair.0)?, *index.get(&pair.1)?);
             let owners = (
                 tree.place.get(&pair.0).copied(),
@@ -179,7 +178,6 @@ fn pairs(
 
 /// The rows of all levels: the system and each node that has children or modules.
 pub(super) fn levels(
-    frame: &Frame,
     topology: &Topology,
     tree: &Tree,
     found: &[Finding],
@@ -201,18 +199,6 @@ pub(super) fn levels(
                 *ids.get(r.source.as_str())?,
                 *ids.get(r.target.as_str())?,
                 r.imports,
-            ))
-        })
-        .collect();
-    // The crossings between the parts of a system: an edge with no import site, named by its title.
-    let crossings: Vec<(usize, usize, &super::frame::Interface)> = frame
-        .interfaces
-        .iter()
-        .filter_map(|i| {
-            Some((
-                *ids.get(format!("PART:{}", i.source).as_str())?,
-                *ids.get(format!("PART:{}", i.target).as_str())?,
-                i,
             ))
         })
         .collect();
@@ -246,7 +232,6 @@ pub(super) fn levels(
         tree,
         cells: &cells,
         declared: &declared,
-        crossings: &crossings,
     };
     let parents = std::iter::once(None).chain(opened.into_iter().map(Some));
     for level in parents {
@@ -278,12 +263,11 @@ struct Row {
     balance: Value,
 }
 
-/// What each level reads: the tree, the observed cells, the declared requirements and the crossings.
+/// What each level reads: the tree, the observed cells and the declared requirements.
 struct Inputs<'a> {
     tree: &'a Tree,
     cells: &'a [Cell],
     declared: &'a [(usize, usize, usize)],
-    crossings: &'a [(usize, usize, &'a super::frame::Interface)],
 }
 
 fn level_row(
@@ -296,7 +280,6 @@ fn level_row(
         tree,
         cells,
         declared,
-        crossings,
     } = *inputs;
     let (observed, permitted) = pairs(level, tree, cells, declared);
     let id = |n: usize| tree.nodes[n].id.clone();
@@ -335,13 +318,6 @@ fn level_row(
         edges: observed
             .iter()
             .map(|((s, t), sites)| json!({"source_id": id(*s), "target_id": id(*t), "import_sites": sites}))
-            .chain(crossings.iter().filter_map(|(s, t, i)| {
-                let ends = (tree.child_under(level, *s)?, tree.child_under(level, *t)?);
-                (ends.0 != ends.1).then(|| json!({
-                    "source_id": id(ends.0), "target_id": id(ends.1), "import_sites": 0,
-                    "interface_id": i.id, "crossing": i.title, "schema": i.schema,
-                }))
-            }))
             .collect(),
         modules: (0..out.modules.len())
             .filter(|m| inside(out.modules[*m]["id"].as_str().and_then(|n| tree.place.get(n).copied())))
