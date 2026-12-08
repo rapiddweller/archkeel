@@ -6,8 +6,9 @@
 Every step runs a real process: the command line (`python -m archkeel.cli`), the Studio server
 (`explore`, HTTP), the MCP server (`archkeel.explorer_mcp`, stdio) and the real Core binary. The
 repository is the fixture `fixtures/e2e-v6-python`: two components (`lib`, `cli`), one typed public
-operation (`lib` publishes `api.decide`) and one controllable violation (the file
-`src/app/cli/shortcut.py` imports an unpublished module of `lib`). No mock stands in for evidence.
+operation (`lib` publishes `api.decide`) and one unwanted dependency (the file
+`src/app/cli/main.py` imports the unpublished module `app.lib.internal` of `lib`;
+the refactor makes it call the published `decide`). No mock stands in for evidence.
 
 Two installs run the same steps. `source` starts the tools from this checkout. `wheel` starts them
 from a clean virtual environment that holds only the platform wheel (`archkeel`, `archkeel studio`,
@@ -40,7 +41,13 @@ from core_support import ROOT, _build, check_build_tree, prebuilt_core
 from archkeel.cli.core_binary import locate_core
 
 FIXTURE = ROOT / "fixtures" / "e2e-v6-python"
-SHORTCUT = "src/app/cli/shortcut.py"
+LIB_NODE = "src/app/lib/.archkeel.json"
+CLI_NODE = "src/app/cli/.archkeel.json"
+MAIN = "src/app/cli/main.py"
+GOOD_MAIN = (
+    "from app.lib.impl import decide\n\n\ndef run(amount: int) -> bool:\n"
+    + "    return decide(amount)\n"
+)
 SCAN = '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
 GIT = {
     "GIT_AUTHOR_NAME": "Fixture Person",
@@ -140,6 +147,7 @@ class Shop:
 
     def __init__(self, root: Path, install: Install) -> None:
         self.root, self.install = root, install
+        self.snapshot: Path | None = None  # the snapshot of the last `studio` run
 
     def run(self, *argv: str, mcp: bool = False) -> tuple[int, str, str]:
         tool = self.install.mcp if mcp else self.install.cli
@@ -198,7 +206,9 @@ class Shop:
             assert server.stdout is not None
             line = server.stdout.readline()
             assert line, "studio printed no URL"
-            yield str(json.loads(line)["url"])
+            started = json.loads(line)
+            self.snapshot = Path(started["snapshot"]) if started.get("snapshot") else None
+            yield str(started["url"])
         finally:
             server.terminate()
             server.wait(timeout=30)
@@ -210,12 +220,33 @@ class Shop:
             assert url.port is not None
             yield HTTPConnection(url.hostname or "127.0.0.1", url.port, timeout=120)
 
-    def mcp_revision(self) -> str:
-        """Ask the real MCP server (stdio, `--target`) for the next edit's revision."""
+    def mcp(
+        self, calls: list[tuple[str, dict[str, Any]]], snapshot: Path | None = None
+    ) -> list[dict[str, Any]]:
+        """Start the real MCP server (stdio) and call the tools in order. `snapshot`: a measured
+        run of Studio; without it the server reads the declared tree (`--target`)."""
         from fastmcp import Client
         from fastmcp.client.transports import StdioTransport
 
-        async def ask() -> str:
+        mode = ["--snapshot", str(snapshot)] if snapshot else ["--target"]
+
+        async def ask() -> list[dict[str, Any]]:
+            transport = StdioTransport(
+                command=self.install.mcp[0],
+                args=[*self.install.mcp[1:], *mode, "--root", str(self.root)],
+                cwd=str(self.root),
+                env=self.install.env,
+            )
+            async with Client(transport) as client:
+                return [(await client.call_tool(name, args)).data for name, args in calls]
+
+        return asyncio.run(ask())
+
+    def mcp_tools(self) -> list[str]:
+        from fastmcp import Client
+        from fastmcp.client.transports import StdioTransport
+
+        async def ask() -> list[str]:
             transport = StdioTransport(
                 command=self.install.mcp[0],
                 args=[*self.install.mcp[1:], "--target", "--root", str(self.root)],
@@ -223,11 +254,15 @@ class Shop:
                 env=self.install.env,
             )
             async with Client(transport) as client:
-                answer = await client.call_tool("contract_revision", {})
-                assert answer.data["authorized"] is False, answer.data
-                return str(answer.data["revision"])
+                return [tool.name for tool in await client.list_tools()]
 
         return asyncio.run(ask())
+
+    def mcp_revision(self) -> str:
+        """Ask the real MCP server for the revision that the next edit carries."""
+        [answer] = self.mcp([("contract_revision", {})])
+        assert answer["authorized"] is False, answer
+        return str(answer["revision"])
 
 
 @pytest.fixture
@@ -236,7 +271,6 @@ def repository(tmp_path: Path, install: Install) -> Shop:
     root = tmp_path / "shop"
     shutil.copytree(FIXTURE, root)
     (root / "archkeel.toml").write_text(SCAN, encoding="utf-8")
-    (root / SHORTCUT).unlink()
     shop = Shop(root, install)
     shop.git("init", "-q")
     shop.git("add", "-A")
@@ -326,7 +360,8 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
         code, before = shop.validate()
         assert code == 1, before
         rows = violations(before["frame"], "REQUIRES")
-        assert [(r["source"], r["target"]) for r in rows] == [("app.cli.main", "app.lib.impl")]
+        assert [(r["source"], r["places"]) for r in rows] == [("app.cli.main", [f"{MAIN}:1"])]
+        assert rows[0]["target"].startswith("app.lib.internal"), rows
 
         # Step 4: edit a component and its public interface through POST /api/v1/contract/edit.
         text = "Decide whether an amount is accepted."
@@ -371,24 +406,19 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
     else:
         assert shop.mcp_revision() == third["revision"]
 
-    # Step 9: the valid architecture passes. The violation fails with evidence. The fix passes.
-    code, valid = shop.validate()
-    assert code == 0 and valid["frame"]["status"] == "PASS", valid
-    shutil.copyfile(FIXTURE / SHORTCUT, root / SHORTCUT)
-    code, broken = shop.validate()
-    assert code == 1 and broken["frame"]["status"] == "FAIL", broken
-    assert broken["frame"]["rules"]["REQUIRES"][1] == "FAIL"
-    assert violations(broken["frame"], "REQUIRES") == [
-        {
-            "source": "app.cli.shortcut",
-            "target": "app.lib.internal:secret",
-            "cause": "missing dependency port",
-            "places": [f"{SHORTCUT}:1"],
-        }
-    ]
-    (root / SHORTCUT).unlink()
+    # Step 9: the grant opens `api.decide` only: the access to the internal still fails, with
+    # evidence. The fix changes the implementation, never the contract.
+    code, still = shop.validate()
+    assert code == 1 and still["frame"]["rules"]["REQUIRES"][1] == "FAIL", still
+    rows = violations(still["frame"], "REQUIRES")
+    assert [(r["source"], r["places"]) for r in rows] == [("app.cli.main", [f"{MAIN}:1"])]
+    assert rows[0]["target"].startswith("app.lib.internal"), rows
+    contract = {n: (root / n).read_bytes() for n in (".archkeel.json", LIB_NODE, CLI_NODE)}
+    (root / MAIN).write_text(GOOD_MAIN, encoding="utf-8")
     code, fixed = shop.validate()
     assert code == 0 and fixed["frame"]["status"] == "PASS", fixed
+    assert {n: (root / n).read_bytes() for n in contract} == contract, "the contract is unchanged"
+    assert "internal" not in json.dumps(json.loads((root / CLI_NODE).read_text())["requires"])
 
 
 def test_a_stale_revision_is_refused_and_writes_nothing(
