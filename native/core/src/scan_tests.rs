@@ -214,8 +214,29 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     assert!(!named.contains(PRODUCER_NOT_VERIFIED), "{named}");
 }
 
+/// The one test that empties `PATH` takes the write side; each test that runs the compiler takes the
+/// read side: a proven edge needs the compiler facts, and without `cargo` the rule reads UNKNOWN.
+static PATH: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+fn with_path() -> std::sync::RwLockReadGuard<'static, ()> {
+    PATH.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn attribute_repository(name: &str) -> Scratch {
     let root = repository(name);
+    // The fixture is a TypeScript tree: its nodes name modules of another namespace and hold the
+    // rules of a run that is not this one. Keep only the repository: every file below is written here.
+    for entry in fs::read_dir(&root).unwrap().flatten() {
+        if entry.file_name() != ".git" {
+            let path = entry.path();
+            if path.is_dir() {
+                fs::remove_dir_all(path).unwrap();
+            } else {
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\n",
@@ -253,7 +274,8 @@ fn attribute_repository(name: &str) -> Scratch {
 /// them reads UNKNOWN. The registry crates come from the cache of the workspace build.
 fn lock(root: &Path) {
     let _ = fs::remove_file(root.join("crates/Cargo.lock"));
-    let made = std::process::Command::new("cargo")
+    // The cargo of the build: another test changes `PATH` in this process, so no lookup by name.
+    let made = std::process::Command::new(env!("CARGO"))
         .args(["generate-lockfile", "--offline", "--manifest-path"])
         .arg(root.join("crates/Cargo.toml"))
         .output()
@@ -267,6 +289,7 @@ fn lock(root: &Path) {
 
 #[test]
 fn an_attribute_expansion_with_an_unseen_edge_cannot_pass() {
+    let _path = with_path();
     let root = attribute_repository("attribute-expansion");
     for text in [
         "#[mac::hide] pub fn y() {}",
@@ -301,6 +324,7 @@ fn an_attribute_expansion_with_an_unseen_edge_cannot_pass() {
 
 #[test]
 fn invalid_utf8_cannot_make_a_complete_scan() {
+    let _path = with_path();
     let root = attribute_repository("invalid-utf8");
     fs::write(
         root.join("crates/example/src/b.rs"),
@@ -314,6 +338,7 @@ fn invalid_utf8_cannot_make_a_complete_scan() {
 
 #[test]
 fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
+    let _path = with_path();
     let root = attribute_repository("known-derive-helper");
     let manifest = root.join("crates/example/Cargo.toml");
     let text = fs::read_to_string(&manifest).unwrap();
@@ -347,6 +372,7 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
     // module edges (the old scan told an import of `Marker` from a glob). The rows that read no
     // edge stay PASS. A glob import of the alias makes `Default` ambiguous: rustc refuses the
     // code, the compiler facts fail and every row is UNKNOWN. A fixture without the alias passes.
+    let _path = with_path();
     let root = attribute_repository("glob-derive");
     let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -453,6 +479,9 @@ fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
 
 #[test]
 fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
+    let _path = PATH
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let root = repository("redirect");
     let (before, _) = frame(&request(&root));
     // A planted collector beside the sources and an empty PATH: the core starts no program.
