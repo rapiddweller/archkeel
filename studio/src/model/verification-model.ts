@@ -20,6 +20,11 @@ export interface VerificationFinding {
   status: "FAIL";
   source_component: string | null;
   target_component: string | null;
+  // The ids of the same components and of the source module in the snapshot (the map), or null when the snapshot has
+  // none or several: the id of the core and the id of the snapshot are two domains.
+  source_element: string | null;
+  target_element: string | null;
+  source_module_element: string | null;
   source: string;
   target: string | null;
   cause: string;
@@ -75,6 +80,8 @@ export interface Verification {
 export interface VerificationPage {
   kind: SnapshotKind;
   verification: Verification | null;
+  // The rationale of each rule that a row of this page names, as the frame publishes it (`rule_rationales`).
+  rationales: Readonly<Record<string, string>>;
   next_cursor: string | null;
   freshness: "fresh" | "stale" | "unknown";
 }
@@ -102,18 +109,18 @@ export function selectFindings(
       finding.source_component === filter.component || finding.target_component === filter.component));
 }
 
-// The pairs of components with a proven violation, for the diagram. Only a current result draws them.
+// The pairs of snapshot elements with a proven violation, for the diagram. Only a current result draws them.
 export function violatingPairs(page: VerificationPage): ReadonlySet<string> {
   if (page.kind !== "current" || page.verification === null) return new Set();
   return new Set(page.verification.findings.flatMap(finding =>
-    finding.source_component !== null && finding.target_component !== null
-      ? [`${finding.source_component}\u0000${finding.target_component}`] : []));
+    finding.source_element !== null && finding.target_element !== null
+      ? [`${finding.source_element}\u0000${finding.target_element}`] : []));
 }
 
 // A component is FAIL when a finding names it. No other word is drawn from findings: a component that no finding names
 // is not PASS, it is not claimed.
-export function componentHasViolation(page: VerificationPage, component: string): boolean {
+export function componentHasViolation(page: VerificationPage, element: string): boolean {
   return page.kind === "current" && page.verification !== null &&
     page.verification.findings.some(finding =>
-      finding.source_component === component || finding.target_component === component);
+      finding.source_element === element || finding.target_element === element);
 }

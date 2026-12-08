@@ -70,7 +70,7 @@ def wheel(
     request.getfixturevalue("studio_assets")
     output = tmp_path_factory.mktemp("wheel")
     source = tmp_path_factory.mktemp("wheel-source")
-    for name in ("src", "schema", "skills", "native/report/assets"):
+    for name in ("src", "schema", "skills"):
         shutil.copytree(
             ROOT / name, source / name, ignore=shutil.ignore_patterns("__pycache__", "_version.py")
         )
