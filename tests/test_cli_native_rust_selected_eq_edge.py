@@ -240,6 +240,20 @@ def test_a_symbol_port_at_a_parent_module_fails_without_a_binding(
     ports = {"b": ["native.app:Y"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     assert statuses(result)["REQUIRES"] == "FAIL"
+    # The grant is by the exact item: the port at the parent module covers NO operation of `b`.
+    # `c` has its own gap, so the row of `a` itself is the proof (a by-name join would drop it).
+    frame = result["frame"]
+    rows = {
+        (row["source"], row["target"], row["cause"], frame["locations"][key]["path"])
+        for row in frame["details"]["REQUIRES"]
+        for key in row["evidence"]
+    }
+    assert (
+        "native.app.a",
+        "native.app.b:Y",
+        "missing dependency port",
+        "crates/app/src/a/mod.rs",
+    ) in rows, rows
 
 
 def test_a_facade_port_fails_without_a_re_export_of_the_type(
