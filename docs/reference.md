@@ -106,9 +106,7 @@ runtime declaration and a direct or same-name export. Import aliases retain that
 source identity. Defaults, namespaces, re-exports and ambiguous/missing bindings
 remain unproved for exact ports. Global reads in modules retain UNKNOWN when their
 binding cannot be established. This establishes a source dependency, not runtime
-immutability or dispatch. ArchKeel's [browser configuration](architecture/browser.tsconfig.json)
-uses these explicit ports; [AD-242](architecture/decisions/ad-242-explicit-browser-module-ports.md)
-describes its offline publication checks.
+immutability or dispatch.
 
 ### Root and configuration
 

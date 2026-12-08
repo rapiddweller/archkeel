@@ -14,6 +14,11 @@ const KIND_TEXT = {
   discovery: "Discovery: structure was measured and no verdict was given.",
 } as const;
 
+// A component name is a button only when the snapshot has one element of that name: no id is guessed.
+function Target({ name, element, onGo }: { name: string; element: string | null; onGo(id: string): void }) {
+  return element ? <button type="button" onClick={() => onGo(element)}>{name}</button> : <span>{name}</span>;
+}
+
 // Which section a verdict filter keeps: a finding is a proven violation (FAIL); a gap or an undecided rule is UNKNOWN;
 // a premise belongs to a rule that passed under it.
 const SECTIONS = {
@@ -122,19 +127,23 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen }: {
             <li key={row.id ?? `${row.rule}:${row.source}:${row.target}`} data-rule={row.rule}>
               <details><summary>{row.rule}: {row.cause}</summary>
                 <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
-                <p>{row.guidance ?? "No rationale or action is published for this rule."}</p>
+                <p>Rationale: {head?.rationales[row.rule] ?? "none published for this rule"}</p>
+                <p>Action: {row.guidance ?? "none published for this finding"}</p>
                 {row.from_declared_reach ? <p>Reached through a declared reach.</p> : null}
               </details>
-              {row.source_component ? <button type="button" onClick={() => go(row.source_component!, true)}>{row.source_component}</button> : null}
-              {row.target_component ? <> → <button type="button" onClick={() => go(row.target_component!, true)}>{row.target_component}</button></> : null}
-              <button type="button" onClick={() => go(row.source, false)}>Source {row.source}</button>
+              {row.source_component ? <Target name={row.source_component} element={row.source_element} onGo={id => go(id, true)} /> : null}
+              {row.target_component ? <> → <Target name={row.target_component} element={row.target_element} onGo={id => go(id, true)} /></> : null}
+              {row.source_module_element
+                ? <button type="button" onClick={() => go(row.source_module_element!, false)}>Source {row.source}</button>
+                : <span>Source {row.source}</span>}
               {row.locations.map(place => <small key={`${place.path}:${place.line}`}> {place.path}:{place.line}</small>)}
             </li>)}</ul>}
         </section>
         <section aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>
           <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule).map(row =>
-            <li key={row.id}>{row.rule ? `${row.rule}: ` : ""}{row.reason}{row.action ? ` · ${row.action}` : ""}</li>)}</ul>
+            <li key={row.id}>{row.rule ? `${row.rule}: ` : ""}{row.reason}{row.action ? ` · Action: ${row.action}` : ""}
+              {row.rule && head?.rationales[row.rule] ? ` · Rationale: ${head.rationales[row.rule]}` : ""}</li>)}</ul>
         </section>
         <section aria-label="Undecided rules" hidden={!shown("unknown")}>
           <h3>Undecided rules</h3>

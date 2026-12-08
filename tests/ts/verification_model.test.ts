@@ -11,7 +11,9 @@ import {
 } from "../../studio/src/model/verification-model.js";
 
 const finding = (id: string, rule: string, source: string | null, target: string | null): VerificationFinding => ({
-  id, rule, status: "FAIL", source_component: source, target_component: target, source: `m.${source}`,
+  id, rule, status: "FAIL", source_component: source, target_component: target,
+  source_element: source === null ? null : `component:${source}`,
+  target_element: target === null ? null : `component:${target}`, source_module_element: null, source: `m.${source}`,
   target: target === null ? null : `m.${target}`, cause: "edge", evidence: ["e"], locations: [], guidance: null,
   from_declared_reach: false,
 });
@@ -27,7 +29,7 @@ const verification: Verification = {
   premises: [],
 };
 const page = (kind: VerificationPage["kind"], value: Verification | null = verification): VerificationPage =>
-  ({ kind, verification: value, next_cursor: null, freshness: kind === "current" ? "fresh" : "stale" });
+  ({ kind, verification: value, rationales: { R1: "why" }, next_cursor: null, freshness: kind === "current" ? "fresh" : "stale" });
 
 test("a FAIL and an UNKNOWN both show: the counts and the lists come from the result", () => {
   assert.equal(shownStatus(page("current")), "FAIL");
@@ -51,11 +53,11 @@ test("a Discovery never reads PASS and draws no violation", () => {
 test("a historical result shows its words but draws no violation in the current diagram", () => {
   assert.equal(shownStatus(page("historical")), "FAIL");
   assert.equal(violatingPairs(page("historical")).size, 0);
-  assert.equal(componentHasViolation(page("historical"), "core"), false);
+  assert.equal(componentHasViolation(page("historical"), "component:core"), false);
 });
 
 test("a current result draws the proven pairs only; a finding without both components draws none", () => {
-  assert.deepEqual([...violatingPairs(page("current"))], ["core\u0000shell"]);
-  assert.equal(componentHasViolation(page("current"), "studio"), true);
-  assert.equal(componentHasViolation(page("current"), "browser"), false);
+  assert.deepEqual([...violatingPairs(page("current"))], ["component:core\u0000component:shell"]);
+  assert.equal(componentHasViolation(page("current"), "component:studio"), true);
+  assert.equal(componentHasViolation(page("current"), "component:browser"), false);
 });

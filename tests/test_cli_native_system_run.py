@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +36,7 @@ FAILING = (
         include_type_checking=True,
     ),
 )
-SCAN = (
-    '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
-    ''
-)
+SCAN = '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
 
 
 @pytest.fixture(autouse=True)
@@ -248,28 +244,6 @@ def test_a_part_that_the_core_cannot_run_leaves_the_system_unknown(
     assert (exit_code, result["status"]) == (2, "UNKNOWN"), result.get("refusal")
     rows = {part["id"]: part["status"] for part in result["frame"]["system"]["parts"]}
     assert rows == {"one": "PASS", "lost": "UNKNOWN"}
-
-
-def test_parallel_interface_graph_ids_are_unique() -> None:
-    script = """
-global.window = global;
-global.ArchkeelGraphScene = {create: () => ({})};
-global.ArchkeelAtlasDeviations = {create: () => ({isUndeclared: () => false, unused: () => []})};
-require('./native/report/assets/explorer/report-scene.js');
-const components = ['a', 'b'].map(id => ({id, parent_id: null, responsibilities: [],
-  requires: [], provenance: [], public: null, used_by: []}));
-const edges = ['one', 'two'].map(interface_id => ({interface_id, source_id: 'a', target_id: 'b',
-  status: 'UNKNOWN', crossing: interface_id}));
-const atlas = {components, levels: [], cells: [], assignments: [], modules: [], findings: [],
-  reference_ids: []};
-const scene = ArchkeelReportScene.create({atlas}).atlasScene({parent_id: null, edges}, 'observed');
-if (new Set(scene.edges.map(e => e.id)).size !== 2 || scene.layoutEdges.length !== 2)
-  process.exit(1);
-"""
-    result = subprocess.run(
-        ["node", "-e", script], cwd=Path(__file__).resolve().parents[1], check=False
-    )
-    assert result.returncode == 0
 
 
 def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(

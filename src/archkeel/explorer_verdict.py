@@ -459,40 +459,6 @@ def _rules(
     return _page(db, root, args, snapshot, "rule_verdict", ("1=1", ()), shape, current)
 
 
-_LISTS = ("findings", "gaps", "unknown", "premises")
-
-
-def _verification(
-    db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
-) -> Row:
-    """The `verification` key of the stored frame, paged by row. Nothing is counted or decided here.
-
-    `kind` is `current` only when the inputs of the snapshot match the tree now; any other
-    snapshot is `historical`. A snapshot without the key (a Discovery) says `discovery`, no verdict.
-    """
-    row = db.execute("SELECT document FROM frame").fetchone()
-    document = json.loads(row[0]) if row is not None else {}
-    freshness = _freshness(db, root, current)
-    published = document.get("verification") if isinstance(document, dict) else None
-    if not isinstance(published, dict):
-        return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
-    start = int(_text(args, "cursor", "0") or 0)
-    limit = _number(args, "limit", 25, 200)
-    summary = {key: value for key, value in published.items() if key not in _LISTS}
-    kind = "current" if freshness["freshness"] == _Freshness.FRESH else "historical"
-    pages = {name: published.get(name, [])[start : start + limit] for name in _LISTS}
-    more = any(len(published.get(name, [])) > start + limit for name in _LISTS)
-    return _bounded(
-        {
-            "snapshot": snapshot,
-            "kind": kind,
-            "verification": summary | pages | {"kind": kind},
-            "next_cursor": str(start + limit) if more else None,
-        }
-        | freshness
-    )
-
-
 _ANSWERS: Mapping[
     str, Callable[[sqlite3.Connection, Path, Row, str, SnapshotIdentity | None], Row]
 ] = {
@@ -501,5 +467,4 @@ _ANSWERS: Mapping[
     "findings": _findings,
     "unknowns": _unknowns,
     "rules": _rules,
-    "verification": _verification,
 }

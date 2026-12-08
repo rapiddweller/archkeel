@@ -54,7 +54,12 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_*.py",
         "test_parallel_execution.py",
     ),
-    "reports": ("test_report*.py", "test_flow*.py"),
+    # The verification result: Studio, the shared query and the summary (the check name stays).
+    "reports": (
+        "test_explorer_verification*.py",
+        "test_cli_verdict_view.py",
+        "test_studio_design_ts.py",
+    ),
     "self-check and CI": (
         "test_area_selection.py",
         "test_native_touched.py",
@@ -93,9 +98,14 @@ AREAS: dict[str, tuple[str, ...]] = {
 }
 
 
+# These tests also match the wide patterns of the CLI area: the area named here owns them.
+_OWNS_FIRST = ("reports",)
+
+
 def area_of(file_name: str) -> str | None:
+    ordered = [*_OWNS_FIRST, *(area for area in AREAS if area not in _OWNS_FIRST)]
     return next(
-        (area for area, patterns in AREAS.items() for p in patterns if fnmatchcase(file_name, p)),
+        (area for area in ordered for p in AREAS[area] if fnmatchcase(file_name, p)),
         None,
     )
 
@@ -203,7 +213,7 @@ NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "native collector evidence": None,  # The Rust oracle scans native/ itself.
     "native collectors": None,  # The build-digest tests read the whole native tree.
     "collectors": CORE,
-    "reports": CORE | {"archkeel-report"},  # Also reads the report assets.
+    "reports": CORE | {"archkeel-report"},  # The Rust crate publishes the verification result.
     "self-check and CI": CORE
     | {
         "archkeel-build-support",
@@ -340,7 +350,6 @@ FETCH_FILES = frozenset(
     {
         "tools/fixture_source.py",
         "tools/fixture_tree.py",
-        "tools/report_gallery.py",
         "tests/test_cli_fixture_matrix.py",
         ".github/workflows/area-checks.yml",
     }
