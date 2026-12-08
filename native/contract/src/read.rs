@@ -35,12 +35,17 @@ pub(crate) fn fields<'a>(
     label: &str,
 ) -> Parsed<&'a Object> {
     let item = object(raw, label)?;
-    let complete = required.iter().all(|key| has(item, key));
-    let known = keys(item).all(|key| required.contains(&key) || optional.contains(&key));
-    if complete && known {
-        Ok(item)
-    } else {
-        Err(invalid(format!("{label} fields mismatch")))
+    // The first key that is outside both lists, or the first required key that is absent, is named.
+    let unknown = keys(item).find(|key| !required.contains(key) && !optional.contains(key));
+    let absent = required.iter().find(|key| !has(item, key));
+    match (unknown, absent) {
+        (None, None) => Ok(item),
+        (Some(key), _) => Err(invalid(format!(
+            "{label} fields mismatch: unknown field `{key}`"
+        ))),
+        (None, Some(key)) => Err(invalid(format!(
+            "{label} fields mismatch: missing field `{key}`"
+        ))),
     }
 }
 

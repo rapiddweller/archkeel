@@ -349,15 +349,10 @@ fn paired_held_failure_empty_and_named_sections_once() {
         git_head: None,
         dirty: None,
     };
-    let prepared = crate::scan_contracts::preflight(
-        &identity,
-        1 << 30,
-        false,
-        false,
-        None::<&fn() -> Duration>,
-    )
-    .unwrap()
-    .unwrap();
+    let prepared =
+        crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
+            .unwrap()
+            .unwrap();
     let scanned = prepared
         .collector
         .collect(None::<&fn() -> Duration>, false)
@@ -372,16 +367,11 @@ fn paired_held_failure_empty_and_named_sections_once() {
         let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
         let before = archkeel_eval::rule_execution_count();
         // A v6 tree is read from the directories: each run prepares its own tree.
-        let (tree, _) = crate::scan_contracts::preflight(
-            &identity,
-            1 << 30,
-            false,
-            false,
-            None::<&fn() -> Duration>,
-        )
-        .unwrap()
-        .unwrap()
-        .contracts;
+        let (tree, _) =
+            crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
+                .unwrap()
+                .unwrap()
+                .contracts;
         let answered = crate::dual_run::run(
             Run {
                 case: "paired-held-sections".to_owned(),

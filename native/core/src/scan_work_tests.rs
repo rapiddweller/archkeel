@@ -336,8 +336,33 @@ fn retired_items_in_the_root_do_not_start_a_collector() {
         contract[field] = Value::Null;
         cases.push((field, contract));
     }
-    // A marker-5 declaration name is no field of a marker-6 node: the node reader refuses it as an unknown field
-    // (`contract::directory_tree6_tests::a_marker_5_node_in_a_marker_6_tree_is_refused` covers the old marker).
+    for field in [
+        "spot_owners",
+        "paths",
+        "modules",
+        "public_commands",
+        "review_scopes",
+        "capabilities",
+        "context_roots",
+        "context_roots_provenance",
+        "window_approvals",
+    ] {
+        let mut contract = empty_contract();
+        contract["declarations"] = json!({(field): []});
+        cases.push((field, contract));
+    }
+    for field in [
+        "authored_by",
+        "decided_by",
+        "approved_by",
+        "premise_id",
+        "path",
+        "entry_digest",
+    ] {
+        let mut contract = empty_contract();
+        contract["declarations"] = json!({"trojan_horse_reach": [{(field): "old"}]});
+        cases.push(("trojan_horse_reach approvals are retired", contract));
+    }
     let mut retired_rule = empty_contract();
     retired_rule["rules"] = json!([{"kind": "boundary_types"}]);
     cases.push(("boundary_types", retired_rule));

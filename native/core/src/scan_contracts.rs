@@ -32,8 +32,6 @@ thread_local! {
 pub(super) fn preflight(
     identity: &Identity<'_>,
     max_bytes: u64,
-    // The request field stays until the schemas are regenerated: no inside contract is followed any more.
-    _root_only: bool,
     explorer: bool,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Preflight, Error> {
