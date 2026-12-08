@@ -35,7 +35,6 @@ DRAFT_KINDS = frozenset(
 PROBLEM_KINDS = frozenset(
     {
         GapKind.CONTRACT_REFUSED,
-        GapKind.INSIDE_CONTRACT_MISSING,
         GapKind.REPLY_REFUSED,
         GapKind.REPLY_ABSENT,
         GapKind.REQUEST_DIFFERS,
