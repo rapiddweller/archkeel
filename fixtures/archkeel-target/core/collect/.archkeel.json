@@ -1,19 +1,26 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "collect",
   "responsibilities": [
     "Run the selected language producer."
   ],
-  "forbidden_responsibilities": [],
-  "public": [
-    "collect"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "collect",
+          "binding": "archkeel_collect:collect"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "store",
       "rationale": "Admit producer facts.",
       "through": [
-        "admit"
+        "api.admit"
       ]
     }
   ]

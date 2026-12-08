@@ -1,34 +1,44 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "assembly",
   "responsibilities": [
     "Assign source owners and topology."
   ],
-  "forbidden_responsibilities": [],
-  "public": [
-    "assemble",
-    "owner_of"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "assemble",
+          "binding": "archkeel_assembly:assemble"
+        },
+        {
+          "name": "owner_of",
+          "binding": "archkeel_assembly:owner_of"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "inventory",
       "rationale": "Read observation inventory.",
       "through": [
-        "inventory"
+        "api.inventory"
       ]
     },
     {
       "component": "coverage",
       "rationale": "Preserve collection coverage.",
       "through": [
-        "coverage"
+        "api.coverage"
       ]
     },
     {
       "component": "contract",
       "rationale": "Use validated architecture intent.",
       "through": [
-        "read"
+        "api.read"
       ]
     }
   ]
