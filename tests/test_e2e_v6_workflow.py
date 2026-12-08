@@ -64,6 +64,23 @@ RULE = {
     "provenance": ["docs/architecture.md"],
     "decided_by": "architect",
 }
+# The rule that compares the declared signature with the written Python signature. A human writes
+# it into the root node: the Writer has no `add_rule` edit and no role is invented.
+SIGNATURE_RULE = {
+    "id": "SIGNATURE",
+    "kind": "signature_conformity",
+    "rationale": (
+        "A declared signature agrees with the Python signature text that the collector measured."
+    ),
+    "provenance": ["docs/architecture.md"],
+    "decided_by": "architect",
+}
+IMPL = "src/app/lib/impl.py"
+# Declared `integer` and measured Python `int` are two forms: the table maps one to the other.
+DECIDE = {
+    "parameters": [{"name": "amount", "type": "integer"}],
+    "returns": "bool",
+}
 
 
 class Install:
@@ -349,7 +366,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
         assert code == 0 and done["files"] == [f"{directory}/.archkeel.json"], done
     node = root / ".archkeel.json"
     document = json.loads(node.read_text(encoding="utf-8"))
-    node.write_text(json.dumps({**document, "rules": [RULE]}), encoding="utf-8")
+    node.write_text(json.dumps({**document, "rules": [RULE, SIGNATURE_RULE]}), encoding="utf-8")
     shop.git("add", "-A")
     shop.git("commit", "-qm", "draft contract tree")
     baseline = shop.revision()
@@ -375,7 +392,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
         edit: dict[str, Any] = {"op": "add_responsibility", "component": "lib", "text": text}
         first = post_edit(client, baseline, edit)
         assert (first["outcome"], first["cause"], first["authorized"]) == ("applied", None, False)
-        operation = {"name": "decide", "binding": "app.lib.impl:decide"}
+        operation = {"name": "decide", "binding": "app.lib.impl:decide", "signature": DECIDE}
         edit = {
             "op": "add_interface",
             "component": "lib",
@@ -426,6 +443,34 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
     assert code == 0 and fixed["frame"]["status"] == "PASS", fixed
     assert {n: (root / n).read_bytes() for n in contract} == contract, "the contract is unchanged"
     assert "internal" not in json.dumps(json.loads((root / CLI_NODE).read_text())["requires"])
+
+    # Step 11: the rule SIGNATURE decides declared `decide(amount: integer) -> bool` against
+    # measured `decide(amount: int) -> bool`. Assert the rule row itself, not only the status.
+    assert fixed["frame"]["rules"]["SIGNATURE"][1] == "PASS", fixed["frame"]["rules"]
+    assert "SIGNATURE" not in fixed["frame"].get("rule_holds", {}), fixed["frame"].get("rule_holds")
+    good = (root / IMPL).read_text(encoding="utf-8")
+    assert "def decide(amount: int) -> bool" in good, "the measured text is `int`, never changed"
+    # Changed parameter type: FAIL with the parameter, declared/measured forms, and the place.
+    (root / IMPL).write_text(good.replace("amount: int", "amount: str"), encoding="utf-8")
+    code, differ = shop.validate()
+    frame = differ["frame"]
+    assert code == 1 and frame["rules"]["SIGNATURE"][1] == "FAIL", frame["rules"]
+    [row] = frame["details"]["SIGNATURE"]
+    assert row["source"] == "lib.api.decide", row
+    assert row["target"] == "parameter amount: declared integer, measured str", row
+    assert "Python signature text compared" in row["cause"], row
+    place = frame["locations"][row["evidence"][0]]
+    assert place["path"] == IMPL and place["line"] >= 1, place
+    assert frame["rules"]["REQUIRES"][1] == "PASS", "the other rules still decide"
+    # Annotation removed: evidence is missing, so the rule is UNKNOWN and names it (never PASS).
+    (root / IMPL).write_text(good.replace("amount: int", "amount"), encoding="utf-8")
+    code, missing = shop.validate()
+    frame = missing["frame"]
+    assert frame["rules"]["SIGNATURE"][1] == "UNKNOWN", frame["rules"]
+    held = json.dumps(frame["rule_holds"]["SIGNATURE"])
+    assert "annotation missing: amount" in held and "signature.unmeasured" in held, held
+    assert frame["rules"]["REQUIRES"][1] == "PASS" and frame["status"] == "UNKNOWN", frame["status"]
+    (root / IMPL).write_text(good, encoding="utf-8")
 
 
 def test_a_stale_revision_is_refused_and_writes_nothing(
