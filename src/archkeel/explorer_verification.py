@@ -13,7 +13,28 @@ from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
 from .explorer_verdict import _ANSWER_BYTES, _bounded, _Freshness, _freshness
 
-_LISTS = ("findings", "gaps", "unknown", "premises")
+# A list of the published result is paged. The names are read from the result, so a list that the
+# core adds is paged at once. `packages` is the one list inside an object that grows with the run.
+_NESTED = (("missing_packages", "packages"),)
+_BIG_ROW = _ANSWER_BYTES // 4
+
+
+def _slots(published: Row) -> list[tuple[str, str | None]]:
+    """Every list of the result: `(name, None)`, or `(object, member)` for a nested list."""
+    found: list[tuple[str, str | None]] = [
+        (name, None) for name, value in published.items() if isinstance(value, list)
+    ]
+    found += [
+        (name, member)
+        for name, member in _NESTED
+        if isinstance(published.get(name), dict) and isinstance(published[name].get(member), list)
+    ]
+    return found
+
+
+def _rows(published: Row, slot: tuple[str, str | None]) -> list:
+    name, member = slot
+    return published[name] if member is None else published[name][member]
 
 
 def _element(db: sqlite3.Connection, kind: str, name: object) -> str | None:
@@ -55,36 +76,79 @@ def _verification(
     published = document.get("verification") if isinstance(document, dict) else None
     if not isinstance(published, dict):
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
-    start = int(_text(args, "cursor", "0") or 0)
+    row_text, _, part_text = (_text(args, "cursor", "0") or "0").partition(":")
+    start, offset = int(row_text), int(part_text or 0)
     limit = _number(args, "limit", 25, 200)
-    summary = {key: value for key, value in published.items() if key not in _LISTS}
+    slots = _slots(published)
     kind = "current" if freshness["freshness"] == _Freshness.FRESH else "historical"
     stated = document.get("rule_rationales")
 
-    def answer(rows: int) -> Row:
-        pages = {name: published.get(name, [])[start : start + rows] for name in _LISTS}
-        pages["findings"] = [_located_finding(db, row) for row in pages["findings"]]
-        more = any(len(published.get(name, [])) > start + rows for name in _LISTS)
-        rules = {
+    def rows_of(slot: tuple[str, str | None], count: int) -> list:
+        found = _rows(published, slot)[start : start + count]
+        return [_located_finding(db, row) for row in found] if slot == ("findings", None) else found
+
+    # A row over this size is sent in parts: the text of the row is cut, not its structure, so a
+    # list at any depth of the row stays whole after the parts are joined again.
+    big = [
+        json.dumps(row)
+        for slot in slots
+        for row in rows_of(slot, 1)
+        if len(json.dumps(row)) > _BIG_ROW
+    ]
+
+    def answer(rows: int, size: int = 0) -> Row:
+        """`rows` rows from `start`; with `size`, each big row at `start` is cut into parts."""
+        page = dict(published)
+        for slot in slots:
+            found = rows_of(slot, rows)
+            if size:
+                found = [
+                    {
+                        "row_part": {
+                            "offset": offset,
+                            "text": json.dumps(row)[offset : offset + size],
+                        }
+                    }
+                    if len(json.dumps(row)) > _BIG_ROW
+                    else row
+                    for row in found
+                    if offset == 0 or len(json.dumps(row)) > _BIG_ROW
+                ]
+            name, member = slot
+            page[name] = found if member is None else page[name] | {member: found}
+        rest = size and any(len(text) > offset + size for text in big)
+        taken = start + (1 if size else rows)
+        more = any(len(_rows(published, slot)) > taken for slot in slots)
+        names = {
             row["rule"]
-            for name in _LISTS
-            for row in pages[name]
-            if isinstance(row, dict) and row.get("rule")
+            for name, member in slots
+            if member is None
+            for row in page[name]
+            if isinstance(row, dict) and isinstance(row.get("rule"), str)
         }
         return {
             "snapshot": snapshot,
             "kind": kind,
             "rationales": {
                 rule: stated[rule]
-                for rule in sorted(rules)
+                for rule in sorted(names)
                 if isinstance(stated, dict) and rule in stated
             },
-            "verification": summary | pages | {"kind": kind},
-            "next_cursor": str(start + rows) if more else None,
+            "verification": page | {"kind": kind},
+            "next_cursor": f"{start}:{offset + size}" if rest else str(taken) if more else None,
         } | freshness
 
-    # A page that is over the byte budget is cut to fewer rows: the cursor then names the next row.
+    def fits(value: Row) -> bool:
+        return len(json.dumps(value).encode()) <= _ANSWER_BYTES
+
+    # A page over the byte budget is cut to fewer rows; the cursor names the next row. A row that
+    # is alone over the budget comes in parts; the cursor `row:offset` names the next part.
     rows = limit
-    while len(json.dumps(answer(rows)).encode()) > _ANSWER_BYTES and rows > 1:
+    while not offset and not fits(answer(rows)) and rows > 1:
         rows //= 2
-    return _bounded(answer(rows))
+    if not offset and fits(answer(rows)):
+        return answer(rows)
+    size = max((len(text) for text in big), default=1)
+    while not fits(answer(1, size)) and size > 1:
+        size //= 2
+    return _bounded(answer(1, size))
