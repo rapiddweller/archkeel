@@ -103,6 +103,13 @@ fn invalid(text: &str) -> Refused {
 pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Config, Rejected> {
     let text = std::str::from_utf8(payload)
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
+    if text.trim_start().starts_with('{') {
+        return Err(invalid(&format!(
+            "RETIRED FORMAT: {name} is a JSON system document, which was removed in 5.0; the system is the contract \
+             tree and each part has its own `archkeel.toml`. Run `archkeel init` or write the configuration as TOML"
+        ))
+        .into());
+    }
     let raw = text
         .parse::<Table>()
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
@@ -121,7 +128,9 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
         return Err(invalid("configuration must contain only [scan]"));
     }
     if let Some((key, why)) = REMOVED.iter().find(|(key, _)| scan.contains_key(*key)) {
-        return Err(invalid(&format!("scan.{key} was removed; {why}")));
+        return Err(invalid(&format!(
+            "RETIRED FORMAT: scan.{key} was removed; {why}"
+        )));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
     if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {

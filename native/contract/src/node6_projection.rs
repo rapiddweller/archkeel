@@ -258,7 +258,6 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
             .map(|text| (*text).to_owned())
             .collect(),
         forbidden_responsibilities: p.forbidden.iter().map(|text| (*text).to_owned()).collect(),
-        provenance: Vec::new(),
         requires: None,
         public: selectors(public),
         planned: selectors(planned),
@@ -299,8 +298,8 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
 
 /// The permission of one grant, as the selectors that the existing rules read: the bindings of the
 /// listed operations, of the listed module ports and of every type of the provider (a grant lets the
-/// consumer name the provider's types). An operation without an explicit binding cannot be selected
-/// .
+/// consumer name the provider's types). An operation without an explicit binding cannot be selected.
+/// `check` has refused an operation that the provider does not declare (SM3), so only the binding is judged here.
 fn grant_selectors(
     grant: &Grant,
     provider: &Surface,
@@ -308,15 +307,17 @@ fn grant_selectors(
 ) -> Result<Vec<String>, ParseError> {
     let mut selected = Vec::new();
     for entry in &grant.through.0 {
-        match provider.operations.get(entry.as_str()) {
-            Some(Some(binding)) => selected.push(binding.clone()),
-            _ => {
-                return Err(invalid(format!(
-                    "SM14: {who} may call {:?}, which has no explicit binding",
-                    entry.as_str()
-                )))
-            }
-        }
+        let binding = provider
+            .operations
+            .get(entry.as_str())
+            .and_then(Option::as_ref);
+        let Some(binding) = binding else {
+            return Err(invalid(format!(
+                "SM14: {who} may call {:?}, which has no explicit binding",
+                entry.as_str()
+            )));
+        };
+        selected.push(binding.clone());
     }
     selected.extend(
         grant

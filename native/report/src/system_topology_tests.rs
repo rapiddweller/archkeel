@@ -115,7 +115,6 @@ fn topology(id: &str, edge: Edge) -> Topology {
             responsibilities: Vec::new(),
             forbidden_responsibilities: Vec::new(),
             planned_public: Vec::new(),
-            provenance: Vec::new(),
         }],
         modules: vec![Module {
             fact_id: format!("FILE-{id}"),
