@@ -50,3 +50,12 @@ The marker-6 documents stay the one source. `project()` is the only code that bu
 | `native/store/testdata/canonical-{frame,parts,expected}.json` (49 KB) | none: `git grep` of the three names and of `testdata` in `native/store`, `tests`, `Makefile`, `.github` finds no reader | DELETE | deleted in this step |
 
 Rejection fixtures by name (KEEP): `tests/test_cli_retired_formats.py` (new), `native/contract/src/node6_tests.rs`, `native/core/src/contract_operation_tests.rs`, `native/collect/src/config_tests.rs`.
+
+## 4. Rulings of 2026-12-08 (afternoon)
+
+- `count` and `loads_from` on a reach record: always refused by name today; the grammar stays. Post-release grammar cleanup, no AD retires them.
+- `Component.provenance`: no consumer read a non-empty value (`git grep` in `native`, `src`, `studio/src`). Deleted with the layer-violation copy and the topology row field; both schemas regenerated once.
+- The unreachable SM3 branch in the grant resolver is deleted.
+- `tests/test_cli_boundary_stdlib_decorators.py`, `tests/boundary_types_sources.py` and `tests/boundary_types_plants.py` are deleted: only the retired `boundary_types` rule kind (AD-2260 rule 13) read them. The refusal by name keeps its tests in `tests/test_cli_v6_removed_rule_kinds.py`.
+- `tests/selfcheck_fixtures/base.json` was an alias of `frame2.json` in `real()`: deleted; `test_self_check_gate.py` reads `frame2.json`.
+- The grammar may change once more: `signature_conformity` (if the owner authorizes it) brings its own patch from `iface-1`.
