@@ -46,6 +46,11 @@ class Editor:
             self.page.evaluate(f"document.getElementById({json.dumps(element)})?.innerText ?? ''")
         )
 
+    def content(self, element: str) -> str:
+        """The text of an element in a closed panel (a closed panel has no innerText)."""
+        script = f"document.getElementById({json.dumps(element)})?.textContent ?? ''"
+        return str(self.page.evaluate(script))
+
     def choose_many(self, field: str, values: list[str]) -> None:
         """Select the options of a multiple select."""
         self.page.evaluate(

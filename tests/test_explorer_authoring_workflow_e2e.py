@@ -178,7 +178,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
             editor.page.evaluate("document.getElementById('verification').open = true")
             editor.wait(f"{panel} === 'FAIL'")
             editor.wait("document.querySelectorAll('#verification-findings li').length > 0")
-            assert "REQUIRES" in editor.text("verification-findings")
+            assert "REQUIRES" in editor.content("verification-findings")
             # 10. Correct it in Studio: the same dependency again. PASS returns, still no restart.
             editor.fill("ce-component", "app")
             editor.fill("ce-grant-provider", "base-crate")
@@ -191,9 +191,9 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
             editor.wait(f"{panel} === 'PASS'")
             # The FAIL stays inspectable as history, beside the current PASS, with its revision.
             editor.wait("document.getElementById('verification-previous') !== null")
-            previous = editor.text("verification-previous")
+            previous = editor.content("verification-previous")
             assert previous.startswith("Previous run (historical)") and "FAIL" in previous
-            assert "REQUIRES" in editor.text("verification-previous-findings")
+            assert "REQUIRES" in editor.content("verification-previous-findings")
             assert "Current run: PASS" in previous
             old = editor.page.evaluate(
                 "document.querySelector('#verification-previous p').dataset.revision"
