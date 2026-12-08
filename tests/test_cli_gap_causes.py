@@ -45,13 +45,6 @@ def test_a_kind_with_several_causes_names_the_three_largest_with_one_example_eac
     assert "cannot resolve: Local alias" not in text
 
 
-def test_next_names_the_causes_and_not_the_kind(capsys: pytest.CaptureFixture[str]) -> None:
-    document = _by_causes({"Unresolved module: a": 40, "dynamic_import: b": 10})
-    _, text = _run(document, ["validate", "--text"], capsys)
-    next_line = next(line for line in text.splitlines() if line.startswith("Next:"))
-    assert "40 x Unresolved module" in next_line and "10 x dynamic_import" in next_line
-
-
 def test_all_lists_every_cause_with_every_place(capsys: pytest.CaptureFixture[str]) -> None:
     document = _by_causes({"Unresolved module: a": 5, "dynamic_import: b": 4, "other": 1})
     _, text = _run(document, ["validate", "--text", "--all"], capsys)

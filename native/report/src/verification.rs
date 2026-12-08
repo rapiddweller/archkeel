@@ -27,6 +27,8 @@
 //! | `premises` | array of Premise | NEW flat list of `premises` |
 //! | `assumption` | string or null | copy of the frame key `premise`: the one assumption of the collector |
 //! | `excluded_sources` | array of string | copy of the frame key `excluded_sources` |
+//! | `gap_groups` | array of `{kind, count, causes: [{cause, count, example_reason, example_locations, guidance}]}` | NEW: the collection gaps by kind, then by cause (the reason up to its first colon), largest first |
+//! | `missing_packages` | `{count, packages: [{name, count}], guidance}` or null | NEW: the unresolved imports of bare package names, by package |
 //! | `rules` | array of `{id, kind, status, rationale}` | NEW: every rule with its verdict, sorted by id; `rationale` is the text of the frame key `rule_rationales` (the `rationale` of the contract rule), null when the rule states none |
 //!
 //! Finding: `id` (string, the violation id), `rule` (string), `status` (`"FAIL"`),
@@ -240,6 +242,8 @@ pub struct Verification {
     assumption: Option<String>,
     excluded_sources: Vec<String>,
     rules: Vec<RuleRow>,
+    gap_groups: Vec<GapGroup>,
+    missing_packages: Option<MissingPackages>,
 }
 
 /// What the ruling hands over beside the parts of the core.
@@ -326,11 +330,13 @@ impl Verification {
             revision: Revision {
                 git_head: snapshot.git_head,
                 dirty: snapshot.dirty,
-                contract_digest: parts.contract_digest,
+                contract_digest: parts.contract_digest.clone(),
             },
             counts,
             findings_count: findings.len(),
             gaps_count: gaps.len(),
+            gap_groups: gap_groups(&parts),
+            missing_packages: missing_packages(&parts),
             findings,
             gaps,
             unknown,
@@ -491,6 +497,129 @@ fn unknown_rows(
             rationale: rationales.get(rule).cloned(),
         })
         .collect()
+}
+
+/// The collection gaps of one kind, by cause. The cause is the reason up to its first colon.
+#[derive(Serialize, schemars::JsonSchema)]
+struct GapGroup {
+    kind: String,
+    count: usize,
+    causes: Vec<GapCause>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct GapCause {
+    cause: String,
+    count: usize,
+    example_reason: String,
+    example_locations: Vec<Located>,
+    guidance: Option<String>,
+}
+
+/// The imports of packages that the scan did not find installed, by package name.
+#[derive(Serialize, schemars::JsonSchema)]
+struct MissingPackages {
+    count: usize,
+    packages: Vec<PackageCount>,
+    guidance: &'static str,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct PackageCount {
+    name: String,
+    count: usize,
+}
+
+const NOT_FOUND: &str = "project_module_not_found";
+const UNRESOLVED: &str = "Unresolved module: ";
+const NOT_FOUND_GUIDANCE: &str =
+    "generate or build the module before the scan, or leave out the files that import it.";
+const NOT_INSTALLED_GUIDANCE: &str = "if they are not installed, install them (your package manager) and run again; or leave out the files that import them.";
+
+fn cause_of(reason: &str) -> &str {
+    reason.split_once(": ").map_or(reason, |(head, _)| head)
+}
+
+fn gap_groups(parts: &Parts) -> Vec<GapGroup> {
+    let mut kinds: BTreeMap<&str, BTreeMap<&str, Vec<&CollectionGap>>> = BTreeMap::new();
+    for gap in &parts.collection_gaps {
+        kinds
+            .entry(&gap.kind)
+            .or_default()
+            .entry(cause_of(&gap.reason))
+            .or_default()
+            .push(gap);
+    }
+    let mut groups: Vec<GapGroup> = kinds
+        .into_iter()
+        .map(|(kind, causes)| {
+            let mut causes: Vec<GapCause> = causes
+                .into_iter()
+                .filter_map(|(cause, gaps)| {
+                    let first = gaps.first()?;
+                    Some(GapCause {
+                        cause: cause.to_owned(),
+                        count: gaps.len(),
+                        example_reason: first.reason.clone(),
+                        example_locations: first
+                            .evidence
+                            .iter()
+                            .filter_map(|id| parts.locations.get(id))
+                            .map(Located::of)
+                            .collect(),
+                        guidance: (cause == NOT_FOUND).then(|| NOT_FOUND_GUIDANCE.to_owned()),
+                    })
+                })
+                .collect();
+            causes.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.cause.cmp(&b.cause)));
+            GapGroup {
+                kind: kind.to_owned(),
+                count: causes.iter().map(|cause| cause.count).sum(),
+                causes,
+            }
+        })
+        .collect();
+    groups.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.kind.cmp(&b.kind)));
+    groups
+}
+
+/// The package that a bare import names (`react`, `@scope/pkg`); none for a path.
+fn package_of(specifier: &str) -> Option<&str> {
+    let first = specifier.chars().next()?;
+    if "./~#".contains(first) || specifier.contains(':') {
+        return None;
+    }
+    let mut parts = specifier.split('/');
+    let head = parts.next()?;
+    if specifier.starts_with('@') {
+        let end = head.len() + 1 + parts.next()?.len();
+        specifier.get(..end)
+    } else {
+        Some(head)
+    }
+}
+
+fn missing_packages(parts: &Parts) -> Option<MissingPackages> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for gap in &parts.collection_gaps {
+        if let Some(package) = gap.reason.strip_prefix(UNRESOLVED).and_then(package_of) {
+            *counts.entry(package).or_default() += 1;
+        }
+    }
+    let count = counts.values().sum();
+    let mut packages: Vec<PackageCount> = counts
+        .into_iter()
+        .map(|(name, count)| PackageCount {
+            name: name.to_owned(),
+            count,
+        })
+        .collect();
+    packages.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+    (count > 0).then_some(MissingPackages {
+        count,
+        packages,
+        guidance: NOT_INSTALLED_GUIDANCE,
+    })
 }
 
 #[cfg(test)]

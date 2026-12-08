@@ -137,13 +137,6 @@ CAUSE_WORD_FIXES: Final = (
     ("file or folder not found", "check the path and run again."),
     ("permission denied", "check the permissions of that path, or pass another path."),
 )
-#: A finding of the core and what to write to remove it (printed once for each cause).
-CAUSE_FIXES: Final = {
-    "module has no unique owner": (
-        "add the package to the `packages` of one component in the contract; a root package "
-        "such as `backend/__init__.py` needs that too, or a component of its own."
-    ),
-}
 _OS_ERRORS: Final = (
     (re.compile(r"\s*\(os error \d+\)"), ""),
     (re.compile(r"\[Errno \d+\]\s*"), ""),

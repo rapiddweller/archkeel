@@ -20,13 +20,14 @@ def test_a_pass_under_a_premise_is_never_the_bare_word(capsys: pytest.CaptureFix
     document = json.loads(frame(Status.PASS))
     rule = next(iter(document["rules"]))
     document["premises"] = {rule: [{"kind": "external_user", "subject": "app.api:serve"}]}
-    document["assuming"] = "1 stated external user"
     done, text = _run(document, ["validate", "--text"], capsys)
     first = text.splitlines()[0]
-    assert done == 0
-    assert first.startswith("validate: PASS under 1 stated external user -> exit 0 ("), first
-    assert "1 pass under 1 stated external user" in first
-    assert "  stated external users: app.api:serve" in text
+    assert done == 0, text
+    # A declared premise keeps the status PASS (only an approved window gives CONDITIONAL PASS), and
+    # the result names the premise at once, so the PASS is never read without it.
+    assert first.startswith("validate: PASS -> exit 0 ("), first
+    assert "Premises of a pass (1)" in text
+    assert "external_user: app.api:serve" in text
     # Without a premise the word stays PASS.
     done, text = _run(json.loads(frame(Status.PASS)), ["validate", "--text"], capsys)
     assert text.splitlines()[0].startswith("validate: PASS -> exit 0 (")
