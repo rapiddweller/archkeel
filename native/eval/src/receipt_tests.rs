@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 use crate::tests::{contract, decision, reply, set_component, set_rule, shop_settings};
 
-fn unchanged(_: &mut Value) {}
+fn unchanged<T>(_: &mut T) {}
 
 fn unread(part: Part) -> Reason {
     Reason::Unsupported(Unsupported::ScopeProof(part))
@@ -23,8 +23,7 @@ fn a_partial_file_listing_keeps_every_unread_file_and_a_measured_violation() {
     use std::collections::BTreeMap;
 
     let contract = contract(|contract| {
-        contract["schema_version"] = json!("3.26.0");
-        contract["rules"] = json!([{
+        contract[0].1["rules"] = json!([{
             "id": "SIZE", "kind": "file_size", "source": {"include": ["src/**"]},
             "max_lines": 1, "rationale": "Limit the source file size.",
             "provenance": ["docs/a.md"], "decided_by": "architect",
@@ -81,7 +80,7 @@ fn a_planned_module_passes_the_subject_check_but_gives_no_receipt() {
 fn a_rule_of_another_contract_gets_no_proof() {
     let (Some(own), Some(other), Some(reply)) = (
         contract(unchanged),
-        contract(|c| c["rules"][1]["source"] = json!("shop.src")),
+        contract(|c| c[0].1["rules"][1]["source"] = json!("shop.src")),
         reply(unchanged),
     ) else {
         return assert_eq!("the inputs load", "");

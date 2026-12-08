@@ -16,20 +16,12 @@ use crate::tests::{contract, reply, shop_settings};
 use crate::{evaluate, Outcome, Violation};
 
 /// The contract file of H-typescript as the shell names it.
-pub(crate) const CONTRACT_PATH: &str = "architecture-contract.json";
+pub(crate) const CONTRACT_PATH: &str = ".archkeel.json";
 
-/// The shop settings with the source of the contract after `change`.
-pub(crate) fn sourced(change: impl FnOnce(&mut Value)) -> Settings {
-    let mut value: Value = serde_json::from_str(
-        &std::fs::read_to_string(format!(
-            "{}/../../fixtures/H-typescript/architecture-contract.json",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap_or_default(),
-    )
-    .unwrap_or(Value::Null);
-    change(&mut value);
-    shop_settings().with_contract_source(CONTRACT_PATH, value.to_string().as_bytes())
+/// The shop settings with the source of the contract (its root node) after `change`.
+pub(crate) fn sourced(change: impl FnOnce(&mut Vec<(&'static str, Value)>)) -> Settings {
+    let nodes = crate::tests::shop_nodes(change);
+    shop_settings().with_contract_source(CONTRACT_PATH, nodes[0].1.to_string().as_bytes())
 }
 
 /// The verdict word, the reason and the violation ids of one rule.
@@ -39,7 +31,7 @@ pub(crate) type Seen = (String, Option<Reason>, Vec<String>);
 /// the changed contract (its path and bytes).
 pub(crate) fn seen(
     rule: &str,
-    contract_change: impl FnOnce(&mut Value) + Clone,
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone,
     reply_change: impl FnOnce(&mut Value),
     source: bool,
 ) -> Option<Seen> {
@@ -54,7 +46,7 @@ pub(crate) fn seen(
 /// The same run for settings with no scan roots: no rule that reads the roots can state its coverage.
 pub(crate) fn seen_unrooted(
     rule: &str,
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
 ) -> Option<Seen> {
     seen_with(
@@ -68,7 +60,7 @@ pub(crate) fn seen_unrooted(
 fn seen_with(
     settings: Settings,
     rule: &str,
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
 ) -> Option<Seen> {
     let contract = contract(contract_change)?;
@@ -113,7 +105,7 @@ pub(crate) const PLAIN: bool = false;
 /// The settings with the source of the contract.
 pub(crate) const SOURCED: bool = true;
 
-pub(crate) fn unchanged(_: &mut Value) {}
+pub(crate) fn unchanged<T>(_: &mut T) {}
 
 /// Point import `index` of `facts.imports` at the module of `file`, and set its type-only flag.
 /// The typed target is the local target of that file.
@@ -164,8 +156,8 @@ pub(crate) fn records(value: &mut Value) -> &mut Vec<Value> {
 /// domain.repository` (a type-only re-export), 7 `presentation.page -> domain.index`.
 pub(crate) const PAGE_IMPORT: usize = 7;
 
-pub(crate) fn rule(contract: &mut Value, id: &str) -> Option<usize> {
-    contract["rules"]
+pub(crate) fn rule(contract: &mut Vec<(&'static str, Value)>, id: &str) -> Option<usize> {
+    contract[0].1["rules"]
         .as_array()?
         .iter()
         .position(|rule| rule["id"] == id)
@@ -175,19 +167,19 @@ pub(crate) fn set_rule(
     id: &'static str,
     field: &'static str,
     value: Value,
-) -> impl FnOnce(&mut Value) + Clone {
-    move |contract: &mut Value| {
+) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |contract: &mut Vec<(&'static str, Value)>| {
         if let Some(index) = rule(contract, id) {
-            contract["rules"][index][field] = value;
+            contract[0].1["rules"][index][field] = value;
         }
     }
 }
 
-pub(crate) fn both(
-    first: impl FnOnce(&mut Value) + Clone,
-    second: impl FnOnce(&mut Value) + Clone,
-) -> impl FnOnce(&mut Value) + Clone {
-    move |value: &mut Value| {
+pub(crate) fn both<T>(
+    first: impl FnOnce(&mut T) + Clone,
+    second: impl FnOnce(&mut T) + Clone,
+) -> impl FnOnce(&mut T) + Clone {
+    move |value: &mut T| {
         first(value);
         second(value);
     }
@@ -265,14 +257,15 @@ fn an_allowed_source_is_an_exact_module_not_a_prefix() {
 #[test]
 fn a_whole_package_ban_selects_the_exact_modules_of_the_target_component() {
     // `data` also claims `shop.src.main_x2e_ts` exactly; `presentation.page` imports it.
-    let claim = |c: &mut Value| {
-        if let Some(index) = c["components"]
-            .as_array()
-            .and_then(|all| all.iter().position(|x| x["label"] == "data"))
-        {
-            c["components"][index]["exact_modules"] = json!(["shop.src.main_x2e_ts"]);
+    let claim = |c: &mut Vec<(&'static str, Value)>| {
+        if let Some(node) = crate::tests::node_of(c, "data") {
+            node["modules"] = json!([
+                LOCAL.0,
+                "shop.src.data.remote_x2e_ts",
+                "shop.src.main_x2e_ts"
+            ]);
         }
-        if let Some(rules) = c["rules"].as_array_mut() {
+        if let Some(rules) = c[0].1["rules"].as_array_mut() {
             rules.push(json!({"id": "PAGE-NO-DATA", "kind": "forbidden_dependency",
                 "rationale": "r", "provenance": ["p"], "decided_by": "architect",
                 "source": "shop.src.presentation", "target": "shop.src.data",
@@ -296,8 +289,8 @@ fn a_whole_package_ban_selects_the_exact_modules_of_the_target_component() {
 fn a_symbol_rule_leaves_an_import_with_unknown_names_undecided() {
     // `presentation.page` imports `domain.index` (type-only, names unknown): the rule cannot
     // tell whether it uses `Order`.
-    let symbol = |c: &mut Value| {
-        if let Some(rules) = c["rules"].as_array_mut() {
+    let symbol = |c: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = c[0].1["rules"].as_array_mut() {
             rules.push(json!({"id": "SYMBOL", "kind": "forbidden_dependency",
                 "rationale": "r", "provenance": ["p"], "decided_by": "architect",
                 "source": "shop.src.presentation", "target": "shop.src.domain",
@@ -326,8 +319,8 @@ fn a_symbol_rule_leaves_an_import_with_unknown_names_undecided() {
 #[test]
 fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
     let symbol = |target: &'static str| {
-        move |c: &mut Value| {
-            if let Some(rules) = c["rules"].as_array_mut() {
+        move |c: &mut Vec<(&'static str, Value)>| {
+            if let Some(rules) = c[0].1["rules"].as_array_mut() {
                 rules.push(json!({"id": "SYMBOL", "kind": "forbidden_dependency",
                     "rationale": "r", "provenance": ["p"], "decided_by": "architect",
                     "source": "shop.src", "target": "shop.src.data",
@@ -358,7 +351,7 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check() {
     let source = "shop.src.presentation.page_x2e_ts";
     let target = "shop.src.domain.index_x2e_ts";
     let own = contract(|contract| {
-        contract["rules"].as_array_mut().unwrap().push(json!({
+        contract[0].1["rules"].as_array_mut().unwrap().push(json!({
             "id": "SYMBOL", "kind": "forbidden_dependency",
             "rationale": "r", "provenance": ["p"], "decided_by": "architect",
             "source": source, "target": target, "target_symbol": "Order",
@@ -404,7 +397,7 @@ fn incomplete_routes_and_unread_names_both_hold_a_forbidden_symbol_rule() {
         "source": "shop.src", "target": "shop.src.domain", "target_symbol": "Order",
         "include_type_checking": true,
     });
-    let contract = contract(|contract| contract["rules"] = json!([rule])).unwrap();
+    let contract = contract(|contract| contract[0].1["rules"] = json!([rule])).unwrap();
     for (extra_route, proven) in [(false, false), (false, true), (true, true)] {
         let reply = crate::tests::reply_or_refusal(|value| {
             let imports = records(value);

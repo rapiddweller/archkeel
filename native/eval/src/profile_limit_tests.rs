@@ -29,7 +29,7 @@ struct Found {
 }
 
 fn found(
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
 ) -> Option<Found> {
     let contract = contract(contract_change)?;
@@ -103,8 +103,7 @@ fn a_construct_selector_holds_only_its_rule() {
                "allowed_sources": [], "exact_sources": [],
                "selector": {"receiver": "Order", "member": "id", "role": "read"}}),
     );
-    let change = |c: &mut Value| {
-        c["schema_version"] = json!("3.11.0");
+    let change = |c: &mut Vec<(&'static str, Value)>| {
         add_rule(c, rule);
     };
     let subject = "SELECTOR: the collector does not report a complete construct selector inventory"
@@ -113,7 +112,7 @@ fn a_construct_selector_holds_only_its_rule() {
     holds_only(found(change, unchanged), "SELECTOR", &held);
 }
 
-fn symbol_rule(contract: &mut Value) {
+fn symbol_rule(contract: &mut Vec<(&'static str, Value)>) {
     let rule = with(
         head("SYMBOL", "forbidden_dependency"),
         json!({"source": "shop.src.presentation", "target": "shop.src.domain",
@@ -163,17 +162,21 @@ fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
     .unwrap();
     for reverse in [false, true] {
         let contract = contract(|value| {
-            for (index, module) in [
-                (1, "shop.src.presentation.page_x2e_ts"),
-                (2, "shop.src.data.local_x2e_ts"),
+            for (directory, module) in [
+                ("src/presentation", "shop.src.presentation.page_x2e_ts"),
+                ("src/data", "shop.src.data.local_x2e_ts"),
             ] {
-                value["components"][index]["requires"][0]["through"] =
-                    json!(["shop.src.domain.order_x2e_ts:Order"]);
-                value["components"][index]["public"] = json!([format!("{module}:Export")]);
+                let node = &mut value
+                    .iter_mut()
+                    .find(|(path, _)| *path == directory)
+                    .unwrap()
+                    .1;
+                node["requires"][0]["through"] = json!(["shop.src.domain.order_x2e_ts:Order"]);
+                node["public"] = json!([format!("{module}:Export")]);
             }
             add_rule(value, head("BOUNDARY", "interface_boundary"));
             if reverse {
-                value["components"].as_array_mut().unwrap().reverse();
+                value[1..].reverse();
             }
         })
         .unwrap();
@@ -195,7 +198,7 @@ fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
                 .collect();
             assert_eq!(
                 subjects,
-                ["COMP-PRESENTATION", "COMP-DATA"].into(),
+                ["presentation", "data"].into(),
                 "{reverse}: {id}: {holds:?}"
             );
         }
@@ -209,7 +212,7 @@ fn a_seen_violation_beside_a_limit_stays_fail() {
         json!({"source": "shop.src.presentation", "target": "shop.src.domain",
                "include_type_checking": true, "allowed_sources": []}),
     );
-    let change = |c: &mut Value| {
+    let change = |c: &mut Vec<(&'static str, Value)>| {
         construct_rule("shop", json!(["eval"]))(c);
         add_rule(c, forbid);
     };

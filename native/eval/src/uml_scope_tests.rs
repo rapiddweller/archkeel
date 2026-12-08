@@ -10,8 +10,8 @@ use super::{compare, Model, UmlOutcome};
 fn a_closed_uml_scope_keeps_extra_modules_beside_missing_rust_import_coverage() -> Result<(), String>
 {
     let contract = crate::tests::contract(|raw| {
-        raw["rules"] = json!([]);
-        raw["declarations"] = json!({"uml": {
+        raw[0].1["rules"] = json!([]);
+        raw[0].1["declarations"] = json!({"uml": {
             "schema_version": "1.1.0", "relationships": [],
             "entities": [{"id": "scope-domain", "kind": "package", "qualified_name": "shop.src.domain",
                 "language": "rust", "presence": "referenced", "provenance": ["target.md"],

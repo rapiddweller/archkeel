@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::direction_tests::{both, point, unchanged, MAIN, PAGE_IMPORT};
 use crate::evaluate;
-use crate::tests::{contract, reply, shop_settings};
+use crate::tests::{contract, reply, set_rule, shop_settings};
 
 /// The shop settings with the scan root of `fixtures/H-typescript/archkeel.toml`.
 pub(crate) fn rooted() -> Settings {
@@ -28,7 +28,7 @@ pub(crate) type Run = (
 );
 
 pub(crate) fn run(
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
     settings: Settings,
 ) -> Option<Run> {
@@ -167,8 +167,8 @@ fn two_possible_edges_can_close_a_cycle_at_both_levels() {
 #[test]
 fn a_scoped_cycle_can_reach_a_selected_member_that_is_not_a_gap_end() {
     let scope = |label| {
-        move |contract: &mut Value| {
-            for rule in contract["rules"]
+        move |contract: &mut Vec<(&'static str, Value)>| {
+            for rule in contract[0].1["rules"]
                 .as_array_mut()
                 .unwrap()
                 .iter_mut()
@@ -237,15 +237,7 @@ fn an_unseen_module_holds_edges_and_in_scope_assignment_but_not_layout() {
     // can still hide an assignment violation.
     assert_eq!(word(&found, "LAYOUT"), "PASS");
     let restricted = run(
-        |contract| {
-            let assignment = contract["rules"]
-                .as_array_mut()
-                .unwrap()
-                .iter_mut()
-                .find(|rule| rule["id"] == "ASSIGNMENT")
-                .unwrap();
-            assignment["source"] = json!("shop.src");
-        },
+        |contract| set_rule(contract, "ASSIGNMENT", "source", json!("shop.src")),
         gap(MAIN.0, "shop.nowhere"),
         rooted(),
     )
@@ -257,11 +249,11 @@ fn an_unseen_module_holds_edges_and_in_scope_assignment_but_not_layout() {
 
 #[test]
 fn losing_the_owner_or_observation_of_a_cycle_end_does_not_close_the_proof() {
-    let ambiguous = |contract: &mut Value| {
-        contract["components"][2]["exact_modules"] = json!([PAGE]);
+    let ambiguous = |contract: &mut Vec<(&'static str, Value)>| {
+        contract[2].1["modules"] = json!([LOCAL, "shop.src.data.remote_x2e_ts", PAGE]);
     };
     for (contract, source) in [
-        (unchanged as fn(&mut Value), PAGE),
+        (unchanged as fn(&mut Vec<(&'static str, Value)>), PAGE),
         (ambiguous, PAGE),
         (unchanged, "shop.unseen"),
     ] {
@@ -287,9 +279,8 @@ fn a_gap_from_the_source_side_to_the_target_side_holds_the_forbidden_and_the_sib
 #[test]
 fn a_gap_to_an_unowned_module_holds_the_forbidden_rule() {
     // `main` loses its owner: its gap end can be on the target side of DOMAIN-NO-DATA.
-    let unowned = |contract: &mut Value| {
-        contract["components"][0]["packages"] = json!(["shop.elsewhere"]);
-        contract["components"][0]["public"] = json!(["shop.elsewhere"]);
+    let unowned = |contract: &mut Vec<(&'static str, Value)>| {
+        contract[0].1["modules"] = json!(["shop.elsewhere"]);
     };
     let shown = [format!("{ORDER} -> {}", MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();

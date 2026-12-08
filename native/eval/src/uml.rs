@@ -428,8 +428,8 @@ mod tests {
     fn a_uml_target_reads_exclusions_only_in_its_own_scope() -> Result<(), String> {
         let subject = "shop.src.data.local_x2e_ts";
         let contract = crate::tests::contract(|raw| {
-            raw["rules"] = json!([]);
-            raw["declarations"] = json!({"uml": {
+            raw[0].1["rules"] = json!([]);
+            raw[0].1["declarations"] = json!({"uml": {
                 "schema_version": "1.1.0", "relationships": [], "scopes": [],
                 "entities": [{"id": "module", "kind": "module", "qualified_name": subject,
                     "language": "typescript", "presence": "planned", "provenance": ["target.md"],

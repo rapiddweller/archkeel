@@ -14,7 +14,7 @@ fn known_owner() -> archkeel_model::ComponentId {
         let reply = crate::tests::reply(|_| {}).unwrap();
         let model = archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings())
             .unwrap();
-        model.component("app").unwrap()
+        model.component("shop").unwrap()
     })
 }
 
@@ -106,7 +106,7 @@ fn a_side_reading_is_held_when_each_end_matches_its_side_or_has_no_one_owner() -
 
 fn dependency(source: &str, target: &str) -> Option<archkeel_contract::Contract> {
     crate::tests::contract(|contract| {
-        contract["rules"] = serde_json::json!([{
+        contract[0].1["rules"] = serde_json::json!([{
             "id": "DEP", "kind": "forbidden_dependency", "source": source, "target": target,
             "include_type_checking": true,
             "rationale": "Keep the sides apart.", "provenance": ["test"], "decided_by": "architect",

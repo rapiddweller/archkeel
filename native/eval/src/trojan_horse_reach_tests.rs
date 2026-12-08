@@ -120,11 +120,10 @@ fn run_in(
     reply_change: impl FnOnce(&mut Value),
 ) -> Found {
     let declarations_of = declarations.clone();
-    let contract = contract(move |value: &mut Value| {
-        value["schema_version"] = json!(version);
-        value["declarations"] = json!({"trojan_horse_reach": declarations_of});
+    let contract = contract(move |value: &mut Vec<(&'static str, Value)>| {
+        value[0].1["declarations"] = json!({"trojan_horse_reach": declarations_of});
         if premises != json!([]) {
-            value["declarations"]["premises"] = premises;
+            value[0].1["declarations"]["premises"] = premises;
         }
     })
     .expect("the contract parses");

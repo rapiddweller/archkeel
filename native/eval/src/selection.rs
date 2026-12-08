@@ -193,21 +193,3 @@ pub(crate) fn unused_by_module(
     found.extend(unused_entries("exact_sources", exact, by_name));
     found
 }
-
-#[cfg(test)]
-#[test]
-fn a_rule_source_uses_the_last_component_that_declares_the_package() {
-    use serde_json::json;
-
-    let reply = crate::tests::reply(|_| {}).unwrap();
-    for (second, found) in [("shop.missing", false), ("shop.src.presentation", true)] {
-        let contract = crate::tests::contract(|contract| {
-            contract["components"][0]["packages"] = json!(["shop.logical", "shop.src.main_x2e_ts"]);
-            contract["components"][1]["packages"] = json!(["shop.logical", second]);
-        })
-        .unwrap();
-        let model = Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
-        assert_eq!(source_has_modules(&model, "shop.logical"), found);
-        assert!(source_has_modules(&model, "shop.src.main_x2e_ts"));
-    }
-}

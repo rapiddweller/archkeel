@@ -66,14 +66,17 @@ impl Model {
             })
         })
     }
-    /// Derive the model of a contract, a validated reply and the settings of the shell.
+    /// Derive the model of a directory contract, a validated reply and the settings of the shell.
     pub fn derive(
         contract: &Contract,
         reply: &Ingested,
         settings: Settings,
     ) -> Result<Model, Reason> {
         let graph = Graph::derive(reply, settings)?;
-        Model::of(contract, graph, None).map_err(|refused| refused.1)
+        Model::of_directories(contract, graph, None).map_err(|refused| {
+            eprintln!("DBGDERIVE {:?}", refused.1);
+            refused.1
+        })
     }
 
     /// The components of a contract, in contract order: the first input of `Model::of`.

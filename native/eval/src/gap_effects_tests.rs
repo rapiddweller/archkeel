@@ -52,7 +52,6 @@ pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
             .ok_or("component")?
             .remove("inside");
     }
-    value["schema_version"] = json!("3.21.0");
     let rules = value["rules"].as_array_mut().ok_or("rules")?;
     let head = json!({"rationale": "r", "provenance": ["p"], "decided_by": "architect"});
     for mut rule in [
@@ -255,7 +254,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
     let source = "shop.src.data.local_x2e_ts";
     let unrelated = "shop.src.domain.order_x2e_ts";
     let contract = crate::tests::contract(|contract| {
-        contract["rules"] = json!([{
+        contract[0].1["rules"] = json!([{
             "id": "DEP",
             "kind": "forbidden_dependency",
             "source": source,
@@ -372,9 +371,8 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
         &serde_json::to_vec(&approval).map_err(|why| why.to_string())?
     ));
     let contract = crate::tests::contract(|contract| {
-        contract["schema_version"] = json!("3.26.0");
-        contract["rules"] = json!([]);
-        contract["declarations"] = json!({"window_patterns": [approval]});
+        contract[0].1["rules"] = json!([]);
+        contract[0].1["declarations"] = json!({"window_patterns": [approval]});
     })
     .ok_or("approval contract")?;
     let record = |id, site| -> Result<_, String> {

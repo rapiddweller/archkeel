@@ -23,7 +23,7 @@ pub(crate) const DECIDED: [&str; 4] =
 /// The verdict word and the reason of each decided rule after the changes, or `None` when the
 /// contract or the reply does not load.
 fn decided(
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
     settings: Settings,
 ) -> Option<Vec<(String, Option<Reason>)>> {
@@ -47,7 +47,7 @@ fn decided(
     Some(found)
 }
 
-pub(crate) fn unchanged(_: &mut Value) {}
+pub(crate) fn unchanged<T>(_: &mut T) {}
 
 /// Each decided rule is UNKNOWN with `reason`.
 fn all_unknown(found: Option<Vec<(String, Option<Reason>)>>, reason: &Reason) {
@@ -66,8 +66,8 @@ pub(crate) fn unread(part: Part) -> Reason {
     Reason::Unsupported(Unsupported::ScopeProof(part))
 }
 
-pub(crate) fn add_rule(contract: &mut Value, rule: Value) {
-    if let Some(rules) = contract["rules"].as_array_mut() {
+pub(crate) fn add_rule(contract: &mut Vec<(&'static str, Value)>, rule: Value) {
+    if let Some(rules) = contract[0].1["rules"].as_array_mut() {
         rules.push(rule);
     }
 }
@@ -232,13 +232,16 @@ fn a_reply_of_an_external_collector_is_a_fact() {
     assert!(found.iter().all(|(word, _)| word == "PASS"));
 }
 
-pub(crate) fn construct_rule(source: &str, constructs: Value) -> impl FnOnce(&mut Value) {
+pub(crate) fn construct_rule(
+    source: &str,
+    constructs: Value,
+) -> impl FnOnce(&mut Vec<(&'static str, Value)>) {
     let rule = with(
         head("CONSTRUCT", "forbidden_construct"),
         json!({"source": source, "constructs": constructs, "allowed_sources": [],
                "exact_sources": []}),
     );
-    move |contract: &mut Value| add_rule(contract, rule)
+    move |contract: &mut Vec<(&'static str, Value)>| add_rule(contract, rule)
 }
 
 /// One change of a reply.
@@ -313,8 +316,7 @@ fn a_construct_rule_without_a_module_or_symbol_subject_is_unknown() {
 #[test]
 fn a_layer_order_with_a_component_without_its_layer_is_a_fact() {
     let rule = with(head("LAYERS", "layer_order"), json!({"layers": ["base"]}));
-    let change = |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
+    let change = |c: &mut Vec<(&'static str, Value)>| {
         add_rule(c, rule);
     };
     let found = decided(change, unchanged, shop_settings());
@@ -326,8 +328,8 @@ fn a_layer_order_with_a_component_without_its_layer_is_a_fact() {
 
 #[test]
 fn another_rule_that_selects_no_module_is_a_fact_for_each_rule() {
-    let absent = |c: &mut Value| {
-        if let Some(rules) = c["rules"].as_array_mut() {
+    let absent = |c: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = c[0].1["rules"].as_array_mut() {
             for rule in rules
                 .iter_mut()
                 .filter(|rule| rule["id"] == "DOMAIN-NO-DATA")

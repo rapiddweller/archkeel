@@ -33,15 +33,15 @@ fn texts(gaps: &[String]) -> Vec<&str> {
 }
 
 /// The H-typescript contract without the two rules that name modules.
-fn unnamed(contract: &mut Value) {
-    if let Some(rules) = contract["rules"].as_array_mut() {
+fn unnamed(contract: &mut Vec<(&'static str, Value)>) {
+    if let Some(rules) = contract[0].1["rules"].as_array_mut() {
         rules.retain(|rule| rule["id"] != "DOMAIN-NO-DATA" && rule["id"] != "DATA-PEERS");
     }
 }
 
-fn without(id: &'static str) -> impl FnOnce(&mut Value) + Clone {
-    move |contract: &mut Value| {
-        if let Some(rules) = contract["rules"].as_array_mut() {
+fn without(id: &'static str) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |contract: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             rules.retain(|rule| rule["id"] != id);
         }
     }
@@ -85,8 +85,9 @@ fn a_gap_that_the_drop_rule_drops_can_hide_a_private_name() {
 #[test]
 fn a_gap_along_a_requires_with_through_is_kept() {
     // Review S1 (a): app requires presentation only through `page`; the drop rule keeps the gap.
-    let through = |contract: &mut Value| {
-        contract["components"][0]["requires"][1]["through"] = json!([PAGE]);
+    let through = |contract: &mut Vec<(&'static str, Value)>| {
+        // The grants of the shop carry modules: the root already reaches `presentation` through `PAGE`.
+        contract[0].1["requires"][1]["modules"] = json!([PAGE]);
     };
     let shown = [format!("{} -> {PAGE}", MAIN.0)];
     let found = run(
@@ -102,8 +103,8 @@ fn a_gap_along_a_requires_with_through_is_kept() {
 #[test]
 fn a_gap_that_a_rule_names_is_kept() {
     // Review S1 (d): DOMAIN-NO-DATA names `shop.src.presentation`, an end of the gap.
-    let named = |contract: &mut Value| {
-        if let Some(rules) = contract["rules"].as_array_mut() {
+    let named = |contract: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             for rule in rules
                 .iter_mut()
                 .filter(|rule| rule["id"] == "DOMAIN-NO-DATA")
@@ -157,10 +158,10 @@ fn a_gap_inside_one_component_that_closes_a_module_cycle_is_kept() {
 fn a_gap_along_a_requires_that_closes_a_component_cycle_is_kept() {
     // domain requires presentation, and presentation reaches domain: `order -> page` closes a
     // component cycle. Without the module cycle rule only the component part keeps it.
-    let requires = both(unnamed, |contract: &mut Value| {
-        contract["components"][3]["requires"] =
-            json!([{"component": "presentation", "rationale": "A test."}]);
-        if let Some(rules) = contract["rules"].as_array_mut() {
+    let requires = both(unnamed, |contract: &mut Vec<(&'static str, Value)>| {
+        contract[1].1["requires"] = json!([{"component": "presentation", "rationale": "A test.",
+            "through": [], "modules": [PAGE]}]);
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             rules.retain(|rule| rule["id"] != "MODULE-CYCLES");
         }
     });

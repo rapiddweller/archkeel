@@ -181,9 +181,17 @@ pub fn shop_rule(id: &str) -> Option<Value> {
     Some(common(rule))
 }
 
-/// The authorized shop tree whose root states exactly `rules`.
+/// A module of `domain` that no grant names.
+pub const ORDER: &str = "shop.src.domain.order_x2e_ts";
+/// A module of `data` that no grant names.
+pub const REMOTE: &str = "shop.src.data.remote_x2e_ts";
+
+/// The authorized shop tree, with every module of a directory claimed by its component (so the rule
+/// `complete_assignment` passes), and `rules` at the root.
 pub fn shop_with(rules: Vec<Value>) -> Vec<(&'static str, Value)> {
     let mut nodes = authorized();
     nodes[0].1["rules"] = Value::Array(rules);
+    nodes[1].1["modules"] = json!([REPO, INDEX, ORDER]);
+    nodes[2].1["modules"] = json!([LOCAL, REMOTE]);
     nodes
 }

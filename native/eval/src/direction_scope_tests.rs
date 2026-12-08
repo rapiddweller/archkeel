@@ -74,10 +74,7 @@ fn a_dynamic_import_of_a_forbidden_source_holds_the_rule_back() {
 #[test]
 fn an_indirect_rule_reads_a_dynamic_import_of_any_module() {
     // The limit lies outside the source side: only a chain can run through it (AD-1085).
-    let indirect = both(
-        set_rule("DOMAIN-NO-DATA", "indirect", json!(true)),
-        |contract: &mut Value| contract["schema_version"] = json!("3.21.0"),
-    );
+    let indirect = set_rule("DOMAIN-NO-DATA", "indirect", json!(true));
     let outside = dynamic("shop.src.data.local_x2e_ts", Some(false));
     let found = seen("DOMAIN-NO-DATA", indirect, outside, PLAIN);
     assert_eq!(word(found), unknown(not_complete(Cause::DynamicImport)));
@@ -132,14 +129,19 @@ fn a_dynamic_import_of_a_member_holds_the_sibling_rule_back() {
 fn planned(
     label: &'static str,
     planned: &'static [&'static str],
-) -> impl FnOnce(&mut Value) + Clone {
-    move |c: &mut Value| {
-        let index = c["components"]
-            .as_array()
-            .and_then(|all| all.iter().position(|x| x["label"] == label));
-        if let Some(index) = index {
-            c["components"][index]["planned"] = json!(planned);
-        }
+) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |c: &mut Vec<(&'static str, Value)>| {
+        crate::tests::set_component(
+            c,
+            match label {
+                "app" => "COMP-APP",
+                "domain" => "COMP-DOMAIN",
+                "data" => "COMP-DATA",
+                _ => "COMP-PRESENTATION",
+            },
+            "planned",
+            json!(planned),
+        );
     }
 }
 
@@ -170,25 +172,23 @@ fn a_module_in_two_selectors_is_judged_by_each_rule() {
 }
 
 /// The H-typescript contract with layers and a `layer_order` rule over `layers`.
-fn layered(layers: Value) -> impl FnOnce(&mut Value) + Clone {
-    move |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
+fn layered(layers: Value) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |c: &mut Vec<(&'static str, Value)>| {
         let names = [
             ("app", "app"),
             ("presentation", "presentation"),
             ("data", "data"),
         ];
-        if let Some(components) = c["components"].as_array_mut() {
-            for component in components.iter_mut() {
-                let label = component["label"].as_str().unwrap_or("").to_owned();
-                let layer = names
-                    .iter()
-                    .find(|(l, _)| *l == label)
-                    .map_or("domain", |(_, layer)| layer);
-                component["layer"] = json!(layer);
+        for label in ["app", "presentation", "data", "domain"] {
+            let layer = names
+                .iter()
+                .find(|(l, _)| *l == label)
+                .map_or("domain", |(_, layer)| layer);
+            if let Some(node) = crate::tests::node_of(c, label) {
+                node["layer"] = json!(layer);
             }
         }
-        if let Some(rules) = c["rules"].as_array_mut() {
+        if let Some(rules) = c[0].1["rules"].as_array_mut() {
             rules.push(
                 json!({"id": "LAYERS", "kind": "layer_order", "rationale": "r",
                 "provenance": ["p"], "decided_by": "architect", "layers": layers}),
@@ -317,13 +317,10 @@ fn a_complete_requires_rule_names_its_scan_roots_and_fails_an_import_without_req
 }
 
 /// The `requires` entry of `data` for `domain` gets `through`.
-fn through(ports: Value) -> impl FnOnce(&mut Value) + Clone {
-    move |c: &mut Value| {
-        let index = c["components"]
-            .as_array()
-            .and_then(|all| all.iter().position(|x| x["label"] == "data"));
-        if let Some(index) = index {
-            c["components"][index]["requires"][0]["through"] = ports;
+fn through(ports: Value) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |c: &mut Vec<(&'static str, Value)>| {
+        if let Some(node) = crate::tests::node_of(c, "data") {
+            node["requires"][0]["through"] = ports;
         }
     }
 }
@@ -401,14 +398,10 @@ fn a_coverage_gap_is_a_fact_for_each_kind_also_for_complete_requires_of_this_run
 #[test]
 fn a_layer_order_without_a_selected_component_has_no_receipt() {
     // A contract without components: the rule selects no component (`_layer_order_components`).
-    let bare = |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
-        c["components"] = json!([]);
-        c["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
+    let bare = |c: &mut Vec<(&'static str, Value)>| {
+        c.truncate(1);
+        c[0].1["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
             "provenance": ["p"], "decided_by": "architect", "layers": ["domain"]}]);
-        if let Some(object) = c.as_object_mut() {
-            object.remove("declarations");
-        }
     };
     let found = seen("LAYERS", bare, unchanged, SOURCED);
     assert_eq!(word(found), unknown(Some(Reason::NoSubjects)));

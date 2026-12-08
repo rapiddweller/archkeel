@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, ParsedContract};
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{envelope::Reply, GapFact, Record, Section};
@@ -99,19 +99,13 @@ fn add_execution(
 fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn std::error::Error>>
 {
     let mut reply = empty_reply(|_| {})?;
-    let mut contract: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/H-typescript/architecture-contract.json"
-    ))?;
-    contract["schema_version"] = json!("3.21.0");
-    contract["rules"] = json!([{
-        "id": "CYCLES", "kind": "no_component_cycles", "level": "module",
-        "rationale": "Disallow a return path.", "provenance": ["p"], "decided_by": "architect"
-    }]);
-    let ParsedContract::Complete(contract) =
-        archkeel_contract::parse(&serde_json::to_vec(&contract)?)?
-    else {
-        return Err("complete contract".into());
-    };
+    let contract = crate::tests::contract(|nodes| {
+        nodes[0].1["rules"] = json!([{
+            "id": "CYCLES", "kind": "no_component_cycles", "level": "module",
+            "rationale": "Disallow a return path.", "provenance": ["p"], "decided_by": "architect"
+        }]);
+    })
+    .ok_or("complete contract")?;
     for (index, (source, target)) in [(PAGE, ORDER), (ORDER, PAGE)].into_iter().enumerate() {
         add_execution(
             &mut reply,
@@ -130,7 +124,8 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
         let ingested = archkeel_store::ingest_typed(reply.clone())?;
         let graph = Graph::derive(&ingested, settings).map_err(|reason| reason.to_string())?;
         assert!(graph.imports().is_empty());
-        let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+        let model = Model::of_directories(&contract, graph, None)
+            .map_err(|refused| refused.1.to_string())?;
         let outcomes = crate::evaluate(&model, None);
         assert_eq!(model.graph().windows().len(), index + 1);
         assert_eq!(outcomes[0].result().windows().len(), 2 * index);
@@ -165,13 +160,14 @@ fn an_execution_pair_holds_coverage_even_with_a_published_port(
 // The REQUIRES and LAYOUT rules alone, with the given publication and grant.
 fn execution_contract(public: Value, through: Value) -> Option<archkeel_contract::Contract> {
     crate::tests::contract(|contract| {
-        contract.as_object_mut().unwrap().remove("declarations");
-        contract["rules"]
+        contract[0].1["rules"]
             .as_array_mut()
             .unwrap()
             .retain(|rule| rule["id"] == "REQUIRES" || rule["id"] == "LAYOUT");
-        contract["components"][1]["requires"][0]["through"] = through;
-        contract["components"][3]["public"] = public;
+        // Publication is the `modules` of `domain`; the grant of `presentation` names modules of it.
+        contract[1].1["modules"] = public;
+        contract[3].1["requires"] = json!([{"component": "domain", "rationale": "Use it.",
+            "through": [], "modules": through}]);
     })
 }
 
@@ -184,7 +180,8 @@ fn execution_pair_holds_coverage(
     let contract = execution_contract(public, through).ok_or("complete contract")?;
     let graph = Graph::derive(ingested, settings.clone()).map_err(|why| why.to_string())?;
     assert!(graph.windows().contains_key(EXECUTION));
-    let tree = ModelTree::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+    let tree = ModelTree::of_directories(&contract, graph, None)
+        .map_err(|refused| refused.1.to_string())?;
     let model = tree.root();
     let [gap] = model.pairs() else {
         return Err("one observed execution pair".into());

@@ -53,9 +53,9 @@ fn run_dropped(found: &Run, shown: &[&str]) -> bool {
     matches!(&found.1, Err(why) if why.to_string().ends_with(&named(shown)))
 }
 
-fn without(ids: &'static [&'static str]) -> impl FnOnce(&mut Value) + Clone {
-    move |contract: &mut Value| {
-        if let Some(rules) = contract["rules"].as_array_mut() {
+fn without(ids: &'static [&'static str]) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |contract: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             rules.retain(|rule| !ids.iter().any(|id| rule["id"] == *id));
         }
     }
@@ -68,40 +68,26 @@ const NAMING: &[&str] = &["DOMAIN-NO-DATA", "DATA-PEERS"];
 /// and `main`) and `back` requires `front`, both without `through`. `F` forbids the edges from the
 /// whole of `front` to the whole of `back`: its sides name one package of each, so the drop rule
 /// does not see a gap between the other two packages. No cycle rule: the components form one.
-fn nested(contract: &mut Value) {
-    let component =
-        |id: &str, label: &str, packages: [&str; 2], public: &[&str], requires: &str| {
-            json!({"id": id, "label": label, "packages": packages,
-               "public": public, "responsibilities": ["A test."],
-               "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"],
-               "requires": [{"component": requires, "rationale": "A test."}],
-               "decided_by": "architect"})
-        };
-    // The UML declarations name the four components of the fixture.
-    if let Some(object) = contract.as_object_mut() {
-        object.remove("declarations");
-    }
-    contract["components"] = json!([
-        component(
-            "COMP-FRONT",
-            "front",
-            ["shop.src.presentation", "shop.src.data"],
-            &[PAGE, LOCAL],
-            "back"
-        ),
-        component(
-            "COMP-BACK",
-            "back",
-            ["shop.src.domain", "shop.src.main_x2e_ts"],
-            &[
-                MAIN.0,
-                "shop.src.domain.index_x2e_ts",
-                "shop.src.domain.repository_x2e_ts"
-            ],
-            "front"
-        ),
+fn nested(contract: &mut Vec<(&'static str, Value)>) {
+    // `front` (presentation and data) and `back` (domain and `main`) claim their modules exactly; the data
+    // directory has no node, and the root claims nothing.
+    contract.remove(2);
+    contract[0].1["modules"] = json!(["shop.nowhere"]);
+    contract[0].1["requires"] = json!([]);
+    contract[1].1["id"] = json!("back");
+    contract[1].1["modules"] = json!([
+        MAIN.0,
+        "shop.src.domain.index_x2e_ts",
+        "shop.src.domain.repository_x2e_ts",
+        "shop.src.domain.order_x2e_ts"
     ]);
-    if let Some(rules) = contract["rules"].as_array_mut() {
+    contract[1].1["requires"] = json!([{"component": "front", "rationale": "A test.",
+        "through": [], "modules": [PAGE, LOCAL, "shop.src.data.remote_x2e_ts"]}]);
+    contract[2].1["id"] = json!("front");
+    contract[2].1["modules"] = json!([PAGE, LOCAL, "shop.src.data.remote_x2e_ts"]);
+    contract[2].1["requires"] = json!([{"component": "back", "rationale": "A test.", "through": [],
+        "modules": [MAIN.0, "shop.src.domain.index_x2e_ts", "shop.src.domain.repository_x2e_ts", "shop.src.domain.order_x2e_ts"]}]);
+    if let Some(rules) = contract[0].1["rules"].as_array_mut() {
         rules.retain(|rule| {
             ![
                 "DOMAIN-NO-DATA",
@@ -154,7 +140,10 @@ fn twice(source: &'static str, module: &'static str) -> impl FnOnce(&mut Value) 
     }
 }
 
-fn dropped(contract: impl FnOnce(&mut Value), reply: impl FnOnce(&mut Value) + Clone) -> Run {
+fn dropped(
+    contract: impl FnOnce(&mut Vec<(&'static str, Value)>),
+    reply: impl FnOnce(&mut Value) + Clone,
+) -> Run {
     run(contract, both(dropping, reply), dropping_settings()).unwrap_or_else(failed)
 }
 

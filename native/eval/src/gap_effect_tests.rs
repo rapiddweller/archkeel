@@ -179,8 +179,8 @@ fn the_layout_of_a_module_holds_the_rules_of_the_files_and_no_other_rule() {
     .concat();
     assert_scope(&found, &format!("layout: {ORDER}"), &FILES_ONLY, &decided);
     // The twin: a source that does not hold the module reads nothing of it, so the rule decides.
-    let narrow = |contract: &mut Value| {
-        if let Some(rules) = contract["rules"].as_array_mut() {
+    let narrow = |contract: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             for rule in rules.iter_mut().filter(|rule| rule["id"] == "ASSIGNMENT") {
                 rule["source"] = json!("shop.src.presentation");
             }
@@ -197,9 +197,8 @@ fn the_layout_of_a_module_holds_the_rules_of_the_files_and_no_other_rule() {
 #[test]
 fn an_unowned_module_can_be_a_source_of_the_forbidden_rule() {
     // `main` loses its owner, so its hidden edge can be on the source side of DOMAIN-NO-DATA.
-    let unowned = |contract: &mut Value| {
-        contract["components"][0]["packages"] = json!(["shop.elsewhere"]);
-        contract["components"][0]["public"] = json!(["shop.elsewhere"]);
+    let unowned = |contract: &mut Vec<(&'static str, Value)>| {
+        contract[0].1["modules"] = json!(["shop.elsewhere"]);
     };
     let found = run(unowned, edges(MAIN.0), rooted()).unwrap_or_else(failed);
     let expected = Some(vec![format!("edges: {}", MAIN.0)]);
@@ -213,8 +212,8 @@ fn an_unowned_module_can_be_a_source_of_the_forbidden_rule() {
 fn a_symbol_rule_reads_the_code_of_each_module_and_the_edges_of_its_sources() {
     // The source of SYMBOL is `presentation`: `data.local` is no source, but a binding on the
     // way to the symbol can lie in it.
-    let symbol = |contract: &mut Value| {
-        if let Some(rules) = contract["rules"].as_array_mut() {
+    let symbol = |contract: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             rules.push(json!({"id": "SYMBOL", "kind": "forbidden_dependency",
                 "rationale": "r", "provenance": ["p"], "decided_by": "architect",
                 "source": "shop.src.presentation", "target": "shop.src.domain",
