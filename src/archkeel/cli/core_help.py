@@ -67,7 +67,6 @@ examples:
 """
 _REPORT: Final = """\
 usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format html|json|markdown]]
-                       [--part-of DOCUMENT [--system-href URL]]
                        [--topology] [--timings FILE] [--json | --text | --summary] [--all]
                        [--verbose]
 
@@ -81,11 +80,6 @@ options:
                   markdown (a guide of the components, requirements and layer orders).
   --topology      Add the bounded topology to the printed result (the JSON field `topology`,
                   and a count line in text). The HTML page always draws the architecture.
-  --part-of DOCUMENT
-                  With an HTML --output: the system document that names this configuration as
-                  one part. The page then reads "<part> of <system>".
-  --system-href URL
-                  With --part-of: the link from this page to the page of the system.
 
 {output}
 With --output and no --json or --text, the command prints one line: the verdict and the file.
