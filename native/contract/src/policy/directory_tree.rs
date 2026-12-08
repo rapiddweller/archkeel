@@ -13,8 +13,8 @@ use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
 use crate::model::{Component, ContractDigest, ItemId};
 use crate::node::NODE_FILE;
-use crate::node6_bridge::{grants, provisional, surface, Provisional, Surface};
 use crate::node6_parse::{parse_node6, Node6};
+use crate::node6_projection::{grants, project, surface, NodeRead, Surface};
 use crate::node6_semantic::{check, holds, parts, Entry};
 use crate::policy::reference::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
@@ -147,9 +147,9 @@ fn parse_node(
     root: bool,
     file: &str,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
-) -> Result<Provisional, ParseError> {
+) -> Result<NodeRead, ParseError> {
     let node = parse_node6(bytes, root)?;
-    let read = provisional(&node)?;
+    let read = project(&node)?;
     // The document is the typed node, serialized: the normalized form of what the reader accepted.
     let document = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
     v6.push((file.to_owned(), node, document));

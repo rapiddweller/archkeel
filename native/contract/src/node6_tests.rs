@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::error::ErrorKind;
-use crate::node6_bridge::{Fate, FIELDS};
 use crate::node6_parse::{parse_layout6, parse_node6, Node6};
+use crate::node6_projection::{Fate, FIELDS};
 use crate::node6_schema::node6_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.

@@ -240,7 +240,7 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
     }
 }
 
-/// A hold of this field for this item, by the table of `node6_bridge`.
+/// A hold of this field for this item, by the table of `node6_projection`.
 fn holds_field(tree: &ContractTree, field: &str, item: &str) -> bool {
     tree.holds()
         .iter()
@@ -315,10 +315,13 @@ fn f2_the_export_is_the_typed_document_and_the_serializer_is_stable() {
 }
 
 #[test]
-fn f5_the_binding_refusal_covers_only_the_m0_limit() {
-    // SM14 here is the M0 limit (no derivation yet, S7). A grant on a bound operation is read: see the valid case.
+fn f5_a_grant_on_an_unbound_operation_is_refused() {
+    // A grant on a bound operation is read: see the valid case.
     let text = refusal(consumer(&["verdicts.decide"]), &[("eval", provider(None))]);
-    assert!(text.contains("SM14") && text.contains("S7"), "{text}");
+    assert!(
+        text.contains("SM14") && text.contains("no explicit binding"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -2,17 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The M0 bridge from a validated marker-6 node to the internal `Node` that Model and Eval already
-//! read (AD-3405). It is not a second model: it carries the fields that the existing rules read and
-//! drops the rest. Each dropped field has a slice that restores it, and the bridge is deleted when
-//! those slices land.
-//!
-//! Dropped for M0 (restored by): `obligation` (S6, check X9); `omittable`, `async`, `errors`,
-//! `signature`, the structure of types (`fields`, `values`, `methods`), `uses` and constants' types
-//! (S8, member and signature conformity); `lifecycle` of an operation, type or grant (S6; a planned
-//! item is listed as `planned`); `layer_order` reads `layer` and keeps it. The permission of a
-//! type-only grant is expressed as the bindings of the provider's types; a grant that reaches no
-//! item with a binding is dropped, so it permits nothing.
+//! The one typed projection of a validated marker-6 node into the `Component` that Model and Eval read (AD-3405). It
+//! is not a second model: the marker-6 documents stay the one source, and this file carries the fields that the
+//! rules read. A field that the projection drops is listed in `FIELDS` and held: a verdict must not rest on it.
+//! The permission of a type-only grant is expressed as the bindings of the provider's types; a grant that reaches
+//! no item with a binding is dropped, so it permits nothing.
 
 use std::collections::BTreeMap;
 
@@ -28,7 +22,7 @@ use crate::node6_semantic::{parts, Parts};
 use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 
-/// What the M0 bridge does with one field of the marker-6 types.
+/// What the projection does with one field of the marker-6 types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fate {
     /// The Eval projection carries the field.
@@ -216,14 +210,12 @@ fn present(surface: &Surface) -> Vec<String> {
 
 /// What Model and Eval read of one validated marker-6 node: its component (grants not yet resolved), and, for the
 /// root, its rules and declarations.
-pub(crate) struct Provisional {
+pub(crate) struct NodeRead {
     pub(crate) component: Component,
     pub(crate) rules: Vec<Rule>,
     pub(crate) declarations: Option<Declarations>,
 }
 
-/// The component of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
-/// grants only after `grants` has rewritten them against the providers.
 /// The measuring area of a root `scan`: `language`, `roots` and `namespace` together, or none of them.
 fn measuring_area(scan: &node6::Scan) -> Result<Option<ScanScope>, String> {
     match (&scan.language, &scan.roots, &scan.namespace) {
@@ -244,7 +236,9 @@ fn measuring_area(scan: &node6::Scan) -> Result<Option<ScanScope>, String> {
     }
 }
 
-pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
+/// The component of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
+/// grants only after `grants` has rewritten them against the providers.
+pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
     let p = parts(node);
     let own = surface(&p);
     let planned_component = p.lifecycle.is_some();
@@ -297,7 +291,7 @@ pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
         ),
         Node6::Child(_) => (Vec::new(), None),
     };
-    Ok(Provisional {
+    Ok(NodeRead {
         component,
         rules,
         declarations,
@@ -307,7 +301,7 @@ pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
 /// The permission of one grant, as the selectors that the existing rules read: the bindings of the
 /// listed operations, of the listed module ports and of every type of the provider (a grant lets the
 /// consumer name the provider's types). An operation without an explicit binding cannot be selected
-/// in M0; derivation is S7.
+/// .
 fn grant_selectors(
     grant: &Grant,
     provider: &Surface,
@@ -319,7 +313,7 @@ fn grant_selectors(
             Some(Some(binding)) => selected.push(binding.clone()),
             _ => {
                 return Err(invalid(format!(
-                    "SM14 (M0): {who} may call {:?}, which has no explicit binding; derivation is slice S7",
+                    "SM14: {who} may call {:?}, which has no explicit binding",
                     entry.as_str()
                 )))
             }
