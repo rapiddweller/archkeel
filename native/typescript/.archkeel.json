@@ -86,11 +86,11 @@
       "operations": [
         {
           "name": "reply",
-          "binding": "native.archkeel_typescript_collector.collect:reply"
+          "binding": "native.archkeel_typescript_collector:reply"
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_typescript_collector.records:typed_reply"
+          "binding": "native.archkeel_typescript_collector:typed_reply"
         },
         {
           "name": "provenance",

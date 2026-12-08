@@ -100,15 +100,15 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_dart_collector.import_survey.claims:check"
+          "binding": "native.archkeel_dart_collector:check"
         },
         {
           "name": "decode",
-          "binding": "native.archkeel_dart_collector.import_survey.reply:decode"
+          "binding": "native.archkeel_dart_collector:decode"
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_dart_collector.import_survey.reply:typed_reply"
+          "binding": "native.archkeel_dart_collector:typed_reply"
         },
         {
           "name": "provenance",

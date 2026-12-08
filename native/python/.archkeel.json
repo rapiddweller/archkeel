@@ -96,11 +96,11 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_python_collector.claims:check"
+          "binding": "native.archkeel_python_collector:check"
         },
         {
           "name": "scripts",
-          "binding": "native.archkeel_python_collector.requirement:scripts"
+          "binding": "native.archkeel_python_collector:scripts"
         },
         {
           "name": "typed_reply_with_navigation",

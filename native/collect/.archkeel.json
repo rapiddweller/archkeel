@@ -24,10 +24,16 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Intended: the compiler-reach inventory `inventory_written` is read by this crate (type_reach / rustc facts analysis cache). Refuse a build that has a test feature: ask the facts for the list (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Intended: Collect hashes the inputs it reads (`sha256_hex`, `source_digest`), decides whether a path lies inside the scan (`inside`), names a gap by `stable_id`, reads the type-reach `matrix` and checks the reply `reply_version`: all are the work of the runner that links the collectors. Intended: the compiler-reach inventory `inventory_written` is read by this crate (type_reach / rustc facts analysis cache). Refuse a build that has a test feature: ask the facts for the list (AD-406). DRAFT by intent; the architect decides.",
       "through": [
         "public.test_features",
-        "public.inventory_written"
+        "public.inventory_written",
+        "public.sha256_hex",
+        "public.source_digest",
+        "public.inside",
+        "public.stable_id",
+        "public.matrix",
+        "public.reply_version"
       ]
     },
     {
@@ -59,9 +65,12 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "Bound every read on the collector thread before a collector parses bytes (AD-420). DRAFT by intent; the architect decides.",
+      "rationale": "Intended: Collect reads the repository through the snapshot rules (`normpath`, `within`, `is_cache_tag`): the one owner of the path rules is Snapshot, and Collect must not repeat them. Bound every read on the collector thread before a collector parses bytes (AD-420). DRAFT by intent; the architect decides.",
       "through": [
-        "public.bounded"
+        "public.bounded",
+        "public.normpath",
+        "public.within",
+        "public.is_cache_tag"
       ]
     },
     {

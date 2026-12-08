@@ -86,7 +86,7 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_rust_collector.claims:check"
+          "binding": "native.archkeel_rust_collector:check"
         },
         {
           "name": "provenance",
