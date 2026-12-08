@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shop",
+  "responsibilities": [
+    "Persist and show orders: model, store, application, rendering and the command line."
+  ]
+}

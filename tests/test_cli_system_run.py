@@ -132,23 +132,52 @@ def test_a_failed_part_is_a_named_refusal_with_exit_2_and_its_id_in_the_text(
     assert "part beta" in lines[1]
 
 
-def test_a_system_run_is_no_part_of_a_system(
+def test_a_tree_without_a_part_is_a_named_refusal_with_exit_2(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The guarantee of the old gate: a system result with no parts proves nothing."""
+    root = _repo(tmp_path, "U-two-parts")
+    for config in root.rglob("archkeel.toml"):
+        config.unlink()
+    (root / "archkeel.toml").write_text("[scan]\n")
+    commit_tree(root)
+    code, text = _run(root, release_core, monkeypatch, "--config", "archkeel.toml", "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and "holds no part" in refusal["message"], refusal
+
+
+def test_a_malformed_system_frame_is_refused_by_the_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guarantee of the old gate: a frame that is no completed verification is no verdict."""
+    root = _repo(tmp_path, "U-two-parts")
+    frame = {"protocol": "archkeel-core-frame-2", "mode": "verification", "status": "MAYBE"}
+    binary = tmp_path / "core"
+    binary.write_text(f"#!/bin/sh\ncat <<'EOF'\n{json.dumps(frame)}\nEOF\n")
+    binary.chmod(0o755)
+    code, text = _run(root, binary, monkeypatch, "--config", ALPHA, "--json")
+    document = json.loads(text)
+    assert code == 2 and document.get("status") is None and document["refusal"], document
+
+
+@pytest.mark.parametrize("option", ["--part-of", "--system-href"])
+def test_the_options_of_the_retired_system_document_are_refused(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, option: str
+) -> None:
+    """Not claimed: a page that names its system and links to it. The system document is retired,
+    so `--part-of` and `--system-href` are unknown options, and no file is written."""
     root = _repo(tmp_path, "U-two-parts")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     output = io.StringIO()
+    target = tmp_path / "r.html"
     with contextlib.redirect_stdout(output):
         code = core_only.run(
-            [
-                "report", "--system", "--root", str(root), "--config", ALPHA,
-                "--output", str(tmp_path / "r.html"), "--part-of", "docs/system.json", "--json",
-            ]
+            ["report", "--system", "--root", str(root), "--config", ALPHA, "--output", str(target),
+             option, "x", "--json"]
         )  # fmt: skip
     refusal = json.loads(output.getvalue())["refusal"]
-    assert code == 2 and refusal["kind"] == "invalid_input"
-    assert "--system and --part-of" in refusal["message"]
-    assert not (tmp_path / "r.html").exists()
+    assert code == 2 and refusal["kind"] == "invalid_input" and option in refusal["message"]
+    assert not target.exists()
 
 
 def test_the_not_measured_line_is_printed_only_when_the_state_says_so() -> None:

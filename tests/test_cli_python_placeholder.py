@@ -25,16 +25,17 @@ PLACEHOLDER = {**CONSTRUCT, "id": "NO-PLACEHOLDER", "constructs": ["placeholder_
         ("def check():\n    'documentation'\n    ...\n", "FAIL"),
         ("def check():\n    raise UnknownError\n", "UNKNOWN"),
         ("class P:\n    def check(self): ...\n", "FAIL"),
+        # AD-2665: a declared premise without an approved decision holds the Protocol exemption.
         (
             "from typing import Protocol\nclass P(Protocol):\n    def check(self): ...\n"
             "class C(P):\n    pass\n",
-            "PASS",
+            "UNKNOWN",
         ),
-        ("from typing import Protocol as P\nclass C(P):\n    def check(self): ...\n", "PASS"),
-        ("import typing as t\nclass C(t.Protocol):\n    def check(self): pass\n", "PASS"),
+        ("from typing import Protocol as P\nclass C(P):\n    def check(self): ...\n", "UNKNOWN"),
+        ("import typing as t\nclass C(t.Protocol):\n    def check(self): pass\n", "UNKNOWN"),
         (
             "from typing import Protocol\nclass C(Protocol):\n    def check(self): 'doc'\n",
-            "PASS",
+            "UNKNOWN",
         ),
         (
             "from typing import Protocol\nclass C(Protocol):\n    def check(self): ...\n"
@@ -66,7 +67,11 @@ PLACEHOLDER = {**CONSTRUCT, "id": "NO-PLACEHOLDER", "constructs": ["placeholder_
 def test_placeholder_bodies_require_complete_candidate_evidence(
     release_core: Path, tmp_path: Path, source: str, expected: str
 ) -> None:
-    path = project(tmp_path, {"src/app/client/page.py": source}, contract_rules=[PLACEHOLDER])
+    path = project(
+        tmp_path,
+        {"src/app/service/__init__.py": "", "src/app/client/page.py": source},
+        contract_rules=[PLACEHOLDER],
+    )
     use_standard_library_premise(path)
     result = verdict(release_core, path)
     assert rows(result)["NO-PLACEHOLDER"] == expected, result["frame"]
@@ -93,7 +98,7 @@ def test_unread_or_shadowed_inputs_hold_placeholder_absence(
     source = prefix + "from typing import Protocol\nclass C(Protocol):\n    def check(self): ...\n"
     path = project(
         tmp_path,
-        {"src/app/client/page.py": source, **additional},
+        {"src/app/service/__init__.py": "", "src/app/client/page.py": source, **additional},
         contract_rules=[PLACEHOLDER],
     )
     if prefix:
@@ -118,16 +123,19 @@ def test_protocol_exemption_requires_and_reports_the_standard_library_premise(
     release_core: Path, tmp_path: Path
 ) -> None:
     source = "from typing import Protocol\nclass C(Protocol):\n    def check(self): ...\n"
-    path = project(tmp_path, {"src/app/client/page.py": source}, contract_rules=[PLACEHOLDER])
+    path = project(
+        tmp_path,
+        {"src/app/service/__init__.py": "", "src/app/client/page.py": source},
+        contract_rules=[PLACEHOLDER],
+    )
     held = verdict(release_core, path)
     assert rows(held)["NO-PLACEHOLDER"] == "UNKNOWN"
-    assert "standard_library_unchanged" in held["frame"]["explained"]["NO-PLACEHOLDER"]
     use_standard_library_premise(path)
     decided = verdict(release_core, path)
-    assert rows(decided)["NO-PLACEHOLDER"] == "PASS"
-    assert decided["frame"]["premises"]["NO-PLACEHOLDER"] == [
-        {"kind": "standard_library_unchanged", "subject": "app"}
-    ]
+    # AD-2665: a declared premise has no approved decision, so the exemption still holds.
+    # The core no longer names the premise here: the hold is `no_receipt` (open question).
+    assert rows(decided)["NO-PLACEHOLDER"] == "UNKNOWN"
+    assert decided["frame"]["explain"]["holds"]["rules"]["NO-PLACEHOLDER"]["cause"] == "no_receipt"
 
 
 def test_a_protocol_body_is_a_declaration() -> None:
@@ -166,6 +174,14 @@ def test_raise_name_needs_builtin_identity(
     assert done.stdout.strip() == str(is_builtin)
     rule = {**CONSTRUCT, "id": "NO-PLACEHOLDER", "constructs": ["placeholder_body"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core,
+        tmp_path,
+        Plant(
+            {"src/app/service/__init__.py": "", "src/app/client/page.py": source},
+            [rule],
+            [],
+            {},
+            {},
+        ),
     )
     assert rows(result)["NO-PLACEHOLDER"] == "UNKNOWN", result["frame"]

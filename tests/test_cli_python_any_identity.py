@@ -8,6 +8,7 @@ interpreter ships as `typing.Any`. A true `typing.Any` that the survey cannot pr
 (a named gap), never PASS. Each plant runs in CPython first, then against the release core.
 """
 
+import json
 import subprocess
 import sys
 import typing
@@ -16,8 +17,9 @@ from typing import NamedTuple
 
 import pytest
 from core_support import ROOT
+from shop_system import shop_alone_verdict, shop_verdict
 from test_cli_native_python_imports import rows, verdict
-from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
+from v6_projects import project, rule
 
 from tools.fixture_tree import fixture_tree
 
@@ -285,9 +287,10 @@ def test_cpython_truth_of_each_plant(tmp_path: Path, name: str) -> None:
 
 
 def test_a_name_without_a_binder_is_unknown(release_core: Path, tmp_path: Path) -> None:
-    rule = {**CONSTRUCT, "id": "NO-ANY", "constructs": ["any_annotation"]}
+    no_any = rule("NO-ANY", "forbidden_construct", source="app", constructs=["any_annotation"])
     source = "from __future__ import annotations\nx: Any = None\n"
-    result = scanned(release_core, tmp_path, Plant({PAGE: source}, [rule], [], {}, {}))
+    root = project(tmp_path, "python", {PAGE: source, "src/app/__init__.py": ""}, rules=[no_any])
+    result = verdict(release_core, root)
     assert rows(result)["NO-ANY"] == UNKNOWN, result["frame"]["explained"]
 
 
@@ -299,21 +302,53 @@ COMPARE_RULE = "CONSTRUCT-NO-STRING-LITERAL-COMPARE"
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("", ("PASS", "PASS")),
-        ("from typing import Any\nitem: Any = None\n", ("FAIL", "PASS")),
-        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("PASS", "FAIL")),
+        ("", ("UNKNOWN", "UNKNOWN")),
+        ("from typing import Any\nitem: Any = None\n", ("FAIL", "UNKNOWN")),
+        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("UNKNOWN", "FAIL")),
     ],
+    ids=["clean", "any-annotation", "string-compare"],
 )
 def test_shop_construct_absence_and_each_written_violation(
     release_core: Path, source: str, expected: tuple[str, str]
 ) -> None:
+    """Per rule, on the shop alone: a written violation is found, and no rule that holds reads PASS.
+
+    The old pins read PASS for the clean shop and for the rule that the probe does not touch. Both
+    rules hold now: the survey does not record every site of `any_annotation` in
+    `shop.app.maintenance` and of `string_literal_compare` in `shop.store.codec`. The hold is the
+    safe direction; a written violation stays FAIL beside it.
+    """
     compile(source, "shop/app/probe.py", "exec")
     with fixture_tree(SHOP) as root:
         if source:
             (root / "shop/app/probe.py").write_text(source)
-        frame = verdict(release_core, root)["frame"]
+        frame = shop_alone_verdict(release_core, root)["frame"]
     actual = (frame["rules"][SHOP_RULE][1], frame["rules"][COMPARE_RULE][1])
     assert actual == expected, frame["explained"]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("", ("UNKNOWN", "UNKNOWN")),
+        ("from typing import Any\nitem: Any = None\n", ("FAIL", "UNKNOWN")),
+        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("UNKNOWN", "FAIL")),
+    ],
+    ids=["clean", "any-annotation", "string-compare"],
+)
+def test_a_system_run_decides_the_construct_rules_like_the_shop_alone(
+    release_core: Path, source: str, expected: tuple[str, str]
+) -> None:
+    """Per rule: the join carries the construct evidence, so the system rows equal the rows of the
+    shop alone. The earlier `no_receipt` hold ("not measured") is gone."""
+    compile(source, "shop/app/probe.py", "exec")
+    with fixture_tree(SHOP) as root:
+        if source:
+            (root / "shop/app/probe.py").write_text(source)
+        frame = shop_verdict(release_core, root)["frame"]
+    actual = (frame["rules"][SHOP_RULE][1], frame["rules"][COMPARE_RULE][1])
+    assert actual == expected, frame["explained"]
+    assert "not measured" not in json.dumps(frame["explained"])
 
 
 @pytest.mark.parametrize(
@@ -335,7 +370,16 @@ def test_implicit_class_binding_cannot_borrow_a_module_type(
         probe="typing.get_type_hints(p.C)['x']",
     )
     assert cpython_says_typing_any(tmp_path, probe)
-    with fixture_tree(SHOP) as root:
-        (root / "shop/cli/docprobe.py").write_text(source)
-        frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"][SHOP_RULE] == ["forbidden_construct", "UNKNOWN"]
+    no_any = rule("NO-ANY", "forbidden_construct", source="app", constructs=["any_annotation"])
+    files = {"src/app/__init__.py": "", PAGE: source}
+    root = project(tmp_path / "plant", "python", files, rules=[no_any])
+    result = verdict(release_core, root)
+    # A written `typing.Any` reads FAIL on the same tree, so the UNKNOWN is the probe's effect.
+    control = project(
+        tmp_path / "control",
+        "python",
+        {"src/app/__init__.py": "", PAGE: "import typing\nx: typing.Any = None\n"},
+        rules=[no_any],
+    )
+    assert rows(verdict(release_core, control))["NO-ANY"] == FAIL
+    assert rows(result)["NO-ANY"] == UNKNOWN, result["frame"]["explained"]

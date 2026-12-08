@@ -9,14 +9,15 @@ The Python probes show that the value of some lazy exports is a module.
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import RULE, component, project, verdict
+from test_cli_native_python_imports import RULE, verdict
 from test_cli_python_outside_withheld import statuses
+from v6_projects import project as v6_project
+from v6_tree import node
 
 LAZY = """\
 from typing import TYPE_CHECKING
@@ -113,20 +114,23 @@ def check(release_core: Path, root: Path, files: dict[str, str]) -> dict[str, st
         "src/app/__init__.py": "",
         "src/app/cli/__init__.py": LAZY,
         "src/app/cli/_app.py": CLASS,
-        "src/app/use.py": USE,
+        "src/app/use/__init__.py": USE,
     }
-    project(root, {**base, **files}, contract_rules=rules)
-    contract = json.loads((root / "architecture-contract.json").read_text())
-    cli = component("cli", ["app.cli"])
-    cli["public"] = ["app.cli:app"]
-    user = component("use", ["app.use"], ["cli"])
-    user["public"] = ["app.use:run"]
-    contract["components"] = [component("root", ["app"], exact=True), cli, user]
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
-    for step in (["add", "-A"], [*who, "commit", "-qm", "plant"]):
-        subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
+    # `cli` publishes the lazy name `app`; `use` imports it through the port `api.app`.
+    nodes = {
+        "src/app/cli": node("cli", provides=api("app", "app.cli:app")),
+        "src/app/use": node(
+            "use",
+            provides=api("run", "app.use:run"),
+            requires=[{"component": "cli", "rationale": "Use it.", "through": ["api.app"]}],
+        ),
+    }
+    v6_project(root, "python", {**base, **files}, rules=rules, nodes=nodes)
     return statuses(verdict(release_core, root))
+
+
+def api(name: str, binding: str) -> list[dict[str, object]]:
+    return [{"id": "api", "operations": [{"name": name, "binding": binding}]}]
 
 
 @pytest.mark.parametrize("files", [{}, CHAIN], ids=["object", "re-exported-object"])

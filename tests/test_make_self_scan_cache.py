@@ -27,6 +27,7 @@ GOOD: dict[str, Any] = {
     "rules": {"R": ["forbidden_dependency", "PASS"]},
     "details": {},
     "violations": {},
+    "coverage": [{"part": "core"}],
     "topology": {"total": {"modules": 1}, "modules": [{"path": "native/lib.rs"}]},
     "system": {
         "document": "docs/architecture/architecture-system.json",
@@ -87,13 +88,15 @@ def repo(tmp_path: Path) -> Path:
         "esac\n"
     )
     uv.chmod(0o755)
-    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py"):
+    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_bytes((ROOT / name).read_bytes())
     for name, text in {
         ".gitignore": "__pycache__/\ntest-artifacts/\n",
         "native/lib.rs": "// one\n",
         "native/archkeel.toml": "[scan]\n",
+        ".archkeel.json": '{"id": "archkeel"}',
+        "native/.archkeel.json": '{"id": "core"}',
         "docs/architecture/architecture-system.json": json.dumps(
             {"parts": [{"id": "core", "config": "native/archkeel.toml"}]}
         ),

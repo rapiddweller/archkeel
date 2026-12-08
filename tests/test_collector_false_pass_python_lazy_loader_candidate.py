@@ -47,7 +47,7 @@ def _root(tmp: Path, source: str) -> Path:
     root = tmp / "repo"
     root.mkdir(parents=True)
     build(root, Plant("lazy", source, ("app.lib",), {"src/app/lib/__init__.py": "value = 1\n"}))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule("NO-LIB", "forbidden_dependency", source="app.consumer", target="app.lib")
     forbidden["include_type_checking"] = True

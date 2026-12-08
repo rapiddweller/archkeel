@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from test_report_product_page import _fake
 
 from tools import fixture_source, fixture_tree, report_gallery, report_gallery_page
 
@@ -89,6 +90,8 @@ def _build(tmp_path: Path, matrix: Path) -> tuple[int, Path]:
             str(matrix),
             "--archkeel",
             _stub(tmp_path),
+            "--root",
+            str(_fake(tmp_path / "repo", ["core", "shell", "studio"])),
             "--sha",
             "abc123",
             "--built-at",
@@ -399,6 +402,8 @@ def test_the_gallery_stages_reports_outside_the_output_dir_during_scans(tmp_path
             str(matrix),
             "--archkeel",
             f"{shlex.quote(sys.executable)} {shlex.quote(str(probe))}",
+            "--root",
+            str(_fake(tmp_path / "repo", ["core", "shell", "studio"])),
         ]
     )
     assert code == 0 and (out / "index.html").is_file()

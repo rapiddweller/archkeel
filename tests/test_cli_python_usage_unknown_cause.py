@@ -70,8 +70,11 @@ def test_a_held_route_names_its_cause_its_import_and_its_module(
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
         assert any(
             window["cause"].startswith("escaped_value:")
-            and {"path": "src/app/consumer.py", "line": 4}
-            in [frame["locations"].get(id_) for id_ in window["evidence"]]
+            and any(
+                {"path": "src/app/consumer.py", "line": 4}.items()
+                <= frame["locations"][id_].items()
+                for id_ in window["evidence"]
+            )
             for window in frame["windows"]["WINDOWS-ACCEPTED"]
         )
         return

@@ -12,10 +12,10 @@ import json
 from pathlib import Path
 
 import pytest
-from test_cli_core_only_scan import command
-from test_cli_core_uml_review import TS_MODULES, project, ts
-from test_collector_false_pass_sources import CONTRACT
+from test_collector_false_pass_sources import ROOT_NODE
 from ts_validate import _validate
+from v6_projects import rule
+from v6_tree import node
 
 USE = 'import * as ns from "../b/public";\nexport const a = ns;\n'
 NAMED = 'import { visible } from "../b/public";\nexport const a = visible;\n'
@@ -24,19 +24,21 @@ NAMED = 'import { visible } from "../b/public";\nexport const a = visible;\n'
 def _frame(
     tmp_path: Path, release_core: Path, use: str, public: list[str], files: dict
 ) -> dict | None:
-    a, b = CONTRACT["components"]
-    rule = {**CONTRACT["rules"][0], "id": "IFACE", "kind": "interface_boundary"}
-    contract = {
-        **CONTRACT,
-        "components": [a, {**b, "public": public}],
-        "rules": [*CONTRACT["rules"], rule],
+    """The node `b` publishes the ports in `public`. A symbol entry is refused where it is
+    written (`module:name`), so the plants that list names have no verdict."""
+    root = {**ROOT_NODE, "rules": [*ROOT_NODE["rules"], rule("IFACE", "interface_boundary")]}
+    lib = node("b", **({"modules": public} if public else {}))
+    files = {
+        ".archkeel.json": json.dumps(root),
+        "src/b/.archkeel.json": json.dumps(lib),
+        "src/a/a.ts": use,
+        **files,
     }
-    files = {"architecture-contract.json": json.dumps(contract), "src/a/a.ts": use, **files}
     result = _validate(tmp_path, release_core, files)
     if any(":" in entry for entry in public):
         text = json.dumps(result)
-        assert result["exit_code"] == 2 and "IFACE" in text, result
-        assert all(entry in text for entry in public if ":" in entry), result
+        assert result["exit_code"] == 2 and "frame" not in result, result
+        assert next(entry for entry in public if ":" in entry) in text, result
         return None
     return result["frame"]
 
@@ -116,13 +118,8 @@ def test_a_hop_that_cannot_be_read_gives_unknown_with_its_cause(
 
 
 def test_a_runtime_export_is_an_open_window(release_core: Path, tmp_path: Path) -> None:
-    plant = ts(
-        TS_MODULES,
-        [],
-        files={"src/a/one.ts": "const choose = () => ({ value: 1 });\nexport = choose();\n"},
-    )
-    result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
-    frame = result["frame"]
+    source = "const choose = () => ({ value: 1 });\nexport = choose();\n"
+    frame = _validate(tmp_path, release_core, {"src/a/one.ts": source})["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     windows = frame["windows"]["WINDOWS-ACCEPTED"]
     window = next(window for window in windows if "Runtime export value" in window["cause"])

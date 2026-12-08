@@ -13,18 +13,9 @@ from pathlib import Path
 import pytest
 
 CONTRACT = """{
-  "schema_version": "2.1.0",
-  "components": [
-    {
-      "id": "COMP-APP",
-      "label": "app",
-      "packages": ["app"],
-      "responsibilities": ["The small planted application."],
-      "forbidden_responsibilities": ["Nothing else."],
-      "provenance": ["docs/why.md"],
-      "decided_by": "architect"
-    }
-  ],
+  "schema": "archkeel-contract-6",
+  "id": "app",
+  "responsibilities": ["The small planted application."],
   "rules": [
     {
       "id": "APP-NO-MODULE-CYCLES",
@@ -41,7 +32,6 @@ CONFIG = """[scan]
 language = "python"
 roots = ["app"]
 namespace = "app"
-contract = "architecture-contract.json"
 """
 FILES = {
     "app/__init__.py": "",
@@ -49,7 +39,7 @@ FILES = {
     "app/b.py": "from app import a\n\n\ndef two():\n    return a.one()\n",
     "docs/why.md": "The modules of the planted project use each other in one direction.\n",
     "archkeel.toml": CONFIG,
-    "architecture-contract.json": CONTRACT,
+    ".archkeel.json": CONTRACT,
 }
 
 

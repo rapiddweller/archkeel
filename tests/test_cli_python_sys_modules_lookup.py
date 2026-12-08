@@ -56,7 +56,7 @@ HELD = {
 
 def probe(release_core: Path, root: Path, source: str) -> tuple[dict[str, str], bool]:
     tree(root, None)
-    client = root / "src/app/client.py"
+    client = root / "src/app/client/__init__.py"
     client.write_text(client.read_text() + "\n\n" + source)
     who = ["-c", "user.name=t", "-c", "user.email=t@t"]
     for step in (["add", "-A"], [*who, "commit", "-qm", "probe"]):

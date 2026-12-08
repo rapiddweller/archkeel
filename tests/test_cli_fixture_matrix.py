@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from core_support import run
 from explorer_support import browser, serve
-from test_cli_native_python_imports import command, verdict
+from test_cli_native_python_imports import command
 
 from archkeel.cli import core_only
 from tools import fixture_source
@@ -49,7 +49,9 @@ def test_run_names_are_unique_and_safe_as_directory_names() -> None:
 def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     scan = _scan(entry)
     assert entry["language"] == scan.get("language", "python")
-    assert entry["contract"] == [scan["contract"]]
+    # The key `contract` is refused by name (5.0): the tree is found from the root node.
+    assert "contract" not in scan
+    assert (FIXTURES / entry["root"] / ".archkeel.json").is_file()
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
 
 
@@ -69,7 +71,8 @@ def test_fixture_matches_its_product_expectation(
         monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "empty-facts"))
     edits = entry.get("plant", {}).get("edits")
     with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
-        flags = ["--config", entry["config"]] if entry.get("config") else []
+        flags = ["--system"] if entry.get("system") else []
+        flags += ["--config", entry["config"]] if entry.get("config") else []
         timeout = 900 if entry["language"] == "rust" else 60
         result = command(
             release_core, root, "--json", *flags, verb=entry["command"], timeout=timeout
@@ -191,16 +194,10 @@ def _at(location: dict, site: dict) -> bool:
     return all(location.get(key) == value for key, value in site.items())
 
 
-def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
-    rule = "store:STORE-REQUIRES-COMPLETE"
-    shop = FIXTURES / "F-architecture"
-    assert verdict(release_core, shop)["frame"]["rules"][rule][1] == "PASS"
-    edit = {"path": "shop/store/__init__.py", "append": "\nfrom shop.store.sqlite import vacuum\n"}
-    with fixture_tree(shop, [edit]) as root:
-        frame = verdict(release_core, root)["frame"]
-    assert frame["rules"][rule][1] == "FAIL"
-    [finding] = frame["details"][rule]
-    assert (finding["source"], finding["target"]) == ("shop.store", "shop.store.sqlite")
+# Not claimed (the store's sub-components are gone): the package entry point `shop.store` belongs
+# to the repository component, so importing the housekeeping module from it is refused. A v6 node
+# owns a directory, and `shop/store/` is one node: its files share one owner. The guarantee that
+# stays is the peer rule `STORE-PEERS-ISOLATED` (repository and sqlite do not import each other).
 
 
 def test_the_scope_line_counts_the_gaps_that_the_report_lists(
