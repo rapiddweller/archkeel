@@ -85,6 +85,9 @@ pub(crate) struct Usable {
     /// The path and digest of each node file of a marker-6 tree, children included. The frame binds them
     /// independently of how the model reads the tree (Codex #2496).
     pub(crate) node_files: Vec<(String, String)>,
+    /// The revision of the whole tree: the digest of every node file path and content (`ContractRevision`). The frame
+    /// names the contract by it. Empty when the tree has no revision.
+    pub(crate) revision: String,
     /// The directories that `scan.exclude` took out of the node walk, and the node files that this skipped.
     pub(crate) node_walk: NodeWalk,
 }
@@ -160,6 +163,11 @@ pub(crate) fn usable_of_tree(tree: &ContractTree) -> Usable {
         root,
         holds: tree.holds().clone(),
         directories: true,
+        revision: tree
+            .revision()
+            .as_ref()
+            .map(|revision| revision.digest().as_text().to_owned())
+            .unwrap_or_default(),
         node_files: tree
             .revision()
             .iter()
