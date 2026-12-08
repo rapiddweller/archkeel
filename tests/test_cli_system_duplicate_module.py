@@ -38,14 +38,62 @@ def _repo(tmp_path: Path) -> Path:
     return root
 
 
-def _validate(root: Path, binary: Path, mp: pytest.MonkeyPatch) -> tuple[int, dict[str, Any]]:
+def _validate(
+    root: Path, binary: Path, mp: pytest.MonkeyPatch, verb: str = "validate", *flags: str
+) -> tuple[int, dict[str, Any]]:
     mp.setattr(core_only, "locate_core", lambda: binary)
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         code = core_only.run(
-            ["validate", "--system", "--root", str(root), "--config", ALPHA, "--json"]
+            [verb, "--system", "--root", str(root), "--config", ALPHA, "--json", *flags]
         )
     return code, json.loads(output.getvalue())
+
+
+# One rule of each class that reads the joined graph: dependency, interface, structure,
+# ownership, content (public names, file sizes) and external dependency.
+CLASSES = [
+    {
+        "id": "SIZE",
+        "kind": "file_size",
+        "max_lines": 1000,
+        "source": {"include": ["alpha/**/*.py", "beta/**/*.py"]},
+    },
+    {"id": "ASSIGN", "kind": "complete_assignment", "source": "a"},
+    {
+        "id": "FORBID",
+        "kind": "forbidden_dependency",
+        "source": "b",
+        "target": "a",
+        "include_type_checking": False,
+    },
+    {"id": "EXTSCOPE", "kind": "complete_external_scope", "source": "a"},
+    {
+        "id": "EXTDEP",
+        "kind": "external_dependency_scope",
+        "dependency": "requests",
+        "allowed_sources": ["a"],
+    },
+    {
+        "id": "SIBLING",
+        "kind": "sibling_isolation",
+        "members": ["alpha", "beta"],
+        "include_type_checking": False,
+    },
+    {"id": "UNUSED", "kind": "unused_public", "source": "a"},
+    {"id": "IFACE", "kind": "interface_boundary", "include_type_checking": False},
+    {"id": "LAYERS", "kind": "layer_order", "layers": ["alpha", "beta"]},
+]
+
+
+def _with_every_class(root: Path) -> None:
+    node = root / ".archkeel.json"
+    document = json.loads(node.read_text())
+    for rule in CLASSES:
+        rule.update(rationale="Plant.", provenance=["docs/target.md"], decided_by="architect")
+    document["rules"] += CLASSES
+    node.write_text(json.dumps(document))
+    commit_tree(root)
 
 
 def _same_module_in_beta(root: Path) -> None:
@@ -87,14 +135,35 @@ def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
 ) -> None:
     root = _repo(tmp_path)
     _same_module_in_beta(root)
-    code, document = _validate(root, release_core, monkeypatch)
-    # A refusal by name: the run is UNKNOWN (exit 2), no rule reads PASS,
-    # and each held rule names the duplicate.
+    _with_every_class(root)
+    code, document = _validate(root, release_core, monkeypatch, "report", "--topology")
+    # A refusal by name: the run is UNKNOWN (exit 2) and no rule reads PASS.
     assert (code, document["status"], document["exit_code"]) == (2, "UNKNOWN", 2)
     frame = document["frame"]
-    assert {verdict for _, verdict in frame["rules"].values()} == {"UNKNOWN"}
+    assert "PASS" not in {verdict for _, verdict in frame["rules"].values()}
+    # (1) The refusal names the module and each part that holds it, by namespace and scan roots.
     refusal = (
-        'the parts of the system cannot be joined: DuplicateModule { module: "a", parts: [0, 1] }'
+        "the parts of the system cannot be joined: "
+        'DuplicateModule: the module "a" is held by 2 parts: '
+        'namespace ["a"] with scan roots ["alpha/src"]; '
+        'namespace ["a"] with scan roots ["beta/src"]'
     )
-    held = {gap["subject"]: gap["reason"] for gap in frame["gaps"] if gap["kind"] == "tree_scope"}
-    assert held == {"CYCLES": refusal, "REQUIRES": refusal}
+    gaps = frame["gaps"]
+    held = {gap["subject"]: gap["reason"] for gap in gaps if gap["kind"] == "tree_scope"}
+    # (3) Each rule that reads the joined graph is held with the refusal: none reads PASS.
+    assert set(held) == {"CYCLES", "REQUIRES", *(rule["id"] for rule in CLASSES)}
+    assert set(held.values()) == {refusal}
+    # (2) The topology of the ambiguous join is empty and says that it is incomplete.
+    topology = frame["topology"]
+    assert topology["complete"] is False and topology["gaps"]
+    assert {key: topology["total"][key] for key in ("components", "modules", "edges")} == {
+        "components": 0,
+        "modules": 0,
+        "edges": 0,
+    }
+    assert topology["modules"] == topology["edges"] == topology["components"] == []
+    text = io.StringIO()
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    with contextlib.redirect_stdout(text):
+        core_only.run(["validate", "--system", "--root", str(root), "--config", ALPHA, "--text"])
+    assert 'the module "a" is held by 2 parts' in text.getvalue(), text.getvalue()
