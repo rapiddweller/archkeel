@@ -79,3 +79,75 @@ fn without_its_premise_the_row_has_nothing_to_show() {
     let result = published(false);
     assert!(result["premises"].as_array().unwrap().is_empty());
 }
+
+fn grouped(reasons: &[(&str, &str)]) -> Value {
+    let gaps: Vec<Value> = reasons
+        .iter()
+        .enumerate()
+        .map(|(n, (kind, reason))| {
+            json!({"id": format!("G{n}"), "kind": kind, "reason": reason, "evidence": [format!("E{n}")]})
+        })
+        .collect();
+    let places: Map<String, Value> = (0..reasons.len())
+        .map(|n| {
+            (
+                format!("E{n}"),
+                json!({"path": format!("src/m{n}.ts"), "line": n + 1}),
+            )
+        })
+        .collect();
+    let parts = json!({"mode": "verification", "collection_gaps": gaps, "locations": places});
+    let publication = RulePublication::default();
+    let run = Run {
+        status: Conformity::Unknown,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let Value::Object(parts) = parts else {
+        return Value::Null;
+    };
+    serde_json::to_value(Verification::of(&run, &parts)).unwrap_or(Value::Null)
+}
+
+#[test]
+fn collection_gaps_are_grouped_by_kind_and_cause_largest_first() {
+    let mut rows = vec![("source_resolution_gap", "dynamic_import: a"); 2];
+    rows.extend(vec![("source_resolution_gap", "Unresolved module: ./x"); 5]);
+    rows.push(("import_system_change", "other"));
+    let result = grouped(&rows);
+    let groups = result["gap_groups"].as_array().unwrap();
+    assert_eq!(groups[0]["kind"], "source_resolution_gap");
+    assert_eq!(groups[0]["count"], 7);
+    let causes = groups[0]["causes"].as_array().unwrap();
+    assert_eq!(causes[0]["cause"], "Unresolved module");
+    assert_eq!(causes[0]["count"], 5);
+    assert_eq!(causes[0]["example_locations"][0]["path"], "src/m2.ts");
+    assert_eq!(causes[1]["cause"], "dynamic_import");
+    assert_eq!(groups[1]["kind"], "import_system_change");
+    // The count of the groups is the count of the gaps: nothing is dropped or counted twice.
+    assert_eq!(result["gaps_count"], 8);
+}
+
+#[test]
+fn imports_of_missing_packages_are_counted_by_package_and_paths_are_no_package() {
+    let mut rows = vec![("source_resolution_gap", "Unresolved module: react"); 3];
+    rows.extend(vec![
+        (
+            "source_resolution_gap",
+            "Unresolved module: @tanstack/react-query/build"
+        );
+        2
+    ]);
+    rows.push(("source_resolution_gap", "Unresolved module: ./local"));
+    let result = grouped(&rows);
+    let found = &result["missing_packages"];
+    assert_eq!(found["count"], 5);
+    assert_eq!(found["packages"][0]["name"], "react");
+    assert_eq!(found["packages"][1]["name"], "@tanstack/react-query");
+    assert_eq!(
+        grouped(&[("source_resolution_gap", "Unresolved module: ../up")])["missing_packages"],
+        Value::Null
+    );
+}

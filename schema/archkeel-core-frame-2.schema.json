@@ -321,30 +321,21 @@
     }
   ],
   "$defs": {
-    "RuleRow": {
+    "PackageCount": {
       "type": "object",
       "properties": {
-        "id": {
+        "name": {
           "type": "string"
         },
-        "kind": {
-          "type": "string"
-        },
-        "status": {
-          "$ref": "#/$defs/Conformity"
-        },
-        "rationale": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         }
       },
       "required": [
-        "id",
-        "kind",
-        "status",
-        "rationale"
+        "name",
+        "count"
       ],
       "additionalProperties": false
     },
@@ -1780,42 +1771,30 @@
       "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
       "additionalProperties": false
     },
-    "PremiseRow": {
+    "MissingPackages": {
       "type": "object",
       "properties": {
-        "rule": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackageCount"
+          }
+        },
+        "guidance": {
           "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "subject": {
-          "type": "string"
-        },
-        "premise_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "decided_by": true,
-        "authored_by": true,
-        "approved_by": {
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
       "required": [
-        "rule",
-        "kind",
-        "subject",
-        "premise_id",
-        "decided_by",
-        "authored_by",
-        "approved_by"
+        "count",
+        "packages",
+        "guidance"
       ],
+      "description": "The imports of packages that the scan did not find installed, by package name.",
       "additionalProperties": false
     },
     "ExplorerPart": {
@@ -16449,6 +16428,22 @@
           "items": {
             "$ref": "#/$defs/RuleRow"
           }
+        },
+        "gap_groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GapGroup"
+          }
+        },
+        "missing_packages": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MissingPackages"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -16466,7 +16461,9 @@
         "premises",
         "assumption",
         "excluded_sources",
-        "rules"
+        "rules",
+        "gap_groups",
+        "missing_packages"
       ],
       "description": "The published result of one verification run (the key `verification` of the frame).",
       "additionalProperties": false
@@ -16737,6 +16734,133 @@
         "holds",
         "guidance",
         "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "PremiseRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "premise_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_by": true,
+        "authored_by": true,
+        "approved_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "kind",
+        "subject",
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by"
+      ],
+      "additionalProperties": false
+    },
+    "RuleRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "GapGroup": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "causes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GapCause"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "count",
+        "causes"
+      ],
+      "description": "The collection gaps of one kind, by cause. The cause is the reason up to its first colon.",
+      "additionalProperties": false
+    },
+    "GapCause": {
+      "type": "object",
+      "properties": {
+        "cause": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "example_reason": {
+          "type": "string"
+        },
+        "example_locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cause",
+        "count",
+        "example_reason",
+        "example_locations",
+        "guidance"
       ],
       "additionalProperties": false
     }

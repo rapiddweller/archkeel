@@ -36,18 +36,10 @@ def _violations(count: int) -> dict:
     return document
 
 
-def test_each_violation_is_listed_and_asked_to_be_removed(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_each_violation_is_listed_as_a_finding(capsys: pytest.CaptureFixture[str]) -> None:
     _, text = _run(_violations(2), ["validate", "--text"], capsys)
-    assert "remove the 2 violations" in text and "Violations (2):" in text
-
-
-def test_a_repeated_line_is_one_line_with_a_count(capsys: pytest.CaptureFixture[str]) -> None:
-    document = _violations(2)
-    document["details"]["R1"][1] = dict(document["details"]["R1"][0])
-    _, text = _run(document, ["validate", "--text"], capsys)
-    assert text.count("R1: forbidden dependency: app.m0 -> app.b") == 1 and "(x2)" in text
+    assert "Findings (proven violations): 2" in text and "Findings (2)" in text
+    assert text.count("[FAIL] R1") == 2 and "app.m0 -> app.b" in text and "app.m1 -> app.b" in text
 
 
 def test_the_call_summary_shows_the_percentage_and_the_meaning() -> None:

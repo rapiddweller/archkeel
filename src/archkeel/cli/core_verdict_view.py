@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import GAP_ACTIONS, kind_label, readable
+from .core_words import GAP_ACTIONS, kind_label, plain, readable
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -64,7 +64,8 @@ def _label(status: str) -> str:
 
 
 def _text(value: object) -> str:
-    return readable(str(value))
+    """A text of the core in plain words: no issue or decision number, real module characters."""
+    return readable(plain(str(value)))
 
 
 def _place(places: object) -> str:
@@ -231,6 +232,7 @@ class _Writer:
         out = self.section(
             "Coverage gaps (not violations)", int(str(self.result.get("gaps_count", len(rows))))
         )
+        out += self.causes()
         for row in rows:
             code = row.get("action")
             action = f"action: {_action(str(code))}" if code else ""
@@ -244,6 +246,43 @@ class _Writer:
                 action,
             )
         return out + self.more(more, "gaps")
+
+    def causes(self) -> list[str]:
+        """The collection gaps by kind and cause, and the imports of packages that are missing."""
+        out: list[str] = []
+        for group in self.rows("gap_groups"):
+            label = kind_label(str(group.get("kind")))
+            causes = [c for c in _items(group.get("causes")) if isinstance(c, Mapping)]
+            if len(causes) > 1:
+                out.append(f"  {group.get('count')} x {label}, in {len(causes)} causes:")
+                shown = causes if self.limit is None else causes[:CAUSES_SHOWN]
+                for cause in shown:
+                    out.append(f"      {cause.get('count')} x {_cause_words(cause)}")
+                    out.append(f"          e.g. {_example(cause)}")
+                if hidden := len(causes) - len(shown):
+                    word = "cause" if hidden == 1 else "causes"
+                    out.append(f"      and {hidden} more {word} (--all lists them)")
+            else:
+                for cause in causes:
+                    out.append(f"  {cause.get('count')} x {_one_cause(label, cause)}")
+                    if cause.get("guidance"):
+                        out.append(f"      Fix: {cause['guidance']}")
+        packages = self.result.get("missing_packages")
+        if isinstance(packages, Mapping):
+            names = [
+                str(p.get("name"))
+                for p in _items(packages.get("packages"))
+                if isinstance(p, Mapping)
+            ]
+            shown_names = names[:PACKAGES_SHOWN]
+            rest = len(names) - len(shown_names)
+            listed = ", ".join(shown_names) + (f" and {rest} more" if rest else "")
+            out.append(
+                f"  {packages.get('count')} imports point to packages that could not be found "
+                f"(most likely not installed): {listed}"
+            )
+            out.append(f"      Fix: {packages.get('guidance')}")
+        return out
 
     def more(self, count: int, noun: str) -> list[str]:
         return [f"  and {count} more {noun}; use --all or --json"] if count else []
@@ -263,6 +302,31 @@ class _Writer:
 def _action(code: str) -> str:
     """The words of a gap action that the core named, or the code when the shell has none."""
     return next((words for known, words in GAP_ACTIONS.items() if str(known) == code), code)
+
+
+NOT_FOUND_CAUSE: Final = "project_module_not_found"
+NOT_FOUND_WORDS: Final = "an imported module that has no file in the scan"
+CAUSES_SHOWN: Final = 3
+PACKAGES_SHOWN: Final = 5
+
+
+def _cause_words(cause: Mapping[str, object]) -> str:
+    return NOT_FOUND_WORDS if cause.get("cause") == NOT_FOUND_CAUSE else _text(cause.get("cause"))
+
+
+def _example(cause: Mapping[str, object]) -> str:
+    where = _place(cause.get("example_locations"))
+    place = f" ({where})" if cause.get("example_locations") else ""
+    return f"{_text(cause.get('example_reason'))}{place}"
+
+
+def _one_cause(label: str, cause: Mapping[str, object]) -> str:
+    """A kind with one cause: the form `label: reason`, or the missing module with its place."""
+    if cause.get("cause") == NOT_FOUND_CAUSE:
+        name = str(cause.get("example_reason")).removeprefix(NOT_FOUND_CAUSE + ": ")
+        where = _place(cause.get("example_locations"))
+        return f"{NOT_FOUND_WORDS}\n      {where}: {_text(name)}"
+    return f"{label}: {_text(cause.get('example_reason'))}"
 
 
 def render_rules(result: Mapping[str, object]) -> str:
