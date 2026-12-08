@@ -6,8 +6,8 @@
 // calls the TypeScript and Rust collectors (AD-406, AD-454).
 
 use archkeel_facts::envelope::{Profile, Provenance, SectionName};
+use archkeel_facts::protocol::reply_version;
 use archkeel_snapshot::test_tree::Tree;
-use archkeel_wire::protocol::reply_version;
 use serde_json::json;
 
 use super::{decode, typed_reply};

@@ -54,9 +54,9 @@ pub mod type_reach_facts;
 mod type_reach_written;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
+use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
-use archkeel_wire::protocol::Version;
 
 pub use crate::claims::check;
 pub use crate::collect::WorkspaceMembers;

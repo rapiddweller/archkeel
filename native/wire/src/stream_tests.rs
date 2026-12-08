@@ -14,7 +14,7 @@ use archkeel_facts::envelope::{source_digest, Profile, Reply, Role};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 
 use super::*;
-use crate::protocol::Version;
+use archkeel_facts::protocol::Version;
 use archkeel_facts::{GapFact, ImportFact};
 
 fn input(path: &str, digest: char, role: Role) -> Input {
