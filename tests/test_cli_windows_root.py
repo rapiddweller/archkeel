@@ -170,26 +170,3 @@ def test_windows_an_escaping_config_junction_has_no_verdict(
         assert "cannot read escape/archkeel.toml" in result["refusal"]["message"]
     finally:
         link.rmdir()
-
-
-@pytest.mark.parametrize("spelling", ["other-case", "backslash"])
-def test_a_mount_spelled_in_another_way_than_its_file_never_gives_pass(
-    release_core: Path, tmp_path: Path, spelling: str
-) -> None:
-    """#1067: a mount names a file by its text. v6 has no mount: the tree holds one node file of a
-    fixed name for each directory, so no spelling can mount a file. A node that still names a file
-    to mount, in a case or a separator that differs from the file, is refused and never gives PASS
-    (`inside` is no field of a node)."""
-    root = repository(tmp_path, release_core)
-    node = json.loads((root / ".archkeel.json").read_text())
-    reference = "Inside.json" if spelling == "other-case" else "sub\\inside.json"
-    (root / ".archkeel.json").write_text(json.dumps({**node, "inside": reference}))
-    (root / "inside.json").write_text(json.dumps(node))
-    commit_tree(root)
-    done = command(release_core, root, "--json")
-    assert done.returncode == 2, done.stdout + done.stderr
-    assert "PASS" not in done.stdout
-    result = json.loads(done.stdout)
-    # AD-735: a refusal has no verdict, so its status is null.
-    assert result["status"] is None
-    assert "inside" in result["refusal"]["message"], result

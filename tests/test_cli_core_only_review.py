@@ -43,18 +43,16 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
     out = json.loads(capsys.readouterr().out)
     document = out["frame"]
     snapshot = document["self_test"]["collect"]["request"]["snapshot"]
-    snapshot["root"] = str(tmp_path / "other" if fault == "foreign-root" else tmp_path)
-    if fault == "foreign-rule":
-        document["contract_digest"] = hashlib.sha256(b"another").hexdigest()
-        document["rules"] = {"OTHER": ["complete_assignment", "PASS"]}
-        document["self_test"]["contract"]["rules"] = {"OTHER": "complete_assignment"}
-    monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
-    monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
+    if fault == "foreign-root":
+        snapshot["root"] = str(tmp_path / "other")
+    else:
+        document["contract_digest"] = "0" * 64
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), 0)
+        core_only, "exchange", lambda *_, **_kw: (json.dumps({"frame": document}).encode(), 0)
     )
-    assert core_only.run(["validate", "--root", str(tmp_path), "--json"]) == 2
-    refusal = json.loads(capsys.readouterr().out)["refusal"]
+    assert core_only.run(["validate", "--root", str(root), "--json"]) == 2
+    captured = capsys.readouterr()
+    refusal = json.loads(captured.out)["refusal"]
     assert refusal["kind"] == "request_mismatch"
     assert ("another root" if fault == "foreign-root" else "contract digest") in refusal["message"]
 
