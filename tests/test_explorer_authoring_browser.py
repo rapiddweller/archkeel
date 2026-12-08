@@ -19,7 +19,8 @@ import pytest
 from explorer_authoring import git_diff, git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel.cli.core_contract import apply_edit, read_revision
+from archkeel import explorer_mcp
+from archkeel.cli.core_contract import apply_edit, read_revision, read_tree
 
 B = "src/app/b/.archkeel.json"
 A = "src/app/a/.archkeel.json"
@@ -248,7 +249,9 @@ def test_a_saved_edit_makes_the_old_result_historical_and_the_new_one_a_draft_of
         with studio_editor(scan, release_core, tmp_path / "profile", gate=gate) as ed:
 
             def digest() -> str:
-                return ed.page.evaluate("document.getElementById('ce-revision').dataset.revision")
+                return ed.page.evaluate(
+                    "document.getElementById('ce-revision').dataset.architecture"
+                )
 
             ed.page.evaluate("document.getElementById('studio-more').open = true")
             ed.page.evaluate("document.getElementById('verification').open = true")
@@ -276,7 +279,7 @@ def test_a_saved_edit_makes_the_old_result_historical_and_the_new_one_a_draft_of
             ed.wait(f"{kind} === 'current' && {shown} !== {json.dumps(before)}")
             after = ed.page.evaluate(shown)
             assert after == digest()
-            assert after == read_revision(scan.root, release_core)
+            assert after == read_tree(scan.root, release_core)["architecture_revision"]
             status = ed.page.evaluate(
                 "document.getElementById('verification-status')?.dataset.status"
             )
@@ -288,3 +291,89 @@ def test_a_saved_edit_makes_the_old_result_historical_and_the_new_one_a_draft_of
             assert "authorized." not in ed.text("verification-draft").replace("not authorized.", "")
             # The revision of the editor is the one that the command line reads.
             assert read_revision(scan.root, release_core)[:12] in ed.text("ce-revision")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_layout_only_edit_moves_the_writer_revision_and_not_the_architecture_revision(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        before = read_tree(scan.root, release_core)
+        layout = {"op": "set_layout", "positions": [{"id": "a", "x": 1.0, "y": 2.0}]}
+        done = apply_edit(scan.root, release_core, before["revision"], layout)
+        assert done.applied, done
+        after = read_tree(scan.root, release_core)
+        assert after["revision"] != before["revision"], "placement is part of the Writer revision"
+        assert after["architecture_revision"] == before["architecture_revision"]
+        # The frame names the architecture revision: the layout does not change what it evaluated.
+        with _explore_scan(release_core, tmp_path / "cache2", scan.root) as again:
+            named = again.ask("verification")["verification"]["revision"]["contract_digest"]
+        assert named == before["architecture_revision"]
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_change_during_the_scan_labels_the_result_with_the_revision_that_the_core_evaluated(
+    release_core: Path, tmp_path: Path
+) -> None:
+    after_scan, scanned = threading.Event(), threading.Event()
+    shown = "document.getElementById('verification-draft')?.dataset.revision"
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(
+            scan, release_core, tmp_path / "profile", after_scan=after_scan, scanned=scanned
+        ) as ed:
+            ed.page.evaluate("document.getElementById('studio-more').open = true")
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            ed.fill("ce-component", "b")
+            ed.fill("ce-resp-text", "Evaluated.")
+            ed.press("ce-resp-add")
+            ed.press("ce-save")
+            ed.wait("document.getElementById('ce-rescan')?.dataset.phase === 'running'")
+            assert scanned.wait(60)
+            evaluated = read_tree(scan.root, release_core)
+            # The scan has run on this revision. Another writer saves before the result is served.
+            other = {"op": "add_responsibility", "component": "b", "text": "Later."}
+            assert apply_edit(scan.root, release_core, evaluated["revision"], other).applied
+            later = read_tree(scan.root, release_core)
+            assert later["architecture_revision"] != evaluated["architecture_revision"]
+            after_scan.set()
+            ed.wait("document.getElementById('ce-rescan')?.dataset.phase === 'done'")
+            ed.page.evaluate("document.getElementById('studio-more').open = true")
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            ed.wait(f"{shown} === {json.dumps(evaluated['architecture_revision'])}")
+            assert ed.page.evaluate(shown) != later["architecture_revision"]
+            ed.wait("document.getElementById('ce-changed') !== null")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_child_edit_and_a_rescan_show_the_full_revision_that_the_cli_and_mcp_read(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    shown = "document.getElementById('verification-draft')?.dataset.revision"
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile") as ed:
+            ed.page.evaluate("document.getElementById('studio-more').open = true")
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            ed.wait(f"({shown} ?? '') !== ''")
+            first = ed.page.evaluate(shown)
+            ed.fill("ce-component", "b")
+            ed.fill("ce-resp-text", "A child edit.")
+            ed.press("ce-resp-add")
+            ed.save()
+            ed.page.evaluate("document.getElementById('studio-more').open = true")
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            ed.wait(f"({shown} ?? '') !== '' && {shown} !== {json.dumps(first)}")
+            evaluated = ed.page.evaluate(shown)
+            # The whole value, 64 characters, as the CLI and MCP read it: no prefix compare.
+            tree = read_tree(scan.root, release_core)
+            assert len(evaluated) == 64 and evaluated == tree["architecture_revision"]
+            assert tree["revision"].startswith(evaluated)
+            registered: dict[str, object] = {}
+
+            class Server:
+                def tool(self, operation: object) -> None:
+                    registered[operation.__name__] = operation
+
+            explorer_mcp._contract_tools(Server(), scan.root)
+            assert registered["contract_revision"]()["revision"] == tree["revision"]
+            assert read_revision(scan.root, release_core) == tree["revision"]

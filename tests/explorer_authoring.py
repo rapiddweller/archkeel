@@ -91,6 +91,8 @@ def studio_editor(
     profile: Path,
     core_of: Callable[[], Path] | None = None,
     gate: threading.Event | None = None,
+    after_scan: threading.Event | None = None,
+    scanned: threading.Event | None = None,
 ) -> Iterator[Editor]:
     """Serve the snapshot with the one Writer, open Studio and the Edit tab."""
     server = _ExplorerServer(
@@ -106,10 +108,16 @@ def studio_editor(
         """The scan of the saved tree, as `archkeel explore` publishes it; a test can hold it."""
         if gate is not None:
             assert gate.wait(60), "the test never released the scan"
-        return scan.rescan(lease)
+        done = scan.rescan(lease)
+        if scanned is not None:
+            scanned.set()
+        if after_scan is not None:
+            # The Core has evaluated; the test changes the Contract before the result is served.
+            after_scan.wait(60)
+        return done
 
     if scan.rescan:
-        attach_rescan(server, scan.root, core, held, later)
+        attach_rescan(server, held, later)
     with later, server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
         try:

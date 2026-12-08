@@ -166,6 +166,12 @@ def _ask(root: Path, binary: Path, request: dict[str, object]) -> bytes:
     return raw
 
 
+def _architecture_revision(document: dict[str, object]) -> str | None:
+    revision = document.get("revision")
+    digest = revision.get("digest") if isinstance(revision, dict) else None
+    return digest if isinstance(digest, str) else None
+
+
 def read_tree(root: Path, binary: Path) -> dict[str, object]:
     """The marker-6 Contract as the Core reads it: the revision that the next edit must carry,
     and the node documents as they are written (`documents`, by repository-relative file)."""
@@ -178,6 +184,8 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
                 "revision": revision,
                 "documents": document.get("documents", {}),
                 "issues": document.get("issues", []),
+                # The tree revision without the layout part, as the Core publishes it. Read only.
+                "architecture_revision": _architecture_revision(document),
             }
         if as_text(document["outcome"], "outcome") != "completed":
             detail = json.dumps(document.get("issues"))[:300]
