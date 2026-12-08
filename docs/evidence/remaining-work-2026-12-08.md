@@ -23,6 +23,52 @@ Goal: ONE frozen SHA with green hosted CI, a legacy-free tree, Studio authoring 
 Critical path: 2 (Studio authoring) and 8 (owner decisions) -> 9 -> 10 -> 11. Largest uncertainty: task 2 and the 444 windows (403 of them TypeScript in Studio); a hosted-gate failure after the freeze adds one cycle of fixes and one more run.
 Confidence: 1, 3, 4, 6 are small and bounded (medium-high). 2, 9 and 10 are low: I did not measure the Studio authoring code, and the hosted gate never ran green. A calendar date for the freeze of 2026-12-13 is a plan, not a prediction.
 
+## Owner decision table (the one table for the owner)
+
+Nothing below is authorized yet. Every row is a PROPOSAL; a `Cargo.toml` entry or an observed use is not an authorization. I did not change any `decided_by` string.
+
+| # | Decision | Recommendation | Why |
+|---|---|---|---|
+| 1 | The 19 root rules marked `decided_by: agent` (18 `EXTERNAL-*` / `EXTERNAL-COMPLETE`, `LAYERS`) | Accept the external scopes as a group ONLY after rows 2 to 4 below; keep `LAYERS` as a proposal until row 3 | the old architect-decided contract had module-level scopes (196 `allowed_sources`); these are weaker (whole crates) |
+| 2 | External dependency scopes (table below) | Authorize per dependency; the rule checks `use` statements in the scan, not `Cargo.toml` | Cargo already limits what a crate may declare; the rule adds the check that code only uses what the crate declares |
+| 3 | `LAYERS`: foundation < transport < collector < collection < contract < model < evaluation < report < core | Keep as proposal. The direction matches the 47 crate pairs of the old architect-decided `requires` (all in the order). I did not re-justify each against the responsibility text: `store` (transport) is used by `model` (model) and `collect` (collection) which is in order; `contract` (above collection) is not used by any collector, which is in order | not evaluated: the rule is UNKNOWN in every self-check run (it waits on unresolved evidence) |
+| 4 | Generated-artifact scope (SIM-01): a distinct scope for generated code (serde/derive, generated TypeScript) | Decide whether a distinct scope exists at all; AJV: standard generation and esbuild stay, no heuristics, no blanket approval | 2661 gaps; 1000+ from serde/derive, 800+ from generated Studio code |
+| 5 | The 444 windows | No blanket approval. Each: code becomes a door, or a named approval by a person other than the author | 403 TypeScript, 28 Python `escaped_write`, 9 Rust callback handovers |
+| 6 | `NATIVE-INTERFACE-BOUNDARY` | Port after the interface design (ARC-02); it works through the real Core (default-deny tests) | not ported today |
+
+### External dependency review (PROPOSAL for every row)
+
+Kind: prod = `[dependencies]`, build = `[build-dependencies]`, dev = `[dev-dependencies]` (the rules do not allow dev use as such: dev code is in the scan only where tests are not excluded). Enforcement: the rule `EXTERNAL-<NAME>` reports an import of the dependency from a source outside the listed crates; it reads the code of the scan, not `Cargo.toml`. Authorization: none cited for any row; I found no decision record for these scopes.
+
+| Dependency | Crates (kind) | Architectural purpose | Proposed permission |
+|---|---|---|---|
+| serde | 12 crates (prod) | typed facts and frames on the wire | all crates that own a typed record: keep |
+| serde_json | 12 prod, eval dev | JSON text at the boundaries | same; `eval` and `model` should not need it in production: check |
+| schemars | eval, model, core, report, facts, contract (prod) | JSON Schema of frames and the grammar | `facts`, `contract`, `core`, `report`; question `eval`, `model` |
+| sha2 | python, facts, snapshot, store, contract, build-support (prod); report, dart-grammar (dev) | digests | `snapshot`, `store`, `facts`, `contract`; question `python`, `build-support` (digest logic belongs to `facts::identity` and `snapshot`) |
+| flate2 | wire, store (prod); 7 crates dev | compressed replies | `wire`, `store` only |
+| toml | python, collect (prod) | `archkeel.toml` and `pyproject.toml` | `collect` (configuration); `python` reads `pyproject` scripts: keep, say so |
+| tree_sitter | typescript, dart (prod); dart-grammar dev | parsers | the two collectors |
+| tree_sitter_typescript | typescript | TypeScript grammar | same |
+| tree_sitter_language | dart-grammar | the Dart grammar crate | same |
+| cc | dart-grammar (build) | compiles the C grammar | same |
+| syn, proc_macro2 | rust (prod) | reads Rust source | `rust` only |
+| ruff_python_parser / _ast / _text_size | python (prod) | reads Python source | `python` only |
+| saphyr | dart (prod) | reads `pubspec.yaml` | `dart` only |
+| unicode_ident | contract (prod) | names in the grammar | `contract` only |
+
+## Grant review: 8486 -> 71 -> 69
+
+| Class | Count | Evidence |
+|---|---|---|
+| migrated: carried from the old requires and public lists | 47 crate pairs, 1210 public items, 474 distinct target modules used | `native/architecture-contract.json` before `ea1bca38a`; every grant text names its origin |
+| newly authorized by intent (not in the old lists) | `facts.inventory_written` to `rust` and `collect`; `collect` to `facts` (6 operations), to `snapshot` (3); the four collectors' entry points at their published path | commits `4e8d348be` and its parents; the reason is in each grant text; DRAFT, the owner confirms |
+| removed dependency (a production edge that vanished) | crate level: 0 (48 Cargo edges between the Archkeel crates in the base and in the head); module level: not measured | `git diff` of the 17 `Cargo.toml`: only `test-support` features added |
+| consolidated interface | 4 collector nodes cut to their real entry points (183 carried operations -> 13); the old `provides` of `collect` replaced by the Compiler owner's narrow lists | `f230f8132`, `4e8d348be` |
+| remaining violations (findings) | 69: core->contract 37, eval->contract 17, eval->model 5, report->contract 5, core->eval 4, report->facts 1 | `self-check-findings-2026-12-08.md`; routed to `harness-fix-1` |
+
+The reduction from 8486 is NOT evidence of removed coupling: no import was removed; crossings were named instead. 0 crate-level edges vanished.
+
 ## Findings: audit criterion, status, evidence
 
 Status: REMOVED / PARTIAL / NOT REMOVED / UNKNOWN. "Independent verification" is empty everywhere: nothing has been verified by a second person yet. Candidate commit: none yet; the head for each row is the SHA in the evidence column.
