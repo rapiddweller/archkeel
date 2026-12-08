@@ -85,6 +85,23 @@ fn imports_of(parts: &mut [Graph]) -> Result<Vec<Import>, JoinRefusal> {
         .collect())
 }
 
+/// The names that the records bind and the platform names of the groups, united.
+fn names_and_builtins(groups: &[Graph]) -> (imports::Names, Vec<String>) {
+    let mut named = imports::Names::default();
+    let mut builtins: Vec<String> = Vec::new();
+    for group in groups {
+        named.extend(group.names.clone());
+        let new: Vec<String> = group
+            .builtins
+            .iter()
+            .filter(|builtin| !builtins.contains(*builtin))
+            .cloned()
+            .collect();
+        builtins.extend(new);
+    }
+    (named, builtins)
+}
+
 /// The profile of each module of a system of several profiles, by module name.
 fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, String> {
     groups
@@ -261,19 +278,7 @@ impl Graph {
             (&package_measured, &package_edges),
         );
         let module_profiles = module_profiles_of(&groups);
-        let mut named = imports::Names::default();
-        let mut builtins: Vec<String> = Vec::new();
-        for group in &groups {
-            named.extend(group.names.clone());
-            builtins.extend(
-                group
-                    .builtins
-                    .iter()
-                    .filter(|b| !builtins.contains(*b))
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            );
-        }
+        let (named, builtins) = names_and_builtins(&groups);
         Ok(Graph {
             modules,
             packages,
@@ -289,7 +294,10 @@ impl Graph {
                 .collect(),
             names: named,
             macro_bodies,
-            published: None,
+            published: groups.iter().try_fold(Vec::new(), |mut all, group| {
+                all.extend(group.published.clone()?);
+                Some(all)
+            }),
             module_edges,
             package_edges,
             module_measures: module_measured.measures,
@@ -298,7 +306,14 @@ impl Graph {
             cycles,
             observed: joined_observed(&groups),
             builtins,
-            constructs: Constructs::default(),
+            // The sites are keyed by module: the union serves a rule over modules of any profile. The flags, the
+            // capabilities and the limit stay in the graph of each profile (`constructs_under`).
+            constructs: Constructs::joined(
+                groups
+                    .iter()
+                    .map(|group| group.constructs.clone())
+                    .collect(),
+            ),
             symbols: None,
             written_doors: None,
             configuration_imports: None,

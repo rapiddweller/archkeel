@@ -129,7 +129,7 @@ fn receipt(
     selected: (&[ConstructMatch<'_>], Option<&Reason>, bool),
     holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
-    let inventory = model.graph().constructs();
+    let inventory = model.graph().constructs_under(rule.source().as_text());
     holds.extend(inventory.limit.iter().cloned());
     let mut work = Work(4_000_000);
     let modules = model.graph().modules().len();
@@ -195,7 +195,7 @@ fn receipt(
         );
     }
     if rule.selector().is_some() {
-        selector_receipt(inventory, model, rule, &mut work, selected, holds)?;
+        selector_receipt(&inventory, model, rule, &mut work, selected, holds)?;
     }
     Ok(())
 }
@@ -238,8 +238,13 @@ fn selector_receipt(
     (matches, hold, selected_subject): (&[ConstructMatch<'_>], Option<&Reason>, bool),
     holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
-    let observed = model.graph().observed();
-    let complete = observed.construct_selectors() && observed.inventory_complete();
+    let complete = model
+        .graph()
+        .evidence_under(rule.source().as_text())
+        .iter()
+        .all(|graph| {
+            graph.observed().construct_selectors() && graph.observed().inventory_complete()
+        });
     if !complete {
         holds.push(Cause::Receipt("the selector inventory is not complete").into());
     }

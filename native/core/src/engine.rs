@@ -185,7 +185,7 @@ impl Engine {
             if let Some(reply) = self.reply() {
                 let intent = contract.collection_intent();
                 let producer = archkeel_collect::LanguagePrepared::language_of(reply);
-                crate::capability::Capability::requirements(producer, &intent)
+                crate::capability::Capability::requirements(producer, &intent, "")
                     .map_err(ContractState::Refused)?;
             }
             Ok(contract)
@@ -332,26 +332,12 @@ fn derive_model(
             for (reply, settings) in others {
                 graphs.push(part(reply, settings)?);
             }
-            Graph::join(graphs)
-                .map_err(|refusal| {
-                    Reason::from(Cause::InputHold(
-                        GapKind::TreeScope,
-                        format!("the parts of the system cannot be joined: {refusal:?}"),
-                    ))
-                })
-                // The rules read the evidence of one profile until they read the profiles of their components.
-                .and_then(|graph| {
-                    if graph.is_mixed() {
-                        Err(Reason::from(Cause::InputHold(
-                            GapKind::TreeScope,
-                            "the parts of the system cannot be joined: the rules do not yet read the evidence of \
-                             each profile"
-                                .to_owned(),
-                        )))
-                    } else {
-                        Ok(graph)
-                    }
-                })
+            Graph::join(graphs).map_err(|refusal| {
+                Reason::from(Cause::InputHold(
+                    GapKind::TreeScope,
+                    format!("the parts of the system cannot be joined: {refusal:?}"),
+                ))
+            })
         }),
         (None, _) => Err(Reason::MissingInput(Input::Reply)),
         (_, None) => Err(Reason::MissingInput(Input::Settings)),

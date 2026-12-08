@@ -25,6 +25,7 @@ use crate::imports::{self, FixedRuntimeLoad, Import};
 use crate::modules::{self, Module, Package};
 use crate::needs::Needs;
 use crate::observed::{self, Observed};
+use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
@@ -299,6 +300,84 @@ impl Graph {
         self.module_profiles.get(module).map(String::as_str)
     }
 
+    /// The graph that holds the evidence of the profile of `module`: this graph when it has one profile, `None` for a
+    /// module of no profile of a system of several.
+    pub fn evidence_of(&self, module: &str) -> Option<&Graph> {
+        if self.profile_graphs.is_empty() {
+            return Some(self);
+        }
+        self.profile_graph(self.module_profiles.get(module)?)
+    }
+
+    /// The capabilities of the profile of `module`; the conjunction is not defined across profiles, so a module of no
+    /// profile has none.
+    pub fn analysis_of(&self, module: &str) -> Option<&AnalysisCapabilities> {
+        self.evidence_of(module)
+            .map(|graph| graph.observed.analysis())
+    }
+
+    /// The graph of each profile: this graph when it has one profile.
+    pub fn evidence_all(&self) -> Vec<&Graph> {
+        if self.profile_graphs.is_empty() {
+            vec![self]
+        } else {
+            self.profile_graphs.iter().collect()
+        }
+    }
+
+    /// The graphs of the profiles of the modules under `prefix`: a rule over a source reads these profiles and no
+    /// other. A prefix that holds no module reads every profile, since nothing says which profile it would hold.
+    pub fn evidence_under(&self, prefix: &str) -> Vec<&Graph> {
+        if self.profile_graphs.is_empty() {
+            return vec![self];
+        }
+        let mut found: Vec<&Graph> = Vec::new();
+        let graphs = self
+            .module_profiles
+            .iter()
+            .filter(|(module, _)| in_scope(module, prefix))
+            .filter_map(|(_, profile)| self.profile_graph(profile));
+        for graph in graphs {
+            if found.iter().all(|known| !std::ptr::eq(*known, graph)) {
+                found.push(graph);
+            }
+        }
+        if found.is_empty() {
+            self.evidence_all()
+        } else {
+            found
+        }
+    }
+
+    /// The construct inventory that a rule over the modules under `prefix` reads: the inventory of the one profile of
+    /// those modules, or the union of the profiles when they are several. Its flags and capabilities are the
+    /// stricter of those profiles, so a profile that the rule does not range over holds nothing back.
+    pub fn constructs_under(&self, prefix: &str) -> std::borrow::Cow<'_, Constructs> {
+        let evidence = self.evidence_under(prefix);
+        match evidence.as_slice() {
+            [one] => std::borrow::Cow::Borrowed(&one.constructs),
+            many => std::borrow::Cow::Owned(Constructs::joined(
+                many.iter().map(|graph| graph.constructs.clone()).collect(),
+            )),
+        }
+    }
+
+    /// True when `holds` is true of the graph of EVERY profile (a capability that the rule needs from all of them).
+    pub fn every_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
+        if self.profile_graphs.is_empty() {
+            return holds(self);
+        }
+        self.profile_graphs.iter().all(holds)
+    }
+
+    /// True when `holds` is true of the graph of ANY profile (a requirement that one profile makes).
+    pub fn any_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
+        if self.profile_graphs.is_empty() {
+            return holds(self);
+        }
+        self.profile_graphs.iter().any(holds)
+    }
+
     /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.
     pub fn is_joined(&self) -> bool {
         self.joined
@@ -307,6 +386,14 @@ impl Graph {
     /// True when a joined graph lacks the authority that a rule of its kind needs. A graph of one part never does:
     /// its absences are the ordinary ones of its reply.
     pub fn authority_lost(&self, authority: Authority) -> bool {
+        if !self.profile_graphs.is_empty() {
+            // A system of several profiles: the authority of a profile is lost only when that profile joined
+            // several parts; a profile of one part keeps its own.
+            return self
+                .profile_graphs
+                .iter()
+                .any(|graph| graph.authority_lost(authority));
+        }
         self.joined
             && match authority {
                 Authority::ProfileLimits => self.observed.profile_limits.is_none(),
@@ -331,9 +418,14 @@ impl Graph {
     pub fn written_named_uses(
         &self,
     ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
-        self.written_doors
-            .iter()
-            .flat_map(DoorInventory::named_uses)
+        self.written_door_sets().flat_map(DoorInventory::named_uses)
+    }
+
+    /// The compiler's written-site inventory of each profile that has one: a profile of one part keeps its own.
+    pub fn written_door_sets(&self) -> impl Iterator<Item = &DoorInventory> {
+        self.evidence_all()
+            .into_iter()
+            .filter_map(|graph| graph.written_doors.as_ref())
     }
 
     pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {

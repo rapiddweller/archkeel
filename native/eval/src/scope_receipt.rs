@@ -105,7 +105,7 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
     if roots.is_none() {
         holds.push(Part::ScanRoots.into());
     }
-    if graph.observed().analysis().layout != Layout::ProjectFiles {
+    if !graph.every_profile(|graph| graph.observed().analysis().layout == Layout::ProjectFiles) {
         holds.push(Part::ScanLayout.into());
     }
     let Some(roots) = roots.filter(|_| holds.is_empty()) else {

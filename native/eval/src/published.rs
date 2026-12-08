@@ -63,7 +63,7 @@ pub(crate) fn reads_pair<'m>(
     let mut selected = HashSet::new();
     let users_proven = match rule {
         Rule::UnusedPublic(_) if graph.published().is_some() => {
-            if let Some(doors) = graph.written_doors() {
+            for doors in graph.written_door_sets() {
                 selected.extend(doors.selected_pairs());
             }
             (!selected.is_empty() || has_observed_dispatch) && no_unproved_user
@@ -81,7 +81,7 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         return PublicUse::default();
     };
     let users = Users::of(model);
-    let unresolved = model.graph().written_doors().is_some_and(|doors| {
+    let unresolved = model.graph().written_door_sets().any(|doors| {
         doors
             .unresolved()
             .any(|(_, import)| model.selects(import.source_module()))
@@ -109,7 +109,7 @@ fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
     let kinds = rule.item_kinds();
     model.selects(&item.module)
         && in_scope(&item.module, rule.source().as_text())
-        && (!interface_by_contract(model) || listed(model, item))
+        && (!interface_by_contract(model, &item.module) || listed(model, item))
         // An item whose name is unread can have any kind (AD-718).
         && (kinds.is_empty()
             || kinds.contains(&item.kind)
@@ -120,9 +120,11 @@ fn selects(model: &Model, rule: &UnusedPublic, item: &PublicItem) -> bool {
 /// lists of the contract (AD-2404): the name alone says nothing about a component boundary.
 /// Rust and TypeScript keep the language's own visibility until their collectors state
 /// declarations from the compiler.
-fn interface_by_contract(model: &Model) -> bool {
-    let analysis = model.graph().observed().analysis();
-    analysis.public_symbols && !analysis.signatures_need_public_types
+fn interface_by_contract(model: &Model, module: &str) -> bool {
+    model
+        .graph()
+        .analysis_of(module)
+        .is_some_and(|analysis| analysis.public_symbols && !analysis.signatures_need_public_types)
 }
 
 /// The `public` list of the component that owns the item names the item or its module.
@@ -142,11 +144,15 @@ fn listed(model: &Model, item: &PublicItem) -> bool {
 
 /// Each published item in scope that the collector did not state.
 pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Vec<Reason> {
-    let Some(items) = model
+    let by_contract = model
         .graph()
-        .published()
-        .filter(|_| interface_by_contract(model))
-    else {
+        .evidence_under(rule.source().as_text())
+        .iter()
+        .all(|graph| {
+            let analysis = graph.observed().analysis();
+            analysis.public_symbols && !analysis.signatures_need_public_types
+        });
+    let Some(items) = model.graph().published().filter(|_| by_contract) else {
         return Vec::new();
     };
     let entries = model
@@ -213,19 +219,20 @@ impl<'a> Users<'a> {
         let mut users = Users::default_sets(
             model
                 .graph()
-                .observed()
-                .analysis()
-                .signatures_need_public_types,
+                .any_profile(|graph| graph.observed().analysis().signatures_need_public_types),
         );
         // AD-604: a profile that writes each use through a whole-module import as a record of
         // its own binds no name with that import.
-        let namespace_uses = model.graph().observed().analysis().namespace_uses;
         let imports = model.graph().imports();
         for import in imports {
             let target = import.target_module();
             if !(crossing(import.source_module(), target) || import.other_crate()) {
                 continue;
             }
+            let namespace_uses = model
+                .graph()
+                .analysis_of(import.source_module())
+                .is_some_and(|analysis| analysis.namespace_uses);
             users.note(import, namespace_uses);
         }
         for (source, target) in model.graph().macro_bodies() {
@@ -251,8 +258,7 @@ impl<'a> Users<'a> {
         }
         for (import, module, name) in model
             .graph()
-            .written_doors()
-            .into_iter()
+            .written_door_sets()
             .flat_map(archkeel_model::DoorInventory::reexport_users)
         {
             if owner(import.source_module()) != owner(module) || import.other_crate() {

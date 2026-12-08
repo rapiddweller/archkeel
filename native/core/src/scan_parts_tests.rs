@@ -277,3 +277,92 @@ fn a_forbidden_construct_rule_is_decided_across_the_parts() {
     );
     assert_eq!(verdict(&dirty, "NO-ASSERT-A"), "PASS");
 }
+
+fn mixed(name: &str) -> super::tests::Scratch {
+    fixture_repository(name, "U-mixed")
+}
+
+fn system_mixed(root: &Path) -> Value {
+    let mut asked = request(root);
+    asked["system"] = json!(true);
+    asked["config"] = json!("py/src/p/archkeel.toml");
+    frame(&asked).0
+}
+
+/// A Python part and a TypeScript part under one root: one evaluation decides the whole contract. The construct rule
+/// is over the Python source, so the TypeScript collector, which examines no construct, holds nothing back.
+#[test]
+fn a_rule_over_the_python_source_is_decided_beside_a_typescript_part() {
+    let root = mixed("mixed-a");
+    let frame = system_mixed(&root);
+    assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
+    for rule in ["PY-NO-ASSERT", "REQUIRES", "CYCLES", "WINDOWS-ACCEPTED"] {
+        assert_eq!(verdict(&frame, rule), "PASS", "{rule}: {}", summary(&frame));
+    }
+    // Every profile is named in the coverage of the run.
+    let parts: Vec<&str> = frame["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["part"].as_str().unwrap())
+        .collect();
+    assert_eq!(parts, ["py", "web"]);
+}
+
+/// The same rule still FAILs at its site in the Python part.
+#[test]
+fn a_construct_of_the_python_part_fails_at_its_site_in_a_mixed_system() {
+    let root = mixed("mixed-b");
+    fs::write(
+        root.join("py/src/p/x.py"),
+        "def run():\n    assert True\n    return 1\n",
+    )
+    .unwrap();
+    let frame = system_mixed(&root);
+    assert_eq!(
+        verdict(&frame, "PY-NO-ASSERT"),
+        "FAIL",
+        "{}",
+        summary(&frame)
+    );
+    assert_eq!(frame["status"], "FAIL");
+    assert!(
+        frame["details"].to_string().contains("p.x"),
+        "{}",
+        frame["details"]
+    );
+}
+
+/// A rule over the TypeScript source is refused by name: the TypeScript collector examines no construct.
+#[test]
+fn a_construct_rule_over_the_typescript_source_is_refused_by_its_part() {
+    let root = mixed("mixed-c");
+    let mut shop = node(&root, ".archkeel.json");
+    shop["rules"].as_array_mut().unwrap().push(json!({"id": "TS-NO-ASSERT", "kind": "forbidden_construct",
+        "source": "t", "constructs": ["assert"], "rationale": "No assert.", "provenance": ["docs/target.md"],
+        "decided_by": "architect"}));
+    write(&root, ".archkeel.json", &shop);
+    let frame = system_mixed(&root);
+    assert_eq!(frame["outcome"], "refused", "{frame}");
+    let reason = frame["reason"].as_str().unwrap();
+    assert!(
+        reason.contains("part web") && reason.contains("TS-NO-ASSERT"),
+        "{reason}"
+    );
+}
+
+/// A dependency across the profiles is declared and not inferred: a grant from the web part to the Python part adds
+/// no violation, and the run does not claim that it measured the edge.
+#[test]
+fn a_declared_dependency_across_the_profiles_is_neither_a_violation_nor_a_measured_edge() {
+    let root = mixed("mixed-d");
+    let mut web = node(&root, "ts/src/t/.archkeel.json");
+    web["requires"] = json!([{"component": "py", "rationale": "Call the Python service over HTTP.", "through": [], "modules": ["p.x"]}]);
+    let mut py = node(&root, "py/src/p/.archkeel.json");
+    py["modules"] = json!(["p.x"]);
+    write(&root, "ts/src/t/.archkeel.json", &web);
+    write(&root, "py/src/p/.archkeel.json", &py);
+    let frame = system_mixed(&root);
+    assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
+    assert_eq!(frame["violations"].as_object().map(|m| m.len()), Some(0));
+}

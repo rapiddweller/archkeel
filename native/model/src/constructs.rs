@@ -29,7 +29,7 @@ pub struct ConstructSite {
 }
 
 /// The construct and symbol inventory of the reply, before contract selection.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Constructs {
     /// The observations read from the reply.
     pub sites: Vec<ConstructSite>,

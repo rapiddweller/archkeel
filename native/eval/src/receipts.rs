@@ -35,7 +35,10 @@ pub(crate) fn cycle(
     // AD-500: without a proof that the reply sees each local package, a cycle can close through
     // a package that it does not see.
     let mut holds = Vec::new();
-    if !model.graph().observed().analysis().cycle_scope {
+    if !model
+        .graph()
+        .every_profile(|graph| graph.observed().analysis().cycle_scope)
+    {
         holds.push(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );

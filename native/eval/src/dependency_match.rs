@@ -27,8 +27,7 @@ pub(crate) fn named_imports<'m>(
     let trusted = model.graph().settings().producer() == Producer::Trusted;
     let origins: BTreeSet<_> = model
         .graph()
-        .written_doors()
-        .into_iter()
+        .written_door_sets()
         .filter(|_| rule.target_symbol().is_some())
         .flat_map(|doors| doors.reexport_users())
         .filter(|(_, module, _)| targets.matches(module))
@@ -41,8 +40,7 @@ pub(crate) fn named_imports<'m>(
         .flat_map(|symbol| {
             model
                 .graph()
-                .written_doors()
-                .into_iter()
+                .written_door_sets()
                 .flat_map(move |doors| doors.possible_reexport_names(symbol))
         })
         .filter(|(_, module)| targets.matches(module))
@@ -80,8 +78,7 @@ pub(crate) fn forbidden<'m>(
         .flat_map(|symbol| {
             model
                 .graph()
-                .written_doors()
-                .into_iter()
+                .written_door_sets()
                 .flat_map(move |doors| doors.possible_reexport_names(symbol))
         })
         .filter(|(_, module)| targets.matches(module))
