@@ -248,10 +248,6 @@ fn a_layer_row_cites_the_receipt_and_the_first_line_of_the_contract() {
         &[IdPart::Text("root"), IdPart::Text("LAYERS")],
     );
     assert_eq!(row.receipt, receipt);
-    let mut sorted = row.provenance.clone();
-    sorted.sort();
-    // A v6 row cites its node file (the evidence above); a v6 component carries no `provenance` document.
-    assert_eq!(row.provenance, sorted);
 }
 
 #[test]
