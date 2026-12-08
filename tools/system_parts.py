@@ -1,28 +1,57 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The parts of ArchKeel as one system, read from one document (AD-522).
+"""The parts of a system, read from the contract tree (AD-522, AD-3405).
 
-`docs/architecture/architecture-system.json` has the shape of the first slice of the system
-contract: a title and parts, each with an id, a title and the scan configuration it names. The
-language and the roots of a part come from its configuration, so no field of the document names a
-language. The core runs this document in one system run (AD-616, `make self-check`).
-The gallery and its system page still take the title and the parts from here, and join the
-verdicts in `tools/report_product.py`, until the report draws a system frame (AD-522).
+A part is a directory that holds an `archkeel.toml` and a contract node `.archkeel.json`; the root
+directory is no part. The id and the title of a part are the id of its node. The language and the
+roots of a part come from its configuration, so nothing names a language. The core runs the tree in
+one system run (`archkeel validate --system`). The gallery and the release gate take the parts
+from here.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCUMENT = ROOT / "docs" / "architecture" / "architecture-system.json"
+NODE = ".archkeel.json"
+CONFIG = "archkeel.toml"
 MAX_PARTS = 64
 ID = re.compile(r"[a-z][a-z0-9-]{0,30}")
+
+
+def part_nodes(root: Path) -> dict[str, str]:
+    """The id of the node of each part, by the path of its configuration, sorted by path.
+
+    The tracked files are the truth of a clean checkout; a folder without Git is walked.
+    """
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--", f"*{CONFIG}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if tracked.returncode == 0:
+        names = [name for name in tracked.stdout.split("\0") if name]
+    else:
+        names = [str(path.relative_to(root)) for path in root.rglob(CONFIG)]
+    found: dict[str, str] = {}
+    for name in sorted(names):
+        directory = Path(name).parent
+        node = root / directory / NODE
+        if Path(name).name == CONFIG and directory != Path() and node.is_file():
+            identifier = json.loads(node.read_text()).get("id")
+            if not isinstance(identifier, str):
+                raise ValueError(f"the node {directory / NODE} needs a text for `id`")
+            found[name] = identifier
+    return found
 
 
 @dataclass(frozen=True)
@@ -49,13 +78,6 @@ class System:
         return f"{self.title} ({' + '.join(part.title for part in self.parts)})"
 
 
-def _text(item: object, key: str) -> str:
-    value = item.get(key) if isinstance(item, dict) else None
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"the system document needs a text for `{key}`")
-    return value
-
-
 def _scan(config: str, root: Path) -> tuple[str, list[str]]:
     try:
         table = tomllib.loads((root / config).read_text()).get("scan", {})
@@ -65,21 +87,20 @@ def _scan(config: str, root: Path) -> tuple[str, list[str]]:
     return str(table.get("language", "python")), [r for r in roots if isinstance(r, str)]
 
 
-def load(document: Path = DOCUMENT, root: Path = ROOT) -> System:
-    """The system of a document. A document with no part, a repeated id or a bad key is refused."""
-    data = json.loads(document.read_text())
-    if not isinstance(data, dict) or data.get("kind") != "system":
-        raise ValueError("the system document needs `kind: system`")
-    raw = data.get("parts")
-    if not isinstance(raw, list) or not 0 < len(raw) <= MAX_PARTS:
-        raise ValueError(f"the system document needs 1 to {MAX_PARTS} parts")
+def load(root: Path = ROOT) -> System:
+    """The system of a contract tree. A tree with no part, a repeated id or a bad id is refused."""
+    node = root / NODE
+    title = json.loads(node.read_text()).get("id") if node.is_file() else None
+    if not isinstance(title, str) or not title:
+        raise ValueError(f"the root node {NODE} needs a text for `id`")
+    configs = part_nodes(root)
+    if not 0 < len(configs) <= MAX_PARTS:
+        raise ValueError(f"the contract tree needs 1 to {MAX_PARTS} parts")
     parts: list[SystemPart] = []
-    for item in raw:
-        identifier = _text(item, "id")
+    for config, identifier in configs.items():
         if not ID.fullmatch(identifier) or any(part.id == identifier for part in parts):
             raise ValueError(f"the part id `{identifier}` is not valid or is repeated")
-        config, title = _text(item, "config"), _text(item, "title")
         language, roots = _scan(config, root)
-        subject = f"{title} ({', '.join(roots)})" if roots else title
-        parts.append(SystemPart(identifier, title, config, language.upper(), subject))
-    return System(_text(data, "title"), tuple(parts))
+        subject = f"{identifier} ({', '.join(roots)})" if roots else identifier
+        parts.append(SystemPart(identifier, identifier, config, language.upper(), subject))
+    return System(title, tuple(parts))

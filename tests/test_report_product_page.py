@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 from core_support import run as run_cli
+from corpus_support import commit_tree
 from planted_cycle import cycle_root as cycle_root
 
 from archkeel.cli import core_only
@@ -25,10 +27,19 @@ from tools.report_product import (
     part_of,
 )
 from tools.report_product_page import product_page
-from tools.system_parts import load
+from tools.system_parts import System, SystemPart
 
-NAME = load().name
-SHELL, CORE = report_gallery.SELF_RUNS[:2]
+SYSTEM = System(
+    "ArchKeel",
+    (
+        SystemPart(
+            "shell", "Python shell", "docs/architecture/shell.toml", "PYTHON", "Python shell"
+        ),
+        SystemPart("core", "Rust core", "core/archkeel.toml", "RUST", "Rust core"),
+    ),
+)
+NAME = SYSTEM.name
+SHELL, CORE = report_gallery.self_runs(SYSTEM)
 
 
 def _frame(*, cycles: int = 2, imports: int = 1, comps: int = 4, gaps: int = 1) -> dict[str, Any]:
@@ -135,12 +146,29 @@ def test_a_link_into_a_part_report_exists_only_for_an_id_that_the_report_holds()
     assert 'href="self/core.html"' in missing
 
 
+def _fake(tmp_path: Path, ids: list[str]) -> Path:
+    """A repository with a root node `demo` and one part directory for each id."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    node = {"schema": "archkeel-contract-6", "responsibilities": ["Own it."]}
+    (tmp_path / ".archkeel.json").write_text(json.dumps({**node, "id": "Demo"}))
+    for identifier in ids:
+        (tmp_path / identifier).mkdir()
+        (tmp_path / identifier / "archkeel.toml").write_text('[scan]\nroots = ["src"]\n')
+        (tmp_path / identifier / ".archkeel.json").write_text(
+            json.dumps({**node, "id": identifier})
+        )
+    commit_tree(tmp_path)
+    return tmp_path
+
+
 def test_every_link_of_the_gallery_page_has_a_target_that_the_tool_writes(tmp_path: Path) -> None:
     out = tmp_path / "site"
     stub = tmp_path / "stub.py"
     stub.write_text(_STUB.replace("FRAME", repr(_frame())))
+    repo = _fake(tmp_path / "repo", ["core", "shell"])
     code = report_gallery.main(
         ["--out", str(out), "--archkeel", f"python3 {stub}", "--sha", "abc", "--built-at", "t"]
+        + ["--root", str(repo)]
     )
     page = (out / "index.html").read_text()
     assert code == 0

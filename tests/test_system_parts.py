@@ -1,7 +1,8 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-522: the parts of the system are in one document that the tools and the page follow."""
+"""AD-522: the parts of the system are the directories of the contract tree that hold an
+`archkeel.toml` and a node; the tools and the page follow them."""
 
 from __future__ import annotations
 
@@ -9,7 +10,8 @@ import json
 from pathlib import Path
 
 import pytest
-from test_report_product_page import _STUB, _frame, _visible
+from corpus_support import commit_tree
+from test_report_product_page import _STUB, _fake, _frame, _visible
 
 from tools import report_gallery
 from tools.report_product import Part
@@ -17,37 +19,42 @@ from tools.report_product_page import product_page
 from tools.system_parts import load
 
 
-def _fake(tmp_path: Path, ids: list[str]) -> Path:
-    parts = [{"id": i, "title": i.title(), "config": "native/archkeel.toml"} for i in ids]
-    path = tmp_path / "system.json"
-    path.write_text(json.dumps({"kind": "system", "title": "Demo", "parts": parts}))
-    return path
+def test_a_tree_without_a_part_or_a_root_node_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="root node"):
+        load(tmp_path)
+    (tmp_path / ".archkeel.json").write_text('{"id": "x"}')
+    with pytest.raises(ValueError, match="1 to 64 parts"):
+        load(tmp_path)
 
 
-@pytest.mark.parametrize(
-    "document",
-    [
-        "[]",
-        '{"kind": "other", "title": "x", "parts": [{"id": "a", "title": "A", "config": "c"}]}',
-        '{"kind": "system", "title": "x", "parts": []}',
-        '{"kind": "system", "title": "", "parts": [{"id": "a", "title": "A", "config": "c"}]}',
-        '{"kind": "system", "title": "x", "parts": [{"id": "A b", "title": "A", "config": "c"}]}',
-        '{"kind": "system", "title": "x", "parts": [{"id": "a", "title": "A", "config": "c"},'
-        ' {"id": "a", "title": "B", "config": "c"}]}',
-    ],
-)
-def test_a_bad_document_is_refused(tmp_path: Path, document: str) -> None:
-    path = tmp_path / "s.json"
-    path.write_text(document)
-    with pytest.raises(ValueError):
-        load(path)
+@pytest.mark.parametrize("bad", ["A b", "1a"])
+def test_a_bad_part_id_is_refused(tmp_path: Path, bad: str) -> None:
+    root = _fake(tmp_path, ["x"])
+    (root / "x" / ".archkeel.json").write_text(json.dumps({"id": bad}))
+    with pytest.raises(ValueError, match="not valid"):
+        load(root)
 
 
-def test_a_third_part_in_a_copy_of_the_document_is_a_third_card(
+def test_a_repeated_part_id_is_refused(tmp_path: Path) -> None:
+    root = _fake(tmp_path, ["one", "two"])
+    (root / "two" / ".archkeel.json").write_text(json.dumps({"id": "one"}))
+    with pytest.raises(ValueError, match="repeated"):
+        load(root)
+
+
+def test_the_root_directory_is_no_part(tmp_path: Path) -> None:
+    root = _fake(tmp_path, ["one"])
+    (root / "archkeel.toml").write_text("[scan]\n")
+    commit_tree(root)
+    assert [part.id for part in load(root).parts] == ["one"]
+
+
+def test_a_third_part_in_the_tree_is_a_third_card(
     tmp_path: Path,
 ) -> None:
     system = load(_fake(tmp_path, ["one", "two", "three"]))
-    assert system.name == "Demo (One + Two + Three)"
+    # The parts follow the path of their configuration.
+    assert system.name == "Demo (one + three + two)"
     parts = [
         Part(p.id, p.title, p.language, p.subject, f"{p.id}.html", status=s, counts=c)
         for p, s, c in zip(
@@ -68,7 +75,7 @@ def test_a_third_part_in_a_copy_of_the_document_is_a_third_card(
     assert "Verdict of the system" not in page
 
 
-def test_the_gallery_links_each_part_of_a_document_with_three_parts_and_each_links_back(
+def test_the_gallery_links_each_part_of_a_tree_with_three_parts_and_each_links_back(
     tmp_path: Path,
 ) -> None:
     stub = tmp_path / "stub.py"
@@ -84,8 +91,8 @@ def test_the_gallery_links_each_part_of_a_document_with_three_parts_and_each_lin
             "abc",
             "--built-at",
             "t",
-            "--system",
-            str(_fake(tmp_path, ["one", "two", "three"])),
+            "--root",
+            str(_fake(tmp_path / "repo", ["one", "two", "three"])),
         ]
     )
     page = (out / "self" / "index.html").read_text()
