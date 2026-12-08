@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 pub(super) use super::atlas_node::Node;
-use super::frame::{Component, Frame, SystemPart, Topology};
+use super::frame::{Component, Frame, Topology};
 use crate::head::RuleVerdict;
 
 /// The texts that the payload names by index.
@@ -43,27 +43,12 @@ pub(super) struct Tree {
     pub(super) languages: Vec<BTreeSet<String>>,
 }
 
-/// A scope (the top of the tree, or one part of a system) whose children all name a layer of one
+/// A scope (the top of the tree, or one component) whose children all name a layer of one
 /// layer order, with that order.
 type Group = (Option<String>, Vec<String>);
 
-fn parent(component: &Component, parts: &[SystemPart]) -> Option<String> {
-    component.parent.clone().or_else(|| {
-        let part = component.part.as_deref()?;
-        parts
-            .iter()
-            .any(|row| row.id == part)
-            .then(|| format!("PART:{part}"))
-    })
-}
-
-/// A layer order of a system part names the part's scope; any other name is a component scope.
-fn part_scope(part: &str, parts: &[SystemPart]) -> String {
-    if parts.iter().any(|row| row.id == part) {
-        format!("PART:{part}")
-    } else {
-        part.to_owned()
-    }
+fn parent(component: &Component) -> Option<String> {
+    component.parent.clone()
 }
 
 fn layer_id(scope: Option<&str>, layer: &str) -> String {
@@ -74,25 +59,23 @@ fn layer_id(scope: Option<&str>, layer: &str) -> String {
 }
 
 /// The scopes whose children are drawn by layer first (AD-606, AD-618).
-fn grouped_scopes(topology: &Topology, parts: &[SystemPart]) -> Vec<Group> {
-    let scopes = std::iter::once(None)
-        .chain(parts.iter().map(|part| Some(format!("PART:{}", part.id))))
-        .chain(
-            topology
-                .components
-                .iter()
-                .filter(|c| c.parent.is_none() && c.layer.is_none())
-                .map(|c| Some(c.id.clone())),
-        );
+fn grouped_scopes(topology: &Topology) -> Vec<Group> {
+    let scopes = std::iter::once(None).chain(
+        topology
+            .components
+            .iter()
+            .filter(|c| c.parent.is_none() && c.layer.is_none())
+            .map(|c| Some(c.id.clone())),
+    );
     let mut grouped = Vec::new();
     for scope in scopes {
         let children: Vec<_> = topology
             .components
             .iter()
-            .filter(|c| parent(c, parts) == scope)
+            .filter(|c| parent(c) == scope)
             .collect();
         let order = topology.layers.iter().find(|o| {
-            o.part.as_deref().map(|part| part_scope(part, parts)) == scope
+            o.part == scope
                 && !children.is_empty()
                 && children
                     .iter()
@@ -106,14 +89,14 @@ fn grouped_scopes(topology: &Topology, parts: &[SystemPart]) -> Vec<Group> {
 }
 
 /// One box for each layer of each grouped scope, without a parent yet.
-fn layer_nodes(topology: &Topology, parts: &[SystemPart], grouped: &[Group]) -> Vec<Node> {
+fn layer_nodes(topology: &Topology, grouped: &[Group]) -> Vec<Node> {
     let mut nodes = Vec::new();
     for (scope, order) in grouped {
         for (step, layer) in order.iter().enumerate() {
             let members: Vec<&str> = topology
                 .components
                 .iter()
-                .filter(|c| parent(c, parts) == *scope && c.layer.as_ref() == Some(layer))
+                .filter(|c| parent(c) == *scope && c.layer.as_ref() == Some(layer))
                 .map(|c| c.name.as_str())
                 .collect();
             nodes.push(Node {
@@ -136,7 +119,6 @@ fn layer_nodes(topology: &Topology, parts: &[SystemPart], grouped: &[Group]) -> 
                 rank: Some(step),
                 directory: false,
                 grouped: false,
-                system_part: false,
             });
         }
     }
@@ -181,48 +163,19 @@ fn component_node(component: &Component, parent: Option<usize>) -> Node {
         rank: None,
         directory: false,
         grouped: false,
-        system_part: false,
-    }
-}
-
-fn part_node(part: &SystemPart) -> Node {
-    Node {
-        id: format!("PART:{}", part.id),
-        label: part.title.clone(),
-        parent: None,
-        layer: None,
-        public: part.provides.clone(),
-        path: String::new(),
-        about: part.responsibilities.clone(),
-        forbidden: part.forbidden_responsibilities.clone(),
-        planned: Vec::new(),
-        provenance: Vec::new(),
-        members: None,
-        rank: None,
-        directory: false,
-        grouped: false,
-        system_part: true,
     }
 }
 
 impl Tree {
     /// The children of a scope are drawn by layer first when each of them names a layer of one
     /// layer order: each layer is one box above its components (AD-606, AD-618).
-    pub(super) fn of(topology: &Topology, parts: &[SystemPart]) -> Tree {
-        let grouped = grouped_scopes(topology, parts);
-        let part_ids: Vec<String> = parts
-            .iter()
-            .map(|part| format!("PART:{}", part.id))
-            .collect();
-        let mut nodes: Vec<Node> = parts.iter().map(part_node).collect();
+    pub(super) fn of(topology: &Topology) -> Tree {
+        let grouped = grouped_scopes(topology);
+        let mut nodes: Vec<Node> = Vec::new();
         let layer_start = nodes.len();
-        nodes.extend(layer_nodes(topology, parts, &grouped));
+        nodes.extend(layer_nodes(topology, &grouped));
         let first = nodes.len();
-        let mut index: BTreeMap<&str, usize> = part_ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| (id.as_str(), i))
-            .collect();
+        let mut index: BTreeMap<&str, usize> = BTreeMap::new();
         index.extend(
             topology
                 .components
@@ -230,7 +183,7 @@ impl Tree {
                 .enumerate()
                 .map(|(i, c)| (c.id.as_str(), first + i)),
         );
-        // A layer box sits inside the part that it orders.
+        // A layer box sits inside the component that it orders.
         for node in &mut nodes[layer_start..] {
             let part = grouped.iter().find_map(|(scope, _)| {
                 let scope = scope.as_deref()?;
@@ -241,7 +194,7 @@ impl Tree {
             node.parent = part.and_then(|part| index.get(part).copied());
         }
         for component in &topology.components {
-            let component_parent = parent(component, parts);
+            let component_parent = parent(component);
             let scope_grouped = grouped.iter().any(|(s, _)| *s == component_parent);
             let parent = match (&component_parent, &component.layer) {
                 (parent, Some(layer)) if scope_grouped => {

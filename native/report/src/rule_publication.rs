@@ -107,15 +107,6 @@ pub struct RulePublication {
     pub(crate) premises: crate::assumed::Premises,
 }
 
-fn extend<T>(target: &mut BTreeMap<String, T>, source: BTreeMap<String, T>) -> Result<(), String> {
-    for (rule, value) in source {
-        if target.insert(rule.clone(), value).is_some() {
-            return Err(format!("system: two parts name the rule {rule}"));
-        }
-    }
-    Ok(())
-}
-
 impl RulePublication {
     /// The rule IDs of a part.
     pub fn rule_ids(&self) -> impl Iterator<Item = &String> {
@@ -125,58 +116,5 @@ impl RulePublication {
     /// Eval supplied an explanation for a rule that it could not decide.
     pub fn has_explanation(&self) -> bool {
         !self.explained.is_empty()
-    }
-
-    /// Join rows whose rule IDs belong to one system part each.
-    pub fn add_part(&mut self, part: Self) -> Result<(), String> {
-        extend(&mut self.rules, part.rules)?;
-        extend(&mut self.windows, part.windows)?;
-        extend(&mut self.window_inventory, part.window_inventory)?;
-        extend(&mut self.rule_windows, part.rule_windows)?;
-        extend(&mut self.rule_holds, part.rule_holds)?;
-        extend(&mut self.window_patterns, part.window_patterns)?;
-        extend(&mut self.explained, part.explained)?;
-        extend(&mut self.violations, part.violations)?;
-        extend(&mut self.details, part.details)?;
-        extend(&mut self.unknown_kinds, part.unknown_kinds)?;
-        extend(&mut self.scope_holds, part.scope_holds)?;
-        self.premises.add_part(part.premises);
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use archkeel_model::Reason;
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn a_system_preserves_a_failed_rules_hold_and_rejects_duplicate_rules() {
-        let mut part = RulePublication::default();
-        let rule = "LIMIT".to_owned();
-        part.rules.insert(
-            rule.clone(),
-            ("forbidden_construct".to_owned(), RuleVerdict::Fail),
-        );
-        part.violations.insert(rule.clone(), 1);
-        part.explained
-            .insert("R1".to_owned(), "the profile cannot decide R1".to_owned());
-        part.rule_holds.insert(
-            rule,
-            vec![RuleHold::of(&Reason::TooManyRows("construct work"))],
-        );
-        let mut system = RulePublication::default();
-        system.add_part(part.clone()).unwrap();
-        let published = json!(system);
-        assert_eq!(published["rules"]["LIMIT"][1], "FAIL");
-        assert_eq!(published["violations"]["LIMIT"], 1);
-        assert_eq!(published["explained"]["R1"], "the profile cannot decide R1");
-        assert!(published["rule_holds"]["LIMIT"][0]["reason"]
-            .as_str()
-            .unwrap()
-            .contains("construct work"));
-        assert!(system.add_part(part).is_err());
     }
 }
