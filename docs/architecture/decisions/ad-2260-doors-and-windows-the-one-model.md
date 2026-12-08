@@ -102,3 +102,15 @@ re-export or a `use` rename. The bare name of an alias in a type position stays 
 item, and a function that returns the type is a door of the function. The driver writes the entry of
 the type next to the path, so that a forbidden type cannot be reached through an alias that the
 provider publishes. The probes are in `tests/test_cli_native_rust_written_path_last_segment.py`.
+
+**Own state needs an instance (correction of the own-state paragraph, found 2026-12-08).** A method is
+a plain function: `Local.patch(Store)` runs it with the class `Store` as `self`, and `self.page = v`
+then changes `Store`. A write on the receiver is own state only when no read of the class can run a
+method without an instance. A class is exposed, and its writes stay windows, when its name is read
+other than as the callee of a construction `Local(...)`, as a base, or in an annotation: an attribute
+access on it, an argument, an assignment, a container, a return; the same read through an import in
+another module of the scan, also through a module alias or a dotted name; a star import of its
+module; `type(x)` or `__class__` in its module. A class that is exposed exposes its bases of the
+module, and only a class of the module level can be bounded. The probes are in
+`tests/test_cli_v6_python_own_state_exposure.py`. A call through a name that the scan cannot read
+(`getattr` of an object that holds the class) is a window at its own site, as before.

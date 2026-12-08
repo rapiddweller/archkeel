@@ -25,7 +25,14 @@ impl Uses<'_, '_> {
             arguments.keywords.is_empty()
                 && arguments.args.iter().all(|base| self.bounded_base(base))
         });
+        // A class of the module level that no read exposes (`uses_exposure`): the receiver is an instance.
+        let module_level = self.scopes.len() == 1;
         plain
+            && module_level
+            && !self
+                .scan
+                .exposed
+                .contains(&self.module.name, node.name.as_str())
             && node.decorator_list.is_empty()
             && !scope.defines("__setattr__")
             && !scope.defines("__delattr__")
