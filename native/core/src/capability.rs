@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{
-    declaration_forms, head_of, kind_of, rule_field_versions, rule_forms, Contract,
-    ContractVersion, DeclarationForm, EntityKind, FieldVersion, RelationshipKind, Rule, RuleForm,
+    declaration_forms, head_of, kind_of, rule_forms, Contract,
+    ContractVersion, DeclarationForm, EntityKind, RelationshipKind, Rule, RuleForm,
     RuleKind, Target,
 };
 use archkeel_eval::{rule_window_kinds, WindowKind};
@@ -302,7 +302,6 @@ pub(crate) struct Catalog {
     pub(crate) statuses: [RuleSupport; 4],
     pub(crate) contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
     pub(crate) contract_versions: &'static [ContractVersion],
-    pub(crate) rule_field_versions: Vec<FieldVersion>,
     pub(crate) rules: Vec<RuleEntry>,
     pub(crate) built_in: [BuiltIn; 2],
     pub(crate) declarations: Vec<DeclarationForm>,
@@ -329,7 +328,6 @@ impl Catalog {
             statuses: RuleSupport::ALL,
             contract_limits: profiles(Capability::contract_limits),
             contract_versions: ContractVersion::ALL,
-            rule_field_versions: rule_field_versions().collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
                     status: profiles(|profile| Capability::rule_support(profile, form.kind)),

@@ -19,7 +19,7 @@
 mod macros;
 mod catalog;
 pub use catalog::{
-    declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
+    declaration_forms, rule_forms, DeclarationForm, RuleForm,
 };
 mod canonical;
 mod construct;

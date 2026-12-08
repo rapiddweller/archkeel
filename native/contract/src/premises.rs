@@ -16,7 +16,6 @@ use crate::error::{invalid, Parsed};
 use crate::json::{Json, Object};
 use crate::model::ItemId;
 use crate::read::{declared_items, nonempty_field, record};
-use crate::version::{supports, ContractVersion, Feature};
 
 /// A premise that a contract can declare by name. A new premise is a new variant, with its word
 /// here and the place that reads it in the model.
@@ -92,25 +91,15 @@ record!(
 );
 
 /// The declared premises, or none for an absent key.
-pub(crate) fn premises(object: &Object, version: ContractVersion) -> Parsed<Vec<DeclaredPremise>> {
-    let Some(items) = declared_items(
-        object,
-        "premises",
-        (version, Feature::Premises),
-        "premise declarations require contract schema_version 3.17.0",
-    )?
-    else {
+pub(crate) fn premises(object: &Object) -> Parsed<Vec<DeclaredPremise>> {
+    let Some(items) = declared_items(object, "premises")? else {
         return Ok(Vec::new());
     };
     let found: Vec<DeclaredPremise> = items
         .iter()
         .enumerate()
         .map(|(index, raw)| {
-            one(
-                raw,
-                version,
-                &format!("contract.declarations.premises[{index}]"),
-            )
+            one(raw, &format!("contract.declarations.premises[{index}]"))
         })
         .collect::<Parsed<_>>()?;
     let mut names: Vec<PremiseName> = Vec::new();
@@ -130,7 +119,7 @@ pub(crate) fn premises(object: &Object, version: ContractVersion) -> Parsed<Vec<
 
 pub(crate) const FIELDS: [&str; 2] = ["name", "rationale"];
 
-fn one(raw: &Json, version: ContractVersion, label: &str) -> Parsed<DeclaredPremise> {
+fn one(raw: &Json, label: &str) -> Parsed<DeclaredPremise> {
     let (item, id, provenance) = record(raw, &FIELDS, &[], label)?;
     let text: String = nonempty_field(item, "name", label)?;
     crate::removed::refuse(crate::removed::Kind::PremiseName, label, |word| {
@@ -143,11 +132,6 @@ fn one(raw: &Json, version: ContractVersion, label: &str) -> Parsed<DeclaredPrem
             known.join(", ")
         )));
     };
-    if name == PremiseName::UserCodeOutsideProduct && !supports(version, Feature::UserCode) {
-        return Err(invalid(format!(
-            "{label}.name user_code_outside_product requires contract schema_version 3.23.0"
-        )));
-    }
     Ok(DeclaredPremise {
         id,
         name,

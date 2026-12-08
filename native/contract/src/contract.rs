@@ -11,7 +11,7 @@ use crate::json::Json;
 use crate::model::{Component, ItemId};
 use crate::model_declarations::Declarations;
 use crate::rule::{head_of, rule_components, Rule};
-use crate::rules::{check_rule_features, parse_rule, rule_kind};
+use crate::rules::{parse_rule, rule_kind};
 use crate::version::ContractVersion;
 
 #[cfg(feature = "test-parse-count")]
@@ -38,7 +38,6 @@ pub(crate) fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parse
         .enumerate()
         .map(|(index, value)| rule_kind(value, &format!("rules[{index}]")))
         .collect::<Parsed<Vec<_>>>()?;
-    check_rule_features(version, rules_raw, &kinds)?;
     rules_raw
         .iter()
         .zip(&kinds)
