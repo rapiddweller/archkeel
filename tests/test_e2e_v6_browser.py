@@ -229,6 +229,23 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
     )
     assert evaluated == shop.revision() or evaluated[:12] == shop.revision()[:12], evaluated
     assert after_snapshot != fail_snapshot, "the FAIL run keeps its own snapshot"
+    # The frame names the architecture by the revision of the whole tree (`contract_revision`).
+    # The Writer's revision is `<tree revision>:<layout revision>`. The frame carries the first
+    # part, whole: equal at FAIL and at the next run, and equal to the tree part that the Writer,
+    # Studio, the CLI and MCP read. A layout-only edit changes the second part only.
+    code, again = shop.validate()
+    revisions = [fails["frame"].get("contract_revision"), again["frame"].get("contract_revision")]
+    tree, _, layout_part = shop.revision().partition(":")
+    assert revisions[0] and revisions[0] == revisions[1] == tree, (revisions, tree)
+    assert shop.mcp_revision() == shop.revision()
+    layout = {"op": "set_layout", "positions": [{"id": "lib", "x": 10.0, "y": 20.0}]}
+    assert shop.edit(shop.revision(), layout)[0] == 0
+    _, moved = shop.validate()
+    assert moved["frame"]["contract_revision"] == revisions[0], "a layout edit moved the revision"
+    assert (
+        shop.revision().partition(":")[0] == tree
+        and layout_part != shop.revision().partition(":")[2]
+    )
     # ENFORCED conformity: the Eval verdict. Until S8 is ported (`iface-1`) it is UNKNOWN and the
     # candidate is PARTIAL: the typed interface is declared and measured, not yet enforced.
     kinds = [gap["kind"] for gap in pass_run["gaps"]]
