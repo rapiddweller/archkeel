@@ -229,7 +229,7 @@ def _check_routes(output: Path) -> None:
         if Path(filename).parent == Path("archkeel/cli/assets"):
             shutil.copyfile(ROOT / original, output / Path(filename).name)
     with patch.object(core_explorer_http, "_ASSETS", output):
-        server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, None, 0)
+        server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, 0)
     with server:
         page = _PageAssets()
         page.feed(server.assets["/"][0].decode("utf-8"))

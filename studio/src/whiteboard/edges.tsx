@@ -19,7 +19,7 @@ export function relationStyle(relation: Pick<EdgeBundle, "kind">) {
 type RelationEdge = Edge<{ bundle: EdgeBundle; route?: Route }, "published">;
 
 export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: boolean, muted: boolean,
-  activate: (bundle: EdgeBundle) => void): RelationEdge {
+  activate: (bundle: EdgeBundle) => void, violation = false): RelationEdge {
   const { color, dash, marker, label } = relationStyle(bundle);
   const [relation] = bundle.relations;
   const projected = relation.source !== bundle.source.id || relation.target !== bundle.target.id;
@@ -30,7 +30,8 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
   return {
     id: bundleId(bundle), source: bundle.source.id, target: bundle.target.id, type: "published",
     label: text ?? (bundle.kind === "interface" ? title : undefined),
-    ariaLabel: [title, itemName(bundle.source), itemName(bundle.target), text].filter(Boolean).join(" · "),
+    ariaLabel: [violation ? "proven violation" : undefined, title, itemName(bundle.source), itemName(bundle.target), text]
+      .filter(Boolean).join(" · "),
     ariaRole: "button",
     domAttributes: { onKeyDown: event => {
       if (event.key !== "Enter" && event.key !== " ") return;
@@ -40,7 +41,8 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
     } },
     markerEnd: { type: marker, color, width: 14, height: 14 },
     style: { stroke: color, strokeDasharray: dash },
-    className: muted ? "ak-wb-edge-muted" : focused ? "ak-wb-edge-focused" : undefined,
+    className: [violation ? "ak-wb-edge-violation" : "", muted ? "ak-wb-edge-muted" : focused ? "ak-wb-edge-focused" : ""]
+      .filter(Boolean).join(" ") || undefined,
     data: { bundle, route },
     zIndex: focused ? 4 : 1,
   };

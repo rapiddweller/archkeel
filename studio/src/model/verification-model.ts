@@ -1,44 +1,82 @@
-// The verification result that Studio shows. The fields are a PROPOSAL until the Data owner publishes the stored
-// frame (counts, findings, gaps, premises, scope and revision): the client reads them and decides nothing.
+// The verification result that Studio shows: the key `verification` of the stored frame, as the core publishes it
+// (native/report/src/verification.rs). The client reads these fields and decides, counts and invents nothing.
 export type VerdictWord = "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
 
-// `current`: the snapshot is the verification of the tree on disk. `historical`: an older verification.
-// `discovery`: a scan without a verdict: it never reads PASS.
+// `current`: the snapshot matches the tree now. `historical`: it does not, or its identity is not known.
+// `discovery`: a scan without a verdict.
 export type SnapshotKind = "current" | "historical" | "discovery";
 
+export interface Located {
+  path: string;
+  line: number;
+  column: number | null;
+  end_line: number | null;
+}
+
+// A proven violation.
 export interface VerificationFinding {
-  id: string;
+  id: string | null;
   rule: string;
-  status: VerdictWord;
-  component: string | null;
+  status: "FAIL";
+  source_component: string | null;
+  target_component: string | null;
+  source: string;
+  target: string | null;
   cause: string;
   evidence: readonly string[];
+  locations: readonly Located[];
+  guidance: string | null;
+  from_declared_reach: boolean;
+}
+
+// A coverage or contract gap: never a violation, never a dependency.
+export interface VerificationGap {
+  id: string;
+  source: "collection" | "contract";
+  kind: string;
+  rule: string | null;
+  reason: string;
   action: string | null;
 }
 
-export interface VerificationGap {
-  id: string;
-  rule: string | null;
-  component: string | null;
-  cause: string;
+// One rule that the core did not decide.
+export interface VerificationUnknown {
+  rule: string;
+  why: string | null;
+  missing: string | null;
 }
 
 export interface VerificationPremise {
-  id: string;
   rule: string;
+  kind: string;
   subject: string;
-  decided_by: string;
+  premise_id: string | null;
+  decided_by: string | null;
+  authored_by: string | null;
+  approved_by: string | null;
 }
 
-export interface VerificationResult {
+export interface Verification {
   kind: SnapshotKind;
-  revision: string;
+  mode: "verification";
+  status: VerdictWord;
   scope: string;
-  status: VerdictWord | null;
+  revision: { git_head: string | null; dirty: boolean; contract_digest: string | null };
   counts: Readonly<Record<VerdictWord, number>>;
+  findings_count: number;
+  gaps_count: number;
   findings: readonly VerificationFinding[];
   gaps: readonly VerificationGap[];
+  unknown: readonly VerificationUnknown[];
   premises: readonly VerificationPremise[];
+}
+
+// The reply of the shared query `verification`: one page of the rows, or `null` for a Discovery.
+export interface VerificationPage {
+  kind: SnapshotKind;
+  verification: Verification | null;
+  next_cursor: string | null;
+  freshness: "fresh" | "stale" | "unknown";
 }
 
 export interface VerificationFilter {
@@ -47,28 +85,35 @@ export interface VerificationFilter {
   component?: string;
 }
 
-// The verdict a page may show for the whole result: a discovery has none, and no missing verdict reads PASS.
-export function shownStatus(result: VerificationResult): VerdictWord | null {
-  return result.kind === "discovery" ? null : result.status;
+// The verdict that a page may show: a Discovery has none, and a missing verdict never reads PASS.
+export function shownStatus(page: VerificationPage): VerdictWord | null {
+  return page.kind === "discovery" || page.verification === null ? null : page.verification.status;
 }
 
-// A selection of the findings the server gave. It adds nothing and counts nothing.
-export function selectFindings(result: VerificationResult, filter: VerificationFilter): VerificationFinding[] {
-  return result.findings.filter(
-    (finding) =>
-      (filter.status === undefined || finding.status === filter.status) &&
-      (filter.rule === undefined || finding.rule === filter.rule) &&
-      (filter.component === undefined || finding.component === filter.component),
-  );
+// A selection of the rows the server gave: it adds nothing and counts nothing. A component filter keeps a finding
+// that names the component as source or target. An UNKNOWN or PASS verdict filter keeps no finding (a finding is FAIL).
+export function selectFindings(
+  rows: readonly VerificationFinding[], filter: VerificationFilter,
+): VerificationFinding[] {
+  return rows.filter(finding =>
+    (filter.status === undefined || finding.status === filter.status) &&
+    (filter.rule === undefined || finding.rule === filter.rule) &&
+    (filter.component === undefined ||
+      finding.source_component === filter.component || finding.target_component === filter.component));
 }
 
-// A component is PASS only when a finding of PASS names it; a component no finding names is unverified.
-export function componentStatus(result: VerificationResult, component: string): VerdictWord | "UNVERIFIED" {
-  if (result.kind === "discovery") return "UNVERIFIED";
-  const own = result.findings.filter((finding) => finding.component === component);
-  if (own.length === 0) return "UNVERIFIED";
-  for (const word of ["FAIL", "UNKNOWN", "CONDITIONAL_PASS"] as const) {
-    if (own.some((finding) => finding.status === word)) return word;
-  }
-  return "PASS";
+// The pairs of components with a proven violation, for the diagram. Only a current result draws them.
+export function violatingPairs(page: VerificationPage): ReadonlySet<string> {
+  if (page.kind !== "current" || page.verification === null) return new Set();
+  return new Set(page.verification.findings.flatMap(finding =>
+    finding.source_component !== null && finding.target_component !== null
+      ? [`${finding.source_component}\u0000${finding.target_component}`] : []));
+}
+
+// A component is FAIL when a finding names it. No other word is drawn from findings: a component that no finding names
+// is not PASS, it is not claimed.
+export function componentHasViolation(page: VerificationPage, component: string): boolean {
+  return page.kind === "current" && page.verification !== null &&
+    page.verification.findings.some(finding =>
+      finding.source_component === component || finding.target_component === component);
 }
