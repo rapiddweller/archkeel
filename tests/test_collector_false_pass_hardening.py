@@ -88,7 +88,7 @@ def scan(
     ]
     contract = {"schema_version": "2.2.0", "components": parts, "rules": rules}
     written = {
-        "archkeel.toml": f'[scan]\n{config}',
+        "archkeel.toml": f"[scan]\n{config}",
         "architecture-contract.json": json.dumps(contract),
         "p": graph,
         **files,

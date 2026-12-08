@@ -38,7 +38,8 @@
 //!
 //! Gap (a coverage or contract gap, never a violation): `id` (string), `source`
 //! (`"collection"` or `"contract"`), `kind` (the gap kind word), `rule` (string or null),
-//! `reason` (string), `action` (string or null, the guidance that a gap row already has).
+//! `reason` (string), `action` (string or null, the guidance that a gap row already has),
+//! `detail` (string or null, the collector's free text), `locations` (as in Finding).
 //!
 //! Unknown (one per UNKNOWN rule): `rule`, `why` (`scope_incomplete`, `no_receipt`, `undecided`,
 //! `ownership_blocker` or `no_decided_rule`), `missing` (string, the text of `explained`),
@@ -122,6 +123,10 @@ struct CollectionGap {
     id: String,
     kind: String,
     reason: String,
+    #[serde(default)]
+    detail: Option<String>,
+    #[serde(default)]
+    evidence: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,6 +194,8 @@ struct Gap {
     rule: Option<String>,
     reason: String,
     action: Option<String>,
+    detail: Option<String>,
+    locations: Vec<Located>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -344,6 +351,17 @@ struct Lookups<'a> {
     audit: &'a [&'a AuditRow],
 }
 
+impl Located {
+    fn of(place: &Place) -> Self {
+        Self {
+            path: place.path.clone(),
+            line: place.line,
+            column: place.column,
+            end_line: place.end_line,
+        }
+    }
+}
+
 fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
     let Lookups {
         places,
@@ -366,12 +384,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
             .evidence()
             .iter()
             .filter_map(|id| places.get(id))
-            .map(|place| Located {
-                path: place.path.clone(),
-                line: place.line,
-                column: place.column,
-                end_line: place.end_line,
-            })
+            .map(Located::of)
             .collect(),
         origin: row.origin(),
         guidance: row.window_id().and_then(|window| {
@@ -414,15 +427,26 @@ fn gap_rows(parts: &Parts) -> Vec<Gap> {
             rule: None,
             reason: gap.reason.clone(),
             action: gap.action.clone(),
+            detail: None,
+            locations: Vec::new(),
         })
         .collect();
-    gaps.extend(parts.collection_gaps.iter().map(|gap| Gap {
-        id: gap.id.clone(),
-        source: "collection",
-        kind: gap.kind.clone(),
-        rule: None,
-        reason: gap.reason.clone(),
-        action: None,
+    gaps.extend(parts.collection_gaps.iter().map(|gap| {
+        Gap {
+            id: gap.id.clone(),
+            source: "collection",
+            kind: gap.kind.clone(),
+            rule: None,
+            reason: gap.reason.clone(),
+            action: None,
+            detail: gap.detail.clone(),
+            locations: gap
+                .evidence
+                .iter()
+                .filter_map(|id| parts.locations.get(id))
+                .map(Located::of)
+                .collect(),
+        }
     }));
     gaps
 }

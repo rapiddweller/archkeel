@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from .core_evidence import call_lines
 from .core_exit import Outcome, word_of
 from .core_frame import CoreCommand as Command
-from .core_frame import CoreFrame, GapKind
+from .core_frame import CoreFrame, GapKind, Status
 from .core_json import Gap
 from .core_verdict_view import LABELS, Style, render_rules
 from .core_verdict_view import render as render_verdict
@@ -65,7 +65,8 @@ def header(
     root and the configuration that the run scanned. The verdict word is the core's."""
     result = _result(frame)
     word = "DELIVERY FAILED" if outcome is Outcome.DELIVERY_FAILED else word_of(code)
-    if result is not None and outcome is Outcome.VERDICT:
+    if word == Status.PASS.word and result is not None:
+        # An exit of 0 reads PASS or CONDITIONAL PASS: the core says which.
         word = LABELS.get(str(result.get("status")), word)
     return readable(
         f"{command}: {word} -> exit {code} ({_reason_of(frame, outcome, result)}){scanned}"

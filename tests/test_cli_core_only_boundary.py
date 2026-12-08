@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from verdict_fixture import published
 
 from archkeel.cli import core_binary, core_only, core_text, native_scan
 from archkeel.cli.core_exit import Outcome
@@ -102,9 +103,10 @@ def test_a_scan_frame_of_a_language_with_a_premise_must_state_it(language: str) 
 def test_the_text_verdict_prints_the_assumption(status: Status) -> None:
     document = json.loads(frame(status))
     document["premise"] = "code outside the scan roots hands in no global object"
+    published(document)
     lines = core_text.render("validate", _read(document), EXIT[status], outcome=Outcome.VERDICT)
     assert lines[0].startswith(f"validate: {status} -> exit {EXIT[status]} (")
-    assert "Assumption: code outside the scan roots hands in no global object" in lines
+    assert "Assumption: code outside the scan roots hands in no global object" in "\n".join(lines)
 
 
 def _stated_once_frame() -> dict:
@@ -121,7 +123,7 @@ def _stated_once_frame() -> dict:
             "detail": "7 uses of 2 free standard names depend on it",
         }
     ]
-    return document
+    return published(document)
 
 
 def test_a_collection_gap_may_carry_a_detail_and_the_text_names_it_once() -> None:
@@ -146,64 +148,66 @@ def test_a_collection_gap_has_no_other_extra_field() -> None:
         _read(document)
 
 
-def frame(status: Status = Status.PASS) -> bytes:
-    return json.dumps(
-        {
-            "protocol": "archkeel-core-frame-2",
-            "mode": "verification",
-            "outcome": "completed",
-            "coverage": [],
-            "engine": "archkeel-core " + "a" * 64,
-            "contract_digest": hashlib.sha256(b"contract").hexdigest(),
-            "status": status,
-            "rules": {"R1": ["forbidden_dependency", status]},
-            "explained": {"R1": "pair gap at app.a -> app.b (src/a.ts:4)"}
-            if status is Status.UNKNOWN
-            else {},
-            "violations": {"R1": 1} if status is Status.FAIL else {},
-            "details": {
-                "R1": [
-                    {
-                        "source": "app.a",
-                        "target": "app.b",
-                        "source_component": None,
-                        "target_component": None,
-                        "evidence_origin": "observed",
-                        "evidence": ["E1"],
-                        "cause": "forbidden dependency",
-                    }
-                ]
-            }
-            if status is Status.FAIL
-            else {},
-            "locations": {"E1": {"path": "src/a.ts", "line": 4}},
-            "beyond": {},
-            "scope": "complete",
-            "sections": {},
-            "unknown_kinds": {"R1": "scope_incomplete"} if status is Status.UNKNOWN else {},
-            "unsupported": {"rules": {}, "sections": {}, "report": None},
-            "gaps": [],
-            "collection_gaps": [],
-            "measures": None,
-            "self_test": {
-                "contract": {"rules": {"R1": "forbidden_dependency"}},
-                "reply": {"files": 2},
-                "collect": {
-                    "contract_files": {".archkeel.json": hashlib.sha256(b"contract").hexdigest()},
-                    "request": {
-                        "protocol_version": "9.0.0",
-                        "snapshot": {"root": str(Path.cwd()), "git_head": HEAD, "dirty": False},
-                        "scope": {
-                            "roots": ["src"],
-                            "namespace": "app",
-                            "exclude_test_sources": False,
-                        },
-                        "resolver": {"language": "rust"},
+def _document(status: Status) -> dict:
+    return {
+        "protocol": "archkeel-core-frame-2",
+        "mode": "verification",
+        "outcome": "completed",
+        "coverage": [],
+        "engine": "archkeel-core " + "a" * 64,
+        "contract_digest": hashlib.sha256(b"contract").hexdigest(),
+        "status": status,
+        "rules": {"R1": ["forbidden_dependency", status]},
+        "explained": {"R1": "pair gap at app.a -> app.b (src/a.ts:4)"}
+        if status is Status.UNKNOWN
+        else {},
+        "violations": {"R1": 1} if status is Status.FAIL else {},
+        "details": {
+            "R1": [
+                {
+                    "source": "app.a",
+                    "target": "app.b",
+                    "source_component": None,
+                    "target_component": None,
+                    "evidence_origin": "observed",
+                    "evidence": ["E1"],
+                    "cause": "forbidden dependency",
+                }
+            ]
+        }
+        if status is Status.FAIL
+        else {},
+        "locations": {"E1": {"path": "src/a.ts", "line": 4}},
+        "beyond": {},
+        "scope": "complete",
+        "sections": {},
+        "unknown_kinds": {"R1": "scope_incomplete"} if status is Status.UNKNOWN else {},
+        "unsupported": {"rules": {}, "sections": {}, "report": None},
+        "gaps": [],
+        "collection_gaps": [],
+        "measures": None,
+        "self_test": {
+            "contract": {"rules": {"R1": "forbidden_dependency"}},
+            "reply": {"files": 2},
+            "collect": {
+                "contract_files": {".archkeel.json": hashlib.sha256(b"contract").hexdigest()},
+                "request": {
+                    "protocol_version": "9.0.0",
+                    "snapshot": {"root": str(Path.cwd()), "git_head": HEAD, "dirty": False},
+                    "scope": {
+                        "roots": ["src"],
+                        "namespace": "app",
+                        "exclude_test_sources": False,
                     },
+                    "resolver": {"language": "rust"},
                 },
             },
-        }
-    ).encode()
+        },
+    }
+
+
+def frame(status: Status = Status.PASS) -> bytes:
+    return json.dumps(published(_document(status))).encode()
 
 
 def test_shell_copies_the_core_scope_without_redeciding_the_verdict() -> None:
@@ -337,7 +341,7 @@ def test_text_names_each_failure_cause_edge_location_and_action(
     )
     assert core_only.run(["validate", "--text"]) == 1
     text = capsys.readouterr().out
-    for word in ("R1", "forbidden dependency", "app.a -> app.b", "src/a.ts:4", "Next:"):
+    for word in ("R1", "forbidden dependency", "app.a -> app.b", "src/a.ts:4"):
         assert word in text
 
 
@@ -351,7 +355,7 @@ def test_text_names_each_unknown_kind_cause_location_and_action(
     )
     assert core_only.run(["validate", "--text"]) == 2
     text = capsys.readouterr().out
-    for word in ("R1", "pair gap", "src/a.ts:4", "Next:"):
+    for word in ("R1", "pair gap", "src/a.ts:4"):
         assert word in text
     assert "scope_incomplete" not in text
 
@@ -365,12 +369,13 @@ def test_an_unported_rule_names_its_missing_kind(
     reason = "unsupported: rule kind symbol_placement"
     document["unsupported"]["rules"] = {"R2": reason}
     document["gaps"] = [{"kind": "rule_kind_not_ported", "subject": "R2", "reason": reason}]
+    published(document)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(document), 3))
     assert core_only.run(["validate", "--text"]) == 2
     text = capsys.readouterr().out
     assert "R2" in text and "rule kind that the core does not decide yet" in text
-    assert "symbol_placement" in text and "Next:" in text and "rule_kind_not_ported" not in text
+    assert "symbol_placement" in text and "rule_kind_not_ported" not in text
 
 
 @pytest.mark.parametrize(

@@ -16660,6 +16660,18 @@
             "string",
             "null"
           ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
         }
       },
       "required": [
@@ -16668,7 +16680,9 @@
         "kind",
         "rule",
         "reason",
-        "action"
+        "action",
+        "detail",
+        "locations"
       ],
       "additionalProperties": false
     },

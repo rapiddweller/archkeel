@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import GAP_ACTIONS, readable
+from .core_words import GAP_ACTIONS, kind_label, readable
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -28,6 +28,14 @@ LABELS: Final = {
 }
 _COLOURS: Final = {"PASS": "32", "CONDITIONAL_PASS": "33", "UNKNOWN": "33", "FAIL": "31"}
 LISTED: Final = 20
+#: Why the core left a rule UNKNOWN, in words (the enum of `WhyUnknown`).
+WHY: Final = {
+    "scope_incomplete": "the scope of the run is not complete",
+    "no_receipt": "no receipt proves the pass",
+    "undecided": "some assessments are not decided",
+    "ownership_blocker": "a module with no owner blocks the rule",
+    "no_decided_rule": "no rule of the kind decides",
+}
 GITHUB_SUMMARY: Final = "GITHUB_STEP_SUMMARY"
 
 
@@ -191,7 +199,7 @@ class _Writer:
             ]
             out += self.bullet(
                 self.tag("UNKNOWN"),
-                f"{row.get('rule')}  ({row.get('why')})",
+                f"{row.get('rule')}  ({WHY.get(str(row.get('why')), 'evidence is missing')})",
                 f"missing: {_text(row.get('missing') or 'the core names no text')}",
                 *holds[:3],
             )
@@ -226,10 +234,13 @@ class _Writer:
         for row in rows:
             code = row.get("action")
             action = f"action: {_action(str(code))}" if code else ""
+            subject = "" if str(row.get("id")).startswith("hygiene:") else f"{row.get('id')}: "
             out += self.bullet(
                 "[GAP]",
-                f"{row.get('kind')} ({row.get('source')})",
-                _text(row.get("reason")),
+                f"{kind_label(str(row.get('kind')))} ({row.get('source')})",
+                f"{subject}{_text(row.get('reason'))}",
+                _text(row["detail"]) if row.get("detail") else "",
+                "at " + _place(row.get("locations")) if row.get("locations") else "",
                 action,
             )
         return out + self.more(more, "gaps")

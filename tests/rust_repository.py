@@ -185,11 +185,7 @@ def repository(
     (root / "docs/target.md").write_text("# Target\n")
     _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
-        "[scan]\n"
-        'language = "rust"\n'
-        'roots = ["crates"]\n'
-        'namespace = "native"\n'
-        ''
+        '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
     )
     # The producer runs `cargo check --locked`; the resolve graph (#2105) needs a lock file too.
     # Cargo never writes one into the scanned repository. No lock: no facts, no graph, UNKNOWN.
