@@ -1,39 +1,4 @@
 {
-  "schema_version": "3.24.0",
-  "components": [
-    {
-      "id": "a",
-      "label": "a",
-      "packages": [
-        "app.a"
-      ],
-      "responsibilities": [
-        "Own these modules."
-      ],
-      "forbidden_responsibilities": [],
-      "provenance": [
-        "p.md"
-      ],
-      "decided_by": "architect",
-      "requires": []
-    },
-    {
-      "id": "b",
-      "label": "b",
-      "packages": [
-        "app.b"
-      ],
-      "responsibilities": [
-        "Own these modules."
-      ],
-      "forbidden_responsibilities": [],
-      "provenance": [
-        "p.md"
-      ],
-      "decided_by": "architect",
-      "requires": []
-    }
-  ],
   "rules": [
     {
       "id": "BLOCK",

@@ -31,7 +31,7 @@ fn read(text: &str) -> Result<Contract, String> {
 
 #[test]
 fn legacy_partial_approval_is_refused_with_a_migration_hint() {
-    let contract = include_str!("../tests/fixtures/py-partial-approval/architecture-contract.json");
+    let contract = include_str!("../tests/fixtures/partial-approval.json");
     let error = read(contract).expect_err("legacy approval must be refused");
     assert!(
         error.contains("trojan_horse_reach approvals are retired"),

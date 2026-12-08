@@ -65,7 +65,6 @@ fn authorized() -> Vec<(&'static str, Value)> {
 fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
     let repo = repository(name);
     let root: &Path = &repo;
-    let _ = fs::remove_file(root.join("architecture-contract.json"));
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
@@ -202,7 +201,6 @@ fn an_unreadable_node_is_a_named_refusal_not_a_silent_skip() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, value.to_string()).unwrap();
     }
-    fs::remove_file(root.join("architecture-contract.json")).unwrap();
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
@@ -272,7 +270,6 @@ fn the_frame_binds_every_node_file_with_its_digest() {
 fn run_part(name: &str, rules: Value) -> Value {
     let repo = repository(name);
     let root: &Path = &repo;
-    let _ = fs::remove_file(root.join("architecture-contract.json"));
     let _ = fs::remove_file(root.join("archkeel.toml"));
     fs::create_dir_all(root.join("shop")).unwrap();
     for entry in fs::read_dir(root).unwrap() {
