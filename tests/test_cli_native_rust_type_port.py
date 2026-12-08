@@ -341,6 +341,37 @@ def test_only_the_library_root_checks_the_reexport_destination(
         )
 
 
+def test_a_reexport_by_a_node_without_provides_publishes_nothing_to_its_users(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Default-deny (AD-2260 rule 4): `b` re-exports `d::Y` but its list is empty, so it publishes nothing.
+
+    Without a user the re-export is no crossing: the case `False-True-None` above passes. When `a` uses the
+    name through `b`, the use crosses into a node that publishes nothing: FAIL.
+    """
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[1]["public"] = []
+    parts[3]["public"] = []
+    parts[4]["public"] = ["native.app.d:Y"]
+    root = repository(
+        tmp_path / "reexport-user",
+        release_core,
+        {
+            **FACADE_SOURCES,
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
+            "crates/app/src/a.rs": "pub fn same() -> bool {\n    let _ = crate::b::Y;\n    true\n}\n",
+            "crates/app/src/b.rs": "pub use crate::d::Y;\n",
+            "crates/app/src/d.rs": "pub struct Y;\n",
+        },
+        components=parts,
+        rules=(rule("INTERFACE", "interface_boundary"),),
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame["rules"]
+    assert any(row["target"].startswith("native.app.b") for row in frame["details"]["INTERFACE"]), frame["details"]
+
+
 def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
