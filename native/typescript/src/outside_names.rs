@@ -23,12 +23,24 @@ pub(crate) struct Binding<'tree> {
 }
 
 pub(crate) fn binding(decl: Node) -> Binding {
+    // A function declaration or a function value is a fresh object that the binding names: a property write on
+    // it cannot reach a global (a reassignment or a second declaration is refused by `shown_receiver`).
     let shown = match decl.kind() {
         "variable_declarator" => decl
             .child_by_field_name("value")
             .map(unwrapped)
-            .is_some_and(|value| matches!(value.kind(), "object" | "array" | "class")),
-        "class_declaration" => true,
+            .is_some_and(|value| {
+                matches!(
+                    value.kind(),
+                    "object"
+                        | "array"
+                        | "class"
+                        | "arrow_function"
+                        | "function_expression"
+                        | "generator_function"
+                )
+            }),
+        "class_declaration" | "function_declaration" | "generator_function_declaration" => true,
         _ => false,
     };
     Binding {
@@ -271,3 +283,7 @@ fn pattern_part(parent: Node, at: Node) -> bool {
         _ => true,
     }
 }
+
+#[cfg(test)]
+#[path = "outside_names_tests.rs"]
+mod tests;

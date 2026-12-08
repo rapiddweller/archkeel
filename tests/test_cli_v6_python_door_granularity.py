@@ -76,7 +76,7 @@ def _edit(root: Path, edit: dict[str, Any], revision: str | None = None) -> None
     code, answer = _run(
         root, "contract", "edit", "--expected-revision", revision, "--edit", json.dumps(edit)
     )
-    assert code == 0, answer
+    assert code == 0, json.dumps(answer)
 
 
 def _shop(tmp_path: Path, main: str, operation: dict[str, Any]) -> Path:
@@ -85,7 +85,7 @@ def _shop(tmp_path: Path, main: str, operation: dict[str, Any]) -> Path:
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n', encoding="utf-8"
     )
-    (root / "src/app/cli/shortcut.py").unlink()
+    (root / "src/app/cli/shortcut.py").unlink(missing_ok=True)
     (root / "src/app/lib/impl.py").write_text(IMPL, encoding="utf-8")
     (root / "src/app/cli/main.py").write_text(main, encoding="utf-8")
     _edit(root, {"op": "init_contract", "id": "app", "responsibilities": ["Own the shop."]}, "none")
@@ -214,7 +214,7 @@ def test_a_module_object_handed_on_holds_the_rule_unknown(tmp_path: Path) -> Non
 @pytest.mark.parametrize(
     "signature",
     [
-        {"parameters": [{"name": "amount", "type": "integer"}], "returns": "boolean"},
+        {"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"},
         {"parameters": [{"name": "amount", "type": "text"}], "returns": "text"},
     ],
     ids=["matches the measured signature", "contradicts the measured signature"],
