@@ -19,7 +19,7 @@ import { modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { RulesPanel } from "./RulesPanel.js";
 import { VerificationPanel } from "./VerificationPanel.js";
-import { violatingPairs, type VerificationPage } from "../model/verification-model.js";
+import { signatureEnforcement, violatingPairs, type VerificationPage } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
 import { useWorkspace } from "../workspace/workspace.js";
@@ -249,7 +249,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
               backTo={workspace.back} revealError={workspace.revealError}
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
-          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} />}
+          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={signatureEnforcement(verification)} />}
           changes={<ChangesView draft={contractDraft} />} pending={contractDraft.draft.length} />
       </div>
       <footer className="studio-footer">

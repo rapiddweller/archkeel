@@ -6,7 +6,7 @@ interface Props { component: string; document: NodeDocument; ids: readonly strin
   stage(edit: ContractEdit): void }
 
 // Interfaces, operations and data types of one component. Each button stages one typed edit; the Writer decides.
-export function InterfaceEditor({ component, document, stage }: Pick<Props, "component" | "document" | "stage">) {
+export function InterfaceEditor({ component, document, stage, enforcement }: Pick<Props, "component" | "document" | "stage"> & { enforcement: string }) {
   const [face, setFace] = useState("");
   const [newFace, setNewFace] = useState("");
   const [name, setName] = useState("");
@@ -23,6 +23,8 @@ export function InterfaceEditor({ component, document, stage }: Pick<Props, "com
     <h3>Interfaces</h3>
     <ul id="ce-interfaces">{faces.map(entry => <li key={entry.id}>{entry.id}:{" "}
       {entry.operations.map(op => <span key={op.name} className="ce-operation">{describeOperation(op)}{" "}
+        {op.signature ? <small className="ce-note"> Declared in the contract. Measured: not measured (the frame carries no measured
+          signature). Enforced: {enforcement}{" "}</small> : null}
         <button type="button" onClick={() => { const next = operationFields(op); setFace(entry.id); setName(op.name);
           setBinding(next.binding); setParameters(next.parameters); setReturns(next.returns); setErrors(next.errors); }}>
           Edit {op.name}</button>{" "}

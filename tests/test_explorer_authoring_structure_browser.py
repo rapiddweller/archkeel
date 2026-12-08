@@ -178,3 +178,31 @@ def test_an_operation_gets_typed_inputs_output_and_errors_after_it_was_written(
             }
             assert operation["errors"] == ["Missing"]
             assert git_diff_files(scan.root) == [B]
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_written_signature_is_declared_not_measured_and_not_enforced_by_name(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The Inspector says what each statement rests on: the contract (declared), the collector
+    (measured: the frame carries none) and the Core verdict (enforced: the capability limit)."""
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            editor.fill("ce-component", "b")
+            editor.page.evaluate(
+                "[...document.querySelectorAll('#ce-interfaces button')]"
+                ".find(b => b.textContent === 'Edit value').click()"
+            )
+            editor.fill("ce-op-returns", "Count")
+            editor.press("ce-op-set")
+            editor.save()
+            editor.wait(
+                "!document.getElementById('ce-interfaces').innerText.includes('no verification result')"
+            )
+            shown = editor.text("ce-interfaces")
+            assert "value() → Count" in shown or "value(" in shown
+            assert "Declared in the contract" in shown
+            assert "Measured: not measured" in shown
+            assert "Enforced:" in shown and "verified" not in shown.lower()
+            # The run that follows the save says why the signature is not enforced.
+            assert "Not enforced for this language" in shown or "Not established" in shown
