@@ -95,7 +95,7 @@ def test_every_state_and_every_part_of_a_result_prints(style: Style) -> None:
         "incomplete scope: 1 import is not resolved",
         "P-WINDOW",
         "decided by architect",
-        "source_resolution_gap",
+        "a name or import that the scan cannot resolve",
         "Findings (proven violations): 1",
         "coverage gaps: 1",
         "a" * 12,
@@ -167,3 +167,23 @@ def test_the_real_core_result_prints_and_the_json_is_the_frame(
     assert jcode == code
     assert envelope["frame"]["verification"]["counts"]["FAIL"] == 1
     assert json.dumps(envelope["frame"]["verification"]["status"]) == '"FAIL"'
+
+
+def test_the_rationale_of_a_rule_is_published_per_rule_and_per_finding_and_never_invented(
+    release_core: Path, tmp_path: Path
+) -> None:
+    from test_native_interface_boundary import run_core
+
+    scan(release_core.parent, tmp_path, 'import { Secret } from "./impl";')
+    frame = run_core(release_core.parent, tmp_path)
+    published = frame["verification"]
+    stated = frame["rule_rationales"]
+    assert stated["INTERFACE"] == "The fixture states this rule."
+    by_rule = {row["id"]: row["rationale"] for row in published["rules"]}
+    assert by_rule["INTERFACE"] == stated["INTERFACE"]
+    # A rule that the core states no rationale for reads null: the text is never made up.
+    assert all(by_rule[rule] == stated.get(rule) for rule in by_rule)
+    assert any(by_rule[rule] is None for rule in by_rule) or set(by_rule) <= set(stated)
+    assert published["findings"] and all(
+        row["rationale"] == stated[row["rule"]] for row in published["findings"]
+    )

@@ -49,9 +49,7 @@ def project(root: Path, plant: Plant) -> Path:
     (root / "pyproject.toml").write_text(
         '[project]\nname = "p"\nversion = "0"\nrequires-python = ">=3.11"\n'
     )
-    (root / "archkeel.toml").write_text(
-        '[scan]\nroots = ["app"]\nnamespace = "app"\n'
-    )
+    (root / "archkeel.toml").write_text('[scan]\nroots = ["app"]\nnamespace = "app"\n')
     (root / "architecture-contract.json").write_text(json.dumps(contract(plant)))
     (root / "app/__init__.py").write_text("")
     for name, text in {"api.py": plant.api, **plant.files}.items():

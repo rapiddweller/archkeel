@@ -325,3 +325,82 @@ fn an_exclude_that_hides_a_component_of_the_tree_refuses_the_run_by_name() {
         "{reason}"
     );
 }
+
+fn interface_rule(root: &Path) {
+    let mut shop = node(root, ".archkeel.json");
+    shop["rules"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "IFACE", "kind": "interface_boundary",
+        "rationale": "Use only what a provider publishes.", "provenance": ["docs/target.md"],
+        "decided_by": "architect"}));
+    write(root, ".archkeel.json", &shop);
+}
+
+fn grant_without_operations(root: &Path, consumer: &str, provider: &str) {
+    let mut beta = node(root, consumer);
+    beta["requires"] = json!([{"component": provider, "rationale": "Use it.", "through": []}]);
+    write(root, consumer, &beta);
+}
+
+/// AD-2260 rule 4: a provider without `provides` publishes nothing, so each import into it crosses a boundary that
+/// nothing opens. The crossing is a violation of `interface_boundary` and never a vacuous PASS (Python).
+#[test]
+fn an_import_into_a_python_provider_without_provides_is_a_private_import() {
+    for (name, user) in [
+        (
+            "sym",
+            "from a.x import run\n\n\ndef go():\n    return run()\n",
+        ),
+        ("mod", "import a.x\n\n\ndef go():\n    return a.x.run()\n"),
+    ] {
+        let root = repo(&format!("system-iface-py-{name}"));
+        interface_rule(&root);
+        let mut alpha = node(&root, "alpha/src/a/.archkeel.json");
+        alpha.as_object_mut().unwrap().remove("modules");
+        write(&root, "alpha/src/a/.archkeel.json", &alpha);
+        grant_without_operations(&root, "beta/src/b/.archkeel.json", "alpha");
+        fs::write(root.join("beta/src/b/y.py"), user).unwrap();
+        let frame = system(&root);
+        assert_eq!(
+            verdict(&frame, "IFACE"),
+            "FAIL",
+            "{name}: {}",
+            summary(&frame)
+        );
+        let row = &frame["details"]["IFACE"][0];
+        assert_eq!(
+            row["cause"], "missing provider publication",
+            "{name}: {row}"
+        );
+        assert_eq!(
+            (
+                row["source_component"].as_str(),
+                row["target_component"].as_str()
+            ),
+            (Some("beta"), Some("alpha")),
+            "{name}"
+        );
+    }
+}
+
+/// TypeScript: the collector states no interface boundary at import level, so the rule is held by its named gap. It is
+/// never a vacuous PASS beside a provider that publishes nothing.
+#[test]
+fn an_import_into_a_typescript_provider_without_provides_is_held_and_never_passes() {
+    let root = fixture_repository("system-iface-ts", "U-two-ts");
+    interface_rule(&root);
+    grant_without_operations(&root, "beta/src/b/.archkeel.json", "alpha");
+    let mut asked = request(&root);
+    asked["system"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    let frame = frame(&asked).0;
+    assert_eq!(verdict(&frame, "IFACE"), "UNKNOWN", "{}", summary(&frame));
+    assert!(
+        frame["rule_holds"]["IFACE"]
+            .to_string()
+            .contains("incomplete scope"),
+        "{}",
+        frame["rule_holds"]
+    );
+}

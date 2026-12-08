@@ -267,7 +267,13 @@ impl Ruling {
             .and_then(Value::as_object)
             .and_then(|parts| {
                 crate::verification::Verification::of(
-                    (self.status, &self.scope, &self.publication),
+                    &crate::verification::Run {
+                        status: self.status,
+                        scope: &self.scope,
+                        publication: &self.publication,
+                        assumption: self.premise.as_deref(),
+                        excluded_sources: &self.excluded_sources,
+                    },
                     parts,
                 )
             });

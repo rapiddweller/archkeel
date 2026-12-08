@@ -115,8 +115,13 @@ def _write_tree(
     for part in parts:
         for need in part["requires"]:
             for item in need.get("through") or ():
-                if ":" in item and need["component"] in provided:
-                    provided[need["component"]].setdefault(item.rsplit(":", 1)[-1], item)
+                ops = provided.get(need["component"])
+                if ":" in item and ops is not None and item not in ops.values():
+                    # One operation for each item: the grant joins by the exact item, never by name.
+                    name = item.rsplit(":", 1)[-1]
+                    while name in ops:
+                        name += "_"
+                    ops[name] = item
     nodes: dict[str, dict[str, Any]] = {}
     for part in parts:
         extra = set(part) - _SUPPORTED
@@ -185,11 +190,7 @@ def repository(
     (root / "docs/target.md").write_text("# Target\n")
     _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
-        "[scan]\n"
-        'language = "rust"\n'
-        'roots = ["crates"]\n'
-        'namespace = "native"\n'
-        ''
+        '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
     )
     # The producer runs `cargo check --locked`; the resolve graph (#2105) needs a lock file too.
     # Cargo never writes one into the scanned repository. No lock: no facts, no graph, UNKNOWN.

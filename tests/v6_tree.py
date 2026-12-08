@@ -55,16 +55,18 @@ def grants(
     """A grant for each `requires` entry.
 
     The grant goes through the operations that its provider publishes. An entry that lists its own
-    `through` items (`module:symbol`) narrows the grant to the operations of those items. A whole
+    `through` items (`module:symbol`) narrows the grant to the operations bound to exactly those items. A whole
     module in the list has no operation in v6: it grants nothing.
     """
     found = []
     for need in requires:
         narrowed = need.get("through")
+        operations = provided.get(need["component"], {})
         names = (
-            [item.rsplit(":", 1)[-1] for item in narrowed if ":" in item]
+            # The exact item decides: a port at another module grants no operation of this one.
+            [name for item in narrowed for name, bound in operations.items() if bound == item]
             if narrowed is not None
-            else list(provided.get(need["component"], ()))
+            else list(operations)
         )
         found.append({**need, "through": [f"{INTERFACE}.{name}" for name in names]})
     return found

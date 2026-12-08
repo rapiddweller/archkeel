@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import readable
+from .core_words import GAP_ACTIONS, kind_label, readable
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -28,6 +28,14 @@ LABELS: Final = {
 }
 _COLOURS: Final = {"PASS": "32", "CONDITIONAL_PASS": "33", "UNKNOWN": "33", "FAIL": "31"}
 LISTED: Final = 20
+#: Why the core left a rule UNKNOWN, in words (the enum of `WhyUnknown`).
+WHY: Final = {
+    "scope_incomplete": "the scope of the run is not complete",
+    "no_receipt": "no receipt proves the pass",
+    "undecided": "some assessments are not decided",
+    "ownership_blocker": "a module with no owner blocks the rule",
+    "no_decided_rule": "no rule of the kind decides",
+}
 GITHUB_SUMMARY: Final = "GITHUB_STEP_SUMMARY"
 
 
@@ -146,6 +154,17 @@ class _Writer:
         heading = f"{title} ({count})"
         return ["", f"### {heading}" if self.style is Style.MARKDOWN else heading]
 
+    def notes(self) -> list[str]:
+        """The one assumption of the collector and the test sources that the scan left out."""
+        out = []
+        if assumption := self.result.get("assumption"):
+            out.append(f"Assumption: {_text(assumption)}")
+        excluded = _items(self.result.get("excluded_sources"))
+        if excluded:
+            out.append("Excluded test sources:")
+            out.extend(f"  {_text(path)}" for path in excluded)
+        return out
+
     def findings(self) -> list[str]:
         rows, more = self.cut(self.rows("findings"))
         if not rows:
@@ -180,7 +199,7 @@ class _Writer:
             ]
             out += self.bullet(
                 self.tag("UNKNOWN"),
-                f"{row.get('rule')}  ({row.get('why')})",
+                f"{row.get('rule')}  ({WHY.get(str(row.get('why')), 'evidence is missing')})",
                 f"missing: {_text(row.get('missing') or 'the core names no text')}",
                 *holds[:3],
             )
@@ -213,11 +232,15 @@ class _Writer:
             "Coverage gaps (not violations)", int(str(self.result.get("gaps_count", len(rows))))
         )
         for row in rows:
-            action = f"action: {row['action']}" if row.get("action") else ""
+            code = row.get("action")
+            action = f"action: {_action(str(code))}" if code else ""
+            subject = "" if str(row.get("id")).startswith("hygiene:") else f"{row.get('id')}: "
             out += self.bullet(
                 "[GAP]",
-                f"{row.get('kind')} ({row.get('source')})",
-                _text(row.get("reason")),
+                f"{kind_label(str(row.get('kind')))} ({row.get('source')})",
+                f"{subject}{_text(row.get('reason'))}",
+                _text(row["detail"]) if row.get("detail") else "",
+                "at " + _place(row.get("locations")) if row.get("locations") else "",
                 action,
             )
         return out + self.more(more, "gaps")
@@ -226,8 +249,30 @@ class _Writer:
         return [f"  and {count} more {noun}; use --all or --json"] if count else []
 
     def text(self) -> str:
-        lines = [*self.head(), *self.findings(), *self.unknown(), *self.premises(), *self.gaps()]
+        lines = [
+            *self.head(),
+            *self.notes(),
+            *self.findings(),
+            *self.unknown(),
+            *self.premises(),
+            *self.gaps(),
+        ]
         return "\n".join(lines)
+
+
+def _action(code: str) -> str:
+    """The words of a gap action that the core named, or the code when the shell has none."""
+    return next((words for known, words in GAP_ACTIONS.items() if str(known) == code), code)
+
+
+def render_rules(result: Mapping[str, object]) -> str:
+    """Every rule with its verdict (the option `--all`)."""
+    rows = result.get("rules")
+    lines = ["Rule verdicts:"]
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, Mapping):
+            lines.append(f"  {row.get('id')}: {_label(str(row.get('status')))} ({row.get('kind')})")
+    return "\n".join(lines)
 
 
 def _items(value: object) -> list[object]:
