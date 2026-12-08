@@ -63,6 +63,23 @@ def scanned(
 ) -> dict[str, Any]:
     """The verdict of the project with `files` and the trojan horse declarations `declared`."""
     made = project(root, {**FILES, **files}, contract_rules=RULES)
+    # The helper grants the package `app.service`; the plants import its submodules and read
+    # their constants, so `client` is granted the same ports.
+    ports = ["app.service", "app.service.model", "app.service.secret"]
+    constants = [
+        {"name": "VALUE", "type": "int", "binding": "app.service.model:VALUE"},
+        {"name": "KEY", "type": "int", "binding": "app.service.secret:KEY"},
+    ]
+    edit_json(
+        made,
+        "src/app/service/.archkeel.json",
+        lambda node: node.update(modules=ports, constants=constants),
+    )
+    edit_json(
+        made,
+        "src/app/client/.archkeel.json",
+        lambda node: node["requires"][0].update(modules=ports),
+    )
     edit_json(
         made,
         ".archkeel.json",

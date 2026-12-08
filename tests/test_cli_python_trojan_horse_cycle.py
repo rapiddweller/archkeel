@@ -74,7 +74,11 @@ def test_cycle_steps_name_suppliers_only_without_observed_support(
     assert frame["rule_windows"]["CYCLES"]["count"] == len(declarations)
     assert frame.get("fail_from_declared_reach", {}).get("CYCLES", []) == suppliers
     if not extra_source:
-        assert rows(result)["CYCLES"] == "UNKNOWN"
+        # Per rule (AD-2260 rule 9): the declared load of a module that the scan does not hold
+        # adds no edge, so the cycle rule reads PASS over its written doors; the eval of the
+        # model stays an unapproved window (FAIL of `WINDOWS-ACCEPTED`), attached to the rule.
+        assert rows(result)["CYCLES"] == "PASS"
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
         assert "CYCLES" not in frame.get("details", {})
         return
     assert rows(result)["CYCLES"] == "FAIL"

@@ -12,27 +12,24 @@ scan does not hold is a named gap.
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
 from python_interface_plants import GRAPH
+from test_cli_core_only_scan import command
 from test_cli_native_python_imports import rows, verdict
-from test_cli_python_trojan_horse_reach import GIT
+from v6_projects import project as v6_project
+from v6_tree import node
 
-REGISTRY = "src/app/registry.py"
 SOURCE = "import importlib\n\n\ndef load(name):\n    return importlib.import_module(name)\n"
-BASE = {
-    "responsibilities": ["Own the modules."],
-    "forbidden_responsibilities": [],
+BOUNDARY = {
+    "id": "BOUNDARY",
+    "kind": "interface_boundary",
+    "rationale": "Callers use the declared interface.",
     "provenance": ["docs/target.md"],
     "decided_by": "architect",
-    "requires": [],
+    "include_type_checking": True,
 }
-
-
-def part(name: str, **owned: Any) -> dict[str, Any]:
-    return {**BASE, "id": name, "label": name, **owned}
 
 
 def declared(loads: list[str]) -> dict[str, Any]:
@@ -47,47 +44,33 @@ def declared(loads: list[str]) -> dict[str, Any]:
     }
 
 
-def scan(root: Path, binary: Path, loads: list[str], public: list[str], extra: bool = False) -> Any:
+def build(root: Path, loads: list[str], public: list[str]) -> Path:
+    """The registry `registry` loads modules of `tasks`; `tasks` publishes the ports in `public`."""
     files = {
         "src/app/__init__.py": "",
-        REGISTRY: SOURCE,
+        "src/app/registry/__init__.py": SOURCE,
         "src/app/tasks/__init__.py": "",
         "src/app/tasks/a.py": "A = 1\n",
         "src/app/tasks/b.py": "B = 2\n",
         "docs/target.md": GRAPH,
-        "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
-        "archkeel.toml": (
-            '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-            ''
-        ),
     }
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    contract = {
-        "schema_version": "3.20.0",
-        "components": [
-            part("root", packages=[], exact_modules=["app"]),
-            part("registry", packages=[], exact_modules=["app.registry"]),
-            part("tasks", packages=["app.tasks"], public=public),
-        ],
-        "declarations": {"trojan_horse_reach": [declared(loads)]},
-        "rules": [
-            {
-                "id": "BOUNDARY",
-                "kind": "interface_boundary",
-                "rationale": "Callers use the declared interface.",
-                "provenance": ["docs/target.md"],
-                "decided_by": "architect",
-                "include_type_checking": True,
-            }
-        ],
+    grant = {"component": "tasks", "rationale": "Load them.", "through": [], "modules": public}
+    nodes = {
+        "src/app/registry": node("registry", requires=[grant]),
+        "src/app/tasks": node("tasks", modules=public),
     }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "init"]):
-        subprocess.run(["git", "-C", str(root), *step], check=True, env=GIT)
-    return verdict(binary, root)
+    return v6_project(
+        root,
+        "python",
+        files,
+        rules=[BOUNDARY],
+        declarations={"trojan_horse_reach": [declared(loads)]},
+        nodes=nodes,
+    )
+
+
+def scan(root: Path, binary: Path, loads: list[str], public: list[str]) -> Any:
+    return verdict(binary, build(root, loads, public))
 
 
 def test_a_declared_module_below_the_public_interface_is_a_pass(
@@ -106,11 +89,13 @@ def test_a_declared_prefix_that_covers_a_module_outside_the_interface_is_a_fail(
     assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]["explained"]
 
 
-def test_a_module_that_a_name_entry_lists_only_in_part_is_named_not_passed(
-    release_core: Path, tmp_path: Path
-) -> None:
-    result = scan(tmp_path, release_core, ["app.tasks.a"], ["app.tasks.a:A"])
-    assert rows(result)["BOUNDARY"] == "UNKNOWN", result["frame"]["explained"]
+def test_a_name_entry_of_a_module_is_refused_by_name(release_core: Path, tmp_path: Path) -> None:
+    """Not claimed: a module that a name entry lists only in part is named and not passed. A port
+    is a module path, so the entry `app.tasks.a:A` is refused where it is written."""
+    root = build(tmp_path, ["app.tasks.a"], ["app.tasks.a:A"])
+    done = command(release_core, root, "--json")
+    assert done.returncode == 2 and "app.tasks.a:A" in done.stdout, done.stdout
+    assert "frame" not in json.loads(done.stdout)
 
 
 def test_a_declared_module_that_the_scan_does_not_hold_is_a_named_gap(
