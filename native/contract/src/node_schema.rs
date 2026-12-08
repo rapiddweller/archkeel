@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::{json, Map, Value};
 
-use crate::{rule_forms, Contract, RuleKind, NODE_SCHEMA};
+use crate::{rule_forms, Contract, RuleKind};
 
 fn properties(value: &mut Value) -> Option<&mut Map<String, Value>> {
     value
@@ -344,9 +344,8 @@ fn node_schema(generator: &mut SchemaGenerator) -> Option<Schema> {
     let schema = json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["schema", "id", "responsibilities", "forbidden_responsibilities"],
+        "required": ["id", "responsibilities", "forbidden_responsibilities"],
         "properties": {
-            "schema": {"const": NODE_SCHEMA, "type": "string"},
             "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
             "responsibilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "\\S"}},
             "forbidden_responsibilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "\\S"}},

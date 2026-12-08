@@ -300,7 +300,14 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         core_only._explore(parse(["explore", "--root", str(root), "--no-open"]), OutputMode.TEXT)
         _, _, found, binary, scan, verified = launched[0]
         path, _ = core_explorer._prepare_snapshot(found, binary, scan, observed=not verified)
-        yield Scan(root.resolve(), path, lambda: current_identity(found, binary))
+        yield Scan(
+            root.resolve(),
+            path,
+            lambda: current_identity(found, binary),
+            lambda later: core_explorer._prepare_snapshot(
+                found, binary, scan, observed=not verified, lease=later
+            ),
+        )
 
 
 def _open_rules(scan: Scan, tmp_path: Path) -> list[dict]:

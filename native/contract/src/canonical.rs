@@ -14,19 +14,11 @@ use serde_json::{Map, Value};
 use crate::document::Contract;
 use crate::model::{ContractDigest, RuleKind};
 use crate::rule::{body_of, head_of, kind_of, Rule};
-use crate::version::version_text;
 use crate::words::spelling;
 
 /// The canonical bytes of a contract.
 pub fn canonical_bytes(contract: &Contract) -> Vec<u8> {
     let mut root = Map::new();
-    if let Some(schema) = &contract.schema {
-        root.insert("$schema".to_owned(), Value::String(schema.clone()));
-    }
-    root.insert(
-        "schema_version".to_owned(),
-        Value::String(version_text(contract.version)),
-    );
     root.insert("components".to_owned(), value(&contract.components));
     let rules = contract.rules.iter().map(rule).collect();
     root.insert("rules".to_owned(), Value::Array(rules));

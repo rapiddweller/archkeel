@@ -8,11 +8,10 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{ItemId, Package};
 use crate::model_declarations::{Compat, DeclarationPresence, Declarations};
-use crate::model_uml::{GraphSchemaVersion, Target};
+use crate::model_uml::Target;
 use crate::names::dotted_name;
 use crate::read::{fields, listed_strings, present, repeats, text};
 use crate::uml::target;
-use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
 const KEYS: [&str; 8] = [
@@ -77,7 +76,7 @@ pub(crate) fn record_ids(records: &Declarations) -> Vec<&ItemId> {
 }
 
 /// The records after the components.
-pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed<Declarations> {
+pub(crate) fn later_records(object: &Object) -> Parsed<Declarations> {
     let compat = each(object, "compat", compat)?;
     let modules_of_compat: Vec<&Package> = compat.iter().map(|item| &item.module).collect();
     if repeats(&modules_of_compat) {
@@ -85,12 +84,10 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
             "contract.declarations.compat modules must be unique",
         ));
     }
-    let uml = uml(object, version)?;
-    let premises = crate::premises::premises(object, version)?;
-    let trojan_horse_reach = crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
-    let window_patterns = each(object, "window_patterns", |raw, label| {
-        crate::window_patterns::read(raw, label, version)
-    })?;
+    let uml = uml(object)?;
+    let premises = crate::premises::premises(object)?;
+    let trojan_horse_reach = crate::trojan_horse_reach::trojan_horse_reach(object)?;
+    let window_patterns = each(object, "window_patterns", crate::window_patterns::read)?;
     let mut site_keys = std::collections::BTreeSet::new();
     for pattern in &window_patterns {
         let site = &pattern.site;
@@ -127,23 +124,11 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
     })
 }
 
-fn uml(object: &Object, version: ContractVersion) -> Parsed<Option<Target>> {
+fn uml(object: &Object) -> Parsed<Option<Target>> {
     let Some(raw) = field(object, "uml") else {
         return Ok(None);
     };
-    if !crate::version::supports(version, Feature::Uml) {
-        return Err(invalid(
-            "UML declarations require contract schema_version 2.2.0",
-        ));
-    }
-    let parsed = target(raw)?;
-    let planned = crate::version::supports(version, Feature::PlannedComponentOwner);
-    if parsed.schema_version == GraphSchemaVersion::V1_3 && !planned {
-        return Err(invalid(
-            "UML schema_version 1.3.0 requires contract schema_version 2.4.0",
-        ));
-    }
-    Ok(Some(parsed))
+    Ok(Some(target(raw)?))
 }
 
 /// The string lists and the whole declarations.

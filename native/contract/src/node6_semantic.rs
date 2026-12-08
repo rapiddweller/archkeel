@@ -12,9 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::node6::{
     Constant, DataType, DecidedBy, EnumValue, Grant, Interface, Lifecycle, Operation, Signature,
 };
-use crate::node6_bridge::{held, LIFECYCLE_CAPABILITY};
 use crate::node6_names::{ModulePath, Text};
 use crate::node6_parse::Node6;
+use crate::node6_projection::{held, LIFECYCLE_CAPABILITY};
 
 /// One node of the tree and the file that holds it.
 pub(crate) struct Entry<'a> {
@@ -24,7 +24,7 @@ pub(crate) struct Entry<'a> {
     pub(crate) node: &'a Node6,
 }
 
-/// A declaration that this build reads but cannot check (AD-3405, bridge table). A verdict must not rest on it.
+/// A declaration that this build reads but cannot check (AD-3405, projection table). A verdict must not rest on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hold {
     /// The slice that adds the check, for example `S8 signature conformity`.
@@ -116,7 +116,7 @@ impl DataType {
     }
 
     /// The methods of the type: the operation model again.
-    fn methods(&self) -> &[Operation] {
+    pub(crate) fn methods(&self) -> &[Operation] {
         match self {
             Self::Record { methods, .. }
             | Self::Enumeration { methods, .. }
@@ -226,7 +226,7 @@ impl Holds<'_> {
         });
     }
 
-    /// A field that the projection drops is held; the table in `node6_bridge` says which.
+    /// A field that the projection drops is held; the table in `node6_projection` says which.
     fn field(&mut self, name: &'static str, present: bool, item: &str) {
         if let Some(capability) = held(name).filter(|_| present) {
             self.push(capability, name, item);
@@ -392,7 +392,7 @@ fn one_per_directory(entries: &[Entry<'_>]) -> Result<(), Finding> {
     Ok(())
 }
 
-/// Check the semantic rules SM1 to SM3 and SM20 on the whole tree. The first finding wins.
+/// Check the semantic rules SM1 to SM3, SM6, SM8, SM15 and SM20 on the whole tree. The first finding wins.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
     one_per_directory(entries)?;
     let all: Vec<(&str, Parts<'_>)> = entries
@@ -401,9 +401,11 @@ pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
         .collect();
     let provided: BTreeMap<&str, BTreeSet<String>> =
         all.iter().map(|(_, p)| (p.id, operation_keys(p))).collect();
+    let declared = crate::node6_references::declared(&all);
     for (file, p) in &all {
         unique_names(p)
             .and_then(|()| grants(p, &provided))
+            .and_then(|()| crate::node6_references::check(p, &declared))
             .map_err(|message| Finding {
                 file: (*file).to_owned(),
                 message,

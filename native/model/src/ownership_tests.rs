@@ -15,7 +15,10 @@ use crate::{Graph, Model, Settings};
 
 /// The components of the shop tree, in contract order: root, domain, data, presentation.
 fn components() -> Vec<Component> {
-    let contract = tree(&authorized()).expect("the shop tree").as_contract();
+    let contract = tree(&authorized())
+        .expect("the shop tree")
+        .comparison()
+        .clone();
     Model::components_of(&contract)
         .map(|table| table.iter().map(|(_, row)| row.clone()).collect())
         .unwrap_or_default()

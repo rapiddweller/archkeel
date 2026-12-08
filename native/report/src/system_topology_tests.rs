@@ -108,7 +108,6 @@ fn topology(id: &str, edge: Edge) -> Topology {
             name: id.to_owned(),
             parent: None,
             part: None,
-            packages: Vec::new(),
             exact_modules: Vec::new(),
             planned: false,
             layer: None,

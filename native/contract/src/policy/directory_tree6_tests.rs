@@ -156,7 +156,7 @@ fn x9_an_obligation_is_kept_and_named_as_a_hold_never_dropped_silently() {
         &[("eval", provider(Some("archkeel_eval:decide")))],
     ))
     .unwrap();
-    assert_eq!(tree.documents().as_ref().unwrap()[NODE_FILE], core);
+    assert_eq!(tree.documents()[NODE_FILE], core);
     let holds: Vec<_> = tree
         .holds()
         .iter()
@@ -175,7 +175,7 @@ fn the_tree_exports_the_documents_as_read_and_names_its_holds() {
         &[("eval", eval.clone())],
     ))
     .unwrap();
-    let documents = tree.documents().as_ref().unwrap();
+    let documents = tree.documents();
     assert_eq!(documents["eval/.archkeel.json"], eval);
     assert_eq!(tree.holds().len(), 1);
     assert_eq!(tree.holds()[0].capability, "S8 signature conformity");
@@ -196,7 +196,7 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
     let mut core = consumer(&["verdicts.decide"]);
     core["requires"][0]["obligation"] = json!("required");
     let tree = assemble_directory_tree(&repo(core.clone(), &[("eval", eval.clone())])).unwrap();
-    let exported = tree.documents().as_ref().unwrap();
+    let exported = tree.documents();
     for (file, source) in [
         (NODE_FILE.to_owned(), core),
         (format!("eval/{NODE_FILE}"), eval),
@@ -240,7 +240,7 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
     }
 }
 
-/// A hold of this field for this item, by the table of `node6_bridge`.
+/// A hold of this field for this item, by the table of `node6_projection`.
 fn holds_field(tree: &ContractTree, field: &str, item: &str) -> bool {
     tree.holds()
         .iter()
@@ -309,16 +309,19 @@ fn f2_the_export_is_the_typed_document_and_the_serializer_is_stable() {
     eval["provides"][0]["operations"][0]["signature"] =
         json!({"parameters": [], "returns": "unit"});
     let tree = tree_with(eval);
-    let exported = &tree.documents().as_ref().unwrap()[&format!("eval/{NODE_FILE}")];
+    let exported = &tree.documents()[&format!("eval/{NODE_FILE}")];
     let typed = parse_node6(exported.to_string().as_bytes(), false).unwrap();
     assert_eq!(serde_json::to_value(&typed).unwrap(), *exported);
 }
 
 #[test]
-fn f5_the_binding_refusal_covers_only_the_m0_limit() {
-    // SM14 here is the M0 limit (no derivation yet, S7). A grant on a bound operation is read: see the valid case.
+fn f5_a_grant_on_an_unbound_operation_is_refused() {
+    // A grant on a bound operation is read: see the valid case.
     let text = refusal(consumer(&["verdicts.decide"]), &[("eval", provider(None))]);
-    assert!(text.contains("SM14") && text.contains("S7"), "{text}");
+    assert!(
+        text.contains("SM14") && text.contains("no explicit binding"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -370,10 +373,91 @@ fn a_type_only_grant_stays_in_the_document_even_when_the_projection_drops_it() {
         "the projection permits nothing"
     );
     assert_eq!(
-        tree.documents().as_ref().unwrap()[NODE_FILE],
+        tree.documents()[NODE_FILE],
         core,
         "the document keeps the grant"
     );
-    let kept = tree.documents().as_ref().unwrap()[NODE_FILE]["requires"][0]["through"].clone();
+    let kept = tree.documents()[NODE_FILE]["requires"][0]["through"].clone();
     assert_eq!(kept, json!([]));
+}
+
+fn eval_with_signature(parameters: Value, returns: Value) -> Value {
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    eval["provides"][0]["operations"][0]["signature"] =
+        json!({"parameters": parameters, "returns": returns});
+    eval
+}
+
+#[test]
+fn sm6_a_type_name_is_a_builtin_or_a_declared_type_and_an_unresolved_name_is_named() {
+    let mut eval = eval_with_signature(json!([{"name": "x", "type": "Missing"}]), json!("bool"));
+    let text = refusal(consumer(&["verdicts.decide"]), &[("eval", eval.clone())]);
+    assert!(
+        text.contains("SM6") && text.contains("\"Missing\""),
+        "{text}"
+    );
+    assert!(text.contains("verdicts.decide"), "{text}");
+    // The same name declared by the component resolves; nested forms resolve as well.
+    eval["types"] = json!([{"kind": "opaque", "name": "Missing"}]);
+    eval["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
+        json!({"list": {"optional": "Missing"}});
+    assert!(
+        assemble_directory_tree(&repo(consumer(&["verdicts.decide"]), &[("eval", eval)])).is_ok()
+    );
+    // A constant, a field and an error name are read as well.
+    let mut errors = eval_with_signature(json!([]), json!("bool"));
+    errors["provides"][0]["operations"][0]["errors"] = json!(["Gone"]);
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", errors)]).contains("SM6"));
+    let mut field = provider(Some("archkeel_eval:decide"));
+    field["types"] =
+        json!([{"kind": "record", "name": "Box", "fields": [{"name": "a", "type": "Gone"}]}]);
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", field)]).contains("SM6"));
+    let mut constant = provider(Some("archkeel_eval:decide"));
+    constant["constants"] = json!([{"name": "LIMIT", "type": "Gone", "binding": "pkg.api:LIMIT"}]);
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", constant)]).contains("SM6"));
+}
+
+#[test]
+fn sm8_a_type_of_another_component_needs_a_grant_to_it() {
+    let mut eval = eval_with_signature(json!([]), json!("bool"));
+    eval["types"] = json!([{"kind": "opaque", "name": "Verdict"}]);
+    let mut core = consumer(&["verdicts.decide"]);
+    core["provides"] = json!([{"id": "ports", "operations": [{"name": "run", "binding": "pkg.api:run",
+        "signature": {"parameters": [], "returns": "eval.Verdict"}}]}]);
+    assert!(assemble_directory_tree(&repo(core.clone(), &[("eval", eval.clone())])).is_ok());
+    core["requires"] = json!([]);
+    let text = refusal(core, &[("eval", eval)]);
+    assert!(
+        text.contains("SM8") && text.contains("eval.Verdict"),
+        "{text}"
+    );
+}
+
+#[test]
+fn sm15_a_uses_entry_names_a_declared_type_and_declared_members() {
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    eval["types"] = json!([{"kind": "record", "name": "Verdict", "fields": [{"name": "status", "type": "text"}]}]);
+    let uses = |entries: Value| {
+        let mut core = consumer(&["verdicts.decide"]);
+        core["requires"][0]["uses"] = entries;
+        refusal(core, &[("eval", eval.clone())])
+    };
+    assert_eq!(
+        uses(json!([{"type": "Verdict", "members": ["status"]}])),
+        "assembled"
+    );
+    let unknown_member = uses(json!([{"type": "Verdict", "members": ["gone"]}]));
+    assert!(
+        unknown_member.contains("SM15") && unknown_member.contains("gone"),
+        "{unknown_member}"
+    );
+    let unknown_type = uses(json!([{"type": "Gone", "members": ["status"]}]));
+    assert!(
+        unknown_type.contains("SM15") && unknown_type.contains("Gone"),
+        "{unknown_type}"
+    );
+    let twice = uses(
+        json!([{"type": "Verdict", "members": ["status"]}, {"type": "Verdict", "members": ["status"]}]),
+    );
+    assert!(twice.contains("twice"), "{twice}");
 }
