@@ -2,27 +2,16 @@
   "schema": "archkeel-contract-6",
   "id": "native-dart",
   "responsibilities": [
-    "The text rules of the Dart collector: the Python str rules that it must equal, the module name of a path, the decode of pubspec.yaml and the byte rules of Dart strings and comments, and the Unicode tables of the oracle Python 3.11 (L-27).",
-    "Select and read the Dart sources of a request through the snapshot, without following a link, and name each source that it cannot read as a problem.",
-    "Parse Dart directives, concerns, syntax errors and the language version of each source (AD-454).",
-    "Return the observed language form, its location and the limit of the read to the record writer (AD-1720).",
-    "Build the discovery, parse and declaration records. Check SDK support (AD-387). Assemble declarations from typed parameter resolutions (AD-392). Assemble imports, bases, sites and final metadata from typed resolver answers (AD-400).",
-    "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720).",
-    "Resolve Dart directives and part ownership, record imports and gaps, and assemble the import-level reply (AD-2390).",
-    "The development dump of the discovery sections, of the syntax of each file and of the import survey counts as JSON, for the parity tools, until the wiring of #880 writes a reply.",
-    "The library root and the binary of the Dart collector: publish the import survey (AD-454), decode the Dart request, which gives no reply before the wiring of #880, and run the dump; the build script and the manifest of the crate."
+    "Survey the Dart sources of one request: the discovery, the directives (imports, exports and parts, with their conditional forms) and the SDK constraints, and write the typed reply with the sections `imports` and `unknowns` (AD-454, AD-468)."
   ],
   "forbidden_responsibilities": [
-    "Reading the snapshot and building facts.",
-    "Parsing source and building facts.",
-    "Reading the snapshot, resolving a name or a URI, and building facts.",
-    "Deciding whether an observed form satisfies a model use (AD-1720).",
-    "Reading the snapshot and parsing source.",
-    "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720).",
-    "Selecting one branch of a conditional import, reading a package outside the snapshot root, and writing a reply on stdout.",
-    "Holding a rule of the discovery or of a record.",
-    "Reading Dart source.",
-    "Using the store, decision components or collector runner (AD-406)."
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, Python or TypeScript source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Selecting one branch of a conditional import, or reading a package outside the snapshot root.",
+    "Writing a reply on the standard output of the core (the binary does)."
   ],
   "requires": [
     {
@@ -57,5 +46,108 @@
     }
   ],
   "decided_by": "architect",
-  "layer": "collector"
+  "layer": "collector",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "DartRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "Provenance"
+    },
+    {
+      "kind": "opaque",
+      "name": "Version"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reply"
+    },
+    {
+      "kind": "opaque",
+      "name": "Facts"
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      }
+    }
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "Provenance"
+          }
+        },
+        {
+          "name": "decode",
+          "signature": {
+            "parameters": [
+              {
+                "name": "payload",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                "DartRequest",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "DartRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "Provenance"
+              },
+              {
+                "name": "version",
+                "type": "Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Reply",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
 }
