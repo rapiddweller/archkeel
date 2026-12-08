@@ -14,10 +14,5 @@
     "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720)."
   ],
   "requires": [],
-  "provenance": [
-    "docs/architecture/decisions/ad-345-collector-facts-have-one-typed-definition-in-archkeel-facts.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md",
-    "docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md"
-  ],
   "decided_by": "architect"
 }

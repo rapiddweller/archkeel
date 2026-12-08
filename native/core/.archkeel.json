@@ -68,11 +68,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-    "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
-    "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md",
-    "docs/architecture/decisions/ad-1017-query-one-local-explorer-snapshot.md"
-  ],
   "decided_by": "architect"
 }

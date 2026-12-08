@@ -51,10 +51,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md",
-    "docs/architecture/decisions/ad-2594-retire-the-rust-reach-projection.md"
-  ],
   "decided_by": "architect"
 }

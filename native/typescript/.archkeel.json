@@ -64,11 +64,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md",
-    "docs/architecture/decisions/ad-2390-language-support-in-5-0.md",
-    "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-  ],
   "decided_by": "architect"
 }

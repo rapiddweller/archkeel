@@ -8,8 +8,5 @@
     "Parsing source, collecting facts and reading a snapshot."
   ],
   "requires": [],
-  "provenance": [
-    "docs/architecture/decisions/ad-342-the-dart-grammar-is-vendored-from-the-python-release-and-gated-by-a-test-of-its-bytes.md"
-  ],
   "decided_by": "architect"
 }

@@ -37,10 +37,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-    "docs/architecture/decisions/ad-370-the-core-decides-the-rule-kinds-of-modules-and-ownership.md",
-    "docs/architecture/decisions/ad-3026-eval-applies-the-provider-door-and-keeps-rule-findings.md"
-  ],
   "decided_by": "architect"
 }

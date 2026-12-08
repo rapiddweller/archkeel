@@ -47,11 +47,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-    "docs/architecture/decisions/ad-363-a-pass-needs-a-scope-proof-that-only-the-model-can-make.md",
-    "docs/architecture/decisions/ad-2120-the-release-gate-reads-typed-scope-holds.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
-  ],
   "decided_by": "architect"
 }

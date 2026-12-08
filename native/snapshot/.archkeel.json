@@ -8,8 +8,5 @@
     "Language rules, such as which directory holds installed packages, and parsing source."
   ],
   "requires": [],
-  "provenance": [
-    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
-  ],
   "decided_by": "architect"
 }

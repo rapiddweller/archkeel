@@ -51,8 +51,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md"
-  ],
   "decided_by": "architect"
 }

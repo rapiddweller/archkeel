@@ -8,6 +8,5 @@
   "forbidden_responsibilities": [
     "Collect source facts or decide architecture rules and verdicts."
   ],
-  "provenance": ["docs/architecture/browser.md"],
   "decided_by": "architect"
 }

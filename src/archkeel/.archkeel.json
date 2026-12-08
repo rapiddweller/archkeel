@@ -11,6 +11,5 @@
     "Deciding any rule, status or verdict: the core decides, the shell only shows.",
     "Collecting facts for architecture rule evaluation."
   ],
-  "provenance": ["docs/architecture/shell.md"],
   "decided_by": "architect"
 }

@@ -45,11 +45,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-    "docs/architecture/decisions/ad-361-the-report-payload-is-columnar-and-derives-from-records-only.md",
-    "docs/architecture/decisions/ad-371-the-report-crate-owns-the-payload-and-builds-only-an-explained-frame.md",
-    "docs/architecture/decisions/ad-612-remove-the-unused-report-v2-pipeline.md"
-  ],
   "decided_by": "architect"
 }

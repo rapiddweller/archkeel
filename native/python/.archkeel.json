@@ -62,13 +62,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/native.md",
-    "docs/architecture/decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md",
-    "docs/architecture/decisions/ad-402-the-python-raise-site-inventory-keeps-unproved-paths-open.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md",
-    "docs/architecture/decisions/ad-377-the-native-python-collector-reads-the-cpython-tree-and-writes-the-definition-table.md",
-    "docs/architecture/decisions/ad-518-the-python-collector-writes-the-symbol-declarations-that-it-binds-once.md"
-  ],
   "decided_by": "architect"
 }

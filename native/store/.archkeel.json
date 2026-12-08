@@ -16,9 +16,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-346-the-rust-store-validates-a-reply-once-and-writes-architecture-json.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
-  ],
   "decided_by": "architect"
 }

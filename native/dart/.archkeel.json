@@ -56,16 +56,5 @@
       "through": []
     }
   ],
-  "provenance": [
-    "docs/architecture/decisions/ad-365-the-native-dart-discovery-equals-the-python-one-and-waits-for-a-dart-request.md",
-    "docs/architecture/decisions/ad-369-the-native-dart-syntax-equals-the-python-parse-file-by-file.md",
-    "docs/architecture/decisions/ad-376-the-native-dart-sites-equal-the-python-sites-within-a-work-limit.md",
-    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md",
-    "docs/architecture/decisions/ad-387-the-native-dart-collector-checks-sdk-support-before-record-assembly.md",
-    "docs/architecture/decisions/ad-392-the-native-dart-declaration-layer-keeps-the-python-records.md",
-    "docs/architecture/decisions/ad-400-the-native-dart-collection-assembles-records-from-typed-resolver-results.md",
-    "docs/architecture/decisions/ad-454-the-native-dart-import-survey-resolves-one-package-and-names-each-gap.md",
-    "docs/architecture/decisions/ad-368-the-dart-request-is-the-dart-resolver-of-protocols-3-8-and-9.md"
-  ],
   "decided_by": "architect"
 }
