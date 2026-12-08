@@ -19,6 +19,7 @@ from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
 
+from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_frame import CoreError
 
 _ASSETS = Path(__file__).with_name("assets")
@@ -72,12 +73,15 @@ class _ExplorerServer(ThreadingHTTPServer):
         port: int,
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
+        core: Callable[[], Path] | None = None,
     ) -> None:
         self.snapshot = path
         self.map_pages = MapScopePages()
         self.root = root
         self.confirm = confirm
         self.fingerprint = fingerprint
+        # The one Contract Writer: the binary that the command line and MCP use.
+        self.core = core
         self.chat_lock = Lock()
         # A running server must serve the client that matches its query protocol.
         self.assets: dict[str, tuple[bytes, str]] = {}
@@ -128,7 +132,47 @@ class _Browse(BaseHTTPRequestHandler):
     def _json(self, status: int, value: object) -> None:
         self._reply(status, json.dumps(value).encode(), "application/json; charset=utf-8")
 
+    def _contract_edit(self) -> None:
+        """One typed edit with its base revision, sent to the Contract Writer. The answer is the
+        typed answer of the Writer, never a guess: `outcome`, `cause`, `revision`, `message`."""
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page to edit."})
+            return
+        try:
+            lengths = self.headers.get_all("Content-Length") or []
+            if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
+                raise ValueError("Send one JSON edit request.")
+            size = int(lengths[0])
+            if not 0 < size <= MAX_EDIT_BYTES + 4096:
+                raise ValueError("The edit request is too large.")
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict) or data.keys() != {"expected_revision", "edit"}:
+                raise ValueError("Expected expected_revision and edit.")
+            revision, edit = data["expected_revision"], data["edit"]
+            if not isinstance(revision, str) or not isinstance(edit, dict):
+                raise ValueError("Expected a revision text and an edit object.")
+        except ValueError as error:
+            self._json(400, {"error": str(error)})
+            return
+        if self.server.core is None:
+            result = shell_result(COULD_NOT_RUN, "this Studio has no Contract Writer")
+        else:
+            result = run_edit(self.server.root, self.server.core(), revision, edit)
+        self._json(200, result.as_json())
+
+    def _contract_read(self) -> None:
+        """The node documents and the revision that the next edit must carry."""
+        try:
+            if self.server.core is None:
+                raise CoreError("this Studio has no Contract Writer")
+            self._json(200, read_tree(self.server.root, self.server.core()) | {"authorized": False})
+        except (CoreError, OSError) as error:
+            self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
+
     def do_POST(self) -> None:
+        if self.path == "/api/v1/contract/edit":
+            self._contract_edit()
+            return
         if self.path != "/api/v1/story-chat":
             self._reply(405, b"Method not allowed.")
             return
@@ -189,6 +233,8 @@ class _Browse(BaseHTTPRequestHandler):
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
             if url.path in self.server.assets:
                 self._reply(200, *self.server.assets[url.path])
+            elif url.path == "/api/v1/contract":
+                self._contract_read()
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
             elif url.path.startswith("/api/") and operation in _OPERATIONS:

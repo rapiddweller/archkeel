@@ -166,14 +166,15 @@ def _ask(root: Path, binary: Path, request: dict[str, object]) -> bytes:
     return raw
 
 
-def read_revision(root: Path, binary: Path) -> str:
-    """The revision of the marker-6 document: the value that the next edit must carry."""
+def read_tree(root: Path, binary: Path) -> dict[str, object]:
+    """The marker-6 Contract as the Core reads it: the revision that the next edit must carry,
+    and the node documents as they are written (`documents`, by repository-relative file)."""
     raw = _ask(root, binary, {"mode": "contract_v2"})
     try:
         document = as_object(json.loads(raw, object_pairs_hook=unique_fields), "contract")
         revision = document.get("document_revision")
         if isinstance(revision, str):
-            return revision
+            return {"revision": revision, "documents": document.get("documents", {})}
         if as_text(document["outcome"], "outcome") != "completed":
             detail = json.dumps(document.get("issues"))[:300]
             raise RevisionUnavailable(RevisionReason.CORE_REFUSED_THE_CONTRACT, detail)
@@ -190,6 +191,11 @@ def read_revision(root: Path, binary: Path) -> str:
         raise CoreError(
             f"the Core answer to the contract read cannot be read: {error!r}"
         ) from error
+
+
+def read_revision(root: Path, binary: Path) -> str:
+    """The revision of the marker-6 document: the value that the next edit must carry."""
+    return str(read_tree(root, binary)["revision"])
 
 
 def parse_answer(raw: bytes) -> EditResult:

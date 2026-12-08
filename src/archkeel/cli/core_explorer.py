@@ -340,6 +340,7 @@ def _launch_snapshot(
             None
             if options.target
             else lambda: current_identity(project, binary, discovery=not verified),
+            lambda: binary,
         ) as server,
     ):
         confirm_snapshot()
