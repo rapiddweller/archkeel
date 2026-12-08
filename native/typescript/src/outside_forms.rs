@@ -343,7 +343,11 @@ impl<'tree> Reader<'_, 'tree> {
         let target = unwrapped(target);
         match Node::kind(&target) {
             // A fresh value: the write cannot reach a global.
-            "object" | "array" | "arrow_function" | "function_expression" | "generator_function"
+            "object"
+            | "array"
+            | "arrow_function"
+            | "function_expression"
+            | "generator_function"
             | "class" => false,
             "identifier" => {
                 let name = self.text(target);
