@@ -1,5 +1,35 @@
 # Remaining work register (2026-12-08)
 
+## Ready branches (integration coordinator; updated at each merge)
+
+| Branch | Head | Ahead of `cutover/v6` | Blocking dependency | Owner | Merged at |
+|---|---|---|---|---|---|
+| `cutover/studio-fix-1` | `7e432a9cd` | 0 | none | Studio | contained in c9dd3f550 |
+| `cutover/harness-fix-1` | `7e54c39f1` | 2 | see merge note | Data | not yet |
+| `cutover/ci-rust-1` | `c788a2159` | 0 | none | CI Rust | contained in c9dd3f550 |
+| `cutover/ci-pack-1` | `fe394cfba` | 0 | none | CI pack | contained in c9dd3f550 |
+| `cutover/ci-py-1` | (no branch yet) | - | none | CI Python | - |
+| `cutover/e2e-1` | `ecbf3c3c8` | 0 | none | E2E | contained in c9dd3f550 |
+| `cutover/compiler-fix-1` | `b1482d3c4` | 0 | none | Compiler | contained in c9dd3f550 |
+| `cutover/compiler-fix-2` | `fd2928ff0` | 0 | none | Compiler | contained in c9dd3f550 |
+| `cutover/legacy-1` | (no branch yet) | - | none | Legacy (WP-A) | - |
+
+`cutover/v6` = `c9dd3f550` (pushed). Gate run `48045400004` is running on it. It replaced no active run: `48040167607` on `62e414362` had finished (FAILURE).
+Merge notes: `collect/.archkeel.json` conflicted twice between `compiler-fix-1` and `harness-fix-1`; the Compiler owner's version stays (owner of the node).
+
+## Gate delta: run `48040167607` (head `62e414362`) against run `48034062176` (head `4e8d348be`), first causal error per job
+
+| Job | Before | Now | First causal error (now) | Owner |
+|---|---|---|---|---|
+| Tests: reports | 22 setup errors, no Studio assets | same 22 | `tools/studio_ui.py:37` Node/assets missing for the `reports` area | FIXED in `c9dd3f550`: the area builds the assets |
+| Native: Rust tests with compiler facts | 2 failed | 1 failed | `a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage` (`shop/store/repository.py:24` `escaped_write`) | Compiler (SND-01) |
+| Tests: core scans | 3 failed | 3 failed | `test_clean_typescript_scan_has_the_exact_rule_set`, 2 x `core_scan_target_tag` (refused) | ci-rust-1 fix merged, not yet in a run |
+| Tests: collectors | 2 failed | 2 failed | 2 x `serde_dispatch`: `cargo check failed in the default configuration` | Compiler |
+| Tests: CLI and core | many | many | `test_an_interface_row_without_*` (refused), `('FAIL', 1, 4) == ('FAIL', 1, 3)`, `too many values to unpack` | ci-py-1 / Data |
+| Tests: self-check and CI | 1 failed | 1 failed | `test_phase_timings::test_reference_report_writes_distinct_pages_and_measures_render` reads JSON as HTML | Data |
+| PR base checks | self-check FAIL | self-check FAIL | the gate reads the verdict FAIL: 12 module cycles, 91 REQUIRES, file size 15, 446 windows | owners of the findings |
+| Native: Rust checks and dependency policy | failed | failed | no error line in the log (the job ended in the checkout cleanup); not diagnosed | CI Rust |
+
 Reference: the independent audit `c64e9c46f` (PR #2527 comment 7512829790). One register; finding IDs are the audit's. Head: `cutover/v6` (`git log`). Gate: **PR** = before #2527 merges, **REL** = before the 5.0 release, **POST** = after.
 
 ## Delivery plan (top section)
