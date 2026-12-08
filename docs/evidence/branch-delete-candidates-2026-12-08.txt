@@ -1,18 +1,6 @@
-92b2fff777aeb7ccbf45ced7a13a52c206ddbbc8	author/agents-protect-architecture
-ae2ba5227faf1a4d31f3baf4788af12369b93c22	author/ci-ec7-triage
-7bcb404c058b06c1502db78e98ab19e398ab85a4	author/clippy-absorb
-12f549403f689c9d7d82395450a3c9979d3528be	author/identity-test-debt
-de152e367d5d2e77f5bc1dad6d459b4c2836fa63	author/p0-structural-scope
-ae20b4fa0530de948d869914a5ad0349aaed7b2c	author/rust-target-symbol-pass
-cf6f72bc819ee83eec21da0b16a8faf75197fd5e	author/scan-time-60s
-bda30cb3507e6c8e6c88cdd8738c1c697f3804f4	author/scan-time-cache
-cc7d7674f0962b3a34d9e06caa28261f5f41b786	author/storyboard-transport
-132e521375cb7203cbf7123959f656d89735ee9f	author/studio-drilldown
-473293a27ad11c2c3f4119a06c473250e0651021	author/ui-studio
-a3da025840d7b50794c76ea1e9188a0b9e116129	lead/browser-assembly-proof
-ec7c2c37230c915a2280e822031c98e5d3fbbba4	lead/candidate
-31bdb68c2694f8c68e262b5d94bfbbe7c0bd9c61	lead/preview-current
-ba93ee23459d081c12658308122944bc5e98daf4	lead/system-identity-proof
-d48e36f623a15734a7569e946646cdeaae030b88	prep/issue-542-contract-rule-grammar
-58d585398504bef469c4ec2a953a9a05a4e7c18c	selfscan-cache2
-4c0d8bf7f06592b7a2cfb4961dc8218fdd07ac28	studio/react-studio
+58a50ad21adc8728dffde37bcbbe793b02dc3ecb	contract-v6/s2-part	MERGED-EQUIVALENT: tip is an ancestor of C
+4e6857e78a2c396d5214bfe41958dac0b66d8e00	eval/typed-needs	MERGED-EQUIVALENT: tip is an ancestor of C
+809263d0b311033428b54f05a396032a39da25ef	fix/542-atlas-direction-fixture	SUPERSEDED-BY-RETIREMENT: every changed path existed at the C merge-base and is absent at C; c838a00cbc0f 2026-11-13 Delete the Python language collectors and refuse unsupported projects (#880) (#1125)
+58c1b8643778dde4877587e80d0b942e367ad387	fix/issue-542-typed-collector-wire	SUPERSEDED-BY-RETIREMENT: every changed path existed at the C merge-base and is absent at C; 5cbf811ad641 2026-11-14 Delete the Python core and make the Rust core the only decision path (#1131)
+82e027688f8f2ebb6eddee2c597c3b906fd12907	integrate/542-result-owner-proof	SUPERSEDED-BY-RETIREMENT: every changed path existed at the C merge-base and is absent at C; 5cbf811ad641 2026-11-14 Delete the Python core and make the Rust core the only decision path (#1131)
+eb14356bed0497d9b5b0c1c8de509c9cee32954d	studio/overview-identity-key	MERGED-EQUIVALENT: whole patch reverse-applies on A
