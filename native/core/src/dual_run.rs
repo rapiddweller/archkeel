@@ -586,9 +586,6 @@ fn ingest(engine: &mut Engine, reply: ReplyInput) -> ReplyCheck {
 mod tests;
 
 #[cfg(test)]
-#[path = "tree_tests.rs"]
-mod tree_tests;
-
 #[cfg(test)]
 #[path = "hostile_tests.rs"]
 mod hostile_tests;

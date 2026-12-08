@@ -160,16 +160,12 @@ pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
     }
 }
 
-/// True when the contract bytes are a marker-6 node: the contract is a directory tree, not a flat file.
-pub(crate) fn is_directory(bytes: &[u8]) -> bool {
+/// True when the contract bytes are a flat contract document (the retired format): a JSON object with a
+/// `schema_version` and no marker-6 `schema`.
+pub(crate) fn is_flat(bytes: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(bytes)
         .ok()
-        .and_then(|value| {
-            value
-                .get("schema")
-                .and_then(|schema| schema.as_str().map(str::to_owned))
-        })
-        .is_some_and(|schema| schema == archkeel_contract::NODE6_SCHEMA)
+        .is_some_and(|value| value.get("schema_version").is_some() && value.get("schema").is_none())
 }
 
 /// Read a marker-6 directory contract through the bounded repository reader, as a scan does.

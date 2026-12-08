@@ -91,7 +91,7 @@ impl Engine {
     pub(crate) fn answer(&mut self, request: Request) -> Answer {
         match request {
             #[cfg(test)]
-            Request::Contract(input) => Answer::Contract(self.take_contract(&input)),
+            Request::Contract(nodes) => Answer::Contract(self.take_contract(nodes)),
             #[cfg(any(test, feature = "harness"))]
             Request::Ingest {
                 reply,

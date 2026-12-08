@@ -237,18 +237,13 @@ fn attribute_repository(name: &str) -> Scratch {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
-    let component = json!({"id": "C-APP", "label": "app",
-        "packages": ["app"], "responsibilities": ["Own the fixture."],
-        "forbidden_responsibilities": [], "provenance": ["docs/a.md"]});
     let rule = json!({"id": "NO-HIDDEN", "kind": "forbidden_dependency",
         "source": "app.example.b", "target": "app.example.a",
         "include_type_checking": true,
         "rationale": "The hidden edge must not pass.", "provenance": ["docs/a.md"], "decided_by": "architect"});
-    fs::write(
-        root.join(".archkeel.json"),
-        json!({"schema_version": "2.1.0", "components": [component], "rules": [rule]}).to_string(),
-    )
-    .unwrap();
+    let mut node = archkeel_contract::testing::node("app");
+    node["rules"] = json!([rule]);
+    fs::write(root.join(".archkeel.json"), node.to_string()).unwrap();
     lock(&root);
     root
 }
