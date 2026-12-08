@@ -68,9 +68,8 @@ def test_the_text_of_a_cycle_shows_the_closed_path_with_one_site_for_each_step(
     release_core: Path, tmp_path: Path
 ) -> None:
     done = command(release_core, plant(tmp_path), "--text")
-    expected = f"CYCLES: contract graph cycle: {' -> '.join(PATH)} ({', '.join(SITES)})"
+    expected = f"path: {' -> '.join(PATH)} ({', '.join(SITES)})"
     assert expected in done.stdout, done.stdout
-    violation = next(
-        line for line in done.stdout.splitlines() if line.strip().startswith("CYCLES:")
-    )
+    violation = next(line for line in done.stdout.splitlines() if line.strip().startswith("path:"))
+    # The identity of the cycle is the sorted set (AD-546); the path is the closed walk.
     assert "argument_markers -> build_tools" not in violation

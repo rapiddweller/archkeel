@@ -68,12 +68,18 @@ def _text(value: object) -> str:
     return readable(plain(str(value)))
 
 
+def _site(places: object) -> str:
+    """The `path:line` of the first place."""
+    first = places[0] if isinstance(places, list) and places else {}
+    return f"{first.get('path')}:{first.get('line')}" if isinstance(first, Mapping) else ""
+
+
 def _path_lines(steps: list[Mapping[str, object]]) -> list[str]:
     """The closed path of a cycle or the chain of an indirect dependency, with one site a step."""
     if not steps:
         return []
     names = [str(step.get("from")) for step in steps] + [str(steps[-1].get("to"))]
-    sites = [_place(step.get("locations")) for step in steps if step.get("locations")]
+    sites = [_site(step.get("locations")) for step in steps if step.get("locations")]
     where = f" ({', '.join(sites)})" if sites else ""
     lines = [_text(f"path: {' -> '.join(names)}{where}")]
     for step in steps:
@@ -212,7 +218,7 @@ class _Writer:
 
     def windows(self) -> list[str]:
         """The windows of each rule: the count, the approval patterns and each window."""
-        rules = self.rows("window_rules")
+        rules = [r for r in self.rows("window_rules") if r.get("windows") or r.get("patterns")]
         if not rules:
             return []
         out = self.section("Windows", sum(int(str(r.get("windows", 0))) for r in rules))

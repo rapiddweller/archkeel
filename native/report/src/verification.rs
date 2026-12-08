@@ -811,24 +811,58 @@ fn window_rows(publication: &RulePublication, places: &BTreeMap<String, Place>) 
 }
 
 fn window_rules(publication: &RulePublication) -> Vec<WindowRule> {
-    publication
+    // A rule counts the windows that it owns and the windows that it reads (`rule_windows`).
+    let approved: BTreeMap<String, bool> = publication
         .windows
-        .iter()
-        .map(|(rule, rows)| WindowRule {
-            rule: rule.clone(),
-            windows: rows.len(),
-            open: rows.iter().filter(|row| row.approval().is_none()).count(),
-            patterns: publication
-                .window_patterns
-                .get(rule)
-                .into_iter()
-                .flatten()
-                .map(|(pattern_id, coverage)| PatternRow {
-                    pattern_id: pattern_id.clone(),
-                    accepted: coverage.accepted.count,
-                    expected: coverage.expected,
-                })
-                .collect(),
+        .values()
+        .flatten()
+        .filter_map(|row| {
+            let value = serde_json::to_value(row).ok()?;
+            let id = value.get("id")?.as_str()?.to_owned();
+            Some((id, row.approval().is_some()))
+        })
+        .collect();
+    let rules: std::collections::BTreeSet<&String> = publication
+        .windows
+        .keys()
+        .chain(publication.rule_windows.keys())
+        .collect();
+    rules
+        .into_iter()
+        .map(|rule| {
+            let (windows, open) = match publication.rule_windows.get(rule) {
+                Some(linked) => (
+                    linked.count,
+                    linked
+                        .ids
+                        .iter()
+                        .filter(|id| !approved.get(id.as_str()).copied().unwrap_or(false))
+                        .count(),
+                ),
+                None => {
+                    let rows = publication.windows.get(rule).map_or(&[][..], Vec::as_slice);
+                    (
+                        rows.len(),
+                        rows.iter().filter(|row| row.approval().is_none()).count(),
+                    )
+                }
+            };
+            WindowRule {
+                rule: rule.clone(),
+                windows,
+                open,
+                patterns: publication
+                    .window_patterns
+                    .get(rule)
+                    .into_iter()
+                    .flatten()
+                    .map(|(pattern_id, coverage)| PatternRow {
+                        pattern_id: pattern_id.clone(),
+                        accepted: coverage.accepted.count,
+                        expected: coverage.expected,
+                    })
+                    .collect(),
+            }
         })
         .collect()
 }

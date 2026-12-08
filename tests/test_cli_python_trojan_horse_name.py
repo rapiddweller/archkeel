@@ -102,7 +102,8 @@ def test_a_fail_that_rests_on_a_declared_load_says_so_and_an_observed_one_does_n
     assert rows(result)["CLIENT-NO-SECRET"] == "FAIL", result
     assert result["frame"]["fail_from_declared_reach"] == {"CLIENT-NO-SECRET": ["D-NAME"]}
     text = command(release_core, tmp_path / "a", "--text").stdout
-    assert "FAIL from a declared reach: CLIENT-NO-SECRET (declared by D-NAME)" in text, text
+    assert "[FAIL] CLIENT-NO-SECRET" in text, text
+    assert "from a declared reach (declared by D-NAME)" in text, text
 
     seen = page + "import app.service.secret\n"
     result = run(tmp_path / "b", {PAGE: seen}, declared, release_core)
