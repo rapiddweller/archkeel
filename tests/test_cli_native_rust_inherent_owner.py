@@ -19,7 +19,7 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
         f"crates/app/src/{name}": hashlib.sha256(
             (root / "crates/app/src" / name).read_bytes()
         ).hexdigest()
-        for name in ("a.rs", "b.rs", "d.rs")
+        for name in ("a/mod.rs", "b/mod.rs", "d/mod.rs")
     }
     owners = set()
     for path in cache.glob("work-v2/*/default/raw/app-*.jsonl"):
@@ -31,7 +31,7 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
         for row in rows:
             if (
                 row["k"] == "door_site"
-                and names[row["file"]] == "crates/app/src/a.rs"
+                and names[row["file"]] == "crates/app/src/a/mod.rs"
                 and row["line"] == 3
                 and row["site"] is not None
                 and row["site"][0] == 1
@@ -83,7 +83,7 @@ def test_a_concrete_trait_call_checks_the_selected_impl(
         assert any(
             row["target"] == "native.app.b"
             and any(
-                frame["locations"][key]["path"] == "crates/app/src/a.rs"
+                frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
                 and frame["locations"][key]["line"] == 3
                 for key in row["evidence"]
             )

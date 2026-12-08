@@ -98,7 +98,7 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
     ]
     contract = {"schema_version": "2.2.0", "components": components, "rules": rules}
     files = {
-        "archkeel.toml": f'[scan]\n{language.config}contract = "architecture-contract.json"\n',
+        "archkeel.toml": f'[scan]\n{language.config}',
         "architecture-contract.json": json.dumps(contract),
         "p": GRAPH,
         language.source[0]: language.source[1],

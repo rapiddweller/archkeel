@@ -143,7 +143,7 @@ def clean_typescript_project(root: Path) -> None:
     (root / "architecture.md").write_text(GRAPH)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     commit(root)
 

@@ -2,4 +2,3 @@
 language = "python"
 roots = ["app"]
 namespace = "app"
-contract = ".archkeel.json"

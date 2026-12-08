@@ -97,7 +97,7 @@ def judge(
         path.write_text(text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\npython = "3.12"\n'
-        'contract = ".archkeel.json"\n'
+        ''
     )
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
     nodes = {

@@ -40,7 +40,7 @@ def window_lines(binary: Path, root: Path, source: str) -> list[tuple[int, str]]
         "src/app/__init__.py": "",
         "src/app/m.py": source,
         "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-        'python = "3.12"\ncontract = ".archkeel.json"\n',
+        'python = "3.12"\n',
         "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
         ".archkeel.json": json.dumps(
             {"schema": "archkeel-contract-6", "id": "app", "responsibilities": ["Own it."]}

@@ -65,8 +65,10 @@ def test_a_contract_changed_after_the_real_scan_is_refused(
     with case_root(HONEST) as root:
         binary = built / f"archkeel-core{SUFFIX}"
 
-        def changed(binary: str, command: str, payload: bytes, **_kw) -> tuple[bytes, int]:
-            answer = exchange(binary, command, payload)
+        def changed(
+            binary: str, command: str, payload: bytes, **limits: object
+        ) -> tuple[bytes, int]:
+            answer = exchange(binary, command, payload, **limits)
             path = root / ".archkeel.json"
             path.write_bytes(path.read_bytes() + b"\n")
             return answer

@@ -24,16 +24,16 @@ ONE = "app.src.a.one_x2e_ts"
 T = "app.src.b.t_x2e_ts"
 TS = (
     '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+    'tsconfig = "tsconfig.json"\n'
 )
-PY = '[scan]\nroots = ["app"]\nnamespace = "app"\ncontract = "architecture-contract.json"\n'
+PY = '[scan]\nroots = ["app"]\nnamespace = "app"\n'
 DART = (
     '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\n'
+    ''
 )
 RUST = (
     '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "ws"\n'
-    'contract = "architecture-contract.json"\n'
+    ''
 )
 TS_FILES = {
     "tsconfig.json": '{"compilerOptions": {"strict": true}}\n',

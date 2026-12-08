@@ -50,7 +50,7 @@ def project(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode() if isinstance(text, str) else text)
-    (root / "archkeel.toml").write_text(f"[scan]\n{SCANS[language]}")
+    (root / "archkeel.toml").write_text(f'[scan]\n{SCANS[language]}')
     fields: dict[str, Any] = {"rules": rules or []}
     if declarations:
         fields["declarations"] = declarations

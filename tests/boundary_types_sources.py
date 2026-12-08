@@ -50,7 +50,7 @@ def project(root: Path, plant: Plant) -> Path:
         '[project]\nname = "p"\nversion = "0"\nrequires-python = ">=3.11"\n'
     )
     (root / "archkeel.toml").write_text(
-        '[scan]\nroots = ["app"]\nnamespace = "app"\ncontract = "architecture-contract.json"\n'
+        '[scan]\nroots = ["app"]\nnamespace = "app"\n'
     )
     (root / "architecture-contract.json").write_text(json.dumps(contract(plant)))
     (root / "app/__init__.py").write_text("")

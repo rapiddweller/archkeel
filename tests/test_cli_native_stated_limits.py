@@ -173,7 +173,7 @@ def typescript(core: Path, root: Path, plant: str) -> dict[str, Any]:
         "src/a/one.cts": "export const one = 1;\nexport const other = 2;\n",
         "src/b/two.cts": "import '../a/one.cjs';\nexport const two = 2;\n",
         "archkeel.toml": '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n',
+        'tsconfig = "tsconfig.json"\n',
         "architecture-contract.json": json.dumps(contract),
     }
     for name, text in files.items():

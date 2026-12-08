@@ -22,7 +22,7 @@ GRAPH = (
     "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    main --> app\n```\n"
 )
 PROJECT = '[project]\nname = "pkg"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n'
-SCAN = '[scan]\nroots = ["pkg"]\nnamespace = "pkg"\ncontract = "architecture-contract.json"\n'
+SCAN = '[scan]\nroots = ["pkg"]\nnamespace = "pkg"\n'
 THING = "pkg.app.core.a.mod:Thing"
 
 

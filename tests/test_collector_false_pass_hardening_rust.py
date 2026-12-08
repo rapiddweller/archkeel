@@ -84,7 +84,9 @@ RUST_HIDDEN = {
         "crates/app/src/b/mod.rs": "pub fn g() {}\n",
     },
     "path-module": {
-        "crates/app/src/a/mod.rs": '#[path = "../b/mod.rs"]\nmod inner;\npub fn f() { inner::g(); }\n',
+        "crates/app/src/a/mod.rs": (
+            '#[path = "../b/mod.rs"]\nmod inner;\npub fn f() { inner::g(); }\n'
+        ),
         "crates/app/src/b/mod.rs": "pub fn g() {}\n",
     },
     "macro-use": {

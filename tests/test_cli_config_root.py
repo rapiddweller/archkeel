@@ -41,7 +41,7 @@ def _sent(
     """The scan request of a command line, or the JSON refusal when the shell sends none."""
     requests: list[dict[str, object]] = []
 
-    def exchange(_binary: str, _kind: str, request: bytes, **_kw) -> tuple[bytes, int]:
+    def exchange(_binary: str, _kind: str, request: bytes, **_: object) -> tuple[bytes, int]:
         requests.append(json.loads(request))
         raise CoreError("stop after the request")
 

@@ -143,7 +143,11 @@ def test_a_build_script_counts_but_a_test_target_does_not(
 ) -> None:
     cache = tmp_path / "compiler-cache"
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
-    base = {**component("base", "base_crate"), "packages": ["native.base_crate", "native.app"]}
+    base = {
+        **component("base", "base_crate"),
+        "public": ["native.base_crate:build_only", "native.base_crate:test_only"],
+    }
+    app = component("app", "app", ("base",))
     unused = rule("UNUSED", "unused_public", source="native.base_crate")
     root = repository(
         tmp_path / "repo",
@@ -161,7 +165,7 @@ def test_a_build_script_counts_but_a_test_target_does_not(
             "crates/app/build.rs": "fn main() { base_crate::build_only(); }\n",
             "crates/app/src/lib.rs": "",
         },
-        (base,),
+        (base, app),
         (unused,),
     )
     subprocess.run(
@@ -209,7 +213,7 @@ def _python(root: Path, binary: Path, app: str, users: tuple[str, ...] = ()) -> 
         "pkg/app/__init__.py": app,
         "docs/target.md": "# Target\n",
         "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["pkg"]\nnamespace = "pkg"\n'
-        'python = "3.12"\ncontract = "architecture-contract.json"\n',
+        'python = "3.12"\n',
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)

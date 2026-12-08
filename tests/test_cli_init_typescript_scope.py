@@ -13,7 +13,7 @@ def test_an_import_outside_the_roots_is_not_silently_accepted(
 ) -> None:
     config = (
         '[scan]\nlanguage = "typescript"\nroots = ["src/a"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     result = _validate(
         tmp_path,

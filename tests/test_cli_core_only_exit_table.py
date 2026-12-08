@@ -26,8 +26,14 @@ ENUMS = rule(
 )
 # A config without `language` selects the Python profile.
 DART = '[scan]\nlanguage = "dart"\nroots = ["crates"]\nnamespace = "native"\n'
+
+
+def _without_operations(part: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in part.items() if key != "public"}
+
+
 # name: (changes of the fixture, exit code, status, a text that the result must name)
-TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
+TABLE: dict[str, tuple[dict[str, Any], int, str | None, str]] = {
     "a proven pass": ({}, 0, "PASS", ""),
     "a proven failure": (
         {"components": (component("base", "base_crate"), component("app", "app"))},
@@ -41,15 +47,23 @@ TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
         "UNKNOWN",
         "The macro include! adds code that the scan does not read",
     ),
-    "a rule kind that the core does not decide": (
+    # The kind `symbol_placement` is removed in 5.0: a named refusal, no verdict.
+    "a rule kind that the contract refuses": (
         {"rules": (*CRATE_RULES, ENUMS)},
         2,
-        "UNKNOWN",
-        "(ENUMS-IN-BASE).kind symbol_placement",
+        None,
+        "(ENUMS-IN-BASE).kind symbol_placement: removed in 5.0",
     ),
     # AD-468: the core collects Dart; a tree without `pubspec.yaml` is a named gap, never PASS.
+    # The contract holds no symbol-level operation: the core refuses that first for a Dart scan.
     "a Dart scan without a package": (
-        {"config": DART},
+        {
+            "config": DART,
+            "components": (
+                _without_operations(component("base", "base_crate")),
+                component("app", "app", ("base",)),
+            ),
+        },
         2,
         "UNKNOWN",
         "no pubspec.yaml at the snapshot root",
@@ -65,7 +79,7 @@ def test_the_default_path_gives_the_exit_code_of_its_table(
     command: str,
     changes: dict[str, Any],
     code: int,
-    status: str,
+    status: str | None,
     names: str,
 ) -> None:
     config = changes.get("config")
