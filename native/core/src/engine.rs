@@ -185,7 +185,7 @@ impl Engine {
             if let Some(reply) = self.reply() {
                 let intent = contract.collection_intent();
                 let producer = archkeel_collect::LanguagePrepared::language_of(reply);
-                crate::capability::Capability::requirements(producer, &intent)
+                crate::capability::Capability::requirements(producer, &intent, "")
                     .map_err(ContractState::Refused)?;
             }
             Ok(contract)

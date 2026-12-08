@@ -158,9 +158,9 @@ mod tests {
                 catalog["contract_limits"][language.as_str()],
                 json!(["symbol_ports_refused", "symbol_uml_refused"])
             );
-            let refused = Capability::requirements(language, &[&symbol.root]).unwrap_err();
+            let refused = Capability::requirements(language, &[&symbol.root], "").unwrap_err();
             assert!(refused.contains("BOUNDARY"), "{refused}");
-            assert!(Capability::requirements(language, &[&import.root])
+            assert!(Capability::requirements(language, &[&import.root], "")
                 .unwrap()
                 .is_empty());
         }
@@ -169,7 +169,7 @@ mod tests {
             catalog["contract_limits"]["rust"],
             json!(["symbol_uml_refused", "uml_imports_require_compiler_facts"])
         );
-        let required = Capability::requirements(Language::Rust, &[&import.root]).unwrap();
+        let required = Capability::requirements(Language::Rust, &[&import.root], "").unwrap();
         assert!(
             required.iter().any(|label| label.contains("BOUNDARY")),
             "{required:?}"
@@ -208,7 +208,7 @@ mod tests {
         let root = contract("ROOT");
         let inside = contract("INSIDE");
         let requirements =
-            Capability::requirements(Language::Rust, &[&root.root, &inside.root]).unwrap();
+            Capability::requirements(Language::Rust, &[&root.root, &inside.root], "").unwrap();
         assert_eq!(requirements.len(), 2);
         assert!(requirements[0].contains("ROOT"));
         assert!(requirements[1].contains("INSIDE"));

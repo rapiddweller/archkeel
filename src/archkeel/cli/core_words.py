@@ -115,7 +115,7 @@ PART_FIXES: Final = {
     _RefusedPart.CONFIG: "create archkeel.toml (`archkeel init` drafts one) or pass --config PATH.",
     _RefusedPart.ROOT: "run inside a Git work tree, or pass --root PATH to one.",
     _RefusedPart.CONTRACT: ("check that the root node `.archkeel.json` exists below the root."),
-    _RefusedPart.SYSTEM: "check the system document that --config names, and its parts.",
+    _RefusedPart.SYSTEM: "check the part configurations of the system and its contract tree.",
     _RefusedPart.TYPE_REACH: "set ARCHKEEL_FACTS_CACHE to a directory that the scan can write.",
 }
 #: What to do for a refused configuration, by the words of its cause (#1708, first match wins).

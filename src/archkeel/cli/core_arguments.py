@@ -16,7 +16,7 @@ import sys
 from collections.abc import Sequence
 from enum import StrEnum
 from functools import partial
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final, NoReturn
 
 from .core_frame import CheckKind, CoreError
@@ -127,9 +127,7 @@ class Options(argparse.Namespace):
     timings: Path | None = None
     format: str = "html"
     no_init: bool = False
-    part_of: str | None = None
     system: bool = False
-    system_href: str | None = None
     port: int = 0
     no_open: bool = False
     explorer: bool = False
@@ -223,16 +221,6 @@ def _new_file_path(flag: str, value: str) -> Path:
     return path
 
 
-def _document_path(value: str) -> str:
-    """A system document below the root, in the form that the core reads (E4)."""
-    path = PurePosixPath(value.replace("\\", "/"))
-    if not value or path.is_absolute() or ".." in path.parts or path.name in {"", "."}:
-        raise argparse.ArgumentTypeError(
-            "--part-of must name a system document below the root, not an absolute or parent path"
-        )
-    return path.as_posix()
-
-
 def _port(value: str) -> int:
     if not value.isascii() or not value.isdecimal() or len(value) > 5 or int(value) > 65535:
         raise argparse.ArgumentTypeError("port must be an integer from 0 to 65535")
@@ -282,8 +270,6 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("--topology", action="store_true")
             parser.add_argument("--output", type=partial(_file_path, "--output"))
             parser.add_argument("--format", choices=["html", "json", "markdown"], default="html")
-            parser.add_argument("--part-of", type=_document_path)
-            parser.add_argument("--system-href")
     try:
         options, extra = parser.parse_known_args(argv[1:], Options(command=command))
     except ValueError as error:
@@ -306,14 +292,6 @@ def parse(argv: Sequence[str]) -> Options:
     if options.timings is not None and options.output is not None:
         if options.timings.resolve() == options.output.resolve():
             raise ValueError("--output and --timings name the same file; use two names")
-    if options.system and options.part_of is not None:
-        raise ValueError(
-            "--system and --part-of exclude each other: a system run is no part of one"
-        )
-    if options.system_href is not None and options.part_of is None:
-        raise ValueError("--system-href needs --part-of: name the system document of this part")
-    if options.part_of is not None and (options.output is None or options.format != "html"):
-        raise ValueError("--part-of needs an HTML --output: only the page names its system")
     if options.format == "markdown":
         options.topology = True  # the guide is the topology section of the core frame
     options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)

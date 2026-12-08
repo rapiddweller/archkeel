@@ -36,15 +36,62 @@ fn runtime_of(a: Runtime, b: Runtime) -> Runtime {
         .runtime
 }
 
+/// A part of another profile with one module of its own.
+fn other_profile(profile: &str, module: &str) -> Graph {
+    let mut part = first();
+    part.settings = Settings::new(String::new(), profile.to_owned(), Vec::new());
+    let rows: Vec<_> = part
+        .modules
+        .iter()
+        .take(1)
+        .map(|(_, row)| row.renamed(module))
+        .collect();
+    part.modules = Table::of_rows(rows).expect("a table");
+    part.imports = Vec::new();
+    part
+}
+
 #[test]
-fn parts_of_two_profiles_are_refused_by_name() {
-    let one = first();
-    let mut two = second();
-    two.settings = Settings::new(String::new(), "another-profile".to_owned(), Vec::new());
+fn parts_of_two_profiles_join_into_one_topology_and_keep_the_graph_of_each_profile() {
+    let python = other_profile("python", "py.main");
+    let typescript = first();
+    let ts_module = typescript
+        .modules
+        .iter()
+        .next()
+        .map(|(_, row)| row.name().to_owned())
+        .unwrap();
+    let joined = Graph::join(vec![typescript, python]).expect("the profiles join");
+    assert!(joined.is_mixed());
+    assert_eq!(joined.profile_names(), ["", "python"]);
+    // Every module carries the profile of its part, and the evidence of a profile is its own graph.
+    assert_eq!(joined.profile_of("py.main"), Some("python"));
+    assert_eq!(joined.profile_of(&ts_module), Some(""));
     assert_eq!(
-        Graph::join(vec![one, two]).err(),
-        Some(JoinRefusal::ProfileMismatch { parts: [0, 1] })
+        joined
+            .profile_graph("python")
+            .map(|g| g.modules().iter().count()),
+        Some(1)
     );
+    assert!(joined.profile_graph("rust").is_none());
+    // The union holds the modules of both, and a module that two profiles hold is refused.
+    assert!(joined
+        .modules()
+        .iter()
+        .any(|(_, row)| row.name() == "py.main"));
+    let clash = Graph::join(vec![
+        other_profile("python", "x.y"),
+        other_profile("rust", "x.y"),
+    ]);
+    assert!(matches!(clash, Err(JoinRefusal::DuplicateModule { .. })));
+}
+
+#[test]
+fn a_graph_of_one_profile_is_not_mixed_and_answers_for_its_profile() {
+    let one = Graph::join(vec![first(), second()]).expect("the parts join");
+    assert!(!one.is_mixed());
+    assert_eq!(one.profile_names(), [""]);
+    assert!(one.profile_graph("").is_some());
 }
 
 #[test]
@@ -355,4 +402,92 @@ fn the_public_items_of_the_parts_are_united_only_when_every_part_has_them() {
     one.published = Some(vec![item("m.a")]);
     let partial = Graph::join(vec![one, two]).expect("the parts join");
     assert!(partial.published.is_none() && partial.authority_lost(Authority::PublicItems));
+}
+
+/// The mixed graph of a TypeScript part (profile `""`) and a Python part (profile `python`, module `py.main`) whose
+/// capabilities, constructs and limits differ.
+fn mixed() -> (Graph, String) {
+    let mut typescript = first();
+    typescript.observed.analysis.namespace_uses = false;
+    typescript.observed.analysis.public_symbols = false;
+    typescript.constructs.constructs_measured = false;
+    let ts_module = typescript
+        .modules
+        .iter()
+        .next()
+        .map(|(_, row)| row.name().to_owned())
+        .unwrap();
+    let mut python = other_profile("python", "py.main");
+    python.observed.analysis.namespace_uses = true;
+    python.observed.analysis.public_symbols = true;
+    python.constructs.constructs_measured = true;
+    (
+        Graph::join(vec![typescript, python]).expect("the profiles join"),
+        ts_module,
+    )
+}
+
+#[test]
+fn a_module_reads_the_capabilities_of_its_own_profile() {
+    let (graph, ts_module) = mixed();
+    assert_eq!(
+        graph.analysis_of("py.main").map(|a| a.namespace_uses),
+        Some(true)
+    );
+    assert_eq!(
+        graph.analysis_of(&ts_module).map(|a| a.namespace_uses),
+        Some(false)
+    );
+    // A module of no profile has no capabilities: nothing is read from another profile in its place.
+    assert!(graph.analysis_of("nowhere.module").is_none());
+}
+
+#[test]
+fn a_capability_that_a_rule_needs_from_every_profile_and_a_requirement_of_any_profile_are_read_per_profile(
+) {
+    let (graph, _) = mixed();
+    assert!(!graph.every_profile(|g| g.observed().analysis().public_symbols));
+    assert!(graph.any_profile(|g| g.observed().analysis().public_symbols));
+    assert!(graph.every_profile(|g| g.observed().analysis().cycle_scope
+        == graph.profile_graphs[0].observed().analysis().cycle_scope));
+}
+
+#[test]
+fn a_rule_over_a_source_reads_the_profiles_of_its_modules_and_no_other() {
+    let (graph, ts_module) = mixed();
+    let names = |found: Vec<&Graph>| {
+        found
+            .iter()
+            .map(|g| g.settings.profile_name().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(graph.evidence_under("py")), ["python"]);
+    assert_eq!(names(graph.evidence_under(&ts_module)), [""]);
+    // A source that holds no module reads every profile.
+    assert_eq!(names(graph.evidence_under("nowhere")).len(), 2);
+    // The construct flags are the stricter of the profiles that the source ranges over.
+    assert!(graph.constructs_under("py").constructs_measured);
+    assert!(!graph.constructs_under(&ts_module).constructs_measured);
+    assert!(!graph.constructs_under("nowhere").constructs_measured);
+}
+
+#[test]
+fn an_authority_is_lost_by_the_profile_that_joined_parts_and_not_by_a_profile_of_one_part() {
+    let mut ts_one = first();
+    let mut ts_two = second();
+    ts_one.observed.analysis.written_sites_required = true;
+    ts_two.observed.analysis.written_sites_required = true;
+    let python = other_profile("python", "py.main");
+    let graph = Graph::join(vec![ts_one, ts_two, python]).expect("the profiles join");
+    assert!(graph.is_mixed());
+    // The TypeScript profile joined two parts: it lost its written doors; the Python profile has one part.
+    assert!(graph.authority_lost(Authority::WrittenDoors));
+    assert!(!graph
+        .profile_graph("python")
+        .unwrap()
+        .authority_lost(Authority::WrittenDoors));
+    assert!(graph
+        .profile_graph("")
+        .unwrap()
+        .authority_lost(Authority::WrittenDoors));
 }

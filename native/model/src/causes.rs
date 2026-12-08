@@ -35,6 +35,9 @@ pub enum Cause {
     LayerMetadata(String),
     /// A rule side that matches no module: the rule id.
     NoRuleSubjects(String),
+    /// A dependency rule whose two sides lie in different profiles: no import fact joins two languages, so the
+    /// edge is declared and not measured (AD-3432). The rule id.
+    CrossProfileEdge(String),
     /// A dynamic import that the collector could not resolve reaches the rule.
     DynamicImport,
     /// Imports that the rule names whose used names the reply does not prove (their number).
@@ -220,6 +223,10 @@ impl fmt::Display for Cause {
                 write!(formatter, "a component of {rule} has no layer of its order")
             }
             Cause::NoRuleSubjects(rule) => write!(formatter, "the rule {rule} selects no module"),
+            Cause::CrossProfileEdge(rule) => write!(
+                formatter,
+                "the rule {rule} needs code-level evidence of an edge between two languages; none exists"
+            ),
             Cause::DynamicImport => {
                 formatter.write_str("an unresolved dynamic import reaches the rule")
             }

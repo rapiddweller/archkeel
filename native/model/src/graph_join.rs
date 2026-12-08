@@ -14,11 +14,6 @@ use std::collections::BTreeMap;
 pub enum JoinRefusal {
     /// A system with no part has no graph.
     NoParts,
-    /// Two parts have different profiles (languages): each profile is joined separately.
-    ProfileMismatch {
-        /// The two parts.
-        parts: [usize; 2],
-    },
     /// A part carries one import set for each build configuration: a union of them reads edges that never co-exist.
     PerConfigurationImports {
         /// The part.

@@ -27,7 +27,8 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
             "#[inline(never)] fn invoke<F: Fn() -> u32>(f: F) -> u32 { f() }\n"
             "fn target() -> u32 { 1 }\n"
             "pub fn run() -> u32 { invoke(target) + invoke(|| 1) }\n",
-            "PASS",
+            # AD-2616: the invocation of a generic callable holds the rules of its module.
+            "UNKNOWN",
             None,
         ),
         (
@@ -55,6 +56,7 @@ def test_bound_operation_names_the_authored_trait(
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = _facade_parts(("b",))
     parts[3]["public"] = ["native.app.b:opaque"]
+    parts[4]["public"] = ["native.app.d:Run", "native.app.d:Value"]
     parts[2]["requires"][0]["through"] = ["native.app.b:opaque"]
     root = repository(
         tmp_path / "bound",
@@ -74,6 +76,14 @@ def test_bound_operation_names_the_authored_trait(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    if expected == "UNKNOWN":
+        held = {
+            row["written_cause"]
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "REQUIRES"
+        }
+        assert held == {"generic_or_virtual"}, held
     if line is not None:
         assert any(
             frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
@@ -98,7 +108,12 @@ def test_opaque_operation_needs_the_trait_grant_and_no_hidden_impl_grant(
     if not grant_trait:
         del parts[2]["requires"][1]
     parts.append(
-        {**component("e", "app", ("d",)), "packages": [], "exact_modules": ["native.app.e"]}
+        {
+            **component("e", "app", ("d",)),
+            "packages": [],
+            "exact_modules": ["native.app.e"],
+            "public": ["native.app.e:Value"],
+        }
     )
     root = repository(
         tmp_path / "opaque-impl",
@@ -300,7 +315,7 @@ def test_an_associated_type_in_a_body_binds_to_its_trait(
     source = "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
     frame = _associated(tmp_path, release_core, monkeypatch, source, None)
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    rows = [row for page in frame["explain"]["audit"]["pages"] for row in page]
+    rows = [row for page in frame["explain"].get("audit", {}).get("pages", []) for row in page]
     assert not any(row.get("written_cause") for row in rows), rows
 
 
@@ -359,8 +374,9 @@ def test_a_keyword_segment_hides_no_denied_path(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    shown = "a/mod.rs" if file == "a.rs" else file  # v6: a component module is a directory
     assert any(
-        frame["locations"][key]["path"] == f"crates/app/src/{file}"
+        frame["locations"][key]["path"] == f"crates/app/src/{shown}"
         and frame["locations"][key]["line"] == line
         for row in frame["details"]["REQUIRES"]
         for key in row["evidence"]

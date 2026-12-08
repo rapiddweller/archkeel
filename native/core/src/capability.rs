@@ -94,7 +94,15 @@ impl Capability {
     }
 
     /// Refuse unsupported intent or return the declarations that need compiler evidence.
-    pub fn requirements(profile: Language, contracts: &[&Contract]) -> Result<Vec<String>, String> {
+    ///
+    /// A rule over a source that lies outside `namespace` is no concern of this collector: a system of several
+    /// profiles holds a rule for each of its parts, and the Python part's `forbidden_construct` must not refuse the
+    /// TypeScript part. An empty namespace concerns every rule.
+    pub fn requirements(
+        profile: Language,
+        contracts: &[&Contract],
+        namespace: &str,
+    ) -> Result<Vec<String>, String> {
         let limits = Self::contract_limits(profile);
         let uml = || {
             contracts
@@ -103,7 +111,11 @@ impl Capability {
         };
         let mut unsupported = Vec::new();
         let mut compiler = Vec::new();
-        for rule in contracts.iter().flat_map(|contract| contract.rules()) {
+        for rule in contracts
+            .iter()
+            .flat_map(|contract| contract.rules())
+            .filter(|rule| concerns(rule, namespace))
+        {
             match Self::rule_support(profile, kind_of(rule)) {
                 RuleSupport::Refused => unsupported.push(rule_label(rule)),
                 RuleSupport::WithoutTargetSymbol if matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some()) =>
@@ -149,6 +161,19 @@ impl Capability {
         }
         Ok(compiler)
     }
+}
+
+/// True when the collector of `namespace` reads the source of the rule: a rule over another source is read by the
+/// collector of that source.
+fn concerns(rule: &Rule, namespace: &str) -> bool {
+    use archkeel_model::in_scope;
+    let source = match rule {
+        Rule::ForbiddenConstruct(rule) => rule.source().as_text(),
+        Rule::UnusedPublic(rule) => rule.source().as_text(),
+        Rule::ForbiddenDependency(rule) => rule.source().as_text(),
+        _ => return true,
+    };
+    namespace.is_empty() || in_scope(namespace, source) || in_scope(source, namespace)
 }
 
 fn rule_label(rule: &Rule) -> String {
