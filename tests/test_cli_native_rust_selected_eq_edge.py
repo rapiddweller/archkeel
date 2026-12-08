@@ -129,7 +129,10 @@ def _parts(
         # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
         {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
-    parts[3]["public"] = ["native.app.b:Y"]
+    # A grant item `native.app:Y` is the operation `Y`: `b` must not publish its own `Y`, or
+    # the grant would name that one and not the parent module.
+    named = ports is not None and "b" in ports
+    parts[3]["public"] = ["native.app.b:hits"] if named else ["native.app.b:Y"]
     parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
     parts[5]["public"] = ["native.app.d:Z"]
     return parts
@@ -209,7 +212,7 @@ def test_the_violation_cites_the_call_of_the_compiler(
         ]
         for evidence in row["evidence"]
     }
-    assert cited == {"crates/app/src/a.rs": 2}, "the call `==` in a.rs, line 2"
+    assert cited == {"crates/app/src/a/mod.rs": 2}, "the call `==` in a.rs, line 2"
 
 
 def test_a_direct_grant_covers_the_selected_impl(
@@ -248,15 +251,9 @@ def test_a_facade_port_fails_without_a_re_export_of_the_type(
     assert statuses(result)["REQUIRES"] == "FAIL"
 
 
-def test_a_module_port_covers_the_selected_impl(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
-    _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    frame = result["frame"]
-    assert "REQUIRES" not in frame["details"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    assert "REQUIRES" not in frame.get("rule_holds", {})
+# Gone: `test_a_module_port_covers_the_selected_impl`. A whole-module publication has no Rust
+# form in v6 (a port is an operation bound to an item), so no module port exists to cover the
+# impl. The direct grant of the items is `test_a_direct_grant_covers_the_selected_impl`.
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(
