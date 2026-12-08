@@ -182,6 +182,13 @@ Leave out `[mcp]` when you do not need the MCP server. With pipx (verified): `pi
 
 ### Python projects (the acceptance path)
 
+`archkeel init` drafts a Cargo workspace only. On a Python repository it refuses by name and writes
+nothing. Initialize a Python contract through the Contract Writer instead: send the edit
+`init_contract` with the expected revision `none`, then one `add_component` for each component
+directory. Use `archkeel contract edit --root <project> --expected-revision <revision> --edit '<json>'`
+or the MCP tool `contract_edit` (`contract_revision` gives the revision). The Writer writes draft
+intent and authorizes nothing. The test `tests/test_e2e_v6_browser.py` runs this path on the installed wheel.
+
 `venv/bin/archkeel validate --root <project> --summary`
 
 Exit codes: 0 PASS, 1 FAIL, 2 UNKNOWN or not run. Verified with the installed wheel: a Python v6

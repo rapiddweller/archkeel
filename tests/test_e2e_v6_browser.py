@@ -5,7 +5,8 @@
 
 The fixture `fixtures/e2e-v6-python` holds an unwanted dependency: `cli` reaches `app.lib.internal`.
 The steps, with the real Core, the real Writer and the installed wheel (`ARCHKEEL_E2E_WHEEL`):
-1 discover the code. 2 draft the v6 tree and measure the unwanted dependency (rule, file, line).
+1 discover the code. 2 initialize the v6 tree through the Writer (`archkeel init` refuses Python)
+and measure the unwanted dependency (rule, file, line).
 3 an agent defines the typed public operation and the allowed dependency through the MCP tools.
 4 a human opens the same revision in a real browser, then edits in Studio. 5 the files on disk.
 6 authorization: MANUAL (see `test_the_authorization_step_is_manual`). 7 the access to the internal
@@ -56,7 +57,10 @@ def installed_only(install: Any) -> None:
 
 
 def draft(shop: Shop) -> None:
-    """The v6 tree of the two components, and the rule that a person decides."""
+    """Initialize through the Writer (`init_contract`, `add_component`): the two components.
+
+    A person then writes the rule: the Writer has no rule edit.
+    """
     shop.edit("none", {"op": "init_contract", "id": "app", "responsibilities": ["Own the shop."]})
     for directory, name in (("src/app/lib", "lib"), ("src/app/cli", "cli")):
         added = {"op": "add_component", "directory": directory, "id": name, "responsibilities": []}
@@ -110,8 +114,12 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
     )
     assert not (root / ".archkeel.json").exists()
 
-    # 2. Only a DRAFT contract gives a verdict: its measurement names the unwanted dependency
-    # (rule, file, line).
+    # 2. `archkeel init` does not support Python: it refuses by name and writes nothing.
+    code, out, err = shop.run("init", "--root", str(root))
+    assert code == 2 and "Cargo workspace" in out + err, out + err
+    assert not (root / ".archkeel.json").exists()
+    # Initialize through the Writer. Only a DRAFT contract gives a verdict: its measurement
+    # names the unwanted dependency (rule, file, line).
     draft(shop)
     code, measured = shop.validate()
     assert code == 1 and measured["frame"]["rules"]["REQUIRES"][1] == "FAIL", measured
