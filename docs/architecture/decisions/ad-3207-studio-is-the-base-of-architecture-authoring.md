@@ -52,5 +52,16 @@ OPEN (not yet in production), NOT CLAIMED (with the reason).
 | 9 | Layout positions are presentation data. | NOT CLAIMED: the prototype stored positions in a layout file next to the contract; the review left that location open, and Studio stores no position |
 | 10 | Studio and MCP show the same revision after one write. | OPEN (also in the list above): no Studio write path yet |
 
-OPEN items as issue titles: "Studio: Inspector forms send typed edits to the Writer and show a stale-revision refusal";
-"Studio: Changes tab shows the draft against the loaded revision"; "Studio and MCP show one revision after one write".
+## Acceptance criteria of 5.0 (the OPEN items)
+
+These three are ArchKeel 5.0 acceptance criteria. They use the existing Writer (the Core request
+`contract_edit`, reached through the typed Shell operation and MCP). They add no second writer and no
+new framework. They follow the verification view. A criterion is met when its named tests pass on the
+integrated head; the tests do not exist yet.
+
+| # | Criterion | Tests (to write) |
+|---|---|---|
+| AC-1 | An edit in the Inspector (responsibilities, layer, lifecycle, interfaces, typed operations, data types, grants) sends one typed edit with the expected revision to the Writer. Studio shows the named refusal and the current revision after a stale or invalid edit, and writes nothing itself. | `tests/test_explorer_inspector_edit_browser.py::test_an_inspector_edit_sends_one_typed_edit_with_the_expected_revision`; `::test_a_refused_edit_shows_its_named_cause_and_writes_nothing`; `::test_a_stale_revision_shows_the_current_revision_and_keeps_the_draft` |
+| AC-2 | The Changes tab shows the draft against the loaded revision: each changed declaration, and none for a change that returns to the base. | `tests/test_explorer_changes_tab_browser.py::test_the_changes_tab_lists_the_draft_against_the_loaded_revision`; `::test_a_change_that_returns_to_the_base_shows_no_change` |
+| AC-3 | Studio and MCP show the same revision after one write. Two edits from one revision apply once, from either client. | `tests/test_explorer_one_revision.py::test_studio_and_mcp_show_the_same_revision_after_one_write`; `::test_two_edits_from_one_revision_apply_once_from_studio_and_mcp` |
+

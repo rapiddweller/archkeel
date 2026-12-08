@@ -62,7 +62,7 @@ def test_test_file_patterns_and_an_unshared_test() -> None:
     assert area_of("test_collector_native_scaling_sites.py") == "native collector evidence"
     assert area_of("test_native_self_core_rows.py") == "core scans"
     assert area_of("test_cli_native_core_scan_large.py") == "core scans"
-    assert area_of("test_report_gallery.py") == "reports"
+    assert area_of("test_cli_verdict_view.py") == "reports"
 
 
 def test_shared_test_and_tool_select_their_consumers() -> None:
@@ -125,7 +125,7 @@ def test_nested_conftest_selects_all_areas(tmp_path: Path) -> None:
     (nested / "conftest.py").write_text("import shared\n")
     (tmp_path / "tests" / "shared.py").write_text("value = 1\n")
     (nested / "test_cli_help.py").write_text("")
-    (nested / "test_report_gallery.py").write_text("")
+    (nested / "test_cli_verdict_view.py").write_text("")
     (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
     assert areas_of_change(["tests/nested/conftest.py"], root=tmp_path) == list(AREAS)
     assert areas_of_change(["tests/shared.py"], root=tmp_path) == list(AREAS)
@@ -174,7 +174,7 @@ def test_source_imported_by_conftest_selects_the_tests_below_it(tmp_path: Path) 
     (package / "__init__.py").write_text("")
     (package / "helper.py").write_text("value = 1\n")
     (nested / "conftest.py").write_text("from example import helper\n")
-    (nested / "test_report_gallery.py").write_text("")
+    (nested / "test_cli_verdict_view.py").write_text("")
     assert "reports" in areas_of_change(["src/example/helper.py"], root=tmp_path)
     assert "reports" in areas_of_change(["src/example/__init__.py"], root=tmp_path)
 
@@ -265,6 +265,14 @@ def test_rustc_facts_changes_run_the_native_gate_and_all_areas(path: str) -> Non
 
 def test_the_area_selector_change_runs_all_areas() -> None:
     assert areas_of_change(["tools/select_areas.py"]) == list(AREAS)
+
+
+def test_the_reports_area_selects_at_least_one_test() -> None:
+    """The required check `Tests: reports` must run a test: an empty area passes with none."""
+    tests = Path(__file__).parent
+    selected = sorted(f.name for f in tests.glob("test_*.py") if area_of(f.name) == "reports")
+    assert selected, "the reports area selects no test file"
+    assert "test_explorer_verification_query.py" in selected
 
 
 def test_job_selector_reports_empty_and_rejects_unknown_areas(
