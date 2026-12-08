@@ -134,11 +134,13 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         }
         let path = absolute(&start.file.name.prefer_local_unconditionally().to_string());
-        let Some(rel) = path.strip_prefix(&self.state.root) else {
+        if !path.starts_with(&self.state.root) {
             self.unlocated_site(source, from);
             return;
-        };
-        let file = self.state.names.text(rel);
+        }
+        // The real path, as every other file of the facts (`items::relative`): a member that is a link.
+        let rel = crate::items::relative(&self.state.root, &path);
+        let file = self.state.names.text(&rel);
         let cause = cause.map_or(String::new(), |cause| {
             format!(",\"cause\":\"{}\"", cause.name())
         });
