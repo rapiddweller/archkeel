@@ -383,10 +383,10 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
     assert item["detail"] == "original detail"
 
 
-def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:
+def _validate(core: Path, root: Path, config: str = SHOP_PART) -> tuple[int, dict[str, object]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)
-        return run("validate", "--config", SHOP_PART, "--root", str(root))
+        return run("validate", "--config", config, "--root", str(root))
 
 
 @pytest.mark.parametrize(
