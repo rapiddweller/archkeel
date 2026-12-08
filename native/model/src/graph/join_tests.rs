@@ -36,15 +36,62 @@ fn runtime_of(a: Runtime, b: Runtime) -> Runtime {
         .runtime
 }
 
+/// A part of another profile with one module of its own.
+fn other_profile(profile: &str, module: &str) -> Graph {
+    let mut part = first();
+    part.settings = Settings::new(String::new(), profile.to_owned(), Vec::new());
+    let rows: Vec<_> = part
+        .modules
+        .iter()
+        .take(1)
+        .map(|(_, row)| row.renamed(module))
+        .collect();
+    part.modules = Table::of_rows(rows).expect("a table");
+    part.imports = Vec::new();
+    part
+}
+
 #[test]
-fn parts_of_two_profiles_are_refused_by_name() {
-    let one = first();
-    let mut two = second();
-    two.settings = Settings::new(String::new(), "another-profile".to_owned(), Vec::new());
+fn parts_of_two_profiles_join_into_one_topology_and_keep_the_graph_of_each_profile() {
+    let python = other_profile("python", "py.main");
+    let typescript = first();
+    let ts_module = typescript
+        .modules
+        .iter()
+        .next()
+        .map(|(_, row)| row.name().to_owned())
+        .unwrap();
+    let joined = Graph::join(vec![typescript, python]).expect("the profiles join");
+    assert!(joined.is_mixed());
+    assert_eq!(joined.profile_names(), ["", "python"]);
+    // Every module carries the profile of its part, and the evidence of a profile is its own graph.
+    assert_eq!(joined.profile_of("py.main"), Some("python"));
+    assert_eq!(joined.profile_of(&ts_module), Some(""));
     assert_eq!(
-        Graph::join(vec![one, two]).err(),
-        Some(JoinRefusal::ProfileMismatch { parts: [0, 1] })
+        joined
+            .profile_graph("python")
+            .map(|g| g.modules().iter().count()),
+        Some(1)
     );
+    assert!(joined.profile_graph("rust").is_none());
+    // The union holds the modules of both, and a module that two profiles hold is refused.
+    assert!(joined
+        .modules()
+        .iter()
+        .any(|(_, row)| row.name() == "py.main"));
+    let clash = Graph::join(vec![
+        other_profile("python", "x.y"),
+        other_profile("rust", "x.y"),
+    ]);
+    assert!(matches!(clash, Err(JoinRefusal::DuplicateModule { .. })));
+}
+
+#[test]
+fn a_graph_of_one_profile_is_not_mixed_and_answers_for_its_profile() {
+    let one = Graph::join(vec![first(), second()]).expect("the parts join");
+    assert!(!one.is_mixed());
+    assert_eq!(one.profile_names(), [""]);
+    assert!(one.profile_graph("").is_some());
 }
 
 #[test]

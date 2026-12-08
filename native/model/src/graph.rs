@@ -108,6 +108,12 @@ pub struct Graph {
     /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
     /// but not the declarations that justify them.
     lost_reach: bool,
+    /// For a system of several profiles: the graph of each profile, joined within the profile. The evidence that
+    /// belongs to a profile (capabilities, limits, constructs, doors) is read there, never from this union, which
+    /// holds only the topology. Empty for a graph of one profile.
+    profile_graphs: Vec<Graph>,
+    /// The profile of each module of a system of several profiles.
+    module_profiles: std::collections::BTreeMap<String, String>,
 }
 
 impl Graph {
@@ -249,7 +255,48 @@ impl Graph {
             unresolved_imports: split.unknown,
             joined: false,
             lost_reach: false,
+            profile_graphs: Vec::new(),
+            module_profiles: std::collections::BTreeMap::new(),
         })
+    }
+
+    /// True for a system of several profiles (the Rust, Python and TypeScript parts of one tree).
+    pub fn is_mixed(&self) -> bool {
+        !self.profile_graphs.is_empty()
+    }
+
+    /// The profiles of the graph: one for a graph of one profile.
+    pub fn profile_names(&self) -> Vec<&str> {
+        if self.profile_graphs.is_empty() {
+            vec![self.settings.profile_name()]
+        } else {
+            self.profile_graphs
+                .iter()
+                .map(|graph| graph.settings.profile_name())
+                .collect()
+        }
+    }
+
+    /// The graph that holds the evidence of `profile`: this graph when it has one profile.
+    pub fn profile_graph(&self, profile: &str) -> Option<&Graph> {
+        if self.profile_graphs.is_empty() {
+            return (self.settings.profile_name() == profile).then_some(self);
+        }
+        self.profile_graphs
+            .iter()
+            .find(|graph| graph.settings.profile_name() == profile)
+    }
+
+    /// The profile of a module of the graph.
+    pub fn profile_of(&self, module: &str) -> Option<&str> {
+        if self.profile_graphs.is_empty() {
+            return self
+                .modules
+                .iter()
+                .any(|(_, row)| row.name() == module)
+                .then(|| self.settings.profile_name());
+        }
+        self.module_profiles.get(module).map(String::as_str)
     }
 
     /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.
