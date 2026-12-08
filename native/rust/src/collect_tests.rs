@@ -4,7 +4,7 @@
 
 // Consumer: the host reads these facts. Each fixture is a small workspace on disk.
 
-use archkeel_wire::protocol::Version;
+use archkeel_facts::protocol::Version;
 
 use super::*;
 use crate::reply::Collected;

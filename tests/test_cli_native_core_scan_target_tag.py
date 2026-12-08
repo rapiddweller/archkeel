@@ -34,8 +34,8 @@ def _project(root: Path) -> None:
     (root / "Cargo.toml").write_text('[package]\nname = "p"\nversion = "0.0.0"\nedition = "2021"\n')
     config = '[scan]\nlanguage = "rust"\nroots = ["src"]\nnamespace = "p"\n'
     (root / "archkeel.toml").write_text(config)
-    (root / "c.json").write_text(
-        json.dumps({"schema_version": "2.2.0", "components": [], "rules": []})
+    (root / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "p", "responsibilities": ["Hold p."]})
     )
 
 

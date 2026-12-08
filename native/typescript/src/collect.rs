@@ -51,7 +51,7 @@ const UNSELECTED: &str = "Source file under the scan roots is not selected by th
 pub fn reply(
     request: &TypeScriptRequest,
     provenance: Provenance,
-    version: archkeel_wire::protocol::Version,
+    version: archkeel_facts::protocol::Version,
     out: impl Write,
 ) -> Result<(), String> {
     let (facts, pending) = gather(request, provenance, false);

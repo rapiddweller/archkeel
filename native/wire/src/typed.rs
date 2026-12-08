@@ -16,8 +16,8 @@ use std::io;
 use archkeel_facts::envelope::{Facts, NoEntries, Reply, State};
 use archkeel_facts::{IntoSection, Section};
 
-use crate::protocol::Version;
 use crate::stream::{compressed, counted, source_of, Head, RecordWriter, SectionSink, Tail};
+use archkeel_facts::protocol::Version;
 
 /// The sections of one typed reply, in the order that the head declared.
 pub struct TypedSections {

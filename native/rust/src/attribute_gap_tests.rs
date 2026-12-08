@@ -144,7 +144,7 @@ fn an_inline_attribute_gap_has_a_known_source_and_an_unseen_target() {
     assert_eq!(data.module.as_ref().map(|s| s.as_str()), Some(""));
     assert!(
         !facts
-            .typed(archkeel_wire::protocol::Version::V8)
+            .typed(archkeel_facts::protocol::Version::V8)
             .unwrap()
             .facts
             .coverage

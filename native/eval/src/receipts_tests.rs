@@ -13,7 +13,7 @@ fn rules(json: &str) -> Vec<Rule> {
     let mut root = archkeel_contract::testing::node("app");
     root["rules"] = serde_json::from_str(&format!("[{json}]")).unwrap_or_default();
     match archkeel_contract::testing::tree(&[("", root)]) {
-        Ok(tree) => tree.flat_contract().rules().to_vec(),
+        Ok(tree) => tree.as_contract().rules().to_vec(),
         Err(error) => {
             assert_eq!(error.to_string(), "", "the contract assembles");
             Vec::new()

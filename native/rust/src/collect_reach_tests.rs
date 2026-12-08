@@ -6,10 +6,10 @@
 
 use crate::collect::tests::{APP, BASE, WORKSPACE};
 use archkeel_facts::envelope::{Dirty, Profile, Provenance};
+use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
 use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_snapshot::test_tree::Tree;
-use archkeel_wire::protocol::Version;
 
 fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced {
     let mut facts = crate::type_reach_facts::Facts::default();

@@ -27,11 +27,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::pieces::{Adler, Piece, ZLIB_HEADER};
-use crate::protocol::Version;
 use archkeel_facts::envelope::{
     Capabilities, Coverage, Evidence, FileFact, Input, NoEntries, ProtocolVersion, Provenance,
     Source, State, Target, Validation,
 };
+use archkeel_facts::protocol::Version;
 
 /// What the reply says before the records: who made it, what it declares, and the small lists.
 #[derive(Clone)]
