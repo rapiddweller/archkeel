@@ -152,40 +152,56 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     assert registered["contract_revision"]()["revision"] == from_cli
     assert from_cli[:12] in shown
 
-    # 9. Verify the saved draft: PASS. Studio shows the verdict of a new scan.
+    # 9. Verify the saved draft: PASS. Studio removes the dependency, and the FAIL appears in the
+    # same page with no restart: the save scans the saved revision again.
     commit_tree(root)
     first = _verdict(release_core, root)
     assert first[0] == "PASS"
+    panel = "document.getElementById('verification-status')?.dataset.status"
     with _explore_scan(release_core, tmp_path / "cache2", root) as scan:
         assert _studio_verdict(scan) == "PASS"
         with studio_editor(scan, release_core, tmp_path / "profile2") as editor:
+            editor.page.evaluate("document.getElementById('studio-more').open = true")
+            editor.page.evaluate("document.getElementById('verification').open = true")
+            editor.wait(f"{panel} === 'PASS'")
             editor.fill("ce-component", "app")
             editor.page.evaluate(
                 "[...document.querySelectorAll('#ce-requires button')]"
                 ".find(b => b.textContent === 'Remove base-crate').click()"
             )
             editor.save()
-    # The violation: the code still calls base-crate, the dependency is gone. FAIL with evidence.
-    commit_tree(root)
-    status, frame = _verdict(release_core, root)
-    assert status == "FAIL"
-    findings = frame["verification"]["findings"]
-    assert any(row["rule"] == "REQUIRES" and row["locations"] for row in findings), findings
-    with _explore_scan(release_core, tmp_path / "cache3", root) as scan:
-        assert _studio_verdict(scan) == "FAIL"
-        with studio_editor(scan, release_core, tmp_path / "profile3") as editor:
-            editor.tab("inspector")
+            assert (
+                editor.page.evaluate("document.getElementById('ce-rescan').dataset.phase") == "done"
+            )
+            # The violation: the code still calls base-crate, the dependency is gone.
             editor.page.evaluate("document.getElementById('studio-more').open = true")
             editor.page.evaluate("document.getElementById('verification').open = true")
+            editor.wait(f"{panel} === 'FAIL'")
             editor.wait("document.querySelectorAll('#verification-findings li').length > 0")
             assert "REQUIRES" in editor.text("verification-findings")
-            # 10. Correct it in Studio: the same dependency again.
-            editor.tab("edit")
+            # 10. Correct it in Studio: the same dependency again. PASS returns, still no restart.
             editor.fill("ce-component", "app")
             editor.fill("ce-grant-provider", "base-crate")
             editor.choose_many("ce-grant-through", ["api.make"])
             editor.fill("ce-grant-rationale", "The app runs the value of the base.")
             editor.press("ce-grant-add")
             editor.save()
+            editor.page.evaluate("document.getElementById('studio-more').open = true")
+            editor.page.evaluate("document.getElementById('verification').open = true")
+            editor.wait(f"{panel} === 'PASS'")
+            # The FAIL stays inspectable as history, beside the current PASS, with its revision.
+            editor.wait("document.getElementById('verification-previous') !== null")
+            previous = editor.text("verification-previous")
+            assert previous.startswith("Previous run (historical)") and "FAIL" in previous
+            assert "REQUIRES" in editor.text("verification-previous-findings")
+            assert "Current run: PASS" in previous
+            old = editor.page.evaluate(
+                "document.querySelector('#verification-previous p').dataset.revision"
+            )
+            new = editor.page.evaluate(
+                "document.getElementById('verification-draft').dataset.revision"
+            )
+            assert old and new and old != new
+            assert new == read_revision(root, release_core)
     commit_tree(root)
     assert _verdict(release_core, root)[0] == "PASS"

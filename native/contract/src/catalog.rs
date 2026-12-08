@@ -8,8 +8,7 @@ use serde::Serialize;
 
 use crate::model::RuleKind;
 use crate::read::{rule_fields, RECORD_FIELDS, RULE_FIELDS};
-use crate::rules::{FIELD_GATES, KIND_GATES, PARSERS};
-use crate::version::{start, ContractVersion, Feature};
+use crate::rules::PARSERS;
 
 /// One accepted rule form. The evaluator owns its decision and evidence requirements.
 #[derive(Serialize)]
@@ -22,8 +21,6 @@ pub struct RuleForm {
     pub required: Vec<&'static str>,
     /// Fields that can be absent.
     pub optional: &'static [&'static str],
-    /// First version that accepts the kind.
-    pub since: ContractVersion,
 }
 
 fn need(kind: RuleKind) -> &'static str {
@@ -47,14 +44,10 @@ fn need(kind: RuleKind) -> &'static str {
     }
 }
 
-/// The accepted rule forms and their minimum versions, in parser order.
+/// The accepted rule forms, in parser order.
 pub fn rule_forms() -> impl Iterator<Item = RuleForm> {
     PARSERS.iter().map(|&kind| {
         let (required, optional) = rule_fields(kind);
-        let since = KIND_GATES
-            .iter()
-            .find(|(gated, _, _)| *gated == kind)
-            .map_or(ContractVersion::V2_1, |(_, feature, _)| start(*feature));
         RuleForm {
             kind,
             need: need(kind),
@@ -64,23 +57,7 @@ pub fn rule_forms() -> impl Iterator<Item = RuleForm> {
                 .chain(required.iter().copied())
                 .collect(),
             optional,
-            since,
         }
-    })
-}
-
-/// A field with its first accepted contract version.
-#[derive(Serialize)]
-pub struct FieldVersion {
-    field: &'static str,
-    since: ContractVersion,
-}
-
-/// The gates that apply wherever a rule field is accepted.
-pub fn rule_field_versions() -> impl Iterator<Item = FieldVersion> {
-    FIELD_GATES.iter().map(|(field, feature, _)| FieldVersion {
-        field,
-        since: start(*feature),
     })
 }
 
@@ -90,7 +67,6 @@ pub struct DeclarationForm {
     id: &'static str,
     path: &'static str,
     need: &'static str,
-    since: ContractVersion,
     required: Vec<&'static str>,
     optional: Vec<&'static str>,
 }
@@ -104,7 +80,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "trojan_horse_reach",
             path: "declarations.trojan_horse_reach[]",
             need: "State the possible loads and changes of a runtime site.",
-            since: start(Feature::TrojanHorseReach),
             required: RECORD_FIELDS.into_iter().chain(reach::REQUIRED).collect(),
             optional: reach::OPTIONAL.into_iter().collect(),
         },
@@ -112,7 +87,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "premises",
             path: "declarations.premises[]",
             need: "Record a named premise and its provenance.",
-            since: start(Feature::Premises),
             required: RECORD_FIELDS
                 .into_iter()
                 .chain(crate::premises::FIELDS)
@@ -123,7 +97,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "public_api",
             path: "declarations.public_api",
             need: "Declare names and types promised to external consumers.",
-            since: ContractVersion::V2_1,
             required: Vec::new(),
             optional: vec!["public_api_provenance"],
         },
@@ -131,7 +104,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "compat",
             path: "declarations.compat[]",
             need: "Declare a permanent or migration compatibility shim.",
-            since: ContractVersion::V2_1,
             required: crate::declarations::COMPAT_FIELDS.to_vec(),
             optional: Vec::new(),
         },
@@ -139,7 +111,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "covers",
             path: "declarations.trojan_horse_reach[].covers",
             need: "State which module prefixes may use the bound name.",
-            since: start(Feature::TrojanHorseName),
             required: Vec::new(),
             optional: Vec::new(),
         },
@@ -147,7 +118,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "user_code",
             path: "declarations.trojan_horse_reach[].user_code",
             need: "Declare a Python evaluation site that runs code outside the product.",
-            since: start(Feature::UserCode),
             required: Vec::new(),
             optional: Vec::new(),
         },
@@ -155,7 +125,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             id: "uml",
             path: "declarations.uml",
             need: "Declare a target model that generates comparison rules.",
-            since: start(Feature::Uml),
             required: crate::uml::TARGET_REQUIRED.to_vec(),
             optional: crate::uml::TARGET_OPTIONAL.to_vec(),
         },

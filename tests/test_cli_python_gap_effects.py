@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from test_cli_native_python_imports import RULE, project, rows, verdict
+from test_cli_native_python_imports import RULE, edit_json, project, rows, verdict
 from v6_projects import project as v6_project
 from v6_tree import node
 
@@ -127,7 +127,11 @@ def test_only_local_variable_annotation_is_not_evaluated(
         "src/app/client.py": source,
         "src/app/service.py": "VALUE = 1\n",
     }
-    result = verdict(release_core, project(tmp_path, files))
+    root = project(tmp_path, files)
+    # The default grant of `client` to `service` contradicts the FORBID rule: the hygiene gap would
+    # keep a clean source at UNKNOWN. These sources import nothing, so the grant is dropped.
+    edit_json(root, "src/app/client/.archkeel.json", lambda node: node.pop("requires"))
+    result = verdict(release_core, root)
     # AD-2260: the doors are decided; an evaluated `eval` is a window and its own FAIL.
     assert rows(result)["FORBID"] == "PASS"
     assert rows(result)["WINDOWS-ACCEPTED"] == ("PASS" if expected == "PASS" else "FAIL")

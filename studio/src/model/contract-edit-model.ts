@@ -14,7 +14,7 @@ export type ContractEdit =
   | { op: "add_component"; directory: string; id: string; responsibilities: readonly string[] }
   | { op: "add_responsibility" | "remove_responsibility"; component: string; text: string }
   | { op: "add_interface"; component: string; id: string; operation: OperationInput }
-  | { op: "add_operation"; component: string; interface: string; operation: OperationInput }
+  | { op: "add_operation" | "set_operation"; component: string; interface: string; operation: OperationInput }
   | { op: "add_type"; component: string; data_type: DataTypeInput }
   | { op: "add_grant" | "set_grant"; component: string; grant: GrantInput }
   | { op: "add_forbidden_responsibility" | "remove_forbidden_responsibility"; component: string; text: string }
@@ -54,13 +54,15 @@ export interface ContractTree {
   // What the Core reports about the Contract that is on disk (an unresolved reference, a schema problem).
   issues: readonly unknown[];
 }
+export type WrittenOperation = OperationInput;
+
 export interface NodeDocument {
   id: string;
   responsibilities?: readonly string[];
   forbidden_responsibilities?: readonly string[];
   layer?: string;
   lifecycle?: string;
-  provides?: readonly { id: string; operations: readonly { name: string }[] }[];
+  provides?: readonly { id: string; operations: readonly WrittenOperation[] }[];
   requires?: readonly { component: string; rationale?: string; through?: readonly string[] }[];
   types?: readonly { name: string; kind: string }[];
 }
@@ -101,6 +103,7 @@ export function describeEdit(edit: ContractEdit): string {
     case "remove_forbidden_responsibility": return `${edit.component}: allow again “${edit.text}”`;
     case "set_layer": return `${edit.component}: ${edit.layer === null ? "clear the layer" : `set the layer to ${edit.layer}`}`;
     case "set_lifecycle": return `${edit.component}: ${edit.lifecycle === null ? "mark as built" : "mark as planned"}`;
+    case "set_operation": return `${edit.component}: change operation ${edit.operation.name} of ${edit.interface}`;
     case "remove_interface": return `${edit.component}: remove interface ${edit.id}`;
     case "remove_operation": return `${edit.component}: remove operation ${edit.name} of ${edit.interface}`;
     case "remove_type": return `${edit.component}: remove type ${edit.name}`;
@@ -163,4 +166,24 @@ export function editState(input: {
   }
   if (input.pending > 0) return "unsaved";
   return input.savedSinceLoad ? "saved" : "loaded";
+}
+
+// The fields of the operation form for a written operation: the inverse of operationInput.
+// One line for an operation as the Contract writes it: the typed inputs, the output and the errors.
+export function describeOperation(operation: WrittenOperation): string {
+  const inputs = (operation.signature?.parameters ?? []).map(item => `${item.name}: ${item.type}`).join(", ");
+  const typed = operation.signature ? `(${inputs}) → ${operation.signature.returns}` : "(no signature written)";
+  const errors = operation.errors?.length ? ` errors ${operation.errors.join(", ")}` : "";
+  return `${operation.name}${typed}${errors}`;
+}
+
+export function operationFields(operation: WrittenOperation): {
+  binding: string; parameters: string; returns: string; errors: string;
+} {
+  return {
+    binding: operation.binding ?? "",
+    parameters: (operation.signature?.parameters ?? []).map(item => `${item.name}: ${item.type}`).join("\n"),
+    returns: operation.signature?.returns ?? "",
+    errors: (operation.errors ?? []).join("\n"),
+  };
 }

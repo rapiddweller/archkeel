@@ -33,6 +33,7 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _fingerprint, current_identity
+from .core_explorer_runs import attach_rescan
 from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .core_target import publish_target, read_contract
@@ -294,7 +295,16 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
     """Publish a target and serve it through the existing Explorer."""
     with ExitStack() as lease:
         path, snapshot = prepare_target(project.path, lease, binary)
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, False)
+        return _launch_snapshot(
+            options,
+            mode,
+            project,
+            binary,
+            snapshot,
+            path,
+            False,
+            lambda later: prepare_target(project.path, later, binary),
+        )
 
 
 def launch(
@@ -310,7 +320,18 @@ def launch(
         path, snapshot = _prepare_snapshot(
             project, binary, scan, observed=not verified, lease=lease
         )
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, verified)
+        return _launch_snapshot(
+            options,
+            mode,
+            project,
+            binary,
+            snapshot,
+            path,
+            verified,
+            lambda later: _prepare_snapshot(
+                project, binary, scan, observed=not verified, lease=later
+            ),
+        )
 
 
 def _launch_snapshot(
@@ -321,16 +342,20 @@ def _launch_snapshot(
     snapshot: SnapshotIdentity,
     path: Path,
     verified: bool,
+    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
 ) -> int:
+    """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
+    pinned = [snapshot]
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        if _fingerprint(project, binary, discovery=not verified)[0] != snapshot:
+        if _fingerprint(project, binary, discovery=not verified)[0] != pinned[0]:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     code = exit_for(Outcome.COMPLETED, None)
     with (
+        ExitStack() as later,
         open_snapshot(path, snapshot),
         _ExplorerServer(
             path,
@@ -343,6 +368,9 @@ def _launch_snapshot(
             lambda: binary,
         ) as server,
     ):
+        attach_rescan(
+            server, project.path, binary, rescan, later, lambda new: pinned.__setitem__(0, new)
+        )
         confirm_snapshot()
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:

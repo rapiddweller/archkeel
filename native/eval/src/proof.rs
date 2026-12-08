@@ -190,9 +190,8 @@ pub(crate) fn outside_namespace(
                 .flatten()
                 .flat_map(|required| required.through());
             component
-                .packages()
+                .exact_modules()
                 .iter()
-                .chain(component.exact_modules())
                 .map(|entry| entry.as_text())
                 .chain(component.public().iter().flatten().map(|e| e.as_text()))
                 .chain(component.planned().iter().flatten().map(|e| e.as_text()))

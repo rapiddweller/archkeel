@@ -27,7 +27,6 @@ class RuleRow(TypedDict):
 class Form(RuleRow):
     required: list[str]
     optional: list[str]
-    since: str
 
 
 class BuiltIn(RuleRow):
@@ -38,21 +37,13 @@ class Declaration(TypedDict):
     id: str
     path: str
     need: str
-    since: str
     required: list[str]
     optional: list[str]
-
-
-class FieldVersion(TypedDict):
-    field: str
-    since: str
 
 
 class Catalog(TypedDict):
     languages: list[str]
     contract_limits: dict[str, list[str]]
-    contract_versions: list[str]
-    rule_field_versions: list[FieldVersion]
     rules: list[Form]
     built_in: list[BuiltIn]
     declarations: list[Declaration]
@@ -82,24 +73,20 @@ def _table(catalog: Catalog) -> str:
         "",
         *limits,
         "",
-        "| Rule kind | Need | Since | "
+        "| Rule kind | Need | "
         + " | ".join(languages)
         + " | Decides doors | Windows | Other required fields | Optional fields |",
-        "| --- | --- | --- | "
-        + " | ".join(["---"] * len(languages))
-        + " | --- | --- | --- | --- |",
+        "| --- | --- | " + " | ".join(["---"] * len(languages)) + " | --- | --- | --- | --- |",
     ]
-    rows: list[tuple[str, RuleRow, str, list[str], list[str]]] = [
-        (rule["kind"], rule, rule["since"], rule["required"], rule["optional"])
-        for rule in catalog["rules"]
+    rows: list[tuple[str, RuleRow, list[str], list[str]]] = [
+        (rule["kind"], rule, rule["required"], rule["optional"]) for rule in catalog["rules"]
     ]
-    rows.extend((rule["id"], rule, "built-in", [], []) for rule in catalog["built_in"])
-    for identifier, rule, since, required, optional in rows:
+    rows.extend((rule["id"], rule, [], []) for rule in catalog["built_in"])
+    for identifier, rule, required, optional in rows:
         status = [rule["status"][language].replace("_", " ") for language in languages]
         cells = [
             f"`{identifier}`",
             rule["need"],
-            since,
             *status,
             "yes" if rule["decides_doors"] else "no",
             _words(rule["window_kinds"]),
@@ -112,8 +99,8 @@ def _table(catalog: Catalog) -> str:
             "",
             "### Class C forms in the catalog",
             "",
-            "| Form | Path | Need | Since | Required fields | Optional fields |",
-            "| --- | --- | --- | --- | --- | --- |",
+            "| Form | Path | Need | Required fields | Optional fields |",
+            "| --- | --- | --- | --- | --- |",
         ]
     )
     for record in catalog["declarations"]:
@@ -121,7 +108,6 @@ def _table(catalog: Catalog) -> str:
             f"`{record['id']}`",
             f"`{record['path']}`",
             record["need"],
-            record["since"],
             _words(record["required"]),
             _words(record["optional"]),
         ]
