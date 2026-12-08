@@ -29,7 +29,10 @@
         "public.sha256_hex",
         "public.source_digest",
         "public.stable_id",
-        "public.reply_version"
+        "public.reply_version",
+        "public.inside",
+        "public.inventory_written",
+        "public.matrix"
       ]
     },
     {

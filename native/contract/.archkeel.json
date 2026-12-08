@@ -161,8 +161,33 @@
     },
     {
       "kind": "opaque",
+      "name": "DeclaredParameter",
+      "binding": "native.archkeel_contract.node6_signatures:DeclaredParameter"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredParameter_archkeel_contract",
+      "binding": "native.archkeel_contract:DeclaredParameter"
+    },
+    {
+      "kind": "opaque",
       "name": "DeclaredPremise",
       "binding": "native.archkeel_contract.premises:DeclaredPremise"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredSignature",
+      "binding": "native.archkeel_contract.node6_signatures:DeclaredSignature"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredSignature_archkeel_contract",
+      "binding": "native.archkeel_contract:DeclaredSignature"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredType",
+      "binding": "native.archkeel_contract:DeclaredType"
     },
     {
       "kind": "opaque",
@@ -505,6 +530,11 @@
       "name": "PREMISE_NAMES",
       "binding": "native.archkeel_contract:PREMISE_NAMES",
       "type": "text"
+    },
+    {
+      "name": "SIGNATURE_CAPABILITY",
+      "type": "text",
+      "binding": "native.archkeel_contract:SIGNATURE_CAPABILITY"
     }
   ],
   "modules": [

@@ -422,6 +422,16 @@
     },
     {
       "kind": "opaque",
+      "name": "MismatchedSignature",
+      "binding": "native.archkeel_eval.signature_conformity:MismatchedSignature"
+    },
+    {
+      "kind": "opaque",
+      "name": "MismatchedSignature_archkeel_eval",
+      "binding": "native.archkeel_eval:MismatchedSignature"
+    },
+    {
+      "kind": "opaque",
       "name": "Outcome",
       "binding": "native.archkeel_eval.decide:Outcome"
     },

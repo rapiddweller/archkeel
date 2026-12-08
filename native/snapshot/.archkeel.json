@@ -7,7 +7,16 @@
   "forbidden_responsibilities": [
     "Language rules, such as which directory holds installed packages, and parsing source."
   ],
-  "requires": [],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "snapshot uses the single SHA-256 hex helper owned by facts::identity (1a37bd8a5).",
+      "through": [
+        "public.sha256_hex"
+      ],
+      "decided_by": "agent"
+    }
+  ],
   "decided_by": "architect",
   "layer": "transport",
   "provides": [

@@ -549,6 +549,11 @@
     },
     {
       "kind": "opaque",
+      "name": "JoinRefusal",
+      "binding": "native.archkeel_model:JoinRefusal"
+    },
+    {
+      "kind": "opaque",
       "name": "Level",
       "binding": "native.archkeel_model.edges:Level"
     },
@@ -774,6 +779,16 @@
     },
     {
       "kind": "opaque",
+      "name": "RelatedSignature",
+      "binding": "native.archkeel_model.signature_relation:RelatedSignature"
+    },
+    {
+      "kind": "opaque",
+      "name": "RelatedSignature_archkeel_model",
+      "binding": "native.archkeel_model:RelatedSignature"
+    },
+    {
+      "kind": "opaque",
       "name": "Resolved",
       "binding": "native.archkeel_model.imports:Resolved"
     },
@@ -829,6 +844,11 @@
     },
     {
       "kind": "opaque",
+      "name": "SignatureRelation",
+      "binding": "native.archkeel_model:SignatureRelation"
+    },
+    {
+      "kind": "opaque",
       "name": "Stable",
       "binding": "native.archkeel_model.reason_key:Stable"
     },
@@ -841,6 +861,16 @@
       "kind": "opaque",
       "name": "SymbolEntity",
       "binding": "native.archkeel_model:SymbolEntity"
+    },
+    {
+      "kind": "opaque",
+      "name": "SymbolParam",
+      "binding": "native.archkeel_model:SymbolParam"
+    },
+    {
+      "kind": "opaque",
+      "name": "SymbolReceiver",
+      "binding": "native.archkeel_model:SymbolReceiver"
     },
     {
       "kind": "opaque",
