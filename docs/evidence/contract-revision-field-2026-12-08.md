@@ -41,3 +41,31 @@ checks that no comparison uses them).
 
 One property is added to the verification frame form: `contract_revision` (type `string`, required), and the
 description of `contract_digest` is added. No other form, property or requirement changes.
+
+## Kind of change
+
+This is a **frame schema change**: one required field in the verification frame (`schema/archkeel-core-frame-2.schema.json`).
+It is **not** a contract-grammar change. The AD-3405 freeze concerns the contract grammar
+(`schema/archkeel-contract-6.schema.json`), which this change does not touch. No grammar amendment is involved.
+
+There is no backward compatibility, by design. The shell checks every frame against the frame schema
+(`src/archkeel/cli/core_schema.py`, `check_frame`). An old Core frame without `contract_revision` is refused by the new
+shell. A saved frame reader tolerates the absent field (independent review).
+
+## A change of the tree during a scan: NOT TESTED
+
+I did not write a test. A deterministic test needs a hook between the tree read and the end of the scan, in the Core or a
+collector. None exists, and a sleeping fixture is not deterministic. The argument rests on the code:
+
+1. The scan reads the tree once. `native/core/src/scan_contracts.rs:114` calls `contract::directory_tree`, which
+   assembles the tree and takes its `ContractRevision` from the bytes read in that assembly
+   (`native/contract/src/policy/directory_tree.rs:89`). The Writer path does the same under one lock
+   (`native/core/src/contract_operation.rs:54-59`).
+2. The Core installs that tree (`Usable.revision`) and publishes its digest. It does not read the node files again for
+   the frame.
+3. A node file that changes after the request started is refused by the shell: `_bind_inside` in
+   `src/archkeel/cli/core_binding.py` re-reads each nested node file and rejects a write after the request start.
+   This second guard is also not tested here.
+
+A following scan reads the new tree and shows the new revision. This follows from points 1 and 2 and the three tests of
+this note (child edit, layout edit, Writer equality).
