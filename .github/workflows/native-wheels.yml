@@ -130,6 +130,22 @@ jobs:
       - name: Run the installed wheel smoke test
         run: uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
 
+      # The acceptance workflow on the wheel that this job built from the checked-out commit: a
+      # clean Python 3.12 venv holds only the wheel; the tests start `archkeel`, `archkeel studio`
+      # and `archkeel-mcp` from it, with the headless Chrome of the runner. A missing wheel or
+      # Chrome fails the step. The human authorization step is MANUAL: its test is a named skip.
+      - name: Run the v6 end-to-end workflow on the installed wheel
+        if: matrix.artifact == 'macos-arm64'
+        env:
+          ARCHKEEL_E2E_REQUIRE_WHEEL: "1"
+        run: |
+          test -d "/Applications/Google Chrome.app"
+          wheels=(dist/native/*.whl)
+          test "${#wheels[@]}" -eq 1
+          ARCHKEEL_E2E_WHEEL="$PWD/${wheels[0]}" uv run --locked --extra mcp python -m pytest \
+            -p no:xdist -q -rs -k "(wheel and not source) or authorization" \
+            tests/test_e2e_v6_workflow.py tests/test_e2e_v6_browser.py
+
       - name: Upload the platform wheel
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
