@@ -502,11 +502,6 @@
       "type": "text"
     },
     {
-      "name": "NODE_SCHEMA",
-      "binding": "native.archkeel_contract:NODE_SCHEMA",
-      "type": "text"
-    },
-    {
       "name": "PREMISE_NAMES",
       "binding": "native.archkeel_contract:PREMISE_NAMES",
       "type": "text"

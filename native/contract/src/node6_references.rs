@@ -103,14 +103,16 @@ fn written<'a>(parts: &Parts<'a>) -> Vec<(String, &'a str)> {
                     .for_each(|field| names(&field.ty, &mut found));
             }
             DataType::Enumeration { values, .. } => {
-                for value in &values.0 {
-                    if let EnumValue::Carrying(variant) = value {
-                        variant
-                            .fields
-                            .0
-                            .iter()
-                            .for_each(|f| names(&f.ty, &mut found));
-                    }
+                let carried = values.0.iter().filter_map(|value| match value {
+                    EnumValue::Carrying(variant) => Some(variant),
+                    _ => None,
+                });
+                for variant in carried {
+                    variant
+                        .fields
+                        .0
+                        .iter()
+                        .for_each(|f| names(&f.ty, &mut found));
                 }
             }
             DataType::Opaque { .. } => {}

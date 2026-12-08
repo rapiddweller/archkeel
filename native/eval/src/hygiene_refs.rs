@@ -323,26 +323,36 @@ pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
         .collect()
 }
 
-/// The nodes whose directory holds no scanned module (`reference.directory_unscanned`). A directory
-/// node claims the modules of its directory; a node with none is stale or points at nothing. The
-/// root node owns the rest of the tree and may hold none.
+/// The nodes whose whole subtree holds no scanned module (`reference.directory_unscanned`). A node
+/// that only groups child nodes is scanned when one of its children is. A node with no scanned module
+/// in its directory or below is stale or points at nothing. The root node owns the rest of the tree and
+/// may hold none.
 pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
+    let holds = |component: &Component| !component.exact_modules().is_empty();
+    let scanned_dirs: Vec<String> = model
+        .component_rows()
+        .filter(|component| holds(component))
+        .filter_map(|component| component.path().as_deref().map(str::to_owned))
+        .collect();
     model
         .component_rows()
         .enumerate()
         .filter(|(_, component)| {
-            component
-                .path()
-                .as_deref()
-                .is_some_and(|dir| !dir.is_empty())
-                && component.exact_modules().is_empty()
+            component.path().as_deref().is_some_and(|dir| {
+                !dir.is_empty()
+                    && !holds(component)
+                    && !scanned_dirs.iter().any(|held| {
+                        held.strip_prefix(dir)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                    })
+            })
         })
         .map(|(index, component)| {
             (
                 GapKind::ReferenceDirectoryUnscanned,
                 format!("/components/{index}"),
                 component.label().as_text().to_owned(),
-                "The directory of the node holds no scanned module.".to_owned(),
+                "The directory of the node and its child nodes hold no scanned module.".to_owned(),
             )
         })
         .collect()
