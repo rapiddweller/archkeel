@@ -7,16 +7,15 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import types
 from pathlib import Path
 
 import pytest
-from test_report_gallery import _build
+from matrix_support import ROOT
 
-from tools import fixture_source, fixture_tree, report_gallery
+from tools import fixture_source, fixture_tree
 
-FIXTURES = report_gallery.ROOT / "fixtures"
+FIXTURES = ROOT / "fixtures"
 PINNED = ("N-fastapi-realworld", "O-bazel-worker-realworld")
 
 
@@ -125,24 +124,6 @@ def test_a_real_project_fixture_holds_only_our_files_and_a_full_pin(name: str) -
     # Our contract, config, graph, pin and README: no source of the project.
     assert not any(file.endswith((".py", ".dart", ".ts")) for file in files), files
     assert {"SOURCE.json", "archkeel.toml", ".archkeel.json"} <= set(files)
-
-
-def test_a_pinned_run_shows_its_pin_and_a_failed_fetch_is_no_result_and_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = next(run for run in report_gallery.showcase_runs() if run["name"] == PINNED[0])
-    ok = report_gallery.build_run([sys.executable, "-c", "pass"], run, tmp_path / "a")
-    assert ok["source"]["commit"] == fixture_source.load(FIXTURES / PINNED[0])["commit"]
-
-    def broken(spec: dict, cache: Path | None = None) -> None:
-        raise fixture_source.SourceError("network down")
-
-    monkeypatch.setattr(fixture_source, "checkout", broken)
-    row = report_gallery.build_run([sys.executable, "-c", "pass"], run, tmp_path / "b")
-    assert "network down" in row["error"] and not row["links"]
-    code, out = _build(tmp_path, report_gallery.MATRIX)
-    assert code == 1
-    assert "no result: " in (out / "showcase" / "index.html").read_text()
 
 
 def test_the_cache_folder_gets_one_cachedir_tag(tmp_path: Path) -> None:

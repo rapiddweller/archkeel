@@ -217,8 +217,8 @@ core-run:
 
 # AD-1130: `native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
-# for the self-check. `report-gallery` runs the self runs for the report pages.
-self-check-run report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
+# for the self-check.
+self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
 
 # ArchKeel as one system: one core run reads the contract tree, collects each part with its own
 # `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
@@ -236,12 +236,6 @@ self-check-run:
 		> $(SYSTEM_LOG) 2>&1 || status=$$?; \
 	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
 	exit $$status
-
-# AD-462: one report pair for each run of fixtures/matrix.json, in test-artifacts/gallery. The
-# shell decides nothing; the job `publish-gallery` of CI publishes this directory.
-report-gallery: core
-	rm -rf test-artifacts/gallery
-	$(UV) run --locked python -m tools.report_gallery --out test-artifacts/gallery --source-cache test-artifacts/source-cache --archkeel "$(UV) run --locked archkeel"
 
 # AD-327: lint warnings only report; a Clippy failure fails the report.
 native-report:
@@ -268,7 +262,7 @@ cargo-deny-install:
 		install -m 0755 "$$work/$$name/cargo-deny" "$${CARGO_HOME:-$$HOME/.cargo}/bin/cargo-deny"
 
 LINT_PATHS := src tests tools/package_plugin.py \
-	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/report_gallery_page.py tools/report_capabilities.py tools/fixture_tree.py tools/fixture_source.py tools/report_product.py tools/report_product_page.py tools/compass_build.py tools/studio_ui.py \
+	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
  native/hatch_build.py
 
 lint:
@@ -279,7 +273,7 @@ lint:
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/compass_build.py || status=1; \
+	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/compass_build.py || status=1; \
 	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict native/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:

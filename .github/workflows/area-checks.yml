@@ -146,12 +146,13 @@ jobs:
           esac
           echo "decision=$decision" >> "$GITHUB_OUTPUT"
 
+      # The cache holds the pinned sources of the real-project fixtures (`fixtures/*/SOURCE.json`).
       - name: Restore the pinned sources of the real projects
         if: steps.fetch.outputs.decision == 'fetch'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-artifacts/source-cache
-          key: gallery-sources-${{ hashFiles('fixtures/*/SOURCE.json') }}
+          key: fixture-sources-${{ hashFiles('fixtures/*/SOURCE.json') }}
 
       # A failed fetch of a pin fails the test with its reason; the test never skips it.
       - name: Allow the fetch of the pinned sources
