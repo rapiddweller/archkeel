@@ -7,6 +7,7 @@
 use super::*;
 
 fn shadowed_attribute(name: &str, source: &str, root_import: &str) {
+    let _path = with_path();
     let root = attribute_repository(name);
     let macros = ["test", "global_allocator", "derive"]
         .map(|name| format!("#[proc_macro_attribute] pub fn {name}(_: proc_macro::TokenStream, _: proc_macro::TokenStream) -> proc_macro::TokenStream {{ \"pub fn y() {{ crate::a::x(); }}\".parse().unwrap() }}"))
