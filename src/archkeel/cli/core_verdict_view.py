@@ -68,6 +68,26 @@ def _text(value: object) -> str:
     return readable(plain(str(value)))
 
 
+def _path_lines(steps: list[Mapping[str, object]]) -> list[str]:
+    """The closed path of a cycle or the chain of an indirect dependency, with one site a step."""
+    if not steps:
+        return []
+    names = [str(step.get("from")) for step in steps] + [str(steps[-1].get("to"))]
+    sites = [_place(step.get("locations")) for step in steps if step.get("locations")]
+    where = f" ({', '.join(sites)})" if sites else ""
+    lines = [_text(f"path: {' -> '.join(names)}{where}")]
+    for step in steps:
+        for edge in _items(step.get("declared")):
+            if isinstance(edge, Mapping):
+                lines.append(
+                    _text(
+                        f"{edge.get('source')} -> {edge.get('target')}, "
+                        f"declared by {edge.get('declaration')}"
+                    )
+                )
+    return lines
+
+
 def _place(places: object) -> str:
     if not isinstance(places, Sequence) or not places:
         return "no source location"
@@ -173,7 +193,9 @@ class _Writer:
         out = self.section("Findings", int(str(self.result.get("findings_count", len(rows)))))
         for row in rows:
             guidance = f"guidance: {row['guidance']}" if row.get("guidance") else ""
-            declared = "from a declared reach" if row.get("from_declared_reach") else ""
+            declared_by = ", ".join(str(d) for d in _items(row.get("declared_by")))
+            declared = f"from a declared reach (declared by {declared_by})" if declared_by else ""
+            steps = [s for s in _items(row.get("path")) if isinstance(s, Mapping)]
             out += self.bullet(
                 self.tag("FAIL"),
                 f"{row.get('rule')}  {_ends(row)}  {_place(row.get('locations'))}",
@@ -181,11 +203,48 @@ class _Writer:
                 if row.get("target")
                 else _text(row.get("source")),
                 f"reason: {_text(row.get('cause'))}",
+                *_path_lines(steps),
                 "evidence: " + ", ".join(str(e) for e in _items(row.get("evidence"))),
                 guidance,
                 declared,
             )
         return out + self.more(more, "findings")
+
+    def windows(self) -> list[str]:
+        """The windows of each rule: the count, the approval patterns and each window."""
+        rules = self.rows("window_rules")
+        if not rules:
+            return []
+        out = self.section("Windows", sum(int(str(r.get("windows", 0))) for r in rules))
+        rows = self.rows("windows")
+        for rule in rules:
+            out.append(
+                f"  {rule.get('rule')}: windows: {rule.get('windows')}, open: {rule.get('open')}"
+            )
+            for pattern in _items(rule.get("patterns")):
+                if isinstance(pattern, Mapping):
+                    out.append(
+                        f"    {pattern.get('pattern_id')}: {pattern.get('accepted')} accepted, "
+                        f"{pattern.get('expected')} expected"
+                    )
+            mine = [row for row in rows if row.get("rule") == rule.get("rule")]
+            shown, more = self.cut(mine)
+            for window in shown:
+                approval = window.get("approval")
+                state = (
+                    f"approved by {approval.get('approved_by')} [{approval.get('pattern_id')}]"
+                    if isinstance(approval, Mapping)
+                    else f"open: {window.get('action')}"
+                )
+                diagnosis = (
+                    f" [Diagnosis: {window['diagnosis']}]" if window.get("diagnosis") else ""
+                )
+                at = (
+                    _place(window.get("locations")) if window.get("locations") else window.get("id")
+                )
+                out.append(_text(f"    {at}{diagnosis}: {window.get('cause')}. {state}"))
+            out += self.more(more, "windows")
+        return out
 
     def unknown(self) -> list[str]:
         rows, more = self.cut(self.rows("unknown"))
@@ -292,6 +351,7 @@ class _Writer:
             *self.head(),
             *self.notes(),
             *self.findings(),
+            *self.windows(),
             *self.unknown(),
             *self.premises(),
             *self.gaps(),

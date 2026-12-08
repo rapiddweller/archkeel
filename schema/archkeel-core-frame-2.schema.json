@@ -321,21 +321,27 @@
     }
   ],
   "$defs": {
-    "PackageCount": {
+    "PatternRow": {
       "type": "object",
       "properties": {
-        "name": {
+        "pattern_id": {
           "type": "string"
         },
-        "count": {
+        "accepted": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "expected": {
           "type": "integer",
           "format": "uint",
           "minimum": 0
         }
       },
       "required": [
-        "name",
-        "count"
+        "pattern_id",
+        "accepted",
+        "expected"
       ],
       "additionalProperties": false
     },
@@ -1771,30 +1777,36 @@
       "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
       "additionalProperties": false
     },
-    "MissingPackages": {
+    "WindowRule": {
       "type": "object",
       "properties": {
-        "count": {
+        "rule": {
+          "type": "string"
+        },
+        "windows": {
           "type": "integer",
           "format": "uint",
           "minimum": 0
         },
-        "packages": {
+        "open": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "patterns": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/PackageCount"
+            "$ref": "#/$defs/PatternRow"
           }
-        },
-        "guidance": {
-          "type": "string"
         }
       },
       "required": [
-        "count",
-        "packages",
-        "guidance"
+        "rule",
+        "windows",
+        "open",
+        "patterns"
       ],
-      "description": "The imports of packages that the scan did not find installed, by package name.",
+      "description": "The windows of one rule and its approval patterns, counted.",
       "additionalProperties": false
     },
     "ExplorerPart": {
@@ -16444,6 +16456,18 @@
               "type": "null"
             }
           ]
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WindowRow"
+          }
+        },
+        "window_rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WindowRule"
+          }
         }
       },
       "required": [
@@ -16463,7 +16487,9 @@
         "excluded_sources",
         "rules",
         "gap_groups",
-        "missing_packages"
+        "missing_packages",
+        "windows",
+        "window_rules"
       ],
       "description": "The published result of one verification run (the key `verification` of the frame).",
       "additionalProperties": false
@@ -16592,6 +16618,27 @@
         },
         "from_declared_reach": {
           "type": "boolean"
+        },
+        "declared_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Step2"
+          }
         }
       },
       "required": [
@@ -16608,7 +16655,10 @@
         "origin",
         "guidance",
         "rationale",
-        "from_declared_reach"
+        "from_declared_reach",
+        "declared_by",
+        "members",
+        "path"
       ],
       "additionalProperties": false
     },
@@ -16643,6 +16693,75 @@
         "column",
         "end_line"
       ],
+      "additionalProperties": false
+    },
+    "Step2": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "imports": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "possible": {
+          "type": "boolean"
+        },
+        "declared": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeclaredEdge2"
+          }
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "imports",
+        "evidence",
+        "locations",
+        "possible",
+        "declared"
+      ],
+      "description": "One step of the closed path of a cycle or of a chain, with the evidence of its first import.",
+      "additionalProperties": false
+    },
+    "DeclaredEdge2": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "declaration": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "declaration"
+      ],
+      "description": "One possible import that a declaration supplies to a step of a cycle.",
       "additionalProperties": false
     },
     "Gap": {
@@ -16861,6 +16980,128 @@
         "example_reason",
         "example_locations",
         "guidance"
+      ],
+      "additionalProperties": false
+    },
+    "MissingPackages": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackageCount"
+          }
+        },
+        "guidance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "count",
+        "packages",
+        "guidance"
+      ],
+      "description": "The imports of packages that the scan did not find installed, by package name.",
+      "additionalProperties": false
+    },
+    "PackageCount": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "WindowRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "cause": {
+          "type": "string"
+        },
+        "diagnosis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "type": "string"
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Approval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rule",
+        "id",
+        "cause",
+        "diagnosis",
+        "action",
+        "locations",
+        "approval",
+        "open"
+      ],
+      "description": "A window of one rule as the frame publishes it, with the approval that applies to it.",
+      "additionalProperties": false
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "premise_id": {
+          "type": "string"
+        },
+        "decided_by": true,
+        "authored_by": true,
+        "approved_by": {
+          "type": "string"
+        },
+        "pattern_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by",
+        "pattern_id"
       ],
       "additionalProperties": false
     }

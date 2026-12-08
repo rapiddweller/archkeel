@@ -29,6 +29,8 @@
 //! | `excluded_sources` | array of string | copy of the frame key `excluded_sources` |
 //! | `gap_groups` | array of `{kind, count, causes: [{cause, count, example_reason, example_locations, guidance}]}` | NEW: the collection gaps by kind, then by cause (the reason up to its first colon), largest first |
 //! | `missing_packages` | `{count, packages: [{name, count}], guidance}` or null | NEW: the unresolved imports of bare package names, by package |
+//! | `windows` | array of `{rule, id, cause, diagnosis, action, locations, approval, open}` | NEW grouping of the frame key `windows`; `approval` is `{premise_id, decided_by, authored_by, approved_by, pattern_id}` or null; `open` is true without an approval |
+//! | `window_rules` | array of `{rule, windows, open, patterns: [{pattern_id, accepted, expected}]}` | NEW: the windows of each rule, counted, with the approval patterns of the frame key `window_patterns` |
 //! | `rules` | array of `{id, kind, status, rationale}` | NEW: every rule with its verdict, sorted by id; `rationale` is the text of the frame key `rule_rationales` (the `rationale` of the contract rule), null when the rule states none |
 //!
 //! Finding: `id` (string, the violation id), `rule` (string), `status` (`"FAIL"`),
@@ -36,7 +38,9 @@
 //! `target` (string or null), `cause` (string), `evidence` (array of evidence ids),
 //! `locations` (array of `{path: string, line: integer, column: integer, end_line: integer}`,
 //! resolved from the frame key `locations`), `origin` (the evidence origin word),
-//! `rationale` (string or null, as in `rules`), `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean).
+//! `rationale` (string or null, as in `rules`), `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean), `declared_by` (array of declaration ids, from `fail_from_declared_reach`), `members` (array of string or null, the sorted members of a cycle), `path` (array of Step; empty without a cycle or a chain).
+//!
+//! Step: `{from, to, imports, evidence, locations, possible, declared: [{source, target, declaration}]}`; `declared` comes from `explain.cycles`.
 //!
 //! Gap (a coverage or contract gap, never a violation): `id` (string), `source`
 //! (`"collection"` or `"contract"`), `kind` (the gap kind word), `rule` (string or null),
@@ -86,6 +90,35 @@ struct Parts {
 struct ExplainPart {
     #[serde(default)]
     audit: Option<AuditPart>,
+    #[serde(default)]
+    cycles: BTreeMap<String, CyclesPart>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct CyclesPart {
+    #[serde(default)]
+    items: Vec<CycleItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CycleItem {
+    id: String,
+    #[serde(default)]
+    path: Vec<CycleStepPart>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CycleStepPart {
+    #[serde(default)]
+    declared: Vec<DeclaredEdge>,
+}
+
+/// One possible import that a declaration supplies to a step of a cycle.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+struct DeclaredEdge {
+    source: String,
+    target: String,
+    declaration: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -189,6 +222,21 @@ struct Finding {
     guidance: Option<String>,
     rationale: Option<String>,
     from_declared_reach: bool,
+    declared_by: Vec<String>,
+    members: Option<Vec<String>>,
+    path: Vec<Step>,
+}
+
+/// One step of the closed path of a cycle or of a chain, with the evidence of its first import.
+#[derive(Serialize, schemars::JsonSchema)]
+struct Step {
+    from: String,
+    to: String,
+    imports: usize,
+    evidence: Vec<String>,
+    locations: Vec<Located>,
+    possible: bool,
+    declared: Vec<DeclaredEdge>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -244,6 +292,8 @@ pub struct Verification {
     rules: Vec<RuleRow>,
     gap_groups: Vec<GapGroup>,
     missing_packages: Option<MissingPackages>,
+    windows: Vec<WindowRow>,
+    window_rules: Vec<WindowRule>,
 }
 
 /// What the ruling hands over beside the parts of the core.
@@ -311,6 +361,7 @@ impl Verification {
                         places: &parts.locations,
                         declared,
                         audit: &audit,
+                        cycles: parts.explain.as_ref().map_or(&NO_CYCLES, |e| &e.cycles),
                     },
                 )
             })
@@ -335,6 +386,8 @@ impl Verification {
             counts,
             findings_count: findings.len(),
             gaps_count: gaps.len(),
+            windows: window_rows(publication, &parts.locations),
+            window_rules: window_rules(publication),
             gap_groups: gap_groups(&parts),
             missing_packages: missing_packages(&parts),
             findings,
@@ -363,6 +416,7 @@ struct Lookups<'a> {
     places: &'a BTreeMap<String, Place>,
     declared: &'a BTreeMap<String, Vec<String>>,
     audit: &'a [&'a AuditRow],
+    cycles: &'a BTreeMap<String, CyclesPart>,
 }
 
 impl Located {
@@ -382,6 +436,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         places,
         declared,
         audit,
+        cycles,
     } = lookups;
     let (source_component, target_component) = row.components();
     let (source, target) = row.ends();
@@ -410,6 +465,36 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         }),
         rationale: rationales.get(rule).cloned(),
         from_declared_reach: declared.contains_key(rule),
+        declared_by: declared.get(rule).cloned().unwrap_or_default(),
+        members: row.members().map(<[String]>::to_vec),
+        path: row
+            .steps()
+            .iter()
+            .enumerate()
+            .map(|(at, step)| {
+                let (from, to, imports, evidence, possible) = step.parts();
+                let declared = cycles
+                    .get(rule)
+                    .zip(row.id())
+                    .and_then(|(part, id)| part.items.iter().find(|item| item.id == id))
+                    .and_then(|item| item.path.get(at))
+                    .map(|part| part.declared.clone())
+                    .unwrap_or_default();
+                Step {
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                    imports,
+                    evidence: evidence.to_vec(),
+                    locations: evidence
+                        .iter()
+                        .filter_map(|id| places.get(id))
+                        .map(Located::of)
+                        .collect(),
+                    possible,
+                    declared,
+                }
+            })
+            .collect(),
     }
 }
 
@@ -620,6 +705,132 @@ fn missing_packages(parts: &Parts) -> Option<MissingPackages> {
         packages,
         guidance: NOT_INSTALLED_GUIDANCE,
     })
+}
+
+static NO_CYCLES: BTreeMap<String, CyclesPart> = BTreeMap::new();
+
+/// A window of one rule as the frame publishes it, with the approval that applies to it.
+#[derive(Serialize, schemars::JsonSchema)]
+struct WindowRow {
+    rule: String,
+    id: String,
+    cause: String,
+    diagnosis: Option<String>,
+    action: String,
+    locations: Vec<Located>,
+    approval: Option<Approval>,
+    open: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct Approval {
+    premise_id: String,
+    decided_by: Value,
+    authored_by: Value,
+    approved_by: String,
+    pattern_id: String,
+}
+
+/// The windows of one rule and its approval patterns, counted.
+#[derive(Serialize, schemars::JsonSchema)]
+struct WindowRule {
+    rule: String,
+    windows: usize,
+    open: usize,
+    patterns: Vec<PatternRow>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct PatternRow {
+    pattern_id: String,
+    accepted: usize,
+    expected: usize,
+}
+
+/// The fields of a published window that this result reads.
+#[derive(Deserialize)]
+struct PublishedRow {
+    id: String,
+    cause: String,
+    action: String,
+    #[serde(default)]
+    diagnosis: Option<Value>,
+    #[serde(default)]
+    evidence: Vec<String>,
+    #[serde(default)]
+    file: Option<String>,
+    #[serde(default)]
+    line: Option<i64>,
+}
+
+fn window_rows(publication: &RulePublication, places: &BTreeMap<String, Place>) -> Vec<WindowRow> {
+    publication
+        .windows
+        .iter()
+        .flat_map(|(rule, rows)| rows.iter().map(move |row| (rule, row)))
+        .filter_map(|(rule, row)| {
+            let value = serde_json::to_value(row).ok()?;
+            let own: PublishedRow = serde_json::from_value(value).ok()?;
+            let mut locations: Vec<Located> = own
+                .evidence
+                .iter()
+                .filter_map(|id| places.get(id))
+                .map(Located::of)
+                .collect();
+            if locations.is_empty() {
+                if let (Some(path), Some(line)) = (own.file, own.line) {
+                    locations.push(Located {
+                        path,
+                        line,
+                        column: None,
+                        end_line: None,
+                    });
+                }
+            }
+            let approval = row.approval().map(|decision| Approval {
+                premise_id: decision.premise_id.clone(),
+                decided_by: serde_json::to_value(decision.decided_by).unwrap_or(Value::Null),
+                authored_by: serde_json::to_value(decision.authored_by).unwrap_or(Value::Null),
+                approved_by: decision.approved_by.clone(),
+                pattern_id: decision.pattern_id.clone(),
+            });
+            Some(WindowRow {
+                rule: rule.clone(),
+                id: own.id,
+                cause: own.cause,
+                diagnosis: own
+                    .diagnosis
+                    .and_then(|word| word.as_str().map(str::to_owned)),
+                action: own.action,
+                locations,
+                open: approval.is_none(),
+                approval,
+            })
+        })
+        .collect()
+}
+
+fn window_rules(publication: &RulePublication) -> Vec<WindowRule> {
+    publication
+        .windows
+        .iter()
+        .map(|(rule, rows)| WindowRule {
+            rule: rule.clone(),
+            windows: rows.len(),
+            open: rows.iter().filter(|row| row.approval().is_none()).count(),
+            patterns: publication
+                .window_patterns
+                .get(rule)
+                .into_iter()
+                .flatten()
+                .map(|(pattern_id, coverage)| PatternRow {
+                    pattern_id: pattern_id.clone(),
+                    accepted: coverage.accepted.count,
+                    expected: coverage.expected,
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
