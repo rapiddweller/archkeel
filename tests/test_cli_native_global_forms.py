@@ -277,6 +277,7 @@ PRECISION = {
 # AD-2260 rule 9: the rule `WINDOWS-ACCEPTED` fails there, `REQUIRES` stays UNKNOWN (the code of
 # every module is unread), and the run fails. Each form was UNKNOWN as an aggregate before AD-2260.
 WINDOW_FORMS = {
+    ("CLOSED", "data-again-value-of-set-prototype"): 4,
     ("CLOSED", "data-alias"): 5,
     ("CLOSED", "navigation-alias"): 4,
     ("CLOSED", "navigation-array-target"): 3,

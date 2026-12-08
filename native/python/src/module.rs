@@ -136,10 +136,21 @@ impl Module {
             end_line,
             column,
         } = self.location(node);
-        let excerpt = usize::try_from(line)
+        let raw = usize::try_from(line)
             .ok()
             .and_then(|line| self.lines.text(&self.text, line))
             .map_or("", rstrip);
+        // Bound single-line excerpts so a multi-thousand-site statement on one long line does not
+        // allocate O(N^2) duplicate line copies in EvidenceMap.
+        let excerpt = if raw.len() > 256 {
+            let mut end = 256;
+            while !raw.is_char_boundary(end) {
+                end -= 1;
+            }
+            &raw[..end]
+        } else {
+            raw
+        };
         file(
             evidence,
             Evidence::at(&self.rel, line, end_line, column, excerpt),

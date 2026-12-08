@@ -68,6 +68,9 @@ def test_fixture_matches_its_product_expectation(
     if entry.get("facts_unavailable"):
         monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
         monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "empty-facts"))
+    elif entry["language"] == "rust":
+        # AD-1130 / AD-3426: Rust door rules require compiler facts unless facts_unavailable is set.
+        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     edits = entry.get("plant", {}).get("edits")
     with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
         flags = ["--system"] if entry.get("system") else []

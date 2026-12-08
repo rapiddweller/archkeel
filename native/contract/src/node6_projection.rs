@@ -8,7 +8,7 @@
 //! The permission of a type-only grant is expressed as the bindings of the provider's types; a grant that reaches
 //! no item with a binding is dropped, so it permits nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{invalid, ParseError};
 use crate::macros::{wrap_all, Wrap};
@@ -335,6 +335,10 @@ fn grant_selectors(
             .filter(|name| name.contains(':'))
             .cloned(),
     );
+    // A binding shared by a type and a constant must appear once in Requirement.through so
+    // UML permission checks do not reject duplicate projected selectors.
+    let mut seen = BTreeSet::new();
+    selected.retain(|item| seen.insert(item.clone()));
     Ok(selected)
 }
 
