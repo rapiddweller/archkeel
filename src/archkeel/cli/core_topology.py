@@ -266,9 +266,12 @@ def _check_references(topology: "Topology") -> None:
             raise CoreError("topology: a module edge names a target part in a frame without parts")
         local_end = local and not edge.target_file
         if not cut_modules and local_end:
-            # Only a resolved end is checked: an unresolved, external or builtin end is a coverage gap that the
-            # frame already carries, not an invalid frame. The producer names the part of a resolved end; no
-            # lookup by name. A resolved end without a part, or in a part that does not list it, is a
+            # Only a resolved end is checked: an unresolved, external or builtin end is a coverage
+            # gap that the
+            # frame already carries, not an invalid frame. The producer names the part of a resolved
+            # end; no
+            # lookup by name. A resolved end without a part, or in a part that does not list it, is
+            # a
             # contradiction inside the published frame.
             if edge.target_part is None and qualified:
                 raise CoreError(

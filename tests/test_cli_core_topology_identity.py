@@ -263,7 +263,8 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     modules[1]["name"] = "local_service"
     edges[0]["target_part"] = "two"
     assert frame_topology(frame, {}) is not None
-    # Homonym control: the end names the part that does not list it. Refused by name, no lookup by name.
+    # Homonym control: the end names the part that does not list it. Refused by name, no lookup by
+    # name.
     edges[0]["target_part"] = "one"
     with pytest.raises(CoreError, match="end is not listed in its declared part"):
         frame_topology(frame, {})
@@ -281,7 +282,8 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     edges[0].pop("target_part")
     with pytest.raises(CoreError, match="end names no part"):
         frame_topology(frame, {})
-    # Unresolved evidence is a gap, not an invalid frame: an external end that no part lists, with no
+    # Unresolved evidence is a gap, not an invalid frame: an external end that no part lists, with
+    # no
     # target part, is accepted.
     edges[0]["resolution"] = "external"
     assert frame_topology(frame, {}) is not None
