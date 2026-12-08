@@ -94,6 +94,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     tree.holds = holds(&entries);
+    tree.signatures = crate::node6_signatures::declared(&entries);
     tree.excluded = excluded.into_iter().collect();
     tree.skipped_node_files = skipped;
     tree.documents = Some(
