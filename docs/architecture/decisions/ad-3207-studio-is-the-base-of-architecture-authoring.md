@@ -97,11 +97,11 @@ Studio never writes `decided_by` or says "authorized". The Core rejects every wi
 **After a save.** Studio reads the revision on disk again. The server scans the saved Contract again
 through the one scan path (`POST /api/v1/contract/rescan`), and the map and the verification are fetched
 anew in the same page. Until the scan ends, the earlier result is shown as historical. A new result names
-the revision that the scan started and ended on, as the Core reads it, and says "Draft verification of
+the revision that the frame names (`revision.contract_digest`, the full revision of the contract tree that the Core evaluated; the layout is not part of it), and says "Draft verification of
 revision <id>: not authorized". The frame carries no authorization field, so Studio says that
 authorization is not established by ArchKeel (it is the Git review). The previous run stays inspectable
 beside the current one: the server keeps the earlier snapshot, and Studio shows its status, revision,
-commit, time and first findings under "Previous run (historical)". Studio evaluates nothing.
+commit, time and first findings under "Previous run (historical)". Studio evaluates nothing and calculates no revision: it compares the whole value of the frame with the whole value that the Core reads for the loaded tree, never a prefix (a short form on screen is display only, the full value is on hover). A change during a scan is refused by the scan path (`the project changed during the Explorer scan`); a change after the Core evaluated leaves the result labelled with the revision that the Core evaluated.
 An edit that another writer (MCP, the command line) saves is seen within seconds: the Edit tab shows
 "The Contract changed on disk" and a Reload button. Studio never replaces the loaded tree by itself, and a
 save from the older revision is refused as stale.

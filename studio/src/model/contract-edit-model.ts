@@ -53,6 +53,8 @@ export interface ContractTree {
   documents: Readonly<Record<string, NodeDocument>>;
   // What the Core reports about the Contract that is on disk (an unresolved reference, a schema problem).
   issues: readonly unknown[];
+  // The revision of the tree without its layout part, as the Core publishes it: what a frame names as evaluated.
+  architecture_revision: string | null;
 }
 export type WrittenOperation = OperationInput;
 

@@ -19,7 +19,7 @@ export function isEditAnswer(value: unknown): value is EditAnswer {
 
 function isTree(value: unknown): value is ContractTree {
   return isRecord(value) && typeof value.revision === "string" && isRecord(value.documents) &&
-    Array.isArray(value.issues) &&
+    Array.isArray(value.issues) && nullableText(value.architecture_revision) &&
     Object.values(value.documents).every(document => isRecord(document) && typeof document.id === "string");
 }
 
