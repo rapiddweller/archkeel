@@ -239,11 +239,18 @@ def main(argv: list[str]) -> int:
             with redirect_stdout(stream):
                 code = run(command)
             after = (_fingerprint(project, binary)[0], static_hash(project.path))
-            if code != 0:
+            try:
+                result = json.loads(stream.getvalue())
+            except ValueError:
+                result = None
+            # A FAIL or UNKNOWN verdict exits 1 or 2 and the gate reads it; else no verdict.
+            if code != 0 and not (isinstance(result, dict) and result.get("outcome") == "verdict"):
                 raise ValueError(f"the verification command failed with exit {code}")
             if before != after:
                 raise ValueError("the verification inputs changed during the run")
-            result = json.loads(stream.getvalue())
+            frame_status = (result or {}).get("frame", {}).get("status") if result else None
+            if code != EXIT_OF.get(frame_status):
+                raise ValueError(f"the command exit {code} differs from the frame status")
             if not isinstance(result, dict) or result.get("outcome") != "verdict":
                 raise ValueError("the command did not complete verification and delivery")
             saved = read(output)
