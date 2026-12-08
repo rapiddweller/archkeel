@@ -39,8 +39,16 @@ checks that no comparison uses them).
 
 ## Public schema diff for the independent reviewer (`schema/archkeel-core-frame-2.schema.json`)
 
-One property is added to the verification frame form: `contract_revision` (type `string`, required), and the
-description of `contract_digest` is added. No other form, property or requirement changes.
+Two changes in the frame schema, both in the verification frame form:
+
+1. The frame gets the required string `contract_revision` (identity 2), and `contract_digest` (identity 1) gets a
+   description.
+2. The block `verification.revision` renames its field `contract_digest` to `contract_revision` (property and
+   required entry). It carried the tree revision under a name that means the root file at the top level. One name now
+   has one meaning. `verification.revision` carries no file digest.
+
+This second change differs from the earlier reviewed diff (a56649911). No other form, property or requirement changes.
+Consumers: Studio reads `frame.verification.revision.contract_revision` (the revision the verification evaluated).
 
 ## Kind of change
 
