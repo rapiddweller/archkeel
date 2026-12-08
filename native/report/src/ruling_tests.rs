@@ -41,63 +41,6 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
 }
 
 #[test]
-fn static_html_keeps_each_status_of_its_typed_ruling() {
-    let passed = model(&contract(&BOTH), true);
-    let unknown = model(&contract(&BOTH), false);
-    let reply = reply_with(undeclared_import);
-    let failed = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
-    for (tree, status) in [(&passed, "PASS"), (&failed, "FAIL"), (&unknown, "UNKNOWN")] {
-        let ruling = rule(Ok(tree), Named::default()).unwrap().with_html(true);
-        let (frame, html) = ruling.frame(&json!({})).unwrap().into_parts();
-        let html = html.unwrap();
-        assert!(frame.get("html").is_none());
-        assert_eq!(json!(html.status), frame["status"]);
-        assert_eq!(frame["status"], status);
-        assert!(html
-            .document
-            .contains(&format!("<h1>Verdict: {status}</h1>")));
-        assert_eq!(
-            ruling.frame(&json!({"html": "forged"})),
-            Err(FrameError::RulingKey("html".to_owned()))
-        );
-    }
-}
-
-#[test]
-fn the_refused_fixture_has_one_golden_static_page() {
-    let reason = Reason::MissingInput(Input::Reply);
-    let ruling = rule(
-        Err(&reason),
-        Named {
-            contract: Some("fixture refused".to_owned()),
-            ..Named::default()
-        },
-    )
-    .unwrap()
-    .with_html(true);
-    let (_, html) = ruling.frame(&json!({
-        "engine": "archkeel-core CODE-DIGEST", "locations": {}, "collection_gaps": [],
-        "contract_digest": null, "sections": {}, "unsupported": {"sections": {}, "report": null},
-        "self_test": {"contract": {"not_read": "fixture refused"},
-            "reply": {"absent": "fixture refused"}, "collect": {"refused": "fixture refused"}}
-    })).unwrap().into_parts();
-    // AD-496: the style (fonts, tokens, components) and the theme script are files of the design
-    // system; their bytes are checked by their own tests. The golden keeps the rest of the page.
-    let html = html.unwrap();
-    let page = &html.document;
-    let cut = |text: &str, open: &str, close: &str| {
-        let (head, rest) = text.split_once(open).unwrap();
-        let (_, tail) = rest.split_once(close).unwrap();
-        format!(
-            "{head}{open}[{}]{close}{tail}",
-            open.trim_matches(|c| c == '<' || c == '>')
-        )
-    };
-    let skeleton = cut(&cut(page, "<script>", "</script>"), "<style>", "</style>");
-    assert_eq!(skeleton, include_str!("../testdata/refused.html"));
-}
-
-#[test]
 fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
     let tree = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
     let model = tree.root();
@@ -316,7 +259,7 @@ fn the_frame_writes_the_keys_of_the_ruling_one_time() {
     let model = model(&contract(&BOTH), true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     let parts = json!({"engine": "e", "sections": {}, "unsupported": {"report": "r"}});
-    let (value, _) = ruling.frame(&parts).unwrap().into_parts();
+    let value = ruling.frame(&parts).unwrap().into_document();
     assert_eq!(value["status"], "PASS");
     assert_eq!(value["engine"], "e");
     assert_eq!(value["unsupported"], json!({"rules": {}, "report": "r"}));

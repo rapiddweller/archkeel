@@ -221,7 +221,6 @@ pub(super) fn report_check(
 pub(crate) struct Answered {
     pub(crate) frame: Map<String, Value>,
     /// HTML belongs to the scan response only.
-    pub(crate) html: Option<archkeel_report::HtmlPage>,
     pub(crate) names_a_gap: bool,
     /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
     /// system run. Not part of the frame.
@@ -281,7 +280,7 @@ pub(crate) struct StoppedScan {
 
 impl Answered {
     /// Publish why a request stopped. No ruling is made for this result.
-    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode, html: bool) -> Result<Self, String> {
+    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode) -> Result<Self, String> {
         let frame = serde_json::to_value(StoppedScan {
             protocol: "archkeel-core-frame-2",
             engine: ENGINE,
@@ -292,10 +291,8 @@ impl Answered {
         let Value::Object(frame) = frame else {
             return Err("the stopped scan did not produce a frame object".to_owned());
         };
-        let html = html.then(|| archkeel_report::page(&frame));
         Ok(Self {
             frame,
-            html,
             names_a_gap: true,
             timings: None,
             timings_asked: false,

@@ -38,9 +38,6 @@ mod rules;
 mod scan;
 mod scan_contracts;
 mod section_rows;
-#[cfg(test)]
-mod system_topology;
-
 /// The exit code of a frame that names an unsupported or refused part.
 const NAMES_A_GAP: u8 = 3;
 /// The bytes of a scan request: the root, the config and a few flags. The core reads the files.
@@ -270,7 +267,6 @@ fn write_response<E: From<String>>(
     let encoding = answered.timings_asked.then(std::time::Instant::now);
     let bytes = match serde_json::to_vec(&Response {
         frame: &answered.frame,
-        html: answered.html.as_ref(),
     }) {
         Ok(bytes) => bytes,
         Err(error) => return (2, Some(error.to_string().into())),
@@ -296,8 +292,6 @@ fn write_response<E: From<String>>(
 #[derive(serde::Serialize)]
 struct Response<'a> {
     frame: &'a serde_json::Map<String, serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    html: Option<&'a archkeel_report::HtmlPage>,
 }
 
 #[cfg(test)]

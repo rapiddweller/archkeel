@@ -85,8 +85,6 @@ pub struct Ruling {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
     #[serde(skip)]
-    html: bool,
-    #[serde(skip)]
     decided: Decided,
     status: Status,
     #[serde(flatten)]
@@ -180,12 +178,6 @@ impl Ruling {
         self.status
     }
 
-    /// Request a static presentation of this same ruling, without changing its decision.
-    pub fn with_html(mut self, html: bool) -> Self {
-        self.html = html;
-        self
-    }
-
     /// The `explain` part of the frame (AD-484): the shape of each rule, the path of each cycle
     /// and the gaps that hold each rule. It copies what the decision states and decides nothing.
     pub fn explain(
@@ -267,7 +259,7 @@ impl Ruling {
     pub fn frame<P: Serialize>(&self, parts: &P) -> Result<EngineFrame, FrameError> {
         let ruling = serde_json::to_value(self);
         let reasons = serde_json::to_value(&self.unsupported);
-        crate::engine_frame::write(ruling, reasons, parts, self.html)
+        crate::engine_frame::write(ruling, reasons, parts)
     }
 }
 
@@ -335,7 +327,6 @@ pub fn render_ruling(
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
     let ruling = Ruling {
         protocol: "archkeel-core-frame-2",
-        html: false,
         status: decided.status(),
         decided,
         publication: RulePublication {

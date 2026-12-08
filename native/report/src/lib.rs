@@ -62,13 +62,12 @@
 //! fn pass(ruling: Ruling) -> Ruling { ruling.with_status(Status::Pass) }
 //! ```
 //!
-//! R11. A caller cannot forge an `EngineFrame`: both fields are private (E0451).
+//! R11. A caller cannot forge an `EngineFrame`: its field is private (E0451).
 //!
 //! ```compile_fail,E0451
 //! fn frame() -> archkeel_report::EngineFrame {
 //!     archkeel_report::EngineFrame {
 //!         document: serde_json::Map::new(),
-//!         html: None,
 //!     }
 //! }
 //! ```
@@ -87,7 +86,6 @@ mod edge_links;
 mod engine_frame;
 mod explorer;
 mod head;
-mod html;
 mod kind;
 mod report;
 mod requested_sections;
@@ -105,14 +103,13 @@ mod why;
 
 #[cfg(test)]
 pub(crate) use build_error::BuildError;
+pub use engine_frame::EngineFrame;
 #[cfg(test)]
 pub(crate) use engine_frame::FrameError;
-pub use engine_frame::{page, EngineFrame};
 pub use explorer::{explorer_parts, ExplorerPart, ObservedFile};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
-pub use html::HtmlPage;
 pub use requested_sections::Section;
 pub use ruling::{
     render_ruling, Explain, IndirectReport, Named, RulePublication, RuleReasons, Ruling,

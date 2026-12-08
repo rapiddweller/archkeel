@@ -59,8 +59,6 @@ struct ScanRequest {
     #[serde(default)]
     discover_root: bool,
     #[serde(default)]
-    html: bool,
-    #[serde(default)]
     topology: bool,
     #[serde(default)]
     explorer: bool,
@@ -158,12 +156,9 @@ fn measure(
                 },
                 crate::refusal::Error::Request(reason) => dual_run::RunStop::Failed { reason },
             };
-            Answered::stopped_scan(stop, mode, request.html)?
+            Answered::stopped_scan(stop, mode)?
         }
     };
-    if request.html && answered.html.is_none() {
-        answered.html = Some(archkeel_report::page(&answered.frame));
-    }
     answered.timings_asked = request.timings;
     answered.timings = answered.timings.map(|phases| Phases {
         wall: clock
@@ -208,7 +203,7 @@ fn discover(
     let scanned = prepared
         .collect(clock, request.explorer)
         .map_err(crate::refusal::Error::Refused)?;
-    dual_run::discovered(&scanned, request.html).map_err(Into::into)
+    dual_run::discovered(&scanned).map_err(Into::into)
 }
 
 /// The frame of the scan of one configuration.
@@ -324,7 +319,6 @@ fn decide(
             namespace,
             roots,
             report: false,
-            html: options.html,
             fixed_runtime_load: Some(FixedRuntimeLoadRule::Standalone),
             topology: options.topology,
             explorer: options.explorer,
@@ -361,7 +355,6 @@ fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, String> {
             refusal_kind: dual_run::StopKind::Unsupported,
         },
         mode,
-        request.html,
     )
 }
 

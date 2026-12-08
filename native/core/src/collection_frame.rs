@@ -237,7 +237,7 @@ pub(crate) struct Discovered {
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
-pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, String> {
+pub(crate) fn discovered(scanned: &Scanned) -> Result<Answered, String> {
     let reply = &scanned.reply;
     let frame = serde_json::to_value(Discovered {
         protocol: "archkeel-core-frame-2",
@@ -257,10 +257,8 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
     let Value::Object(frame) = frame else {
         return Err("Discovery did not produce a frame object".to_owned());
     };
-    let html = html.then(|| archkeel_report::page(&frame));
     Ok(Answered {
         frame,
-        html,
         names_a_gap: false,
         timings: Some(Phases {
             prepare: scanned.prepared,

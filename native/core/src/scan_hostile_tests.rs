@@ -63,7 +63,6 @@ fn wrong_types_unknown_fields_and_a_wrong_protocol_are_refused() {
         ("root", json!(null)),
         ("config", json!(["archkeel.toml"])),
         ("dirty", json!("yes")),
-        ("html", json!(1)),
         ("git_head", json!({})),
         ("part_of", json!("x")),
         ("part_of", json!({"href": "x"})),
