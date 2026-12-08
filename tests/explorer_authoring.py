@@ -9,13 +9,14 @@ import json
 import subprocess
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from explorer_support import Browser, browser
 from studio_dataset import READY
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer_map import MapScopePages
 
 SET = (
     "((id, value) => { const e = document.getElementById(id);"
@@ -72,6 +73,9 @@ class Editor:
             "document.getElementById('ce-pending')?.innerText.startsWith('0 pending')"
             " || document.getElementById('ce-refusal') !== null"
         )
+        # A saved edit scans the saved revision again: wait until the new views are in.
+        self.wait("document.getElementById('ce-rescan')?.dataset.phase !== 'running'")
+        self.wait("document.getElementById('contract-edit') !== null")
 
 
 @contextmanager
@@ -86,7 +90,17 @@ def studio_editor(
         fingerprint=scan.fingerprint,
         core=core_of or (lambda: core),
     )
-    with server, ThreadPoolExecutor() as pool, browser(profile) as page:
+    later = ExitStack()
+
+    def again() -> str:
+        """The scan of the saved tree, as `archkeel explore` publishes it."""
+        path, _ = scan.rescan(later)
+        server.snapshot = path
+        server.map_pages = MapScopePages()
+        return path.stem
+
+    server.rescan = again if scan.rescan else None
+    with later, server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
         try:
             page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")

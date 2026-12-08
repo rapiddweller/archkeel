@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -61,6 +61,8 @@ class Scan:
     root: Path
     snapshot: Path
     fingerprint: Callable[[], SnapshotIdentity | None] | None = None
+    # Publish a new snapshot of the saved tree (the scan path of `archkeel explore`, run again).
+    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]] | None = None
 
     def ask(self, operation: str, **arguments: object) -> dict[str, object]:
         current = self.fingerprint() if self.fingerprint else None
