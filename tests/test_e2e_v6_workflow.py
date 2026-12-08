@@ -184,8 +184,8 @@ class Shop:
         return self.cli("validate")
 
     @contextmanager
-    def studio(self, *mode: str) -> Iterator[HTTPConnection]:
-        """Run `archkeel studio` as a process and connect to the URL that it prints."""
+    def studio_url(self, *mode: str) -> Iterator[str]:
+        """Run `archkeel studio` as a process and give the URL that it prints."""
         server = subprocess.Popen(
             [*self.install.cli, "studio", "--root", str(self.root), *mode, "--no-open", "--json"],
             cwd=self.root,
@@ -198,12 +198,17 @@ class Shop:
             assert server.stdout is not None
             line = server.stdout.readline()
             assert line, "studio printed no URL"
-            url = urlparse(json.loads(line)["url"])
-            assert url.port is not None
-            yield HTTPConnection(url.hostname or "127.0.0.1", url.port, timeout=120)
+            yield str(json.loads(line)["url"])
         finally:
             server.terminate()
             server.wait(timeout=30)
+
+    @contextmanager
+    def studio(self, *mode: str) -> Iterator[HTTPConnection]:
+        with self.studio_url(*mode) as address:
+            url = urlparse(address)
+            assert url.port is not None
+            yield HTTPConnection(url.hostname or "127.0.0.1", url.port, timeout=120)
 
     def mcp_revision(self) -> str:
         """Ask the real MCP server (stdio, `--target`) for the next edit's revision."""
