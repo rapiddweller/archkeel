@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import build_native_copy
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import project
+from test_cli_native_python_imports import project, rules
 
 from archkeel.cli import core_schema
 
@@ -27,6 +27,8 @@ def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
             "src/app/client.py": "def probe(first: int, second='present'):\n    return first\n",
             "src/app/service.py": "VALUE = 1\n",
         },
+        # A grant that FORBID also forbids is a contract defect; this test checks the frame schema.
+        contract_rules=[row for row in rules() if row["id"] != "FORBID"],
     )
     scan = subprocess.run(
         [str(release_core), "scan"],
