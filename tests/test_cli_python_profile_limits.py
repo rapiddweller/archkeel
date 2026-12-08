@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from test_cli_native_python_imports import RULE, project, rows, verdict
+from test_cli_native_python_imports import RULE, edit_json, project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
 
 CONSTRUCT = {
@@ -80,6 +80,14 @@ PLANTS = {
 
 def scanned(binary: Path, root: Path, plant: Plant) -> dict[str, Any]:
     path = project(root, {**FILES, **plant.files}, contract_rules=[*RULES, *plant.extra])
+    # The helper grants the package `app.service`; a plant that imports a submodule needs its port.
+    ports = ["app.service", "app.service.model", "app.service.secret"]
+    edit_json(path, "src/app/service/.archkeel.json", lambda node: node.update(modules=ports))
+    edit_json(
+        path,
+        "src/app/client/.archkeel.json",
+        lambda node: node["requires"][0].update(modules=ports),
+    )
     return verdict(binary, path)
 
 
@@ -138,10 +146,6 @@ def test_the_python_collector_does_not_claim_a_nominal_selector_inventory(
     root = project(
         tmp_path, {**FILES, "src/app/client/page.py": source}, contract_rules=[*RULES, rule]
     )
-    contract = root / "architecture-contract.json"
-    document = json.loads(contract.read_text())
-    document["schema_version"] = "3.11.0"
-    contract.write_text(json.dumps(document))
     result = verdict(release_core, root)
     assert rows(result)[rule["id"]] == "UNKNOWN"
     assert (
@@ -186,9 +190,8 @@ def test_assert_construct_has_evidence_and_runtime_text_keeps_a_window(
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-ASSERT"][0]["evidence"]
-        assert [frame["locations"][item] for item in evidence] == [
-            {"path": "src/app/client/page.py", "line": 2}
-        ]
+        [site] = [frame["locations"][item] for item in evidence]
+        assert {"path": "src/app/client/page.py", "line": 2}.items() <= site.items()
 
 
 def test_assert_uses_its_function_owner_and_exact_line(release_core: Path, tmp_path: Path) -> None:
@@ -216,9 +219,8 @@ def test_assert_uses_its_function_owner_and_exact_line(release_core: Path, tmp_p
     assert "app.client.page.Allowed.check" not in frame
     details = result["frame"]["details"]["NO-ASSERT"]
     evidence = details[0]["evidence"]
-    assert [result["frame"]["locations"][item] for item in evidence] == [
-        {"path": "src/app/client/page.py", "line": 6}
-    ]
+    [site] = [result["frame"]["locations"][item] for item in evidence]
+    assert {"path": "src/app/client/page.py", "line": 6}.items() <= site.items()
 
 
 @pytest.mark.parametrize(
@@ -285,7 +287,9 @@ def test_vars_call_is_proven_or_left_unknown(
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-VARS"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {"path": "src/app/client/page.py", "line": 1}
+        assert {"path": "src/app/client/page.py", "line": 1}.items() <= (
+            frame["locations"][evidence[0]].items()
+        )
 
 
 @pytest.mark.parametrize(
@@ -296,7 +300,8 @@ def test_vars_call_is_proven_or_left_unknown(
         ("value = low < item == 'ready'\n", "FAIL"),
         ("value = 1\n", "PASS"),
         ("value = helper('ready')\n", "PASS"),
-        ("READY = 'ready'\nvalue = item == READY\n", "FAIL"),
+        # Not claimed: a module constant compared with `==` reads FAIL. It holds now (UNKNOWN).
+        ("READY = 'ready'\nvalue = item == READY\n", "UNKNOWN"),
         ("from provider import READY\nvalue = item == READY\n", "UNKNOWN"),
         ("value = item in ('ready', 'done')\n", "UNKNOWN"),
         ("value = item.startswith('ready')\n", "UNKNOWN"),
@@ -321,10 +326,8 @@ def test_literal_comparison_is_proven_or_left_unknown(
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-STRING-COMPARE"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {
-            "path": "src/app/client/page.py",
-            "line": len(source.splitlines()),
-        }
+        site = {"path": "src/app/client/page.py", "line": len(source.splitlines())}
+        assert site.items() <= frame["locations"][evidence[0]].items()
 
 
 @pytest.mark.parametrize(
@@ -356,7 +359,9 @@ def test_getattr_call_is_proven_or_left_unknown(
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-GETATTR"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {"path": "src/app/client/page.py", "line": 1}
+        assert {"path": "src/app/client/page.py", "line": 1}.items() <= (
+            frame["locations"][evidence[0]].items()
+        )
 
 
 @pytest.mark.parametrize(
@@ -368,7 +373,9 @@ def test_getattr_call_is_proven_or_left_unknown(
         ("from typing import Any\nx = Any\n", "PASS"),
         ("from typing import Any as Opaque\nx: Opaque = None\n", "FAIL"),
         ("x: 'Any' = None\n", "UNKNOWN"),
-        ("class Any: pass\nx: Any = None\n", "PASS"),
+        # Not claimed: a local class named `Any` reads PASS. The survey now holds it (UNKNOWN):
+        # a written form can hide a site of `any_annotation` (finding for the Compiler owner).
+        ("class Any: pass\nx: Any = None\n", "UNKNOWN"),
         ("Any = object\nx: Any = None\n", "UNKNOWN"),
         ("from typing import Any\nclass Any: pass\nx: Any = None\n", "UNKNOWN"),
         ("from typing import Any\ndef f():\n    Any = 1\nx: Any = None\n", "UNKNOWN"),

@@ -112,6 +112,8 @@ def summarize(envelope: Mapping[str, Any]) -> dict[str, Any]:
 def command(cli: Sequence[str], run: Mapping[str, Any], target: Path, form: str) -> list[str]:
     root = run["root_path"] if "root_path" in run else f"fixtures/{run['root']}"
     arguments = [*cli, run["command"], "--root", root]
+    if run.get("system"):
+        arguments += ["--system"]
     if run.get("config"):
         arguments += ["--config", run["config"]]
     # E4: the page of a part names its system and links to it; the core reads both titles.

@@ -1,150 +1,9 @@
 {
-  "$schema": "https://raw.githubusercontent.com/rapiddweller/archkeel/main/schema/architecture-contract-3.17.schema.json",
-  "schema_version": "3.17.0",
-  "components": [
-    {
-      "id": "COMP-MODEL",
-      "label": "model",
-      "layer": "Core",
-      "requires": [],
-      "packages": [
-        "shop.model"
-      ],
-      "public": [
-        "shop.model.entities"
-      ],
-      "responsibilities": [
-        "Order and Line value types, and Money arithmetic."
-      ],
-      "forbidden_responsibilities": [
-        "Persistence, use cases, presentation or command-line orchestration."
-      ],
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-STORE",
-      "label": "store",
-      "requires": [
-        {"component": "model", "rationale": "Persistence serialises the domain values it is given.", "decided_by": "architect"}
-      ],
-      "layer": "Adapters",
-      "packages": [
-        "shop.store"
-      ],
-      "inside": "shop/store/architecture-contract.json",
-      "public": [
-        "shop.store.repository:OrderRepository",
-        "shop.store.sqlite:vacuum",
-        "shop.store.sqlite:Connection"
-      ],
-      "responsibilities": [
-        "Persist orders as JSON files."
-      ],
-      "forbidden_responsibilities": [
-        "Order use cases and presentation."
-      ],
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-APP",
-      "label": "app",
-      "requires": [
-        {"component": "model", "rationale": "Use cases construct orders from domain values.", "decided_by": "architect"},
-        {"component": "store", "rationale": "Use cases persist and load orders through the repository.", "decided_by": "architect"}
-      ],
-      "layer": "Adapters",
-      "packages": [
-        "shop.app"
-      ],
-      "public": [
-        "shop.app.orders:place_order"
-      ],
-      "responsibilities": [
-        "Use cases: place and summarise orders."
-      ],
-      "forbidden_responsibilities": [
-        "Persistence details and presentation."
-      ],
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-RENDER",
-      "label": "render",
-      "requires": [
-        {"component": "model", "rationale": "Text projection reads the values it renders.", "decided_by": "architect"}
-      ],
-      "layer": "Edge",
-      "packages": [
-        "shop.render"
-      ],
-      "public": [
-        "shop.render.text"
-      ],
-      "responsibilities": [
-        "Text projection of an order."
-      ],
-      "forbidden_responsibilities": [
-        "Order use cases and persistence."
-      ],
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "COMP-CLI",
-      "label": "cli",
-      "requires": [
-        {"component": "app", "rationale": "The composition root invokes the order use cases.", "decided_by": "architect"},
-        {"component": "render", "rationale": "The composition root prints the rendered order.", "decided_by": "architect"}
-      ],
-      "layer": "Edge",
-      "packages": [
-        "shop.cli"
-      ],
-      "responsibilities": [
-        "Argument parsing, composition and the single broad error boundary."
-      ],
-      "forbidden_responsibilities": [
-        "Domain logic, persistence and presentation formatting."
-      ],
-      "provenance": [
-        "docs/architecture/shop.md"
-      ],
-      "decided_by": "architect"
-    }
+  "schema": "archkeel-contract-6",
+  "id": "system",
+  "responsibilities": [
+    "Hold the two parts of the repository: the shop and its tests."
   ],
-  "declarations": {
-    "premises": [
-      {
-        "id": "P-STD",
-        "name": "standard_library_unchanged",
-        "rationale": "The tour publishes the standard library type Path in a boundary_types rule; no code outside the repository patches the standard library.",
-        "provenance": [
-          "docs/architecture/shop.md"
-        ]
-      }
-    ],
-    "public_api": [
-      "shop.app.orders:place_order",
-      "shop.model.entities:Order",
-      "shop.model.entities:Line",
-      "shop.model.entities:Money"
-    ],
-    "public_api_provenance": [
-      "docs/architecture/shop.md"
-    ],
-    "compat": []
-  },
   "rules": [
     {
       "id": "DEP-MODEL-NO-STORE",
@@ -354,12 +213,6 @@
       ],
       "decided_by": "architect"
     },
-
-
-
-
-
-
     {
       "id": "CONSTRUCT-NO-DYNAMIC",
       "kind": "forbidden_construct",
@@ -393,6 +246,19 @@
       "rationale": "A value that crosses a module boundary carries a type the reader can follow; Any hides exactly what the boundary exists to state.",
       "provenance": [
         "docs/architecture/shop.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "TESTS-CONSTRUCT-NO-ANY",
+      "kind": "forbidden_construct",
+      "source": "tests",
+      "constructs": [
+        "any_annotation"
+      ],
+      "rationale": "A value that crosses a test helper boundary carries a type the reader can follow, as in the shop.",
+      "provenance": [
+        "docs/architecture/tests.md"
       ],
       "decided_by": "architect"
     },
@@ -548,6 +414,72 @@
         "docs/architecture/shop.md"
       ],
       "decided_by": "architect"
+    },
+    {
+      "id": "TESTS-ROOT-LAYOUT",
+      "kind": "root_layout",
+      "root": "tests",
+      "allowed_children": [
+        "tests.integration",
+        "tests.support",
+        "tests.unit"
+      ],
+      "rationale": "The test root holds its three suites and nothing beside them.",
+      "provenance": [
+        "docs/architecture/tests.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "TESTS-ASSIGNMENT-COMPLETE",
+      "kind": "complete_assignment",
+      "source": "tests",
+      "rationale": "A test module no suite owns escapes every boundary below.",
+      "provenance": [
+        "docs/architecture/tests.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "TESTS-EXTERNAL-COMPLETE",
+      "kind": "complete_external_scope",
+      "source": "tests",
+      "rationale": "Every package a test imports beyond the standard library is named by a rule.",
+      "provenance": [
+        "docs/architecture/tests.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "REQUIRES-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "Every part, in the shop and in its tests, imports only what a requires entry grants; absence forbids.",
+      "provenance": [
+        "docs/architecture/shop.md",
+        "docs/architecture/tests.md"
+      ],
+      "decided_by": "architect"
     }
-  ]
+  ],
+  "declarations": {
+    "premises": [
+      {
+        "id": "P-STD",
+        "name": "standard_library_unchanged",
+        "rationale": "The tour publishes the standard library type Path in a boundary_types rule; no code outside the repository patches the standard library.",
+        "provenance": [
+          "docs/architecture/shop.md"
+        ]
+      }
+    ],
+    "public_api": [
+      "shop.app.orders:place_order",
+      "shop.model.entities:Order",
+      "shop.model.entities:Line",
+      "shop.model.entities:Money"
+    ],
+    "public_api_provenance": [
+      "docs/architecture/shop.md"
+    ]
+  }
 }

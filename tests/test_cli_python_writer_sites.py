@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from core_support import EMPTY_GRAPH
 from corpus_support import commit_tree
-from test_cli_native_python_imports import BASE, RULE, project, rows, verdict
+from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, verdict
 
 
 def test_write_through_a_local_module_alias_has_its_own_window(
@@ -36,7 +36,7 @@ def test_write_through_a_local_module_alias_has_its_own_window(
     writers = [window for window in windows if window.get("window_kind") == "python_writer"]
     assert len(writers) == 1, windows
     writer = writers[0]
-    assert (writer["file"], writer["line"]) == ("src/app/client.py", 4)
+    assert (writer["file"], writer["line"]) == ("src/app/client/__init__.py", 4)
     assert writer["runtime_site"]["witness"]["python_writer"]["modules"] == []
     [escape] = [window for window in windows if window.get("window_kind") == "python_runtime"]
     _approve(root, escape)
@@ -50,7 +50,7 @@ def test_write_through_a_local_module_alias_has_its_own_window(
 def _writer_evidence(source: str, receiver: str = "service", line: int = 2) -> list[str]:
     statement = source.splitlines()[line - 1]
     columns = [statement.index(receiver), statement.index(receiver, 1)]
-    location = f"src/app/client.py\x1f{line}\x1f{line}\x1f"
+    location = f"src/app/client/__init__.py\x1f{line}\x1f{line}\x1f"
     return [
         "EVD-" + hashlib.sha256(f"{location}{column}".encode()).hexdigest()[:16]
         for column in columns
@@ -121,7 +121,7 @@ def test_approving_writer_one_leaves_writer_two_failed(
     )
     assert "approval" not in windows[writer_two["id"]]
 
-    (root / "src/app/client.py").write_text(source.replace("VALUE = 2", "VALUE = 3", 1))
+    (root / "src/app/client/__init__.py").write_text(source.replace("VALUE = 2", "VALUE = 3", 1))
     commit_tree(root)
     result = verdict(release_core, root)
     windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
@@ -144,9 +144,12 @@ def _approve(root: Path, window: dict) -> None:
     }
     encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.25.0"
-    contract.setdefault("declarations", {}).setdefault("window_patterns", []).append(pattern)
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    edit_json(
+        root,
+        ".archkeel.json",
+        lambda contract: (
+            contract.setdefault("declarations", {})
+            .setdefault("window_patterns", [])
+            .append(pattern)
+        ),
+    )

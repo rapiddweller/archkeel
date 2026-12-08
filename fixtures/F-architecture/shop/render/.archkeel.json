@@ -1,0 +1,25 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "render",
+  "responsibilities": [
+    "Text projection of an order."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "render_order",
+          "binding": "shop.render.text:render_order"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Read the order values.",
+      "through": []
+    }
+  ]
+}

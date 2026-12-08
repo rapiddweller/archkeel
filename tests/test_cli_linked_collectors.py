@@ -13,14 +13,14 @@ from core_support import HONEST, SUFFIX, _cargo, build_environment, case_root, c
 from rust_repository import repository, rule
 from test_cli_core_only_scan import command
 from test_cli_native_dart_imports import BASE as DART
-from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import BASE as PYTHON
-from test_cli_native_python_imports import project as python_project
 from v6_projects import project as v6_project
 from v6_projects import rule as v6_rule
 from v6_tree import node
 
 from archkeel.cli import core_only, native_scan
+
+ASSIGN = v6_rule("ASSIGN", "complete_assignment", source="app")
 
 
 @pytest.mark.parametrize("language", ["python", "dart", "rust", "typescript"])
@@ -30,9 +30,9 @@ def test_core_alone_collects_each_language(
     binary = Path(shutil.copy2(release_core, tmp_path))
     project = tmp_path / "project"
     if language == "python":
-        root = python_project(project, PYTHON)
+        root = v6_project(project, "python", PYTHON, rules=[ASSIGN])
     elif language == "dart":
-        root = dart_project(project, DART)
+        root = v6_project(project, "dart", DART, rules=[ASSIGN])
     elif language == "rust":
         root = repository(
             project,

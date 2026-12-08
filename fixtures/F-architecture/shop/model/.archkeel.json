@@ -1,0 +1,40 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "model",
+  "responsibilities": [
+    "Order and Line value types, and Money arithmetic."
+  ],
+  "layer": "Core",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "LinePayload",
+      "binding": "shop.model.entities:LinePayload"
+    },
+    {
+      "kind": "opaque",
+      "name": "OrderPayload",
+      "binding": "shop.model.entities:OrderPayload"
+    },
+    {
+      "kind": "opaque",
+      "name": "Money",
+      "binding": "shop.model.entities:Money"
+    },
+    {
+      "kind": "opaque",
+      "name": "Discount",
+      "binding": "shop.model.entities:Discount"
+    },
+    {
+      "kind": "opaque",
+      "name": "Line",
+      "binding": "shop.model.entities:Line"
+    },
+    {
+      "kind": "opaque",
+      "name": "Order",
+      "binding": "shop.model.entities:Order"
+    }
+  ]
+}

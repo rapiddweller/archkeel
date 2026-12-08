@@ -8,19 +8,16 @@ from pathlib import Path
 
 import pytest
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import BASE, RULE, component, project
+from test_cli_native_python_imports import BASE, RULE, project
 
 
 def target_project(root: Path) -> Path:
     """A project with no unresolved component-dependency decisions."""
-    project(root, BASE)
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [component("root", ["app"])],
-        "rules": [{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"}],
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    return root
+    return project(
+        root,
+        BASE,
+        contract_rules=[{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"}],
+    )
 
 
 def test_python_target_is_selected_from_the_project_requirement(
@@ -55,7 +52,7 @@ def test_python_target_can_be_selected_and_an_unsupported_target_is_named(
 def test_python_target_selects_the_parser_grammar(release_core: Path, tmp_path: Path) -> None:
     """A type statement is valid from Python 3.12, but not on Python 3.11."""
     root = target_project(tmp_path)
-    (root / "src/app/client.py").write_text("type Item = int\n")
+    (root / "src/app/client/__init__.py").write_text("type Item = int\n")
     config = root / "archkeel.toml"
     original = config.read_text()
     config.write_text(original + 'python = "3.11"\n')
