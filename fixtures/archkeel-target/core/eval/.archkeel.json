@@ -1,5 +1,5 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "eval",
   "responsibilities": [
     "Decide architecture conformance."
@@ -7,15 +7,23 @@
   "forbidden_responsibilities": [
     "Reconstruct source facts."
   ],
-  "public": [
-    "evaluate"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "evaluate",
+          "binding": "archkeel_eval:evaluate"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "model",
       "rationale": "Use observed ownership and relations.",
       "through": [
-        "owner_of"
+        "api.owner_of"
       ]
     }
   ]

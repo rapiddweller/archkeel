@@ -1,17 +1,25 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "inventory",
   "responsibilities": [
     "Expose measured entities and relations."
   ],
-  "forbidden_responsibilities": [],
-  "public": [
-    "inventory"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "inventory",
+          "binding": "archkeel_inventory:inventory"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "facts",
-      "rationale": "Read typed observation records."
+      "rationale": "Read typed observation records.",
+      "through": []
     }
   ]
 }

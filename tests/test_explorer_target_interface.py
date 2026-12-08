@@ -11,7 +11,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-from archkeel_target_fixture import ARCHKEEL_TARGET_IS_MARKER_5
 
 from archkeel.cli import core_target
 from archkeel.explorer_queries import query
@@ -20,7 +19,7 @@ from archkeel.explorer_store import SnapshotIdentity
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "archkeel-target"
 SOURCE = ROOT / "native" / "eval" / "src" / "lib.rs"
-SOURCE_LINE = 162
+SOURCE_LINE = 163
 
 
 def _publish(tmp_path: Path, release_core: Path, root: Path) -> dict:
@@ -39,7 +38,6 @@ def _by_id(uml: dict) -> dict[str, dict]:
     return {entity["id"]: entity for entity in uml["entities"]}
 
 
-@ARCHKEEL_TARGET_IS_MARKER_5
 def test_published_uml_holds_the_interface_and_the_real_signature(
     tmp_path: Path, release_core: Path
 ) -> None:
@@ -74,7 +72,6 @@ def test_published_uml_holds_the_interface_and_the_real_signature(
     assert all(entity["provenance"] for entity in uml["entities"])
 
 
-@ARCHKEEL_TARGET_IS_MARKER_5
 def test_declared_signature_is_the_signature_in_the_source(
     tmp_path: Path, release_core: Path
 ) -> None:
@@ -85,7 +82,6 @@ def test_declared_signature_is_the_signature_in_the_source(
     assert SOURCE.read_text().splitlines()[SOURCE_LINE - 1] == declared
 
 
-@ARCHKEEL_TARGET_IS_MARKER_5
 def test_published_uml_binds_provider_consumer_and_types(
     tmp_path: Path, release_core: Path
 ) -> None:
@@ -120,7 +116,6 @@ def test_published_uml_binds_provider_consumer_and_types(
     assert provider.isdisjoint(entities) and consumers.isdisjoint(entities)
 
 
-@ARCHKEEL_TARGET_IS_MARKER_5
 def test_entity_without_signature_publishes_no_signature(
     tmp_path: Path, release_core: Path
 ) -> None:
