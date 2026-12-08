@@ -190,6 +190,11 @@
     },
     {
       "kind": "opaque",
+      "name": "ExternalUser",
+      "binding": "native.archkeel_contract.unused_public:ExternalUser"
+    },
+    {
+      "kind": "opaque",
       "name": "FieldPresence",
       "binding": "native.archkeel_contract:FieldPresence"
     },
