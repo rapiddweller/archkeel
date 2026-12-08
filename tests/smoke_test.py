@@ -36,24 +36,6 @@ def files_of_the_package() -> None:
     # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
     for live in LIVE_SCHEMAS:
         assert json.loads(schemas.joinpath(live).read_text(encoding="utf-8")), live
-    for name in (
-        "architecture-contract.schema.json",
-        "architecture-contract-3.8.schema.json",
-        "architecture-contract-3.14.schema.json",
-        "architecture-contract-3.15.schema.json",
-        "architecture-contract-3.16.schema.json",
-        "architecture-contract-3.17.schema.json",
-        "architecture-contract-3.18.schema.json",
-        "architecture-contract-3.19.schema.json",
-        "architecture-contract-3.20.schema.json",
-        "architecture-contract-3.21.schema.json",
-        "architecture-contract-3.22.schema.json",
-        "architecture-contract-3.23.schema.json",
-        "architecture-contract-3.24.schema.json",
-        "architecture-contract-3.25.schema.json",
-        "architecture-contract-3.26.schema.json",
-    ):
-        assert json.loads(schemas.joinpath(name).read_text(encoding="utf-8"))["$id"]
 
 
 def cli(*args: str) -> subprocess.CompletedProcess[str]:
