@@ -110,7 +110,8 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
   // revision, or one that waits for the scan of a saved edit, is historical at once: nothing is evaluated here.
   const evaluated = verification?.revision.contract_digest ?? null;
   const outdated = rescanning || (loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated);
-  const shownKind = head && outdated && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
+  const unknownIdentity = head !== null && head.kind !== "discovery" && !head.identity_known;
+  const shownKind = head && (outdated || unknownIdentity) && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
   return <details id="verification" hidden={!available} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Verification</summary>
@@ -121,7 +122,7 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
         {" "}Authorization: not established by ArchKeel (it is the Git review).
         {head.run_at ? ` Run at ${new Date(head.run_at * 1000).toLocaleString()}.` : ""}</p> : null}
       {previous && previous.verification ? <section id="verification-previous" aria-label="Previous run">
-        <h3>Previous run (historical)</h3>
+        <h3>Previous run (historical){previous.identity_known ? "" : " · identity unknown (older snapshot)"}</h3>
         <p data-status={previous.verification.status} data-revision={previous.verification.revision.contract_digest ?? ""}>
           {label(previous.verification.status)} · revision <code>{previous.verification.revision.contract_digest ?? "not established"}</code>
           {previous.verification.revision.git_head ? ` · commit ${previous.verification.revision.git_head.slice(0, 8)}` : ""}

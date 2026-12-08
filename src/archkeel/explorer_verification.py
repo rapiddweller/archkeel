@@ -83,7 +83,13 @@ def _verification(
     start, offset = int(row_text), int(part_text or 0)
     limit = _number(args, "limit", 25, 200)
     slots = _slots(published)
-    kind = "current" if freshness["freshness"] == _Freshness.FRESH else "historical"
+    # An older snapshot does not record the revision that it evaluated. It is never `current`, and
+    # no revision is made up for it.
+    revision = published.get("revision")
+    named = revision.get("contract_digest") if isinstance(revision, dict) else None
+    identity_known = isinstance(named, str) and bool(named)
+    fresh = freshness["freshness"] == _Freshness.FRESH
+    kind = "current" if fresh and identity_known else "historical"
     stated = document.get("rule_rationales")
 
     def rows_of(slot: tuple[str, str | None], count: int) -> list[Any]:
@@ -138,6 +144,7 @@ def _verification(
                 if isinstance(stated, dict) and rule in stated
             },
             "verification": page | {"kind": kind},
+            "identity_known": identity_known,
             "next_cursor": f"{start}:{offset + size}" if rest else str(taken) if more else None,
         } | freshness
 

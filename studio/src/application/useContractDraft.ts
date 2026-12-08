@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EditRejected, readContract, sendEdit } from "../api/studio-api.js";
+import { EditRejected, readContract, readContractRevision, sendEdit } from "../api/studio-api.js";
 import {
   afterLostAnswer, refusalOf, type ContractEdit, type ContractTree, type Refusal,
 } from "../model/contract-edit-model.js";
@@ -28,7 +28,7 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
   const reload = useCallback(async (): Promise<ContractTree | null> => {
     try {
       const value = await readContract();
-      if ("documents" in value) { loaded.current = value; setTree(value); setLoadError(null); return value; }
+      if ("documents" in value) { loaded.current = value; setTree(value); setOnDisk(null); setLoadError(null); return value; }
       setLoadError(value.message ?? "The Contract cannot be read.");
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "The Contract cannot be read.");
@@ -38,12 +38,12 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  // Look at the disk every few seconds. The loaded tree is never replaced by this: the person presses Reload.
+  // No timer: the disk is looked at when the page gets the focus back, and by the Reload button. The loaded tree is
+  // never replaced by this, and a save from an old revision is refused by the Writer.
   useEffect(() => {
-    const timer = setInterval(() => {
-      void readContract().then(value => { if ("documents" in value) setOnDisk(value.revision); }, () => undefined);
-    }, 3000);
-    return () => clearInterval(timer);
+    const check = () => { void readContractRevision().then(value => { if (value !== null) setOnDisk(value); }, () => undefined); };
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
   }, []);
 
   const save = useCallback(async () => {

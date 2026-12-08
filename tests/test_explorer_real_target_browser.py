@@ -170,7 +170,7 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                     page.wait(
                         f"document.querySelector('[data-id=\"{before['id']}\"]')?.style.transform"
                         f" === {json.dumps(moved)}",
-                        # A state wait: the layout runs again after the change; a loaded host is slow.
+                        # A state wait: the layout runs again; a loaded host is slow.
                         timeout=30,
                     )
                 except BrowserError as error:

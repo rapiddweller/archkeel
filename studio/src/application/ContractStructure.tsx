@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { describeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument } from "../model/contract-edit-model.js";
+import {
+  describeOperation, mergeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument,
+  type WrittenOperation,
+} from "../model/contract-edit-model.js";
 import { Choose, Field } from "./ContractFields.js";
 
 interface Props { component: string; document: NodeDocument; ids: readonly string[]; all: readonly NodeDocument[];
@@ -14,6 +17,9 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   const [parameters, setParameters] = useState("");
   const [returns, setReturns] = useState("");
   const [errors, setErrors] = useState("");
+  // The written operation that is being changed. The change starts from this complete record.
+  const [base, setBase] = useState<WrittenOperation | null>(null);
+  const form = base ? operationFields(base) : null;
   const [typeKind, setTypeKind] = useState<"opaque" | "record">("opaque");
   const [typeName, setTypeName] = useState("");
   const [typeFields, setTypeFields] = useState("");
@@ -26,7 +32,8 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
         {op.signature ? <small className="ce-note"> Declared in the contract. Measured: not measured (the frame carries no measured
           signature). Enforced: {enforcement}{" "}</small> : null}
         <button type="button" onClick={() => { const next = operationFields(op); setFace(entry.id); setName(op.name);
-          setBinding(next.binding); setParameters(next.parameters); setReturns(next.returns); setErrors(next.errors); }}>
+          setBinding(next.binding); setParameters(next.parameters); setReturns(next.returns); setErrors(next.errors);
+          setBase(op); }}>
           Edit {op.name}</button>{" "}
         <button type="button" onClick={() => stage({ op: "remove_operation", component, interface: entry.id, name: op.name })}>
           Remove {op.name}</button>{" "}</span>)}
@@ -35,16 +42,23 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
     {faces.length === 0 ? <p className="ce-note">No interface: this component publishes no operation to a consumer.</p> : null}
     <Choose id="ce-if-select" label="Interface" value={face} options={faces.map(entry => entry.id)} onChange={setFace} />
     <Field id="ce-if-id" label="New interface id (to add an interface)" value={newFace} onChange={setNewFace} />
-    <Field id="ce-op-name" label="Operation name" value={name} onChange={setName} />
+    {form ? <p id="ce-op-kept" className="ce-note">Changing {base?.name}: every property that is not edited here is kept as written
+      {form.kept.length ? ` (kept, not editable: ${form.kept.join(", ")})` : ""}.{" "}
+      <button type="button" id="ce-op-new" onClick={() => setBase(null)}>Write a new operation instead</button></p> : null}
+    <Field id="ce-op-name" label="Operation name" value={name} onChange={setName} readOnly={base !== null} />
     <Field id="ce-op-binding" label="Binding (module:item, optional)" value={binding} onChange={setBinding} />
-    <Field id="ce-op-params" label="Inputs (name: Type per line)" value={parameters} onChange={setParameters} multiline />
-    <Field id="ce-op-returns" label="Output (a type)" value={returns} onChange={setReturns} />
-    <Field id="ce-op-errors" label="Errors (a type per line)" value={errors} onChange={setErrors} multiline />
+    <Field id="ce-op-params" label="Inputs (name: Type per line)" value={parameters} onChange={setParameters} multiline
+      readOnly={form !== null && !form.editable.parameters} />
+    <Field id="ce-op-returns" label="Output (a type)" value={returns} onChange={setReturns}
+      readOnly={form !== null && !form.editable.returns} />
+    <Field id="ce-op-errors" label="Errors (a type per line)" value={errors} onChange={setErrors} multiline
+      readOnly={form !== null && !form.editable.errors} />
     <button type="button" id="ce-op-add" disabled={!faces.some(entry => entry.id === face)}
       onClick={() => stage({ op: "add_operation", component, interface: face, operation: operation() })}>
       Add operation to the interface</button>{" "}
-    <button type="button" id="ce-op-set" disabled={!faces.some(entry => entry.id === face)}
-      onClick={() => stage({ op: "set_operation", component, interface: face, operation: operation() })}>
+    <button type="button" id="ce-op-set" disabled={base === null || !faces.some(entry => entry.id === face)}
+      onClick={() => base && stage({ op: "set_operation", component, interface: face,
+        operation: mergeOperation(base, { binding, parameters, returns, errors }) })}>
       Change the operation of this name (inputs, output, errors, binding)</button>{" "}
     <button type="button" id="ce-if-add"
       onClick={() => stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() })}>

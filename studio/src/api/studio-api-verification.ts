@@ -19,7 +19,7 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
   if (!isRecord(value)) return false;
   const { kind, verification, next_cursor: next, freshness } = value;
   if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
-  if (value.run_at !== null && typeof value.run_at !== "number") return false;
+  if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;
   if ((kind !== "current" && kind !== "historical" && kind !== "discovery") || !nullableText(next) ||
       (freshness !== "fresh" && freshness !== "stale" && freshness !== "unknown")) return false;
   if (verification === null) return kind === "discovery";
