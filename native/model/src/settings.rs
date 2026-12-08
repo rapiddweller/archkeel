@@ -247,6 +247,11 @@ impl Settings {
         self
     }
 
+    /// The namespaces of the run, or of all the parts of a joined system.
+    pub fn namespaces(&self) -> &[String] {
+        &self.namespaces
+    }
+
     /// True when `name` lies in the namespace of the run, or in one of the namespaces of the parts of a joined
     /// system. A module that lies in none of them is foreign (a part names no module outside its own namespace).
     pub fn in_namespace(&self, name: &str) -> bool {

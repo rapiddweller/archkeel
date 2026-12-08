@@ -8,7 +8,7 @@
 
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, Input, ModelTree, Needs, Reason, Settings};
+use archkeel_model::{Cause, Graph, Input, JoinRefusal, ModelTree, Needs, Reason, Settings};
 use archkeel_store::Ingested;
 
 use crate::contract::{ContractState, Usable};
@@ -316,9 +316,36 @@ fn derive_model(
                 graphs.push(part(reply, settings)?);
             }
             Graph::join(graphs).map_err(|refusal| {
+                let parts =
+                    std::iter::once((reply, settings)).chain(others.iter().map(|(r, s)| (r, s)));
+                let text = match &refusal {
+                    // The part indices of the refusal are no name: say which parts hold the module.
+                    JoinRefusal::DuplicateModule { module, .. } => {
+                        let holders: Vec<String> = parts
+                            .filter(|(reply, settings)| {
+                                part(reply, settings).is_ok_and(|graph| {
+                                    graph.module_rows().any(|(_, row)| row.name() == module)
+                                })
+                            })
+                            .map(|(_, settings)| {
+                                format!(
+                                    "namespace {:?} with scan roots {:?}",
+                                    settings.namespaces(),
+                                    settings.roots().unwrap_or_default()
+                                )
+                            })
+                            .collect();
+                        format!(
+                            "DuplicateModule: the module {module:?} is held by {} parts: {}",
+                            holders.len(),
+                            holders.join("; ")
+                        )
+                    }
+                    other => format!("{other:?}"),
+                };
                 Reason::from(Cause::InputHold(
                     GapKind::TreeScope,
-                    format!("the parts of the system cannot be joined: {refusal:?}"),
+                    format!("the parts of the system cannot be joined: {text}"),
                 ))
             })
         }),
