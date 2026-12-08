@@ -1,0 +1,38 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "wire",
+  "responsibilities": [
+    "The collector wire that every native collector shares: requests and replies."
+  ],
+  "forbidden_responsibilities": [
+    "Reading source of any language, and using a collector crate."
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Write and read the typed facts that the reply holds (AD-345).",
+      "through": [],
+      "modules": []
+    }
+  ],
+  "public": [
+    "native.archkeel_wire.protocol:Version",
+    "native.archkeel_wire.protocol:reply_version",
+    "native.archkeel_wire.request:decode",
+    "native.archkeel_wire.request:decode_dart",
+    "native.archkeel_wire.request:decode_python",
+    "native.archkeel_wire.request:decode_rust",
+    "native.archkeel_wire.stream:Head",
+    "native.archkeel_wire.stream:RecordWriter",
+    "native.archkeel_wire.stream:SectionSink",
+    "native.archkeel_wire.stream:Tail",
+    "native.archkeel_wire.stream:encode_stream",
+    "native.archkeel_wire.typed:assemble",
+    "native.archkeel_wire.typed:TypedSections"
+  ],
+  "provenance": [
+    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+    "docs/architecture/native.md"
+  ],
+  "decided_by": "architect"
+}

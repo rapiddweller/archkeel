@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "pytext",
+  "responsibilities": [
+    "Share the text rules of Python str, such as str.splitlines, across native components."
+  ],
+  "forbidden_responsibilities": [
+    "Reading a snapshot, parsing source, building facts and using a collector crate."
+  ],
+  "requires": [],
+  "public": [
+    "native.archkeel_pytext:line_count",
+    "native.archkeel_pytext:rstrip",
+    "native.archkeel_pytext:splitlines"
+  ],
+  "provenance": [
+    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+  ],
+  "decided_by": "architect"
+}

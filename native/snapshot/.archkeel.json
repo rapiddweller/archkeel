@@ -1,0 +1,34 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "snapshot",
+  "responsibilities": [
+    "The one owner of how a collector reads a snapshot: POSIX paths, contained reads, the symlink rule, the size limit, the parse-work charge before a collector sees bytes, and the digest of each input (AD-420)."
+  ],
+  "forbidden_responsibilities": [
+    "Language rules, such as which directory holds installed packages, and parsing source."
+  ],
+  "requires": [],
+  "public": [
+    "native.archkeel_snapshot.paths:CACHE_SIGNATURE",
+    "native.archkeel_snapshot.paths:CACHE_TAG",
+    "native.archkeel_snapshot.paths:basename",
+    "native.archkeel_snapshot.paths:dirname",
+    "native.archkeel_snapshot.paths:is_cache_tag",
+    "native.archkeel_snapshot.paths:is_outside",
+    "native.archkeel_snapshot.paths:join",
+    "native.archkeel_snapshot.paths:normpath",
+    "native.archkeel_snapshot.paths:within",
+    "native.archkeel_snapshot.work:bounded",
+    "native.archkeel_snapshot.work:depth_limit",
+    "native.archkeel_snapshot.work:refuse_depth",
+    "native.archkeel_snapshot:Entry",
+    "native.archkeel_snapshot:Hidden",
+    "native.archkeel_snapshot:MAX_FILE_BYTES",
+    "native.archkeel_snapshot:RootCheck",
+    "native.archkeel_snapshot:Snapshot"
+  ],
+  "provenance": [
+    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
+  ],
+  "decided_by": "architect"
+}

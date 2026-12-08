@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "build-support",
+  "responsibilities": [
+    "Record the native tree digest at build time and check it for local build tools (AD-2030)."
+  ],
+  "forbidden_responsibilities": [
+    "Reading the source of a scanned project or deciding a verdict.",
+    "Importing a collector crate."
+  ],
+  "requires": [],
+  "public": [
+    "native.archkeel_build_support:check_tree",
+    "native.archkeel_build_support:emit"
+  ],
+  "provenance": [
+    "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md",
+    "docs/architecture/decisions/ad-2030-local-build-tools-check-worker-tree-identity.md"
+  ],
+  "decided_by": "architect"
+}

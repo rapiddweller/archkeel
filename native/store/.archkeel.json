@@ -1,0 +1,35 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "store",
+  "responsibilities": [
+    "Validate one collector reply once and keep its typed facts, and hold the pinned standard library of each profile (AD-346).",
+    "Validate the shape, references and witness consistency of a reply (AD-1720)."
+  ],
+  "forbidden_responsibilities": [
+    "Parsing source and reading a snapshot.",
+    "Turning a valid reply into a certificate for a model use (AD-1720)."
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Write and read the typed facts that the reply holds (AD-345).",
+      "through": [],
+      "modules": []
+    }
+  ],
+  "public": [
+    "native.archkeel_store:Ingested",
+    "native.archkeel_store:StoreFacts",
+    "native.archkeel_store:ingest_reply",
+    "native.archkeel_store:ingest_typed",
+    "native.archkeel_store:sdk_libraries",
+    "native.archkeel_store:standard_library",
+    "native.archkeel_store:standard_library_at",
+    "native.archkeel_store:standard_library_everywhere"
+  ],
+  "provenance": [
+    "docs/architecture/decisions/ad-346-the-rust-store-validates-a-reply-once-and-writes-architecture-json.md",
+    "docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md"
+  ],
+  "decided_by": "architect"
+}

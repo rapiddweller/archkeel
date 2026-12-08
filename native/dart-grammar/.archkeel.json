@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "dart-grammar",
+  "responsibilities": [
+    "Expose the Dart grammar: the vendored C parser of tree-sitter-dart 0.1.0, which the Python collector also loads, as one Tree-sitter language (AD-342)."
+  ],
+  "forbidden_responsibilities": [
+    "Parsing source, collecting facts and reading a snapshot."
+  ],
+  "requires": [],
+  "public": [
+    "native.archkeel_dart_grammar:LANGUAGE"
+  ],
+  "provenance": [
+    "docs/architecture/decisions/ad-342-the-dart-grammar-is-vendored-from-the-python-release-and-gated-by-a-test-of-its-bytes.md"
+  ],
+  "decided_by": "architect"
+}
