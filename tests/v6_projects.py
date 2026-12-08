@@ -44,13 +44,17 @@ def project(
     rules: list[dict[str, Any]] | None = None,
     declarations: dict[str, Any] | None = None,
     nodes: dict[str, dict[str, Any]] | None = None,
+    scan: str | None = None,
 ) -> Path:
-    """Write the files, the scan config and the tree below `root`, and commit them."""
+    """Write the files, the scan config and the tree below `root`, and commit them.
+
+    `scan` replaces the default scan table of the language when a test needs other roots.
+    """
     for name, text in {**PROJECT_FILES[language], "README.md": "# Fixture\n", **files}.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode() if isinstance(text, str) else text)
-    (root / "archkeel.toml").write_text(f"[scan]\n{SCANS[language]}")
+    (root / "archkeel.toml").write_text(f"[scan]\n{scan or SCANS[language]}")
     fields: dict[str, Any] = {"rules": rules or []}
     if declarations:
         fields["declarations"] = declarations
