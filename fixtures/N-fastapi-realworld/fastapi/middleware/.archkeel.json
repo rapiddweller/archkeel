@@ -9,6 +9,10 @@
       "kind": "opaque",
       "name": "AsyncExitStackMiddleware",
       "binding": "fastapi.middleware.asyncexitstack:AsyncExitStackMiddleware"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
     }
   ],
   "modules": [
@@ -23,57 +27,57 @@
   "constants": [
     {
       "name": "Middleware",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware:Middleware"
     },
     {
       "name": "AsyncExitStack",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.asyncexitstack:AsyncExitStack"
     },
     {
       "name": "ASGIApp",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.asyncexitstack:ASGIApp"
     },
     {
       "name": "Receive",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.asyncexitstack:Receive"
     },
     {
       "name": "Scope",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.asyncexitstack:Scope"
     },
     {
       "name": "Send",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.asyncexitstack:Send"
     },
     {
       "name": "CORSMiddleware",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.cors:CORSMiddleware"
     },
     {
       "name": "GZipMiddleware",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.gzip:GZipMiddleware"
     },
     {
       "name": "HTTPSRedirectMiddleware",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.httpsredirect:HTTPSRedirectMiddleware"
     },
     {
       "name": "TrustedHostMiddleware",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.trustedhost:TrustedHostMiddleware"
     },
     {
       "name": "WSGIMiddleware",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.middleware.wsgi:WSGIMiddleware"
     }
   ]
