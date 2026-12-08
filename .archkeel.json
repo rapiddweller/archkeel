@@ -22,6 +22,273 @@
         "docs/architecture/native.md"
       ],
       "decided_by": "architect"
+    },
+    {
+      "id": "EXTERNAL-CC",
+      "kind": "external_dependency_scope",
+      "dependency": "cc",
+      "allowed_sources": [
+        "native.archkeel_dart_grammar"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-FLATE2",
+      "kind": "external_dependency_scope",
+      "dependency": "flate2",
+      "allowed_sources": [
+        "native.archkeel_store",
+        "native.archkeel_wire"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-PROC-MACRO2",
+      "kind": "external_dependency_scope",
+      "dependency": "proc_macro2",
+      "allowed_sources": [
+        "native.archkeel_rust_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-RUFF-PYTHON-AST",
+      "kind": "external_dependency_scope",
+      "dependency": "ruff_python_ast",
+      "allowed_sources": [
+        "native.archkeel_python_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-RUFF-PYTHON-PARSER",
+      "kind": "external_dependency_scope",
+      "dependency": "ruff_python_parser",
+      "allowed_sources": [
+        "native.archkeel_python_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-RUFF-TEXT-SIZE",
+      "kind": "external_dependency_scope",
+      "dependency": "ruff_text_size",
+      "allowed_sources": [
+        "native.archkeel_python_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-SAPHYR",
+      "kind": "external_dependency_scope",
+      "dependency": "saphyr",
+      "allowed_sources": [
+        "native.archkeel_dart_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-SCHEMARS",
+      "kind": "external_dependency_scope",
+      "dependency": "schemars",
+      "allowed_sources": [
+        "native.archkeel_contract",
+        "native.archkeel_core",
+        "native.archkeel_eval",
+        "native.archkeel_facts",
+        "native.archkeel_model",
+        "native.archkeel_report"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-SERDE",
+      "kind": "external_dependency_scope",
+      "dependency": "serde",
+      "allowed_sources": [
+        "native.archkeel_collect",
+        "native.archkeel_contract",
+        "native.archkeel_core",
+        "native.archkeel_dart_collector",
+        "native.archkeel_eval",
+        "native.archkeel_facts",
+        "native.archkeel_model",
+        "native.archkeel_report",
+        "native.archkeel_rust_collector",
+        "native.archkeel_store",
+        "native.archkeel_typescript_collector",
+        "native.archkeel_wire"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-SERDE-JSON",
+      "kind": "external_dependency_scope",
+      "dependency": "serde_json",
+      "allowed_sources": [
+        "native.archkeel_collect",
+        "native.archkeel_contract",
+        "native.archkeel_core",
+        "native.archkeel_dart_collector",
+        "native.archkeel_facts",
+        "native.archkeel_model",
+        "native.archkeel_python_collector",
+        "native.archkeel_report",
+        "native.archkeel_rust_collector",
+        "native.archkeel_store",
+        "native.archkeel_typescript_collector",
+        "native.archkeel_wire"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-SHA2",
+      "kind": "external_dependency_scope",
+      "dependency": "sha2",
+      "allowed_sources": [
+        "native.archkeel_build_support",
+        "native.archkeel_contract",
+        "native.archkeel_facts",
+        "native.archkeel_python_collector",
+        "native.archkeel_report",
+        "native.archkeel_snapshot",
+        "native.archkeel_store"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-SYN",
+      "kind": "external_dependency_scope",
+      "dependency": "syn",
+      "allowed_sources": [
+        "native.archkeel_rust_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-TOML",
+      "kind": "external_dependency_scope",
+      "dependency": "toml",
+      "allowed_sources": [
+        "native.archkeel_collect",
+        "native.archkeel_python_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-TREE-SITTER",
+      "kind": "external_dependency_scope",
+      "dependency": "tree_sitter",
+      "allowed_sources": [
+        "native.archkeel_dart_collector",
+        "native.archkeel_typescript_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-TREE-SITTER-LANGUAGE",
+      "kind": "external_dependency_scope",
+      "dependency": "tree_sitter_language",
+      "allowed_sources": [
+        "native.archkeel_dart_grammar"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-TREE-SITTER-TYPESCRIPT",
+      "kind": "external_dependency_scope",
+      "dependency": "tree_sitter_typescript",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-UNICODE-IDENT",
+      "kind": "external_dependency_scope",
+      "dependency": "unicode_ident",
+      "allowed_sources": [
+        "native.archkeel_contract"
+      ],
+      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "EXTERNAL-COMPLETE",
+      "kind": "complete_external_scope",
+      "source": "native",
+      "rationale": "DRAFT: needs an architect decision. Each external import of the Rust workspace is named by one external rule.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
     }
   ],
   "scan": {
