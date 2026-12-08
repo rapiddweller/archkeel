@@ -6,18 +6,73 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_cli_native_python_imports import BASE, RULE, component, project, verdict
+from core_support import EMPTY_GRAPH
+from corpus_support import commit_tree
+from test_cli_native_python_imports import RULE, verdict
 from test_cli_python_writer_sites import _approve
+from v6_projects import project as v6_project
+from v6_tree import node
 
 HOLD = 'import importlib.resources\nimportlib.resources.files("app")\n'
 SERVICE = "def run() -> None:\n    pass\n"
 UNUSED = "app.other:unused"
 OTHER = "def unused() -> None:\n    pass\n\n\ndef helper() -> None:\n    pass\n"
+
+
+def provided(entries: list[str]) -> dict[str, Any]:
+    """The fields of a node that publishes the entries: `module:name` is an operation.
+
+    The operation takes the name of its module and its item, so two modules can publish one name.
+    """
+    operations = [
+        {
+            "name": f"{entry.split(':')[0].rsplit('.', 1)[-1]}_{entry.split(':')[1]}",
+            "binding": entry,
+        }
+        for entry in entries
+        if ":" in entry
+    ]
+    modules = [entry for entry in entries if ":" not in entry]
+    return {
+        **({"provides": [{"id": "api", "operations": operations}]} if operations else {}),
+        **({"modules": modules} if modules else {}),
+    }
+
+
+def grant(component: str, entries: list[str]) -> dict[str, Any]:
+    """The grant of a consumer for the entries that `provided` publishes."""
+    fields = provided(entries)
+    operations = fields.get("provides", [{"operations": []}])[0]["operations"]
+    return {
+        "component": component,
+        "rationale": "Use it.",
+        "through": [f"api.{operation['name']}" for operation in operations],
+        **({"modules": fields["modules"]} if "modules" in fields else {}),
+    }
+
+
+def write_tree(
+    root: Path,
+    files: dict[str, str],
+    rules: list[dict[str, Any]],
+    public: list[str],
+    *,
+    facade_in_service: bool = True,
+) -> Path:
+    """The component `service` owns `src/app`; `client` (and an own `facade`) are nested nodes."""
+    nodes = {"src/app": node("service", **provided(public))}
+    uses = "service" if facade_in_service else "facade"
+    if not facade_in_service:
+        nodes["src/app/facade"] = node(
+            "facade", requires=[grant("service", public)], **provided(["app.facade:run"])
+        )
+    entries = public if facade_in_service else ["app.facade:run"]
+    nodes["src/app/client"] = node("client", requires=[grant(uses, entries)])
+    return v6_project(root, "python", {"p": EMPTY_GRAPH, **files}, rules=rules, nodes=nodes)
 
 
 def tree(
@@ -31,37 +86,22 @@ def tree(
 ) -> Path:
     """`client` calls `run` through `app.facade`, which re-exports it from `app.service`."""
     files = {
-        **BASE,
+        "src/app/__init__.py": "",
         "src/app/service.py": SERVICE,
         "src/app/other.py": OTHER,
         "src/app/facade/__init__.py": facade,
-        "src/app/client.py": client,
+        "src/app/client/__init__.py": client,
         **({"scripts/tool.py": script} if script else {}),
     }
     rules = [
         {**RULE, "id": "INTERFACE", "kind": "interface_boundary", "include_type_checking": True}
     ]
-    project(root, files, contract_rules=rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    uses = "service" if facade_in_service else "facade"
-    if not facade_in_service:
-        contract["components"].append(component("facade", ["app.facade"], ["service"]))
-    for part in contract["components"]:
-        if part["label"] == "service":
-            part["public"] = public
-            part["packages"] = ["app.service", "app.other"]
-            if facade_in_service:
-                part["packages"].append("app.facade")
-        if part["label"] == "facade":
-            part["public"] = ["app.facade:run"]
-        if part["label"] == "client":
-            part["requires"] = [{"component": uses, "rationale": "Use it."}]
-    path.write_text(json.dumps(contract))
-    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
-    for step in (["add", "-A"], [*who, "commit", "-qm", "facade"]):
-        subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
-    return root
+    return write_tree(root, files, rules, public, facade_in_service=facade_in_service)
+
+
+def place(frame: dict[str, Any], evidence: str) -> tuple[str, int]:
+    found = frame["locations"][evidence]
+    return found["path"], found["line"]
 
 
 def actions(result: dict[str, Any], entry: str) -> list[str | None]:
@@ -120,12 +160,11 @@ def test_an_outside_window_does_not_decide_a_written_interface(
     _approve(root, window)
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == expected
-    assert not frame.get("rule_windows", {}).get("INTERFACE")
-    assert not frame.get("premises", {}).get("INTERFACE")
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS"
-    [approved] = frame["windows"]["WINDOWS-ACCEPTED"]
-    assert approved["id"] == window["id"]
-    assert approved["approval"]["premise_id"] == "P-ESCAPE"
+    # The contract proves no human review, so the core rejects the approval: the window stays FAIL.
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    [rejected] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert rejected["id"] == window["id"]
+    assert rejected["rejected_approvals"][0]["reason"] == "human_authorization_missing"
 
 
 def test_missing_written_binding_stays_unknown_beside_an_outside_window(
@@ -161,13 +200,13 @@ def test_a_written_facade_import_passes_when_the_namespace_later_escapes(
     )
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
-    [escape] = [
+    escapes = [
         window
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         if window["cause"].startswith("escaped_value:")
     ]
-    assert {"path": "src/app/client/__init__.py", "line": 3} in [
-        frame["locations"].get(evidence) for evidence in escape["evidence"]
+    assert ("src/app/client/__init__.py", 3) in [
+        place(frame, evidence) for escape in escapes for evidence in escape["evidence"]
     ]
 
 
@@ -189,12 +228,11 @@ def test_an_escaped_reexport_keeps_the_bound_package_window(
         facade=facade,
         client=f"from app.facade import {binding} as ns\nsaved = ns\n",
     )
-    path = root / "architecture-contract.json"
+    (root / "src/app/other").mkdir()
+    (root / "src/app/other.py").rename(root / "src/app/other/__init__.py")
+    (root / "src/app/other/.archkeel.json").write_text(json.dumps(node("other")))
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    for part in contract["components"]:
-        if part["label"] == "service":
-            part["packages"].remove("app.other")
-    contract["components"].append(component("other", ["app.other"], []))
     contract["rules"].append(
         {
             **RULE,
@@ -207,14 +245,15 @@ def test_an_escaped_reexport_keeps_the_bound_package_window(
         }
     )
     path.write_text(json.dumps(contract))
+    commit_tree(root)
     frame = verdict(release_core, root)["frame"]
     linked = frame.get("rule_windows", {}).get("OTHER-CONSTRUCT", {}).get("ids", [])
     escape_ids = [
         window["id"]
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         if window["cause"].startswith("escaped_name:")
-        and {"path": "src/app/client/__init__.py", "line": 2}
-        in [frame["locations"].get(evidence) for evidence in window["evidence"]]
+        and ("src/app/client/__init__.py", 2)
+        in [place(frame, evidence) for evidence in window["evidence"]]
     ]
     assert escape_ids, (frame["windows"], frame["locations"])
     assert bool(set(linked) & set(escape_ids)) == covers_other, frame
@@ -244,38 +283,28 @@ def test_a_later_public_hop_cannot_grant_an_unpublished_written_entry(
     assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
     violation = frame["details"]["INTERFACE"][0]
     assert violation["target"] == "app.facade:run"
-    assert frame["locations"][violation["evidence"][0]] == {
-        "path": "src/app/client/__init__.py",
-        "line": 1,
-    }
+    assert place(frame, violation["evidence"][0]) == ("src/app/client/__init__.py", 1)
 
 
 def test_a_written_import_from_unpublished_io_contracts_fails(
     release_core: Path, tmp_path: Path
 ) -> None:
-    root = project(
+    root = write_tree(
         tmp_path,
         {
-            **BASE,
-            "src/app/client.py": "from app.engine.io.contracts import OPTIONAL_TYPE\n",
+            "src/app/__init__.py": "",
+            "src/app/service.py": "VALUE = 1\n",
+            "src/app/client/__init__.py": "from app.engine.io.contracts import OPTIONAL_TYPE\n",
             "src/app/engine/io/contracts.py": "OPTIONAL_TYPE = 1\n",
         },
-        contract_rules=[{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}],
+        [{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}],
+        ["app.service:VALUE"],
     )
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    provider = next(part for part in contract["components"] if part["label"] == "service")
-    provider["packages"].append("app.engine.io")
-    provider["public"] = ["app.service:VALUE"]
-    path.write_text(json.dumps(contract))
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
     violation = frame["details"]["INTERFACE"][0]
     assert violation["target"] == "app.engine.io.contracts:OPTIONAL_TYPE"
-    assert frame["locations"][violation["evidence"][0]] == {
-        "path": "src/app/client/__init__.py",
-        "line": 1,
-    }
+    assert place(frame, violation["evidence"][0]) == ("src/app/client/__init__.py", 1)
 
 
 @pytest.mark.parametrize(
