@@ -337,7 +337,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
     assert facts["imports"] == 1 and facts["symbols"] >= 3, facts
     assert not (root / ".archkeel.json").exists(), "discovery writes no contract"
 
-    # Step 2: initialize the v6 tree with the Core's Writer: a root and one node for each component.
+    # Step 2: initialize the v6 tree through the Writer (`archkeel init` supports Cargo only).
     code, done = shop.edit(
         "none",
         {"op": "init_contract", "id": "app", "responsibilities": ["Own the shop."]},
