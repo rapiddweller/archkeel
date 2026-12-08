@@ -324,10 +324,15 @@ pub(crate) fn evaluate(
         .rule(named, holds, run.topology, &run.sections)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| {
-        let facts = engine.reply().map(|reply| &reply.reply().facts);
+        let facts: Vec<_> = engine
+            .reply()
+            .into_iter()
+            .chain(engine.others().iter().map(|(reply, _)| reply))
+            .map(|reply| &reply.reply().facts)
+            .collect();
         archkeel_report::project_topology(
             engine.models(),
-            facts,
+            &facts,
             ruling.scope(),
             &links,
             explorer_enabled,

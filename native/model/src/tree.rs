@@ -88,7 +88,7 @@ impl ModelTree {
     /// Group observed local imports by the owners of their source and resolved target.
     pub fn observed_component_relationships<'a>(
         &'a self,
-        facts: &Facts,
+        facts: &[&Facts],
     ) -> Vec<ComponentRelationship<'a>> {
         let mut modules: Vec<_> = self.root.graph().module_rows().collect();
         modules.sort_by(|(_, a), (_, b)| (a.file(), a.name()).cmp(&(b.file(), b.name())));
@@ -102,12 +102,13 @@ impl ModelTree {
                 owners.insert(module.name(), component.id().as_text());
             }
         }
+        // The facts of every part: an import is judged by the facts of its own profile (AD-3432).
         let targets: HashMap<_, _> = facts
-            .imports
             .iter()
+            .flat_map(|facts| facts.imports.iter())
             .map(|target| (target.import_id().as_str(), target))
             .collect();
-        let written = facts.analysis_capabilities().written_sites_required;
+        let graph = self.root.graph();
         let mut pairs: BTreeMap<(&str, &str), Vec<&Import>> = BTreeMap::new();
         for import in self
             .root
@@ -116,6 +117,9 @@ impl ModelTree {
             .iter()
             .filter(|import| !import.declared())
         {
+            let written = graph
+                .analysis_of(import.source_module())
+                .is_some_and(|analysis| analysis.written_sites_required);
             let target = if written {
                 match import.resolved() {
                     Resolved::Local => import.target_module(),
