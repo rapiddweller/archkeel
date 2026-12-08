@@ -115,7 +115,6 @@ fn names(model: &Model) -> Names<'_> {
         .collect();
     let subjects = graph
         .module_rows()
-        .filter(|(id, _)| model.holds(*id))
         .map(|(_, module)| module.name())
         .chain(planned())
         .collect();
@@ -127,11 +126,8 @@ fn names(model: &Model) -> Names<'_> {
             .construct_symbols()
             .iter()
             .filter_map(|(module, name)| {
-                (graph
-                    .module_rows()
-                    .any(|(id, row)| model.holds(id) && row.name() == module)
-                    && in_scope(name, module))
-                .then_some(name.as_str())
+                (graph.module_rows().any(|(_, row)| row.name() == module) && in_scope(name, module))
+                    .then_some(name.as_str())
             })
             .collect(),
     }

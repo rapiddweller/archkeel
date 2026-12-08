@@ -85,11 +85,7 @@ impl ContractTree {
     /// with no mount (AD-3405). The v6 documents stay in the tree; this is the derived projection.
     #[must_use]
     pub fn flat_contract(&self) -> Contract {
-        let mut flat = self.comparison.clone();
-        for component in &mut flat.components {
-            component.inside = None;
-        }
-        flat
+        self.comparison.clone()
     }
 }
 

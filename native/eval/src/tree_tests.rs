@@ -5,14 +5,11 @@
 //! The readers of the outcomes of a run over the frozen H-typescript reply, for the other test files.
 
 use crate::Verdict;
-use archkeel_model::{Cause, Reason};
+use archkeel_model::Reason;
 
 use crate::{Outcome, Violation};
 
-pub(crate) const D: &str = "shop.src.domain";
-pub(crate) const ORDER: &str = "shop.src.domain.order_x2e_ts";
 pub(crate) const REPO: &str = "shop.src.domain.repository_x2e_ts";
-pub(crate) const INDEX: &str = "shop.src.domain.index_x2e_ts";
 
 pub(crate) fn find<'a>(outcomes: &'a [Outcome], rule: &str) -> Option<&'a Outcome> {
     outcomes.iter().find(|outcome| outcome.rule() == rule)
@@ -60,8 +57,4 @@ pub(crate) fn rows(outcomes: &[Outcome], rule: &str) -> Vec<String> {
 pub(crate) fn short(name: &str) -> String {
     let last = name.rsplit('.').next().unwrap_or(name);
     last.trim_end_matches("_x2e_ts").to_owned()
-}
-
-pub(crate) fn not_complete(cause: Cause) -> Reason {
-    Reason::NotComplete(cause)
 }

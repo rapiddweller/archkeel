@@ -159,15 +159,9 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
 }
 
 fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
-    let tree: Vec<&Model> = models.models().collect();
     let mut rows: Vec<Module> = Graph::module_rows(models.root().graph())
         .map(|(id, module)| {
-            let model = tree
-                .iter()
-                .rev()
-                .find(|model| model.holds(id))
-                .copied()
-                .unwrap_or(models.root());
+            let model = models.root();
             let component = model
                 .owner(id)
                 .and_then(|owner| model.component_by_id(owner))

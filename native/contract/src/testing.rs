@@ -234,3 +234,57 @@ pub fn repo_of_directory(directory: &std::path::Path) -> std::io::Result<Repo> {
     }
     Ok(repo)
 }
+
+/// The contract of the `F-architecture` fixture tree with `rules` added to its root node.
+///
+/// # Errors
+/// The fixture cannot be read or does not assemble.
+pub fn architecture_fixture_contract(
+    rules: &[Value],
+) -> Result<crate::Contract, Box<dyn std::error::Error>> {
+    fixture_contract(rules, false)
+}
+
+/// The contract of the shop part of the `F-architecture` fixture: the nodes below `tests` and the rules that
+/// name `tests` are left out, so the contract names no module outside the namespace `shop`.
+///
+/// # Errors
+/// The fixture cannot be read or does not assemble.
+pub fn architecture_shop_contract(
+    rules: &[Value],
+) -> Result<crate::Contract, Box<dyn std::error::Error>> {
+    fixture_contract(rules, true)
+}
+
+fn fixture_contract(
+    rules: &[Value],
+    shop_only: bool,
+) -> Result<crate::Contract, Box<dyn std::error::Error>> {
+    let mut repo = repo_of_directory(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/F-architecture"),
+    )?;
+    if shop_only {
+        repo.0.retain(|path, _| !path.starts_with("tests/"));
+    }
+    let mut root: Value = serde_json::from_slice(repo.0.get(".archkeel.json").ok_or("root node")?)?;
+    let head =
+        serde_json::json!({"rationale": "r", "provenance": ["p"], "decided_by": "architect"});
+    let list = root["rules"].as_array_mut().ok_or("rules")?;
+    if shop_only {
+        list.retain(|rule| {
+            !rule["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("TESTS-"))
+        });
+    }
+    for rule in rules {
+        let mut rule = rule.clone();
+        for (key, field) in head.as_object().into_iter().flatten() {
+            rule[key] = field.clone();
+        }
+        list.push(rule);
+    }
+    repo.0
+        .insert(".archkeel.json".to_owned(), root.to_string().into_bytes());
+    Ok(assemble_directory_tree(&repo)?.flat_contract())
+}

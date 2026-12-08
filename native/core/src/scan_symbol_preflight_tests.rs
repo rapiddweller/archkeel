@@ -89,16 +89,21 @@ fn symbol_capabilities_are_refused_before_collection() {
         )
         .unwrap();
         for (expected, nodes) in &cases {
-            for (directory, node) in nodes {
-                let file = if directory.is_empty() {
-                    ".archkeel.json".to_owned()
-                } else {
-                    std::fs::create_dir_all(root.join(directory)).unwrap();
-                    format!("{directory}/.archkeel.json")
-                };
-                write_contract(&root, &file, node);
-            }
+            write_nodes(&root, nodes);
             assert_capability_refusal(&request(&root), expected, display);
         }
+    }
+}
+
+/// Each node file below the directory of its key; the key `""` is the root.
+fn write_nodes(root: &std::path::Path, nodes: &[(&str, Value)]) {
+    for (directory, node) in nodes {
+        let file = if directory.is_empty() {
+            ".archkeel.json".to_owned()
+        } else {
+            std::fs::create_dir_all(root.join(directory)).unwrap();
+            format!("{directory}/.archkeel.json")
+        };
+        write_contract(root, &file, node);
     }
 }

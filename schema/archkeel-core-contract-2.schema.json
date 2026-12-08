@@ -406,17 +406,6 @@
             "$ref": "#/$defs/Requirement"
           }
         },
-        "inside": {
-          "description": "The path of the inside contract of the component.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/InsidePath"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "public": {
           "description": "The selectors of the public surface.",
           "type": [
@@ -568,10 +557,6 @@
           "const": "agent"
         }
       ]
-    },
-    "InsidePath": {
-      "description": "The repository path of an inside contract that a component mounts (AD-20).",
-      "type": "string"
     },
     "Lifecycle": {
       "description": "A planned component owns no module yet.",

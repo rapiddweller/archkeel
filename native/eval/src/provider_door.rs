@@ -156,7 +156,6 @@ fn profile_publications<'m>(
         .filter_map(|import| {
             let name = import.published_as()?;
             if !crate::profiles::in_profile(model, evidence, import.source_module())
-                || !model.selects(import.source_module())
                 || (import.under_type_checking() && !rule.include_type_checking())
             {
                 return None;

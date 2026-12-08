@@ -120,9 +120,6 @@ fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
     let mut found: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut operations: HashMap<&str, HashSet<(String, String, String)>> = HashMap::new();
     for (import, binding, facade, operation) in model.graph().written_named_uses() {
-        if !model.selects(import.source_module()) {
-            continue;
-        }
         let Some(from) = owner_name(model, import.source_module()) else {
             continue;
         };

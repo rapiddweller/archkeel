@@ -143,8 +143,7 @@ fn receipt(
     if inventory.limit.is_none()
         && !source_has_modules(model, rule.source().as_text())
         && !inventory.symbols().iter().any(|(module, name)| {
-            model.selects(module)
-                && in_scope(name, module)
+            in_scope(name, module)
                 && model
                     .graph()
                     .modules()
@@ -281,7 +280,7 @@ fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -
         .graph()
         .modules()
         .iter()
-        .any(|(id, module)| model.holds(id) && in_scope(full_owner, module.name()))
+        .any(|(_, module)| in_scope(full_owner, module.name()))
         && in_scope(owner, rule.source().as_text())
 }
 
@@ -295,7 +294,7 @@ fn judges_unseen(model: &Model, rule: &ForbiddenConstruct, module: &str) -> bool
             .graph()
             .modules()
             .iter()
-            .any(|(id, scanned)| model.holds(id) && in_scope(module, scanned.name()))
+            .any(|(_, scanned)| in_scope(module, scanned.name()))
         && !rule
             .allowed_sources()
             .iter()

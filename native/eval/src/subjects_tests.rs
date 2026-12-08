@@ -64,23 +64,6 @@ fn forbidden(fields: &str) -> String {
 }
 
 #[test]
-fn a_forbidden_dependency_of_two_owned_packages_selects_the_whole_components() {
-    let rule = forbidden(
-        r#""source": "x.a", "target": "x.b", "include_type_checking": false, "allowed_sources": []"#,
-    );
-    // `a` also owns the exact module `y.m`: the component pair selects it.
-    let exact = r#", "exact_modules": ["y.m"]"#;
-    assert_eq!(
-        subjects_with(&rule, exact, &["y.m", "x.b.k"], &[]),
-        Some(Subjects::Found)
-    );
-    assert_eq!(
-        subjects_with(&rule, "", &["y.m", "x.b.k"], &[]),
-        Some(Subjects::Missing)
-    );
-}
-
-#[test]
 fn a_forbidden_dependency_with_an_exact_source_matches_only_that_module() {
     let rule = forbidden(
         r#""source": "x.a", "target": "x.b", "include_type_checking": false,

@@ -26,16 +26,12 @@ pub(crate) fn source_has_modules(model: &Model, source: &str) -> bool {
     });
     let owner =
         owner.and_then(|owner| components.iter().rev().find(|c| c.label() == owner.label()));
-    model
-        .graph()
-        .module_rows()
-        .filter(|(id, _)| model.holds(*id))
-        .any(|(_, module)| {
-            owner.map_or_else(
-                || in_scope(module.name(), source),
-                |c| claims(c, module.name()),
-            )
-        })
+    model.graph().module_rows().any(|(_, module)| {
+        owner.map_or_else(
+            || in_scope(module.name(), source),
+            |c| claims(c, module.name()),
+        )
+    })
 }
 
 /// The modules that one side of a dependency rule selects (`ModuleSelection`).

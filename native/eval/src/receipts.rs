@@ -199,7 +199,6 @@ fn directory_name(model: &Model, directory: &str) -> Option<String> {
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(), Reason> {
-    let (parent_packages, parent_exact) = model.parent_scopes();
     let overlaps = |name: &str, prefix: &str| in_scope(name, prefix) || in_scope(prefix, name);
     let claims_under = |component: &archkeel_contract::Component| {
         component
@@ -242,29 +241,19 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
             || claims_under(component)
             || (by_directory(component) && directory_may_hold(component))
     };
-    let packages: Vec<&str> = parent_packages
+    let packages: Vec<&str> = model
+        .components()
         .iter()
-        .map(String::as_str)
-        .chain(
-            model
-                .components()
-                .iter()
-                .filter(|(_, component)| relevant(component))
-                .flat_map(|(_, component)| component.packages())
-                .map(|package| package.as_text()),
-        )
+        .filter(|(_, component)| relevant(component))
+        .flat_map(|(_, component)| component.packages())
+        .map(|package| package.as_text())
         .collect();
-    let exact: Vec<&str> = parent_exact
+    let exact: Vec<&str> = model
+        .components()
         .iter()
-        .map(String::as_str)
-        .chain(
-            model
-                .components()
-                .iter()
-                .filter(|(_, component)| relevant(component))
-                .flat_map(|(_, component)| component.exact_modules())
-                .map(|exact| exact.as_text()),
-        )
+        .filter(|(_, component)| relevant(component))
+        .flat_map(|(_, component)| component.exact_modules())
+        .map(|exact| exact.as_text())
         .collect();
     if !roots.covers(&packages, &exact)
         || !model
@@ -282,12 +271,7 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
 /// the modules of the source domain of the model: every module for a root, and the modules of
 /// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
 pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
-    let modules: Vec<_> = model
-        .graph()
-        .modules()
-        .iter()
-        .filter(|(id, _)| model.holds(*id))
-        .collect();
+    let modules: Vec<_> = model.graph().modules().iter().collect();
     let mut holds = Vec::new();
     if modules.is_empty() {
         holds.push(Reason::NoSubjects);

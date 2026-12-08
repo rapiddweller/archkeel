@@ -47,9 +47,6 @@ impl Model {
                 .or_insert_with(|| crate::owner_of(self.components(), name))
         };
         self.graph().imports().iter().filter_map(move |import| {
-            if !self.selects(import.source_module()) {
-                return None;
-            }
             let (from, to) = (
                 owner(import.source_module())?,
                 owner(import.target_module())?,
@@ -302,33 +299,7 @@ impl Model {
     pub fn unassigned_modules(&self) -> impl Iterator<Item = (ModuleId, &crate::modules::Module)> {
         self.graph
             .module_rows()
-            .filter(|(id, _)| self.holds(*id) && self.owner(*id).is_none())
-    }
-
-    /// True when the module is in the source of this model. A contract has one model and no mount, so this is
-    /// always true; the readers keep the call until they drop it.
-    pub fn holds(&self, _module: ModuleId) -> bool {
-        true
-    }
-
-    /// True when the module of this name is in the source of this model (always: see `holds`).
-    pub fn selects(&self, _module: &str) -> bool {
-        true
-    }
-
-    /// True when the declared source scope contains this name (always: see `holds`).
-    pub fn source_scope_contains(&self, _module: &str) -> bool {
-        true
-    }
-
-    /// True when a package lies below a package of the parent of a mount (always: see `holds`).
-    pub fn below_roots(&self, _package: &str) -> bool {
-        true
-    }
-
-    /// The packages and the exact modules of the parent of a mount: none.
-    pub fn parent_scopes(&self) -> (&[String], &[String]) {
-        (&[], &[])
+            .filter(|(id, _)| self.owner(*id).is_none())
     }
 
     /// The assumption that the collector states for its proofs (AD-540), if it states one.

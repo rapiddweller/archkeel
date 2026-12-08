@@ -129,7 +129,7 @@ pub(crate) fn forbidden_holds(
     if !model
         .graph()
         .module_rows()
-        .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
+        .any(|(_, module)| sources.matches(module.name()))
     {
         holds.push(Reason::NoSubjects);
     }

@@ -106,18 +106,22 @@ fn a_symbol_port_holds_each_complete_requires_rule_only() {
         &kind("REQUIRES", "complete_requires"),
         &kind("BOUNDARY", "interface_boundary"),
     ];
-    let port = r#", "requires": [{"component": "b", "rationale": "r", "through": ["x.b:S"]}]"#;
-    let module = r#", "requires": [{"component": "b", "rationale": "r", "through": ["x.b"]}]"#;
+    // `b` publishes the operation `p.s` bound to the symbol `S`, or the module `x.b` as a whole.
+    let port = r#""requires": [{"component": "b", "rationale": "r", "through": ["p.s"]}]"#;
+    let module =
+        r#""requires": [{"component": "b", "rationale": "r", "through": [], "modules": ["x.b"]}]"#;
     let rules = rules.map(String::as_str);
     assert_eq!(
-        readers(&rules, port, ""),
+        readers(&rules, port, PUBLIC_SYMBOL),
+        // A grant can reach only an item that its provider publishes, so `b` also has a symbol public entry in
+        // v6: the interface rule reads `b` too. The flat plant (a symbol port and no public entry) cannot exist.
         pairs(&[
             ("MODULE", None),
             ("REQUIRES", Some("a")),
-            ("BOUNDARY", None)
+            ("BOUNDARY", Some("b"))
         ])
     );
-    assert!(readers(&rules, module, "")
+    assert!(readers(&rules, module, r#""modules": ["x.b"]"#)
         .iter()
         .all(|(_, r)| r.is_empty()));
 }

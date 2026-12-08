@@ -178,9 +178,7 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
 /// An excluded file can hold a rule only if it can change facts in its read set.
 pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
     let affected = |module| {
-        let read = read_set(model, rule, module, |name| {
-            model.source_scope_contains(name)
-        });
+        let read = read_set(model, rule, module, |_| true);
         read.layout || read.any()
     };
     let excluded = model.excluded_sources();
@@ -252,7 +250,7 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
 /// The gaps of a mount are the gaps of its domain (`Model::selects`), as for a dynamic import
 /// limit (`scope.rs` `dynamic_import`).
 fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
-    read_set(model, rule, module, |name| model.selects(name))
+    read_set(model, rule, module, |_| true)
 }
 
 fn read_set(

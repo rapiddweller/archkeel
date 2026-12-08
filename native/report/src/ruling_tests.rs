@@ -181,7 +181,7 @@ fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
     let named = Named {
         rules: [(
             "inside/R".to_owned(),
-            Reason::Unsupported(Unsupported::InsideRule),
+            Reason::Unsupported(Unsupported::Report),
         )]
         .into(),
         ..Named::default()
@@ -195,11 +195,11 @@ fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
 }
 
 /// Each gap of the core holds back a PASS: a named rule, a reason for the whole
-/// contract and the hold of a mounted root. The rows of the other rules stay.
+/// contract and a hold. The rows of the other rules stay.
 #[test]
 fn each_gap_of_the_core_holds_back_a_pass() {
     let model = model(&contract(&BOTH), true);
-    let gap = Reason::Unsupported(Unsupported::InsideRule);
+    let gap = Reason::Unsupported(Unsupported::Report);
     let gaps = [
         Named {
             rules: [("inside/R".to_owned(), gap.clone())].into(),
@@ -210,7 +210,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
             ..Named::default()
         },
         Named {
-            hold: Some(Reason::Unsupported(Unsupported::TreeScope)),
+            hold: Some(Reason::Unsupported(Unsupported::Report)),
             ..Named::default()
         },
     ];
@@ -231,7 +231,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
         &RuleReasons::All("refused: no contract".to_owned())
     );
     let held = Named {
-        hold: Some(Reason::Unsupported(Unsupported::TreeScope)),
+        hold: Some(Reason::Unsupported(Unsupported::Report)),
         ..Named::default()
     };
     let ruling = rule(Ok(&model), held).unwrap();
@@ -248,7 +248,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
 #[test]
 fn the_ruling_keeps_the_typed_reason_of_each_gap_and_the_violation_rows() {
     let model = model(&contract(&BOTH), true);
-    let gap = Reason::Unsupported(Unsupported::InsideRule);
+    let gap = Reason::Unsupported(Unsupported::Report);
     let named = Named {
         rules: [("inside/R".to_owned(), gap.clone())].into(),
         ..Named::default()
