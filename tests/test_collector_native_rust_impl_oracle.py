@@ -286,7 +286,7 @@ def test_the_scanner_finds_the_top_level_impl_blocks_and_their_kind() -> None:
 def test_a_written_path_into_a_module_is_a_held_reference_and_a_comment_is_none(
     tmp_path: Path,
 ) -> None:
-    """The oracle keeps its search: a file that writes `m::` must be reached; a comment names none."""
+    """The oracle keeps its search: a file that writes `m::` is reached; a comment names none."""
     (tmp_path / "writes.rs").write_text("pub fn f() { crate::m::g(); }\n")
     (tmp_path / "comment.rs").write_text("// as in `m::g`\npub fn f() {}\n")
     (tmp_path / "other.rs").write_text("pub fn f() { crate::n::g(); }\n")

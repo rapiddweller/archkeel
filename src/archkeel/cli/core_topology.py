@@ -250,9 +250,9 @@ def _check_references(topology: "Topology") -> None:
     A local target without a module row names its file. Component edges name assigned components."""
     components = {item.id for item in topology.components}
     modules = {(item.part, item.name) for item in topology.modules}
-    # The Core refuses a module name that two parts hold (DuplicateModule), so an edge of one part may end in
-    # a module of another part by name alone. A frame that still holds a name twice must keep each edge in its own
-    # part: a name that is not in the edge's part and is held by two other parts has no single target.
+    # The Core refuses a module name that two parts hold (DuplicateModule), so an edge of one part
+    # may end in a module of another part by name alone. A frame that still holds a name twice
+    # keeps each edge in its own part: a name held by two other parts has no single target.
     holders: dict[str, set[str | None]] = {}
     for holder, name in modules:
         holders.setdefault(name, set()).add(holder)
@@ -266,7 +266,8 @@ def _check_references(topology: "Topology") -> None:
             raise CoreError("topology: module edge has no part")
         if not cut_modules and (part, edge.source) not in modules:
             raise CoreError("topology: a module edge names no listed module")
-        if not cut_modules and local and not edge.target_file and (part, edge.target) not in modules:
+        missing = (part, edge.target) not in modules
+        if not cut_modules and local and not edge.target_file and missing:
             parts_of_target = holders.get(edge.target, set())
             if not parts_of_target:
                 raise CoreError("topology: a module edge names no listed module")
