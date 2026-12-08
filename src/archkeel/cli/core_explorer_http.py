@@ -25,6 +25,7 @@ _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
     "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
+    "/explorer-start.js": ("explorer-start.js", "text/javascript; charset=utf-8"),
     "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
     "/api/studio-api.js": ("api/studio-api.js", "text/javascript; charset=utf-8"),
     "/api/studio-api-source.js": ("api/studio-api-source.js", "text/javascript; charset=utf-8"),
@@ -96,6 +97,7 @@ class _ExplorerServer(ThreadingHTTPServer):
             asset = _ASSETS / file
             if not asset.is_file() and file in {
                 "report-placement.js",
+                "explorer-start.js",
                 "elkjs-0.12.0.bundled.js",
             }:
                 asset = _ASSETS.parents[3] / "native/report/assets/explorer" / file

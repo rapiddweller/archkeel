@@ -2,14 +2,48 @@
   "schema": "archkeel-contract-6",
   "id": "shell",
   "responsibilities": [
-    "The command line entry: read the options, find the repository and the configuration.",
-    "Locate the core binary and launch it as a process with one typed request.",
-    "Check the versioned frame or refusal and deliver it without deciding a verdict.",
-    "Serve pinned snapshot queries and story actions over the local Studio HTTP and MCP interfaces."
+    "Deliver the result of one command to the person or tool that ran it: read the command line, hand one typed request to the Core, check the answer and print it as text or JSON.",
+    "Map the answer of the Core to one exit code: PASS 0, FAIL 1, UNKNOWN 2, and 2 for every refusal; the mapping adds no judgment.",
+    "Serve pinned snapshot queries and story actions over the local Studio HTTP and MCP interfaces, as reads of what the Core measured."
   ],
   "forbidden_responsibilities": [
-    "Deciding any rule, status or verdict: the core decides, the shell only shows.",
-    "Collecting facts for architecture rule evaluation."
+    "Decide a verdict, a rule result or a status: the Core owns every verdict and the Shell only shows it.",
+    "Collect architecture facts or read source code to judge it.",
+    "Widen what a component may use: a grant is a decision of a person, never a copy of what the code uses."
   ],
-  "decided_by": "architect"
+  "provides": [
+    {
+      "id": "studio-http",
+      "operations": [
+        {
+          "name": "map",
+          "binding": "archkeel.explorer_queries:query",
+          "async": true
+        }
+      ]
+    }
+  ],
+  "modules": [
+    "archkeel",
+    "archkeel.explorer_agent",
+    "archkeel.explorer_elements",
+    "archkeel.explorer_hierarchy",
+    "archkeel.explorer_layers",
+    "archkeel.explorer_map",
+    "archkeel.explorer_map_layout",
+    "archkeel.explorer_map_nodes",
+    "archkeel.explorer_map_relations",
+    "archkeel.explorer_mcp",
+    "archkeel.explorer_proposals",
+    "archkeel.explorer_queries",
+    "archkeel.explorer_records",
+    "archkeel.explorer_source",
+    "archkeel.explorer_store",
+    "archkeel.explorer_stories",
+    "archkeel.explorer_story_evidence",
+    "archkeel.explorer_story_external",
+    "archkeel.explorer_story_spec",
+    "archkeel.explorer_symbols",
+    "archkeel.explorer_verdict"
+  ]
 }

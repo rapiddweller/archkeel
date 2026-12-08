@@ -129,7 +129,10 @@ def _parts(
         # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
         {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
-    parts[3]["public"] = ["native.app.b:Y"]
+    # A grant item `native.app:Y` is the operation `Y`: `b` must not publish its own `Y`, or
+    # the grant would name that one and not the parent module.
+    named = ports is not None and "b" in ports
+    parts[3]["public"] = ["native.app.b:hits"] if named else ["native.app.b:Y"]
     parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
     parts[5]["public"] = ["native.app.d:Z"]
     return parts
