@@ -391,7 +391,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
     assert code == 0 and fixed["frame"]["status"] == "PASS", fixed
 
 
-def test_a_stale_revision_is_refused_and_a_legacy_contract_is_refused_by_name(
+def test_a_stale_revision_is_refused_and_writes_nothing(
     repository: Shop,
 ) -> None:
     shop, root = repository, repository.root
@@ -416,20 +416,32 @@ def test_a_stale_revision_is_refused_and_a_legacy_contract_is_refused_by_name(
     assert (answer["outcome"], answer["cause"], answer["revision"]) == ("refused", "stale", current)
     assert (root / ".archkeel.json").read_bytes() == written
 
-    # Step 10b: a contract of the old generation is refused by its schema name; nothing is written.
-    old = json.loads(written)
-    (root / ".archkeel.json").write_text(
-        json.dumps({**old, "schema": "archkeel-contract-5"}), encoding="utf-8"
-    )
-    legacy = (root / ".archkeel.json").read_bytes()
-    code, out, _ = shop.run("validate", "--root", str(root), "--text")
-    assert code == 2 and 'expected schema "archkeel-contract-6"' in out, out
-    code, answer = shop.edit(
-        "x", {"op": "add_responsibility", "component": "app", "text": "Three."}
-    )
-    assert (code, answer["outcome"], answer["authorized"]) == (1, "refused", False), answer
-    assert 'expected schema "archkeel-contract-6"' in answer["message"], answer
-    assert (root / ".archkeel.json").read_bytes() == legacy
+
+RETIRED = {
+    "marker 5": (
+        {"schema": "archkeel-contract-5", "id": "app", "responsibilities": ["x"]},
+        '"archkeel-contract-5" was removed in 5.0',
+    ),
+    "flat": (
+        {"schema_version": "3.26.0", "components": [], "rules": []},
+        "flat contract format (`schema_version`) was removed in 5.0",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(RETIRED))
+def test_a_retired_contract_format_is_refused_by_its_name(repository: Shop, name: str) -> None:
+    """Step 10b: the refusal names the retired format, over `validate` and over an edit."""
+    shop, root = repository, repository.root
+    document, named = RETIRED[name]
+    (root / ".archkeel.json").write_text(json.dumps(document), encoding="utf-8")
+    kept = (root / ".archkeel.json").read_bytes()
+    code, out, err = shop.run("validate", "--root", str(root), "--text")
+    assert code == 2 and named in out + err, out + err
+    code, answer = shop.edit("x", {"op": "add_responsibility", "component": "app", "text": "Y."})
+    assert (code, answer["authorized"]) == (1, False), answer
+    assert named in str(answer["message"]), answer
+    assert (root / ".archkeel.json").read_bytes() == kept
 
 
 def test_the_authorization_step_is_manual() -> None:
