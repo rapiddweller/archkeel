@@ -9,8 +9,12 @@ use archkeel_contract::Rule;
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
 use archkeel_model::{in_scope, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason};
 
-/// The compiler import receipt used by an import comparison.
+/// The compiler import receipt used by an import comparison: the first profile that lacks its inventory names it.
 pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
+    graph.evidence_all().into_iter().find_map(profile_gap)
+}
+
+fn profile_gap(graph: &Graph) -> Option<String> {
     if !graph.observed().analysis().written_sites_required {
         return None;
     }
@@ -24,8 +28,21 @@ pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
     (!doors.complete()).then(missing)
 }
 
+/// The holds of a rule over the written-site evidence of each profile that it reads: a profile that requires the
+/// compiler's inventory holds the rule when its own inventory is missing or incomplete.
 pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
-    let graph = model.graph();
+    let mut holds: Vec<Reason> = Vec::new();
+    for evidence in model.graph().evidence_all() {
+        for hold in profile_holds(model, rule, evidence) {
+            if !holds.contains(&hold) {
+                holds.push(hold);
+            }
+        }
+    }
+    holds
+}
+
+fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
     let missing = || Cause::Receipt("Missing Rust written site coverage").into();
     if matches!(
         rule,

@@ -95,7 +95,7 @@ struct Carry {
 fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
     match subject {
         Subject::Rule(Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
-            if model.graph().written_doors().is_some() =>
+            if model.graph().written_door_sets().next().is_some() =>
         {
             &[Source::Foreign, Source::WrittenDoors, Source::PairGaps]
         }
@@ -256,12 +256,12 @@ fn interface_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     };
     use archkeel_facts::envelope::LimitSupport;
     use archkeel_model::{InterfaceGap, InterfaceHold};
-    if !model
-        .graph()
-        .observed()
-        .profile_limits()
-        .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
-    {
+    if !model.graph().every_profile(|graph| {
+        graph
+            .observed()
+            .profile_limits()
+            .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
+    }) {
         carry.holds.push(Reason::Interface(InterfaceHold::bare(
             InterfaceGap::PublicationSurface,
         )));
@@ -393,16 +393,16 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     };
     // After the receipt of the kind: a more specific reason (no subjects, a gap) comes first, the coverage after.
     // A joined graph lacks the authority that exists only per part: name each one that this kind reads.
+    let evidence = crate::limits::rule_evidence(rule, model.graph());
+    let lost = |authority| evidence.iter().any(|graph| graph.authority_lost(authority));
     let joined: Vec<Reason> = crate::needed::authorities(rule)
         .iter()
-        .filter(|authority| model.graph().authority_lost(**authority))
+        .filter(|authority| lost(**authority))
         .map(|authority| Cause::Receipt(authority.hold()).into())
         .chain(
             // The declared reach narrows effects that a rule reads; a joined graph keeps the narrowing and not the
             // declaration, so every rule that reads an effect names it.
-            (model
-                .graph()
-                .authority_lost(archkeel_model::Authority::TrojanHorseReach)
+            (lost(archkeel_model::Authority::TrojanHorseReach)
                 && crate::gap_effects::reads_page_loads(model, rule))
             .then(|| Cause::Receipt(archkeel_model::Authority::TrojanHorseReach.hold()).into()),
         )
@@ -438,6 +438,30 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     }
     carry.holds.extend(outside);
     carry.holds.extend(joined);
+    if let Rule::ForbiddenDependency(spec) = rule {
+        if crosses_profiles(model, spec) {
+            let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
+            carry.holds.push(Cause::CrossProfileEdge(id).into());
+        }
+    }
+}
+
+/// True when the source and the target of a dependency rule lie in different profiles: only a declared edge joins
+/// them, so the code cannot decide the rule.
+fn crosses_profiles(model: &Model, rule: &archkeel_contract::ForbiddenDependency) -> bool {
+    let graph = model.graph();
+    let profiles = |side: &str| -> Vec<&str> {
+        graph
+            .evidence_under(side)
+            .iter()
+            .map(|evidence| evidence.settings().profile_name())
+            .collect()
+    };
+    let (source, target) = (
+        profiles(rule.source().as_text()),
+        profiles(rule.target().as_text()),
+    );
+    graph.is_mixed() && source.iter().any(|from| target.iter().any(|to| from != to))
 }
 
 #[cfg(test)]

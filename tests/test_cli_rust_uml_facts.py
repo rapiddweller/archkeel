@@ -22,7 +22,7 @@ def test_rust_uml_import_needs_compiler_facts(
 ) -> None:
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
-    with fixture_tree(FIXTURES / "P-rust-story", None, None) as root:
+    with fixture_tree(FIXTURES / "P-rust-uml", None, None) as root:
         if not has_import:
             path = root / "src/reservation.rs"
             path.write_text(
@@ -31,9 +31,7 @@ def test_rust_uml_import_needs_compiler_facts(
                     "use crate::has_stock as check_stock;",
                 )
             )
-        result = command(
-            release_core, root, "--json", "--config", "archkeel-uml.toml", verb="report"
-        )
+        result = command(release_core, root, "--json", verb="report")
     assert result.returncode == 2, result.stdout + result.stderr
     envelope = json.loads(result.stdout)
     assert envelope["outcome"] == "verdict"

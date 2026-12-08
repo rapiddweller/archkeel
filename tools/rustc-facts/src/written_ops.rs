@@ -4,7 +4,7 @@
 
 //! Resolve the callable and implementation of an authored operation.
 
-use rustc_hir::def::{DefKind, Res};
+use rustc_hir::def::{CtorKind, CtorOf, DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::def_id::LocalDefId;
 use rustc_hir::{Expr, ExprKind, HirId, Node, QPath, TyKind};
@@ -349,16 +349,23 @@ impl<'tcx> Written<'_, 'tcx> {
         let Node::Expr(operation) = self.tcx.hir_node(at) else {
             return None;
         };
-        let ExprKind::MethodCall(_, receiver, ..) = operation.kind else {
-            return None;
+        let (receiver, written) = match operation.kind {
+            ExprKind::MethodCall(_, receiver, ..) => (receiver, DefKind::Fn),
+            // The left operand of an overloaded operator is the receiver of its selected method.
+            ExprKind::Binary(_, receiver, _) if !operation.span.from_expansion() => {
+                (receiver, DefKind::Ctor(CtorOf::Struct, CtorKind::Const))
+            }
+            _ => return None,
         };
-        let ExprKind::Call(factory, _) = receiver.kind else {
-            return None;
+        let factory = match receiver.kind {
+            ExprKind::Call(factory, _) if written == DefKind::Fn => factory,
+            ExprKind::Path(_) if written != DefKind::Fn => receiver,
+            _ => return None,
         };
         let ExprKind::Path(QPath::Resolved(None, path)) = factory.kind else {
             return None;
         };
-        if !matches!(path.res, Res::Def(DefKind::Fn, _)) {
+        if !matches!(path.res, Res::Def(kind, _) if kind == written) {
             return None;
         }
         // The resolved prefix of this written call proves the route. An alias elsewhere does not.

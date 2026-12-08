@@ -269,6 +269,13 @@ pub struct LanguagePrepared {
     prepared: Duration,
 }
 
+impl LanguagePrepared {
+    /// The namespace of the configuration: the part that this collector reads.
+    pub fn namespace(&self) -> &str {
+        &self.config.namespace
+    }
+}
+
 /// An input failure or a rejected configuration that can still name a contract.
 #[derive(Debug)]
 pub enum PrepareError {

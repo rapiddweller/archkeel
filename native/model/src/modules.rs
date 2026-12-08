@@ -33,6 +33,15 @@ pub struct Module {
 }
 
 impl Module {
+    /// A copy under another module name (a test builds the modules of another part from a frozen reply).
+    #[cfg(test)]
+    pub(crate) fn renamed(&self, name: &str) -> Module {
+        Module {
+            name: name.to_owned(),
+            ..self.clone()
+        }
+    }
+
     /// The module identity (a dotted name, or the module identity of the collector).
     pub fn name(&self) -> &str {
         &self.name
