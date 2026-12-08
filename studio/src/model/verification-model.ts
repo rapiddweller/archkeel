@@ -92,6 +92,8 @@ export interface VerificationPage {
   // The rationale of each rule that a row of this page names, as the frame publishes it (`rule_rationales`).
   rationales: Readonly<Record<string, string>>;
   next_cursor: string | null;
+  // False for an older snapshot that does not record the revision that it evaluated: it is never current.
+  identity_known: boolean;
   // When the snapshot was published (seconds since the epoch).
   run_at: number | null;
   freshness: "fresh" | "stale" | "unknown";

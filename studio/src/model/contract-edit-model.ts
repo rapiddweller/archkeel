@@ -25,12 +25,10 @@ export type ContractEdit =
   | { op: "remove_operation"; component: string; interface: string; name: string }
   | { op: "remove_type"; component: string; name: string };
 
-export interface OperationInput {
-  name: string;
-  binding?: string;
-  signature?: { parameters: readonly { name: string; type: string }[]; returns: string };
-  errors?: readonly string[];
-}
+// An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit
+// (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
+export type WrittenOperation = { name: string } & { [key: string]: unknown };
+export type OperationInput = WrittenOperation;
 export type DataTypeInput =
   | { kind: "opaque"; name: string }
   | { kind: "record"; name: string; fields: readonly { name: string; type: string }[] };
@@ -56,8 +54,6 @@ export interface ContractTree {
   // The revision of the tree without its layout part, as the Core publishes it: what a frame names as evaluated.
   architecture_revision: string | null;
 }
-export type WrittenOperation = OperationInput;
-
 export interface NodeDocument {
   id: string;
   responsibilities?: readonly string[];
@@ -171,21 +167,86 @@ export function editState(input: {
 }
 
 // The fields of the operation form for a written operation: the inverse of operationInput.
-// One line for an operation as the Contract writes it: the typed inputs, the output and the errors.
-export function describeOperation(operation: WrittenOperation): string {
-  const inputs = (operation.signature?.parameters ?? []).map(item => `${item.name}: ${item.type}`).join(", ");
-  const typed = operation.signature ? `(${inputs}) → ${operation.signature.returns}` : "(no signature written)";
-  const errors = operation.errors?.length ? ` errors ${operation.errors.join(", ")}` : "";
-  return `${operation.name}${typed}${errors}`;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function operationFields(operation: WrittenOperation): {
+function parametersOf(operation: WrittenOperation): Record<string, unknown>[] {
+  const signature = operation.signature;
+  return isRecord(signature) && Array.isArray(signature.parameters) ? signature.parameters.filter(isRecord) : [];
+}
+
+const shown = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
+
+// One line for an operation as the Contract writes it: the typed inputs, the output and the errors.
+export function describeOperation(operation: WrittenOperation): string {
+  const signature = isRecord(operation.signature) ? operation.signature : null;
+  const inputs = parametersOf(operation)
+    .map(item => `${String(item.name)}${item.omittable === true ? "?" : ""}: ${shown(item.type)}`).join(", ");
+  const typed = signature ? `(${inputs}) → ${shown(signature.returns)}` : "(no signature written)";
+  const errors = Array.isArray(operation.errors) && operation.errors.length
+    ? ` errors ${operation.errors.map(shown).join(", ")}` : "";
+  return `${operation.name}${operation.async === true ? " async" : ""}${typed}${errors}`;
+}
+
+export interface OperationForm {
   binding: string; parameters: string; returns: string; errors: string;
-} {
-  return {
-    binding: operation.binding ?? "",
-    parameters: (operation.signature?.parameters ?? []).map(item => `${item.name}: ${item.type}`).join("\n"),
-    returns: operation.signature?.returns ?? "",
-    errors: (operation.errors ?? []).join("\n"),
+  // A part that is not a plain list of names and types is shown and not editable: it is kept as written.
+  editable: { parameters: boolean; returns: boolean; errors: boolean };
+  // What the editor keeps and does not edit: a key of the operation or a flag of a parameter.
+  kept: string[];
+}
+
+// The inverse of operationInput, for a written operation: the editor starts from the full record.
+export function operationFields(operation: WrittenOperation): OperationForm {
+  const signature = isRecord(operation.signature) ? operation.signature : null;
+  const parameters = parametersOf(operation);
+  const errors = Array.isArray(operation.errors) ? operation.errors : [];
+  const editable = {
+    parameters: parameters.every(item => typeof item.name === "string" && typeof item.type === "string"),
+    returns: signature === null || typeof signature.returns === "string",
+    errors: errors.every(item => typeof item === "string"),
   };
+  const known = new Set(["name", "binding", "signature", "errors"]);
+  const kept = Object.keys(operation).filter(key => !known.has(key))
+    .concat(parameters.flatMap(item => Object.keys(item).filter(key => key !== "name" && key !== "type")
+      .map(key => `${key} of ${String(item.name)}`)))
+    .concat(signature ? Object.keys(signature).filter(key => key !== "parameters" && key !== "returns") : []);
+  return {
+    binding: typeof operation.binding === "string" ? operation.binding : "",
+    parameters: editable.parameters ? parameters.map(item => `${String(item.name)}: ${String(item.type)}`).join("\n") : "",
+    returns: editable.returns && signature ? String(signature.returns ?? "") : "",
+    errors: editable.errors ? errors.map(String).join("\n") : "",
+    editable, kept,
+  };
+}
+
+// Read-modify-write of the complete record: the written operation with only the edited parts replaced. A key that
+// the form does not own stays as it was; a parameter that keeps its name keeps its other flags.
+export function mergeOperation(
+  base: WrittenOperation,
+  form: { binding: string; parameters: string; returns: string; errors: string },
+): WrittenOperation {
+  const next: Record<string, unknown> = { ...base };
+  if (form.binding.trim()) next.binding = form.binding.trim(); else delete next.binding;
+  const fields = operationFields(base);
+  const signature = isRecord(base.signature) ? { ...base.signature } : null;
+  if (fields.editable.parameters || fields.editable.returns) {
+    const written = parametersOf(base);
+    const parameters = fields.editable.parameters
+      ? parseNamedTypes(form.parameters).map(item => {
+        const old = written.find(entry => entry.name === item.name);
+        return old ? { ...old, type: item.type } : item;
+      })
+      : signature?.parameters;
+    const returns = fields.editable.returns ? form.returns.trim() : signature?.returns;
+    if (signature !== null || form.parameters.trim() || form.returns.trim()) {
+      next.signature = { ...(signature ?? {}), parameters, returns };
+    }
+  }
+  if (fields.editable.errors) {
+    const kinds = form.errors.split("\n").map(line => line.trim()).filter(Boolean);
+    if (kinds.length) next.errors = kinds; else delete next.errors;
+  }
+  return next as WrittenOperation;
 }

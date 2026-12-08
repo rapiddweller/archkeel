@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEditAnswer } from "../../studio/src/api/studio-api-contract.js";
 import {
-  afterLostAnswer, describeEdit, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
+  afterLostAnswer, describeEdit, mergeOperation, operationFields, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
 } from "../../studio/src/model/contract-edit-model.js";
 
 const answer = (fields: Partial<EditAnswer>): EditAnswer => ({
@@ -49,4 +49,40 @@ test("a failure before the write says Not saved; a lost answer claims nothing un
   assert.equal(afterLostAnswer("rev-a", "rev-b").kind, "lost");
   assert.match(afterLostAnswer("rev-a", "rev-b").text, /^Unknown whether/);
   assert.equal(afterLostAnswer("rev-a", null).kind, "lost");
+});
+
+test("a change of the binding keeps every other key, also the ones that the editor does not know", () => {
+  const written = {
+    name: "fetch", binding: "m:fetch", async: true, lifecycle: "planned", extra: { nested: [1, 2] },
+    signature: { parameters: [{ name: "key", type: "text", omittable: true }, { name: "n", type: "integer" }], returns: "text" },
+    errors: ["text"],
+  };
+  const form = operationFields(written);
+  const merged = mergeOperation(written, { ...form, binding: "m:fetch_all" });
+  assert.deepEqual(merged, { ...written, binding: "m:fetch_all" });
+  // The order of the keys is the written order: the file differs in one line.
+  assert.deepEqual(Object.keys(merged), Object.keys(written));
+});
+
+test("an edit of a parameter type keeps its flag, and no key of the record can be dropped by the form", () => {
+  const written = {
+    name: "f", async: true,
+    signature: { parameters: [{ name: "key", type: "text", omittable: true }], returns: "text" },
+  };
+  const form = operationFields(written);
+  const merged = mergeOperation(written, { ...form, parameters: "key: integer", errors: "" });
+  assert.deepEqual(merged.signature, { parameters: [{ name: "key", type: "integer", omittable: true }], returns: "text" });
+  assert.equal(merged.async, true);
+  // A part that is not a plain name is read-only and stays as written, whatever the form holds.
+  const complex = { name: "g", signature: { parameters: [], returns: { optional: "text" } }, errors: [{ list: "text" }] };
+  const fields = operationFields(complex);
+  assert.deepEqual(fields.editable, { parameters: true, returns: false, errors: false });
+  const kept = mergeOperation(complex, { binding: "", parameters: "", returns: "integer", errors: "text" });
+  assert.deepEqual(kept.signature, complex.signature);
+  assert.deepEqual(kept.errors, complex.errors);
+  // A non-editable parameter list stays as written while an editable return type can change.
+  const complexParams = { name: "h", signature: { parameters: [{ name: "x", type: { list: "text" } }], returns: "text" } };
+  assert.deepEqual(operationFields(complexParams).editable, { parameters: false, returns: true, errors: true });
+  const mergedParams = mergeOperation(complexParams, { binding: "", parameters: "x: integer", returns: "integer", errors: "" });
+  assert.deepEqual(mergedParams.signature, { parameters: [{ name: "x", type: { list: "text" } }], returns: "integer" });
 });

@@ -106,24 +106,26 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
   }
 
   const verification = head?.verification ?? null;
-  // The revision that this run evaluated, as its own frame names it (`revision.contract_digest`). No revision is calculated here. A result of an older
+  // The revision that this run evaluated, as its own frame names it (`revision.contract_revision`). No revision is calculated here. A result of an older
   // revision, or one that waits for the scan of a saved edit, is historical at once: nothing is evaluated here.
-  const evaluated = verification?.revision.contract_digest ?? null;
+  const evaluated = verification?.revision.contract_revision ?? null;
   const outdated = rescanning || (loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated);
-  const shownKind = head && outdated && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
+  const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
+  const shownKind = head && (outdated || unknownIdentity) && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
   return <details id="verification" hidden={!available} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Verification</summary>
     <div className="verification-panel">
       {head ? <p id="verification-kind" role="status" data-kind={shownKind}>{KIND_TEXT[shownKind]}</p> : null}
       {head && verification ? <p id="verification-draft" data-revision={evaluated ?? ""}>
-        Draft verification of revision <code>{evaluated ?? "not established"}</code>: not authorized.
+        {unknownIdentity ? <>Identity unknown (older snapshot): the revision that this run evaluated is not recorded. </> : null}
+        Draft verification of revision <code title={evaluated ?? ""}>{evaluated ?? "not established"}</code>: not authorized.
         {" "}Authorization: not established by ArchKeel (it is the Git review).
         {head.run_at ? ` Run at ${new Date(head.run_at * 1000).toLocaleString()}.` : ""}</p> : null}
       {previous && previous.verification ? <section id="verification-previous" aria-label="Previous run">
-        <h3>Previous run (historical)</h3>
-        <p data-status={previous.verification.status} data-revision={previous.verification.revision.contract_digest ?? ""}>
-          {label(previous.verification.status)} · revision <code>{previous.verification.revision.contract_digest ?? "not established"}</code>
+        <h3>Previous run (historical){previous.identity_known ? "" : " · identity unknown (older snapshot)"}</h3>
+        <p data-status={previous.verification.status} data-revision={previous.verification.revision.contract_revision ?? ""}>
+          {label(previous.verification.status)} · revision <code>{previous.verification.revision.contract_revision ?? "not established"}</code>
           {previous.verification.revision.git_head ? ` · commit ${previous.verification.revision.git_head.slice(0, 8)}` : ""}
           {previous.run_at ? ` · ${new Date(previous.run_at * 1000).toLocaleString()}` : ""}
           {` · ${previous.verification.findings_count} proven violations`}</p>

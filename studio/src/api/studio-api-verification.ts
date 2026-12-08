@@ -19,7 +19,7 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
   if (!isRecord(value)) return false;
   const { kind, verification, next_cursor: next, freshness } = value;
   if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
-  if (value.run_at !== null && typeof value.run_at !== "number") return false;
+  if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;
   if ((kind !== "current" && kind !== "historical" && kind !== "discovery") || !nullableText(next) ||
       (freshness !== "fresh" && freshness !== "stale" && freshness !== "unknown")) return false;
   if (verification === null) return kind === "discovery";
@@ -32,6 +32,7 @@ function isVerification(value: unknown): value is Verification {
   return isRecord(counts) && WORDS.every(word => Number.isSafeInteger(counts[word]) && Number(counts[word]) >= 0) &&
     Number.isSafeInteger(value.findings_count) && Number.isSafeInteger(value.gaps_count) &&
     isRecord(revision) && nullableText(revision.git_head) && typeof revision.dirty === "boolean" &&
+    (revision.contract_revision === undefined || nullableText(revision.contract_revision)) &&
     rows(value.findings, row => typeof row.rule === "string" && row.status === "FAIL" &&
       nullableText(row.id) && nullableText(row.source_component) && nullableText(row.target_component) && nullableText(row.source_element) &&
       nullableText(row.target_element) && nullableText(row.source_module_element) &&

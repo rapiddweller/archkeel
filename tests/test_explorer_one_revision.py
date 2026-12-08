@@ -10,6 +10,7 @@ an MCP server (an edit does not refresh it; `contract_revision` reads the tree).
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -108,7 +109,9 @@ def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overw
             edit = {"op": "add_responsibility", "component": "b", "text": "Written by MCP."}
             done = tools["contract_edit"](loaded, edit)
             assert done["outcome"] == "applied"
-            # Studio sees that the disk moved on and says so; it does not replace the loaded tree.
+            # No timer reads the disk. The page looks when it gets the focus back, and says so; it
+            # does not replace the loaded tree.
+            editor.page.evaluate("window.dispatchEvent(new Event('focus'))")
             editor.wait("document.getElementById('ce-changed') !== null")
             assert done["revision"][:12] in editor.text("ce-changed")
             assert loaded[:12] in editor.text("ce-revision")
@@ -118,3 +121,31 @@ def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overw
             editor.fill("ce-component", "b")
             assert "Written by MCP." in editor.text("ce-responsibilities")
             assert git_diff_files(scan.root) == [B]
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_the_reload_button_reads_the_revision_without_any_notice_and_no_timer_runs(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        tools = _mcp(scan.root)
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            editor.page.evaluate(
+                "window.__reads = 0; const real = window.fetch.bind(window);"
+                " window.fetch = (url, init) => { if (String(url).includes('/api/v1/contract'))"
+                " window.__reads += 1; return real(url, init); };"
+            )
+            loaded = tools["contract_revision"]()["revision"]
+            edit = {"op": "add_responsibility", "component": "b", "text": "Reload only."}
+            done = tools["contract_edit"](loaded, edit)
+            # Longer than the old timer: no read of the contract happens on its own.
+            import time
+
+            time.sleep(7)
+            assert editor.page.evaluate("window.__reads") == 0
+            assert editor.page.evaluate("document.getElementById('ce-changed')") is None
+            editor.press("ce-reload")
+            wanted = json.dumps(done["revision"])
+            editor.wait(f"document.getElementById('ce-revision').dataset.revision === {wanted}")
+            assert editor.page.evaluate("window.__reads") == 1

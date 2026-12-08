@@ -58,3 +58,10 @@ export async function rescanViews(): Promise<void> {
   if (response.ok) return;
   throw new Error(isRecord(value) && typeof value.error === "string" ? value.error : `HTTP ${response.status}`);
 }
+
+// The revision alone, for the check on focus: no tree is moved for it.
+export async function readContractRevision(): Promise<string | null> {
+  const response = await fetch("/api/v1/contract?revision_only=1", { cache: "no-store" });
+  const value: unknown = await response.json();
+  return isRecord(value) && typeof value.revision === "string" ? value.revision : null;
+}

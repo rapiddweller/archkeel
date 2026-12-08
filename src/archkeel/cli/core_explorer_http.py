@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
 from archkeel.explorer_map import MapScopePages
@@ -171,7 +171,11 @@ class _Browse(BaseHTTPRequestHandler):
         try:
             if self.server.core is None:
                 raise CoreError("this Studio has no Contract Writer")
-            self._json(200, read_tree(self.server.root, self.server.core()) | {"authorized": False})
+            tree = read_tree(self.server.root, self.server.core())
+            if "revision_only" in parse_qs(urlsplit(self.path).query):
+                # The check on focus: the revision alone, so the page moves no tree for it.
+                tree = {"revision": tree["revision"]}
+            self._json(200, tree | {"authorized": False})
         except (CoreError, OSError) as error:
             self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
 
