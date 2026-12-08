@@ -85,6 +85,13 @@ pub(super) enum Edit {
         component: String,
         id: String,
     },
+    /// Replace the operation of the interface that has the name of `operation`: its binding, typed
+    /// inputs, output and errors.
+    SetOperation {
+        component: String,
+        interface: String,
+        operation: Value,
+    },
     RemoveOperation {
         component: String,
         interface: String,
@@ -184,6 +191,7 @@ impl Edit {
             | Edit::RemoveGrant { component, .. }
             | Edit::RemoveInterface { component, .. }
             | Edit::RemoveOperation { component, .. }
+            | Edit::SetOperation { component, .. }
             | Edit::RemoveType { component, .. } => Some(component),
             Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => None,
         }
@@ -241,6 +249,21 @@ impl Edit {
             })?,
             Edit::RemoveInterface { component, id } => {
                 remove_from(document, "provides", &component, |i| i["id"] == id)?
+            }
+            Edit::SetOperation {
+                component,
+                interface,
+                operation,
+            } => {
+                let found = interface_of(document, &component, &interface)?;
+                let name = operation["name"].clone();
+                let items = list(found, "operations")?;
+                let Some(at) = items.iter().position(|item| item["name"] == name) else {
+                    return Err(WriteError::Invalid(format!(
+                        "{interface:?} has no operation {name}"
+                    )));
+                };
+                items[at] = operation;
             }
             Edit::RemoveOperation {
                 component,

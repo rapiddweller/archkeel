@@ -11,8 +11,7 @@ use crate::json::Json;
 use crate::model::{Component, ItemId};
 use crate::model_declarations::Declarations;
 use crate::rule::{head_of, rule_components, Rule};
-use crate::rules::{check_rule_features, parse_rule, rule_kind};
-use crate::version::ContractVersion;
+use crate::rules::{parse_rule, rule_kind};
 
 #[cfg(feature = "test-parse-count")]
 thread_local! {
@@ -31,14 +30,13 @@ pub(crate) fn count_assembly() {
     PARSES.with(|count| count.set(count.get() + 1));
 }
 
-/// Check the rule kinds and feature gates before parsing the rule bodies.
-pub(crate) fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
+/// Check the rule kinds before parsing the rule bodies.
+pub(crate) fn parse_rules(rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
     let kinds = rules_raw
         .iter()
         .enumerate()
         .map(|(index, value)| rule_kind(value, &format!("rules[{index}]")))
         .collect::<Parsed<Vec<_>>>()?;
-    check_rule_features(version, rules_raw, &kinds)?;
     rules_raw
         .iter()
         .zip(&kinds)
@@ -93,6 +91,6 @@ pub(crate) fn read_rules_and_declarations(
     let document = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
     let root = crate::testing::root_node_of_rules_and_declarations(&document);
     crate::testing::tree(&[("", root)])
-        .map(|tree| tree.as_contract())
+        .map(|tree| tree.comparison().clone())
         .map_err(|error| invalid(error.to_string()))
 }

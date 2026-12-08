@@ -29,13 +29,7 @@ fn an_excluded_directory_with_a_nested_root_contract_is_skipped_by_the_node_walk
         &[("fixtures", fixture_root()), ("shell", node("shell"))],
     ))
     .expect("the fixture is outside the walk");
-    let files: Vec<String> = tree
-        .documents
-        .as_ref()
-        .expect("documents")
-        .keys()
-        .cloned()
-        .collect();
+    let files: Vec<String> = tree.documents.keys().cloned().collect();
     assert!(
         files.iter().all(|file| !file.starts_with("fixtures")),
         "{files:?}"
@@ -68,13 +62,7 @@ fn an_excluded_directory_below_a_node_is_skipped_and_its_sibling_is_not() {
         ],
     ))
     .expect("only native/fixtures is skipped");
-    let files: Vec<String> = tree
-        .documents
-        .as_ref()
-        .expect("documents")
-        .keys()
-        .cloned()
-        .collect();
+    let files: Vec<String> = tree.documents.keys().cloned().collect();
     assert!(
         files
             .iter()

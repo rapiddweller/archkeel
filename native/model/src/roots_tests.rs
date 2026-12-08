@@ -44,30 +44,30 @@ fn a_package_directory_steps_up_one_part_for_each_module_part_below_the_first() 
         ("app.core.deep.leaf", "src/core/deep/leaf.rs"),
     ];
     let found = roots(&given, &files);
-    assert!(found.covers(&["app.core"], &[]));
+    assert!(found.covers_packages(&["app.core"]));
     // The root `src/core/deep` does not hold the directory `src/core` of the package.
     let narrow = texts(&["src/core/deep"]);
-    assert!(!roots(&narrow, &files).covers(&["app.core"], &[]));
+    assert!(!roots(&narrow, &files).covers_packages(&["app.core"]));
 }
 
 #[test]
 fn a_package_without_a_module_or_a_run_without_roots_is_not_covered() {
     let given = texts(&["src"]);
     let files = [("app.a", "src/a.rs")];
-    assert!(!roots(&given, &files).covers(&["app.missing"], &[]));
-    assert!(!roots(&[], &files).covers(&["app"], &[]));
+    assert!(!roots(&given, &files).covers_packages(&["app.missing"]));
+    assert!(!roots(&[], &files).covers_packages(&["app"]));
     // No package and no exact module still needs a root (`scan_covers_exact_modules`).
-    assert!(roots(&given, &files).covers(&[], &[]));
-    assert!(!roots(&[], &files).covers(&[], &[]));
+    assert!(roots(&given, &files).covers(&[]));
+    assert!(!roots(&[], &files).covers(&[]));
 }
 
 #[test]
 fn an_exact_module_needs_its_own_file_under_a_root() {
     let given = texts(&["src"]);
     let files = [("app.a", "src/a.rs"), ("app.b", "gen/b.rs")];
-    assert!(roots(&given, &files).covers(&[], &["app.a"]));
-    assert!(!roots(&given, &files).covers(&[], &["app.b"]));
-    assert!(!roots(&given, &files).covers(&[], &["app.c"]));
+    assert!(roots(&given, &files).covers(&["app.a"]));
+    assert!(!roots(&given, &files).covers(&["app.b"]));
+    assert!(!roots(&given, &files).covers(&["app.c"]));
 }
 
 #[test]
@@ -78,10 +78,10 @@ fn namespace_packages_need_all_observed_portions_below_roots() {
         ("app.service", "second/app/service.py"),
     ];
     let packages = texts(&["app"]);
-    assert!(Roots::new(&given, files.to_vec(), &packages).covers(&[], &["app"]));
-    assert!(!Roots::new(&given[..1], files.to_vec(), &packages).covers(&[], &["app"]));
-    assert!(!Roots::new(&given, files.to_vec(), &packages).covers(&[], &["missing"]));
-    assert!(!Roots::new(&given, files.to_vec(), &[]).covers(&[], &["app"]));
+    assert!(Roots::new(&given, files.to_vec(), &packages).covers(&["app"]));
+    assert!(!Roots::new(&given[..1], files.to_vec(), &packages).covers(&["app"]));
+    assert!(!Roots::new(&given, files.to_vec(), &packages).covers(&["missing"]));
+    assert!(!Roots::new(&given, files.to_vec(), &[]).covers(&["app"]));
 }
 
 #[test]

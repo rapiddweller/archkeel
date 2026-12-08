@@ -94,3 +94,27 @@ def test_two_edits_from_one_revision_apply_once_from_studio_and_mcp(
             )
             assert (late["outcome"], late["cause"]) == ("refused", "stale")
             assert late["revision"][:12] in editor.text("ce-revision")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overwrites_nothing(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        tools = _mcp(scan.root)
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            loaded = tools["contract_revision"]()["revision"]
+            edit = {"op": "add_responsibility", "component": "b", "text": "Written by MCP."}
+            done = tools["contract_edit"](loaded, edit)
+            assert done["outcome"] == "applied"
+            # Studio sees that the disk moved on and says so; it does not replace the loaded tree.
+            editor.wait("document.getElementById('ce-changed') !== null")
+            assert done["revision"][:12] in editor.text("ce-changed")
+            assert loaded[:12] in editor.text("ce-revision")
+            editor.press("ce-reload-changed")
+            editor.wait("document.getElementById('ce-changed') === null")
+            assert done["revision"][:12] in editor.text("ce-revision")
+            editor.fill("ce-component", "b")
+            assert "Written by MCP." in editor.text("ce-responsibilities")
+            assert git_diff_files(scan.root) == [B]

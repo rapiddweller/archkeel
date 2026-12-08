@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -61,6 +61,8 @@ class Scan:
     root: Path
     snapshot: Path
     fingerprint: Callable[[], SnapshotIdentity | None] | None = None
+    # Publish a new snapshot of the saved tree (the scan path of `archkeel explore`, run again).
+    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]] | None = None
 
     def ask(self, operation: str, **arguments: object) -> dict[str, object]:
         current = self.fingerprint() if self.fingerprint else None
@@ -383,10 +385,10 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
     assert item["detail"] == "original detail"
 
 
-def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:
+def _validate(core: Path, root: Path, config: str = SHOP_PART) -> tuple[int, dict[str, object]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)
-        return run("validate", "--config", SHOP_PART, "--root", str(root))
+        return run("validate", "--config", config, "--root", str(root))
 
 
 @pytest.mark.parametrize(

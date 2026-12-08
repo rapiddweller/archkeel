@@ -27,7 +27,7 @@ from archkeel.explorer_queries import query
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_real_local_asset_and_unowned_import_survive_shared_queries(
+def test_real_local_asset_import_survives_shared_queries(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
@@ -76,8 +76,10 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         ] = "builtin"
         assert frame_topology(builtin, builtin["rules"]) is not None
         source = next(row for row in topology["modules"] if row["name"] == asset["source"])
-        # AD-3405 O4: a directory owns every module below it, so no module with a file is unowned.
-        assert source["ownership"] != "unowned" and source["component"] is not None
+        # v6: the root node owns every file, so a real scan has no unowned module (as in
+        # test_cli_native_type_publication). The unowned label is covered with a frame in
+        # test_cli_core_topology_identity::test_an_unowned_label_is_not_a_component_endpoint.
+        assert source["ownership"] == "owned" and source["component"] == "a"
         assert not any(edge["source"] == "unowned" for edge in topology["component_edges"])
         args = {"element": "module:" + asset["source"], "direction": "out"}
         answer = query(path, root, "relations", args)
@@ -315,7 +317,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     assert (
                         page.evaluate(
                             "[...document.querySelectorAll('#selection-details button')]"
-                            ".filter(b => /^src\\/reservation\\.rs:\\d+$/.test(b.textContent))"
+                            ".filter(b => /^src\\/reservation\\/mod\\.rs:\\d+$/.test(b.textContent))"
                             ".length"
                         )
                         > 5

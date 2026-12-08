@@ -61,11 +61,9 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
     match snapshot {
         Ok(Ok((tree, revision))) => {
             let mut result = completed(&tree, &reader.0);
-            if tree.documents().is_some() {
-                match revision {
-                    Ok(revision) => result.document_revision = Some(revision),
-                    Err(error) => result.document_revision_error = Some(format!("{error:?}")),
-                }
+            match revision {
+                Ok(revision) => result.document_revision = Some(revision),
+                Err(error) => result.document_revision_error = Some(format!("{error:?}")),
             }
             result
         }
@@ -117,13 +115,9 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
     ContractResult {
         schema_version: "archkeel-core-contract-2",
         outcome: Outcome::Completed,
-        contract_schema: Some(if tree.documents().is_some() {
-            archkeel_contract::NODE6_SCHEMA
-        } else {
-            archkeel_contract::NODE_SCHEMA
-        }),
+        contract_schema: Some(archkeel_contract::NODE6_SCHEMA),
         contract: Some(tree.comparison().clone()),
-        documents: tree.documents().clone(),
+        documents: Some(tree.documents().clone()),
         holds: tree
             .holds()
             .iter()

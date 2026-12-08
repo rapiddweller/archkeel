@@ -24,16 +24,12 @@ pub fn in_scope(name: &str, scope: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
-/// True when a component claims a module: one of its exact modules, or below one of its packages.
+/// True when a component claims a module: one of its exact modules.
 pub fn claims(component: &Component, module: &str) -> bool {
     component
         .exact_modules()
         .iter()
         .any(|exact| exact.as_text() == module)
-        || component
-            .packages()
-            .iter()
-            .any(|package| in_scope(module, package.as_text()))
 }
 
 /// The one claimant, or `None` for zero or many.
@@ -91,9 +87,7 @@ pub(crate) fn with_directory_claims<'m>(
     if let Some((_, dir)) = directories.iter().find(|(_, dir)| !seen.insert(*dir)) {
         return Err((*dir).to_owned());
     }
-    let claimless = |row: &Component| {
-        row.path().is_some() && row.packages().is_empty() && row.exact_modules().is_empty()
-    };
+    let claimless = |row: &Component| row.path().is_some() && row.exact_modules().is_empty();
     // A module with no file, or below no component directory, has no directory owner: it stays
     // visible to `complete_assignment`. A deeper component with its own claim keeps the modules
     // below its directory out of the parent's claim; its claim decides which of them it owns.

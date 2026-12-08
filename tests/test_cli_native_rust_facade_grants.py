@@ -190,3 +190,54 @@ def test_the_operator_of_a_type_written_through_its_facade_is_decided_by_the_por
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+
+
+@pytest.mark.parametrize(
+    ("through", "expected"),
+    [([], "FAIL"), (["native.app.b:Y"], "UNKNOWN")],
+    ids=["no port: the proven violation stays FAIL", "the port covers it: the gap decides UNKNOWN"],
+)
+def test_an_operator_violation_beside_an_unresolved_call_stays_fail(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    through: list[str],
+    expected: str,
+) -> None:
+    """Proven + incomplete: `a` also calls through a `fn` pointer (an unresolved site,
+    `closure_call`, AD-2616). The rules that read `a` hold UNKNOWN for that gap, but a violation
+    that the compiler proved is not erased by it: FAIL > UNKNOWN (AD-2260 rule 9). With the port
+    there is no violation, and the gap alone gives UNKNOWN: the exact verdict and its hold
+    reason."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    d = B.replace(B[B.index("impl PartialEq") : B.index("pub fn hits")], "")
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0]["through"] = through or ["native.app.b:make"]
+    parts[3]["public"] = ["native.app.b:Y", "native.app.b:make"]
+    files = {
+        "crates/app/src/a.rs": (
+            "pub fn same() -> bool { crate::b::Y == crate::b::Y }\n"
+            "pub fn other(call: fn()) { call(); }\n"
+        ),
+        "crates/app/src/b.rs": "pub use crate::d::{hits, Y};\npub fn make() -> Y { Y }\n",
+        "crates/app/src/d.rs": d
+        + "impl PartialEq for Y {\n    fn eq(&self, _: &Y) -> bool { true }\n}\n",
+    }
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {**FACADE_SOURCES, **files},
+        components=tuple(parts),
+        rules=RULES,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
+    held = {
+        row["written_cause"]
+        for page in frame["explain"].get("audit", {}).get("pages", [])
+        for row in page
+        if row["rule"] == "REQUIRES" and row.get("written_cause")
+    }
+    assert held == {"closure_call"}, held
+    if expected == "FAIL":
+        assert any(row["target"] == "native.app.b:Y" for row in frame["details"]["REQUIRES"])

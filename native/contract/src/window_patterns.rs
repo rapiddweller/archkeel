@@ -11,7 +11,6 @@ use crate::json::Json;
 use crate::model::{ContractDigest, DecidedBy, ItemId};
 use crate::names::dotted_name;
 use crate::paths::normal_relative_path;
-use crate::version::{supports, ContractVersion, Feature};
 
 /// One kind of window. A kind without a live witness cannot be accepted.
 #[derive(
@@ -134,12 +133,7 @@ impl WindowPattern {
     }
 }
 
-pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<WindowPattern> {
-    if !supports(version, Feature::WindowPatterns) {
-        return Err(invalid(
-            "window_patterns require contract schema_version 3.25.0",
-        ));
-    }
+pub(crate) fn read(raw: &Json, label: &str) -> Parsed<WindowPattern> {
     let value = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window pattern")))?;
     let pattern: WindowPattern =
         serde_json::from_value(value).map_err(|why| invalid(format!("{label}: {why}")))?;

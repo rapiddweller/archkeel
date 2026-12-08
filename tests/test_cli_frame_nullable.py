@@ -27,8 +27,8 @@ def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
             "src/app/client.py": "def probe(first: int, second='present'):\n    return first\n",
             "src/app/service.py": "VALUE = 1\n",
         },
-        # A grant that FORBID also forbids is a contract defect; this test checks the frame schema.
-        contract_rules=[row for row in rules() if row["id"] != "FORBID"],
+        # The default FORBID rule contradicts the grant of `client` to `service`: the core refuses.
+        contract_rules=rules()[1:],
     )
     scan = subprocess.run(
         [str(release_core), "scan"],

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
+from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
@@ -82,6 +83,11 @@ class _ExplorerServer(ThreadingHTTPServer):
         self.fingerprint = fingerprint
         # The one Contract Writer: the binary that the command line and MCP use.
         self.core = core
+        # Publish a new snapshot of the saved Contract: the one scan path, run again.
+        self.rescan: Callable[[], str] | None = None
+        # The snapshots that this server served, the last one current: filled by `attach_rescan`.
+        self.runs: list[Any] = []
+        self.rescan_lock = Lock()
         self.chat_lock = Lock()
         # A running server must serve the client that matches its query protocol.
         self.assets: dict[str, tuple[bytes, str]] = {}
@@ -169,9 +175,33 @@ class _Browse(BaseHTTPRequestHandler):
         except (CoreError, OSError) as error:
             self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
 
+    def _contract_rescan(self) -> None:
+        """Scan the Contract on disk again. The answer is the new snapshot id; the old view stays
+        historical until then. One scan at a time."""
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page to rescan."})
+            return
+        if self.server.rescan is None:
+            self._json(409, {"error": "This Studio cannot scan again."})
+            return
+        if not self.server.rescan_lock.acquire(blocking=False):
+            self._json(409, {"error": "A scan is running."})
+            return
+        try:
+            snapshot = self.server.rescan()
+        except (CoreError, OSError, ValueError, sqlite3.Error) as error:
+            self._json(500, {"error": f"The scan failed: {error}"})
+        else:
+            self._json(200, {"snapshot": snapshot})
+        finally:
+            self.server.rescan_lock.release()
+
     def do_POST(self) -> None:
         if self.path == "/api/v1/contract/edit":
             self._contract_edit()
+            return
+        if self.path == "/api/v1/contract/rescan":
+            self._contract_rescan()
             return
         if self.path != "/api/v1/story-chat":
             self._reply(405, b"Method not allowed.")
@@ -269,7 +299,23 @@ class _Browse(BaseHTTPRequestHandler):
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            if operation in _FINGERPRINTED:
+            if operation == "verification":
+                previous = arguments.pop("previous", None) is not None
+                runs = self.server.runs
+                if previous and len(runs) < 2:
+                    self._reply(404, b"There is no previous run.")
+                    return
+                run = runs[-2] if previous else runs[-1] if runs else None
+                current = (
+                    None if previous or not self.server.fingerprint else self.server.fingerprint()
+                )
+                path = run.path if run else self.server.snapshot
+                result = query(path, self.server.root, operation, arguments, current=current)
+                result = result | {
+                    "evaluated_revision": run.revision if run else None,
+                    "run_at": run.at if run else None,
+                }
+            elif operation in _FINGERPRINTED:
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current

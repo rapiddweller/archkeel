@@ -576,9 +576,9 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     class Server:
         server_port = 1234
 
-        def __init__(self, path, served_root, report, port, confirm, fingerprint):
+        def __init__(self, path, served_root, port, confirm, fingerprint, core):
             assert served_root == root
-            assert report is None and fingerprint is None
+            assert fingerprint is None and core() == binary
             assert query(path, root, "overview", {})["artifact"]["kind"] == "target"
 
         def __enter__(self):

@@ -40,7 +40,7 @@
     },
     {
       "component": "native-contract",
-      "rationale": "core reads and writes the architecture through the typed interface of the contract: assemble_directory_tree, declaration_forms, edit_contract, head_of, kind_of, provenance_paths, rule_components, rule_field_versions, rule_forms, tree_revision, uml_target_id.",
+      "rationale": "core reads and writes the architecture through the typed interface of the contract: assemble_directory_tree, declaration_forms, edit_contract, head_of, kind_of, provenance_paths, rule_components, rule_forms, tree_revision, uml_target_id.",
       "through": [
         "public.assemble_directory_tree",
         "public.declaration_forms",
@@ -49,7 +49,6 @@
         "public.kind_of",
         "public.provenance_paths",
         "public.rule_components",
-        "public.rule_field_versions",
         "public.rule_forms",
         "public.tree_revision",
         "public.uml_target_id"
