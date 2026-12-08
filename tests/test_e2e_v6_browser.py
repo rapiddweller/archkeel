@@ -21,6 +21,7 @@ No step grants access to the internal, and no step approves anything or sets `de
 from __future__ import annotations
 
 import json
+import re
 from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,13 @@ from test_e2e_v6_workflow import (
 
 PANEL = "document.getElementById('verification-status')?.dataset.status"
 TYPED = {"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"}
+SIGNATURE_RULE = {
+    "id": "SIG",
+    "kind": "signature_conformity",
+    "rationale": "A declared signature agrees with the measured one.",
+    "provenance": ["docs/architecture.md"],
+    "decided_by": "architect",
+}
 
 
 @pytest.fixture
@@ -67,7 +75,7 @@ def draft(shop: Shop) -> None:
         assert shop.edit(shop.revision(), added)[0] == 0
     node = shop.root / ".archkeel.json"
     document = json.loads(node.read_text(encoding="utf-8"))
-    node.write_text(json.dumps({**document, "rules": [RULE]}), encoding="utf-8")
+    node.write_text(json.dumps({**document, "rules": [RULE, SIGNATURE_RULE]}), encoding="utf-8")
     shop.git("add", "-A")
     shop.git("commit", "-qm", "draft contract tree")
 
@@ -80,6 +88,32 @@ def read_verification(url: str) -> dict[str, Any]:
     status, answer = call(client, "GET", "/api/v1/verification")
     assert status == 200, answer
     return answer  # type: ignore[no-any-return]
+
+
+def evaluated_contract_revision(published: dict[str, Any]) -> str:
+    revision = published["verification"]["revision"]["contract_revision"]
+    assert isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{64}", revision), published
+    return revision
+
+
+@pytest.mark.parametrize("revision", [None, "", "a" * 12, "g" * 64])
+def test_wheel_evaluated_revision_refuses_missing_or_partial_identity(revision: str | None) -> None:
+    with pytest.raises(AssertionError):
+        evaluated_contract_revision({"verification": {"revision": {"contract_revision": revision}}})
+    with pytest.raises(KeyError):
+        evaluated_contract_revision(
+            {"evaluated_revision": "a" * 64, "verification": {"revision": {}}}
+        )
+    assert (
+        evaluated_contract_revision({"verification": {"revision": {"contract_revision": "a" * 64}}})
+        == "a" * 64
+    )
+    assert (
+        evaluated_contract_revision(
+            {"verification": {"revision": {"contract_revision": "a" * 12 + "b" * 52}}}
+        )
+        != "a" * 64
+    )
 
 
 def open_studio(page: Any, url: str) -> Editor:
@@ -215,6 +249,7 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
     code, fails = shop.validate()
     [row] = violations(fails["frame"], "REQUIRES")
     assert code == 1 and row["places"] == [f"{MAIN}:1"], fails
+    assert fails["frame"]["rules"]["SIG"][1] == "PASS", fails
 
     # 8. Refactor the implementation: `cli` calls the published operation; the contract is as is.
     contract = {n: (root / n).read_bytes() for n in (".archkeel.json", LIB_NODE, CLI_NODE)}
@@ -230,21 +265,22 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
         pass_run = pass_published["verification"]
         after_snapshot = shop.snapshot
     # The two runs evaluated the same contract revision: the one that the CLI reads now.
-    evaluated = fail_published["evaluated_revision"]
-    assert evaluated and evaluated == pass_published["evaluated_revision"], (
-        fail_published["evaluated_revision"],
-        pass_published["evaluated_revision"],
-    )
-    assert evaluated == shop.revision() or evaluated[:12] == shop.revision()[:12], evaluated
+    evaluated = evaluated_contract_revision(fail_published)
+    assert evaluated == evaluated_contract_revision(pass_published)
     assert after_snapshot != fail_snapshot, "the FAIL run keeps its own snapshot"
     # The frame names the architecture by the revision of the whole tree (`contract_revision`).
     # The Writer's revision is `<tree revision>:<layout revision>`. The frame carries the first
     # part, whole: equal at FAIL and at the next run, and equal to the tree part that the Writer,
     # Studio, the CLI and MCP read. A layout-only edit changes the second part only.
     code, again = shop.validate()
-    revisions = [fails["frame"].get("contract_revision"), again["frame"].get("contract_revision")]
+    assert code == 0, again
+    revisions = [fails["frame"]["contract_revision"], again["frame"]["contract_revision"]]
     tree, _, layout_part = shop.revision().partition(":")
-    assert revisions[0] and revisions[0] == revisions[1] == tree, (revisions, tree)
+    assert revisions[0] == revisions[1] == tree == evaluated, (revisions, tree, evaluated)
+    assert all(
+        frame["verification"]["revision"]["contract_revision"] == evaluated
+        for frame in (fails["frame"], again["frame"])
+    )
     assert shop.mcp_revision() == shop.revision()
     layout = {"op": "set_layout", "positions": [{"id": "lib", "x": 10.0, "y": 20.0}]}
     assert shop.edit(shop.revision(), layout)[0] == 0
@@ -265,6 +301,7 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
     assert pass_run["status"] == "PASS", pass_run["status"]
     code, fixed = shop.validate()
     assert code == 0 and fixed["frame"]["status"] == "PASS", fixed
+    assert fixed["frame"]["rules"]["SIG"][1] == "PASS", fixed
 
     # 10. Before and after, from the two kept snapshots: the old one still reads FAIL.
     after_verdict = shop.mcp([("verdict", {})], after_snapshot)[0]
@@ -277,3 +314,14 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
     final = json.loads((root / CLI_NODE).read_text(encoding="utf-8"))
     assert "internal" not in json.dumps(final["requires"])
     assert "internal" not in json.dumps(json.loads((root / ".archkeel.json").read_text()))
+
+    # A signature mismatch must fail the individual rule with observed evidence.
+    implementation = root / "src/app/lib/impl.py"
+    original = implementation.read_text(encoding="utf-8")
+    assert "amount: int" in original
+    implementation.write_text(original.replace("amount: int", "amount: str"), encoding="utf-8")
+    code, mismatch = shop.validate()
+    assert code == 1 and mismatch["frame"]["rules"]["SIG"][1] == "FAIL", mismatch
+    [signature] = violations(mismatch["frame"], "SIG")
+    assert "declared integer, measured str" in signature["target"], signature
+    assert signature["places"] == ["src/app/lib/impl.py:1"], signature

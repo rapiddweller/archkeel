@@ -49,19 +49,26 @@ MCP or Studio. The test asserts the refusal.
 | 6 authorization | the Studio text names the protected Git review | the test never approves and never sets `decided_by` | MANUAL |
 | 7 access to the internal fails | FAIL in the CLI and in the Studio panel, with rule, file, line | no grant to `internal` exists | automated |
 | 8 refactor `cli` | `cli` imports `decide` | the contract bytes are identical before and after | automated |
-| 9 PASS, same revision | the frame `contract_revision` is equal at FAIL and PASS (needs `harness-rev-1`) | UNKNOWN `contract_hygiene_not_ported` while S8 is open: the candidate is PARTIAL | red until S8 |
-| 10 before and after | two kept snapshots: old one reads FAIL, new one PASS | not reached while step 9 is red | red until S8 |
+| 9 PASS, same revision | the full Core tree revision matches in both frames, both published verifications and the Writer | missing or partial identities fail; no revision is reconstructed | not verified on an integrated candidate |
+| 10 before and after | two kept snapshots: old one reads FAIL, new one PASS | the previous hosted run did not reach this step | not verified on an integrated candidate |
 | retired formats | each form refused with `RETIRED FORMAT`, its name, `5.0` | nothing written | automated |
 
-Open assertions, not written yet because the product fields do not exist on `cutover/v6`: the
-individual `signature_conformity` rule row (the fixture does not carry the rule yet) and the final
-frame and verification field names of the Data owner.
+The browser draft includes a `signature_conformity` rule. The test requires its individual PASS
+row, then changes `int` to `str` and requires a FAIL with the measured source location.
+The test needs the signature implementation and the revision field rename in the integrated wheel.
+It reads `verification.revision.contract_revision`, not the removed `evaluated_revision`.
+The frame's `contract_digest` is the root file hash, not the tree revision.
+
+Hosted run `48068969935`, wheel job `147486411761`, checked merge commit
+`6cf9f578b5684ad2ddd65a9df5e1be9b08f2ebd1`. Its wheel build and installed smoke passed.
+The E2E had 6 passes, 1 failure at the removed `evaluated_revision` field and 1 manual skip.
+That run does not verify this change or a complete acceptance.
 
 ## Signature: three places
 
 - Declared: the contract holds `signature` with the contract builtin types (`integer`, `bool`).
 - Measured: the collector reads the code (`amount: int -> bool`). Python's `int` is correct here.
-- Enforced: the Eval verdict. This is the S8 work. Until it lands the verdict is UNKNOWN.
+- Enforced: the individual Eval rule row. This needs the S8 implementation in the candidate.
 
 ## CI-ONLY (not verified locally)
 
