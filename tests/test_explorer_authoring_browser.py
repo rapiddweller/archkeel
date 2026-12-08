@@ -71,8 +71,8 @@ def test_an_interface_is_edited_and_a_dependency_with_an_operation_is_added(
             editor.fill("ce-component", "b")
             editor.fill("ce-if-select", "api")
             editor.fill("ce-op-name", "stored")
-            editor.fill("ce-op-params", "key: Text")
-            editor.fill("ce-op-returns", "Count")
+            editor.fill("ce-op-params", "key: text")
+            editor.fill("ce-op-returns", "integer")
             editor.press("ce-op-add")
             editor.save()
             assert git_diff_files(scan.root) == [B]
@@ -83,8 +83,8 @@ def test_an_interface_is_edited_and_a_dependency_with_an_operation_is_added(
                 if op["name"] == "stored"
             )
             assert operation["signature"] == {
-                "parameters": [{"name": "key", "type": "Text"}],
-                "returns": "Count",
+                "parameters": [{"name": "key", "type": "text"}],
+                "returns": "integer",
             }
             # A new interface on `a`; then `b` requires `a` through its operation.
             editor.fill("ce-component", "a")
