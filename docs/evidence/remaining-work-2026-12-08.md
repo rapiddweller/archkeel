@@ -1,28 +1,52 @@
 # Remaining work register (2026-12-08)
 
-One register. `cutover/v6` is the integration head. Audit reference `c64e9c46f`: the audit text is not in the repository and I could not find it (no issue, PR comment or scratch file); the finding IDs below come from the directive only, so each status says what the head shows for that ID, not what the audit wrote.
-Gate: **PR** = before #2527 merges; **REL** = before the 5.0 release; **OPT** = optional after the release.
+Reference: the independent audit `c64e9c46f` (PR #2527 comment 7512829790). One register; finding IDs are the audit's. Head: `cutover/v6` (`git log`). Gate: **PR** = before #2527 merges, **REL** = before the 5.0 release, **POST** = after.
 
-| Blocker | Finding IDs | Owner | Affected code | Dependencies | Remaining effort | Acceptance evidence | Gate |
-|---|---|---|---|---|---|---|---|
-| Collection errors of 7 test modules | CI-01 | Integrator | 6 test files | - | REMOVED (`pytest --collect-only`: 0 errors) | `tests --collect-only -q` | PR |
-| Wheel test: `source/native` was a file, not a directory | CI-02 | Integrator | `tests/test_cli_installed_wheel.py:79` | Studio assets | REMOVED in `e1f565c39` (verified cause: `copy2` onto a missing directory); the wheel test itself not run on the head | test green in the hosted run (needs Node 22, esbuild) | PR |
-| Duplicate module `tools.system_parts` / `system_parts` | CI-03 | Integrator | `tools/self_scan_cache.py` | - | REMOVED: one import form; mypy 72 files clean | `mypy` as in the Makefile | PR |
-| Full Python run: 132 failed of 6286 (24 min) | CI-04 | per group below | 31 files | - | see groups | one green run | PR |
-| - group: Rust impl oracle (26) + orphan impl (17) | CI-04 | Compiler | `test_collector_native_rust_impl_oracle`, `..._orphan_impl` | - | 2-4 h; 3 of these pass alone, so part is contention | green in one run | PR |
-| - group: UML rows (`literal_call` 12, `ts_import_call` 6, `uml_needs` 12, `python_symbols` 7) | CI-04 | Data | UML tests after the v6 UML move: expected `UNKNOWN`, got `FAIL`; a row name | - | 4-6 h; guarantee per row | green; verdict changes carry a reason | PR |
-| - group: `interface_receipt` 9, `shop_system` 6, `fixture_matrix` 5 (F-architecture, F-architecture-tests, M-review-workflow UNKNOWN), `type_port` 4, `python_target_symbol` 4, `prototype_patch` 4, 14 single tests | CI-04 | Studio / Compiler / Data by file | 14 files | door/window decisions | 6-10 h | same | PR |
-| `make self-check` reads FAIL | AUTH-01, ARC-01 | Integrator + owners | root + 17 crate nodes | - | verdict read; 71 REQUIRES + 6 + 8 file size + 12 cycles + 444 windows listed in `self-check-findings-2026-12-08.md` | the list shrinks by named decisions | PR |
-| 71 REQUIRES crossings: items used outside the old public lists | ARC-01 | Data (core, report, contract, facts), Compiler (rust, collect) | `core`->`contract` 37, `eval`->`contract` 17, 17 more | Data/Compiler branches `cutover/*-fix-1` | 3-4 h each | each: public list extended with a reason, or code changed | PR |
-| 8 empty `through` in Core, 8 in Collect | ARC-02 | Data / Compiler | node grants | interface design | NOT DONE here: grants now carry the whole old public list, not a deliberate design | owner design per grant | PR |
-| 19 root rules `decided_by: agent` | AUTH-01 | OWNER decision | `.archkeel.json` | - | 18 external-scope rules + LAYERS are drafts that need the owner; NATIVE-INTERFACE-BOUNDARY is dropped; the other ported rules carry their old `architect` role | owner signs each rule | PR |
-| Bridge/holds classification (CON-01/02) | CON-01, CON-02 | Integrator | below | before the one regeneration | NOT REMOVED. Done: the classification below. Not done: any deletion; the grammar was regenerated once already (see below) | deletions + a second regeneration, decided by the owner | PR |
-| Legacy removal classification | SND-01, SND-02 | Integrator | below | - | classification only; no deletion | `git grep` consumers | REL |
-| 24 module cycles, 14 oversize files, 444 windows | ARC-01 | owners of files | `self-check-findings-2026-12-08.md` | - | 12 cycles, 14 files, 444 windows (403 Studio) | rules PASS or a named decision | PR for cycles and size, REL for windows |
-| Generated-artifact scope (serde/derive, 2661 gaps) | ARC-01 | OWNER decision | collectors | - | proposal only: a scope that excludes generated code needs an owner decision; not built | decision | REL |
+## Delivery plan (top section)
 
-Critical path: owner decisions on the 71 crossings and on the 19 root rules, then one more regeneration if CON-01/02 changes the grammar, then the 132 test failures, then the hosted run (Node 22, esbuild, AJV).
-Largest uncertainty: how many of the 132 failures are contention or fixture moves and not defects (3 of 8 sampled pass alone).
+Goal: ONE frozen SHA with green hosted CI, a legacy-free tree, Studio authoring on the existing Writer, and the end-to-end workflow. Dates assume work starts 2026-12-09 and owners work in parallel; they are NOT promises. Effort comes from the affected code counted below.
+
+| # | Task | Owner | Depends on | Effort (actual code) | Target |
+|---|---|---|---|---|---|
+| 1 | CON-01/02 removal batch: `node6_bridge.rs` (376 lines, 1 caller), `provisional()`, `flat_contract()` (6 callers), `Fate`/M0 hold words, `rules.rs` schema_version gates (10 lines); grammar change batch listed, ONE regeneration | Integrator | none | about 6 files in contract/core/model, 1 day | 2026-12-10 |
+| 2 | Studio authoring on the Writer (STD-01): HTTP binding with revision, typed edit request, refusal display, two edits on one revision | Studio (`cutover/studio-fix-1`) | none (Writer exists) | not measured by me; the Studio owner states it | owner states; I list it as the critical path |
+| 3 | 71 + 19 REQUIRES crossings decided per crate | Data (`harness-fix-1`), Compiler (`compiler-fix-1`) | task list `owner-tasks-2026-12-08.md` | 90 sites, 4 crates | 2026-12-10 |
+| 4 | 12 module cycles, 14 oversize files at real seams | crate owners | none | 12 cycles, 6 native files, 8 test files | 2026-12-11 |
+| 5 | 132 test failures by cause (31 files): rerun alone, classify contention / fixture move / defect, fix | Integrator + Compiler/Data/Studio per file | 1 | 31 files; 2 of 8 sampled pass alone | 2026-12-11 |
+| 6 | SND-01, SND-02 (derive/prelude, homonyms) | Compiler (`compiler-fix-1`) | none | 6 tests | 2026-12-10 |
+| 7 | Studio assets built once; wheel + installed-artifact test; Node 22 browser tests | Integrator + Studio | 5 | 1 build, 3 test files | 2026-12-11 |
+| 8 | Owner decisions: 19 root rules, external dependency table, LAYERS (one table) | OWNER | none | 1 table | 2026-12-09 |
+| 9 | Self-check: remaining findings decided (fixed or owner decision) | Integrator | 1, 3, 4, 8 | 444 windows, 2661 gaps (SIM-01) | 2026-12-12 |
+| 10 | Freeze: announce SHA; hosted gate once; fix only demonstrated blockers | Integrator | 1-9 | 1 hosted run (11 cancelled, 3 failed, 0 success so far) | 2026-12-13 |
+| 11 | End-to-end workflow check and manual Studio acceptance | Studio + Integrator | 2, 10 | 1 session | 2026-12-14 |
+
+Critical path: 2 (Studio authoring) and 8 (owner decisions) -> 9 -> 10 -> 11. Largest uncertainty: task 2 and the 444 windows (403 of them TypeScript in Studio); a hosted-gate failure after the freeze adds one cycle of fixes and one more run.
+Confidence: 1, 3, 4, 6 are small and bounded (medium-high). 2, 9 and 10 are low: I did not measure the Studio authoring code, and the hosted gate never ran green. A calendar date for the freeze of 2026-12-13 is a plan, not a prediction.
+
+## Findings: audit criterion, status, evidence
+
+Status: REMOVED / PARTIAL / NOT REMOVED / UNKNOWN. "Independent verification" is empty everywhere: nothing has been verified by a second person yet. Candidate commit: none yet; the head for each row is the SHA in the evidence column.
+
+| ID | Original criterion (audit) | Status | Implementation evidence | Remaining blocker + owner | Gate |
+|---|---|---|---|---|---|
+| MIG-01 | Studio, Compiler und Python-Deltas nicht vollständig integriert | REMOVED at the time of writing | ancestors of the head: studio `2eb39f6ba`, compiler `0a5986f28`, py-flat-2 `2a8237ce1`, harness `4d04ddec4`, harness-fix-1 `6a56ed696` (checked with `merge-base --is-ancestor`); `cutover/compiler-fix-1` and `studio-fix-1` are merged per batch | later pushes by owners are merged again | PR |
+| ARC-01 | Provider Interfaces vollständig machen: nicht neue Wrapper entwickeln, sondern die tatsächlich benötigten Operationen der vorhandenen Provider deklarieren. Acceptance: Ein erlaubter Eval-Aufruf besteht; ein Aufruf einer nicht erlaubten Eval-Operation scheitert aus dem erwarteten Grund. | PARTIAL | providers declare the operations of the OLD public lists (carried, not designed), `6a56ed696`; default-deny tests through the real Core: permitted PASS, non-permitted FAIL, absent and empty `provides` FAIL (`scan_parts_mixed_tests.rs::default_deny_*`) | 90 REQUIRES crossings are findings; owners decide intended operation or removal. Nodes without a published interface: dart-grammar (0 ops), the shell and Studio nodes | PR |
+| ARC-02 | (same) Grants gezielt binden | PARTIAL | Collect `through` lists by intent (`f230f8132`); the other crates carry the whole old public list as `through` | narrow each carried grant: Data and Compiler | PR |
+| AUTH-01 | 19 Root Rules als Agent-Entscheidung gekennzeichnet; Autorisierung offen | NOT REMOVED | no role string changed | OWNER decision, task 8 | PR |
+| CON-01 | Produktiv verwendete M0 Bridge bleibt bestehen | NOT REMOVED | classification below (consumers with file:line) | task 1 | PR |
+| CON-02 | Der Freeze-Test in `native/contract/src/node6_tests.rs:229-238` schlägt fehl. Acceptance: Semantische Änderungen sind autorisiert, Schema- und Grammar-Kontrollen stimmen überein, keine stillschweigend zurückgehaltene benötigte v6-Semantik. | PARTIAL | grammar regenerated once at `cc441ea7f` from the generator (budget definitions removed, `scan.exclude`, optional scan fields); the test passes; the digests changed only for these changes | task 1 may change the grammar once more; the owner authorizes the semantic changes | PR |
+| SND-01 | Erwartete bekannte Verletzung ergibt UNKNOWN. Acceptance: Ein gültiges Beispiel und eine gezielte Verletzung für jeden betroffenen Evidence Path; keine bekannte Verletzung verschwindet durch zusätzliche Unsicherheit. | NOT REMOVED | the 4 tests named by the owner are on `compiler-fix-1` | Compiler | PR |
+| SND-02 | Identitätskontrolle erwartet nicht ausgelösten CoreError (same acceptance) | NOT REMOVED | on `compiler-fix-1` | Compiler | PR |
+| CI-01 | Fehlende Testmodule und alte Fixtures | REMOVED | `pytest --collect-only`: 0 errors; 6 files migrated | none | PR |
+| CI-02 | Wheel-Test kann das Build-Script nicht finden | PARTIAL | cause verified: `copy2` onto a missing directory made a file named `native`; fixed `e1f565c39` | the wheel test has not run with assets: task 7 | PR |
+| CI-03 | Studio-Assets fehlen in Test-Setups | NOT REMOVED | 452 tests skipped, most with "Install Node.js 22" | task 7 | PR |
+| CI-04 | System Self-Check FAIL | PARTIAL | the gate reads the verdict (`c64e9c46f`..`e1f565c39`); verdict FAIL; counts in `self-check-findings-2026-12-08.md`; 8486 -> 71 -> 90 REQUIRES (see grant review) | tasks 3, 4, 8, 9 | PR |
+| STD-01 | Studio an den existierenden Writer anschließen. Acceptance: Studio und MCP ändern denselben Contract; zwei Edits auf derselben Revision können nicht beide erfolgreich sein. | NOT REMOVED | the Writer exists (`contract_edit`, `core/src/contract_edit*.rs`) | Studio, task 2; release criterion AD-3207; the directive now also needs it before the candidate | PR |
+| STD-02 | Verification-Browser-Kontrollen nicht vollständig erfolgreich | UNKNOWN | skipped without Node 22 | Studio, task 7 | PR (Node 22 run) |
+| SIM-01 | Generierter Code erzeugt umfangreiche Analysebefunde | NOT REMOVED | 2661 gaps; serde/derive 1000+, Studio generated TypeScript 800+; the AJV decision stands: standard generation, no heuristics, no blanket approval | a distinct scope for generated artifacts needs an OWNER decision: PROPOSED, not built | REL |
+| SIM-02 | Möglicherweise mehrfaches Contract Preflight | UNKNOWN | `scan_parts.rs` calls `preflight` once for each part; the tree is read once in `parts_of_tree` and again in each preflight | measure by a counter test: not done | POST unless the counter shows a cost problem |
+| SIM-03 | Zwei Studio-Rendering-Einstiege | NOT REMOVED | `MapDiagram.tsx` and the UML board | Studio; no big rework (audit) | POST |
+| DX-01 | Init hat Partial-Completion-Lifecycle | NOT REMOVED | `init_discovery.py` writes the node, then each component through the Writer; a refusal leaves the files already written ("the files written so far remain") | Studio/Shell | REL |
 
 ## Classification: node6_bridge, provisional, grants, flat_contract, directory_usable, Usable (CON-01/02)
 
