@@ -1,5 +1,30 @@
 # Remaining work register (2026-12-08)
 
+## Current verified snapshot
+
+Evidence checked on the source branch heads and against `cutover/v6` at `222a9a35a`.
+
+| Item | Current state |
+|---|---|
+| Integrated branches | `legacy-1` `d05f41bfd`, `e2e-1` `0c1af014d`, `compiler-fix-2` `65eef7fb8`, `ci-py-1` `04ef7afdb`, `ci-rust-1` `b38782209`, `studio-fix-1` `5aefd16b4`, and `compiler-fix-1` `0d5c65ee6` are ancestors of `cutover/v6`. Its head is `222a9a35a`. |
+| Later open branches | `iface-1` `fffa5e790` and `model-sig-1` `ec1168093` await signature-conformity authorization. `harness-rev-1` `6c493e0e1` awaits the `contract_revision` decision. `harness-fix-1` `8e9b52dd6` parks `target_part` pending SND-02 Option 1 or 2. |
+| TypeScript function-write fix | `8d261bf03` is in `cutover/v6`. It reduced the measured windows from 446 to 91, but the self-check remains FAIL. The evidence groups 47 alias/rebind writes as open, not solved. |
+| Measurement | Python has a written capability table. TypeScript, Rust, and Dart columns are also present. `symbol_facts()` is true for TypeScript and Dart, although the collectors do not return symbol records; this mismatch remains open. Declared operation signatures remain held under S8, not enforced. See `measurement-capabilities-2026-12-08.md` on `cutover/compiler-fix-2`. |
+| Contract identity | `contract_digest` covers root-node bytes; `contract_revision` covers every node path and its content. The proposed one-field alternative changes existing consumers and remains an owner decision. See `contract-revision-field-2026-12-08.md` on `cutover/harness-rev-1`. |
+| Hosted wheel E2E | Still a proposal. `e2e-wheel-ci.patch` is not applied. The first hosted run must verify Chrome and Python 3.12 availability. See `e2e-wheel-ci.md` on `cutover/v6`. |
+| SND-02 | Owner choice remains open: Option 1 keeps one namespace and adds a real-Core duplicate-module refusal test; Option 2 adopts part-qualified joins and their listed consumer changes. |
+| SM6 fixtures | The compiler-fix-2 evidence replaces invalid fixture type names with builtin contract names (`bool`, `integer`, `number`, `text`, `bytes`, `unit`) or declared names. No builtin expansion is proposed. |
+
+### Gate history
+
+| Run | Head | Result |
+|---|---|---|
+| `48050518742` | `757f53b1f` | Failed collectors, reports, CLI/core, PR base checks, and PR gate. The reported local skip inventory is not a hosted-run skip count. |
+| `48056392951` | `c8cafa3ae` | Failed collectors, CLI/core, PR base checks, and PR gate; reports passed. |
+| `48061303050` | `222a9a35a` | In progress when checked; reports had failed, while other jobs remained unfinished. No final gate result was available. |
+
+The rows below retain earlier planning and investigation history. Use this snapshot for current branch, owner-decision, and gate status.
+
 ## Ready branches (integration coordinator; updated at each merge)
 
 | Branch | Head | Ahead of `cutover/v6` | Blocking dependency | Owner | Merged at |
