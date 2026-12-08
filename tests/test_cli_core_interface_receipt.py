@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """AD-480: the `interface_boundary` receipt needs the scan check, for a mount and for a root.
 
-The trees are the plants of the proof review of #1155; each expected row is the row of 4.0.1.
+The trees are the plants of the proof review of #1155 that a marker-6 tree can state: a node of
+the repository outside the scan roots that reaches a private item. Each row is never PASS.
 """
 
 from __future__ import annotations
@@ -16,8 +17,7 @@ from pathlib import Path
 import pytest
 from test_cli_core_only_scan import command
 
-# The plants of the proof review of #1155: each tree maps a path to its text, and `expected`
-# gives the rule and the row of release 4.0.1 on it.
+# Each tree maps a path to its text, and `expected` gives the rule and its row.
 DATA = json.loads(
     (Path(__file__).parent / "golden/mounted-receipt/interface-plants.json").read_text()
 )
