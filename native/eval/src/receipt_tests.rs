@@ -7,7 +7,7 @@
 
 use crate::{Decision, Verdict};
 use archkeel_model::{Model, Part, Reason, Unsupported};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::tests::{contract, decision, reply, set_component, set_rule, shop_settings};
 

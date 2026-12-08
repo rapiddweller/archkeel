@@ -115,7 +115,7 @@ fn run_with(declarations: Vec<Value>, reply_change: impl FnOnce(&mut Value)) -> 
 
 /// `run_with` for the contract `version`, with the premises `premises`.
 fn run_in(
-    (version, premises): (&'static str, Value),
+    (_version, premises): (&'static str, Value),
     declarations: Vec<Value>,
     reply_change: impl FnOnce(&mut Value),
 ) -> Found {
@@ -130,7 +130,8 @@ fn run_in(
     let reply = reply(reply_change).expect("the reply");
     let reach = crate::decide_reach(&contract, &reply.reply().facts, &rooted());
     let graph = Graph::derive_for(&reply, rooted(), &Needs::default(), reach).expect("the graph");
-    let model = Model::of(&contract, graph, crate::static_serving(&contract)).expect("the model");
+    let model = Model::of_directories(&contract, graph, crate::static_serving(&contract))
+        .expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
     let mut attributed = BTreeMap::new();

@@ -204,7 +204,7 @@ fn a_scoped_cycle_can_reach_a_selected_member_that_is_not_a_gap_end() {
     assert_eq!(word(&outside, "MODULE-CYCLES"), "PASS");
 
     let out_of_scope = run(
-        scope("app"),
+        scope("shop"),
         both(gap(LOCAL, PAGE), gap(PAGE, LOCAL)),
         rooted(),
     )
@@ -278,13 +278,12 @@ fn a_gap_from_the_source_side_to_the_target_side_holds_the_forbidden_and_the_sib
 
 #[test]
 fn a_gap_to_an_unowned_module_holds_the_forbidden_rule() {
-    // `main` loses its owner: its gap end can be on the target side of DOMAIN-NO-DATA.
-    let unowned = |contract: &mut Vec<(&'static str, Value)>| {
-        contract[0].1["modules"] = json!(["shop.elsewhere"]);
-    };
-    let shown = [format!("{ORDER} -> {}", MAIN.0)];
+    // v6 plant: the gap end is a module with no file (`shop.src.ghost`), which no directory owns: it can be on
+    // the target side of DOMAIN-NO-DATA.
+    let ghost = "shop.src.ghost";
+    let shown = [format!("{ORDER} -> {ghost}")];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
-    let found = run(unowned, gap(ORDER, MAIN.0), rooted()).unwrap_or_else(failed);
+    let found = run(unchanged, gap(ORDER, ghost), rooted()).unwrap_or_else(failed);
     assert!(
         held(&found, "DOMAIN-NO-DATA", &shown),
         "{:?}",

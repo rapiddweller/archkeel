@@ -195,20 +195,6 @@ fn the_layout_of_a_module_holds_the_rules_of_the_files_and_no_other_rule() {
 }
 
 #[test]
-fn an_unowned_module_can_be_a_source_of_the_forbidden_rule() {
-    // `main` loses its owner, so its hidden edge can be on the source side of DOMAIN-NO-DATA.
-    let unowned = |contract: &mut Vec<(&'static str, Value)>| {
-        contract[0].1["modules"] = json!(["shop.elsewhere"]);
-    };
-    let found = run(unowned, edges(MAIN.0), rooted()).unwrap_or_else(failed);
-    let expected = Some(vec![format!("edges: {}", MAIN.0)]);
-    assert_eq!(doubts(&found, "DOMAIN-NO-DATA"), expected);
-    // The twin: the owned `main` is not a source, so the rule is decided.
-    let owned = run(unchanged, edges(MAIN.0), rooted()).unwrap_or_else(failed);
-    assert_eq!(word(&owned, "DOMAIN-NO-DATA"), "PASS");
-}
-
-#[test]
 fn a_symbol_rule_reads_the_code_of_each_module_and_the_edges_of_its_sources() {
     // The source of SYMBOL is `presentation`: `data.local` is no source, but a binding on the
     // way to the symbol can lie in it.

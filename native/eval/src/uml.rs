@@ -433,7 +433,7 @@ mod tests {
                 "schema_version": "1.1.0", "relationships": [], "scopes": [],
                 "entities": [{"id": "module", "kind": "module", "qualified_name": subject,
                     "language": "typescript", "presence": "planned", "provenance": ["target.md"],
-                    "responsibilities": ["Own these declarations."], "parent_id": "COMP-DATA",
+                    "responsibilities": ["Own these declarations."], "parent_id": "data",
                     "file_path": "src/data/local.ts"}]
             }});
         })

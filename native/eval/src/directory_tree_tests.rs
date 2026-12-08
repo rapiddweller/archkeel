@@ -230,7 +230,7 @@ fn s5a_a_flat_contract_owns_by_its_packages_as_before() {
         return;
     };
     let graph = Graph::derive(&reply(|_| {}).expect("reply"), shop_settings()).expect("graph");
-    let model = Model::of(&contract, graph, None)
+    let model = Model::of_directories(&contract, graph, None)
         .map_err(|e| e.1.to_string())
         .expect("model");
     assert_eq!(model.module_owners().len(), 7);

@@ -52,6 +52,7 @@ pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
             .ok_or("component")?
             .remove("inside");
     }
+    value["schema_version"] = json!("3.21.0");
     let rules = value["rules"].as_array_mut().ok_or("rules")?;
     let head = json!({"rationale": "r", "provenance": ["p"], "decided_by": "architect"});
     for mut rule in [
@@ -415,8 +416,8 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             crate::tests::shop_settings().with_door_rules(true),
         )
         .map_err(|why| why.to_string())?;
-        let tree =
-            ModelTree::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+        let tree = ModelTree::of_directories(&contract, graph, None)
+            .map_err(|refused| refused.1.to_string())?;
         let rule = archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule::Standalone;
         let held = archkeel_model::Reason::from(archkeel_model::Cause::Receipt(
             "a separate input was excluded",

@@ -76,7 +76,8 @@ fn an_unrestricted_declared_target_does_not_resolve_a_missing_name() {
 #[test]
 fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
     // The flat package port `shop.src.domain` is retired with flat packages: a v6 grant names modules.
-    for port in [INDEX] {
+    {
+        let port = INDEX;
         let contract = |value: &mut Vec<(&'static str, Value)>| {
             value[3].1["requires"][0]["modules"] = json!([port]);
         };
@@ -87,7 +88,8 @@ fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
         assert!(possible.1.is_err());
     }
     // A grant of a module that no reply knows, or of a symbol, is retired with the flat `through` names.
-    for port in [ORDER.to_owned()] {
+    {
+        let port = ORDER;
         let contract = |value: &mut Vec<(&'static str, Value)>| {
             value[3].1["requires"][0]["modules"] = json!([INDEX, port]);
         };
@@ -116,16 +118,6 @@ fn a_through_port_and_an_unseen_target_keep_the_receipt_open() {
     assert!(kept(&found, 1), "{:?}", requires(&found));
     let unseen = run(unchanged, gap(PAGE, "shop.unseen"), rooted()).unwrap_or_else(failed);
     assert!(kept(&unseen, 1), "{:?}", requires(&unseen));
-}
-
-#[test]
-fn an_ambiguous_owner_cannot_release_a_pair() {
-    let overlap = |contract: &mut Vec<(&'static str, Value)>| {
-        // The root claims `INDEX` too: the module has two owners.
-        contract[0].1["modules"] = json!([INDEX, MAIN.0]);
-    };
-    let found = run(overlap, gap(INDEX, ORDER), rooted()).unwrap_or_else(failed);
-    assert_eq!(word(&found, "REQUIRES"), "UNKNOWN");
 }
 
 #[test]

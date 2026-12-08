@@ -33,6 +33,10 @@ fn texts(gaps: &[String]) -> Vec<&str> {
 }
 
 /// The H-typescript contract without the two rules that name modules.
+#[expect(
+    clippy::ptr_arg,
+    reason = "one closure type with the other changes in `both`"
+)]
 fn unnamed(contract: &mut Vec<(&'static str, Value)>) {
     if let Some(rules) = contract[0].1["rules"].as_array_mut() {
         rules.retain(|rule| rule["id"] != "DOMAIN-NO-DATA" && rule["id"] != "DATA-PEERS");

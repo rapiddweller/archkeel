@@ -8,11 +8,8 @@
 use archkeel_model::{Cause, Model, Part, Reason};
 use serde_json::{json, Value};
 
-const PAGE_MODULE: &str = "shop.src.presentation.page_x2e_ts";
-const MAIN_MODULE: &str = "shop.src.main_x2e_ts";
-
 use crate::direction_tests::unchanged;
-use crate::gap_scope_tests::{failed, rooted, run, Run};
+use crate::gap_scope_tests::{failed, gap, rooted, run, Run};
 use crate::tests::{contract, reply, shop_settings};
 
 fn reason(found: &Run, rule: &str) -> Option<Reason> {
@@ -105,27 +102,28 @@ fn a_planned_claimless_component_withholds_the_interface_receipt_too() {
 
 #[test]
 fn an_unowned_module_withholds_the_receipt_of_requires() {
-    // presentation claims `main` too: the module has two owners.
-    let unowned = |contract: &mut Vec<(&'static str, Value)>| {
-        contract[3].1["modules"] = json!([PAGE_MODULE, MAIN_MODULE]);
-    };
-    let found = run(unowned, unchanged, rooted()).unwrap_or_else(failed);
-    assert_eq!(
+    // v6 plant: the gap names a module that has no file (`shop.src.ghost`); it lies below no directory, so no
+    // component owns it, and the receipt of REQUIRES stays open: the pair gap holds the rule, never a PASS. A
+    // v6 reply cannot give a module of the graph no file, so the receipt text "a module has not exactly one owner"
+    // is no longer reachable from a tree.
+    let found = run(
+        unchanged,
+        gap("shop.src.ghost", "shop.src.ghost2"),
+        rooted(),
+    )
+    .unwrap_or_else(failed);
+    assert!(matches!(
         reason(&found, "REQUIRES"),
-        receipt("a module has not exactly one owner")
-    );
+        Some(Reason::NotComplete(Cause::PairGaps(_)))
+    ));
 }
 
 #[test]
 fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
-    let contract = contract(|contract| {
-        contract[3].1["modules"] = json!([PAGE_MODULE, MAIN_MODULE]);
-        crate::tests::add_planned(contract);
-    })
-    .unwrap();
+    let contract = contract(crate::tests::add_planned).unwrap();
     let model = Model::derive(
         &contract,
-        &reply(unchanged).unwrap(),
+        &reply(gap("shop.src.ghost", "shop.src.ghost2")).unwrap(),
         crate::tests::unrooted_settings(),
     )
     .unwrap();
@@ -142,9 +140,6 @@ fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
             holds.contains(&Cause::Receipt(PLANNED).into()),
             "{id}: {holds:?}"
         );
-        if id == "REQUIRES" {
-            assert!(holds.contains(&Cause::Receipt("a module has not exactly one owner").into()));
-        }
     }
 }
 

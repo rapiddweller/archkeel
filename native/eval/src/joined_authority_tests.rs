@@ -28,7 +28,7 @@ fn joined(rules: &[Value], change: fn(&mut Vec<(&'static str, Value)>)) -> (Stri
         part("src/domain", Cross::Holds),
     ])
     .expect("the parts join");
-    let model = Model::of(&contract, graph, None)
+    let model = Model::of_directories(&contract, graph, None)
         .map_err(|refused| refused.1)
         .expect("the model");
     let outcomes = crate::evaluate(&model, None);

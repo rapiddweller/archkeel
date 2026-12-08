@@ -66,7 +66,7 @@ pub(crate) fn unread(part: Part) -> Reason {
     Reason::Unsupported(Unsupported::ScopeProof(part))
 }
 
-pub(crate) fn add_rule(contract: &mut Vec<(&'static str, Value)>, rule: Value) {
+pub(crate) fn add_rule(contract: &mut [(&'static str, Value)], rule: Value) {
     if let Some(rules) = contract[0].1["rules"].as_array_mut() {
         rules.push(rule);
     }

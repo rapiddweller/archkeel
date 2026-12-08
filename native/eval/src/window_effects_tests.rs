@@ -164,10 +164,18 @@ fn execution_contract(public: Value, through: Value) -> Option<archkeel_contract
             .as_array_mut()
             .unwrap()
             .retain(|rule| rule["id"] == "REQUIRES" || rule["id"] == "LAYOUT");
-        // Publication is the `modules` of `domain`; the grant of `presentation` names modules of it.
-        contract[1].1["modules"] = public;
-        contract[3].1["requires"] = json!([{"component": "domain", "rationale": "Use it.",
-            "through": [], "modules": through}]);
+        // Publication is the `modules` of `domain`; the grant of `presentation` names modules of it. An empty
+        // list is no v6 list: no publication is a module that nothing uses, and no grant names no module.
+        contract[1].1["modules"] = if public == json!([]) {
+            json!(["shop.src.domain.unpublished"])
+        } else {
+            public
+        };
+        let mut grant = json!({"component": "domain", "rationale": "Use it.", "through": []});
+        if through != json!([]) {
+            grant["modules"] = through;
+        }
+        contract[3].1["requires"] = json!([grant]);
     })
 }
 

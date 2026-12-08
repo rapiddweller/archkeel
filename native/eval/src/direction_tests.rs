@@ -156,7 +156,7 @@ pub(crate) fn records(value: &mut Value) -> &mut Vec<Value> {
 /// domain.repository` (a type-only re-export), 7 `presentation.page -> domain.index`.
 pub(crate) const PAGE_IMPORT: usize = 7;
 
-pub(crate) fn rule(contract: &mut Vec<(&'static str, Value)>, id: &str) -> Option<usize> {
+pub(crate) fn rule(contract: &mut [(&'static str, Value)], id: &str) -> Option<usize> {
     contract[0].1["rules"]
         .as_array()?
         .iter()
@@ -252,37 +252,6 @@ fn an_allowed_source_is_an_exact_module_not_a_prefix() {
     );
     let found = seen("DOMAIN-NO-DATA", prefix, reply, PLAIN).map(|s| s.0);
     assert_eq!(found.as_deref(), Some("FAIL"));
-}
-
-#[test]
-fn a_whole_package_ban_selects_the_exact_modules_of_the_target_component() {
-    // `data` also claims `shop.src.main_x2e_ts` exactly; `presentation.page` imports it.
-    let claim = |c: &mut Vec<(&'static str, Value)>| {
-        if let Some(node) = crate::tests::node_of(c, "data") {
-            node["modules"] = json!([
-                LOCAL.0,
-                "shop.src.data.remote_x2e_ts",
-                "shop.src.main_x2e_ts"
-            ]);
-        }
-        if let Some(rules) = c[0].1["rules"].as_array_mut() {
-            rules.push(json!({"id": "PAGE-NO-DATA", "kind": "forbidden_dependency",
-                "rationale": "r", "provenance": ["p"], "decided_by": "architect",
-                "source": "shop.src.presentation", "target": "shop.src.data",
-                "include_type_checking": true, "allowed_sources": []}));
-        }
-    };
-    let page = point(PAGE_IMPORT, MAIN.0, MAIN.1, false);
-    let found = seen("PAGE-NO-DATA", claim, page.clone(), PLAIN).map(|s| (s.0, s.2));
-    let edge = "shop.src.presentation.page_x2e_ts -> shop.src.main_x2e_ts".to_owned();
-    assert_eq!(found, Some(("FAIL".to_owned(), vec![edge])));
-    // An exact target selects only its own name: the pair is not the whole component.
-    let exact = both(
-        claim,
-        set_rule("PAGE-NO-DATA", "target_match", json!("exact")),
-    );
-    let found = seen("PAGE-NO-DATA", exact, page, PLAIN).map(|s| s.0);
-    assert_ne!(found.as_deref(), Some("FAIL"));
 }
 
 #[test]

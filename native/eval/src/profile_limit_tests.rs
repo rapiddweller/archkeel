@@ -151,6 +151,33 @@ fn an_interface_boundary_without_the_feature_holds_only_itself() {
     }
 }
 
+/// v6: a symbol is the binding of an operation of a component, and a grant names the operation.
+fn symbol_ports(nodes: &mut [(&'static str, Value)]) {
+    for (directory, name, binding) in [
+        (
+            "src/domain",
+            "use_order",
+            "shop.src.domain.order_x2e_ts:Order",
+        ),
+        (
+            "src/presentation",
+            "show",
+            "shop.src.presentation.page_x2e_ts:Export",
+        ),
+        ("src/data", "run", "shop.src.data.local_x2e_ts:Export"),
+    ] {
+        let Some((_, node)) = nodes.iter_mut().find(|(path, _)| *path == directory) else {
+            continue;
+        };
+        node["provides"] =
+            json!([{"id": "ports", "operations": [{"name": name, "binding": binding}]}]);
+        if directory != "src/domain" {
+            node["requires"] = json!([{"component": "domain", "rationale": "Use it.",
+                "through": ["ports.use_order"]}]);
+        }
+    }
+}
+
 #[test]
 fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
     let reply = reply(|value| {
@@ -162,18 +189,7 @@ fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
     .unwrap();
     for reverse in [false, true] {
         let contract = contract(|value| {
-            for (directory, module) in [
-                ("src/presentation", "shop.src.presentation.page_x2e_ts"),
-                ("src/data", "shop.src.data.local_x2e_ts"),
-            ] {
-                let node = &mut value
-                    .iter_mut()
-                    .find(|(path, _)| *path == directory)
-                    .unwrap()
-                    .1;
-                node["requires"][0]["through"] = json!(["shop.src.domain.order_x2e_ts:Order"]);
-                node["public"] = json!([format!("{module}:Export")]);
-            }
+            symbol_ports(value);
             add_rule(value, head("BOUNDARY", "interface_boundary"));
             if reverse {
                 value[1..].reverse();
@@ -196,11 +212,13 @@ fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
                     _ => None,
                 })
                 .collect();
-            assert_eq!(
-                subjects,
-                ["presentation", "data"].into(),
-                "{reverse}: {id}: {holds:?}"
-            );
+            // REQUIRES reads the grants of `presentation` and `data`; BOUNDARY also reads the symbol that `domain` provides.
+            let expected: std::collections::BTreeSet<&str> = if id == "BOUNDARY" {
+                ["presentation", "data", "domain"].into()
+            } else {
+                ["presentation", "data"].into()
+            };
+            assert_eq!(subjects, expected, "{reverse}: {id}: {holds:?}");
         }
     }
 }
