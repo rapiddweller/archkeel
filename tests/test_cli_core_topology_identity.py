@@ -281,6 +281,11 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     edges[0].pop("target_part")
     with pytest.raises(CoreError, match="end names no part"):
         frame_topology(frame, {})
+    # Unresolved evidence is a gap, not an invalid frame: an external end that no part lists, with no
+    # target part, is accepted.
+    edges[0]["resolution"] = "external"
+    assert frame_topology(frame, {}) is not None
+    edges[0]["resolution"] = "resolved"
     # A target part that does not exist in the frame's modules is refused.
     edges[0]["target_part"] = "elsewhere"
     with pytest.raises(CoreError, match="end is not listed in its declared part"):
