@@ -65,6 +65,8 @@ class Editor:
         return self.text("ce-pending")
 
     def save(self) -> None:
+        # A click on a disabled button is lost: wait until the staged edit has enabled Save.
+        self.wait("document.getElementById('ce-save')?.disabled === false")
         self.press("ce-save")
         self.wait(
             "document.getElementById('ce-pending')?.innerText.startsWith('0 pending')"

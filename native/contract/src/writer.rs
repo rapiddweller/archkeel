@@ -20,7 +20,6 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::node6_parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
@@ -101,62 +100,12 @@ pub struct Receipt {
     pub files: Vec<String>,
 }
 
-/// One position of the layout file.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Place {
-    id: String,
-    x: f64,
-    y: f64,
-}
-
 /// The revision of a repository that holds no Contract: what `init_contract` expects.
 pub(crate) const NO_CONTRACT_REVISION: &str = "none";
 
-/// A typed edit. One operation changes one file.
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Edit {
-    /// Create the root document of a new Contract. It refuses when a Contract exists.
-    InitContract {
-        id: String,
-        responsibilities: Vec<String>,
-    },
-    AddComponent {
-        directory: String,
-        id: String,
-        responsibilities: Vec<String>,
-    },
-    AddResponsibility {
-        component: String,
-        text: String,
-    },
-    RemoveResponsibility {
-        component: String,
-        text: String,
-    },
-    AddInterface {
-        component: String,
-        id: String,
-        operation: Value,
-    },
-    AddOperation {
-        component: String,
-        interface: String,
-        operation: Value,
-    },
-    AddType {
-        component: String,
-        data_type: Value,
-    },
-    AddGrant {
-        component: String,
-        grant: Value,
-    },
-    SetLayout {
-        positions: Vec<Place>,
-    },
-}
+#[path = "writer_edit.rs"]
+mod edits;
+use edits::Edit;
 
 #[path = "writer_revision.rs"]
 mod revision_read;
@@ -172,17 +121,6 @@ fn file_of(documents: &BTreeMap<String, Value>, component: &str) -> Result<Strin
         .find(|(_, document)| document["id"] == component)
         .map(|(file, _)| file.clone())
         .ok_or_else(|| WriteError::Invalid(format!("no component {component:?}")))
-}
-
-fn list<'a>(document: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>, WriteError> {
-    let object = document
-        .as_object_mut()
-        .ok_or_else(|| WriteError::Invalid("a node is an object".to_owned()))?;
-    object
-        .entry(key)
-        .or_insert_with(|| json!([]))
-        .as_array_mut()
-        .ok_or_else(|| WriteError::Invalid(format!("{key} is not a list")))
 }
 
 /// A directory below the repository with plain names only: no escape, no hidden part, no empty part.
@@ -201,62 +139,6 @@ fn safe_directory(directory: &str) -> Result<(), WriteError> {
         Err(WriteError::Unsafe(format!(
             "the directory {directory:?} is not a plain repository directory"
         )))
-    }
-}
-
-impl Edit {
-    /// The component that this edit changes inside its own file; `None` for an edit of another kind.
-    fn component(&self) -> Option<&str> {
-        match self {
-            Edit::AddResponsibility { component, .. }
-            | Edit::RemoveResponsibility { component, .. }
-            | Edit::AddInterface { component, .. }
-            | Edit::AddOperation { component, .. }
-            | Edit::AddType { component, .. }
-            | Edit::AddGrant { component, .. } => Some(component),
-            Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => None,
-        }
-    }
-
-    /// Change the document of the component. The typed reader checks the result afterwards.
-    fn apply(self, document: &mut Value) -> Result<(), WriteError> {
-        match self {
-            Edit::AddResponsibility { text, .. } => {
-                list(document, "responsibilities")?.push(json!(text))
-            }
-            Edit::RemoveResponsibility { component, text } => {
-                let items = list(document, "responsibilities")?;
-                let before = items.len();
-                items.retain(|item| item != &json!(text));
-                if items.len() == before {
-                    return Err(WriteError::Invalid(format!(
-                        "{component:?} has no such responsibility"
-                    )));
-                }
-            }
-            Edit::AddInterface { id, operation, .. } => {
-                list(document, "provides")?.push(json!({"id": id, "operations": [operation]}));
-            }
-            Edit::AddOperation {
-                component,
-                interface,
-                operation,
-            } => {
-                let found = list(document, "provides")?
-                    .iter_mut()
-                    .find(|item| item["id"] == interface);
-                let Some(found) = found else {
-                    return Err(WriteError::Invalid(format!(
-                        "{component:?} has no interface {interface:?}"
-                    )));
-                };
-                list(found, "operations")?.push(operation);
-            }
-            Edit::AddType { data_type, .. } => list(document, "types")?.push(data_type),
-            Edit::AddGrant { grant, .. } => list(document, "requires")?.push(grant),
-            Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => {}
-        }
-        Ok(())
     }
 }
 
