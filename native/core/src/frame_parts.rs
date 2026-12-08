@@ -147,6 +147,9 @@ pub(super) struct UnsupportedParts {
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct SelfTest {
     pub(super) contract: ContractCheck,
+    /// The directories that the root `scan.exclude` took out of the node walk, and how many node files it skipped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) node_walk: Option<crate::contract::NodeWalk>,
     pub(super) reply: ReplyCheck,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) collect: Option<Collect>,

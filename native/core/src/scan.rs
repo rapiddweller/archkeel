@@ -225,6 +225,9 @@ fn one(
 }
 
 #[cfg(test)]
+#[path = "scan_parts_mixed_tests.rs"]
+mod parts_mixed_tests;
+#[cfg(test)]
 #[path = "scan_parts_tests.rs"]
 mod parts_tests;
 
