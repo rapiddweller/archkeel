@@ -13,6 +13,7 @@ from queue import Empty, Queue
 
 import pytest
 from explorer_support import browser
+from shop_system import SHOP_PART
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.cli import core_explorer, core_only
@@ -42,7 +43,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
 
     launch = core_explorer.launch
     with _scan(release_core, tmp_path / "cache", _plants()) as first:
-        project = ProjectRoot.of(first.root, None)
+        project = ProjectRoot.of(first.root, SHOP_PART)
         published: list[Path] = []
         original = core_explorer._publish
 
@@ -107,7 +108,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                         project,
                         release_core,
                         scan,
-                        lambda _page, _frame: ("", ("report", b"")),
+                        True,
                     )
                     try:
                         server = await asyncio.to_thread(ready.get, True, 15)

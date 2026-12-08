@@ -75,7 +75,7 @@ def test_real_call_candidate_count_and_original_fields_match_all_queries(
         explorer_mcp._query_tools(Server(), scan.snapshot, scan.root)
         assert registered["relations"](source, "out") == answer
         with (
-            _ExplorerServer(scan.snapshot, scan.root, None, 0) as server,
+            _ExplorerServer(scan.snapshot, scan.root, 0) as server,
             ThreadPoolExecutor() as pool,
         ):
             running = pool.submit(server.serve_forever)
@@ -158,7 +158,7 @@ def test_real_saved_story_keeps_published_call_across_adapters(
         explorer_mcp._story_tools(Server(), scan.snapshot, scan.root)
         assert registered["story_read"]("call-proof") == checked
         with (
-            _ExplorerServer(scan.snapshot, scan.root, None, 0) as server,
+            _ExplorerServer(scan.snapshot, scan.root, 0) as server,
             ThreadPoolExecutor() as pool,
         ):
             running = pool.submit(server.serve_forever)

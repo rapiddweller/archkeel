@@ -18,7 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from test_report_gallery_sources import _git, _upstream
+from test_cli_fixture_source_pins import _git, _upstream
 
 from tools import fixture_source, fixture_tree
 from tools.fixture_source import SourceError, checkout, verify_checkout

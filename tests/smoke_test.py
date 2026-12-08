@@ -137,7 +137,7 @@ def commands() -> None:
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
         # Studio reads every static route at startup.
-        with _ExplorerServer(root / "unused.db", root, None, 0) as studio:
+        with _ExplorerServer(root / "unused.db", root, 0) as studio:
             assert studio.assets["/"][0]
         clean_typescript_project(root)
         version = cli("--version")

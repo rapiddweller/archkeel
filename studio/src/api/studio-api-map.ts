@@ -1,5 +1,5 @@
 import type { MapResponse } from "../model/studio-model.js";
-import generatedValidator, { lastErrors } from "./map-page-validate.js";
+import generatedValidator from "./map-page-validate.js";
 import { isRelationKind, isResolution } from "./studio-api-source.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
 
@@ -7,8 +7,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// The generated validator keeps the errors of its last call in one module slot; `lastErrors` reads it.
-const validateMapPage: (value: unknown) => boolean = generatedValidator;
+// The generated validator is standard ajv output: it leaves the errors of its last call on `errors`.
+interface SchemaError { instancePath: string; message?: string; params?: { additionalProperty?: string } }
+type MapValidator = ((value: unknown) => boolean) & { errors?: SchemaError[] | null };
+const validateMapPage: MapValidator = generatedValidator;
 
 // What the schema leaves open in a map node and in a map edge (AD-3419). Field types are the schema's; these checks
 // stay with the client: the `TypeShape` grammar, the relation vocabulary and one rule that joins two fields.
@@ -59,7 +61,7 @@ function clientChecks(value: unknown, parent: string, view: string, cursor: stri
 
 
 function schemaError(): string {
-  const first = lastErrors()?.[0];
+  const first = validateMapPage.errors?.[0];
   return first
     ? `Invalid map reply: ${first.instancePath || "/"} ${first.message}${first.params?.additionalProperty ? ` (${first.params.additionalProperty})` : ""}`
     : "Invalid map reply: the schema refused it.";
@@ -67,7 +69,7 @@ function schemaError(): string {
 
 /**
  * The map reply is valid when the schema accepts it and the client checks hold. `why` receives the reason of a failure
- * at once, so no later call can read the error of an earlier one (the validator keeps its errors in one slot).
+ * at once, so no later call can read the error of an earlier one (the validator keeps the errors of its last call on one property).
  */
 export function isMapPage(
   value: unknown, parent: string, view: string, cursor: string | null, limit: number, why: (reason: string) => void,

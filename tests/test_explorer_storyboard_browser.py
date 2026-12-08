@@ -89,7 +89,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
             _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
         ),
     )
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -264,7 +264,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     monkeypatch.setattr(core_explorer_http, "query", source_reply)
-    with core_explorer_http._ExplorerServer(snapshot, tmp_path, None, 0) as server:
+    with core_explorer_http._ExplorerServer(snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -336,7 +336,7 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
 
     monkeypatch.setattr(core_explorer_http, "list_stories", stories)
     monkeypatch.setattr(core_explorer_http, "query", query)
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -390,7 +390,7 @@ def test_late_story_response_does_not_replace_newer_architecture(
             _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
         ),
     )
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -443,7 +443,7 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
     )
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     monkeypatch.setattr(core_explorer_http, "_create_story", draft)
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

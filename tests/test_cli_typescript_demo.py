@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 from core_support import run
+from matrix_support import ROOT, showcase_runs
 
 from archkeel.cli import core_only
 from tools.fixture_tree import fixture_tree
-from tools.report_gallery import ROOT, showcase_runs, violation_block
 
 
 def _at(location: dict, site: dict) -> bool:
@@ -40,11 +40,8 @@ def test_checkout_keeps_http_types_out_of_the_domain(
     entry = {entry["name"]: entry for entry in showcase_runs()}[name]
     source = ROOT / "fixtures" / entry["root"]
     plant = entry.get("plant")
-    page = tmp_path / "report.html"
     with fixture_tree(source, plant["edits"]) if plant else nullcontext(source) as root:
-        code, envelope = run(
-            "report", "--root", str(root), "--output", str(page), "--format", "html", "--topology"
-        )
+        code, envelope = run("report", "--root", str(root), "--topology")
     frame = envelope["frame"]
     rule = "CHECKOUT-DOMAIN-NO-HTTP"
     assert code == exit_code and envelope["status"] == status
@@ -65,7 +62,6 @@ def test_checkout_keeps_http_types_out_of_the_domain(
             _at(frame["locations"][key], {"path": "src/domain/order.ts", "line": 1})
             for key in detail["evidence"]
         )
-        assert violation_block(page, plant) is not None
     else:
         [edge] = frame["topology"]["edges"]
         assert (edge["source"], edge["target"], edge["resolution"]) == (

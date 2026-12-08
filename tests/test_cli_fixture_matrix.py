@@ -18,13 +18,12 @@ from pathlib import Path
 
 import pytest
 from core_support import run
-from explorer_support import browser, serve
+from matrix_support import MATRIX, load_runs
 from test_cli_native_python_imports import command
 
 from archkeel.cli import core_only
 from tools import fixture_source
 from tools.fixture_tree import fixture_tree
-from tools.report_gallery import MATRIX, load_runs
 
 FIXTURES = MATRIX.parent
 RUNS = load_runs()
@@ -80,20 +79,6 @@ def test_fixture_matches_its_product_expectation(
         text = command(
             release_core, root, "--text", "--all", *flags, verb=entry["command"], timeout=timeout
         )
-        if entry.get("showcase", True):
-            page = tmp_path / "report.html"
-            html = command(
-                release_core,
-                root,
-                "--json",
-                "--output",
-                str(page),
-                "--format",
-                "html",
-                *flags,
-                verb=entry["command"],
-                timeout=timeout,
-            )
     expected = entry.get("expect", {})
     exit_code = (
         expected["exit_code"]
@@ -112,34 +97,6 @@ def test_fixture_matches_its_product_expectation(
         assert text.returncode == exit_code, text.stdout + text.stderr
         return
     assert envelope["status"] == entry["intent"]
-    if entry.get("showcase", True):
-        assert html.returncode == exit_code, html.stdout + html.stderr
-        assert page.is_file(), html.stdout + html.stderr
-        if entry["intent"] == "CONDITIONAL_PASS":
-            with serve(tmp_path) as base, browser(tmp_path / "profile") as viewer:
-                viewer.open(f"{base}/report.html")
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.components.every(c => c.status === undefined)"
-                )
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.cells.every(c => c.status == null)"
-                )
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.levels.every("
-                    "level => level.edges.every(edge => edge.status === undefined))"
-                )
-                assert (
-                    viewer.evaluate("ArchkeelFlow.reportScene.atlas.status") == "CONDITIONAL PASS"
-                )
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.rule_assessments"
-                    ".some(rule => rule.status === 'CONDITIONAL_PASS')"
-                )
-                rendered = viewer.evaluate("document.body.innerText")
-                assert "CONDITIONAL PASS" in rendered
-                for premises in expected.get("premises", {}).values():
-                    for premise in premises:
-                        assert premise in rendered
     frame = envelope["frame"]
     if entry["name"] == "K-python-realworld":
         sites = {

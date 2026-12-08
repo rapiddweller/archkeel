@@ -1,0 +1,85 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""The `verification` query reads the key of the stored frame: real core, snapshot, query.
+
+Nothing in the query counts or decides: the counts, the findings and the gaps are the words of the
+core. A snapshot is `current` only while its inputs match the tree; a snapshot of a Discovery has
+no verdict. Not claimed: the pages of the Studio view (the view tests read the same reply).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from test_explorer_verdict import ENTITIES, EVAL_LINE, _plants, _scan
+
+from archkeel.explorer_queries import query
+from archkeel.explorer_store import SnapshotIdentity
+
+WORDS = {"PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"}
+
+
+def _both(core: Path, cache: Path):
+    """A shop with proven violations and an unmeasured `eval`: a FAIL beside an UNKNOWN."""
+    files = _plants()
+    files[ENTITIES] = files[ENTITIES] + EVAL_LINE
+    return _scan(core, cache, files)
+
+
+def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _both(release_core, tmp_path / "cache") as scan:
+        reply = scan.ask("verification", limit=200)
+    verification = reply["verification"]
+    assert reply["kind"] == "current" and verification["kind"] == "current"
+    assert verification["status"] == "FAIL"
+    counts = verification["counts"]
+    assert set(counts) == WORDS and counts["FAIL"] >= 1 and counts["UNKNOWN"] >= 1
+    assert verification["findings_count"] == len(verification["findings"]) >= 1
+    assert all(row["status"] == "FAIL" and row["locations"] for row in verification["findings"])
+    assert verification["unknown"], "the unmeasured part is listed, not hidden in the FAIL"
+    assert {row["rule"] for row in verification["unknown"]}.isdisjoint(
+        {row["rule"] for row in verification["findings"]}
+    ) or counts["UNKNOWN"] >= 1
+
+
+def test_the_rows_are_paged_by_the_cursor_without_a_gap_or_a_repeat(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _both(release_core, tmp_path / "cache") as scan:
+        full = scan.ask("verification", limit=200)["verification"]["findings"]
+        seen: list[object] = []
+        cursor = ""
+        while True:
+            page = scan.ask("verification", limit=1, cursor=cursor)
+            seen += page["verification"]["findings"]
+            cursor = page["next_cursor"]
+            if cursor is None:
+                break
+    assert seen == full
+
+
+def test_a_changed_tree_makes_the_snapshot_historical(release_core: Path, tmp_path: Path) -> None:
+    with _both(release_core, tmp_path / "cache") as scan:
+        (scan.root / ENTITIES).write_text("# changed after the scan\n", encoding="utf-8")
+        reply = scan.ask("verification")
+    assert reply["kind"] == "historical" and reply["verification"]["kind"] == "historical"
+    assert reply["freshness"] == "stale"
+
+
+def test_a_snapshot_without_a_current_identity_is_never_called_current(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _both(release_core, tmp_path / "cache") as scan:
+        reply = query(scan.snapshot, scan.root, "verification", {}, current=None)
+    assert reply["kind"] == "historical"
+
+
+def test_a_frame_without_the_key_gives_no_verdict(tmp_path: Path) -> None:
+    from studio_dataset import publish, topology
+
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False), verified=False)
+    reply = query(snapshot, tmp_path, "verification", {}, current=SnapshotIdentity("a", "b", "c"))
+    assert reply["kind"] == "discovery" and reply["verification"] is None

@@ -64,7 +64,7 @@ def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path, tail: bytes)
 
     explorer_mcp._query_tools(Server(), path, tmp_path)
     assert registered["source"]("ref", start=1, limit=4) == answer
-    with _ExplorerServer(path, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(path, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -93,8 +93,8 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             node_file.rename(node_file.with_name("unused-contract.json"))
         options = parse(["explore", "--root", str(root), "--discovery", "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        _, _, project, binary, scan, report = launched[0]
-        assert report is None
+        _, _, project, binary, scan, verified = launched[0]
+        assert verified is False
         path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=True)
         overview = query(path, root, "overview", {})
         assert overview["items"]
@@ -140,7 +140,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
 
         explorer_mcp._verdict_tools(Server(), path, root)
         assert registered["windows"]("service", limit=50) == answer
-        with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        with _ExplorerServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -190,7 +190,7 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
     explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
     assert registered["findings"](rule) == answer
     with (
-        _ExplorerServer(broken.snapshot, broken.root, None, 0) as server,
+        _ExplorerServer(broken.snapshot, broken.root, 0) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)
@@ -234,7 +234,7 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint
 
     explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
     with (
-        _ExplorerServer(broken.snapshot, broken.root, None, 0) as server,
+        _ExplorerServer(broken.snapshot, broken.root, 0) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)
@@ -280,7 +280,7 @@ def test_real_parse_gap_keeps_subjects_and_detail_in_mcp_and_http(
         explorer_mcp._verdict_tools(Server(), scan.snapshot, scan.root)
         assert registered["unknowns"](gap["kind"]) == answer
         with (
-            _ExplorerServer(scan.snapshot, scan.root, None, 0) as server,
+            _ExplorerServer(scan.snapshot, scan.root, 0) as server,
             ThreadPoolExecutor() as pool,
         ):
             running = pool.submit(server.serve_forever)

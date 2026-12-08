@@ -1,0 +1,148 @@
+{
+ "G": {
+  "AssessmentChange": {
+   "MATCHED": "matched",
+   "MISSING": "missing",
+   "UNEXPECTED": "unexpected",
+   "CHANGED": "changed",
+   "AMBIGUOUS": "ambiguous",
+   "UNAVAILABLE": "unavailable"
+  },
+  "AssessmentStatus": {
+   "PASS": "pass",
+   "FAIL": "fail",
+   "UNKNOWN": "unknown"
+  },
+  "AtlasDeviationKind": {
+   "ALLOWED_UNUSED": "allowed_unused",
+   "UNDECLARED": "undeclared"
+  },
+  "ComponentRole": {
+   "COMPONENT": "component",
+   "INTERFACE": "interface",
+   "CONTRACT": "contract",
+   "PROJECTION": "projection",
+   "FOUNDATION": "foundation"
+  },
+  "EntityKind": {
+   "COMPONENT": "component",
+   "PACKAGE": "package",
+   "MODULE": "module",
+   "CLASS": "class",
+   "INTERFACE": "interface",
+   "ENUM": "enum",
+   "MIXIN": "mixin",
+   "ENUM_LITERAL": "enum_literal",
+   "METHOD": "method",
+   "FUNCTION": "function",
+   "ATTRIBUTE": "attribute",
+   "TYPE_ALIAS": "type_alias",
+   "CONSTANT": "constant",
+   "BINDING": "binding",
+   "SYMBOL": "symbol"
+  },
+  "GraphSchemaVersion": {
+   "V1_2_0": "1.2.0",
+   "V1_1_0": "1.1.0",
+   "V1_0_0": "1.0.0"
+  },
+  "ModifierKind": {
+   "ABSTRACT": "abstract",
+   "STATIC": "static",
+   "CLASS": "class",
+   "ASYNC": "async",
+   "FROZEN": "frozen",
+   "MIXIN": "mixin"
+  },
+  "OriginKind": {
+   "OBSERVED": "observed",
+   "DECLARED": "declared"
+  },
+  "ParameterKind": {
+   "POSITIONAL_ONLY": "positional_only",
+   "POSITIONAL": "positional",
+   "KEYWORD_ONLY": "keyword_only",
+   "VARARGS": "varargs",
+   "KWARGS": "kwargs",
+   "UNKNOWN": "unknown"
+  },
+  "PresenceKind": {
+   "DEFINED": "defined",
+   "REFERENCED": "referenced",
+   "PLANNED": "planned",
+   "UNSPECIFIED": "unspecified"
+  },
+  "RelationshipKind": {
+   "IMPORTS": "imports",
+   "CALLS": "calls",
+   "REFERENCES": "references",
+   "INHERITS": "inherits",
+   "REALIZES": "realizes",
+   "MIXES_IN": "mixes_in",
+   "CREATES": "creates",
+   "INSTANCE_OF": "instance_of",
+   "OWNS": "owns",
+   "REQUIRES": "requires",
+   "PUBLISHES": "publishes"
+  },
+  "ResolutionKind": {
+   "RESOLVED": "resolved",
+   "PARTIAL": "partial",
+   "UNRESOLVED": "unresolved",
+   "NOT_APPLICABLE": "not_applicable"
+  },
+  "VisibilityKind": {
+   "PUBLIC": "public",
+   "PRIVATE": "private",
+   "PROTECTED": "protected",
+   "PACKAGE": "package",
+   "UNKNOWN": "unknown"
+  },
+  "isAssessmentChange": "function",
+  "isAssessmentStatus": "function",
+  "isAtlasDeviationKind": "function",
+  "isComponentRole": "function",
+  "isEntityKind": "function",
+  "isGraphSchemaVersion": "function",
+  "isModifierKind": "function",
+  "isOriginKind": "function",
+  "isParameterKind": "function",
+  "isPresenceKind": "function",
+  "isRelationshipKind": "function",
+  "isResolutionKind": "function",
+  "isVisibilityKind": "function"
+ },
+ "S": {
+  "EdgeState": {
+   "OBSERVED": "observed",
+   "DECLARED": "declared",
+   "VIOLATION": "violation",
+   "UNDECIDED": "undecided"
+  },
+  "ModuleFileKind": {
+   "0": "NAMED",
+   "1": "PYTHON_INITIALIZER",
+   "NAMED": 0,
+   "PYTHON_INITIALIZER": 1
+  },
+  "SceneEdgeKind": {
+   "DEPENDENCY": "dependency"
+  },
+  "ViewMode": {
+   "DIAGRAM": "diagram",
+   "TARGET": "target",
+   "DIFF": "diff",
+   "ACTUAL": "actual",
+   "STRUCTURE": "structure",
+   "REVIEW": "review"
+  },
+  "classifyModuleFileName": "function",
+  "decodeAtlasDeviations": "function",
+  "decodeComparison": "function",
+  "decodeGraph": "function",
+  "decodeReport": "function",
+  "decodeViewMode": "function",
+  "isRecord": "function",
+  "projectViewMode": "function"
+ }
+}
