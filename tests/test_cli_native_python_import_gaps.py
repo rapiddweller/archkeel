@@ -24,7 +24,7 @@ def test_metadata_runtime_read_keeps_its_window(
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
-    assert any(site["path"] == "src/app/client.py" and site["line"] == 2 for site in sites)
+    assert any(site["path"] == "src/app/client/__init__.py" and site["line"] == 2 for site in sites)
 
 
 @pytest.mark.parametrize("kind", ["class", "function", "alias"])
@@ -38,7 +38,7 @@ def test_reserved_type_parameter_leaves_a_named_gap(
     config.write_text(config.read_text() + 'python = "3.12"\n')
     result = verdict(release_core, root)
     assert rows(result)["FORBID"] == "UNKNOWN"
-    assert "src/app/client.py:2" in json.dumps(result)
+    assert "src/app/client/__init__.py:2" in json.dumps(result)
 
 
 GAPS = {
@@ -139,10 +139,13 @@ def test_an_unreadable_entry_gives_no_pass(release_core: Path, tmp_path: Path, e
     finally:
         (root / entry).chmod(0o755)
     result = json.loads(done.stdout)
-    assert done.returncode == 2 and result["status"] == "UNKNOWN", result
+    assert done.returncode == 2, result
     if entry.endswith(".py"):
+        assert result["status"] == "UNKNOWN", result
         assert set(rows(result).values()) == {"UNKNOWN"}, result
         assert "src/app/locked/hidden.py" in json.dumps(result["frame"]["collection_gaps"])
     else:
         # The repository survey refuses a directory that it cannot list, before the collector.
+        # AD-735: a refusal has no verdict, so its status is null.
+        assert result["status"] is None and result["outcome"] == "command_refused", result
         assert result["refusal"]["kind"] == "collection_refused", result
