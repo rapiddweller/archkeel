@@ -213,7 +213,7 @@ impl fmt::Display for TreeError {
                 formatter.write_str(&lines.join("; "))
             }
             TreeError::MissingRoot => write!(formatter, "missing root {NODE_FILE}"),
-            TreeError::Read { path, failure } => write!(formatter, "{path:?}: {failure:?}"),
+            TreeError::Read { path, failure } => write!(formatter, "{path:?} {failure}"),
             TreeError::TooDeep { path } => write!(formatter, "directory {path:?} is too deep"),
             TreeError::Node { path, error } => write!(formatter, "{path:?}: {error}"),
             TreeError::DuplicateId {
