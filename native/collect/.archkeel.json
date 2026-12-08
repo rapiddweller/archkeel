@@ -24,17 +24,11 @@
     },
     {
       "component": "native-facts",
-      "rationale": "collect builds or reads typed evidence with the shared kernel: inside, inventory_written, matrix, reply_version, sha256_hex, source_digest, stable_id.",
+      "rationale": "Refuse a build that has a test feature, and check the source digest of a collector reply and of the compiler inputs against the content digest that the facts define (AD-406). DRAFT by intent; the architect decides.",
       "through": [
-        "public.inside",
-        "public.inventory_written",
-        "public.matrix",
-        "public.reply_version",
-        "public.sha256_hex",
-        "public.source_digest",
-        "public.stable_id"
-      ],
-      "decided_by": "agent"
+        "public.test_features",
+        "public.sha256_hex"
+      ]
     },
     {
       "component": "native-pytext",
@@ -65,22 +59,18 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "collect reads the scanned snapshot only through the snapshot reader: bounded, is_cache_tag, normpath, within.",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (AD-420), and normalise the scan roots with the snapshot rule for repository paths. DRAFT by intent; the architect decides.",
       "through": [
         "public.bounded",
-        "public.is_cache_tag",
-        "public.normpath",
-        "public.within"
-      ],
-      "decided_by": "agent"
+        "public.normpath"
+      ]
     },
     {
       "component": "native-store",
-      "rationale": "collect validates a collector reply once through the store: ingest_typed.",
+      "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides.",
       "through": [
         "public.ingest_typed"
-      ],
-      "decided_by": "agent"
+      ]
     },
     {
       "component": "native-typescript",

@@ -1,0 +1,96 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Studio and MCP show one revision of the Contract: the one on disk (AD-3207 AC-3).
+
+Real Core, real Writer, real browser. The MCP tool is the one that agents call. It is bound to
+the same repository, and the test patches the one core locator. Not claimed: the pinned snapshot of
+an MCP server (an edit does not refresh it; `contract_revision` reads the tree).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from explorer_authoring import git_diff_files, studio_editor
+from test_explorer_verification_view_browser import _clean_project, _explore_scan
+
+from archkeel import explorer_mcp
+
+B = "src/app/b/.archkeel.json"
+
+
+def _mcp(root: Path) -> dict[str, Callable]:
+    registered: dict[str, Callable] = {}
+
+    class Server:
+        def tool(self, operation: Callable) -> None:
+            registered[operation.__name__] = operation
+
+    explorer_mcp._contract_tools(Server(), root)
+    return registered
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_studio_and_mcp_show_the_same_revision_after_one_write(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        tools = _mcp(scan.root)
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            # Studio writes; MCP reads the revision that Studio shows.
+            editor.fill("ce-component", "b")
+            editor.fill("ce-resp-text", "Written by Studio.")
+            editor.press("ce-resp-add")
+            editor.save()
+            from_mcp = tools["contract_revision"]()["revision"]
+            assert from_mcp[:12] in editor.text("ce-revision")
+            assert git_diff_files(scan.root) == [B]
+            # MCP writes; Studio reads the same revision after Reload.
+            edit = {"op": "add_responsibility", "component": "b", "text": "Written by MCP."}
+            done = tools["contract_edit"](from_mcp, edit)
+            assert done["outcome"] == "applied" and done["authorized"] is False
+            editor.press("ce-reload")
+            editor.wait(
+                f"document.getElementById('ce-revision').innerText.includes('{done['revision'][:12]}')"
+            )
+            editor.fill("ce-component", "b")
+            shown = editor.text("ce-responsibilities")
+            assert "Written by Studio." in shown and "Written by MCP." in shown
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_two_edits_from_one_revision_apply_once_from_studio_and_mcp(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        tools = _mcp(scan.root)
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            loaded = tools["contract_revision"]()["revision"]
+            editor.fill("ce-component", "b")
+            editor.fill("ce-resp-text", "Studio wins or loses.")
+            editor.press("ce-resp-add")
+            edit = {"op": "add_responsibility", "component": "b", "text": "MCP wins."}
+            first = tools["contract_edit"](loaded, edit)
+            assert first["outcome"] == "applied"
+            editor.save()
+            assert editor.refusal_kind() == "conflict"
+            assert first["revision"][:12] in editor.text("ce-refusal")
+        text = (scan.root / B).read_text(encoding="utf-8")
+        assert "MCP wins." in text and "Studio wins or loses." not in text
+        # The reverse order: Studio first, then MCP from the old revision is refused as stale.
+        with studio_editor(scan, release_core, tmp_path / "profile2") as editor:
+            old = tools["contract_revision"]()["revision"]
+            editor.fill("ce-component", "b")
+            editor.fill("ce-resp-text", "Studio first.")
+            editor.press("ce-resp-add")
+            editor.save()
+            late = tools["contract_edit"](
+                old, {"op": "add_responsibility", "component": "b", "text": "MCP late."}
+            )
+            assert (late["outcome"], late["cause"]) == ("refused", "stale")
+            assert late["revision"][:12] in editor.text("ce-revision")

@@ -23,8 +23,10 @@
     },
     {
       "component": "native-dart-grammar",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-PARSE on dart-grammar, and the public list of dart-grammar as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
-      "through": []
+      "rationale": "Load the vendored Dart grammar as the one Tree-sitter language of the parser (AD-342). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.language"
+      ]
     },
     {
       "component": "native-facts",

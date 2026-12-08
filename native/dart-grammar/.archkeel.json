@@ -11,11 +11,19 @@
   "requires": [],
   "decided_by": "architect",
   "layer": "foundation",
-  "constants": [
+  "provides": [
     {
-      "name": "LANGUAGE",
-      "binding": "native.archkeel_dart_grammar:LANGUAGE",
-      "type": "text"
+      "id": "public",
+      "operations": [
+        {
+          "name": "language",
+          "binding": "native.archkeel_dart_grammar:LANGUAGE",
+          "signature": {
+            "parameters": [],
+            "returns": "text"
+          }
+        }
+      ]
     }
   ]
 }

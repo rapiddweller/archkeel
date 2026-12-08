@@ -1,0 +1,19 @@
+import { describeEdit } from "../model/contract-edit-model.js";
+import type { ContractDraft } from "./useContractDraft.js";
+
+// The draft against the loaded revision: what waits to be saved, and what the Writer applied since Studio loaded.
+export function ChangesView({ draft }: { draft: ContractDraft }) {
+  return <div id="contract-changes" className="ce">
+    <p>Loaded revision <code>{draft.tree?.revision.slice(0, 12) ?? "not read"}</code>.</p>
+    <h3>Pending ({draft.draft.length})</h3>
+    {draft.draft.length === 0 ? <p>No pending edit.</p> : <ol id="changes-pending">{draft.draft.map((edit, index) =>
+      <li key={`${index}:${describeEdit(edit)}`}>{describeEdit(edit)}{" "}
+        <button type="button" onClick={() => draft.unstage(index)}>Discard this edit</button></li>)}</ol>}
+    <button type="button" id="changes-discard" disabled={draft.draft.length === 0} onClick={draft.discard}>Discard all</button>
+    <h3>Saved in this session ({draft.applied.length})</h3>
+    {draft.applied.length === 0 ? <p>Nothing saved yet.</p> : <ol id="changes-applied">{draft.applied.map(entry =>
+      <li key={entry.to}>{describeEdit(entry.edit)} · <code>{entry.from.slice(0, 8)}</code> → <code>{entry.to.slice(0, 8)}</code> ·
+        {" "}{entry.files.join(", ")}</li>)}</ol>}
+    <p className="ce-note">The Writer applies each edit on the revision that it carries. The file shows the result; Studio keeps no copy.</p>
+  </div>;
+}

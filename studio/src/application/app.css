@@ -311,3 +311,11 @@
   .studio-status-hint { margin-inline-start: 0; }
   .studio-search-results { inset-inline: 0 auto; }
 }
+
+/* Contract editor and Changes view (Inspector tabs). */
+.ce { display: grid; gap: 6px; padding: 8px; }
+.ce h3 { margin: 8px 0 0; font-size: 13px; }
+.ce-field { display: grid; gap: 2px; font-size: 12px; }
+.ce-note { color: var(--ink-muted); font-size: 12px; }
+#ce-refusal { border: 1px solid var(--fail); padding: 6px; }
+.ce ul, .ce ol { margin: 0; padding-left: 18px; }
