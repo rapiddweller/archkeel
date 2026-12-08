@@ -263,7 +263,12 @@
           }
         },
         "contract_digest": {
-          "type": "string"
+          "type": "string",
+          "description": "The digest of the root node file: the shell binds the frame to the file it sent by it."
+        },
+        "contract_revision": {
+          "type": "string",
+          "description": "The revision of the whole contract tree (`ContractRevision`): every node file path and content. A change of any\nnode file changes it. The verification names the contract by it."
         },
         "gaps": {
           "type": "array",
@@ -292,6 +297,7 @@
         "beyond",
         "collection_gaps",
         "contract_digest",
+        "contract_revision",
         "details",
         "engine",
         "explained",
