@@ -186,7 +186,11 @@ fn the_native_workspace_collects_without_a_shell_reply() {
         }
     }
     // The root contract lives beside `native/`, not inside it.
-    fs::copy(source.join("../.archkeel.json"), root.join(".archkeel.json")).unwrap();
+    fs::copy(
+        source.join("../.archkeel.json"),
+        root.join(".archkeel.json"),
+    )
+    .unwrap();
     commit(&root);
     let identity = Identity {
         config: "native/archkeel.toml",
