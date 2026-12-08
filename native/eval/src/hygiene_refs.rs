@@ -347,9 +347,10 @@ pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
             component.path().as_deref().is_some_and(|dir| {
                 !dir.is_empty()
                     && !holds(component)
-                    && !scanned_dirs
-                        .iter()
-                        .any(|held| held.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')))
+                    && !scanned_dirs.iter().any(|held| {
+                        held.strip_prefix(dir)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                    })
             })
         })
         .map(|(index, component)| {
