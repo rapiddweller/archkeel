@@ -153,14 +153,9 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         // `_layer_order_evaluation_facts`: the selected components; the receipt cites the
         // contract file (`_layer_order_evidence`). The layer gaps are a cause of the state.
         Rule::LayerOrder(rule) => {
-            // AD-385: the receipt of an inside rule cites the file of the inside contract.
-            if model.is_mount() {
-                holds.push(Part::MountedLayerOrder.into());
-            } else {
-                let digest = model.contract().digest().as_text();
-                if model.graph().settings().contract_evidence(digest).is_none() {
-                    holds.push(Part::ContractSource.into());
-                }
+            let digest = model.contract().digest().as_text();
+            if model.graph().settings().contract_evidence(digest).is_none() {
+                holds.push(Part::ContractSource.into());
             }
             !layer_components(model.contract(), rule).is_empty()
         }

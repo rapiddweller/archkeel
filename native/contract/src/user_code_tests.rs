@@ -4,7 +4,7 @@
 
 //! The contract form of a user-code site (#2239, AD-1620): the shape and the premise.
 
-use crate::contract::parse_file;
+use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 use crate::premises::PremiseName;
 
@@ -26,7 +26,7 @@ fn contract(version: &str, reach: &str, premises: &str) -> String {
 }
 
 fn read(text: &str) -> Result<Contract, String> {
-    parse_file(text.as_bytes()).map_err(|error| error.message)
+    read_rules_and_declarations(text.as_bytes()).map_err(|error| error.message)
 }
 
 #[test]

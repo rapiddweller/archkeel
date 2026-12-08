@@ -4,7 +4,7 @@
 
 //! The contract references of AD-466 against the rules of the reference engine.
 
-use archkeel_contract::{parse, Contract, ParsedContract};
+use archkeel_contract::Contract;
 use serde_json::{json, Value};
 
 use super::{namespace, placeholder, public, rationale, repeats, responsibility};
@@ -31,13 +31,31 @@ fn rule(id: &str, kind: &str, extra: Value) -> Value {
 }
 
 fn contract(components: Vec<Value>, rules: Vec<Value>) -> Contract {
-    let value = json!({"schema_version": "3.14.0", "components": components, "rules": rules});
-    let parsed = parse(&serde_json::to_vec(&value).unwrap_or_default()).ok();
-    let complete = parsed.and_then(|parsed| match parsed {
-        ParsedContract::Complete(contract) => Some(contract),
-        ParsedContract::NeedsTree(_) => None,
-    });
-    complete.expect("a complete contract")
+    // Each component is a directory below the root node; the root holds the rules.
+    let mut root = archkeel_contract::testing::node("root");
+    root["rules"] = Value::Array(rules);
+    let mut nodes = vec![("", root)];
+    let children: Vec<(String, Value)> = components
+        .iter()
+        .map(|item| {
+            let label = item["label"].as_str().unwrap_or("c").to_owned();
+            let mut node = archkeel_contract::testing::node(&label);
+            for key in ["public", "planned", "requires", "responsibilities"] {
+                if let Some(value) = item.get(key) {
+                    node[key] = value.clone();
+                }
+            }
+            (label, node)
+        })
+        .collect();
+    nodes.extend(
+        children
+            .iter()
+            .map(|(dir, node)| (dir.as_str(), node.clone())),
+    );
+    archkeel_contract::testing::tree(&nodes)
+        .expect("a complete contract")
+        .flat_contract()
 }
 
 fn codes(found: Vec<super::Finding>) -> Vec<String> {

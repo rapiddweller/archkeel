@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::PublicItemKind;
-use crate::contract::parse_file;
+use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 use crate::rule::Rule;
 
@@ -18,7 +18,7 @@ fn contract(version: &str, extra: &str) -> String {
 const USER: &str = r#"{"symbol": "p.a:f", "consumer": "a plugin", "rationale": "Not scanned."}"#;
 
 fn read(text: &str) -> Result<Contract, String> {
-    parse_file(text.as_bytes()).map_err(|error| error.message)
+    read_rules_and_declarations(text.as_bytes()).map_err(|error| error.message)
 }
 
 #[test]

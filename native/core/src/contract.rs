@@ -147,7 +147,7 @@ pub(crate) fn load(nodes: BTreeMap<String, Vec<u8>>) -> Result<Usable, ContractS
 pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
     let root = tree.flat_contract();
     Usable {
-        uml: uml_target(&root, std::iter::empty()),
+        uml: uml_target(&root),
         root,
         holds: tree.holds().clone(),
         directories: true,
@@ -185,28 +185,17 @@ pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Resu
     Ok(usable)
 }
 
-/// The input of the one UML target row of a tree: the reference engine names one target for the
-/// declared intent of all its contracts (AD-470). The core compares the targets of the root and of
-/// each mount as one declared intent (AD-526). `None` when no contract has `declarations.uml`.
-fn uml_target<'a>(
-    root: &'a Contract,
-    mounts: impl IntoIterator<Item = &'a Contract>,
-) -> Option<UmlTarget> {
-    let target = |contract: &'a Contract| contract.declarations().as_ref()?.uml().as_ref();
-    let part = |mount: Option<usize>, contract: &'a Contract| {
-        target(contract).map(|found| UmlPart {
-            mount,
+/// The input of the one UML target row of a tree: the reference engine names one target for the declared intent
+/// of the contract (AD-470). `None` when the contract has no `declarations.uml`.
+fn uml_target(root: &Contract) -> Option<UmlTarget> {
+    let parts: Vec<UmlPart> = root
+        .declarations()
+        .as_ref()
+        .and_then(|declarations| declarations.uml().as_ref())
+        .map(|found| UmlPart {
             target: found.clone(),
         })
-    };
-    let parts: Vec<UmlPart> = std::iter::once(part(None, root))
-        .chain(
-            mounts
-                .into_iter()
-                .enumerate()
-                .map(|(at, contract)| part(Some(at), contract)),
-        )
-        .flatten()
+        .into_iter()
         .collect();
     if parts.is_empty() {
         return None;

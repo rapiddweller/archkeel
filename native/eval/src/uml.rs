@@ -46,7 +46,7 @@ pub(crate) fn decide_uml(
 ) -> UmlResult {
     let model = tree.root();
     let (comparison, holds, windows) = match target {
-        UmlTarget::Compare(declared) => match read_uml_tree(tree, declared) {
+        UmlTarget::Compare(declared) => match read_uml_tree(declared) {
             Ok(target) => {
                 let relevant = test_scope.filter(|_| reads_excluded(model, &target));
                 compare(model, &target, relevant, scope)

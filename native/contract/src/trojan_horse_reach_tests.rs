@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::contract::parse_file;
+use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 
 fn contract(version: &str, reach: &str) -> String {
@@ -20,7 +20,7 @@ fn reach(extra: &str) -> String {
 }
 
 fn read(text: &str) -> Result<Contract, String> {
-    parse_file(text.as_bytes()).map_err(|error| error.message)
+    read_rules_and_declarations(text.as_bytes()).map_err(|error| error.message)
 }
 
 #[test]

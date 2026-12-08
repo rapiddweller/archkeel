@@ -4,34 +4,34 @@
 
 //! The subject check of `rule_subject_failures` (slice S4).
 
-use archkeel_contract::{Contract, ParsedContract};
+use archkeel_contract::Contract;
 
 use super::{check, planned, Names, Subjects};
 
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 
-fn component(id: &str, packages: &str, extra: &str) -> String {
-    format!(
-        r#"{{"id": "{id}", "label": "{id}", "packages": {packages},
-        "responsibilities": ["Own it."], "forbidden_responsibilities": [],
-        "provenance": ["docs/a.md"]{extra}}}"#
-    )
+/// The contract of a root node with `rules` (JSON text of a list) and the nodes `a` and `b`, one directory each; the
+/// extra fields (JSON members, no leading comma) are added to the node `a` and `b`.
+fn two_nodes(rules: &str, extra_a: &str, extra_b: &str) -> Option<Contract> {
+    let mut root = archkeel_contract::testing::node("shop");
+    root["rules"] = serde_json::from_str(rules).ok()?;
+    let node = |id: &str, extra: &str| -> Option<serde_json::Value> {
+        let mut node = archkeel_contract::testing::node(id);
+        if !extra.is_empty() {
+            let more: serde_json::Value = serde_json::from_str(&format!("{{{extra}}}")).ok()?;
+            node.as_object_mut()?.extend(more.as_object()?.clone());
+        }
+        Some(node)
+    };
+    let (a, b) = (node("a", extra_a)?, node("b", extra_b)?);
+    archkeel_contract::testing::tree(&[("", root), ("a", a), ("b", b)])
+        .ok()
+        .map(|tree| tree.flat_contract())
 }
 
-/// A contract of two components (`a` owns `x.a`, `b` owns `x.b`) and one rule.
+/// A contract of two components `a` and `b` and one rule.
 fn contract(rule: &str, extra_a: &str) -> Option<Contract> {
-    let text = format!(
-        r#"{{"schema_version": "3.5.0", "components": [{}, {}], "rules": [{rule}]}}"#,
-        component("a", r#"["x.a"]"#, extra_a),
-        component("b", r#"["x.b"]"#, ""),
-    );
-    match archkeel_contract::parse(text.as_bytes()) {
-        Ok(ParsedContract::Complete(contract)) => Some(contract),
-        other => {
-            assert_eq!(format!("{other:?}"), "", "the contract parses");
-            None
-        }
-    }
+    two_nodes(&format!("[{rule}]"), extra_a, "")
 }
 
 fn subjects(rule: &str, modules: &[&str], builtins: &[String]) -> Option<Subjects> {
@@ -114,7 +114,7 @@ fn a_builtin_or_namespace_target_has_no_target_side() {
 fn a_planned_module_is_a_subject() {
     let rule = format!(r#"{{"id": "S", "kind": "complete_assignment", "source": "x.c", {HEAD}}}"#);
     assert_eq!(subjects(&rule, &["x.a"], &[]), Some(Subjects::Missing));
-    let planned = r#", "planned": ["x.c.later:Thing"]"#;
+    let planned = r#""provides": [{"id": "p", "operations": [{"name": "later", "binding": "x.c.later:Thing", "lifecycle": "planned"}]}]"#;
     assert_eq!(
         subjects_with(&rule, planned, &["x.a"], &[]),
         Some(Subjects::Found)

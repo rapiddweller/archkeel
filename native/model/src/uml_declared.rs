@@ -7,12 +7,9 @@
 
 use archkeel_contract::Target;
 
-/// The target of one contract of the tree: `mount` is the place of the inside contract in the walk
-/// of the tree, and `None` for the root.
+/// The target of one contract of the tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UmlPart {
-    /// The place of the contract in the walk of the tree, or `None` for the root.
-    pub mount: Option<usize>,
     /// The declared target of the contract.
     pub target: Target,
 }

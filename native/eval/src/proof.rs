@@ -30,8 +30,7 @@ use archkeel_contract::{Component, Contract, Rule};
 use crate::limits::{self, Limit};
 use crate::subjects::{self, Names, Subjects};
 use archkeel_model::{
-    claims, in_scope, Cause, Graph, Held, Model, ModelTree, Part, Producer, Reason,
-    RuntimeObservation,
+    claims, in_scope, Cause, Graph, Model, ModelTree, Part, Producer, Reason, RuntimeObservation,
 };
 
 pub(crate) struct Scope {
@@ -42,7 +41,7 @@ pub(crate) struct Scope {
 impl Scope {
     pub(crate) fn of(model: &Model, tree: Option<&ModelTree>) -> Self {
         let observed = tree.map_or_else(|| model.graph(), ModelTree::observed_graph);
-        state_with(model, tree, observed)
+        state_with(model, observed)
     }
 
     pub(crate) fn rule_holds(&self, layout: bool) -> impl Iterator<Item = &Reason> {
@@ -54,28 +53,11 @@ impl Scope {
     }
 }
 
-fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
+fn state_with(model: &Model, graph: &Graph) -> Scope {
     let contract = model.contract();
     let mut holds = Vec::new();
     let mut unread = Vec::new();
-    let mounting = contract
-        .components()
-        .iter()
-        .any(|item| item.inside().is_some());
-    if mounting && tree.is_none() {
-        unread.push(Part::MountedTree);
-    }
     holds.extend(graph.incomplete().iter().copied().map(Reason::Incomplete));
-    // Keep the aggregate for run coverage (AD-385). Rules read pairs through their own scopes.
-    if tree.is_some_and(|tree| !tree.mounts().is_empty()) {
-        let gaps = graph
-            .observed()
-            .observed_pairs()
-            .filter(|(_, _, id)| !graph.windows().contains_key(*id));
-        if let Some(held) = Held::with_ids(gaps) {
-            holds.push(Cause::PairGaps(held).into());
-        }
-    }
     if graph.observed().git_unknown() {
         holds.push(Cause::WorkTree.into());
     }
@@ -97,19 +79,6 @@ fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
     let all = names(model);
     holds.extend(rule_failures(contract, &all));
     holds.extend(split_owner(contract.components(), graph));
-    // `_inside_rule_results`: the clip and the subject check of each mount are coverage failures
-    // of the whole run; the limits of a mount hold what reads them (AD-644).
-    for mount in tree.into_iter().flat_map(ModelTree::mounts) {
-        if let Some(parent) = mount.clipped_parent() {
-            holds.push(Cause::InsideSourceDomain(parent.to_owned()).into());
-        }
-        holds.extend(split_owner(mount.contract().components(), graph));
-        let scoped = names(mount);
-        holds.extend(rule_failures(mount.contract(), &scoped));
-    }
-    if let Some(parent) = tree.and_then(ModelTree::missing_parent) {
-        unread.push(Part::MountParent(parent.to_owned()));
-    }
     Scope { holds, unread }
 }
 

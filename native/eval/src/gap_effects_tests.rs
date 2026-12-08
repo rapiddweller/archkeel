@@ -6,7 +6,7 @@
 //! The rules come from the contract of `F-architecture`, which holds a rule of each kind except
 //! `complete_requires`. `reads` takes a module name, so no reply has to hold the modules.
 
-use archkeel_contract::{head_of, Contract, ParsedContract, Rule};
+use archkeel_contract::{head_of, Contract, Rule};
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::{ExcludedSource, Facts};
 use archkeel_facts::ids::{FactId, ModuleName};
@@ -43,18 +43,12 @@ const LAYOUT: ReadSet = ReadSet {
 };
 
 pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
-    let path = format!("{ROOT}/fixtures/F-architecture/architecture-contract.json");
-    let mut value: Value = serde_json::from_slice(&std::fs::read(path)?)?;
-    // A mount needs its tree; the rules of the root contract are what this test reads.
-    for component in value["components"].as_array_mut().ok_or("components")? {
-        component
-            .as_object_mut()
-            .ok_or("component")?
-            .remove("inside");
-    }
-    value["schema_version"] = json!("3.21.0");
-    let rules = value["rules"].as_array_mut().ok_or("rules")?;
+    let mut repo = archkeel_contract::testing::repo_of_directory(
+        &std::path::Path::new(ROOT).join("fixtures/F-architecture"),
+    )?;
+    let mut root: Value = serde_json::from_slice(repo.0.get(".archkeel.json").ok_or("root node")?)?;
     let head = json!({"rationale": "r", "provenance": ["p"], "decided_by": "architect"});
+    let rules = root["rules"].as_array_mut().ok_or("rules")?;
     for mut rule in [
         json!({"id": "MODULE-CYCLES", "kind": "no_component_cycles", "level": "module"}),
         json!({"id": "REQUIRES", "kind": "complete_requires"}),
@@ -69,10 +63,10 @@ pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
         }
         rules.push(rule);
     }
-    match archkeel_contract::parse(value.to_string().as_bytes())? {
-        ParsedContract::Complete(contract) => Ok(contract),
-        _ => Err("a partial contract".into()),
-    }
+    repo.0
+        .insert(".archkeel.json".to_owned(), root.to_string().into_bytes());
+    let tree = archkeel_contract::policy::assemble_directory_tree(&repo)?;
+    Ok(tree.flat_contract())
 }
 
 fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {

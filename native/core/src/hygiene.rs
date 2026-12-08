@@ -85,20 +85,14 @@ pub(crate) fn check(
     if let Err(detail) = provenance(documents, &usable.root, models.is_some()) {
         found.provenance_gap(path, detail);
     }
-    let contracts = iter::once((path, &usable.root, None));
+    let contracts = iter::once((path, &usable.root));
     let owners = if usable.directories {
         archkeel_eval::Owners::Model
     } else {
         archkeel_eval::Owners::Declared
     };
-    for (place, contract, index) in contracts {
-        let rows = archkeel_eval::contract_hygiene(
-            contract,
-            (namespaces, sdk),
-            models,
-            owners,
-            (&[], index),
-        );
+    for (place, contract) in contracts {
+        let rows = archkeel_eval::contract_hygiene(contract, (namespaces, sdk), models, owners);
         for (finding, action) in rows.findings {
             found.defect(place, finding, action);
         }

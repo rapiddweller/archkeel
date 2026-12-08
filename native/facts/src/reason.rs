@@ -54,10 +54,6 @@ closed! {
         RuleKindNotPorted = "rule_kind_not_ported",
         /// The base reply has a gap.
         Base = "base",
-        /// An inside contract is missing.
-        InsideContractMissing = "inside_contract_missing",
-        /// An inside rule is not available.
-        InsideRule = "inside_rule",
         /// The contract tree scope is incomplete.
         TreeScope = "tree_scope",
         /// The scope proof is incomplete.

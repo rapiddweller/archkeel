@@ -5,7 +5,7 @@
 // Consumer: `declarations.premises` (contract 3.17.0, AD-764), the opt-in premises of a contract.
 
 use super::{assumption_words, PremiseName};
-use crate::contract::parse_file;
+use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 
 fn contract(version: &str, premises: &str) -> String {
@@ -19,7 +19,7 @@ const STDLIB: &str = r#"{"id": "P-1", "name": "standard_library_unchanged",
     "rationale": "No code of the project patches the standard library.", "provenance": ["d.md"]}"#;
 
 fn read(text: &str) -> Result<Contract, String> {
-    parse_file(text.as_bytes()).map_err(|error| error.message)
+    read_rules_and_declarations(text.as_bytes()).map_err(|error| error.message)
 }
 
 #[test]

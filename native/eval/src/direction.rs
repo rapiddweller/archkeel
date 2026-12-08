@@ -126,14 +126,6 @@ pub(crate) fn forbidden_holds(
             );
         }
     }
-    if *rule.indirect() && model.is_mount() {
-        holds.push(
-            Cause::Receipt(
-                "an indirect rule reads no module outside the domain of a mounted contract",
-            )
-            .into(),
-        );
-    }
     if !model
         .graph()
         .module_rows()
@@ -254,13 +246,6 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::viola
         .iter()
         .map(|component| (component.label().as_text(), component))
         .collect();
-    // AD-385: the receipt and each row of an inside rule cite the inside contract file.
-    if model.is_mount() {
-        return crate::violation::Check {
-            holds: vec![Part::MountedLayerOrder.into()],
-            ..Default::default()
-        };
-    }
     let receipt = stable_id("RULE-EVALUATION", &[IdPart::Text("root"), IdPart::Text(id)]);
     let mut found = Vec::new();
     let mut holds = Vec::new();

@@ -11,7 +11,6 @@ use archkeel_contract::{Component, Contract};
 use archkeel_facts::envelope::ExcludedSource;
 use archkeel_store::Ingested;
 
-use crate::domain::Domain;
 use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
@@ -23,20 +22,16 @@ use crate::reason::{Reason, Unsupported};
 use crate::settings::{Producer, Settings};
 
 /// The model of one contract of a run: the contract, the reply part (`Graph`), the components,
-/// the owner of each module and the state of the scope (made one time, slice S4). The model of
-/// an inside contract has the source domain of its mount (AD-385); the models of one tree share
-/// the reply part and the scope state.
+/// the owner of each module and the state of the scope (made one time, slice S4).
 #[derive(Debug)]
 pub struct Model {
     contract: Contract,
     components: Table<ComponentId, Component>,
     owners: HashMap<ModuleId, ComponentId>,
     graph: Arc<Graph>,
-    clipped_parent: Option<String>,
     pairs: Vec<PairGap>,
     pub(crate) page_boundary: PageBoundary,
     serial: u64,
-    domain: Option<Domain>,
 }
 
 /// The serial of the next model: a PASS decision names the model that made it (AD-378).
@@ -107,12 +102,6 @@ impl Model {
         static_serving: Option<&str>,
         directories: bool,
     ) -> Result<Model, Box<(Graph, Reason)>> {
-        // AD-385: the model of an inside contract needs the domain of its mount and the scope
-        // state of its tree; only `ModelTree::tree` makes it.
-        if contract.mount().is_some() {
-            let reason = Reason::Unsupported(Unsupported::InsideRule);
-            return Err(Box::new((graph, reason)));
-        }
         let components = match Model::components_of(contract) {
             Ok(components) if directories => {
                 match ownership::with_directory_claims(
@@ -135,30 +124,19 @@ impl Model {
             contract.clone(),
             components,
             Arc::new(graph),
-            None,
-            None,
             static_serving,
         ))
     }
 
-    /// The model of one contract over a shared reply part, with its source domain.
+    /// The model of one contract over a reply part.
     pub(crate) fn made(
         contract: Contract,
         components: Table<ComponentId, Component>,
         graph: Arc<Graph>,
-        clipped_parent: Option<String>,
-        domain: Option<Domain>,
         static_serving: Option<&str>,
     ) -> Model {
         let modules = graph.modules();
-        let owners = match &domain {
-            Some(domain) => {
-                let held = domain.held().iter();
-                let rows = held.filter_map(|id| modules.get(*id).map(|row| (*id, row)));
-                ownership::owners(&components, rows)
-            }
-            None => ownership::owners(&components, modules.iter()),
-        };
+        let owners = ownership::owners(&components, modules.iter());
         // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
         let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
@@ -167,11 +145,9 @@ impl Model {
             components,
             owners,
             graph,
-            clipped_parent,
             pairs,
             page_boundary,
             serial: SERIALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            domain,
         }
     }
 
@@ -197,11 +173,6 @@ impl Model {
     /// The contract of the model.
     pub fn contract(&self) -> &Contract {
         &self.contract
-    }
-
-    /// The parent key when clipping removed an outside claim.
-    pub fn clipped_parent(&self) -> Option<&str> {
-        self.clipped_parent.as_deref()
     }
 
     /// The assigned pair gaps of the run.
@@ -334,40 +305,30 @@ impl Model {
             .filter(|(id, _)| self.holds(*id) && self.owner(*id).is_none())
     }
 
-    /// True when the module lies in the source domain of this model: always for a root, and for
-    /// the model of an inside contract when its mount owns the module (`source_modules`).
-    pub fn holds(&self, module: ModuleId) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.holds(module))
+    /// True when the module is in the source of this model. A contract has one model and no mount, so this is
+    /// always true; the readers keep the call until they drop it.
+    pub fn holds(&self, _module: ModuleId) -> bool {
+        true
     }
 
-    /// True when the module of this name lies in the source domain of this model.
-    pub fn selects(&self, module: &str) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.selects(module))
+    /// True when the module of this name is in the source of this model (always: see `holds`).
+    pub fn selects(&self, _module: &str) -> bool {
+        true
     }
 
-    /// True when the declared source scope contains this name, even without an observed file.
-    pub fn source_scope_contains(&self, module: &str) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.source_scope_contains(module))
+    /// True when the declared source scope contains this name (always: see `holds`).
+    pub fn source_scope_contains(&self, _module: &str) -> bool {
+        true
     }
 
-    /// True when a package of the reply lies below a package of the parent of this mount
-    /// (`source_roots`); always for a root.
-    pub fn below_roots(&self, package: &str) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.below_roots(package))
+    /// True when a package lies below a package of the parent of a mount (always: see `holds`).
+    pub fn below_roots(&self, _package: &str) -> bool {
+        true
     }
 
-    /// The packages and the exact modules of the parent of this mount (`source_roots`,
-    /// `source_exact_modules`); none for a root.
+    /// The packages and the exact modules of the parent of a mount: none.
     pub fn parent_scopes(&self) -> (&[String], &[String]) {
-        self.domain.as_ref().map_or((&[], &[]), Domain::scopes)
+        (&[], &[])
     }
 
     /// The assumption that the collector states for its proofs (AD-540), if it states one.
@@ -378,11 +339,6 @@ impl Model {
     /// The observed files excluded from the source scope.
     pub fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources
-    }
-
-    /// True for the model of an inside contract.
-    pub fn is_mount(&self) -> bool {
-        self.domain.is_some()
     }
 }
 

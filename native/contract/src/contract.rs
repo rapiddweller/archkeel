@@ -81,42 +81,18 @@ pub(crate) fn rule_declaration_ids<'a>(
     ids
 }
 
-/// The rules and the declarations of a flat-shaped test document, read as the root node of a marker-6 tree:
-/// the grammar tests of the rules and the declarations go through the one node reader.
+/// The contract of the rules and the declarations of a test document, read as the root node of a tree.
 #[cfg(test)]
-pub(crate) fn parse_file(
+pub(crate) fn read_rules_and_declarations(
     bytes: &[u8],
 ) -> Result<crate::document::Contract, crate::error::ParseError> {
-    use crate::error::{ErrorKind, ParseError};
-    let flat: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| ParseError {
-        kind: ErrorKind::Invalid,
-        message: error.to_string(),
-    })?;
-    let mut root = serde_json::json!({
-        "schema": crate::node6_parse::NODE6_SCHEMA, "id": "shop", "responsibilities": ["Own."],
-    });
-    for key in ["rules", "declarations"] {
-        if let Some(value) = flat.get(key) {
-            root[key] = value.clone();
-        }
-    }
-    let nodes = std::collections::BTreeMap::from([(
-        ".archkeel.json".to_owned(),
-        root.to_string().into_bytes(),
-    )]);
-    struct One(std::collections::BTreeMap<String, Vec<u8>>);
-    impl crate::policy::TreeReader for One {
-        fn read(&self, path: &str) -> Result<Option<Vec<u8>>, crate::policy::ReadFailure> {
-            Ok(self.0.get(path).cloned())
-        }
-        fn child_dirs(&self, _: &str) -> Result<Vec<String>, crate::policy::ReadFailure> {
-            Ok(Vec::new())
-        }
-    }
-    crate::policy::assemble_directory_tree(&One(nodes))
+    let invalid = |message: String| crate::error::ParseError {
+        kind: crate::error::ErrorKind::Invalid,
+        message,
+    };
+    let document = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    let root = crate::testing::root_node_of_rules_and_declarations(&document);
+    crate::testing::tree(&[("", root)])
         .map(|tree| tree.flat_contract())
-        .map_err(|error| ParseError {
-            kind: ErrorKind::Invalid,
-            message: error.to_string(),
-        })
+        .map_err(|error| invalid(error.to_string()))
 }

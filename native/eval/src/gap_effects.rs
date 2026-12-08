@@ -150,9 +150,6 @@ pub(crate) fn window_ids<'m, 'r>(
 /// The applied trojan horse declarations whose stated effect meets what `rule` reads (AD-664): a PASS of
 /// the rule holds only under their premise.
 pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
-    if model.is_mount() {
-        return Vec::new();
-    }
     let reads = |module: Option<&str>| reads(model, rule, module);
     let applied = model.graph().trojan_horses().applied().iter();
     // The identity of `typing.Any` rests on every declared site, wherever it is (AD-1640).

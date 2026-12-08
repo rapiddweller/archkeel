@@ -195,3 +195,42 @@ pub fn shop_with(rules: Vec<Value>) -> Vec<(&'static str, Value)> {
     nodes[2].1["modules"] = json!([LOCAL, REMOTE]);
     nodes
 }
+
+/// The root node of a test document: the `rules` and the `declarations` of the document are copied as they are, and
+/// nothing else of the document is read. A grammar test of a rule or a declaration goes through the node reader.
+pub fn root_node_of_rules_and_declarations(document: &Value) -> Value {
+    let mut root = node("shop");
+    for key in ["rules", "declarations"] {
+        if let Some(value) = document.get(key) {
+            root[key] = value.clone();
+        }
+    }
+    root
+}
+
+/// The node files below `directory` (every `.archkeel.json`), as a repository held in memory.
+///
+/// # Errors
+/// A directory or a file cannot be read.
+pub fn repo_of_directory(directory: &std::path::Path) -> std::io::Result<Repo> {
+    let mut repo = Repo::default();
+    let mut pending = vec![directory.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(&folder)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path
+                .file_name()
+                .is_some_and(|name| name == ".archkeel.json")
+            {
+                let relative = path.strip_prefix(directory).unwrap_or(&path);
+                repo.0.insert(
+                    relative.to_string_lossy().into_owned(),
+                    std::fs::read(&path)?,
+                );
+            }
+        }
+    }
+    Ok(repo)
+}
