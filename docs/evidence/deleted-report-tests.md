@@ -53,3 +53,18 @@ test file or test, the guarantee it stated and what became of it.
 
 - "Studio: keyboard and screen-reader acceptance tests (skip to the diagram, whole names for chips and menu items)"
 - "Studio: inspector wording check (no filler word in the fact text)"
+
+## Topology and fixture-matrix tests (migrated, not deleted)
+
+These tests read the `report --topology` frame, not the HTML page. They failed because they still wrote
+the retired contract file (`architecture-contract.json`), read `COMP-*` ids, or read a scan response
+as a bare frame. Each is migrated to a marker-6 tree. Guarantees kept, with the changes below.
+
+| File / test | Guarantee | Disposition |
+|---|---|---|
+| `test_cli_report_topology.py` (budgets, forged section, old/forged topology refused, links the existing FAIL, unique module names) | The topology is a bounded read of the same run; a forged or absent section is refused; the budgets name the exact total. | COVERED, migrated: root node holds the rules; the frame is wrapped as a scan response (`wire`); mode `verification` is in the request. |
+| `test_inside_components_keep_their_mount_parent` | An inside component keeps the mount parent of its node. | RETIRED: v6 has no mount parent. The node tree is covered by `test_cli_core_inside_trees.py`. |
+| `test_a_planned_owner_...`, `test_an_external_import_...` | A planned owner owns no module; an import of a built-in is an edge. | COVERED, migrated. Changed fact: a built-in import is `builtin` and gives no component edge (`test_a_builtin_import_is_a_module_edge_and_no_component_edge`). The pseudo-component target `external` is RETIRED. |
+| `test_cli_report_topology_declared.py` | Each requirement is a row with its import count, rationale and through-items; layers state the rule; a forged row is refused. | COVERED, migrated to nodes with `requires` grants and a `layer_order` rule. The through-item is the granted operation item. |
+| `test_cli_report_topology_python.py` | A Python import of the platform or a library is typed. | COVERED, migrated. Platform imports are `builtin`, libraries are `external`; component edges hold only resolved imports (`test_the_component_edges_hold_only_the_resolved_imports`); the count of external imports on a component edge is RETIRED. |
+| `test_cli_fixture_matrix.py` | Each fixture meets its product expectation. | Reads no HTML (no page block left). Three entries fail with UNKNOWN verdicts, not with a missing report: `F-architecture`, `F-architecture-tests`, `M-review-workflow`. They belong to the fixture owner; the expectation or the fixture changes, not this test. |
