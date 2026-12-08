@@ -71,7 +71,8 @@ def _decide(base: str, tmp_path: Path) -> tuple[int, str]:
     """Run the `run:` script of the decision step as the job does."""
     [decision] = [step for step in _steps() if "id: fetch" in step]
     script = decision.split("run: |\n", 1)[1]
-    script = "\n".join(line[10:] for line in script.splitlines())
+    # The comment lines of the next step follow the script: keep the script lines only.
+    script = "\n".join(line[10:] for line in script.splitlines() if line.startswith(" " * 10))
     output = tmp_path / "output"
     output.touch()
     env = {**os.environ, "BASE": base, "GITHUB_OUTPUT": str(output)}
