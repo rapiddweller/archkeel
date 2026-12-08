@@ -1,6 +1,0 @@
-[scan]
-# AD-776: the paths below are relative to the repository root, two folders up.
-root = "../.."
-language = "python"
-namespace = "archkeel"
-roots = ["src/archkeel"]

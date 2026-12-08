@@ -168,5 +168,5 @@ roots = ["src/shop"]         # folders below the repository root; no globs
 ```
 
 Start the contract from the output of `archkeel init` on a plant, or from the
-[contract of ArchKeel itself](architecture/target/shell-contract.json). The
+[contract tree of ArchKeel itself](../.archkeel.json). The
 [reference](reference.md) lists each option and [the rules](rules.md) each rule kind.

@@ -106,7 +106,7 @@ def test_a_real_failure_names_its_edge_and_source_location(built: Path) -> None:
         )
         done = command(built / f"archkeel-core{SUFFIX}", root, "--text")
     assert done.returncode == 1, done.stdout + done.stderr
-    for text in ("REQUIRES", "app.src.a.a.ts -> app.src.b.t.ts", "src/a/a.ts:1", "Next:"):
+    for text in ("REQUIRES", "app.src.a.a.ts -> app.src.b.t.ts", "src/a/a.ts:1"):
         assert text in done.stdout
 
 
@@ -116,7 +116,7 @@ def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -
         done = command(built / f"archkeel-core{SUFFIX}", root, "--text")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "src/b/t.ts" in done.stdout
-    assert "Gaps in the scan" in done.stdout and "Next:" in done.stdout
+    assert "Coverage gaps (not violations)" in done.stdout
 
 
 def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None:

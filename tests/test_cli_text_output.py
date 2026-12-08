@@ -33,7 +33,7 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
     """Run one command line against a planted frame; the core exits 3 when the frame names parts."""
-    document = document if "verification" in document else published(document)
+    document = published(document)
     names_parts = bool(document["gaps"] or document["unsupported"]["rules"])
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:
@@ -55,9 +55,9 @@ def _matrix() -> list[tuple[str, dict, list[str], int, str]]:
     """(name, frame, argv, exit code, text that the reason must contain)."""
     cases = []
     for status, code, reason in (
-        (Status.PASS, 0, "all 1 rules pass"),
-        (Status.FAIL, 1, "1 violations in 1 rules"),
-        (Status.UNKNOWN, 2, "1 of 1 rules cannot be decided"),
+        (Status.PASS, 0, "PASS 1"),
+        (Status.FAIL, 1, "FAIL 1"),
+        (Status.UNKNOWN, 2, "UNKNOWN 1"),
     ):
         cases.append((f"plain-{status}", json.loads(frame(status)), ["validate"], code, reason))
     return cases
@@ -150,24 +150,25 @@ def _many_gaps(count: int = 78) -> dict:
     return document
 
 
-def test_a_project_with_78_gaps_names_the_top_cause_first(
+def test_a_project_with_78_gaps_counts_them_and_lists_a_bounded_part(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1318: the verdict, the top cause and the next action come first; gaps are grouped."""
+    """#1318: the verdict comes first; the gaps are counted, and the list is bounded.
+
+    The old grouping of gaps by cause and the `Next:` jobs were Python aggregation. The core
+    publishes the count (`gaps_count`); grouping by cause waits for an owner decision.
+    """
     _, text = _run(_many_gaps(), ["validate", "--text"], capsys)
     lines = text.splitlines()
     assert lines[0].startswith("validate: UNKNOWN -> exit 2 (")
-    assert lines[1].startswith(
-        "Next: 1. 59 x a name or import that the scan cannot resolve; 2. 19 x"
-    )
-    assert "59 x a name or import that the scan cannot resolve" in text
-    assert "and 56 more (--all lists them)" in text
-    assert text.count("Next:") == 1 and "Action:" not in text
+    assert "coverage gaps: 78" in text and "Coverage gaps (not violations) (78)" in text
+    assert "and 58 more gaps; use --all or --json" in text
+    assert "Next:" not in text and "Action:" not in text
 
 
 def test_all_lists_every_item(capsys: pytest.CaptureFixture[str]) -> None:
     _, text = _run(_many_gaps(), ["validate", "--text", "--all"], capsys)
-    assert "src/m78.py:78" in text and "more (--all" not in text
+    assert "src/m78.py:78" in text and "more gaps" not in text
 
 
 def test_an_error_of_the_command_comes_before_the_summary(
@@ -271,7 +272,9 @@ def test_a_broken_root_names_its_file_the_place_and_the_fix(
         lambda root: (root / ".archkeel.json").write_text("{ broken"),
     )
     problem, fix = _refusal(lines)
-    assert problem.startswith("Problem: contract: .archkeel.json: invalid JSON: ")
+    assert problem.startswith(
+        'Problem: contract: directory contract: ".archkeel.json": invalid JSON: '
+    )
     assert problem.endswith("at line 1 column 3")
     assert fix.startswith("Fix: edit .archkeel.json: fix the JSON syntax at line 1, column 3")
 
@@ -366,33 +369,6 @@ def test_a_configuration_error_says_missing_or_not_a_file(
     assert "archkeel init" in text or "--config" in text
 
 
-def test_a_violation_that_has_a_usual_cause_names_the_fix_once(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """#1351: `module has no unique owner` says what to add to the contract."""
-    document = json.loads(frame(Status.FAIL))
-    row = document["details"]["R1"][0]
-    row["cause"], row["target"] = "module has no unique owner", None
-    document["details"]["R1"].append(dict(row, source="backend.api"))
-    document["violations"] = {"R1": 2}
-    _, text = _run(document, ["validate", "--text"], capsys)
-    assert text.count("Fix for 'module has no unique owner'") == 1
-    assert "`packages` of one component" in text and "backend/__init__.py" in text
-
-
-def test_the_next_step_names_at_most_three_jobs_with_counts(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """#1354: the jobs are in order, each with its count, and the rest is counted."""
-    document = _many_gaps(40)
-    for number, gap in enumerate(document["collection_gaps"]):
-        gap["kind"] = ("a_gap", "b_gap", "c_gap", "d_gap")[number % 4] if number < 30 else "d_gap"
-    _, text = _run(document, ["validate", "--text"], capsys)
-    next_line = next(line for line in text.splitlines() if line.startswith("Next:"))
-    assert next_line.startswith("Next: 1. 17 x d gap; 2. 8 x a gap; 3. 8 x b gap")
-    assert "3. " in next_line and "4. " not in next_line and "(1 more below)" in next_line
-
-
 def test_the_summary_is_text_in_a_pipe(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -404,9 +380,9 @@ def test_the_summary_is_text_in_a_pipe(
     done, text = _run(document, ["validate", "--summary"], capsys)
     lines = text.splitlines()
     assert done == 1 and not text.startswith("{")
-    assert lines[0].startswith("validate: FAIL -> exit 1 (40 violations")
-    assert any("and 35 more violations" in line for line in lines)
-    assert lines[-1].startswith("Details: archkeel validate --text")
+    assert lines[0].startswith("validate: FAIL -> exit 1 (")
+    assert "Findings (proven violations): 40" in text
+    assert "and 20 more findings; use --all or --json" in text
 
 
 @pytest.mark.parametrize(
@@ -453,35 +429,34 @@ def _hygiene_gaps(kinds: list[str]) -> dict:
     return document
 
 
-def test_a_draft_with_missing_rationales_says_why_the_run_stays_unknown(
+def test_a_draft_with_missing_rationales_lists_each_open_decision_and_stays_unknown(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """K13: every rule passes; the missing draft content holds the run."""
+    """K13: every rule passes; the missing draft content holds the run, and each gap is named."""
     kinds = ["rationale.placeholder", "rationale.placeholder", "responsibility.missing"]
     done, text = _run(_hygiene_gaps(kinds), ["validate", "--text"], capsys)
-    lines = text.splitlines()
-    assert done == 2
-    assert lines[0].startswith(
-        "validate: UNKNOWN -> exit 2 (all 1 rules pass; the run stays UNKNOWN because the "
-        "contract draft has 3 open decisions) · root "
-    )
-    assert "2 x a rationale that is still a placeholder" in text
-    assert "1 x a component without a written responsibility" in text
+    assert done == 2 and text.splitlines()[0].startswith("validate: UNKNOWN -> exit 2 (")
+    assert "ArchKeel verification: [UNKNOWN]" in text and "coverage gaps: 3" in text
+    assert text.count("a rationale that is still a placeholder (contract)") == 2
+    assert text.count("a component without a written responsibility (contract)") == 1
 
 
-def test_another_named_part_is_not_called_a_draft(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_gap_of_another_kind_is_listed_under_its_own_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     done, text = _run(
         _hygiene_gaps(["responsibility.missing", "reference.provenance"]),
         ["validate", "--text"],
         capsys,
     )
-    first = text.splitlines()[0]
-    assert done == 2 and "contract draft" not in first
-    assert "all 1 rules pass; the run stays UNKNOWN because 2 gaps are open" in first
+    assert done == 2 and "contract draft" not in text
+    assert "coverage gaps: 2" in text and "a component without a written responsibility" in text
 
 
-def test_a_rule_without_a_row_is_not_counted_as_a_pass(capsys: pytest.CaptureFixture[str]) -> None:
-    """#1507: an unported rule has no row and no UNKNOWN row; the line does not say "all pass"."""
+def test_a_rule_without_a_row_is_named_and_the_run_is_not_a_pass(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """#1507: an unported rule has no row and no UNKNOWN row; the text never says "all pass"."""
     document = json.loads(frame(Status.PASS))
     document["status"] = "UNKNOWN"
     reason = "unsupported: rule kind SymbolPlacement: the slice of its family ports it"
@@ -490,18 +465,6 @@ def test_a_rule_without_a_row_is_not_counted_as_a_pass(capsys: pytest.CaptureFix
         {"kind": "rule_kind_not_ported", "subject": "PROTOCOLS-IN-SERVICE", "reason": reason}
     ]
     done, text = _run(document, ["validate", "--text"], capsys)
-    first = text.splitlines()[0]
-    assert done == 2 and "all 1 rules pass" not in first
-    assert "1 of 2 rules pass; 1 rules have no decision: PROTOCOLS-IN-SERVICE" in first
-
-
-def test_the_named_gaps_are_gaps_with_no_rule_not_parts() -> None:
-    """The pydantic scan read "8 parts not decided" for 8 gaps."""
-    from types import SimpleNamespace
-
-    from archkeel.cli.core_text import _named_lines
-
-    gap = SimpleNamespace(kind="unported", subject="PLACE", reason="unsupported", action=None)
-    lines, _ = _named_lines(SimpleNamespace(gaps=[gap, gap]), False)  # type: ignore[arg-type]
-    assert lines[0] == "Gaps with no rule of their own (2):"
-    assert not any("Parts that are not decided" in line for line in lines)
+    assert done == 2 and "all 1 rules pass" not in text.splitlines()[0]
+    assert "ArchKeel verification: [UNKNOWN]" in text
+    assert "PROTOCOLS-IN-SERVICE" in text and "rule kind that the core does not decide yet" in text

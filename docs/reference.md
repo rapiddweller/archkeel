@@ -115,7 +115,7 @@ Git work tree, and its folder is the root; without one it uses the top of the wo
 `--config PATH` is read from the current folder, as each command line tool reads a path; a file
 that is not there is refused with the path that was tried. Its folder is then the root, unless its
 `[scan]` names another with `root` (`"."` or a path of `..` parts, such as `root = "../.."` for
-`docs/architecture/shell.toml`). A system document names the top of its work tree. With `--root`,
+`src/archkeel/archkeel.toml`). A system run reads the contract tree from the root. With `--root`,
 a relative `--config` is read below that root. The first text line and the JSON result (`root`,
 `config`) name the root and the configuration of the run
 ([AD-776](architecture/decisions/ad-776-a-relative-config-is-read-from-the-current-folder.md)).

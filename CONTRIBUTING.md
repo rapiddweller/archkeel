@@ -191,9 +191,9 @@ violation has no approval path: fix it. A new class of gaps gets a decision reco
 checked code so the analyzer can see it; fix the instrument (AD-2260 rules 7 and 11). The
 full result is in ignored `test-artifacts/validation-system/result.json`.
 
-The system check holds the Python shell of `src/archkeel` with the contract
-`docs/architecture/target/shell-contract.json` ([shell](docs/architecture/shell.md), AD-478), and the
-Studio UI contract at `studio/architecture-contract.json`. One run scans each part once
+The system check reads the contract tree: the root node `.archkeel.json` and the nodes of the
+Rust core in `native/`, the Python shell in `src/archkeel` ([shell](docs/architecture/shell.md), AD-478)
+and the Studio UI in `studio/`. One run scans each part once
 ([AD-1380](docs/architecture/decisions/ad-1380-the-self-check-scans-each-part-once.md)). To scan
 one part alone, run `archkeel report --config <its configuration>`. The tools have no architecture
 contract.
@@ -208,9 +208,9 @@ contract.
   shared list. Update documents that describe
   the old behaviour. Keep the decision short. The
   [roadmap](docs/roadmap.md) lists open work only.
-- **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into `native/architecture-contract.json`, or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
-- **Keep the contract true.** A new crate or module in `native/` needs a component in
-  `native/architecture-contract.json`, and a new import between components needs a `requires`
+- **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
+- **Keep the contract true.** A new crate or module in `native/` needs a node in
+  `native/<crate>/.archkeel.json`, and a new import between components needs a `requires`
   entry with its reason. A new module in `src/archkeel/` belongs to a component of the shell contract
   (AD-432). Its first docstring or `//!` line names one
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
@@ -237,7 +237,7 @@ contract.
   function can hold 3 nested `if` blocks, and a method 2. Production
   code has no `panic!`, `unreachable!`, `todo!` or `unimplemented!`. A function over a limit carries
   `#[expect(clippy::..., reason = "...")]`; remove it when you fix the function. A new crate or module needs
-  a component in `native/architecture-contract.json`. Do not add a module cycle (the contract
+  a node in the contract tree. Do not add a module cycle (the contract
   rule `NATIVE-NO-MODULE-CYCLES` fails). `make native-report` counts
   indexing, arithmetic and `as` casts that can panic or truncate.
 

@@ -435,6 +435,194 @@
         "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
       ],
       "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ASSIGNMENT-COMPLETE",
+      "kind": "complete_assignment",
+      "source": "archkeel",
+      "rationale": "A module that no component owns escapes every rule below.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-NO-MODULE-CYCLES",
+      "kind": "no_component_cycles",
+      "level": "module",
+      "rationale": "A module is read after the modules it uses.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-EXTERNAL-COMPLETE",
+      "kind": "complete_external_scope",
+      "source": "archkeel",
+      "rationale": "The shell uses the standard library. The optional MCP entry has an explicit dependency rule.",
+      "provenance": [
+        "docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
+      "kind": "external_dependency_scope",
+      "dependency": "subprocess",
+      "allowed_sources": [
+        "archkeel.cli.native_scan",
+        "archkeel.cli.story_model"
+      ],
+      "rationale": "The launch component runs the native core, Git, and the signed-in model for a Studio story request.",
+      "provenance": [
+        "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS",
+      "kind": "external_dependency_scope",
+      "dependency": "argparse",
+      "allowed_sources": [
+        "archkeel.cli.core_arguments",
+        "archkeel.explorer_mcp"
+      ],
+      "rationale": "Only the command arguments and the optional MCP entry read command lines.",
+      "provenance": [
+        "docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-BINDING-READS-CONFIGURATION",
+      "kind": "external_dependency_scope",
+      "dependency": "tomllib",
+      "allowed_sources": [
+        "archkeel.cli.core_binding",
+        "archkeel.cli.init_binding"
+      ],
+      "rationale": "The binding part reads the scan configuration. The draft reads the build manifest to identify Python import roots.",
+      "provenance": [
+        "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-OUTPUT-MAKES-FILES",
+      "kind": "external_dependency_scope",
+      "dependency": "secrets",
+      "allowed_sources": [
+        "archkeel.cli.core_output"
+      ],
+      "rationale": "Only the output part names a temporary file.",
+      "provenance": [
+        "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-LOCATE-READS-THE-INSTALL",
+      "kind": "external_dependency_scope",
+      "dependency": "sysconfig",
+      "allowed_sources": [
+        "archkeel.cli.core_binary"
+      ],
+      "rationale": "Only the locate part reads the layout of the install.",
+      "provenance": [
+        "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-COMMANDS-REPORT-ERRORS",
+      "kind": "external_dependency_scope",
+      "dependency": "traceback",
+      "allowed_sources": [
+        "archkeel.cli.core_only"
+      ],
+      "rationale": "Only the commands print a trace.",
+      "provenance": [
+        "docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-PUBLIC-HAS-A-USER",
+      "kind": "unused_public",
+      "source": "archkeel",
+      "external_users": [
+        {
+          "symbol": "archkeel.cli:main",
+          "consumer": "the console script archkeel ([project.scripts] in pyproject.toml)",
+          "rationale": "The installed command calls main; no module of the scan imports it."
+        },
+        {
+          "symbol": "archkeel.explorer_mcp:main",
+          "consumer": "the optional console script archkeel-mcp ([project.scripts] in pyproject.toml)",
+          "rationale": "The installed MCP command calls main without importing it into the shell."
+        },
+        {
+          "symbol": "archkeel.cli.core_binding:parse_scan_toml",
+          "consumer": "the release runner (tools/release_system.py)",
+          "rationale": "The release tools read the same scan configuration as the shell."
+        }
+      ],
+      "rationale": "A module-level name without a leading underscore that no other component imports is a public surface without a need: give it a leading underscore or delete it (PEP 8, AD-670, owner decision).",
+      "provenance": [
+        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP",
+      "kind": "external_dependency_scope",
+      "dependency": "fastmcp",
+      "exact_sources": [
+        "archkeel.explorer_mcp"
+      ],
+      "rationale": "Only the optional MCP entry uses the MCP transport library.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SHELL-FILE-SIZE",
+      "kind": "file_size",
+      "source": {
+        "include": [
+          "src/**/*.py",
+          "src/**/*.cjs",
+          "src/**/*.mjs",
+          "src/**/*.js",
+          "src/**/*.ts",
+          "src/**/*.tsx",
+          "src/**/*.css",
+          "tools/**/*.py",
+          "tools/**/*.cjs",
+          "tools/**/*.mjs",
+          "tools/**/*.js",
+          "tests/*.py",
+          "tests/*.cjs",
+          "tests/*.mjs",
+          "tests/*.js",
+          "fixtures/*.py",
+          "fixtures/*.cjs",
+          "fixtures/*.mjs",
+          "fixtures/*.js"
+        ],
+        "exclude": [
+          "tools/**/node_modules/**",
+          "tools/rustc-facts/**"
+        ]
+      },
+      "max_lines": 500,
+      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
+      "decided_by": "architect"
     }
   ],
   "scan": {

@@ -10,7 +10,6 @@ file stay: a malformed file, a file over the byte limit and a link are refused b
 """
 
 import hashlib
-import html
 import json
 import os
 import subprocess
@@ -58,7 +57,7 @@ def recommit(root: Path) -> None:
     subprocess.run([*GIT, "-C", str(root), "commit", "-qm", "change"], check=True)
 
 
-def test_html_report_keeps_tree_binding_and_lists_escaped_contract_file_identity(
+def test_report_keeps_tree_binding_and_lists_the_contract_file_identity(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     leaf = 'lea<script>"&f'
@@ -71,20 +70,15 @@ def test_html_report_keeps_tree_binding_and_lists_escaped_contract_file_identity
         nodes={"src/app/a": _node("a"), f"src/app/a/{leaf}": _node("leaf")},
     )
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    target = tmp_path / "tree.html"
+    target = tmp_path / "tree.json"
     code, result = run("report", "--root", str(root), "--output", str(target))
     assert (code, result["status"], result["frame"]["status"]) == (0, "PASS", "PASS"), result
     seen = result["frame"]["self_test"]["collect"]["contract_files"]
     name = f"src/app/a/{leaf}/.archkeel.json"
     assert seen[name] == hashlib.sha256((root / name).read_bytes()).hexdigest()
-    page = target.read_text()
-    assert page.count(f"<h1>Verdict: {result['frame']['status']}</h1>") == 1
-    identity = page.split("Request identity</summary>", 1)[1].split("</footer>", 1)[0]
-    for file_name, digest in seen.items():
-        assert html.escape(file_name, quote=True) in identity
-        assert digest in identity
-    # AD-496: the page has its one theme script; the planted name adds none.
-    assert page.count("<script>") == 1 and "lea<script>" not in page
+    # The page and its escaping of a planted name are retired with the HTML report (#2527); the
+    # identity of each contract file stays in the frame that every output carries.
+    assert json.loads(target.read_text())["self_test"]["collect"]["contract_files"] == seen
 
 
 def test_the_control_tree_gives_pass(release_core: Path, tmp_path: Path) -> None:
@@ -117,7 +111,7 @@ def test_an_invalid_node_file_never_gives_pass(
     for verb, form in (("validate", "--json"), ("report", "--text")):
         done = command(release_core, root, form, verb=verb)
         assert done.returncode == 2, done.stdout + done.stderr
-        assert "PASS" not in done.stdout
+        assert "[PASS]" not in done.stdout and '"status":"PASS"' not in done.stdout
         if form == "--json":
             result = json.loads(done.stdout)
             # AD-735: a refusal has no verdict, so its status is null. A linked directory is no
@@ -129,7 +123,7 @@ def test_an_invalid_node_file_never_gives_pass(
 def test_a_valid_node_file_over_the_byte_bound_is_refused_by_the_bound_alone(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """A valid node padded with white space is refused only because of its size (the control passes)."""
+    """A valid node padded with white space is refused by its size alone (the control passes)."""
     root = tree(tmp_path / "plant")
     leaf = root / LEAF
     node = json.dumps(_node("leaf")).encode()
