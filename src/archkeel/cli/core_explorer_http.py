@@ -48,11 +48,12 @@ _OPERATIONS = frozenset(
         "unknowns",
         "windows",
         "proposals",
+        "verification",
     }
 )
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals"}
+    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals", "verification"}
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
