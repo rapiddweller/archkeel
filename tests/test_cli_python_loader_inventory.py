@@ -52,7 +52,9 @@ def test_loader_write_stays_in_inventory(
     assert rows(result)["FIXED-RUNTIME-LOAD"] == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert any(
-        window["file"] == "src/app/writer.py" and window["line"] == line and window["cause"]
+        window["file"] == "src/app/writer/__init__.py"
+        and window["line"] == line
+        and window["cause"]
         for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     )
 
@@ -99,7 +101,8 @@ def test_scanned_root_shadow_keeps_loader_identity_open(
     else:
         assert rows(result)["FIXED-RUNTIME-LOAD"] != "FAIL"
         assert any(
-            window["file"] == "src/app/client.py" and "loader identity ambiguous" in window["cause"]
+            window["file"] == "src/app/client/__init__.py"
+            and "loader identity ambiguous" in window["cause"]
             for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
         )
 
@@ -115,7 +118,8 @@ def test_unreadable_root_shadow_still_keeps_loader_identity_open(
     result = verdict(release_core, project(tmp_path, files, contract_rules=[]))
     assert rows(result)["FIXED-RUNTIME-LOAD"] != "FAIL"
     assert any(
-        window["file"] == "src/app/client.py" and "loader identity ambiguous" in window["cause"]
+        window["file"] == "src/app/client/__init__.py"
+        and "loader identity ambiguous" in window["cause"]
         for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     )
 
@@ -156,7 +160,7 @@ def test_header_binding_keeps_loader_call_a_window(
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     call_line = len(source.splitlines())
     assert any(
-        window["file"] == "src/app/client.py" and window["line"] == call_line
+        window["file"] == "src/app/client/__init__.py" and window["line"] == call_line
         for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     )
 
@@ -201,6 +205,6 @@ def test_nested_header_binding_keeps_a_window_at_the_call(
     assert rows(result)["FIXED-RUNTIME-LOAD"] != "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert any(
-        window["file"] == "src/app/client.py" and window["line"] == 6
+        window["file"] == "src/app/client/__init__.py" and window["line"] == 6
         for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     )
