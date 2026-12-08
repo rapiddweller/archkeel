@@ -72,7 +72,10 @@ def _mutate(base: dict, path: list, value: object = ...) -> dict:
     return out
 
 
-def test_the_generated_validators_keep_every_guarantee(tmp_path: Path, core_binary: Path) -> None:
+def baseline_cases(
+    tmp_path: Path, core_binary: Path
+) -> tuple[list[tuple[str, str, object]], set[str]]:
+    """The table of the baseline: (name, validator, document) and the names that must be valid."""
     documents = marker_6_documents()
     snapshot = publish_target_tree(tmp_path / "v6", documents, core_binary)
     reply = query(snapshot, tmp_path / "v6", "map", {})
@@ -165,7 +168,6 @@ def test_the_generated_validators_keep_every_guarantee(tmp_path: Path, core_bina
         ),
         ("data type: unknown kind (oneOf)", "data_type", _mutate(record, ["kind"], "union")),
     ]
-    outcome = _run(tmp_path, cases)
     expected_valid = {
         "real map reply",
         "real map reply with a valid edge",
@@ -175,6 +177,12 @@ def test_the_generated_validators_keep_every_guarantee(tmp_path: Path, core_bina
         "real grant",
         "map: coverage null (oneOf branch)",
     }
+    return cases, expected_valid
+
+
+def test_the_generated_validators_keep_every_guarantee(tmp_path: Path, core_binary: Path) -> None:
+    cases, expected_valid = baseline_cases(tmp_path, core_binary)
+    outcome = _run(tmp_path, cases)
     wrong = {name: ok for name, ok in outcome.items() if ok != (name in expected_valid)}
     assert not wrong, f"guarantees that do not hold: {wrong}"
     assert len(outcome) == len(cases)
