@@ -1,36 +1,26 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The text of a run for a person: the verdict and its reason first, then what to do (AD-432).
+"""The text of a run for a person: a header, the problems of the input, then the published result.
 
-Order: the header (verdict word, exit code and reason), the problems of the command, the next
-action, the violations, the rules that wait and the gaps grouped by cause with a count and a few
-examples. `--all` lists everything. The text never prints a machine code; the JSON keeps them.
+The verdict, the counts, the findings, the gaps, the unknown rules and the premises are the one
+block that `core_verdict_view` renders from the `verification` key of the frame. The text never
+prints a machine code; the JSON keeps them.
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping, Sequence
 
-from .core_evidence import ViolationDetail, call_lines
-from .core_exit import Outcome, rule_views, verdict_view, word_of
+from .core_evidence import call_lines
+from .core_exit import Outcome, word_of
 from .core_frame import CoreCommand as Command
-from .core_frame import CoreFrame, GapKind, RuleStatus, Status
-from .core_gaps import SHOWN, group_lines, not_installed_lines, places, rest
-from .core_json import Gap, GapAction
-from .core_text_windows import _window_lines
-from .core_trojan_horses import trojan_horse_lines
-from .core_words import CAUSE_FIXES, GAP_ACTIONS, contract_fix, kind_label, plain, readable
+from .core_frame import CoreFrame, GapKind, Status
+from .core_json import Gap
+from .core_verdict_view import LABELS, Style, render_rules
+from .core_verdict_view import render as render_verdict
+from .core_words import contract_fix, kind_label, plain, readable
 
-#: The named parts that an `init` draft leaves: decisions that the person has not made yet.
-DRAFT_KINDS = frozenset(
-    {
-        GapKind.RESPONSIBILITY_MISSING,
-        GapKind.RATIONALE_PLACEHOLDER,
-        GapKind.RATIONALE_REPEATED,
-    }
-)
 #: A named part that is an error of the input, not a limit of the scan: it is printed first.
 PROBLEM_KINDS = frozenset(
     {
@@ -40,23 +30,16 @@ PROBLEM_KINDS = frozenset(
         GapKind.REQUEST_DIFFERS,
     }
 )
-_VIOLATIONS_SHOWN = 10
-_MAX_JOBS = 3
-_SUMMARY_LINES = 15
-_SUMMARY_VIOLATIONS = 5
 
 
-def _rowless(frame: CoreFrame) -> list[str]:
-    """The rules of the contract that have no row: each unported rule, and each rule that
-    `explain` names without a row (#1507)."""
-    named = {gap.subject for gap in frame.gaps if gap.kind is GapKind.RULE_KIND_NOT_PORTED}
-    if frame.explain is not None:
-        named |= set(frame.explain.rules)
-    return sorted(named - set(frame.rules))
+def _result(frame: CoreFrame) -> Mapping[str, object] | None:
+    """The verification result that the core published, or `None` (a refusal, a failure)."""
+    found = frame.document.get("verification")
+    return found if isinstance(found, Mapping) else None
 
 
-def _reason_of(frame: CoreFrame, outcome: Outcome) -> str:
-    """Why the run exits as it does: one sentence for the header."""
+def _reason_of(frame: CoreFrame, outcome: Outcome, result: Mapping[str, object] | None) -> str:
+    """Why the run exits as it does: one sentence for the header. The counts are the core's."""
     match outcome:
         case Outcome.COMMAND_REFUSED:
             return "the scan did not run"
@@ -64,179 +47,30 @@ def _reason_of(frame: CoreFrame, outcome: Outcome) -> str:
             return f"a file could not be written; the recorded frame status is {frame.status}"
         case Outcome.VERDICT:
             pass
-    if not frame.rules and any(gap.kind is GapKind.CONTRACT_REFUSED for gap in frame.gaps):
-        return "the contract is invalid; no rule ran"
-    counts = Counter(verdict.status for verdict in frame.rules.values())
-    total = len(frame.rules)
-    if not frame.rules and any(gap.kind in PROBLEM_KINDS for gap in frame.gaps):
-        return "no rule could be read: see the problem below"
-    if frame.status in {Status.PASS, Status.CONDITIONAL_PASS} and frame.premises.rules:
-        words = frame.premises.assuming or "a premise of the contract"
-        return f"all {total} rules pass; {len(frame.premises.rules)} pass under {words}"
-    if frame.status is Status.PASS:
-        return f"all {total} rules pass"
-    if frame.status is Status.FAIL:
-        return f"{sum(frame.violations.values())} violations in {counts[RuleStatus.FAIL]} rules"
-    # #1507: a rule without a row (an unported kind, or a rule that `explain` names and that has
-    # no row) is no UNKNOWN row, but it does not pass either: the line counts it.
-    rowless = _rowless(frame)
-    if rowless and not counts[RuleStatus.UNKNOWN]:
-        return (
-            f"{total} of {total + len(rowless)} rules pass; {len(rowless)} rules have no "
-            f"decision: {', '.join(rowless[:3])}{', ...' if len(rowless) > 3 else ''}"
-        )
-    if not counts[RuleStatus.UNKNOWN] and total:
-        held = list(frame.gaps)
-        draft = [gap for gap in held if gap.kind in DRAFT_KINDS]
-        if held and len(draft) == len(held) and any(gap.kind in DRAFT_KINDS for gap in draft):
-            return (
-                f"all {total} rules pass; the run stays UNKNOWN because the contract draft "
-                f"has {len(draft)} open decisions"
-            )
-        parts = len(held) + len(frame.collection_gaps)
-        return f"all {total} rules pass; the run stays UNKNOWN because {parts} gaps are open"
-    return f"{counts[RuleStatus.UNKNOWN]} of {total} rules cannot be decided"
+    if result is None:
+        if any(gap.kind is GapKind.CONTRACT_REFUSED for gap in frame.gaps):
+            return "the contract is invalid; no rule ran"
+        if any(gap.kind in PROBLEM_KINDS for gap in frame.gaps):
+            return "no rule could be read: see the problem below"
+        return "the core published no verification result"
+    counts = result.get("counts")
+    counts = counts if isinstance(counts, Mapping) else {}
+    return " · ".join(f"{LABELS[word]} {counts.get(word, 0)}" for word in LABELS)
 
 
 def header(
     command: Command, frame: CoreFrame, code: int, outcome: Outcome, scanned: str = ""
 ) -> str:
-    """The first line: the word of the exit code, the code, the reason and (AD-776) the root
-    and the configuration that the run scanned."""
+    """The first line: the verdict word, the exit code, the counts of the rules and (AD-776) the
+    root and the configuration that the run scanned. The verdict word is the core's."""
+    result = _result(frame)
     word = "DELIVERY FAILED" if outcome is Outcome.DELIVERY_FAILED else word_of(code)
-    if word == Status.PASS.word and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
-        word = verdict_view(frame)["label"]
-    return readable(f"{command}: {word} -> exit {code} ({_reason_of(frame, outcome)}){scanned}")
-
-
-def _next_action(frame: CoreFrame, groups: Sequence[tuple[str, int]]) -> str | None:
-    """The top jobs, in the order to do them, each with its count (at most three)."""
-    jobs = []
-    if frame.details:
-        count = sum(len(rows) for rows in frame.details.values())
-        jobs.append(f"remove the {count} violations, or review the declared restriction")
-    for label, count in groups:
-        jobs.append(
-            "fix the problem above" if label == "the problem above" else f"{count} x {label}"
-        )
-    if not jobs and (frame.explained or bool(frame.gaps)):
-        jobs.append("resolve the named parts below")
-    if not jobs:
-        return None
-    top = jobs[:_MAX_JOBS]
-    listed = top[0] if len(top) == 1 else "; ".join(f"{n}. {job}" for n, job in enumerate(top, 1))
-    more = f" ({len(jobs) - _MAX_JOBS} more below)" if len(jobs) > _MAX_JOBS else ""
-    return f"{listed}{more}. Then run again."
-
-
-def _edge(frame: CoreFrame, row: ViolationDetail) -> tuple[str, list[str]]:
-    """Show the violation and its sites. A cycle keeps the order of its closed path."""
-    if row.path:
-        names = [step.source for step in row.path] + [row.path[-1].target]
-        sites = [places(frame, [step.evidence], 1) if step.evidence else [] for step in row.path]
-        return " -> ".join(names), [site for found in sites for site in found]
-    if row.members:
-        return f"cycle among {', '.join(row.members)}", places(frame, row.evidence, SHOWN)
-    if row.line_count is not None:
-        return f"{row.source} ({row.line_count} lines)", []
-    edge = row.source if row.target is None else f"{row.source} -> {row.target}"
-    return edge, places(frame, row.evidence, SHOWN)
-
-
-def _declared_edges(frame: CoreFrame, rule: str, index: int) -> str:
-    """The declared imports that a cycle uses: the declaration, its site module and the target."""
-    cycles = None if frame.explain is None else frame.explain.cycles.get(rule)
-    items = [] if cycles is None else [item for item in cycles.items if item.index == index]
-    by_edge: dict[tuple[str, str], list[str]] = {}
-    for item in items:
-        for step in item.path:
-            for edge in step.declared:
-                ids = by_edge.setdefault((edge.source, edge.target), [])
-                ids.append(edge.declaration)
-    lines = [
-        f"    {source} -> {target}, declared by {', '.join(dict.fromkeys(ids))}"
-        for (source, target), ids in list(by_edge.items())[:3]
-    ]
-    if len(by_edge) > 3:
-        lines.append(f"    and {len(by_edge) - 3} more declared edges")
-    return "".join(f"\n{line}" for line in lines)
-
-
-def _violation_lines(frame: CoreFrame, show_all: bool) -> list[str]:
-    rows = [(rule, row) for rule, found in frame.details.items() for row in found]
-    if not rows:
-        return []
-    lines = [f"Violations ({len(rows)}):"]
-    texts: dict[str, int] = {}
-    positions = {rule: 0 for rule in frame.details}
-    for rule, row in rows if show_all else rows[:_VIOLATIONS_SHOWN]:
-        positions[rule] += 1
-        edge, sites = _edge(frame, row)
-        where = ", ".join(sites)
-        cause = row.cause
-        if row.members is not None:
-            cause = "contract graph cycle"
-            if row.possible:
-                cause += " (uses a declared possible dependency)"
-        elif row.possible:
-            cause += " (the contract declares this possibility)"
-        text = f"  {rule}: {cause}: {edge}" + (f" ({where})" if where else "")
-        text += _declared_edges(frame, rule, positions[rule] - 1)
-        texts[text] = texts.get(text, 0) + 1  # one line per place; a repeat is counted
-    lines.extend(f"{text} (x{n})" if n > 1 else text for text, n in texts.items())
-    if more := rest(len(rows), _VIOLATIONS_SHOWN, show_all):
-        lines.append(f"  {more.strip()}")
-    causes = dict.fromkeys(row.cause for _, row in rows)
-    lines.extend(
-        f"  Fix for '{cause}': {CAUSE_FIXES[cause]}" for cause in causes if cause in CAUSE_FIXES
+    if word == Status.PASS.word and result is not None:
+        # An exit of 0 reads PASS or CONDITIONAL PASS: the core says which.
+        word = LABELS.get(str(result.get("status")), word)
+    return readable(
+        f"{command}: {word} -> exit {code} ({_reason_of(frame, outcome, result)}){scanned}"
     )
-    return lines
-
-
-def _waiting_lines(frame: CoreFrame, show_all: bool) -> list[str]:
-    """The UNKNOWN rules grouped by the reason that holds them."""
-    groups: dict[str, list[str]] = {}
-    for rule, reason in frame.explained.items():
-        groups.setdefault(plain(reason), []).append(rule)
-    if not groups:
-        return []
-    lines = [f"Rules that wait ({len(frame.explained)}):"]
-    for reason, rules in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0])):
-        shown = rules if show_all else rules[:SHOWN]
-        more = rest(len(rules), SHOWN, show_all)
-        lines.append(f"  {len(rules)} rules: {reason}")
-        lines.append(f"      {', '.join(shown)}{more}")
-    return lines
-
-
-def _named_lines(frame: CoreFrame, show_all: bool) -> tuple[list[str], list[tuple[str, int]]]:
-    """The parts that the core names and does not decide, one group for each kind."""
-    groups: dict[str, list[tuple[str, str]]] = {}
-    actions: dict[str, Counter[GapAction]] = {}
-    for gap in frame.gaps:
-        if gap.kind not in PROBLEM_KINDS:
-            groups.setdefault(gap.kind, []).append((gap.subject, plain(gap.reason)))
-            if gap.action is not None:
-                actions.setdefault(gap.kind, Counter())[gap.action] += 1
-    ranked = sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))
-    lines = (
-        [f"Gaps with no rule of their own ({sum(len(rows) for _, rows in ranked)}):"]
-        if ranked
-        else []
-    )
-    for kind, rows in ranked:
-        lines.append(f"  {len(rows)} x {kind_label(kind)}")
-        lines.extend(
-            f"      {count} x {GAP_ACTIONS[action]}"
-            for action, count in sorted(actions.get(kind, Counter()).items())
-        )
-        for subject, reason in rows if show_all else rows[:SHOWN]:
-            lines.append(
-                f"      {reason if subject.startswith('hygiene:') else f'{subject}: {reason}'}"
-            )
-        if more := rest(len(rows), SHOWN, show_all):
-            lines.append(f"      {more.strip()}")
-    return lines, [(kind_label(kind), len(rows)) for kind, rows in ranked]
 
 
 def _problem(gap: Gap, files: Sequence[str]) -> list[str]:
@@ -272,39 +106,25 @@ def render(
     show_all: bool = False,
     system: Mapping[str, object] | None = None,
     contract_files: Sequence[str] = (),
+    style: Style = Style.PLAIN,
 ) -> list[str]:
-    """The text of one run, in reading order. `problems` are the errors of the command."""
-    gap_lines, ranking = group_lines(frame, show_all)
-    named_lines, named_ranking = _named_lines(frame, show_all)
-    ranking = sorted([*ranking, *named_ranking], key=lambda item: -item[1])
-    errors = _errors(frame, contract_files)
-    out = [header(command, frame, code, outcome, scanned), *errors, *problems]
-    if errors:
-        ranking = [("the problem above", len(errors)), *ranking]
-    if (action := _next_action(frame, ranking)) is not None:
-        out.append(f"Next: {action}")
-    if frame.premise is not None:
-        out.append(f"Assumption: {frame.premise}")
-    if frame.excluded_sources:
-        out.append("Excluded test sources:")
-        out.extend(f"  {path}" for path in frame.excluded_sources)
-    out.extend(trojan_horse_lines(frame.premises, frame.trojan_horses, SHOWN, show_all))
+    """The text of one run: the header, the problems of the input, then the published result.
+
+    Everything about the verdict (counts, findings, gaps, unknown rules, premises, the assumption
+    and the excluded sources) is the one block of `core_verdict_view`. This function adds only what
+    a run without a result needs: the problems of the input.
+    """
+    out = [
+        header(command, frame, code, outcome, scanned),
+        *_errors(frame, contract_files),
+        *problems,
+    ]
     if system:
         out.extend(_system(system))
-    out.extend(_violation_lines(frame, show_all))
-    out.extend(_window_lines(frame, show_all))
-    if show_all and frame.rules:
-        out.append("Rule verdicts:")
-        for row in rule_views(frame):
-            out.append(f"  {row['rule']}: {row['label']}")
-            if reason := row.get("reason"):
-                out.append(f"    {reason}")
-    out.extend(_waiting_lines(frame, show_all))
-    if gap_lines:
-        out.append(f"Gaps in the scan ({len(frame.collection_gaps)}):")
-        out.extend(not_installed_lines(frame))
-        out.extend(gap_lines)
-    out.extend(named_lines)
+    if (result := _result(frame)) is not None:
+        out.append(render_verdict(result, style, show_all=show_all))
+        if show_all:
+            out.append(render_rules(result))
     if (topology := frame.topology) is not None:
         out.append(
             f"Topology: {len(topology.modules)}/{topology.total['modules']} modules, "
@@ -345,24 +165,16 @@ def summary(
     *,
     outcome: Outcome,
     scanned: str = "",
+    style: Style = Style.PLAIN,
 ) -> list[str]:
-    """The text for a CI log: the header, the errors, the top jobs and a few violations.
-
-    It prints about fifteen lines at most, whatever the size of the run.
-    """
-    _, ranking = group_lines(frame, False)
-    _, named = _named_lines(frame, False)
-    errors = _errors(frame, contract_files)
-    ranking = sorted([*ranking, *named], key=lambda item: -item[1])
-    if errors:
-        ranking = [("the problem above", len(errors)), *ranking]
-    out = [header(command, frame, code, outcome, scanned), *errors, *problems]
-    if (action := _next_action(frame, ranking)) is not None:
-        out.append(f"Next: {action}")
-    rows = [(rule, row) for rule, found in frame.details.items() for row in found]
-    for rule, row in rows[:_SUMMARY_VIOLATIONS]:
-        out.append(f"  {rule}: {row.cause}: {_edge(frame, row)[0]}")
-    if len(rows) > _SUMMARY_VIOLATIONS:
-        out.append(f"  and {len(rows) - _SUMMARY_VIOLATIONS} more violations")
-    out.append("Details: archkeel validate --text (all: --all); machine output: --json")
-    return [readable(line) for line in out[:_SUMMARY_LINES]]
+    """The text for a CI log: the lines of `render` (each part lists a bounded number of rows)."""
+    return render(
+        command,
+        frame,
+        code,
+        outcome=outcome,
+        scanned=scanned,
+        problems=problems,
+        contract_files=contract_files,
+        style=style,
+    )

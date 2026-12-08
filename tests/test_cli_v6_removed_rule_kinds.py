@@ -69,7 +69,7 @@ def _run(binary: Path, root: Path, language: str, rule: dict[str, Any] | None) -
     (root / "src/app/__init__.py").write_text("")
     (root / "docs").mkdir()
     (root / "docs/a.md").write_text("# a\n")
-    (root / "archkeel.toml").write_text(f'[scan]\n{CONFIG[language]}')
+    (root / "archkeel.toml").write_text(f"[scan]\n{CONFIG[language]}")
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
     node = {"schema": "archkeel-contract-6", "id": "app", "responsibilities": ["Own it."]}
     if rule is not None:

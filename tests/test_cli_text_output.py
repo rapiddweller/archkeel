@@ -16,6 +16,7 @@ import pytest
 from test_cli_core_only_boundary import HEAD, frame
 from v6_projects import project as v6_project
 from v6_tree import node
+from verdict_fixture import published
 
 from archkeel.cli import core_exit, core_only
 from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
@@ -32,6 +33,7 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
     """Run one command line against a planted frame; the core exits 3 when the frame names parts."""
+    document = document if "verification" in document else published(document)
     names_parts = bool(document["gaps"] or document["unsupported"]["rules"])
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:

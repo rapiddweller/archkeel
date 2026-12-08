@@ -40,7 +40,6 @@ def declared_frame(release_core: Path, root: Path) -> dict[str, Any]:
     (root / "architecture-contract.json").write_text(json.dumps(contract))
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nroots = ["src/pkg"]\nnamespace = "pkg"\n'
-        ''
     )
     (root / "docs").mkdir()
     (root / "docs/target.md").write_text("# Target\n")
