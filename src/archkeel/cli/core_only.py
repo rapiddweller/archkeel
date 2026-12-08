@@ -42,7 +42,7 @@ from .core_json import CoreRefused, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
 from .core_words import fix_for, plain
-from .init_draft import DOCUMENT, SYSTEM
+from .init_draft import DOCUMENT
 from .native_scan import SCAN_PROTOCOL, SCAN_RESPONSE_BYTES, exchange, identity, scan_progress
 
 
@@ -155,11 +155,6 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
         request["html"] = True
     if options.explorer:
         request["explorer"] = True
-    if page and options.part_of is not None:
-        link: dict[str, str] = {"document": options.part_of}
-        if options.system_href is not None:
-            link["href"] = options.system_href
-        request["part_of"] = link
     if options.timings is not None:
         request["timings"] = True
     if options.system:
@@ -231,18 +226,15 @@ def _decide(options: Options, mode: OutputMode) -> int:
     options = copy.copy(options)
     binary = locate_core()
     if not options.config_given and not (project.path / project.config).exists():
-        if (project.path / SYSTEM).is_file():
-            project = replace(project, config=SYSTEM)
-        else:
-            return _refused(
-                options.command,
-                RefusalKind.INVALID_INPUT,
-                _config_reason(options, project, f"No {project.config}"),
-                mode,
-                fix="Discovery needs a scan configuration. Choose or create one, then run "
-                "`archkeel explore --discovery --config PATH`.",
-                project=project,
-            )
+        return _refused(
+            options.command,
+            RefusalKind.INVALID_INPUT,
+            _config_reason(options, project, f"No {project.config}"),
+            mode,
+            fix="Discovery needs a scan configuration. Choose or create one, then run "
+            "`archkeel explore --discovery --config PATH`.",
+            project=project,
+        )
     options.config = project.config
     return _scan(options, project, binary, mode)
 
@@ -274,9 +266,6 @@ def _explore(options: Options, mode: OutputMode) -> int:
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     configured = (project.path / project.config).is_file()
-    if not configured and not options.config_given and (project.path / SYSTEM).is_file():
-        configured = True
-        project = replace(project, config=SYSTEM)
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
     if not configured:

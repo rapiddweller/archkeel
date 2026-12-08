@@ -8,66 +8,46 @@
     "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
   ],
   "layer": "presentation",
-  "provides": [
-    {
-      "id": "inspector",
-      "operations": [
-        {
-          "name": "BrokenPath",
-          "binding": "studio.studio.src.inspector.BrokenPath_x2e_tsx:BrokenPath"
-        },
-        {
-          "name": "Inspector",
-          "binding": "studio.studio.src.inspector.index_x2e_tsx:Inspector"
-        },
-        {
-          "name": "SourceExcerpt",
-          "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SourceExcerpt"
-        },
-        {
-          "name": "paddedLabel",
-          "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:paddedLabel"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "SourcePage",
-      "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SourcePage"
-    }
-  ],
-  "constants": [
-    {
-      "name": "SOURCE_LINES",
-      "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SOURCE_LINES"
-    }
+  "modules": [
+    "studio.studio.src.inspector.BrokenPath_x2e_tsx",
+    "studio.studio.src.inspector.Bundle_x2e_tsx",
+    "studio.studio.src.inspector.Edge_x2e_tsx",
+    "studio.studio.src.inspector.EvidenceSites_x2e_tsx",
+    "studio.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
+    "studio.studio.src.inspector.ObservedSurface_x2e_tsx",
+    "studio.studio.src.inspector.Relations_x2e_tsx",
+    "studio.studio.src.inspector.SignatureType_x2e_tsx",
+    "studio.studio.src.inspector.SourceExcerpt_x2e_tsx",
+    "studio.studio.src.inspector.Source_x2e_tsx",
+    "studio.studio.src.inspector.Surface_x2e_tsx",
+    "studio.studio.src.inspector.index_x2e_tsx",
+    "studio.studio.src.inspector.view_x2d_model_x2e_ts"
   ],
   "requires": [
     {
       "component": "api",
       "rationale": "Request the relations, the evidence and the source of a selection.",
-      "through": [
-        "api.fetchAggregate",
-        "api.fetchChildren",
-        "api.fetchEvidence",
-        "api.fetchRelations",
-        "api.fetchSource"
+      "through": [],
+      "modules": [
+        "studio.studio.src.api.studio_x2d_api_x2e_ts"
       ]
     },
     {
       "component": "model",
       "rationale": "Read the type shape of a signature, with its unproven and unsupported forms.",
-      "through": [
-        "model.errorType",
-        "model.shapeLinks"
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.studio.src.model.type_x2d_shape_x2e_ts"
       ]
     },
     {
       "component": "workspace",
       "rationale": "Name the selection and facet types of the Workspace.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.workspace.contracts_x2e_ts"
+      ]
     }
   ]
 }

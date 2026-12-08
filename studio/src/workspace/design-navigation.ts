@@ -4,7 +4,12 @@ import type { ArchitectureTree } from "./architecture-tree.js";
 import type { StudioMode } from "./contracts.js";
 import { system } from "./workspace-state.js";
 
-export const modes: readonly { id: StudioMode; label: string }[] = [
+interface ModeRow {
+  id: StudioMode;
+  label: string;
+}
+
+export const modes: readonly ModeRow[] = [
   { id: "explore", label: "Explore" },
   { id: "design", label: "Design" },
 ];
@@ -20,7 +25,13 @@ export function modeRefusal(mode: StudioMode, artifact: ArtifactKind): string | 
     : "Design edits a Target contract tree. Start Studio with --target.";
 }
 
-export const views: readonly { id: UmlView; label: string; refusal: string }[] = [
+interface ViewRow {
+  id: UmlView;
+  label: string;
+  refusal: string;
+}
+
+export const views: readonly ViewRow[] = [
   { id: "system", label: "System", refusal: "The system root is not available." },
   { id: "components", label: "Components", refusal: "This Target has no component with children." },
   { id: "internal", label: "Internal", refusal: "Select a component with children." },
