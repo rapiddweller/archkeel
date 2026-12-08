@@ -36,11 +36,6 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         tsconfig = json.loads((root / "tsconfig.json").read_text())
         tsconfig.setdefault("compilerOptions", {})["resolveJsonModule"] = True
         (root / "tsconfig.json").write_text(json.dumps(tsconfig))
-        contract = json.loads((root / "architecture-contract.json").read_text())
-        component = next(row for row in contract["components"] if row["id"] == "COMP-A")
-        component["packages"] = []
-        component["exact_modules"] = ["app.src.a.owned_x2e_ts"]
-        (root / "architecture-contract.json").write_text(json.dumps(contract))
         (root / "src/a/owned.ts").write_text("export const owned = true;\n")
         (root / "src/a/config.json").write_text('{"flag":true}\n')
         (root / "src/a/a.ts").write_text(
@@ -81,7 +76,8 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         ] = "builtin"
         assert frame_topology(builtin, builtin["rules"]) is not None
         source = next(row for row in topology["modules"] if row["name"] == asset["source"])
-        assert source["ownership"] == "unowned" and source["component"] is None
+        # AD-3405 O4: a directory owns every module below it, so no module with a file is unowned.
+        assert source["ownership"] != "unowned" and source["component"] is not None
         assert not any(edge["source"] == "unowned" for edge in topology["component_edges"])
         args = {"element": "module:" + asset["source"], "direction": "out"}
         answer = query(path, root, "relations", args)

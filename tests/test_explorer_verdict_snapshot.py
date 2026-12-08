@@ -162,9 +162,8 @@ def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule
     with case_root(HONEST) as root:
         source_with_gap = root / "src/b/t.ts"
         source_with_gap.write_text('import "./missing";\n' + source_with_gap.read_text())
-        contract_path = root / "architecture-contract.json"
+        contract_path = root / ".archkeel.json"
         contract = json.loads(contract_path.read_text())
-        contract["schema_version"] = "3.26.0"
         contract["rules"].append(
             {
                 "id": "B-NO-A",
