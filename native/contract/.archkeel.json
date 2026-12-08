@@ -101,10 +101,6 @@
           "binding": "native.archkeel_contract:premise_word"
         },
         {
-          "name": "rule_field_versions",
-          "binding": "native.archkeel_contract:rule_field_versions"
-        },
-        {
           "name": "rule_forms",
           "binding": "native.archkeel_contract:rule_forms"
         },
@@ -286,11 +282,6 @@
     },
     {
       "kind": "opaque",
-      "name": "ContractVersion",
-      "binding": "native.archkeel_contract:ContractVersion"
-    },
-    {
-      "kind": "opaque",
       "name": "CycleLevel",
       "binding": "native.archkeel_contract:CycleLevel"
     },
@@ -323,11 +314,6 @@
       "kind": "opaque",
       "name": "FieldPresence",
       "binding": "native.archkeel_contract:FieldPresence"
-    },
-    {
-      "kind": "opaque",
-      "name": "FieldVersion",
-      "binding": "native.archkeel_contract:FieldVersion"
     },
     {
       "kind": "opaque",

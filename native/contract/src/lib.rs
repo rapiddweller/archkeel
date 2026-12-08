@@ -18,9 +18,7 @@
 #[macro_use]
 mod macros;
 mod catalog;
-pub use catalog::{
-    declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
-};
+pub use catalog::{declaration_forms, rule_forms, DeclarationForm, RuleForm};
 mod canonical;
 mod construct;
 mod contract;
@@ -83,7 +81,6 @@ mod trojan_horse_reach;
 mod uml;
 mod uml_merge;
 mod unused_public;
-mod version;
 /// The typed declaration of a reviewed set of runtime windows.
 pub mod window_patterns;
 mod words;
@@ -113,4 +110,3 @@ pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
-pub use version::ContractVersion;

@@ -43,7 +43,6 @@
         "public.merge_targets",
         "public.parse",
         "public.premise_word",
-        "public.rule_field_versions",
         "public.rule_forms",
         "public.serialize_node",
         "public.tree_revision",

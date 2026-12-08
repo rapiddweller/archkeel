@@ -12,7 +12,7 @@ use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
 use crate::model::{Component, ContractDigest, ItemId};
-use crate::node::{NODE_FEATURES, NODE_FILE};
+use crate::node::NODE_FILE;
 use crate::node6_bridge::{grants, provisional, surface, Provisional, Surface};
 use crate::node6_parse::{parse_node6, Node6};
 use crate::node6_semantic::{check, holds, parts, Entry};
@@ -69,8 +69,6 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .collect();
     let mounts = mounts(&mut nodes);
     let root = Contract {
-        version: NODE_FEATURES,
-        schema: None,
         components: nodes
             .into_iter()
             .take(1)
@@ -368,8 +366,6 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
             let components = groups.remove(node.key.as_str())?;
             let digest = node.digest.clone();
             let contract = Contract {
-                version: NODE_FEATURES,
-                schema: None,
                 components,
                 rules: Vec::new(),
                 declarations: None,

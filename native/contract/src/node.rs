@@ -4,16 +4,11 @@
 
 //! The node grammar and the display policy for its keys.
 
-use crate::version::ContractVersion;
-
 /// The schema of a directory contract file.
 pub const NODE_SCHEMA: &str = "archkeel-contract-5";
 
 /// The file name of a directory contract node.
 pub const NODE_FILE: &str = ".archkeel.json";
-
-// The directory schema includes every feature of the shared rule and declaration readers.
-pub(crate) const NODE_FEATURES: ContractVersion = ContractVersion::V3_26;
 
 closed_enum!(
     /// The original presence of an optional grammar field.
