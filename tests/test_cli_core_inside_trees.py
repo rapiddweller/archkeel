@@ -35,6 +35,7 @@ FILES = {
 }
 CHANGED = "the nested contract changed after the request started"
 DIFFERS = "the nested contract digest or byte limit differs"
+WORK_TREE = "the core frame answers another work tree state than the shell read"
 
 
 def _node(name: str) -> dict:
@@ -119,8 +120,8 @@ def test_an_invalid_node_file_never_gives_pass(
         assert "PASS" not in done.stdout
         if form == "--json":
             result = json.loads(done.stdout)
-            # AD-735: a refusal has no verdict, so its status is null. A linked directory is not a
-            # node: the tree has no `leaf`, the scan finds a module without owner, and reads UNKNOWN.
+            # AD-735: a refusal has no verdict, so its status is null. A linked directory is no
+            # node: the tree has no `leaf`, the scan finds a module without owner: UNKNOWN.
             expected = "UNKNOWN" if fault == "directory-link" else None
             assert result["status"] == expected and result["exit_code"] == 2
 
@@ -202,7 +203,8 @@ def test_a_future_mtime_keeps_the_digest_check(
         result = json.loads(capsys.readouterr().out)
         if changed:
             assert result["refusal"]["kind"] == "request_mismatch"
-            assert DIFFERS in result["refusal"]["message"] and LEAF in result["refusal"]["message"]
+            # A stored frame of an older state: the frame answers another work tree state.
+            assert WORK_TREE in result["refusal"]["message"]
         else:
             assert result["status"] == "PASS"
 
