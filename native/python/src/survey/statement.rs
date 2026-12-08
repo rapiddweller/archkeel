@@ -138,6 +138,33 @@ impl Hashes {
     }
 }
 
+/// The runtime witness of a statement, built once for each module, statement, item and caller. A
+/// statement with thousands of sites would otherwise be tokenised and hashed once for each site.
+#[derive(Default)]
+pub(super) struct Witnesses(
+    HashMap<(usize, TextRange, String, String), Option<archkeel_facts::data::RuntimeSite>>,
+);
+
+impl Witnesses {
+    pub(super) fn of(
+        &mut self,
+        index: usize,
+        module: &Module,
+        statement: TextRange,
+        (item, caller): (&str, &str),
+    ) -> Option<archkeel_facts::data::RuntimeSite> {
+        let key = (index, statement, item.to_owned(), caller.to_owned());
+        self.0
+            .entry(key)
+            .or_insert_with(|| {
+                let operation = normalize(module.source_of(&statement)?);
+                let anchor = OperationAnchor::of(item, &operation)?;
+                archkeel_facts::data::RuntimeSite::exact(&module.rel, caller, anchor, &operation)
+            })
+            .clone()
+    }
+}
+
 /// The first 16 hex digits of the SHA-256 of the tokens of `text`, in one line: whitespace,
 /// line breaks and comments do not change it, and each other token does.
 pub(super) fn hash(text: &str) -> String {

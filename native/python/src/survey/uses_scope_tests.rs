@@ -27,7 +27,8 @@ fn import_and_local_bindings_are_decided_in_the_write_scope() {
             ("src/app/writer.py", writer),
         ]);
         let writer_window = found.unknowns.iter().any(|gap| {
-            gap.title.contains("module namespace can change")
+            (gap.title.contains("module namespace can change")
+                || gap.title.contains("own-state not proven"))
                 && gap.data.data().file.as_deref() == Some("src/app/writer.py")
         });
         assert_eq!(writer_window, expected, "{writer}");

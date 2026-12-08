@@ -275,7 +275,6 @@ impl ViolationDetail {
             source_component: component_id(&layer.source_component),
             target_component: component_id(&layer.target_component),
             evidence_origin: FindingOrigin::Declared,
-            provenance: layer.provenance.clone(),
             ..detail(
                 layer.source_component.clone(),
                 Some(layer.target_component.clone()),

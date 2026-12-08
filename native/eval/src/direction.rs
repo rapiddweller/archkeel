@@ -292,14 +292,11 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::viola
                 continue;
             };
             let parts = [id, source.id().as_text(), target.id().as_text()].map(IdPart::Text);
-            let mut provenance = source.provenance().clone();
-            provenance.sort();
             found.push(Violation::OuterLayer(Box::new(Layered {
                 id: stable_id("VIO-LAYER", &parts),
                 rule: id.to_owned(),
                 receipt: receipt.clone(),
                 evidence: evidence.to_owned(),
-                provenance,
                 source_component: source.label().as_text().to_owned(),
                 target_component: label.to_owned(),
                 source_layer: source_layer.to_owned(),

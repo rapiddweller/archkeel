@@ -58,7 +58,7 @@ def live_files(root: Path = ROOT) -> list[str]:
             if path.is_file()
         ]
     files = {name for name in names if not SKIPPED.intersection(Path(name).parts[1:2])}
-    return sorted(files | cited(root) | included(root, files))
+    return sorted(files | root_contract(root) | cited(root) | included(root, files))
 
 
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"(\.\./[^"]+)"')
@@ -82,6 +82,11 @@ def included(root: Path, files: set[str]) -> set[str]:
             if not target.startswith("..") and (root / target).is_file():
                 found.add(target)
     return found
+
+
+def root_contract(root: Path = ROOT) -> set[str]:
+    """The root contract of the checkout: a scan of the copy refuses without it."""
+    return {".archkeel.json"} if (root / ".archkeel.json").is_file() else set()
 
 
 def cited(root: Path = ROOT) -> set[str]:

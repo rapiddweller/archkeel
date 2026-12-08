@@ -19,23 +19,37 @@ use super::super::module_scopes::{unbound, Scope};
 use super::visit::Uses;
 
 impl Uses<'_, '_> {
-    /// The class is bounded: see the module comment. `scope` is the scope of its body.
-    pub(super) fn bounded_class(&self, node: &StmtClassDef, scope: &Scope) -> bool {
+    /// The class is bounded (`Ok`), or the first reason that its own state is not proven. See the
+    /// module comment. `scope` is the scope of its body.
+    pub(super) fn bounded_class(
+        &self,
+        node: &StmtClassDef,
+        scope: &Scope,
+    ) -> Result<(), &'static str> {
         let plain = node.arguments.as_ref().is_none_or(|arguments| {
             arguments.keywords.is_empty()
                 && arguments.args.iter().all(|base| self.bounded_base(base))
         });
-        // A class of the module level that no read exposes (`uses_exposure`): the receiver is an instance.
-        let module_level = self.scopes.len() == 1;
-        plain
-            && module_level
-            && !self
-                .scan
-                .unproven
-                .contains(&self.module.name, node.name.as_str())
-            && node.decorator_list.is_empty()
-            && !scope.defines("__setattr__")
-            && !scope.defines("__delattr__")
+        if self.scopes.len() != 1 {
+            return Err("the class is not defined at the module level");
+        }
+        if let Some(cause) = self
+            .scan
+            .unproven
+            .cause(&self.module.name, node.name.as_str())
+        {
+            return Err(cause);
+        }
+        if !plain {
+            return Err("the class has a base or a keyword that this scan cannot follow");
+        }
+        if !node.decorator_list.is_empty() {
+            return Err("the class has a decorator");
+        }
+        if scope.defines("__setattr__") || scope.defines("__delattr__") {
+            return Err("the class defines `__setattr__` or `__delattr__`");
+        }
+        Ok(())
     }
 
     fn bounded_base(&self, base: &Expr) -> bool {

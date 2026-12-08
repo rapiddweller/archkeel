@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_facts::data::{GapData, OperationAnchor};
+use archkeel_facts::data::GapData;
 use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, ImportFact, Record};
@@ -53,10 +53,11 @@ pub(super) fn site_gap(
 /// that can reach the bound name. The id of the gap does not read the trojan horse.
 pub(super) fn hazard_gap(
     site: super::hazards::Site,
-    module: &crate::module::Module,
+    (index, module): (usize, &crate::module::Module),
     (id, exposed, statement): (&str, Vec<String>, Option<String>),
+    witnesses: &mut super::statement::Witnesses,
 ) -> (String, Record<GapFact>) {
-    use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, TrojanHorseForm};
+    use archkeel_facts::data::{RuntimeSiteKind, TrojanHorseForm};
 
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
     if let GapFact::SourceResolutionGap(data) = &mut gap.data {
@@ -73,15 +74,14 @@ pub(super) fn hazard_gap(
         } else {
             RuntimeSiteKind::PythonRuntime
         };
+        // The sites of one statement share its witness: it is built once for each statement, item and
+        // caller, not once for each site (#2530: 8,000 sites in one statement were quadratic).
         let witness = site
             .statement
             .filter(|range| range.contains_range(site.range))
-            .and_then(|range| module.source_of(&range))
-            .and_then(|text| {
-                let operation = super::statement::normalize(text);
-                let anchor = OperationAnchor::of(site.scope.item(), &operation)?;
+            .and_then(|range| {
                 let caller = site.scope.named().unwrap_or(&module.name);
-                RuntimeSite::exact(&module.rel, caller, anchor, &operation)
+                witnesses.of(index, module, range, (site.scope.item(), caller))
             });
         if let Some(runtime_site) = witness {
             data.runtime_site = Some(runtime_site);
