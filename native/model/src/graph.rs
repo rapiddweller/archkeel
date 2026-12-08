@@ -265,7 +265,8 @@ impl Graph {
                 Authority::ProfileLimits => self.observed.profile_limits.is_none(),
                 Authority::WrittenDoors => self.observed.analysis.written_sites_required,
                 Authority::TrojanHorseReach => self.lost_reach,
-                Authority::PublicItems | Authority::ConstructEvidence => true,
+                Authority::PublicItems => self.published.is_none(),
+                Authority::ConstructEvidence => !self.constructs.constructs_measured,
             }
     }
 
