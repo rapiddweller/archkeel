@@ -8,67 +8,33 @@
     "Request data, edit contracts or decide a verdict."
   ],
   "layer": "presentation",
-  "provides": [
-    {
-      "id": "uml",
-      "operations": [
-        {
-          "name": "PlacedBoard",
-          "binding": "studio.studio.src.uml.UmlBoard_x2e_tsx:PlacedBoard"
-        },
-        {
-          "name": "UmlBoard",
-          "binding": "studio.studio.src.uml.UmlBoard_x2e_tsx:UmlBoard"
-        },
-        {
-          "name": "declaredDrawing",
-          "binding": "studio.studio.src.uml.declared_x2d_drawing_x2e_ts:declaredDrawing"
-        },
-        {
-          "name": "usePlacement",
-          "binding": "studio.studio.src.uml.use_x2d_placement_x2e_ts:usePlacement"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "DeclaredView",
-      "binding": "studio.studio.src.uml.declared_x2d_drawing_x2e_ts:DeclaredView"
-    },
-    {
-      "kind": "opaque",
-      "name": "PlacedNode",
-      "binding": "studio.studio.src.uml.placement_x2e_ts:PlacedNode"
-    },
-    {
-      "kind": "opaque",
-      "name": "Placement",
-      "binding": "studio.studio.src.uml.placement_x2e_ts:Placement"
-    },
-    {
-      "kind": "opaque",
-      "name": "Route",
-      "binding": "studio.studio.src.uml.placement_x2e_ts:Route"
-    }
+  "modules": [
+    "studio.studio.src.uml.EntityCard_x2e_tsx",
+    "studio.studio.src.uml.UmlBoard_x2e_tsx",
+    "studio.studio.src.uml.board_x2d_actions_x2e_ts",
+    "studio.studio.src.uml.declared_x2d_drawing_x2e_ts",
+    "studio.studio.src.uml.placement_x2e_ts",
+    "studio.studio.src.uml.uml_x2d_elements_x2e_tsx",
+    "studio.studio.src.uml.uml_x2d_geometry_x2e_ts",
+    "studio.studio.src.uml.uml_x2d_layout_x2e_ts",
+    "studio.studio.src.uml.use_x2d_placement_x2e_ts"
   ],
   "requires": [
     {
       "component": "design-model",
       "rationale": "Draw the interface model with its signatures and its notices.",
-      "through": [
-        "design-model.interfaceItems",
-        "design-model.interfaceNotice",
-        "design-model.memberLines",
-        "design-model.signatureLine",
-        "design-model.verificationLabel"
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
       ]
     },
     {
       "component": "model",
       "rationale": "Name the item records of a card.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
     }
   ]
 }

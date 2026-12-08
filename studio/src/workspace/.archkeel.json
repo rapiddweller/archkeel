@@ -8,118 +8,49 @@
     "Render a view, resolve a relationship or decide a verdict."
   ],
   "layer": "foundation",
-  "provides": [
-    {
-      "id": "workspace",
-      "operations": [
-        {
-          "name": "canOpenScope",
-          "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:canOpenScope"
-        },
-        {
-          "name": "facetRefusal",
-          "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:facetRefusal"
-        },
-        {
-          "name": "modeRefusal",
-          "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:modeRefusal"
-        },
-        {
-          "name": "useWorkspace",
-          "binding": "studio.studio.src.workspace.workspace_x2e_ts:useWorkspace"
-        },
-        {
-          "name": "viewOwner",
-          "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:viewOwner"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "ArchitectureTree",
-      "binding": "studio.studio.src.workspace.architecture_x2d_tree_x2e_ts:ArchitectureTree"
-    },
-    {
-      "kind": "opaque",
-      "name": "EdgeBundle",
-      "binding": "studio.studio.src.workspace.contracts_x2e_ts:EdgeBundle"
-    },
-    {
-      "kind": "opaque",
-      "name": "FacetId",
-      "binding": "studio.studio.src.workspace.contracts_x2e_ts:FacetId"
-    },
-    {
-      "kind": "opaque",
-      "name": "InspectorProps",
-      "binding": "studio.studio.src.workspace.contracts_x2e_ts:InspectorProps"
-    },
-    {
-      "kind": "opaque",
-      "name": "WhiteboardProps",
-      "binding": "studio.studio.src.workspace.contracts_x2e_ts:WhiteboardProps"
-    },
-    {
-      "kind": "opaque",
-      "name": "Workspace",
-      "binding": "studio.studio.src.workspace.contracts_x2e_ts:Workspace"
-    }
-  ],
-  "constants": [
-    {
-      "name": "facets",
-      "type": {
-        "list": "object"
-      },
-      "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:facets"
-    },
-    {
-      "name": "modes",
-      "type": {
-        "list": "object"
-      },
-      "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:modes"
-    },
-    {
-      "name": "views",
-      "type": {
-        "list": "object"
-      },
-      "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:views"
-    }
+  "modules": [
+    "studio.studio.src.workspace.architecture_x2d_tree_x2e_ts",
+    "studio.studio.src.workspace.contracts_x2e_ts",
+    "studio.studio.src.workspace.design_x2d_data_x2e_ts",
+    "studio.studio.src.workspace.design_x2d_navigation_x2e_ts",
+    "studio.studio.src.workspace.map_x2d_scope_x2e_ts",
+    "studio.studio.src.workspace.workspace_x2d_state_x2e_ts",
+    "studio.studio.src.workspace.workspace_x2e_ts"
   ],
   "requires": [
     {
       "component": "api",
       "rationale": "Load the tree, the map pages and the contract documents of a scope.",
-      "through": [
-        "api.fetchChildren",
-        "api.fetchContractNode",
-        "api.fetchMapPage",
-        "api.fetchRelations",
-        "api.fetchSearch"
+      "through": [],
+      "modules": [
+        "studio.studio.src.api.contract_x2d_overview_x2e_ts",
+        "studio.studio.src.api.studio_x2d_api_x2e_ts"
       ]
     },
     {
       "component": "design-interface",
       "rationale": "Project the declared records of a scope into the interface set.",
-      "through": [
-        "design-interface.contractExport",
-        "design-interface.interfacesForScope",
-        "design-interface.scopeFromPublished"
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
       ]
     },
     {
       "component": "design-model",
       "rationale": "Name the design scope and the contract view.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
     },
     {
       "component": "model",
       "rationale": "Name the map records of a page.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
     }
   ]
 }

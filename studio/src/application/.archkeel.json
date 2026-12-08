@@ -8,70 +8,82 @@
     "Resolve relationships, calculate layout or decide a verdict."
   ],
   "layer": "startup",
+  "modules": [
+    "studio.studio.src.application.App_x2e_tsx",
+    "studio.studio.src.application.RulesPanel_x2e_tsx",
+    "studio.studio.src.application.Search_x2e_tsx",
+    "studio.studio.src.application.main_x2e_tsx"
+  ],
   "requires": [
     {
       "component": "api",
       "rationale": "Read the artifact, the rules, the findings and the search results of the page.",
-      "through": [
-        "api.fetchArtifact",
-        "api.fetchFindings",
-        "api.fetchRules",
-        "api.fetchSearch"
+      "through": [],
+      "modules": [
+        "studio.studio.src.api.studio_x2d_api_x2e_ts"
       ]
     },
     {
       "component": "design-inspector",
       "rationale": "Mount the Target inspector and the contract JSON view.",
-      "through": [
-        "design-inspector.ContractJsonView",
-        "design-inspector.DesignInspector"
+      "through": [],
+      "modules": [
+        "studio.studio.src.inspector.design.DesignInspector_x2e_tsx"
       ]
     },
     {
       "component": "inspector",
       "rationale": "Mount the Inspector for the selection.",
-      "through": [
-        "inspector.Inspector"
+      "through": [],
+      "modules": [
+        "studio.studio.src.inspector.index_x2e_tsx"
       ]
     },
     {
       "component": "model",
       "rationale": "Name the records of the artifact, the rules and the coverage.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
     },
     {
       "component": "story",
       "rationale": "Mount the Story screen and pause the Workspace through the Story state.",
-      "through": [
-        "story.StoryScreen",
-        "story.useStory"
+      "through": [],
+      "modules": [
+        "studio.studio.src.story.StoryScreen_x2e_tsx",
+        "studio.studio.src.story.use_x2d_story_x2e_ts"
       ]
     },
     {
       "component": "studio-shell",
       "rationale": "Mount the page chrome: the tree, the scope bar and the panels.",
-      "through": [
-        "studio-shell.ArchitectureTree",
-        "studio-shell.DesignCanvas",
-        "studio-shell.InspectorPanel",
-        "studio-shell.ScopeBar"
+      "through": [],
+      "modules": [
+        "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
+        "studio.studio.src.shell.DesignCanvas_x2e_tsx",
+        "studio.studio.src.shell.InspectorPanel_x2e_tsx",
+        "studio.studio.src.shell.ScopeBar_x2e_tsx"
       ]
     },
     {
       "component": "whiteboard",
       "rationale": "Mount the Whiteboard for the map.",
-      "through": [
-        "whiteboard.Whiteboard"
+      "through": [],
+      "modules": [
+        "studio.studio.src.whiteboard.index_x2e_tsx"
       ]
     },
     {
       "component": "workspace",
       "rationale": "Own the page controls on the one Workspace session.",
-      "through": [
-        "workspace.canOpenScope",
-        "workspace.facetRefusal",
-        "workspace.modeRefusal",
-        "workspace.useWorkspace"
+      "through": [],
+      "modules": [
+        "studio.studio.src.workspace.contracts_x2e_ts",
+        "studio.studio.src.workspace.design_x2d_navigation_x2e_ts",
+        "studio.studio.src.workspace.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.workspace.workspace_x2e_ts"
       ]
     }
   ]
