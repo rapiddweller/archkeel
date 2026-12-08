@@ -186,6 +186,15 @@ def test_an_indirect_call_behind_a_feature_is_one_window(
     [window] = frame["windows"]["WINDOWS-ACCEPTED"]
     assert window["id"].startswith("INDIRECT-") and window["file"] == "crates/app/src/lib.rs"
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    # The call through the fn pointer is an unresolved written site (`closure_call`): the rules of
+    # its module hold UNKNOWN with that reason, as in `closure_doors`. Red on `release/5.0` too.
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    held = {
+        row["written_cause"]
+        for page in frame["explain"]["audit"]["pages"]
+        for row in page
+        if row["rule"] == "REQUIRES" and row.get("written_cause")
+    }
+    assert held == {"closure_call"}, held
     receipt = frame["rust_indirect_calls"]
     assert receipt["complete"], receipt

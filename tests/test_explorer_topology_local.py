@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, case_root, run
-from corpus_support import Case, materialized
+from corpus_support import Case, commit_tree, materialized
 from explorer_support import browser
+from v6_tree import node
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
@@ -157,36 +158,21 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
                 running.result(timeout=3)
 
 
-@pytest.mark.parametrize("mounted", [False, True])
 @pytest.mark.usefixtures("studio_assets")
 def test_real_rust_compiler_site_survives_shared_relations(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounted: bool
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     with materialized(Case("rust", "fixtures/P-rust-story")) as root:
-        contract = json.loads((root / "architecture-contract.json").read_text())
-        component = contract["components"][0]
-        component["packages"] = []
-        component["exact_modules"] = ["inventory.inventory", "inventory.inventory.reservation"]
-        stock = copy.deepcopy(component)
-        stock["id"] = "COMP-STOCK"
-        stock["label"] = "stock"
-        stock["exact_modules"] = ["inventory.inventory.stock"]
-        stock["public"] = []
-        if mounted:
-            inside = copy.deepcopy(contract)
-            inside["components"] = [copy.deepcopy(component), stock]
-            inside["rules"] = []
-            (root / "inside.json").write_text(json.dumps(inside))
-            component["packages"] = ["inventory"]
-            component["exact_modules"] = []
-            component["inside"] = "inside.json"
-        else:
-            contract["components"].append(stock)
-        (root / "architecture-contract.json").write_text(json.dumps(contract))
-        reservation = root / "src/reservation.rs"
+        # v6: a component is a directory with its own node: the module files move into directories.
+        for name in ("reservation", "stock"):
+            (root / "src" / name).mkdir()
+            (root / f"src/{name}.rs").rename(root / f"src/{name}/mod.rs")
+            (root / f"src/{name}/.archkeel.json").write_text(json.dumps(node(name)))
+        commit_tree(root)
+        reservation = root / "src/reservation/mod.rs"
         source = reservation.read_text()
         calls = "".join("    crate::stock::available(available);\n" for _ in range(7))
         reservation.write_text(
