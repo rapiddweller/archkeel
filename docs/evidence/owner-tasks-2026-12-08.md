@@ -141,3 +141,16 @@ Shell and Studio nodes: the integrator.
 | `native/core/src/engine_tests.rs` (571) | integrator | by the engine behaviour each group tests |
 | `native/python/src/survey/hazards_walk.rs` (536) | compiler | the walk versus the hazard kinds |
 | 8 test files named in the findings | their owners | by the group of tests |
+
+## CON-01/02 and legacy removal: stepped plan with file lists (each step green before the next)
+
+Callers of `flat_contract()` in production (4): `contract/src/contract.rs:96`, `contract/src/policy/tree.rs:84` (`for_part`) and `:93` (the definition), `core/src/part.rs:30`, `core/src/contract.rs:157` (`directory_usable`). Test-only callers (12 files): `contract/src/testing.rs:289`, `model/src/{model_tests,ownership_tests}.rs`, `report/src/{run_tests,construct_replay_tests}.rs`, `eval/src/{hygiene_refs,subjects,limits,directory_tree,receipts,dropped_gaps,construct_replay,eval}_tests.rs`.
+
+| Step | Content | Owner | Files |
+|---|---|---|---|
+| a | The production callers read the tree through ONE typed projection that keeps the v6 meaning (the `Contract` Model and Eval already read); the test callers use `archkeel_contract::testing::contract_of(tree)` | Data `harness-fix-1` | `contract/src/{contract.rs,testing.rs,policy/tree.rs}`, `core/src/{part.rs,contract.rs}`, the 12 test files above |
+| b | Delete `provisional()`, `grants()` (the second reader in `node6_bridge.rs`; `node6_semantic.rs:324` keeps one), `directory_usable()` renamed to its meaning, the marker-5 version machinery and every gate it needs: `contract/src/{version.rs,rules.rs (KIND_GATES, FIELD_GATES, check_rule_features),premises.rs,window_patterns.rs,declarations.rs,read.rs,node.rs,document.rs,catalog.rs,error.rs,lib.rs}`, `core/src/capability.rs` | Data `harness-fix-1` | listed |
+| c | Retired Reach: KEEP the required compiler evidence of a declared reach site (the site records of `facts/src/data/trojan_horse.rs`, `model/src/door_reach.rs`, `door_match.rs`); DELETE the retired spellings and mechanisms that no consumer reads. The decision per item needs `git grep` consumer evidence | Compiler `compiler-fix-1` (collectors: `python/src/survey/{hazards_namespace,hazards_trojan_horse,hazards_walk,targets}.rs`, `typescript/src/collection.rs`); Data (`contract/src/{trojan_horse_reach,declarations,removed}.rs`, `eval/src/premises.rs`, `model/src/{premises,door_reach}.rs`) | listed |
+| d | Drift Gate: no production code (grep of `native/*/src`, `src`, `tools`, `Makefile`, `.github` finds only `tools/rule_catalog.py` and one test comment): DELETE the words in those two places | Integrator | `tools/rule_catalog.py`, `native/collect/src/work_tests.rs` |
+| e | ONE regeneration: grammar, schemas, `docs/rules.md`, frame schemas by the existing writers; the frozen digests change only for the grammar changes of steps a to c; list the grammar changes in the commit text | Integrator | `schema/*`, `native/contract/src/node6_tests.rs` constants |
+| f | `make self-check` and the full Python run on the result | Integrator | - |
