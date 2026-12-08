@@ -1,0 +1,45 @@
+import { CAUSES, OUTCOMES, type ContractEdit, type ContractTree, type EditAnswer } from "../model/contract-edit-model.js";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function nullableText(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+// The typed answer of the Writer. A wrong shape is refused, never repaired.
+export function isEditAnswer(value: unknown): value is EditAnswer {
+  return isRecord(value) && OUTCOMES.some(word => word === value.outcome) &&
+    (value.cause === null || CAUSES.some(word => word === value.cause)) &&
+    nullableText(value.revision) && nullableText(value.message) && value.authorized === false &&
+    typeof value.read_revision_before_retry === "boolean" &&
+    Array.isArray(value.files) && value.files.every(file => typeof file === "string");
+}
+
+function isTree(value: unknown): value is ContractTree {
+  return isRecord(value) && typeof value.revision === "string" && isRecord(value.documents) &&
+    Object.values(value.documents).every(document => isRecord(document) && typeof document.id === "string");
+}
+
+// The node documents and the revision. A Contract that cannot be read comes back as the typed answer of the Writer.
+export async function readContract(): Promise<ContractTree | EditAnswer> {
+  const response = await fetch("/api/v1/contract", { cache: "no-store" });
+  const value: unknown = await response.json();
+  if (isTree(value)) return value;
+  if (isEditAnswer(value)) return value;
+  throw new Error("Invalid contract reply.");
+}
+
+// One typed edit with its base revision: one Writer call. Studio writes nothing itself.
+export async function sendEdit(expectedRevision: string, edit: ContractEdit): Promise<EditAnswer> {
+  const response = await fetch("/api/v1/contract/edit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ expected_revision: expectedRevision, edit }),
+  });
+  const value: unknown = await response.json();
+  if (response.ok && isEditAnswer(value)) return value;
+  const reason = isRecord(value) && typeof value.error === "string" ? value.error : `HTTP ${response.status}`;
+  throw new Error(`Studio refused the edit before the Writer. ${reason}`);
+}

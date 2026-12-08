@@ -7,6 +7,9 @@ import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-m
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
+import { ChangesView } from "./ChangesView.js";
+import { ContractEditor } from "./ContractEditor.js";
+import { useContractDraft } from "./useContractDraft.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
 import { StoryScreen } from "../story/StoryScreen.js";
 import { useStory } from "../story/use-story.js";
@@ -84,6 +87,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [verification, setVerification] = useState<VerificationPage | null>(null);
   const violations = useMemo(() => verification ? violatingPairs(verification) : new Set<string>(), [verification]);
+  const contractDraft = useContractDraft();
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
@@ -233,7 +237,9 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
               response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={workspace.selectEntity}
               backTo={workspace.back} revealError={workspace.revealError}
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
-          contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null} />
+          contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
+          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} />}
+          changes={<ChangesView draft={contractDraft} />} pending={contractDraft.draft.length} />
       </div>
       <footer className="studio-footer">
         <span className="studio-status-kind">● {kind}</span>

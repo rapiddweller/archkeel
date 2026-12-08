@@ -58,9 +58,10 @@ def test_target_shows_its_revision_and_no_source_checks(
             )
             == "true"
         )
-        assert "Authoring and MCP editing: not available in this build." in page.evaluate(
-            "document.getElementById('selection-details').innerText"
-        )
+        # Authoring: the Edit and Changes tabs bind to the one Contract Writer.
+        assert page.evaluate(
+            "['studio-tab-edit', 'studio-tab-changes'].map(id => document.getElementById(id) !== null)"
+        ) == [True, True]
         assert not re.search(r"Explain flow", page.evaluate("document.body.innerText"))
         assert page.evaluate("document.getElementById('story').hidden")
 
