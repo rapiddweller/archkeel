@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEditAnswer } from "../../studio/src/api/studio-api-contract.js";
 import {
-  describeEdit, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
+  afterLostAnswer, describeEdit, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
 } from "../../studio/src/model/contract-edit-model.js";
 
 const answer = (fields: Partial<EditAnswer>): EditAnswer => ({
@@ -39,4 +39,14 @@ test("a half signature is never built: both keys or none", () => {
 test("a pending edit reads as one line", () => {
   assert.equal(describeEdit({ op: "add_grant", component: "b", grant: { component: "a", rationale: "r", through: ["p.x"] } }),
     "b: require a through p.x");
+});
+
+test("a failure before the write says Not saved; a lost answer claims nothing until the disk is read", () => {
+  assert.match(refusalOf(answer({ outcome: "could_not_run", cause: null }))?.text ?? "", /^Not saved/);
+  assert.equal(refusalOf(answer({ outcome: "failed_after_write", cause: "store" }))?.kind, "lost");
+  assert.equal(afterLostAnswer("rev-a", "rev-a").kind, "failed");
+  assert.match(afterLostAnswer("rev-a", "rev-a").text, /^Not saved.*unchanged/);
+  assert.equal(afterLostAnswer("rev-a", "rev-b").kind, "lost");
+  assert.match(afterLostAnswer("rev-a", "rev-b").text, /^Unknown whether/);
+  assert.equal(afterLostAnswer("rev-a", null).kind, "lost");
 });

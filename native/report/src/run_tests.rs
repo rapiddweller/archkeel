@@ -41,9 +41,7 @@ pub(crate) fn parsed(keep: &[&str], extra: Vec<Value>) -> Option<Contract> {
         .filter_map(|id| shop_rule(id))
         .chain(extra)
         .collect();
-    tree(&shop_with(rules))
-        .ok()
-        .map(|tree| tree.flat_contract())
+    tree(&shop_with(rules)).ok().map(|tree| tree.as_contract())
 }
 
 /// The H-typescript reply as the store accepts it.

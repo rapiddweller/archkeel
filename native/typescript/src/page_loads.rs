@@ -362,7 +362,7 @@ mod tests {
         let reply = crate::typed_reply(
             &request(&tree, true),
             provenance(),
-            archkeel_wire::protocol::Version::V9,
+            archkeel_facts::protocol::Version::V9,
         )
         .unwrap();
         assert!(!reply
@@ -414,7 +414,7 @@ mod tests {
         let reply = crate::typed_reply(
             &request(&tree, true),
             provenance(),
-            archkeel_wire::protocol::Version::V9,
+            archkeel_facts::protocol::Version::V9,
         )
         .unwrap();
         let loads = reply.facts.page_loads.unwrap();
@@ -448,7 +448,7 @@ mod tests {
         let reply = crate::typed_reply(
             &request(&tree, true),
             provenance(),
-            archkeel_wire::protocol::Version::V9,
+            archkeel_facts::protocol::Version::V9,
         )
         .unwrap();
         let loads = reply.facts.page_loads.unwrap();

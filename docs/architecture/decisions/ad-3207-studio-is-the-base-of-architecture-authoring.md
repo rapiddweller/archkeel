@@ -68,37 +68,49 @@ integrated head; the tests do not exist yet.
 
 ## Install and start
 
-Verified on 2026-12-08 on a macOS arm64 host, in a clean Python 3.11 virtual environment with only
-the wheel installed and `PATH=/usr/bin:/bin`. The wheel carries the Core binary and the built Studio
-assets, so the user needs neither Node nor a checkout to run Studio.
+Verified on 2026-12-08 on macOS arm64 (Darwin 27.2) with Python 3.12, in a clean virtual environment
+that holds only the wheel, with `PATH=/usr/bin:/bin`. The wheel is `py3-none` (pure Python plus the
+Core binary), so one wheel serves every Python 3.11 or newer. It carries the arm64 Core
+(`archkeel/_native/archkeel-core`, checked with `file` and `lipo -archs`: arm64) and the built Studio
+assets. The user needs neither Node nor a checkout.
 
-### Build the wheel (candidate; no release is published yet)
+### Get the wheel for macOS arm64
 
-Warning: the build needs Node.js 22, `uv` and a release Core binary (`make core`).
+Option A, the hosted wheel: the job "Native wheel: macOS arm64" of `native-wheels.yml` builds the
+same wheel kind (tag `py3-none-macosx_11_0_arm64`) and uploads it as the artifact
+`native-wheel-macos-arm64` (kept 7 days). Download it from the run page.
+
+Option B, build it on the Mac. Warning: this needs Node.js 22, `uv`, `rustup` (the pinned toolchain
+installs by itself) and `cargo-auditable`.
 
 1. `make studio-ui-generate`
-2. `make core`
-3. `SETUPTOOLS_SCM_PRETEND_VERSION=5.0.0 ARCHKEEL_BUNDLE_NATIVE=$PWD/native/target/release/archkeel-core uv build --wheel --out-dir dist .`
+2. `SETUPTOOLS_SCM_PRETEND_VERSION=5.0.0.dev1 ARCHKEEL_BUNDLE_NATIVE=1 uv build --wheel --no-sources --out-dir dist/native`
 
-The wheel holds `archkeel/cli/assets/explorer-app.js`, `explorer-app.css`, `explorer.html`,
-`api/studio-api.js` and `archkeel/_native/archkeel-core` with its `.sha256` file.
+The step 2 command is the one that `make native-wheel` runs, plus the version variable; the make
+target also runs the wheel tests. The result is
+`dist/native/archkeel-5.0.0.dev1-py3-none-macosx_11_0_arm64.whl` (verified).
+`SETUPTOOLS_SCM_PRETEND_VERSION` sets the version for the acceptance build, and no Git tag is
+needed. Without it the version comes from the Git tags (hatch-vcs): the repository has no 5.0 tag, so
+the version reads `4.0.2.devN+g<sha>`. The hosted wheel job checks out with `fetch-depth: 0`, sets no
+version variable and reads the same tags, so its artifact has the same `4.0.2.devN` version until a
+5.0 tag exists. Option A therefore gives a wheel that reports 4.0.2.dev.
 
 ### Install
 
-1. `uv venv --python 3.11 venv`
-2. `uv pip install --python venv/bin/python "archkeel[mcp] @ file://$PWD/dist/archkeel-5.0.0-py3-none-macosx_11_0_arm64.whl"`
-3. `venv/bin/archkeel --version` prints `archkeel 5.0.0`.
+1. `uv venv --python 3.12 venv`
+2. `uv pip install --python venv/bin/python "archkeel[mcp] @ file://$PWD/dist/native/<wheel file>"`
+3. `venv/bin/archkeel --version` prints `archkeel 5.0.0.dev1`.
 
-Use the wheel file name that your build printed. Leave out `[mcp]` when you do not need the MCP server.
+Leave out `[mcp]` when you do not need the MCP server. With pipx (verified): `pipx install --python 3.12 "archkeel[mcp] @ file://$PWD/dist/native/<wheel file>"`. The wheel is not on PyPI, so do not run `pip install archkeel` from the index.
 
-### Check a project
+### Python projects (the acceptance path)
 
 `venv/bin/archkeel validate --root <project> --summary`
 
-Exit codes: 0 PASS, 1 FAIL, 2 UNKNOWN or not run. A Rust project needs `cargo` on `PATH` and the
-operator permission `ARCHKEEL_ALLOW_BUILD=1` for the compiler facts. Without it the verdict is
-UNKNOWN (`operator_not_allowed`). Verified: a Rust project gives PASS with the permission, and a
-Python fixture with an unapproved window gives FAIL with exit 1.
+Exit codes: 0 PASS, 1 FAIL, 2 UNKNOWN or not run. Verified with the installed wheel: a Python v6
+fixture (`fixtures/Q-approved-window`, with `secret.VALUE = value` replaced by `return value`) gives
+PASS (exit 0); the unchanged fixture gives FAIL (exit 1, an unapproved window). No Rust toolchain is
+needed.
 
 ### Start Studio
 
@@ -106,11 +118,25 @@ Python fixture with an unapproved window gives FAIL with exit 1.
 
 The command prints one JSON object with `url` (`http://127.0.0.1:<port>/`) and keeps the server
 running. Press Ctrl-C to stop it. Drop `--no-open` to open the browser. Use `--port <n>` for a fixed
-port. `archkeel explore` is a compatibility alias with the same options. Verified: `/`,
-`/explorer-app.js`, `/explorer-app.css`, `/explorer-tokens.css` and `/api/studio-api.js` answer 200.
+port. `archkeel explore` is an alias. Verified: `/`, `/explorer-app.js`, `/explorer-app.css`,
+`/explorer-tokens.css` and `/api/studio-api.js` answer 200.
 
 ### Start the MCP server
 
 `venv/bin/archkeel-mcp --target --root <project>`
 
-The server speaks MCP on stdio. Verified: it answers `initialize` and `tools/list`.
+The server speaks MCP on stdio. Verified: `initialize` and `tools/list` answer (22 tools).
+
+### Rust projects (a separate path; explicit authorization)
+
+The Rust compiler facts need two things: `cargo` on `PATH` and the operator permission
+`ARCHKEEL_ALLOW_BUILD=1` in the environment of the run. The tool never gives this permission to
+itself. Verified with the installed wheel on a Rust fixture:
+
+| Run | Result |
+|---|---|
+| without `ARCHKEEL_ALLOW_BUILD` | UNKNOWN, exit 2, cause `operator_not_allowed` named in each held rule. It is not a skip and not PASS. |
+| with `ARCHKEEL_ALLOW_BUILD=1` and `cargo` on `PATH` | PASS, exit 0 |
+
+The tests `tests/test_cli_native_rust_one_path.py::test_without_the_permission_the_rule_is_unknown_with_its_cause`
+and `::test_mutation_3_with_the_permission_the_rule_is_decided` hold this control.

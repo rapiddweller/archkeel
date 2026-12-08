@@ -153,8 +153,8 @@ pub(crate) fn load(nodes: BTreeMap<String, Vec<u8>>) -> Result<Usable, ContractS
 /// The contract of a marker-6 directory tree, as Eval reads it: one flat contract that holds every
 /// component, so no mount and no domain exist. Its holds travel with it. The v6 document stays in the
 /// tree; this is the derived projection (AD-3405).
-pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
-    let root = tree.flat_contract();
+pub(crate) fn usable_of_tree(tree: &ContractTree) -> Usable {
+    let root = tree.as_contract();
     Usable {
         uml: uml_target(&root),
         root,
@@ -187,7 +187,7 @@ pub(crate) fn is_flat(bytes: &[u8]) -> bool {
 pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Result<Usable, String> {
     let tree =
         assemble_directory_tree(reader).map_err(|error| format!("directory contract: {error}"))?;
-    let usable = directory_usable(&tree);
+    let usable = usable_of_tree(&tree);
     if config_dir.is_empty() {
         return Ok(usable);
     }

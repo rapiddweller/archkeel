@@ -135,3 +135,11 @@ Each row names the FIRST causal error of the job.
 | Tests: self-check and CI | 1 test | `test_phase_timings.py::test_reference_report_writes_distinct_pages_and_measures_render`: the timings page is the JSON frame, not HTML | Data (publication) | Open |
 | PR base checks | 1 | `make self-check`: system FAIL, 542 violations (NATIVE-FILE-SIZE on 15 files over 500 lines; 12 module cycles) and 1108 UNKNOWN gaps (first: `Unbounded runtime operation`, 403) | Compiler / Integrator | Open |
 | PR gate | 1 | Aggregates the jobs above | n/a | n/a |
+
+## Hosted native job, run 48040167607 (head 62e414362)
+
+The job "Native: Rust checks and dependency policy" failed in the step "Run native checks" with exit code 2.
+The first failed command was `cargo fmt --all --check` (`make native-fmt`): a diff in `native/collect/src/rust_tests.rs:186`.
+The head held an unformatted `fs::copy` line of the collector test. The fix `f5ca2c986` is in `cutover/v6` since `c9dd3f550`.
+`make -k` runs all native targets and prints the failure of the first one in the middle of the log; the end of the log shows only `native-check: Error 2`.
+Clippy (three variants), `cargo deny` and the workspace tests all passed in that run.

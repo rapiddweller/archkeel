@@ -32,15 +32,21 @@ export async function readContract(): Promise<ContractTree | EditAnswer> {
   throw new Error("Invalid contract reply.");
 }
 
+// The server refused the request before the Writer ran: nothing was written.
+export class EditRejected extends Error {}
+
 // One typed edit with its base revision: one Writer call. Studio writes nothing itself.
 export async function sendEdit(expectedRevision: string, edit: ContractEdit): Promise<EditAnswer> {
   const response = await fetch("/api/v1/contract/edit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ expected_revision: expectedRevision, edit }),
+    // A Writer that waits for a lock must not hold the page for ever: the caller then reads the disk.
+    signal: AbortSignal.timeout(60_000),
   });
   const value: unknown = await response.json();
   if (response.ok && isEditAnswer(value)) return value;
   const reason = isRecord(value) && typeof value.error === "string" ? value.error : `HTTP ${response.status}`;
-  throw new Error(`Studio refused the edit before the Writer. ${reason}`);
+  if (!response.ok && !isEditAnswer(value)) throw new EditRejected(`Studio refused the edit before the Writer. ${reason}`);
+  throw new Error("Invalid edit reply.");
 }

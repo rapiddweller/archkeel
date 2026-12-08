@@ -98,7 +98,8 @@ def test_every_state_and_every_part_of_a_result_prints(style: Style) -> None:
         "a name or import that the scan cannot resolve",
         "Findings (proven violations): 1",
         "coverage gaps: 1",
-        "a" * 12,
+        "a" * 40,
+        "b" * 64,
     ):
         assert needle in text, (needle, text)
 

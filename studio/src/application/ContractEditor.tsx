@@ -9,7 +9,8 @@ const STATE_TEXT = {
   loaded: "Loaded. Nothing is changed.", unsaved: "Unsaved changes. Nothing is written yet.", saving: "Saving…",
   saved: "Saved to the working tree as a draft. Not authorized.",
   conflict: "Conflict: the Contract changed on disk. Nothing was overwritten.",
-  invalid: "Refused: the Contract would be invalid. Nothing was written.", failed: "The save failed. Read the revision again.",
+  invalid: "Refused: the Contract would be invalid. Nothing was written.", failed: "Not saved. The Contract on disk is unchanged.",
+  unknown: "Unknown: the answer was lost. The Contract on disk changed; check the files.",
 } as const;
 
 // Responsibilities, forbidden responsibilities, layer and lifecycle of one component.

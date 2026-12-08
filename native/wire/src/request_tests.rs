@@ -7,8 +7,8 @@
 use serde_json::{json, Value};
 
 use super::*;
-use crate::protocol::{reply_version, Version};
 use archkeel_facts::envelope::{Dirty, UnknownDirty};
+use archkeel_facts::protocol::{reply_version, Version};
 use archkeel_facts::request::Request;
 use archkeel_facts::request::{PythonPhase, PythonRequest};
 
