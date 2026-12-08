@@ -76,14 +76,7 @@ fn shop() -> MemoryTree {
 fn assembles_three_levels_without_a_component_for_the_gap() {
     let repo = shop();
     let tree = assemble_directory_tree(&repo).unwrap();
-    assert_eq!(
-        tree.root().components()[0]
-            .inside()
-            .as_ref()
-            .unwrap()
-            .as_text(),
-        ""
-    );
+    assert_eq!(tree.root().components()[0].path().as_deref(), Some(""));
     assert_eq!(tree.mounts().len(), 2);
     let root_mount = &tree.mounts()[0];
     assert_eq!(root_mount.parent().id().as_text(), "shop");
@@ -94,10 +87,7 @@ fn assembles_three_levels_without_a_component_for_the_gap() {
     let nested = &tree.mounts()[1];
     assert_eq!(nested.owner_id(), root_mount.parent_id());
     assert_eq!(nested.parent().id().as_text(), "orders");
-    assert_eq!(
-        nested.parent().inside().as_ref().unwrap().as_text(),
-        "z-orders"
-    );
+    assert_eq!(nested.parent().path().as_deref(), Some("z-orders"));
     let leaf = &nested.contract().components()[0];
     assert_eq!(leaf.id().as_text(), "billing");
     assert_eq!(leaf.display_name(), "billing-ui");
@@ -105,7 +95,6 @@ fn assembles_three_levels_without_a_component_for_the_gap() {
         leaf.path().as_deref(),
         Some("z-orders/subfolder/billing-ui")
     );
-    assert!(leaf.inside().is_none());
     assert_eq!(tree.comparison().components().len(), 4);
 }
 

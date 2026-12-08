@@ -4,7 +4,7 @@
 
 //! The contract references of AD-466 against the rules of the reference engine.
 
-use archkeel_contract::{parse, Contract, ParsedContract};
+use archkeel_contract::Contract;
 use serde_json::{json, Value};
 
 use super::{namespace, placeholder, public, rationale, repeats, responsibility};
@@ -31,13 +31,70 @@ fn rule(id: &str, kind: &str, extra: Value) -> Value {
 }
 
 fn contract(components: Vec<Value>, rules: Vec<Value>) -> Contract {
-    let value = json!({"schema_version": "3.14.0", "components": components, "rules": rules});
-    let parsed = parse(&serde_json::to_vec(&value).unwrap_or_default()).ok();
-    let complete = parsed.and_then(|parsed| match parsed {
-        ParsedContract::Complete(contract) => Some(contract),
-        ParsedContract::NeedsTree(_) => None,
-    });
-    complete.expect("a complete contract")
+    // Each component is a directory below the root node; the root holds the rules.
+    let mut root = archkeel_contract::testing::node("root");
+    root["rules"] = Value::Array(rules);
+    let mut nodes = vec![("", root)];
+    let children: Vec<(String, Value)> = components
+        .iter()
+        .map(|item| {
+            let label = item["label"].as_str().unwrap_or("c").to_owned();
+            let mut node = archkeel_contract::testing::node(&label);
+            for key in ["requires", "responsibilities", "decided_by"] {
+                if let Some(value) = item.get(key) {
+                    node[key] = value.clone();
+                }
+            }
+            // The v6 grammar publishes an entry as an operation of `provides`; a planned one has the lifecycle.
+            // An entry with a symbol is an operation; an entry that names a module is a published module.
+            let entries = |key: &str| -> Vec<&str> {
+                item[key]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect()
+            };
+            let (public, planned) = (entries("public"), entries("planned"));
+            // The operations are named `op0`, `op1`, ... in order, so a grant reaches the first one as `api.op0`.
+            let operation = |position: usize, entry: &&str, lifecycle: Option<&str>| {
+                let mut operation = json!({"name": format!("op{position}"), "binding": entry});
+                if let Some(lifecycle) = lifecycle {
+                    operation["lifecycle"] = json!(lifecycle);
+                }
+                operation
+            };
+            let operations: Vec<Value> = public
+                .iter()
+                .filter(|entry| entry.contains(':'))
+                .map(|entry| (entry, None))
+                .chain(
+                    planned
+                        .iter()
+                        .filter(|entry| entry.contains(':'))
+                        .map(|entry| (entry, Some("planned"))),
+                )
+                .enumerate()
+                .map(|(position, (entry, lifecycle))| operation(position, entry, lifecycle))
+                .collect();
+            if !operations.is_empty() {
+                node["provides"] = json!([{"id": "api", "operations": operations}]);
+            }
+            let modules: Vec<&&str> = public.iter().filter(|entry| !entry.contains(':')).collect();
+            if !modules.is_empty() {
+                node["modules"] = json!(modules);
+            }
+            (label, node)
+        })
+        .collect();
+    nodes.extend(
+        children
+            .iter()
+            .map(|(dir, node)| (dir.as_str(), node.clone())),
+    );
+    archkeel_contract::testing::tree(&nodes)
+        .expect("a complete contract")
+        .flat_contract()
 }
 
 fn codes(found: Vec<super::Finding>) -> Vec<String> {
@@ -76,17 +133,19 @@ fn a_repeated_rationale_is_the_whole_sentence() {
 
 #[test]
 fn rationale_names_rules_and_requires_entries() {
-    let requires =
-        json!({"requires": [{"component": "b", "rationale": "a needs b.", "through": []}]});
+    let requires = json!({"requires": [{"component": "b", "rationale": "a needs b.", "through": ["api.op0"]}]});
     let found = rationale(&contract(
-        vec![component("a", requires), component("b", json!({}))],
+        vec![
+            component("a", requires),
+            component("b", json!({"public": ["x.b:S"]})),
+        ],
         vec![rule("R", "complete_requires", json!({"rationale": "tbd"}))],
     ));
     assert_eq!(
         codes(found),
         [
             "rationale.placeholder /rules/0/rationale R",
-            "rationale.repeated /components/0/requires/0/rationale a -> b",
+            "rationale.repeated /components/1/requires/0/rationale a -> b",
         ]
     );
 }
@@ -105,8 +164,8 @@ fn an_architect_component_needs_a_substantive_responsibility() {
     assert_eq!(
         codes(found),
         [
-            "responsibility.missing /components/0/responsibilities a",
-            "responsibility.missing /components/3/responsibilities d",
+            "responsibility.missing /components/1/responsibilities a",
+            "responsibility.missing /components/4/responsibilities d",
         ]
     );
 }
@@ -117,7 +176,7 @@ fn each_held_reference_stays_in_the_namespace() {
         &contract(
             vec![
                 component("a", json!({"public": ["other.a:Name"]})),
-                component("b", json!({"packages": ["other.b"]})),
+                component("b", json!({})),
             ],
             vec![
                 rule(
@@ -145,8 +204,7 @@ fn each_held_reference_stays_in_the_namespace() {
     assert_eq!(
         codes(found),
         [
-            "reference.namespace /components/0/public/0 other.a:Name",
-            "reference.namespace /components/1/packages/0 other.b",
+            "reference.namespace /components/1/public/0 other.a:Name",
             "reference.namespace /rules/0/target lib",
             "reference.namespace /rules/0/allowed_sources/0 x.y",
             "reference.namespace /rules/2/members/1 elsewhere",
@@ -218,19 +276,32 @@ fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
         vec![
             component(
                 "a",
-                json!({"public": ["app.b.m", "app.a.m:_hidden", "app.a.m:Shown"]}),
+                json!({"public": ["app.b.m:Other", "app.a.m:_hidden", "app.a.m:Shown"]}),
             ),
-            component("b", json!({"planned": ["app.a.n"]})),
+            component("b", json!({"planned": ["app.a.n:Later"]})),
         ],
         Vec::new(),
     );
-    let found = public(built.components());
+    // The owner of a module is the component whose directory holds its file (v6). The model lists those
+    // modules; the test names them: the root holds none.
+    let held: [&[&str]; 3] = [&[], &["app.a.m", "app.a.n"], &["app.b.m"]];
+    let claimed: Vec<_> = built
+        .components()
+        .iter()
+        .zip(held)
+        .map(|(component, modules)| {
+            component.claiming(&modules.iter().map(|m| (*m).to_owned()).collect::<Vec<_>>())
+        })
+        .collect();
+    let found = public(&claimed);
     assert_eq!(
         codes(found),
         [
-            "reference.public_owner /components/0/public/0 app.b.m",
-            "reference.public_underscore /components/0/public/1 app.a.m:_hidden",
-            "reference.public_owner /components/1/planned/0 app.a.n",
+            "reference.public_owner /components/1/public/0 app.b.m:Other",
+            "reference.public_underscore /components/1/public/1 app.a.m:_hidden",
+            // The v6 projection lists a planned operation in `public` too, so the entry is found twice.
+            "reference.public_owner /components/2/public/0 app.a.n:Later",
+            "reference.public_owner /components/2/planned/0 app.a.n:Later",
         ]
     );
 }

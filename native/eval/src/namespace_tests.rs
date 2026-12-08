@@ -12,7 +12,7 @@ use crate::tests::{contract, shop_settings};
 
 fn flagged(package: &str, namespaces: Option<Vec<&str>>) -> Vec<String> {
     let contract = contract(|value| {
-        value["components"][2]["packages"] = json!([package]);
+        value[2].1["modules"] = json!([package]);
     })
     .expect("the contract loads");
     let settings = match namespaces {

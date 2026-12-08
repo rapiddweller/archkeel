@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_contract::{Component, ParsedContract};
 use archkeel_facts::data::GapData;
 use archkeel_facts::envelope::{Coverage, FileFact};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -13,8 +12,8 @@ use crate::coverage::{incomplete, Incomplete};
 use crate::ids::sealed::Sealed;
 use crate::ids::{ComponentId, Id, ModuleId, Table};
 use crate::modules::Module;
-use crate::ownership::{in_scope, owner_of};
-use crate::reason::{Input, Reason, Unsupported};
+use crate::ownership::in_scope;
+use crate::reason::{Input, Reason};
 
 #[test]
 fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
@@ -60,17 +59,16 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
         "schema_version": "3.26.0", "components": [], "rules": []
     });
     let read = |value: &serde_json::Value, static_serving| {
-        let text = serde_json::to_vec(value).unwrap();
-        let ParsedContract::Complete(parsed) = archkeel_contract::parse(&text).unwrap() else {
+        let root = archkeel_contract::testing::root_node_of_rules_and_declarations(value);
+        let Ok(tree) = archkeel_contract::testing::tree(&[("", root)]) else {
             return Err("expected a complete contract");
         };
+        let parsed = tree.flat_contract();
         let components = Model::components_of(&parsed).unwrap();
         Ok(Model::made(
             parsed,
             components,
             Arc::clone(&graph),
-            None,
-            None,
             static_serving,
         ))
     };
@@ -132,22 +130,6 @@ fn a_table_gives_ids_in_order_and_an_id_reads_its_row() {
     assert_eq!(table.get(ComponentId::from_index(1)), Some(&"b"));
     assert_eq!(table.get(ComponentId::from_index(2)), None);
     assert_eq!(ModuleId::from_index(1).index(), 1);
-}
-
-#[test]
-fn a_contract_with_mounts_names_what_the_core_does_not_decide() {
-    let reason = Reason::Unsupported(Unsupported::InsideTree);
-    assert_eq!(
-        reason.to_string(),
-        "unsupported: the contract mounts inside contracts that the shell has not sent"
-    );
-    let rule = Reason::Unsupported(Unsupported::InsideRule).to_string();
-    assert!(rule.contains("a rule of an inside contract"), "{rule}");
-    let scope = Reason::Unsupported(Unsupported::TreeScope).to_string();
-    assert!(
-        scope.contains("the scope proof of a contract tree"),
-        "{scope}"
-    );
 }
 
 #[test]
@@ -215,44 +197,6 @@ fn a_module_keeps_its_exports_sorted_by_code_point_and_its_two_flags() {
     // `stable_id("PKG", "a")` of `ir/facts.py`.
     let package = packages.iter().next().map(|(_, p)| p.fact_id().to_owned());
     assert_eq!(package.as_deref(), Some("PKG-ca978112ca1bbdca"));
-}
-
-fn components(json: &str) -> Option<Table<ComponentId, Component>> {
-    let text = format!(r#"{{"schema_version": "2.2.0", "components": {json}, "rules": []}}"#);
-    let parsed = archkeel_contract::parse(text.as_bytes());
-    let Ok(ParsedContract::Complete(contract)) = parsed else {
-        fail(&format!("the contract parses: {parsed:?}"));
-        return None;
-    };
-    Table::of_rows(contract.components().to_vec())
-}
-
-fn component(id: &str, packages: &str, exact: &str) -> String {
-    format!(
-        r#"{{"id": "{id}", "label": "{id}", "packages": {packages},
-        "responsibilities": ["Own it."], "forbidden_responsibilities": [], "provenance": ["docs/a.md"],
-        "exact_modules": {exact}}}"#
-    )
-}
-
-#[test]
-fn a_module_has_an_owner_only_when_exactly_one_component_claims_it() {
-    let Some(table) = components(&format!(
-        "[{}, {}, {}]",
-        component("COMP-A", r#"["shop"]"#, "[]"),
-        component("COMP-B", r#"["shop.inner"]"#, r#"["other.one"]"#),
-        component("COMP-C", r#"["other"]"#, "[]"),
-    )) else {
-        fail("three components make a table");
-        return;
-    };
-    let id = |index| Some(ComponentId::from_index(index));
-    assert_eq!(owner_of(&table, "shop.outer"), id(0));
-    // A nested package of two components and a module named by two components own nothing.
-    assert_eq!(owner_of(&table, "shop.inner.x"), None);
-    assert_eq!(owner_of(&table, "other.one"), None);
-    assert_eq!(owner_of(&table, "other.two"), id(2));
-    assert_eq!(owner_of(&table, "elsewhere"), None);
 }
 
 fn coverage(selected: &[&str], gaps: Vec<Record<GapFact>>) -> Coverage {

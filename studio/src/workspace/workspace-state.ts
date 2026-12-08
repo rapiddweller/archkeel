@@ -4,7 +4,13 @@ import type { UmlView } from "../design-model/contracts.js";
 
 export const system: StudioItem = { id: "system", name: "System", kind: "system" };
 
-export const facets: readonly { id: FacetId; label: string; kinds: readonly RelationKind[] }[] = [
+interface FacetRow {
+  id: FacetId;
+  label: string;
+  kinds: readonly RelationKind[];
+}
+
+export const facets: readonly FacetRow[] = [
   { id: "structure", label: "Structure", kinds: [] },
   { id: "declared", label: "Declared", kinds: ["requires"] },
   { id: "imports", label: "Imports", kinds: ["import", "import_site"] },

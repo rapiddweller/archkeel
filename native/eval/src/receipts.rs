@@ -77,10 +77,11 @@ pub(crate) fn cycle(
             }));
         }
         CycleLevel::Module => {
+            // The model's components carry the claims of a directory contract; the contract's own do not.
             let scope: Vec<_> = model
-                .contract()
                 .components()
                 .iter()
+                .map(|(_, component)| component)
                 .filter(|component| selected(component.label().as_text()))
                 .collect();
             let any = modules.iter().any(|(_, module)| {
@@ -177,10 +178,27 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
     }
 }
 
+/// The module name that the modules of `directory` carry as a prefix, when every scanned module names its
+/// directory the same way (`<prefix>.<directory with dots>.<file>`); `None` when the evidence does not prove one rule.
+fn directory_name(model: &Model, directory: &str) -> Option<String> {
+    let mut prefix: Option<&str> = None;
+    for (_, module) in model.graph().modules().iter() {
+        let Some((folder, _)) = module.file().rsplit_once('/') else {
+            continue;
+        };
+        let stem = module.name().rsplit_once('.')?.0;
+        let dotted = folder.replace('/', ".");
+        let own = stem.strip_suffix(dotted.as_str())?;
+        if *prefix.get_or_insert(own) != own {
+            return None;
+        }
+    }
+    Some(format!("{}{}", prefix?, directory.replace('/', ".")))
+}
+
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(), Reason> {
-    let (parent_packages, parent_exact) = model.parent_scopes();
     let overlaps = |name: &str, prefix: &str| in_scope(name, prefix) || in_scope(prefix, name);
     let claims_under = |component: &archkeel_contract::Component| {
         component
@@ -201,37 +219,41 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
             .components()
             .iter()
             .any(|(_, component)| claims_under(component));
-    // A component with no declared package is a directory mount: its modules carry no name that a prefix can be
-    // matched against, so it can always hold a module under the prefix.
+    // A component with no declared package is a directory mount: it holds a module under the prefix only when its
+    // directory can carry the names that the prefix selects. The names of the directories come from the scanned
+    // modules; when they do not follow the one rule `<prefix>.<directory with dots>`, the mount is relevant.
     let by_directory = |component: &archkeel_contract::Component| {
         component.packages().is_empty() && component.exact_modules().is_empty()
     };
-    let relevant = |component: &archkeel_contract::Component| {
-        !narrowed || claims_under(component) || by_directory(component)
+    let directory_may_hold = |component: &archkeel_contract::Component| {
+        let name = component
+            .path()
+            .as_deref()
+            .filter(|directory| !directory.is_empty())
+            .and_then(|directory| directory_name(model, directory));
+        match (name, under) {
+            (Some(name), Some(prefixes)) => prefixes.iter().any(|p| overlaps(&name, p)),
+            _ => true,
+        }
     };
-    let packages: Vec<&str> = parent_packages
+    let relevant = |component: &archkeel_contract::Component| {
+        !narrowed
+            || claims_under(component)
+            || (by_directory(component) && directory_may_hold(component))
+    };
+    let packages: Vec<&str> = model
+        .components()
         .iter()
-        .map(String::as_str)
-        .chain(
-            model
-                .components()
-                .iter()
-                .filter(|(_, component)| relevant(component))
-                .flat_map(|(_, component)| component.packages())
-                .map(|package| package.as_text()),
-        )
+        .filter(|(_, component)| relevant(component))
+        .flat_map(|(_, component)| component.packages())
+        .map(|package| package.as_text())
         .collect();
-    let exact: Vec<&str> = parent_exact
+    let exact: Vec<&str> = model
+        .components()
         .iter()
-        .map(String::as_str)
-        .chain(
-            model
-                .components()
-                .iter()
-                .filter(|(_, component)| relevant(component))
-                .flat_map(|(_, component)| component.exact_modules())
-                .map(|exact| exact.as_text()),
-        )
+        .filter(|(_, component)| relevant(component))
+        .flat_map(|(_, component)| component.exact_modules())
+        .map(|exact| exact.as_text())
         .collect();
     if !roots.covers(&packages, &exact)
         || !model
@@ -249,12 +271,7 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
 /// the modules of the source domain of the model: every module for a root, and the modules of
 /// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
 pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
-    let modules: Vec<_> = model
-        .graph()
-        .modules()
-        .iter()
-        .filter(|(id, _)| model.holds(*id))
-        .collect();
+    let modules: Vec<_> = model.graph().modules().iter().collect();
     let mut holds = Vec::new();
     if modules.is_empty() {
         holds.push(Reason::NoSubjects);
@@ -298,7 +315,3 @@ const MODULE_KINDS: [RuleKind; 5] = [
 #[cfg(test)]
 #[path = "receipts_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "receipts_mount_tests.rs"]
-mod mount_tests;

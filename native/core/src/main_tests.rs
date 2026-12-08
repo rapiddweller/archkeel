@@ -12,13 +12,12 @@ use crate::engine::tests::{golden_profile, golden_reply};
 fn request() -> Value {
     let reply = golden_reply();
     json!({
-        "protocol": "archkeel-dual-run-5", "case": "c", "root": "/r", "config": "archkeel.toml",
+        "protocol": "archkeel-dual-run-6", "case": "c", "root": "/r", "config": "archkeel.toml",
         "collector_argv": null,
-        "contracts": {"architecture-contract.json":
-            r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#},
+        "contracts": crate::engine::tests::node_texts(&crate::engine::tests::no_rules_contract()),
         "reply": {"hex": reply.iter().map(|b| format!("{b:02x}")).collect::<String>()},
         "sections": [], "namespace": "shop", "profile": golden_profile(),
-        "standard_library": [], "insides": [], "roots": [],
+        "standard_library": [], "roots": [],
     })
 }
 

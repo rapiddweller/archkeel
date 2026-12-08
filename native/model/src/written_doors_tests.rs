@@ -4,13 +4,10 @@
 
 //! AD-2260 rule 12: an unresolved written site stays listed when the same rule has a violation.
 
-use std::sync::Arc;
-
 use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::ids::{ModuleName, PackageName};
 
 use super::WrittenRoute;
-use crate::domain::Domain;
 use crate::{Graph, Model, Producer, Settings};
 
 const APP: &str = "shop.app.orders";
@@ -23,26 +20,21 @@ fn facts() -> Result<archkeel_facts::envelope::Facts, String> {
 }
 
 fn contract() -> Result<archkeel_contract::Contract, Box<dyn std::error::Error>> {
-    let mut value: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../fixtures/F-architecture/architecture-contract.json"
-    ))?;
-    for component in value["components"].as_array_mut().ok_or("components")? {
-        component
-            .as_object_mut()
-            .ok_or("component")?
-            .remove("inside");
-    }
-    value["schema_version"] = serde_json::json!("3.21.0");
-    let rules = value["rules"].as_array_mut().ok_or("rules")?;
-    rules.extend([
-        serde_json::json!({"id": "REQUIRES", "kind": "complete_requires",
-            "rationale": "Require written grants.", "provenance": ["test"], "decided_by": "architect"}),
-        serde_json::json!({"id": "MODULE-CYCLES", "kind": "no_component_cycles", "level": "module",
-            "rationale": "Check observed cycles.", "provenance": ["test"], "decided_by": "architect"}),
-    ]);
-    match archkeel_contract::parse(value.to_string().as_bytes())? {
-        archkeel_contract::ParsedContract::Complete(contract) => Ok(contract),
-        _ => Err("complete contract".into()),
+    archkeel_contract::testing::architecture_fixture_contract(&[
+        serde_json::json!({"id": "REQUIRES", "kind": "complete_requires"}),
+        serde_json::json!({"id": "MODULE-CYCLES", "kind": "no_component_cycles", "level": "module"}),
+    ])
+}
+
+/// The first two files become the modules `APP` and `STORE` below the directories of their components: the
+/// directory decides the owner (v6), so a module needs a file below the directory of its component.
+fn place(facts: &mut archkeel_facts::envelope::Facts) {
+    for (file, module, path) in [
+        (0, APP, "shop/app/orders.py"),
+        (1, STORE, "shop/store/sqlite.py"),
+    ] {
+        facts.files[file].module = ModuleName::new(module);
+        facts.files[file].rel_path = path.to_owned();
     }
 }
 
@@ -67,6 +59,7 @@ fn cycle_site(source: &str, target: &str) -> Site {
 fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std::error::Error>> {
     let contract = contract()?;
     let mut facts = facts()?;
+    place(&mut facts);
     for (file, module, package) in [(0, APP, "shop.app"), (1, STORE, "shop.store")] {
         facts.files[file].module = ModuleName::new(module);
         facts.files[file].package = PackageName::new(package);
@@ -117,43 +110,9 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
                 .count(),
             expected,
         );
-        let held = graph
-            .module_rows()
-            .find(|(_, module)| module.name() == STORE)
-            .map(|(id, _)| id)
-            .ok_or("store module")?;
-        let graph = Arc::new(graph);
-        let components = Model::components_of(&contract).map_err(|reason| reason.to_string())?;
-        let model = Model::made(
-            contract.clone(),
-            components.clone(),
-            Arc::clone(&graph),
-            None,
-            None,
-            None,
-        );
+        let model = Model::of_directories(&contract, graph, None)
+            .map_err(|refused| refused.1.to_string())?;
         assert_eq!(crate::cycles_of_components(&model).len(), expected);
-        // Keep the claims and the imports fixed. Only the held modules change.
-        let domain = Domain::new(
-            vec![held],
-            [STORE.to_owned()].into(),
-            (vec!["shop.store".to_owned()], Vec::new()),
-        );
-        let mounted = Model::made(
-            contract.clone(),
-            components,
-            graph,
-            None,
-            Some(domain),
-            None,
-        );
-        assert!(model.module_owners().contains_key(APP));
-        assert!(!mounted.module_owners().contains_key(APP));
-        assert_eq!(
-            mounted.module_owners().get(STORE),
-            model.module_owners().get(STORE)
-        );
-        assert!(crate::cycles_of_components(&mounted).is_empty());
     }
     Ok(())
 }
@@ -162,7 +121,8 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
 fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let contract = contract()?;
-    let facts = facts()?;
+    let mut facts = facts()?;
+    place(&mut facts);
     // `store` reaches into `app` and requires nothing from it: a violation. The held site is a call
     // that the compiler did not resolve.
     let violation = Site {
@@ -207,7 +167,8 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
     let graph = Graph::recorded(&facts, settings)
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
-    let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+    let model =
+        Model::of_directories(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
     let sites: Vec<_> = doors.owned_sites(&model).collect();
     assert_eq!(
@@ -271,7 +232,8 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
     let graph = Graph::recorded(&facts, settings)
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
-    let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+    let model =
+        Model::of_directories(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
     let sites: Vec<_> = doors.unresolved().collect();
     assert_eq!(sites.len(), 4);

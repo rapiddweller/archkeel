@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_collect::{Over, Scanned};
 use archkeel_contract::policy::provenance_paths;
 
-use crate::contract::{Usable, MAX_INSIDE_FILES};
+use crate::contract::{Usable, MAX_NODE_FILES};
 
 /// The provenance documents of a run.
 #[derive(Default)]
@@ -78,11 +78,7 @@ impl Documents {
 
 /// Each repository path that a contract of the tree cites as provenance.
 pub(crate) fn cited(usable: &Usable) -> BTreeSet<String> {
-    let mut paths = provenance_paths(&usable.root);
-    for mount in usable.tree.iter().flat_map(|tree| tree.mounts()) {
-        paths.extend(provenance_paths(mount.contract()));
-    }
-    paths
+    provenance_paths(&usable.root)
 }
 
 /// True for a cited path in normal form: relative, with segments split by `/` only, and no empty,
@@ -107,15 +103,14 @@ pub(crate) fn read(
     max_bytes: u64,
 ) -> Result<Documents, String> {
     let mut documents = Documents::default();
-    let mounts = usable.tree.as_ref().map_or(0, |tree| tree.mounts().len());
     for reference in cited(usable) {
         if !normal(&reference) {
             documents.unread.insert(reference);
             continue;
         }
-        if mounts + documents.read.len() >= MAX_INSIDE_FILES {
+        if documents.read.len() >= MAX_NODE_FILES {
             return Err(format!(
-                "the contract tree cites more than {MAX_INSIDE_FILES} nested files"
+                "the contract tree cites more than {MAX_NODE_FILES} nested files"
             ));
         }
         match scanned.read_inside(&reference, max_bytes.saturating_sub(total)) {

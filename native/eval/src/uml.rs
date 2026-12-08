@@ -46,7 +46,7 @@ pub(crate) fn decide_uml(
 ) -> UmlResult {
     let model = tree.root();
     let (comparison, holds, windows) = match target {
-        UmlTarget::Compare(declared) => match read_uml_tree(tree, declared) {
+        UmlTarget::Compare(declared) => match read_uml_tree(declared) {
             Ok(target) => {
                 let relevant = test_scope.filter(|_| reads_excluded(model, &target));
                 compare(model, &target, relevant, scope)
@@ -428,12 +428,12 @@ mod tests {
     fn a_uml_target_reads_exclusions_only_in_its_own_scope() -> Result<(), String> {
         let subject = "shop.src.data.local_x2e_ts";
         let contract = crate::tests::contract(|raw| {
-            raw["rules"] = json!([]);
-            raw["declarations"] = json!({"uml": {
+            raw[0].1["rules"] = json!([]);
+            raw[0].1["declarations"] = json!({"uml": {
                 "schema_version": "1.1.0", "relationships": [], "scopes": [],
                 "entities": [{"id": "module", "kind": "module", "qualified_name": subject,
                     "language": "typescript", "presence": "planned", "provenance": ["target.md"],
-                    "responsibilities": ["Own these declarations."], "parent_id": "COMP-DATA",
+                    "responsibilities": ["Own these declarations."], "parent_id": "data",
                     "file_path": "src/data/local.ts"}]
             }});
         })

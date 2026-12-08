@@ -15,6 +15,16 @@ pub enum ReadFailure {
     TooMany,
 }
 
+impl std::fmt::Display for ReadFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Unreadable => "cannot be read",
+            Self::Escape => "leaves the repository or is a symbolic link",
+            Self::TooMany => "is over the byte or entry limit of the reader",
+        })
+    }
+}
+
 /// Read files and list directories inside one repository without following symbolic links.
 pub trait TreeReader {
     /// Read a repository-relative file. Return `None` only when the file is absent.

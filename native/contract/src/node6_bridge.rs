@@ -118,6 +118,8 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("Grant.uses", MEMBER),
     ("Use.members", MEMBER),
     ("Use.type", MEMBER),
+    // Read by the node walk of the tree reader (directory_tree.rs), which skips the directories; no rule reads it.
+    ("Scan.exclude", Fate::Projected),
     ("Scan.language", Fate::Projected),
     ("Scan.namespace", Fate::Projected),
     ("Scan.roots", Fate::Projected),
@@ -222,6 +224,26 @@ pub(crate) struct Provisional {
 
 /// The component of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
 /// grants only after `grants` has rewritten them against the providers.
+/// The measuring area of a root `scan`: `language`, `roots` and `namespace` together, or none of them.
+fn measuring_area(scan: &node6::Scan) -> Result<Option<ScanScope>, String> {
+    match (&scan.language, &scan.roots, &scan.namespace) {
+        (Some(language), Some(roots), Some(namespace)) => Ok(Some(ScanScope {
+            language: language.as_str().to_owned(),
+            roots: roots
+                .0
+                .iter()
+                .map(|root| root.as_str().to_owned())
+                .collect(),
+            namespace: namespace.clone(),
+            tsconfig: scan.tsconfig.as_ref().map(|path| path.as_str().to_owned()),
+        })),
+        (None, None, None) if scan.tsconfig.is_none() => Ok(None),
+        _ => Err(
+            "scan states `language`, `roots` and `namespace` together, or none of them".to_owned(),
+        ),
+    }
+}
+
 pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
     let p = parts(node);
     let own = surface(&p);
@@ -245,7 +267,6 @@ pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
         forbidden_responsibilities: p.forbidden.iter().map(|text| (*text).to_owned()).collect(),
         provenance: Vec::new(),
         requires: None,
-        inside: None,
         public: selectors(public),
         planned: selectors(planned),
         decided_by: p.decided_by.map(|by| match by {
@@ -256,17 +277,11 @@ pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
         lifecycle: planned_component.then_some(Lifecycle::Planned),
         path: None,
         scan: match node {
-            Node6::Root(root) => root.scan.as_ref().map(|scan| ScanScope {
-                language: scan.language.as_str().to_owned(),
-                roots: scan
-                    .roots
-                    .0
-                    .iter()
-                    .map(|root| root.as_str().to_owned())
-                    .collect(),
-                namespace: scan.namespace.clone(),
-                tsconfig: scan.tsconfig.as_ref().map(|path| path.as_str().to_owned()),
-            }),
+            Node6::Root(root) => match root.scan.as_ref().map(measuring_area) {
+                Some(Ok(area)) => area,
+                Some(Err(message)) => return Err(invalid(message)),
+                None => None,
+            },
             Node6::Child(_) => None,
         },
     };

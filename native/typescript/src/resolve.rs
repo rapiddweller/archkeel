@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::manifest::{self, Json, Lookup, Unknown};
 use crate::options::Resolution;
+use crate::installed::in_node_modules;
 use crate::resolver::{Kinds, Resolver, NODE_RUNTIME, TS_AND_DECLARATION};
 use crate::source_input::{
     classify_file, classify_specifier, ModuleFormat, SourceKind, Specifier, SpecifierKind, Suffix,
@@ -379,6 +380,25 @@ impl Resolver {
             let package = join(&join(directory, "node_modules"), &name);
             snapshot.is_dir(&package) && snapshot.is_file(&join(&package, subpath))
         })
+    }
+
+    /// Whether the nearest `node_modules` package of `name` is a real directory inside a
+    /// `node_modules`. A symlink out of it (a workspace package) is project source, not external.
+    pub(crate) fn installed_package_is_real(
+        &self,
+        snapshot: &mut Snapshot,
+        importer: &str,
+        name: &str,
+    ) -> bool {
+        for directory in ancestors(importer) {
+            let package = join(&join(&directory, "node_modules"), name);
+            if snapshot.is_dir(&package) {
+                return snapshot
+                    .real(&package)
+                    .is_some_and(|real| in_node_modules(&real));
+            }
+        }
+        false
     }
 
     /// Whether a `paths` entry maps a specifier onto an existing file.

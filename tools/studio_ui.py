@@ -108,40 +108,63 @@ def _write_licenses(output: Path, metafile: Path) -> None:
     (output / LICENSES).write_text("\n\n".join(notices) + "\n", encoding="utf-8", newline="\n")
 
 
-def generate_schema_files(node: str) -> None:
-    """Write the map types and validator from the one schema (AD-3419); neither is versioned."""
+def generate_schema_files(node: str, types: Path, validator: Path) -> None:
+    """Write the map types and validator from the one schema (AD-3419)."""
     subprocess.run(
         [
             node,
             str(STUDIO / "generate-schema.mjs"),
             str(ROOT / "schema/studio-map-page.schema.json"),
-            str(STUDIO / "src/model/map-page.ts"),
-            str(STUDIO / "src/api/map-page-validate.ts"),
+            str(types),
+            str(validator),
         ],
         cwd=STUDIO,
         check=True,
     )
 
 
-def generate_contract_files(node: str) -> None:
+def generate_contract_files(node: str, types: Path, validator: Path) -> None:
     """Write the marker-6 interface and data-type types and validator from the frozen schema."""
     subprocess.run(
         [
             node,
             str(STUDIO / "generate-contract.mjs"),
             str(ROOT / "schema/archkeel-contract-6.schema.json"),
-            str(STUDIO / "src/design-interface/contract-6.ts"),
-            str(STUDIO / "src/design-interface/contract-validate.ts"),
+            str(types),
+            str(validator),
         ],
         cwd=STUDIO,
         check=True,
     )
 
 
+def generate_into(node: str, targets: list[Path]) -> None:
+    """Write the generated modules; `targets` has the order of `generated_outputs`."""
+    map_types, map_validator, contract_types, contract_validator = targets
+    generate_schema_files(node, map_types, map_validator)
+    generate_contract_files(node, contract_types, contract_validator)
+
+
+def stale_generated(node: str) -> list[Path]:
+    """The tracked generated modules that differ from a fresh run of their generators.
+
+    The modules are tracked so that a clean checkout holds every file that Studio imports. The
+    generators stay the one source: a file that differs from them is stale.
+    """
+    tracked = generated_outputs()
+    with TemporaryDirectory() as directory:
+        fresh = [Path(directory) / f"{index}.ts" for index, _ in enumerate(tracked)]
+        generate_into(node, fresh)
+        return [
+            old
+            for old, new in zip(tracked, fresh, strict=True)
+            if not old.is_file() or old.read_bytes() != new.read_bytes()
+        ]
+
+
 def compile_into(output: Path) -> None:
     node, esbuild = toolchain()
-    generate_schema_files(node)
-    generate_contract_files(node)
+    generate_into(node, generated_outputs())
     subprocess.run(
         [node, str(COMPILER), "--project", str(STUDIO), "--outDir", str(output)],
         check=True,
@@ -219,6 +242,10 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.check:
+            stale = stale_generated(toolchain()[0])
+            if stale:
+                names = ", ".join(str(path.relative_to(ROOT)) for path in stale)
+                raise ValueError(f"stale generated file: {names}; run `make studio-ui-generate`")
             with TemporaryDirectory() as directory:
                 output = Path(directory)
                 compile_into(output)

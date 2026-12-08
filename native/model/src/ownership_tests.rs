@@ -5,21 +5,17 @@
 //! Directory ownership (S5a): a tie is refused, a module without a file or below no directory has no
 //! directory owner, and a deeper component keeps its own modules out of its parent's claim.
 
-use archkeel_contract::{Component, ParsedContract};
+use archkeel_contract::testing::{authorized, tree};
+use archkeel_contract::Component;
 
 use super::*;
 use crate::edges::tests::golden;
 use crate::ids::Table;
 use crate::{Graph, Model, Settings};
 
-/// The components of the H-typescript contract, in contract order.
+/// The components of the shop tree, in contract order: root, domain, data, presentation.
 fn components() -> Vec<Component> {
-    let text = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
-    let ParsedContract::Complete(contract) =
-        archkeel_contract::parse(text.as_bytes()).expect("the contract")
-    else {
-        return Vec::new();
-    };
+    let contract = tree(&authorized()).expect("the shop tree").flat_contract();
     Model::components_of(&contract)
         .map(|table| table.iter().map(|(_, row)| row.clone()).collect())
         .unwrap_or_default()

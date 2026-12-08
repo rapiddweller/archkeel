@@ -67,13 +67,7 @@ pub(super) fn parts_run(
             config: &config,
             ..*identity
         };
-        match scan_contracts::preflight(
-            &part_identity,
-            MAX_BYTES,
-            request.root_only,
-            request.explorer,
-            clock,
-        ) {
+        match scan_contracts::preflight(&part_identity, MAX_BYTES, request.explorer, clock) {
             Ok(Ok(ready)) => prepared.push((part.id.clone(), ready)),
             Ok(Err(refusal)) => {
                 return stopped(request, &format!("system: part {}: {refusal}", part.id))

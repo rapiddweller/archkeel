@@ -1,0 +1,50 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-report",
+  "responsibilities": [
+    "Publish the report to the core through one root: the Report frame, its check and the ruling, and the manifest of the crate (AD-361, AD-371).",
+    "Use the evaluator's verdict type in the engine frame.",
+    "Encode the verdict from eval and hold the run proof.",
+    "Name ruling errors, rule kinds and UNKNOWN reasons, and write construct violation rows.",
+    "Build bounded topology and Explorer projections from the model, ruling and validated source records.",
+    "Project the evidence and typed data of the requested harness rows.",
+    "Render the static HTML page of one engine frame and derive its script hashes at build time (AD-440, AD-496, AD-498).",
+    "Write the bytes of one engine frame of the core (AD-388).",
+    "Write the status and rule verdicts supplied by eval, with the violation evidence and the explain part (AD-2610, AD-484).",
+    "Name each PASS that holds only under a declared trojan horse reach, with the trojan horse sites, and each applied declaration (AD-664)."
+  ],
+  "forbidden_responsibilities": [
+    "Holding a check, a builder or markup.",
+    "Using the core or collector runner, or linking a collector directly (AD-359, AD-406).",
+    "Checking a payload and reading the model.",
+    "Building a row from an outcome of the evaluator.",
+    "Deciding a verdict and writing the bytes of an engine frame.",
+    "Reading the model, the evaluator or the contract, and inferring a verdict.",
+    "Deciding a key of the frame.",
+    "Deciding rule or run verdicts, rendering markup and checking a payload."
+  ],
+  "requires": [
+    {
+      "component": "native-contract",
+      "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381). Project declarations from the contract and write the word of each rule kind (AD-381). Write rule kinds and the typed identity of the mandatory runtime load rule (AD-1770).",
+      "through": []
+    },
+    {
+      "component": "native-eval",
+      "rationale": "Publish rule outcomes and their evaluated gap counts without reclassifying evidence (AD-359, AD-381). Project the evaluator's status words into the frame schema (AD-2610). Read the verdict and proof of a run (AD-2260 rule 13). Read rule outcomes and run scope from Eval (AD-359, AD-381). Copy Eval run scope into the topology projection. Read typed violations for the requested harness rows. Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381). Read the status, scope hold and premises from the rule result that eval supplies (AD-2",
+      "through": []
+    },
+    {
+      "component": "native-facts",
+      "rationale": "The manifest declares the typed facts that the page reads back (#1617). Uses the shared kernel vocabulary (AD-1840). Read a module identity back to the characters of its path for the page (#1617). Read the cause of a held import and the compiler evidence of a held Rust pair (AD-1210, AD-1791).",
+      "through": []
+    },
+    {
+      "component": "native-model",
+      "rationale": "Copy scope blockers and referring import sites into the report (AD-363, AD-1930). Read the typed reason for the observation (AD-381). Read the model and the available evidence for the published projections. Read the contract tree and the model's component assignments for topology. Read observed imports and modules for topology and the requested graph rows. Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module). Format the published premises for the page (Round 4 D5). Write rule shapes and UML counts. Copy gap IDs, held pairs and ",
+      "through": []
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "report"
+}

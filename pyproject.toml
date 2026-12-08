@@ -93,6 +93,7 @@ path = "native/hatch_build.py"
 "native/report/assets/explorer/elkjs-0.12.0.bundled.js" = "archkeel/cli/assets/elkjs-0.12.0.bundled.js"
 "native/report/assets/explorer/report-layout.js" = "archkeel/cli/assets/report-layout.js"
 "native/report/assets/explorer/report-placement.js" = "archkeel/cli/assets/report-placement.js"
+"native/report/assets/explorer/explorer-start.js" = "archkeel/cli/assets/explorer-start.js"
 "native/report/assets/explorer/ELKJS-LICENSE.md" = "archkeel/cli/assets/ELKJS-LICENSE.md"
 "skills/archkeel/SKILL.md" = "archkeel/cli/assets/SKILL.md"
 

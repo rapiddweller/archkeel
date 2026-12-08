@@ -1,11 +1,5 @@
 import type { ElkNode, ElkPoint } from "elkjs";
 
-declare global {
-  interface Window {
-    ArchkeelReportPlacement: { layout(graph: ElkNode): Promise<ElkNode> };
-  }
-}
-
 export type Route = ElkPoint[][];
 export type PlacedNode = { id: string; position: ElkPoint; width: number; height: number; parentId?: string };
 export type Placement = ReturnType<typeof readLayout>;

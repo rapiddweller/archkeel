@@ -13,7 +13,7 @@ use archkeel_model::Producer;
 
 use super::{answer, stage_one_shell_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
-use crate::engine::tests::golden_reply;
+use crate::engine::tests::{forbidden_contract, golden_reply, node_texts};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -35,9 +35,8 @@ fn reply_with(name: Option<&str>, digest: &str) -> Vec<u8> {
 
 fn request(reply: Option<&[u8]>) -> Value {
     json!({
-        "protocol": "archkeel-core-check-2",
-        "contract": {"path": "architecture-contract.json", "hex": hex(import_level_contract().as_bytes())},
-        "insides": [],
+        "protocol": "archkeel-core-check-3",
+        "contracts": node_texts(&import_level_contract()),
         "reply": reply.map(|bytes| json!({"hex": hex(bytes)})),
         "roots": [],
         "namespace": "shop",
@@ -78,9 +77,9 @@ fn a_reply_of_the_collector_of_this_build_is_decided_without_a_gap() {
 #[test]
 fn an_unverified_reply_cannot_prove_a_violation() {
     let mut broken = request(Some(&golden_reply()));
-    broken["contract"]["hex"] = json!(hex(&crate::engine::tests::unowned_contract()));
+    broken["contracts"] = node_texts(&forbidden_contract());
     let (got, names_a_gap) = frame(&broken);
-    let reason = got["unsupported"]["rules"]["ASSIGNMENT"]
+    let reason = got["unsupported"]["rules"]["DOMAIN-NO-DATA"]
         .as_str()
         .unwrap_or_default();
     assert!(reason.starts_with(PRODUCER_NOT_VERIFIED), "{got}");

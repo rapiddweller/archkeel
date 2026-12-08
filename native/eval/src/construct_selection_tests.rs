@@ -16,12 +16,11 @@ fn model(
 ) -> Result<Model, Box<dyn std::error::Error>> {
     let options = options.as_object().ok_or("no options")?;
     let contract = contract(|contract| {
-        contract["schema_version"] = json!("3.14.0");
-        contract["declarations"] = json!({});
-        contract["rules"] = json!([{"id": "CONSTRUCT", "kind": "forbidden_construct", "source": "shop",
+        contract[0].1["declarations"] = json!({});
+        contract[0].1["rules"] = json!([{"id": "CONSTRUCT", "kind": "forbidden_construct", "source": "shop",
             "constructs": ["assert"], "rationale": "r", "provenance": ["p"], "decided_by": "architect"}]);
         for (key, value) in options {
-            contract["rules"][0][key] = value.clone();
+            contract[0].1["rules"][0][key] = value.clone();
         }
     }).ok_or("partial contract")?;
     let reply = reply_or_refusal(|reply| {

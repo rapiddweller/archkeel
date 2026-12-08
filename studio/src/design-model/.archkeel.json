@@ -8,110 +8,17 @@
     "Read source or own the selected scope."
   ],
   "layer": "foundation",
-  "provides": [
-    {
-      "id": "design-model",
-      "operations": [
-        {
-          "name": "interfaceItems",
-          "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:interfaceItems"
-        },
-        {
-          "name": "interfaceNotice",
-          "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:interfaceNotice"
-        },
-        {
-          "name": "memberLines",
-          "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:memberLines"
-        },
-        {
-          "name": "signatureLine",
-          "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:signatureLine"
-        },
-        {
-          "name": "verificationLabel",
-          "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:verificationLabel"
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "ContractJsonProps",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:ContractJsonProps"
-    },
-    {
-      "kind": "opaque",
-      "name": "ContractNodeView",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:ContractNodeView"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignBoardProps",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignBoardProps"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignConsumer",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignConsumer"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignDataType",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignDataType"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignDependency",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignDependency"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignInspectorProps",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignInspectorProps"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignInterface",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignInterface"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignOperation",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignOperation"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignParameter",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignParameter"
-    },
-    {
-      "kind": "opaque",
-      "name": "DesignScope",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:DesignScope"
-    },
-    {
-      "kind": "opaque",
-      "name": "InterfaceSet",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:InterfaceSet"
-    },
-    {
-      "kind": "opaque",
-      "name": "JsonValue",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:JsonValue"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlView",
-      "binding": "studio.studio.src.design_x2d_model.contracts_x2e_ts:UmlView"
-    }
+  "modules": [
+    "studio.studio.src.design_x2d_model.contracts_x2e_ts"
   ],
   "requires": [
     {
       "component": "model",
       "rationale": "Name the item and edge records that a design scope holds.",
-      "through": []
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
     }
   ]
 }

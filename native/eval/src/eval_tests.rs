@@ -7,7 +7,8 @@
 use std::io::{Read, Write};
 
 use crate::{Decision, Verdict};
-use archkeel_contract::{Contract, ParsedContract};
+use archkeel_contract::testing::{shop_rule, shop_with, tree};
+use archkeel_contract::Contract;
 use archkeel_model::{Cause, Incomplete, Model, Producer, Reason, Settings, Unsupported};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
@@ -31,15 +32,35 @@ fn read_json(path: &str) -> Value {
     serde_json::from_str(&text).unwrap_or(Value::Null)
 }
 
-/// The contract of H-typescript after `change`.
-pub(crate) fn contract(change: impl FnOnce(&mut Value)) -> Option<Contract> {
-    let mut value = read_json("fixtures/H-typescript/architecture-contract.json");
-    change(&mut value);
-    match archkeel_contract::parse(value.to_string().as_bytes()) {
-        Ok(ParsedContract::Complete(contract)) => Some(contract),
-        _ => None,
-    }
+/// The contract of the shop tree (root, `domain`, `data`, `presentation`; the rules of H-typescript at the root)
+/// after `change` edited its nodes.
+pub(crate) fn contract(change: impl FnOnce(&mut Vec<(&'static str, Value)>)) -> Option<Contract> {
+    tree(&shop_nodes(change))
+        .ok()
+        .map(|tree| tree.flat_contract())
 }
+
+/// The nodes of the shop tree after `change`.
+pub(crate) fn shop_nodes(
+    change: impl FnOnce(&mut Vec<(&'static str, Value)>),
+) -> Vec<(&'static str, Value)> {
+    let mut nodes = shop_with(ALL_RULES.iter().filter_map(|id| shop_rule(id)).collect());
+    change(&mut nodes);
+    nodes
+}
+
+/// The ids of the rules of the H-typescript contract, in its order.
+pub(crate) const ALL_RULES: [&str; 9] = [
+    "REQUIRES",
+    "ASSIGNMENT",
+    "LAYOUT",
+    "COMPONENT-CYCLES",
+    "MODULE-CYCLES",
+    "DOMAIN-NO-DATA",
+    "DATA-PEERS",
+    "EXTERNAL-COMPLETE",
+    "EXTERNAL-SHOP",
+];
 
 /// The H-typescript reply after `change`, as the store accepts it.
 pub(crate) fn reply(change: impl FnOnce(&mut Value)) -> Option<archkeel_store::Ingested> {
@@ -75,7 +96,7 @@ pub(crate) fn reply_or_refusal(
 
 /// The outcomes of the rules `ASSIGNMENT` and `LAYOUT`.
 pub(crate) fn run(
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
 ) -> Vec<Outcome> {
     let (Some(contract), Some(reply)) = (contract(contract_change), reply(reply_change)) else {
@@ -130,29 +151,74 @@ fn name(violation: &Violation) -> String {
     }
 }
 
-fn component(value: &mut Value, id: &str) -> Option<usize> {
-    value["components"]
-        .as_array()?
-        .iter()
-        .position(|item| item["id"] == id)
+/// The node of a component of the shop: the flat id of H-typescript names the directory that owns it.
+fn component(nodes: &mut [(&'static str, Value)], id: &str) -> Option<usize> {
+    let directory = match id {
+        "COMP-APP" => "",
+        "COMP-DOMAIN" => "src/domain",
+        "COMP-DATA" => "src/data",
+        "COMP-PRESENTATION" => "src/presentation",
+        _ => return None,
+    };
+    nodes.iter().position(|(path, _)| *path == directory)
 }
 
-pub(crate) fn set_component(value: &mut Value, id: &str, key: &str, field: Value) {
-    if let Some(index) = component(value, id) {
-        value["components"][index][key] = field;
+/// A planned component `plan`: a directory with a node that claims nothing yet.
+pub(crate) fn add_planned(nodes: &mut Vec<(&'static str, Value)>) {
+    let mut planned = archkeel_contract::testing::node("plan");
+    planned["lifecycle"] = json!("planned");
+    nodes.push(("src/plan", planned));
+}
+
+/// The node of the component with this label (`app` is the root).
+pub(crate) fn node_of<'a>(
+    nodes: &'a mut [(&'static str, Value)],
+    label: &str,
+) -> Option<&'a mut Value> {
+    let directory = match label {
+        "app" => "",
+        "domain" => "src/domain",
+        "data" => "src/data",
+        "presentation" => "src/presentation",
+        _ => return None,
+    };
+    nodes
+        .iter_mut()
+        .find(|(path, _)| *path == directory)
+        .map(|(_, node)| node)
+}
+
+/// Set a field of the node of a component. `planned` adds a planned component that publishes those modules
+/// (v6 has no claim by package or exact module: a module is owned by the directory that holds its file).
+pub(crate) fn set_component(
+    nodes: &mut Vec<(&'static str, Value)>,
+    id: &str,
+    key: &str,
+    field: Value,
+) {
+    if key == "planned" {
+        add_planned(nodes);
+        if let Some((_, node)) = nodes.last_mut() {
+            node["modules"] = field;
+        }
+        return;
+    }
+    if let Some(index) = component(nodes, id) {
+        nodes[index].1[key] = field;
     }
 }
 
-pub(crate) fn set_rule(value: &mut Value, id: &str, key: &str, field: Value) {
-    let index = value["rules"]
+pub(crate) fn set_rule(nodes: &mut [(&'static str, Value)], id: &str, key: &str, field: Value) {
+    let rules = &mut nodes[0].1["rules"];
+    let index = rules
         .as_array()
         .and_then(|rules| rules.iter().position(|rule| rule["id"] == id));
     if let Some(index) = index {
-        value["rules"][index][key] = field;
+        rules[index][key] = field;
     }
 }
 
-fn unchanged(_: &mut Value) {}
+fn unchanged<T>(_: &mut T) {}
 
 /// The reason of a run whose rule `rule` selects no module of the reply (AD-378).
 fn no_subjects(rule: &str) -> Reason {
@@ -169,106 +235,6 @@ fn a_clean_run_passes_with_the_scope_proof() {
         assert_eq!(decision.reason(), None);
         assert!(outcome.violations().is_empty());
     }
-}
-
-#[test]
-fn a_module_without_an_owner_fails_with_the_ids_of_python() {
-    let outcomes = run(
-        |c| set_component(c, "COMP-DATA", "packages", json!(["shop.src.store"])),
-        unchanged,
-    );
-    assert_eq!(decision(&outcomes, "ASSIGNMENT"), Some(Decision::fail()));
-    let local = outcome(&outcomes, "ASSIGNMENT").and_then(|o| {
-        o.violations()
-            .iter()
-            .find(|v| name(v) == "shop.src.data.local_x2e_ts")
-    });
-    let Some(Violation::Unassigned {
-        id,
-        fact_id,
-        source,
-        ..
-    }) = local
-    else {
-        fail("one unassigned violation expected");
-        return;
-    };
-    // `stable_id("VIO", "ASSIGNMENT", stable_id("MOD", "shop.src.data.local_x2e_ts"))`.
-    assert_eq!(id, "VIO-671ede9c9771d825");
-    assert_eq!(fact_id, "FILE-18a1182dc796d79c");
-    assert_eq!(source, "shop");
-    let mut found = names(&outcomes, "ASSIGNMENT");
-    found.sort();
-    assert_eq!(
-        found,
-        ["shop.src.data.local_x2e_ts", "shop.src.data.remote_x2e_ts"]
-    );
-}
-
-#[test]
-fn a_nested_package_of_two_components_owns_nothing() {
-    let outcomes = run(
-        |c| set_component(c, "COMP-APP", "packages", json!(["shop.src"])),
-        unchanged,
-    );
-    assert_eq!(decision(&outcomes, "ASSIGNMENT"), Some(Decision::fail()));
-    // Each module below shop.src has two claimants, except the module of `app` itself.
-    let found = names(&outcomes, "ASSIGNMENT");
-    assert_eq!(found.len(), 6);
-    assert!(!found.contains(&"shop.src.main_x2e_ts".to_owned()));
-}
-
-#[test]
-fn a_module_named_by_two_components_owns_nothing() {
-    let outcomes = run(
-        |c| {
-            set_component(
-                c,
-                "COMP-APP",
-                "exact_modules",
-                json!(["shop.src.domain.order_x2e_ts"]),
-            )
-        },
-        unchanged,
-    );
-    assert_eq!(
-        names(&outcomes, "ASSIGNMENT"),
-        ["shop.src.domain.order_x2e_ts"]
-    );
-}
-
-#[test]
-fn a_module_outside_the_rule_source_is_not_counted() {
-    let outcomes = run(
-        |c| {
-            set_component(c, "COMP-DATA", "packages", json!(["shop.src.store"]));
-            set_rule(c, "ASSIGNMENT", "source", json!("shop.src.domain"));
-        },
-        unchanged,
-    );
-    assert!(names(&outcomes, "ASSIGNMENT").is_empty());
-    // The component with the empty package `shop.src.store` is irrelevant evidence for a rule over `shop.src.domain`:
-    // it cannot change the verdict, so it does not block the PASS (`scope_order::needed`).
-    assert!(
-        decision(&outcomes, "ASSIGNMENT").is_some_and(|d| matches!(d.verdict(), Verdict::Pass(_)))
-    );
-}
-
-#[test]
-fn a_blank_module_without_an_owner_is_exempt() {
-    let outcomes = run(
-        |c| {
-            set_component(
-                c,
-                "COMP-DATA",
-                "packages",
-                json!(["shop.src.data.remote_x2e_ts"]),
-            )
-        },
-        |r| r["facts"]["files"][0]["blank"] = json!(true),
-    );
-    assert_eq!(outcomes.len(), 2, "the store accepts a blank file");
-    assert!(names(&outcomes, "ASSIGNMENT").is_empty());
 }
 
 #[test]
@@ -382,11 +348,19 @@ fn a_gap_of_the_reply_gives_unknown_and_a_violation_still_fails() {
     }));
     assert_eq!(decision(&clean, "ASSIGNMENT"), Some(expected.clone()));
     assert_eq!(decision(&clean, "LAYOUT"), Some(expected));
+    // v6 re-plant: the layout violation (`data` is no allowed child) is the violation that survives the gap.
     let failed = run(
-        |c| set_component(c, "COMP-DATA", "packages", json!(["shop.src.store"])),
+        |c| {
+            let allowed = json!([
+                "shop.src.domain",
+                "shop.src.presentation",
+                "shop.src.main_x2e_ts"
+            ]);
+            set_rule(c, "LAYOUT", "allowed_children", allowed);
+        },
         with_gap,
     );
-    assert_eq!(decision(&failed, "ASSIGNMENT"), Some(Decision::fail()));
+    assert_eq!(decision(&failed, "LAYOUT"), Some(Decision::fail()));
 }
 
 #[test]
@@ -431,44 +405,26 @@ fn an_allowed_child_matches_by_its_whole_name_not_by_a_prefix() {
 }
 
 #[test]
-fn the_receipt_comes_from_the_component_that_declares_the_source() {
-    // `shop.src.none` has no module, but it is a package of `data`: the receipt holds the modules
-    // of `data`, so the rule is not `NoSubjects` (it waits for the scope proof).
-    let outcomes = run(
-        |c| {
-            set_component(
-                c,
-                "COMP-DATA",
-                "packages",
-                json!(["shop.src.data", "shop.src.none"]),
-            );
-            set_rule(c, "ASSIGNMENT", "source", json!("shop.src.none"));
-        },
-        unchanged,
-    );
-    assert_eq!(
-        decision(&outcomes, "ASSIGNMENT"),
-        Some(Decision::unknown(no_subjects("ASSIGNMENT")))
-    );
-}
-
-#[test]
 fn a_violation_cites_the_evidence_of_the_module_not_its_record_id() {
+    // v6 re-plant: `data` is no allowed child of the root layout (no unowned module can exist in a v6 tree).
     let golden = read_json("tests/golden/typescript/h-typescript.json.gz");
     let expected = golden["facts"]["files"][0]["evidence_id"]
         .as_str()
         .map(str::to_owned);
     let outcomes = run(
-        |c| set_component(c, "COMP-DATA", "packages", json!(["shop.src.store"])),
+        |c| {
+            let allowed = json!([
+                "shop.src.domain",
+                "shop.src.presentation",
+                "shop.src.main_x2e_ts"
+            ]);
+            set_rule(c, "LAYOUT", "allowed_children", allowed);
+        },
         unchanged,
     );
-    let found = outcome(&outcomes, "ASSIGNMENT").and_then(|o| {
+    let found = outcome(&outcomes, "LAYOUT").and_then(|o| {
         o.violations().iter().find_map(|v| match v {
-            Violation::Unassigned { name, evidence, .. }
-                if name == "shop.src.data.local_x2e_ts" =>
-            {
-                Some(evidence.clone())
-            }
+            Violation::NotAllowedChild { evidence, .. } => Some(evidence.clone()),
             _ => None,
         })
     });

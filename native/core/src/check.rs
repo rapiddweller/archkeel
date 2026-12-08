@@ -25,6 +25,8 @@
 //!
 //! The request then goes through the one engine path of the dual run (`dual_run::run`).
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use archkeel_facts::envelope::validation::library_family;
@@ -33,14 +35,15 @@ use archkeel_store::Ingested;
 
 use crate::base::Base;
 use crate::contract::RunTree;
-use crate::decode::{self, InsideJson, ReplyBytes};
+use crate::decode::{self, ReplyBytes};
 use crate::dual_run::CODE_DIGEST;
 use crate::dual_run::{self, Answered, Run, Trust};
 use crate::scan::PRODUCER_NOT_VERIFIED;
 
 /// The protocol of the check request.
 /// Version 2 removes `baseline` and adds `base` (AD-399).
-const PROTOCOL: &str = "archkeel-core-check-2";
+/// Version 3 replaces `contract` and `insides` by `contracts`: the node files of a marker-6 tree (path to text).
+const PROTOCOL: &str = "archkeel-core-check-3";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,8 +51,7 @@ struct CheckRequest {
     // Checked before through `decode::decode`.
     #[serde(rename = "protocol")]
     _protocol: String,
-    contract: ContractJson,
-    insides: Vec<InsideJson>,
+    contracts: BTreeMap<String, String>,
     reply: Option<ReplyBytes>,
     roots: Vec<String>,
     namespace: String,
@@ -63,16 +65,14 @@ struct BaseJson {
     reply: ReplyBytes,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ContractJson {
-    path: String,
-    hex: String,
-}
-
 /// The frame of one check request. An error is a request that the core cannot read.
 pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
     let request: CheckRequest = decode::decode(input, PROTOCOL)?;
+    let nodes: BTreeMap<String, Vec<u8>> = request
+        .contracts
+        .into_iter()
+        .map(|(path, text)| (path, text.into_bytes()))
+        .collect();
     let reply = dual_run::ReplyInput::bytes(
         request
             .reply
@@ -95,9 +95,12 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             explorer: false,
             topology: false,
             case: "check".to_owned(),
-            path: request.contract.path,
-            contract: decode::hex(&request.contract.hex)?,
-            tree: RunTree::Supplied(decode::insides(request.insides)?),
+            path: archkeel_contract::policy::NODE_FILE.to_owned(),
+            contract: nodes
+                .get(archkeel_contract::policy::NODE_FILE)
+                .cloned()
+                .ok_or("the node files hold no root node")?,
+            tree: RunTree::Supplied(nodes),
             reply,
             sections: Vec::new(),
             namespace: request.namespace,

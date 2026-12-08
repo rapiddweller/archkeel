@@ -78,8 +78,9 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     assert_eq!(archkeel_eval::rule_execution_count(), rules);
 }
 
+/// A root node without rules.
 pub(super) fn empty_contract() -> Value {
-    json!({"schema_version": "3.26.0", "components": [], "rules": []})
+    archkeel_contract::testing::node("app")
 }
 #[test]
 fn overlapping_system_components_stop_verification_with_or_without_a_view() {
@@ -165,13 +166,6 @@ fn system_publication_preserves_window_evidence_and_contract_provenance() {
     assert!(!bare.frame.contains_key("topology"));
     assert_eq!(bare.frame.get("explain"), system.get("explain"));
 }
-pub(super) fn mount(path: &str) -> Value {
-    json!({
-        "id": "C-A", "label": "a", "packages": ["shop.a"],
-        "responsibilities": ["Own a."], "forbidden_responsibilities": [],
-        "provenance": ["README.md"], "inside": path
-    })
-}
 #[test]
 #[ignore = "UNVERIFIED: its `replace` of the contract name no longer matches (v6 configs name .archkeel.json); the guarantee moves to the `system: true` case (d)"]
 fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
@@ -248,7 +242,7 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     assert_refusal(&request, "config", "[scan] requires");
     write_contract(&root, "two.json", &invalid);
     assert_refusal(&request, "contract", "rules[0].kind");
-    system_checks::unavailable_and_mounted(&root, &request, &second_config, &external, &invalid);
+    system_checks::unavailable(&root, &request, &second_config, &external, &invalid);
     let mut unsupported = empty_contract();
     unsupported["rules"] = json!([{
         "id": "SYMBOL", "kind": "forbidden_dependency", "source": "shop.a", "target": "shop.b",
@@ -269,7 +263,11 @@ fn invalid_contracts_do_not_start_a_collector() {
             serde_json::json!([{"kind": "unknown_rule"}]),
             "rules[0].kind",
         ),
-        ("components", json!([mount("missing.json")]), "missing.json"),
+        (
+            "requires",
+            json!([{"component": "ghost", "rationale": "Use it.", "through": []}]),
+            "ghost",
+        ),
     ] {
         let mut contract = empty_contract();
         contract[field] = value;
@@ -280,10 +278,7 @@ fn invalid_contracts_do_not_start_a_collector() {
 #[test]
 fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     let root = repository("parse-work");
-    let contract = serde_json::json!({
-        "schema_version": "3.26.0", "components": [], "rules": []
-    });
-    std::fs::write(root.join(".archkeel.json"), contract.to_string()).unwrap();
+    std::fs::write(root.join(".archkeel.json"), empty_contract().to_string()).unwrap();
     let text = format!("{}0{};", "(".repeat(50_000), ")".repeat(50_000));
     std::fs::write(root.join("src/deep.ts"), text).unwrap();
     let mut out = Vec::new();
@@ -305,19 +300,16 @@ fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
 #[test]
 fn refused_rules_do_not_start_any_collector() {
     let root = repository("refusal-before-collector");
-    let contract = serde_json::json!({
-        "schema_version": "2.1.0",
-        "components": [],
-        "rules": [{
-            "id": "REFUSED",
-            "kind": "allowed_dependency",
-            "source": "app.a",
-            "target": "app.b",
-            "rationale": "The rule is not supported.",
-            "provenance": ["README.md"],
-            "decided_by": "architect"
-        }]
-    });
+    let mut contract = empty_contract();
+    contract["rules"] = serde_json::json!([{
+        "id": "REFUSED",
+        "kind": "allowed_dependency",
+        "source": "app.a",
+        "target": "app.b",
+        "rationale": "The rule is not supported.",
+        "provenance": ["README.md"],
+        "decided_by": "architect"
+    }]);
     std::fs::write(root.join(".archkeel.json"), contract.to_string()).unwrap();
     for language in ["python", "typescript", "dart", "rust"] {
         std::fs::write(
@@ -335,17 +327,13 @@ fn refused_rules_do_not_start_any_collector() {
 }
 
 #[test]
-fn retired_items_in_the_root_or_a_mount_do_not_start_a_collector() {
+fn retired_items_in_the_root_do_not_start_a_collector() {
     let root = repository("retired-items");
     let request = request(&root);
     let mut cases = Vec::new();
-    let mut component = mount("inside.json");
-    component.as_object_mut().unwrap().remove("inside");
     for field in ["role", "namespace", "capability_id"] {
         let mut contract = empty_contract();
-        let mut item = component.clone();
-        item[field] = Value::Null;
-        contract["components"] = json!([item]);
+        contract[field] = Value::Null;
         cases.push((field, contract));
     }
     for field in [
@@ -379,15 +367,8 @@ fn retired_items_in_the_root_or_a_mount_do_not_start_a_collector() {
     retired_rule["rules"] = json!([{"kind": "boundary_types"}]);
     cases.push(("boundary_types", retired_rule));
 
-    let mut mounted = empty_contract();
-    mounted["components"] = json!([mount("inside.json")]);
     for (expected, body) in cases {
         write_contract(&root, ".archkeel.json", &body);
         assert_refusal(&request, "contract", expected);
-
-        write_contract(&root, ".archkeel.json", &mounted);
-        write_contract(&root, "inside.json", &body);
-        let reason = assert_refusal(&request, "contract", expected);
-        assert!(reason.contains("inside.json"), "{reason}");
     }
 }

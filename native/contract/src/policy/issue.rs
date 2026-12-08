@@ -82,25 +82,6 @@ record!(
     }
 );
 
-impl TreeIssue {
-    pub(crate) fn new(kind: IssueKind, at: &Place, reason: impl Into<String>) -> TreeIssue {
-        TreeIssue {
-            kind,
-            pointer: at.pointer.clone(),
-            parent_id: at.parent_id.clone(),
-            path: at.path.clone(),
-            reason: reason.into(),
-        }
-    }
-}
-
-/// The place of one `inside` field: its pointer, the scope key of its component and its text.
-pub(crate) struct Place {
-    pub(crate) pointer: String,
-    pub(crate) parent_id: String,
-    pub(crate) path: String,
-}
-
 /// Which input of the shell is wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceProblem {
@@ -213,7 +194,7 @@ impl fmt::Display for TreeError {
                 formatter.write_str(&lines.join("; "))
             }
             TreeError::MissingRoot => write!(formatter, "missing root {NODE_FILE}"),
-            TreeError::Read { path, failure } => write!(formatter, "{path:?}: {failure:?}"),
+            TreeError::Read { path, failure } => write!(formatter, "{path:?} {failure}"),
             TreeError::TooDeep { path } => write!(formatter, "directory {path:?} is too deep"),
             TreeError::Node { path, error } => write!(formatter, "{path:?}: {error}"),
             TreeError::DuplicateId {

@@ -1,0 +1,69 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-typescript",
+  "responsibilities": [
+    "The typed input of the walk: source text with spans, nominal source inputs, closed node kinds and text helpers.",
+    "Generic access to a syntax tree: children and named children of a node, the context of one file (grammar and text) and the ancestors of a node.",
+    "Read import and re-export bindings from TypeScript syntax (AD-2390).",
+    "Return the observed language form, its location and the limit of the read to the record writer (AD-1720).",
+    "Publish of_export so the parser can read the names in a re-export.",
+    "Walk each TypeScript file once and collect its import references and syntax concerns.",
+    "Parse each TypeScript file into import bindings, written exports and syntax concerns (AD-2390).",
+    "Publish Syntax so the collection and record writer can read the parsed bindings.",
+    "Publish LocalExports so the collection and record writer can read the written export names.",
+    "Read global writes and unresolved global access in a script.",
+    "Publish bounded wrapper, depth and runtime-site checks for assembly and page loads.",
+    "Select the input files: read the configuration, the options, the package manifests, the installed packages, the layers and the globs.",
+    "Resolve an import specifier to a file or a package from the manifest and the options.",
+    "Build TypeScript import records and retain the evidence for each written export (AD-2390).",
+    "Retain each observed candidate and its source evidence, and report competing candidates, unread inputs and effects with their sites (AD-1720).",
+    "Extract script entries and unresolved contexts from a scanned HTML page (AD-2460).",
+    "Publish the HTML path check for collection and assembly.",
+    "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply.",
+    "Pass the observed inputs and their blockers to the record writer (AD-1720).",
+    "Bind a selected page and assembly manifest to the collected scripts.",
+    "The library root, build script and manifest of the TypeScript collector. The library produces the typed reply."
+  ],
+  "forbidden_responsibilities": [
+    "Reading the snapshot, walking a tree and building facts.",
+    "Language rules of a construct, member extraction, the snapshot and facts.",
+    "Walking a whole file, resolving a path and building facts.",
+    "Deciding whether an observed form satisfies a model use (AD-1720).",
+    "Resolving a path, building facts and reading the snapshot.",
+    "Resolving an import and building facts.",
+    "Parsing source and resolving an import.",
+    "Parsing source and building facts.",
+    "Reading the snapshot, resolving a path and walking a file.",
+    "Dropping an observed candidate to express doubt, or admitting it for a model use from a flag or an empty detector (AD-1720).",
+    "Walking a scanned file, resolving an import and writing the reply.",
+    "Resolving which scanned code reads which global (TypeScript is supported at import level in 5.0).",
+    "Holding a rule of a language construct.",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading TypeScript source.",
+    "Using the store, decision components or collector runner (AD-406)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
+      "through": []
+    },
+    {
+      "component": "native-facts",
+      "rationale": "Write and read the typed facts that the reply holds (AD-345). Uses the shared kernel vocabulary (AD-1840).",
+      "through": []
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits.",
+      "through": []
+    },
+    {
+      "component": "native-wire",
+      "rationale": "Decode the request and encode the reply with the shared wire.",
+      "through": []
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector"
+}

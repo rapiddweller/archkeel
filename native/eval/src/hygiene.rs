@@ -4,8 +4,7 @@
 
 //! Assess contract hygiene from declarations, model evidence and provenance text (AD-466).
 
-use archkeel_contract::{policy::InsideMount, Contract, Rule};
-use archkeel_facts::reason::GapKind;
+use archkeel_contract::{Contract, Rule};
 use archkeel_model::{ModelTree, TrojanHorseProblem};
 
 use crate::{hygiene_pairs, hygiene_refs, interface_lifecycle};
@@ -40,12 +39,12 @@ pub enum Owners {
 /// The `reference.public_*` findings of the contract, with the owners that `owners` names.
 fn public_rows(
     rows: &mut HygieneRows,
-    (contract, tree, index): (&Contract, Option<&ModelTree>, Option<usize>),
+    (contract, tree): (&Contract, Option<&ModelTree>),
     owners: Owners,
 ) {
     match (owners, tree) {
         (Owners::Declared, _) => rows.add(hygiene_refs::public(contract.components())),
-        (Owners::Model, Some(tree)) if index.is_none() => {
+        (Owners::Model, Some(tree)) => {
             let modeled: Vec<archkeel_contract::Component> =
                 tree.root().component_rows().cloned().collect();
             rows.add(hygiene_refs::public(&modeled));
@@ -63,11 +62,10 @@ pub fn contract_hygiene(
     (namespaces, sdk): (&[String], &[String]),
     tree: Option<&ModelTree>,
     owners: Owners,
-    (mounts, index): (&[InsideMount], Option<usize>),
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
     rows.add(hygiene_refs::namespace(contract, namespaces, sdk));
-    public_rows(&mut rows, (contract, tree, index), owners);
+    public_rows(&mut rows, (contract, tree), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract
         .rules()
@@ -76,9 +74,7 @@ pub fn contract_hygiene(
     {
         if let Some(tree) = tree {
             rows.findings
-                .extend(interface_lifecycle::interface_lifecycle(
-                    tree, mounts, index,
-                ));
+                .extend(interface_lifecycle::interface_lifecycle(tree));
         } else {
             rows.unread.push((
                 "interface",
@@ -86,25 +82,6 @@ pub fn contract_hygiene(
                 interface.missing, interface.planned_built",
             ));
         }
-    }
-    if index.is_some() {
-        rows.add(
-            contract
-                .declarations()
-                .iter()
-                .flat_map(|d| d.trojan_horse_reach())
-                .enumerate()
-                .map(|(index, declaration)| {
-                    (
-                GapKind::TrojanHorseReachInside,
-                format!("/declarations/trojan_horse_reach/{index}"),
-                declaration.id().as_text().to_owned(),
-                "an inside contract cannot declare the reach of a trojan horse; declare it in the \
-                 root contract; the declaration is not applied".to_owned(),
-            )
-                }),
-        );
-        return rows;
     }
     rows.add(hygiene_refs::rationale(contract));
     if let Some(declarations) = contract.declarations() {

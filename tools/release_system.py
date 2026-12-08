@@ -18,6 +18,7 @@ from pathlib import Path
 
 from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE
 from tools.release_inputs import Object, array, loads, obj, require, text
+from tools.system_parts import part_nodes
 
 # The two rules that every system reports once, with their kinds.
 BUILT_IN_RULES = {
@@ -55,32 +56,6 @@ def _verify_core(result: dict[str, object], binary: bytes) -> None:
     core = Path(core_path)
     require(core.name == "archkeel-core" and core.parent.name == "_native", "wrong core path")
     require(core.read_bytes() == binary, "core differs from wheel")
-
-
-def part_configs(root: Path) -> dict[str, str]:
-    """The part of each configuration below the root: its node id, found as the core finds it.
-
-    A part is a directory that holds an `archkeel.toml` and a contract node. The root directory is
-    no part. The tracked files are the truth of a clean checkout; a folder without Git is walked.
-    """
-    tracked = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*archkeel.toml"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if tracked.returncode == 0:
-        names = [name for name in tracked.stdout.split("\0") if name]
-    else:
-        names = [str(path.relative_to(root)) for path in root.rglob("archkeel.toml")]
-    found: dict[str, str] = {}
-    for name in sorted(names):
-        directory = Path(name).parent
-        node = root / directory / NODE
-        if name.endswith("archkeel.toml") and directory != Path() and node.is_file():
-            found[name] = text(obj(loads(node.read_text()))["id"])
-    return found
 
 
 def root_rules(node: Object) -> dict[str, str]:
@@ -121,7 +96,7 @@ def check(result: object, root: Path, wheel: Path, commit: str) -> list[str]:
         require(NODE in files, "the root contract node is not bound")
         node = obj(loads((root / NODE).read_bytes().decode()))
         require(frame["contract_digest"] == files[NODE], "contract digest differs")
-        parts = part_configs(root)
+        parts = part_nodes(root)
         require(bool(parts), "no part holds an archkeel.toml and a contract node")
         reported = [text(obj(row)["part"]) for row in array(frame["coverage"])]
         require(
@@ -237,7 +212,7 @@ def main(wheel: Path, commit: str) -> int:
     wheel_sha256 = hashlib.sha256(wheel.read_bytes()).hexdigest()
     print(f"release commit: {commit}; wheel sha256: {wheel_sha256}")
     try:
-        configs = part_configs(root)
+        configs = part_nodes(root)
         require(bool(configs), "no part holds an archkeel.toml and a contract node")
         # Any part configuration names the whole system (`validate --system`).
         result = _capture(wheel, root, next(iter(configs)))

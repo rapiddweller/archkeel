@@ -10,11 +10,15 @@ from pathlib import Path
 from tests.test_native_interface_boundary import run_core, scan
 
 
-def test_a_proven_type_cannot_hide_an_unowned_source(release_core: Path, tmp_path: Path) -> None:
+def test_a_proven_type_cannot_hide_a_source_of_the_root_component(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # v6 has no unowned file: the root node owns `src/extra.ts`, and it is a subject of the rule.
     scan(release_core.parent, tmp_path, 'import type { Published } from "./api";')
-    (tmp_path / "src/api.ts").write_text("export interface Published {}")
+    (tmp_path / "src/service/api.ts").write_text("export interface Published {}")
+    (tmp_path / "src/service/impl.ts").write_text("export interface Secret {}")
     extra = tmp_path / "src/extra.ts"
-    extra.write_text('import type { Published } from "./api";')
+    extra.write_text('import type { Secret } from "./service/impl";')
     frame = run_core(release_core.parent, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "a module has not exactly one owner" in frame["explained"]["INTERFACE"], frame
+    # A private module is no published one, however well the type is proven: the import fails.
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
