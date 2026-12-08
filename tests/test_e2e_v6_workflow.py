@@ -329,7 +329,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
         first = post_edit(client, baseline, edit)
         assert (first["outcome"], first["cause"], first["authorized"]) == ("applied", None, False)
         operation = {"name": "decide", "binding": "app.lib.impl:decide"}
-        edit: dict[str, Any] = {
+        edit = {
             "op": "add_interface",
             "component": "lib",
             "id": "api",
