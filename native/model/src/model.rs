@@ -73,10 +73,7 @@ impl Model {
         settings: Settings,
     ) -> Result<Model, Reason> {
         let graph = Graph::derive(reply, settings)?;
-        Model::of_directories(contract, graph, None).map_err(|refused| {
-            eprintln!("DBGDERIVE {:?}", refused.1);
-            refused.1
-        })
+        Model::of_directories(contract, graph, None).map_err(|refused| refused.1)
     }
 
     /// The components of a contract, in contract order: the first input of `Model::of`.
