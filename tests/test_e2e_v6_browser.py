@@ -192,7 +192,8 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
         editor.wait("document.querySelectorAll('#verification-findings li').length > 0")
         shown = editor.text("verification-findings")
         fail_snapshot = shop.snapshot
-        fail_run = read_verification(url)["verification"]
+        fail_published = read_verification(url)
+        fail_run = fail_published["verification"]
     assert "REQUIRES" in shown and "main.py" in shown, shown
     assert fail_run["status"] == "FAIL", fail_run
     # MEASURED signature: the collector read `decide(amount: int) -> bool` from the code.
@@ -217,10 +218,16 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
         editor = open_studio(page, url)
         open_verification(editor)
         editor.wait(f"{PANEL} !== null && {PANEL} !== 'running'", 120)
-        pass_run = read_verification(url)["verification"]
+        pass_published = read_verification(url)
+        pass_run = pass_published["verification"]
         after_snapshot = shop.snapshot
-    same = fail_run["revision"]["contract_digest"] == pass_run["revision"]["contract_digest"]
-    assert same, (fail_run["revision"], pass_run["revision"])
+    # The two runs evaluated the same contract revision: the one that the CLI reads now.
+    evaluated = fail_published["evaluated_revision"]
+    assert evaluated and evaluated == pass_published["evaluated_revision"], (
+        fail_published["evaluated_revision"],
+        pass_published["evaluated_revision"],
+    )
+    assert evaluated == shop.revision() or evaluated[:12] == shop.revision()[:12], evaluated
     assert after_snapshot != fail_snapshot, "the FAIL run keeps its own snapshot"
     # ENFORCED conformity: the Eval verdict. Until S8 is ported (`iface-1`) it is UNKNOWN and the
     # candidate is PARTIAL: the typed interface is declared and measured, not yet enforced.
