@@ -156,6 +156,7 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
     pub(super) item: statement::ItemPath,
+    pub(super) ordinals: statement::Ordinals,
     pub(super) local: HashMap<String, Local>,
     pub(super) in_class: bool,
     pub(super) scopes: Vec<Scope>,
@@ -243,7 +244,7 @@ impl Uses<'_, '_> {
     fn record_operation(&mut self, expr: &Expr, kind: RouteWithheld, affected: Vec<String>) {
         let id = self.module.evidence(&mut self.found.evidence, expr);
         let range = self.statement.unwrap_or_else(|| expr.range());
-        let operation = statement::anchored(self.module, &self.item, &range);
+        let operation = statement::anchored(self.module, &self.item, &range, &mut self.ordinals);
         self.found.record(
             &self.module.name,
             Site {
@@ -269,7 +270,7 @@ impl Uses<'_, '_> {
         let Some(site) = self.found.sites.get_mut(&key) else {
             return;
         };
-        site.operation = statement::anchored(self.module, &self.item, stmt);
+        site.operation = statement::anchored(self.module, &self.item, stmt, &mut self.ordinals);
         self.module.evidence(&mut self.found.evidence, stmt);
     }
     /// An attribute of a module binding: true when the use is decided (harmless or escaped).

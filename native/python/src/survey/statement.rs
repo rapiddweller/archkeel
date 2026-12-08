@@ -69,14 +69,46 @@ pub(super) fn namespace_site(
     )
 }
 
+/// The statements of one module that read the same under the same item, in source order. Two writes
+/// `service.VALUE = 2; service.VALUE = 2` are two sites: the Nth of them has its own anchor, so an
+/// approval of one never matches the other. The first keeps the anchor of the content alone.
+#[derive(Default)]
+pub(super) struct Ordinals(HashMap<(String, String), Vec<TextRange>>);
+
+impl Ordinals {
+    fn of(&mut self, item: &str, text: &str, range: TextRange) -> usize {
+        let seen = self
+            .0
+            .entry((item.to_owned(), text.to_owned()))
+            .or_default();
+        seen.iter()
+            .position(|known| *known == range)
+            .unwrap_or_else(|| {
+                seen.push(range);
+                seen.len() - 1
+            })
+    }
+}
+
 pub(super) fn anchored(
     module: &Module,
     item: &ItemPath,
     statement: &impl Ranged,
+    ordinals: &mut Ordinals,
 ) -> Option<AnchoredStatement> {
-    let statement = normalize(module.source_of(statement)?);
-    let anchor = OperationAnchor::of(&item.snapshot(), &statement)?;
-    Some(AnchoredStatement { anchor, statement })
+    let text = normalize(module.source_of(statement)?);
+    let item = item.snapshot();
+    let ordinal = ordinals.of(&item, &text, statement.range());
+    let scope = if ordinal == 0 {
+        item
+    } else {
+        format!("{item}\u{1f}{ordinal}")
+    };
+    let anchor = OperationAnchor::of(&scope, &text)?;
+    Some(AnchoredStatement {
+        anchor,
+        statement: text,
+    })
 }
 
 /// The hashes of the statements of a scan, one for each module and range: a statement with many

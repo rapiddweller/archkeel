@@ -209,6 +209,7 @@ fn read(
         found,
         statement: None,
         item: Default::default(),
+        ordinals: Default::default(),
         local: HashMap::new(),
         in_class: false,
         scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
