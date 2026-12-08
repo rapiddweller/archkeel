@@ -9,7 +9,7 @@ use archkeel_model::{Cause, Model, Part, Reason};
 use serde_json::{json, Value};
 
 use crate::direction_tests::unchanged;
-use crate::gap_scope_tests::{failed, rooted, run, Run};
+use crate::gap_scope_tests::{failed, gap, rooted, run, Run};
 use crate::tests::{contract, reply, shop_settings};
 
 fn reason(found: &Run, rule: &str) -> Option<Reason> {
@@ -59,17 +59,8 @@ fn a_narrow_scan_scope_withholds_the_cycle_receipts_and_the_receipt_of_requires(
 
 #[test]
 fn a_planned_component_withholds_the_cycle_receipts_and_the_receipt_of_requires() {
-    let planned = |contract: &mut Value| {
-        contract["schema_version"] = json!("2.4.0");
-        let mut component = contract["components"][3].clone();
-        component["id"] = json!("COMP-PLAN");
-        component["label"] = json!("plan");
-        component["packages"] = json!([]);
-        component["public"] = json!([]);
-        component["lifecycle"] = json!("planned");
-        if let Some(components) = contract["components"].as_array_mut() {
-            components.push(component);
-        }
+    let planned = |contract: &mut Vec<(&'static str, Value)>| {
+        crate::tests::add_planned(contract);
     };
     let found = run(planned, unchanged, rooted()).unwrap_or_else(failed);
     assert_eq!(
@@ -85,19 +76,9 @@ fn a_planned_component_withholds_the_cycle_receipts_and_the_receipt_of_requires(
 /// cover the scan. Every receipt must still hold: the interface receipt too, never PASS.
 #[test]
 fn a_planned_claimless_component_withholds_the_interface_receipt_too() {
-    let planned = |contract: &mut Value| {
-        contract["schema_version"] = json!("2.4.0");
-        let mut component = contract["components"][3].clone();
-        component["id"] = json!("COMP-PLAN");
-        component["label"] = json!("plan");
-        component["packages"] = json!([]);
-        component["public"] = json!([]);
-        component["lifecycle"] = json!("planned");
-        contract["components"]
-            .as_array_mut()
-            .expect("components")
-            .push(component);
-        contract["rules"].as_array_mut().expect("rules").push(json!({
+    let planned = |contract: &mut Vec<(&'static str, Value)>| {
+        crate::tests::add_planned(contract);
+        contract[0].1["rules"].as_array_mut().expect("rules").push(json!({
             "id": "INTERFACE-BOUNDARY", "kind": "interface_boundary", "rationale": "Meet only at declared names.",
             "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"
         }));
@@ -121,36 +102,28 @@ fn a_planned_claimless_component_withholds_the_interface_receipt_too() {
 
 #[test]
 fn an_unowned_module_withholds_the_receipt_of_requires() {
-    // presentation claims `main` too: the module has two owners.
-    let unowned = |contract: &mut Value| {
-        contract["components"][1]["packages"] =
-            json!(["shop.src.presentation", "shop.src.main_x2e_ts"]);
-    };
-    let found = run(unowned, unchanged, rooted()).unwrap_or_else(failed);
-    assert_eq!(
+    // v6 plant: the gap names a module that has no file (`shop.src.ghost`); it lies below no directory, so no
+    // component owns it, and the receipt of REQUIRES stays open: the pair gap holds the rule, never a PASS. A
+    // v6 reply cannot give a module of the graph no file, so the receipt text "a module has not exactly one owner"
+    // is no longer reachable from a tree.
+    let found = run(
+        unchanged,
+        gap("shop.src.ghost", "shop.src.ghost2"),
+        rooted(),
+    )
+    .unwrap_or_else(failed);
+    assert!(matches!(
         reason(&found, "REQUIRES"),
-        receipt("a module has not exactly one owner")
-    );
+        Some(Reason::NotComplete(Cause::PairGaps(_)))
+    ));
 }
 
 #[test]
 fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
-    let contract = contract(|contract| {
-        contract["schema_version"] = json!("2.4.0");
-        contract["components"][1]["packages"] =
-            json!(["shop.src.presentation", "shop.src.main_x2e_ts"]);
-        let mut planned = contract["components"][3].clone();
-        planned["id"] = json!("COMP-PLAN");
-        planned["label"] = json!("plan");
-        planned["packages"] = json!([]);
-        planned["public"] = json!([]);
-        planned["lifecycle"] = json!("planned");
-        contract["components"].as_array_mut().unwrap().push(planned);
-    })
-    .unwrap();
+    let contract = contract(crate::tests::add_planned).unwrap();
     let model = Model::derive(
         &contract,
-        &reply(unchanged).unwrap(),
+        &reply(gap("shop.src.ghost", "shop.src.ghost2")).unwrap(),
         crate::tests::unrooted_settings(),
     )
     .unwrap();
@@ -167,9 +140,6 @@ fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
             holds.contains(&Cause::Receipt(PLANNED).into()),
             "{id}: {holds:?}"
         );
-        if id == "REQUIRES" {
-            assert!(holds.contains(&Cause::Receipt("a module has not exactly one owner").into()));
-        }
     }
 }
 

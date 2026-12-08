@@ -1,0 +1,56 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-collect",
+  "responsibilities": [
+    "Read the repository configuration and derive the collection request. Run the linked collector and give the store the typed reply. Refuse a configured collector. Own the typed failures and enable the snapshot parse-work bound. Read the entry points that manifests declare for the Explorer (AD-1140).",
+    "Measure physical lines in the selected repository files (AD-1870)."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule, writing a frame, and trusting a reply or a digest that a caller gives.",
+    "Parsing a contract or using the model, evaluator, report or core (AD-406)."
+  ],
+  "requires": [
+    {
+      "component": "native-dart",
+      "rationale": "Run the Dart import survey through its typed library path, its provenance and its test features (AD-468).",
+      "through": []
+    },
+    {
+      "component": "native-facts",
+      "rationale": "Name the profile of the reply with the typed facts (AD-345).",
+      "through": []
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "Use the Pytext API module as a Cargo dependency. Call line_count for Python splitlines semantics (AD-1870).",
+      "through": []
+    },
+    {
+      "component": "native-python",
+      "rationale": "Run the Python import survey through its typed library path and bind its digests to the snapshot (AD-450).",
+      "through": []
+    },
+    {
+      "component": "native-rust",
+      "rationale": "Run the Rust collector with the workspace membership and compiler receipts (AD-406).",
+      "through": []
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "Bound every read on the collector thread before any linked collector parses bytes (AD-420).",
+      "through": []
+    },
+    {
+      "component": "native-store",
+      "rationale": "Validate the typed reply through the same validation as a reply of bytes (AD-406).",
+      "through": []
+    },
+    {
+      "component": "native-typescript",
+      "rationale": "Run the TypeScript collector through its typed library entry (AD-406).",
+      "through": []
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collection"
+}

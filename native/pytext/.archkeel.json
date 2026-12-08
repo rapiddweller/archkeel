@@ -1,0 +1,13 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-pytext",
+  "responsibilities": [
+    "Share the text rules of Python str, such as str.splitlines, across native components."
+  ],
+  "forbidden_responsibilities": [
+    "Reading a snapshot, parsing source, building facts and using a collector crate."
+  ],
+  "requires": [],
+  "decided_by": "architect",
+  "layer": "foundation"
+}

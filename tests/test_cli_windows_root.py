@@ -134,7 +134,6 @@ def test_windows_network_and_device_roots_refuse(release_core: Path, text: str) 
                 "mode": "verification",
                 "root": text,
                 "config": "archkeel.toml",
-                "root_only": True,
             }
         ),
         capture_output=True,

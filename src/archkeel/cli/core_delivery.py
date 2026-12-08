@@ -100,7 +100,6 @@ def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
     """Prefer the cause from the core when it names an input or report refusal."""
     kinds = {
         GapKind.CONTRACT_REFUSED,
-        GapKind.INSIDE_CONTRACT_MISSING,
         GapKind.REPLY_REFUSED,
         GapKind.REPLY_ABSENT,
         GapKind.REQUEST_DIFFERS,

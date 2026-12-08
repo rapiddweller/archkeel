@@ -129,7 +129,7 @@ impl Capability {
         let symbol_uml =
             limits.contains(&ContractLimit::SymbolUmlRefused) && uml_has_symbols(uml());
         if limits.contains(&ContractLimit::SymbolPortsRefused) {
-            unsupported.extend(symbol_ports(contracts));
+            unsupported.extend(symbol_ports(contracts, namespace));
             if symbol_uml {
                 unsupported.push("symbol-level UML target".to_owned());
             }
@@ -180,7 +180,14 @@ fn rule_label(rule: &Rule) -> String {
     format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))
 }
 
-fn symbol_ports(contracts: &[&Contract]) -> Vec<String> {
+/// True when the module of a `module:Name` port lies in the namespace of this collector: a port of another part is
+/// read by the collector of that part. An empty namespace concerns every port.
+fn in_namespace(port: &str, namespace: &str) -> bool {
+    let module = port.split_once(':').map_or(port, |(module, _)| module);
+    namespace.is_empty() || archkeel_model::in_scope(module, namespace)
+}
+
+fn symbol_ports(contracts: &[&Contract], namespace: &str) -> Vec<String> {
     let mut found = Vec::new();
     for contract in contracts {
         if contract.components().iter().any(|component| {
@@ -189,7 +196,7 @@ fn symbol_ports(contracts: &[&Contract]) -> Vec<String> {
                 .iter()
                 .flatten()
                 .flat_map(|required| required.through())
-                .any(|port| port.as_text().contains(':'))
+                .any(|port| port.as_text().contains(':') && in_namespace(port.as_text(), namespace))
         }) {
             found.push("symbol-level through port".to_owned());
         }
@@ -200,7 +207,9 @@ fn symbol_ports(contracts: &[&Contract]) -> Vec<String> {
                 .public()
                 .iter()
                 .flatten()
-                .filter(|entry| entry.as_text().contains(':'))
+                .filter(|entry| {
+                    entry.as_text().contains(':') && in_namespace(entry.as_text(), namespace)
+                })
                 .map(|entry| {
                     format!(
                         "component {} public entry {}",

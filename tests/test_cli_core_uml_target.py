@@ -18,8 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_support import HONEST, case_root, run
-from test_cli_core_inside_trees import tree
+from core_support import run
 
 from archkeel.cli import core_only
 
@@ -139,43 +138,3 @@ def test_the_partial_plant_adds_one_cause_to_the_python_uml_row(tmp_path: Path) 
     assert "4 assessments cannot be decided" in after, after
     assert "absent symbol" in after and "demo.core.State.READY" in after, after
     assert "absent symbol" not in before
-
-
-def _symbol(identity: str) -> dict[str, Any]:
-    return {
-        "id": identity,
-        "kind": "symbol",
-        "qualified_name": "String",
-        "language": "typescript",
-        "presence": "referenced",
-        "provenance": ["README.md"],
-    }
-
-
-def _target(path: Path, identities: list[str]) -> None:
-    document = json.loads(path.read_text(encoding="utf-8"))
-    entities = [_symbol(identity) for identity in identities]
-    uml = {"schema_version": "1.1.0", "entities": entities, "relationships": [], "scopes": []}
-    document["declarations"] = {**document.get("declarations", {}), "uml": uml}
-    path.write_text(json.dumps(document), encoding="utf-8")
-
-
-def test_a_mounted_contract_with_a_symbol_target_is_refused_before_collection() -> None:
-    """A symbol target in any mount is refused for the TypeScript profile."""
-    with case_root(HONEST) as root:
-        tree(root)
-        code, envelope = run("validate", "--root", str(root))
-        assert (code, envelope["status"]) == (0, "PASS"), envelope
-        _target(root / "inside.json", ["inner-string"])
-        code, envelope = run("validate", "--root", str(root))
-        assert "frame" not in envelope
-        assert "symbol-level UML target" in envelope["refusal"]["message"]
-        # AD-735: a refusal has no verdict, so its status is null.
-        assert (code, envelope["status"]) == (2, None)
-        _target(root / "architecture-contract.json", ["root-string", "root-string-2"])
-        _target(root / "deep.json", ["deep-string"])
-        code, envelope = run("validate", "--root", str(root))
-        assert "frame" not in envelope
-        assert "symbol-level UML target" in envelope["refusal"]["message"]
-        # AD-735: a refusal has no verdict, so its status is null.
-        assert (code, envelope["status"]) == (2, None)

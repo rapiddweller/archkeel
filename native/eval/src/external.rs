@@ -32,7 +32,7 @@ fn named_by<'m>(model: &'m Model, dependency: &'m str) -> impl Iterator<Item = &
         .graph()
         .imports()
         .iter()
-        .filter(move |import| model.selects(import.source_module()) && names(import, dependency))
+        .filter(move |import| names(import, dependency))
 }
 
 /// A typo in the dependency name must not prove absence (AD-1048).
@@ -100,10 +100,7 @@ pub(crate) fn complete_scope(
     let mut violations: Vec<Violation> = Vec::new();
     for import in model.graph().imports() {
         // A mount reads the imports of its domain; the internal roots stay those of every module.
-        if import.relative()
-            || !in_scope(import.source_module(), source)
-            || !model.selects(import.source_module())
-        {
+        if import.relative() || !in_scope(import.source_module(), source) {
             continue;
         }
         let root = match import.resolved() {

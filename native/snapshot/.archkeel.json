@@ -1,0 +1,13 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-snapshot",
+  "responsibilities": [
+    "The one owner of how a collector reads a snapshot: POSIX paths, contained reads, the symlink rule, the size limit, the parse-work charge before a collector sees bytes, and the digest of each input (AD-420)."
+  ],
+  "forbidden_responsibilities": [
+    "Language rules, such as which directory holds installed packages, and parsing source."
+  ],
+  "requires": [],
+  "decided_by": "architect",
+  "layer": "transport"
+}

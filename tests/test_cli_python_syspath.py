@@ -14,10 +14,13 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
+from corpus_support import commit_tree
 from python_syspath_plants import CONTROL, Plant, plants
 from test_cli_native_python_imports import RULE, project, rows, rules, verdict
+from v6_tree import node
 
 PLANTS = plants()
 DECIDED = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
@@ -49,16 +52,35 @@ def tree(root: Path, plant: Plant) -> Path:
     return made
 
 
+def components(root: Path) -> Path:
+    """Two components, `client` and `service`, one package each: a cycle needs two components."""
+    for name in ("client", "service"):
+        (root / f"app/{name}/.archkeel.json").write_text(json.dumps(node(name)))
+    commit_tree(root)
+    return root
+
+
 def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path: Path) -> None:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
-    assert rows(result)["FORBID"] == "UNKNOWN"
-    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
-    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
+    # AD-2260: the doors are decided (PASS); the path write is a window and its own FAIL.
+    assert rows(result)["FORBID"] == "PASS"
+    assert_the_window_fails_the_run(result)
+
+
+def assert_the_window_fails_the_run(result: dict[str, Any]) -> None:
+    """The gap exists, the window rule fails at its site, and the run never passes."""
+    frame = result["frame"]
     assert any(
         gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
-        for gap in result["frame"]["collection_gaps"]
-    )
+        for gap in frame["collection_gaps"]
+    ), frame["collection_gaps"]
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert any(
+        "sys.path" in window["cause"] and window["evidence"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), frame["windows"]
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 @pytest.mark.parametrize("regular", [False, True], ids=["namespace", "regular"])
@@ -68,12 +90,18 @@ def test_path_write_holds_the_cycle_rule_for_an_acyclic_package(
     plant = Plant(
         "acyclic",
         CONTROL + "from app import service\n",
-        {"app/__init__.py": "" if regular else None},
+        {
+            "app/__init__.py": "" if regular else None,
+            "app/client.py": None,
+            "app/service.py": None,
+            "app/client/__init__.py": CONTROL + "from app import service\n",
+            "app/service/__init__.py": "VALUE = 1\n",
+        },
     )
-    root = tree(tmp_path, plant)
+    root = components(tree(tmp_path, plant))
     result = verdict(release_core, root)
-    assert rows(result)["CYCLES"] == "UNKNOWN"
-    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert rows(result)["CYCLES"] == "PASS"
+    assert_the_window_fails_the_run(result)
 
 
 @pytest.mark.parametrize("regular", [False, True], ids=["namespace", "regular"])
@@ -85,10 +113,13 @@ def test_path_write_does_not_hide_a_package_cycle(
         CONTROL + "from app import service\n",
         {
             "app/__init__.py": "" if regular else None,
-            "app/service.py": "from app import client\n",
+            "app/client.py": None,
+            "app/service.py": None,
+            "app/client/__init__.py": CONTROL + "from app import service\n",
+            "app/service/__init__.py": "from app import client\n",
         },
     )
-    root = tree(tmp_path, plant)
+    root = components(tree(tmp_path, plant))
     subprocess.run(
         [
             "uv",
@@ -106,7 +137,7 @@ def test_path_write_does_not_hide_a_package_cycle(
     )
     result = verdict(release_core, root)
     assert rows(result)["CYCLES"] == "FAIL"
-    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert_the_window_fails_the_run(result)
 
 
 def test_two_namespace_portions_have_a_decided_import(release_core: Path, tmp_path: Path) -> None:
@@ -192,6 +223,7 @@ def test_comprehension_local_has_no_import_gap_but_site_module_does(
     result = verdict(release_core, tree(tmp_path / "local", local))
     assert "import_system_change" not in json.dumps(result)
     assert rows(result) == dict.fromkeys(NAMES, "PASS")
+    assert (result["status"], result["exit_code"]) == ("PASS", 0)
 
     module = Plant("module", "import site\nsite.addsitedir('x')\n")
     result = verdict(release_core, tree(tmp_path / "module", module))
@@ -285,9 +317,9 @@ def test_each_other_write_keeps_the_gap_of_the_whole_run(
     found = rows(result)
     # A write to `sys.path` can affect every import. It adds no file to the scan.
     assert result["status"] != "PASS" and result["exit_code"] != 0, (plant.name, found)
-    assert "import_system_change" in json.dumps(result), plant.name
-    assert {found[name] for name in ("CYCLES", "FORBID")} == {"UNKNOWN"}, (plant.name, found)
-    assert found["WINDOWS-ACCEPTED"] == "FAIL"
+    # AD-2260: the edge rules decide their doors; the window rule and the run fail for the write.
+    assert {found[name] for name in ("CYCLES", "FORBID")} <= {"PASS", "FAIL"}, (plant.name, found)
+    assert_the_window_fails_the_run(result)
     # A second gap without an effect (a link out of the snapshot) holds the rule on the files too.
     why = result["frame"]["explained"].get("ASSIGN", "")
     assert found["ASSIGN"] != "UNKNOWN" or "coverage gap" in why, (plant.name, found, why)
@@ -306,3 +338,41 @@ def test_a_writer_below_a_linked_directory_keeps_the_gap(
     result = verdict(release_core, tree(root, Plant("link", CONTROL)))
     # The linked directory and the path write each keep their own gap.
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
+
+
+def test_a_module_reachable_only_through_the_appended_path_fails_the_run(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """`app.hidden` is a portion that only the path write adds, and it imports the forbidden target.
+
+    The written code of the scan names no import of `app.service`; Python loads it.
+    """
+    client = (
+        "import pathlib\nimport sys\n\n"
+        "sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / 'second'))\n"
+        "from app import hidden\n"
+    )
+    root = project(
+        tmp_path,
+        {
+            "first/app/client.py": client,
+            "first/app/service.py": "VALUE = 1\n",
+            "second/app/hidden.py": "from app import service\n",
+        },
+        roots='["first"]',
+        contract_rules=DECIDED,
+    )
+    truth = subprocess.run(
+        [
+            "uv", "run", "--no-project", "--python", "3.12.10", "python", "-c",
+            "import sys; sys.path.insert(0, 'first'); import app.client; "
+            "print('app.service' in sys.modules)",
+        ],
+        cwd=root, check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    assert truth.stdout.strip() == "True", "the plant must load the forbidden target"
+    result = verdict(release_core, root)
+    # The import `from app import hidden` binds to no module of the scan: it is no door, so the edge
+    # rules read UNKNOWN (never PASS), and the window fails the run.
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert_the_window_fails_the_run(result)

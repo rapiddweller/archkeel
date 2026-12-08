@@ -47,8 +47,7 @@ pub(crate) fn named_imports<'m>(
         .map(|(import, _)| import.id().to_owned())
         .collect();
     model.graph().imports().iter().filter(move |import| {
-        model.selects(import.source_module())
-                && sources.matches(import.source_module())
+        sources.matches(import.source_module())
                 && (targets.matches(import.target_module())
                     || origins.contains(import.id())
                     || candidates.contains(import.id()))
@@ -139,10 +138,7 @@ pub(crate) fn forbidden_chains<'m>(
     let [sources, targets] = dependency_sides(rule, model.contract().components());
     shortest_import_chains(
         model.graph(),
-        |import| {
-            model.selects(import.source_module())
-                && (!import.under_type_checking() || *rule.include_type_checking())
-        },
+        |import| !import.under_type_checking() || *rule.include_type_checking(),
         |name, length| length >= 2 && sources.matches(name),
         |name| targets.matches(name),
     )
@@ -198,7 +194,6 @@ pub(crate) fn peers<'m>(
         .graph()
         .imports()
         .iter()
-        .filter(|import| model.selects(import.source_module()))
         .filter_map(|import| {
             let source = member(import.source_module())?;
             let target = member(import.target_module())?;

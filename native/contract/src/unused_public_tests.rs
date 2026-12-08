@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::PublicItemKind;
-use crate::contract::parse_file;
+use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 use crate::rule::Rule;
 
@@ -18,7 +18,7 @@ fn contract(version: &str, extra: &str) -> String {
 const USER: &str = r#"{"symbol": "p.a:f", "consumer": "a plugin", "rationale": "Not scanned."}"#;
 
 fn read(text: &str) -> Result<Contract, String> {
-    parse_file(text.as_bytes()).map_err(|error| error.message)
+    read_rules_and_declarations(text.as_bytes()).map_err(|error| error.message)
 }
 
 #[test]
@@ -48,7 +48,6 @@ fn a_rule_with_kinds_and_an_external_user_parses() -> Result<(), String> {
 fn each_malformed_rule_is_refused() {
     let no_name = r#", "external_users": [{"symbol": "p.a.f", "consumer": "c", "rationale": "r"}]"#;
     let refused = [
-        (contract("3.15.0", ""), "3.16.0"),
         (contract("3.16.0", r#", "item_kinds": []"#), "non-empty"),
         (
             contract("3.16.0", r#", "item_kinds": ["method"]"#),

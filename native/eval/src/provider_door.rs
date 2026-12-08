@@ -156,7 +156,6 @@ fn profile_publications<'m>(
         .filter_map(|import| {
             let name = import.published_as()?;
             if !crate::profiles::in_profile(model, evidence, import.source_module())
-                || !model.selects(import.source_module())
                 || (import.under_type_checking() && !rule.include_type_checking())
             {
                 return None;
@@ -374,27 +373,4 @@ pub(super) fn covers_port(
         m.exports().is_empty() && !m.exports_literal() || m.exports().iter().any(|n| n == name)
     })
     .ok_or(InterfaceGap::PublicationSurface)
-}
-
-/// `interface_covers_import` for a count of uses (AD-514): whether the route of an import reaches
-/// a public entry of `target`. A hop that the survey cannot read counts as not reaching it, so a
-/// caller that counts uses never counts one that it cannot prove.
-pub(super) fn publishes(
-    model: &Model,
-    target: &Component,
-    module: &str,
-    symbol: Option<&str>,
-    hops: &[String],
-) -> bool {
-    let Some(name) = symbol else {
-        return published_path(target, module, None, false, false);
-    };
-    if publishes_nothing(target) || name.starts_with('_') {
-        return false;
-    }
-    hops.iter().any(|hop| {
-        hop.rsplit_once('.').is_some_and(|(hop_module, hop_name)| {
-            covers_port(model, target, hop_module, hop_name) == Ok(true)
-        })
-    })
 }

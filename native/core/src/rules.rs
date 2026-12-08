@@ -6,38 +6,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{head_of, Contract, RuleKind};
+use archkeel_contract::{head_of, Contract};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, ModelTree, Reason, Unsupported};
 use archkeel_report::Section;
 use archkeel_report::{Named, Ruling};
 
-use crate::contract::Usable;
 use archkeel_report::{answer_sections, SectionAnswer};
-
-/// What an inside-contract tree adds to the root rules: the scoped id and kind of each rule of
-/// its mounts, and the number of mounts. Each contract of the tree has its own model (AD-385);
-/// a PASS needs the scope proof of the model whose contract holds the rule.
-#[derive(Debug, Default)]
-pub(crate) struct Tree {
-    inside: Vec<(String, RuleKind)>,
-    mounts: usize,
-}
-
-impl Tree {
-    /// A tree of the given inside rules and number of mounts (a test builds the second line).
-    #[cfg(test)]
-    pub(crate) fn new(inside: Vec<(String, RuleKind)>, mounts: usize) -> Tree {
-        Tree { inside, mounts }
-    }
-
-    pub(crate) fn of(usable: &Usable) -> Tree {
-        Tree {
-            inside: usable.inside.clone(),
-            mounts: usable.tree.as_ref().map_or(0, |tree| tree.mounts().len()),
-        }
-    }
-}
 
 /// The report and section rows from one evaluation.
 pub(crate) struct Ruled {
@@ -123,13 +98,9 @@ pub(crate) fn ruling(
     })
 }
 
-/// The gaps of the run: each inside rule of a tree, the hold of a mounted root, and without a
-/// model the reason of each rule of the contract. Without a contract, the contract is the gap.
-pub(crate) fn named(
-    contract: Option<&Contract>,
-    models: Result<&ModelTree, Reason>,
-    tree: Option<Tree>,
-) -> Named {
+/// The gaps of the run: without a model the reason of each rule of the contract. Without a contract, the
+/// contract is the gap.
+pub(crate) fn named(contract: Option<&Contract>, models: Result<&ModelTree, Reason>) -> Named {
     let Some(contract) = contract else {
         let missing = Reason::MissingInput(archkeel_model::Input::Contract);
         return Named {
@@ -138,16 +109,14 @@ pub(crate) fn named(
             ..Named::default()
         };
     };
-    let tree = tree.unwrap_or_default();
     let mut rules: BTreeMap<String, Reason> = BTreeMap::new();
-    let models = match models {
-        Ok(models) => models,
-        Err(reason) => {
+    if let Err(reason) = models {
+        {
             let root = contract
                 .rules()
                 .iter()
                 .map(|rule| head_of(rule).id().as_text());
-            for id in root.chain(tree.inside.iter().map(|(id, _)| id.as_str())) {
+            for id in root {
                 rules.insert(id.to_owned(), reason.clone());
             }
             return Named {
@@ -155,16 +124,13 @@ pub(crate) fn named(
                 ..Named::default()
             };
         }
-    };
-    // The second line after the proof: a tree whose mounts the models do not all hold never
-    // passes a rule (AD-379, AD-385).
-    let whole = models.mounts().len() == tree.mounts;
+    }
     Named {
         rules,
         notes: BTreeMap::new(),
         contract: None,
         contract_kind: None,
-        hold: (!whole).then_some(Reason::Unsupported(Unsupported::TreeScope)),
+        hold: None,
         uml: None,
         fixed_runtime_load: None,
     }

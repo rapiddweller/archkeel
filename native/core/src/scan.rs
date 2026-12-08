@@ -58,8 +58,6 @@ struct ScanRequest {
     #[serde(default)]
     dirty: Option<bool>,
     #[serde(default)]
-    root_only: bool,
-    #[serde(default)]
     discover_root: bool,
     #[serde(default)]
     html: bool,
@@ -243,13 +241,7 @@ fn one(
         },
         _ => None,
     };
-    let part = scan_contracts::preflight(
-        identity,
-        MAX_BYTES,
-        request.root_only,
-        request.explorer,
-        clock,
-    )?;
+    let part = scan_contracts::preflight(identity, MAX_BYTES, request.explorer, clock)?;
     if let Ok(ready) = &part {
         ready
             .collector
@@ -337,12 +329,6 @@ fn decide(
         .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
     let contract_files: std::collections::BTreeMap<_, _> =
         std::iter::once((path.clone(), tree.root.digest().as_text().to_owned()))
-            .chain(
-                tree.tree
-                    .iter()
-                    .flat_map(|tree| tree.mounts())
-                    .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
-            )
             .chain(
                 tree.node_files
                     .iter()

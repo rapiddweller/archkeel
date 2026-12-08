@@ -113,18 +113,16 @@ pub fn project_topology(
 }
 
 fn component_rows(models: &ModelTree) -> Vec<Component> {
-    let parents = models.component_parents();
     let mut rows = Vec::new();
     for model in models.models() {
         for component in Model::component_rows(model) {
             let id = component.id().as_text().to_owned();
             let name = component.label().as_text().to_owned();
-            let parent = parents.get(id.as_str()).map(|parent| (*parent).to_owned());
             rows.push(Component {
                 id,
                 contract_digest: model.contract().digest().as_text().to_owned(),
                 name,
-                parent,
+                parent: None,
                 part: None,
                 packages: component
                     .packages()
@@ -161,15 +159,9 @@ fn component_rows(models: &ModelTree) -> Vec<Component> {
 }
 
 fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
-    let tree: Vec<&Model> = models.models().collect();
     let mut rows: Vec<Module> = Graph::module_rows(models.root().graph())
         .map(|(id, module)| {
-            let model = tree
-                .iter()
-                .rev()
-                .find(|model| model.holds(id))
-                .copied()
-                .unwrap_or(models.root());
+            let model = models.root();
             let component = model
                 .owner(id)
                 .and_then(|owner| model.component_by_id(owner))

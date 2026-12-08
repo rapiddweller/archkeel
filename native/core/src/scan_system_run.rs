@@ -25,13 +25,8 @@ pub(super) fn system_run(
             config: &part.config,
             ..*identity
         };
-        let part_scan = scan_contracts::preflight(
-            &part_identity,
-            MAX_BYTES,
-            request.root_only,
-            request.explorer,
-            clock,
-        )?;
+        let part_scan =
+            scan_contracts::preflight(&part_identity, MAX_BYTES, request.explorer, clock)?;
         match part_scan {
             Ok(ready) => prepared.push((&part.id, ready)),
             Err(error) => return refused(request, &error.to_string()).map_err(Into::into),

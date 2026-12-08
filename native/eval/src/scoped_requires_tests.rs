@@ -75,9 +75,11 @@ fn an_unrestricted_declared_target_does_not_resolve_a_missing_name() {
 
 #[test]
 fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
-    for port in ["shop.src.domain", INDEX] {
-        let contract = |value: &mut Value| {
-            value["components"][1]["requires"][0]["through"] = json!([port]);
+    // The flat package port `shop.src.domain` is retired with flat packages: a v6 grant names modules.
+    {
+        let port = INDEX;
+        let contract = |value: &mut Vec<(&'static str, Value)>| {
+            value[3].1["requires"][0]["modules"] = json!([port]);
         };
         let possible = run(contract, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
         let known = run(contract, unchanged, rooted()).unwrap_or_else(failed);
@@ -85,15 +87,18 @@ fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
         assert_eq!(requires(&known), ("PASS".to_owned(), None), "{port}");
         assert!(possible.1.is_err());
     }
-    for port in ["shop.src.domain.other".to_owned(), format!("{ORDER}:Item")] {
-        let contract = |value: &mut Value| {
-            value["components"][1]["requires"][0]["through"] = json!([INDEX, port]);
+    // A grant of a module that no reply knows, or of a symbol, is retired with the flat `through` names.
+    {
+        let port = ORDER;
+        let contract = |value: &mut Vec<(&'static str, Value)>| {
+            value[3].1["requires"][0]["modules"] = json!([INDEX, port]);
         };
         let possible = run(contract, gap(PAGE, ORDER), rooted()).unwrap_or_else(failed);
         assert!(kept(&possible, 1), "{port}: {:?}", requires(&possible));
     }
-    let contract = |value: &mut Value| {
-        value["components"][1]["requires"][0]["through"] = json!(["shop.src.domain"]);
+    let contract = |value: &mut Vec<(&'static str, Value)>| {
+        value[3].1["requires"][0]["modules"] =
+            json!([archkeel_contract::testing::REPO, INDEX, ORDER]);
     };
     for (source, target) in [
         (PAGE, "shop.src.domain.unseen"),
@@ -106,22 +111,13 @@ fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
 
 #[test]
 fn a_through_port_and_an_unseen_target_keep_the_receipt_open() {
-    let restricted = |contract: &mut Value| {
-        contract["components"][1]["requires"][0]["through"] = json!([INDEX]);
+    let restricted = |contract: &mut Vec<(&'static str, Value)>| {
+        contract[3].1["requires"][0]["modules"] = json!([INDEX]);
     };
     let found = run(restricted, gap(PAGE, ORDER), rooted()).unwrap_or_else(failed);
     assert!(kept(&found, 1), "{:?}", requires(&found));
     let unseen = run(unchanged, gap(PAGE, "shop.unseen"), rooted()).unwrap_or_else(failed);
     assert!(kept(&unseen, 1), "{:?}", requires(&unseen));
-}
-
-#[test]
-fn an_ambiguous_owner_cannot_release_a_pair() {
-    let overlap = |contract: &mut Value| {
-        contract["components"][0]["packages"] = json!(["shop.src", "shop.src.main_x2e_ts"]);
-    };
-    let found = run(overlap, gap(INDEX, ORDER), rooted()).unwrap_or_else(failed);
-    assert_eq!(word(&found, "REQUIRES"), "UNKNOWN");
 }
 
 #[test]
@@ -155,7 +151,7 @@ fn incomplete_publication_and_undecided_permission_both_hold_requires() {
     for violation in [false, true] {
         let contract = crate::tests::contract(|contract| {
             if violation {
-                contract["components"][1]["public"] = json!([]);
+                contract[3].1["modules"] = json!(["shop.src.presentation.none"]);
             }
         })
         .expect("complete contract");

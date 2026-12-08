@@ -57,7 +57,7 @@ pub(crate) fn external(index: usize, package: &str) -> impl FnOnce(&mut Value) +
 
 /// The outcomes of the two external rules after the changes.
 fn run(
-    contract_change: impl FnOnce(&mut Value),
+    contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
     reply_change: impl FnOnce(&mut Value),
     settings: Settings,
 ) -> Vec<Outcome> {
@@ -140,8 +140,8 @@ pub(crate) fn add_shop_transport(value: &mut Value) {
 /// AD-1048: a rule that names a package that no import names has nothing to examine.
 #[test]
 fn a_dependency_that_no_import_names_is_unknown() {
-    let typo = |contract: &mut Value| {
-        if let Some(rules) = contract["rules"].as_array_mut() {
+    let typo = |contract: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = contract[0].1["rules"].as_array_mut() {
             for rule in rules.iter_mut().filter(|r| r["id"] == "EXTERNAL-SHOP") {
                 rule["dependency"] = json!("@shop/transprot");
             }
@@ -197,8 +197,8 @@ fn a_builtin_import_matches_by_its_module_and_is_never_undeclared() {
     let outcomes = run(|_| {}, builtin, shop_settings());
     assert_eq!(outcomes.len(), 2);
     assert!(of(&outcomes, "EXTERNAL-COMPLETE").is_empty());
-    let scoped = |value: &mut Value| {
-        if let Some(rules) = value["rules"].as_array_mut() {
+    let scoped = |value: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = value[0].1["rules"].as_array_mut() {
             for rule in rules.iter_mut().filter(|r| r["id"] == "EXTERNAL-SHOP") {
                 rule["dependency"] = json!("fs");
             }
@@ -242,8 +242,8 @@ fn a_relative_import_is_never_undeclared() {
 
 #[test]
 fn an_exact_source_allows_only_the_module_of_its_name() {
-    let exact = |value: &mut Value| {
-        if let Some(rules) = value["rules"].as_array_mut() {
+    let exact = |value: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = value[0].1["rules"].as_array_mut() {
             for rule in rules.iter_mut().filter(|r| r["id"] == "EXTERNAL-SHOP") {
                 rule["dependency"] = json!("shop.src.domain");
                 rule["allowed_sources"] = json!([]);
@@ -290,8 +290,8 @@ fn an_unresolved_import_gives_unknown_and_a_violation_still_fails() {
 
 #[test]
 fn complete_external_scope_checks_only_the_imports_below_its_source() {
-    let narrow = |value: &mut Value| {
-        if let Some(rules) = value["rules"].as_array_mut() {
+    let narrow = |value: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = value[0].1["rules"].as_array_mut() {
             for rule in rules.iter_mut().filter(|r| r["id"] == "EXTERNAL-COMPLETE") {
                 rule["source"] = json!("shop.src.data");
             }
@@ -315,8 +315,8 @@ fn complete_external_scope_checks_only_the_imports_below_its_source() {
 #[test]
 fn an_allowed_source_matches_whole_segments_only() {
     // `shop.src.dat` is a text prefix of `shop.src.data.*`, not a scope of it.
-    let partial = |value: &mut Value| {
-        if let Some(rules) = value["rules"].as_array_mut() {
+    let partial = |value: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = value[0].1["rules"].as_array_mut() {
             for rule in rules.iter_mut().filter(|r| r["id"] == "EXTERNAL-SHOP") {
                 rule["dependency"] = json!("shop.src.domain");
                 rule["allowed_sources"] = json!(["shop.src.dat"]);
@@ -355,8 +355,8 @@ fn settings_that_do_not_hold_for_the_reply_give_no_model() {
 /// caller and gave a PASS of EXTERNAL-COMPLETE bound to `model`; the run proof took it.
 #[test]
 fn a_sibling_rule_comes_only_from_the_contract_of_the_model() {
-    let forge = |value: &mut Value| {
-        if let Some(rules) = value["rules"].as_array_mut() {
+    let forge = |value: &mut Vec<(&'static str, Value)>| {
+        if let Some(rules) = value[0].1["rules"].as_array_mut() {
             rules.push(json!({"id": "FORGE", "kind": "external_dependency_scope",
                 "dependency": "transport.client", "allowed_sources": ["shop"],
                 "rationale": "a forged declaration", "provenance": ["docs/architecture/shop.md"],

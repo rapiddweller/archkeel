@@ -10,8 +10,10 @@
 //! instance: it is read other than as the callee of a construction `Local(...)`, as a base of a
 //! class, or in an annotation (an attribute access on it, an argument, an assignment, a container,
 //! a return, an import that does the same in another module of the scan). A module that reads
-//! `type(x)` or `__class__`, or that another module star-imports, exposes each of its classes. An
-//! exposed class is not bounded: its writes stay windows.
+//! `type(x)` or `__class__`, or that another module star-imports, exposes each of its classes. A
+//! class whose body calls `super` inside a decorated function (a classmethod or a staticmethod
+//! gives the plain function of the base) exposes its bases. An exposed class exposes its bases, also
+//! in another module. An exposed class is not bounded: its writes stay windows.
 
 use std::collections::{HashMap, HashSet};
 
@@ -42,9 +44,15 @@ impl Exposed {
 #[derive(Default)]
 struct Reads {
     chains: Vec<Vec<String>>,
-    bases: HashMap<String, Vec<String>>,
+    /// Each module-level class with the dotted names of its bases.
+    bases: HashMap<String, Vec<Vec<String>>>,
+    /// The module-level classes with a `super` call in a decorated function of their body.
+    supers: HashSet<String>,
     reflects: bool,
     depth: usize,
+    /// The module-level class that the walk is in, and the decorated functions around the place.
+    class: Option<String>,
+    decorated: usize,
 }
 
 fn dotted(expr: &Expr) -> Option<Vec<String>> {
@@ -73,8 +81,10 @@ impl<'a> Visitor<'a> for Reads {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if let Stmt::ClassDef(node) = stmt {
-            if self.depth == 0 {
+            let top = self.depth == 0;
+            if top {
                 self.class(node);
+                self.class = Some(node.name.to_string());
             }
             self.depth += 1;
             for decorator in &node.decorator_list {
@@ -93,11 +103,17 @@ impl<'a> Visitor<'a> for Reads {
             }
             self.visit_body(&node.body);
             self.depth -= 1;
+            if top {
+                self.class = None;
+            }
             return;
         }
-        if matches!(stmt, Stmt::FunctionDef(_)) {
+        if let Stmt::FunctionDef(node) = stmt {
+            let decorated = usize::from(!node.decorator_list.is_empty());
             self.depth += 1;
+            self.decorated += decorated;
             visitor::walk_stmt(self, stmt);
+            self.decorated -= decorated;
             self.depth -= 1;
             return;
         }
@@ -114,6 +130,7 @@ impl<'a> Visitor<'a> for Reads {
                     Expr::Name(name) if name.id.as_str() == "type" && arguments.args.len() == 1 => {
                         self.reflects = true;
                     }
+                    Expr::Name(name) if name.id.as_str() == "super" => self.super_call(),
                     Expr::Name(_) => {}
                     Expr::Attribute(node) => self.attribute(node, false),
                     other => self.visit_expr(other),
@@ -133,6 +150,14 @@ impl<'a> Visitor<'a> for Reads {
 }
 
 impl Reads {
+    /// A `super` call in a decorated function of a module-level class: a classmethod or a staticmethod
+    /// gives the plain function of the base.
+    fn super_call(&mut self) {
+        if self.decorated > 0 {
+            self.supers.extend(self.class.clone());
+        }
+    }
+
     /// An attribute access exposes the class that stands left of it. The attribute itself stands
     /// in an exposing place when it is not the callee of a call.
     fn attribute(&mut self, node: &ExprAttribute, loose: bool) {
@@ -158,10 +183,7 @@ impl Reads {
             .arguments
             .iter()
             .flat_map(|arguments| &arguments.args)
-            .filter_map(|base| match base {
-                Expr::Name(name) => Some(name.id.to_string()),
-                _ => None,
-            })
+            .filter_map(dotted)
             .collect();
         self.bases.insert(node.name.to_string(), bases);
     }
@@ -173,41 +195,49 @@ pub(super) fn exposed<'m>(
     scan: &Scan<'_>,
     stars: &HashSet<String>,
 ) -> Exposed {
+    type Class = (String, String);
     let mut found = Exposed {
         modules: stars.clone(),
         ..Exposed::default()
     };
+    // The bases of each class of the scan, and the classes to start from.
+    let mut graph: HashMap<Class, Vec<Class>> = HashMap::new();
+    let mut seeds: Vec<Class> = Vec::new();
+    let mut all: HashMap<String, Vec<Class>> = HashMap::new();
     for module in modules {
         let mut reads = Reads::default();
         reads.visit_body(&module.tree.body);
+        let name = module.name.as_str();
+        for chain in &reads.chains {
+            seeds.extend(resolve(scan, name, chain));
+        }
+        for (class, chains) in &reads.bases {
+            let bases: Vec<Class> = chains
+                .iter()
+                .filter_map(|c| resolve(scan, name, c))
+                .collect();
+            let key = (name.to_owned(), class.clone());
+            if reads.supers.contains(class) {
+                seeds.extend(bases.iter().cloned());
+            }
+            all.entry(name.to_owned()).or_default().push(key.clone());
+            graph.insert(key, bases);
+        }
         if reads.reflects {
             found.modules.insert(module.name.clone());
         }
-        let name = module.name.as_str();
-        for chain in &reads.chains {
-            if let Some(class) = resolve(scan, name, chain) {
-                found.classes.insert(class);
-            }
+    }
+    // A module that reflects, or that is star-imported, exposes each of its classes.
+    for module in &found.modules {
+        seeds.extend(all.get(module).into_iter().flatten().cloned());
+    }
+    // An exposed class exposes its bases: their methods are inherited, also from another module.
+    while let Some(class) = seeds.pop() {
+        if found.classes.insert(class.clone()) {
+            seeds.extend(graph.get(&class).into_iter().flatten().cloned());
         }
-        inherit(&mut found, name, &reads.bases);
     }
     found
-}
-
-/// A class that is exposed exposes its bases of the module: their methods are inherited.
-fn inherit(found: &mut Exposed, module: &str, bases: &HashMap<String, Vec<String>>) {
-    let mut pending: Vec<String> = (found.classes.iter())
-        .filter(|(owner, _)| owner == module)
-        .map(|(_, class)| class.clone())
-        .collect();
-    while let Some(class) = pending.pop() {
-        let parents = bases.get(&class).into_iter().flatten();
-        for base in parents {
-            if found.classes.insert((module.to_owned(), base.clone())) {
-                pending.push(base.clone());
-            }
-        }
-    }
 }
 
 /// The class that the names after a module of the scan reach: the first name that is no submodule.

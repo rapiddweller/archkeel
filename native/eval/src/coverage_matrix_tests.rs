@@ -22,7 +22,7 @@ const CYCLE_OUTSIDE: &str = "a component lies outside the scan roots";
 /// keeps only the files below them) and, when given, one more import `(from, to)`.
 fn flat(
     rules: &[Value],
-    change: fn(&mut Value),
+    change: fn(&mut Vec<(&'static str, Value)>),
     roots: &str,
     edge: Option<(&str, &str)>,
 ) -> (String, Vec<String>) {
@@ -30,9 +30,9 @@ fn flat(
     let rules = rules.to_vec();
     let mut source = String::new();
     let Some(contract) = contract(|value| {
-        value["rules"] = json!(rules);
+        value[0].1["rules"] = json!(rules);
         change(value);
-        source = value.to_string();
+        source = value[0].1.to_string();
     }) else {
         return ("CONTRACT".to_owned(), Vec::new());
     };
@@ -48,7 +48,7 @@ fn flat(
     };
     let settings = shop_settings()
         .with_roots(roots.split(',').map(str::to_owned).collect())
-        .with_contract_source("architecture-contract.json", source.as_bytes());
+        .with_contract_source(".archkeel.json", source.as_bytes());
     let Ok(model) = archkeel_model::Model::derive(&contract, &reply, settings) else {
         return ("MODEL".to_owned(), Vec::new());
     };
@@ -74,8 +74,8 @@ struct Row {
     pass: Vec<Value>,
     fail: Vec<Value>,
     /// The change of the contract that each of the two sides needs (a layer, a package, a requirement).
-    pass_change: fn(&mut Value),
-    fail_change: fn(&mut Value),
+    pass_change: fn(&mut Vec<(&'static str, Value)>),
+    fail_change: fn(&mut Vec<(&'static str, Value)>),
     edge: Option<(&'static str, &'static str)>,
     /// The roots that keep the subject of the rule in the evidence and put `presentation` and `app` outside.
     irrelevant: &'static str,
@@ -178,16 +178,6 @@ fn exact_rows() -> Vec<Row> {
             (BOTH, "src/domain"),
             true,
         ),
-        Row {
-            fail_change: data_owns_only_local,
-            ..row(
-                "complete_assignment",
-                both("complete_assignment", json!({"source": "shop.src.data"})),
-                None,
-                (BOTH, "src/domain"),
-                true,
-            )
-        },
     ]
 }
 
@@ -254,27 +244,18 @@ fn rows() -> Vec<Row> {
     all
 }
 
-fn keep(_: &mut Value) {}
+fn keep<T>(_: &mut T) {}
 
-fn component<'a>(value: &'a mut Value, label: &str) -> &'a mut Value {
-    value["components"]
-        .as_array_mut()
-        .and_then(|all| all.iter_mut().find(|c| c["label"] == label))
-        .expect("the component of the fixture")
+fn component<'a>(nodes: &'a mut [(&'static str, Value)], label: &str) -> &'a mut Value {
+    crate::tests::node_of(nodes, label).expect("the component of the fixture")
 }
 
-/// `remote` has no owner: `complete_assignment` over `shop.src.data` fails.
-fn data_owns_only_local(value: &mut Value) {
-    component(value, "data")["packages"] = json!([LOCAL_NAME]);
-}
-
-fn data_requires_nothing(value: &mut Value) {
+fn data_requires_nothing(value: &mut Vec<(&'static str, Value)>) {
     component(value, "data")["requires"] = json!([]);
 }
 
 /// One layer for each component, named like it, from `domain` (inner) to `app` (outer).
-fn layered(value: &mut Value) {
-    value["schema_version"] = json!("2.3.0");
+fn layered(value: &mut Vec<(&'static str, Value)>) {
     for label in ["domain", "data", "presentation", "app"] {
         component(value, label)["layer"] = json!(label);
     }

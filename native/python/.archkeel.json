@@ -1,0 +1,67 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-python",
+  "responsibilities": [
+    "Keep one parsed module and its source evidence below both consumers.",
+    "The text of one Python source file: the decode of the Python collector and the line of a byte offset.",
+    "Parse one Python module with the grammar of one Python version and the limits of CPython: the tokenizer limits, the depth bound before the parse and MAX_AST_DEPTH (AD-334).",
+    "Own the compiler refusal checks and annotation scopes under parse.compilercheck (AD-402).",
+    "The scope of a Python scan as the Python collector finds it: the selected files with the rules of Path.rglob, the test sources, the module names and the modules that a package shadows (AD-334).",
+    "The digested inputs of a survey, its source digest and the Python requirement of pyproject.toml, as the Python collector gives them (AD-334).",
+    "The import survey of a Python scan as the Python collector writes it: the parsed modules, their static imports, their file facts with the stable bindings, and the evidence of both (AD-334), and the symbol declarations that a module binds once (AD-518).",
+    "Write each observed definition, binding and import as evidence, also in a module with a hazard, and name each blocker that stops a proof with its site (AD-1720).",
+    "The 10.0.0 reply of the import survey as the Python collector writes it in the phase imports: the provenance with the interpreter version of the request, the inputs, and only the sections of the survey (AD-334).",
+    "The CPython shape of the ruff tree: the class name of each node, ast.iter_child_nodes in the order of _fields of each Python version, ast.walk and the values of an f-string (AD-377).",
+    "The text of one expression as ast.unparse of each Python version writes it, with a depth bound below the recursion limit of CPython (AD-377).",
+    "The development dump of the parse outcome of each file, of the scope, of the survey, of the walk and the expression texts and of the definition table of a request (feature dump).",
+    "The binary of the Python collector: read the 10.0.0 request, run the survey on a thread with a big stack and write its reply; the build script and the manifest of the crate.",
+    "What the definition table and the symbol declarations read in the same way: the parameters of a function as text, the visibility of a name and the id of a definition (AD-377, AD-518)."
+  ],
+  "forbidden_responsibilities": [
+    "Running a survey, writing a symbol record or writing expression text (AD-389).",
+    "Reading the snapshot, parsing and building facts.",
+    "Reading the snapshot, naming modules and building records.",
+    "Running a survey, writing a symbol table or writing expression text (AD-389).",
+    "Parsing source and building records.",
+    "Parsing Python source and naming modules.",
+    "Finding the selected files and naming modules.",
+    "Withholding an observed definition, binding or import to express doubt, and using an empty hazard list as evidence that a fact holds (AD-1720).",
+    "Parsing source, finding the selected files and claiming a section that the survey does not collect.",
+    "Reading the snapshot, writing the text of an expression and building records.",
+    "Running a survey or writing a symbol table (AD-389).",
+    "Reading the snapshot and building records.",
+    "Production collection.",
+    "Reading TypeScript or Rust source.",
+    "Using the store, decision components or collector runner (AD-406).",
+    "Reading the snapshot, deciding a binding and writing the reply."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
+      "through": []
+    },
+    {
+      "component": "native-facts",
+      "rationale": "Build typed source evidence. Write and read the typed facts that the reply holds (AD-345). Read the characters that repr escapes in Unicode 14 (pyrepr). Build the stable id of a definition.",
+      "through": []
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "Strip Python white space with its one implementation. Declare the shared Python text dependency of the crate.",
+      "through": []
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits. Read the files through the one owner of snapshot reads. Read the inputs through the one owner of snapshot reads.",
+      "through": []
+    },
+    {
+      "component": "native-wire",
+      "rationale": "Encode the reply with the shared stream. Decode the request with the shared wire.",
+      "through": []
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector"
+}

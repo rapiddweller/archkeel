@@ -72,20 +72,17 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
         _ => {
             let unresolved = doors.unresolved().filter(|(_, import)| {
                 let source = import.source_module();
-                model.selects(source)
-                    && match rule {
-                        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                            dependency_sides(rule, model.contract().components())[0].matches(source)
-                        }
-                        Rule::SiblingIsolation(rule) => rule
-                            .members()
-                            .iter()
-                            .any(|member| in_scope(source, member.as_text())),
-                        Rule::CompleteExternalScope(rule) => {
-                            in_scope(source, rule.source().as_text())
-                        }
-                        _ => true,
+                match rule {
+                    Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+                        dependency_sides(rule, model.contract().components())[0].matches(source)
                     }
+                    Rule::SiblingIsolation(rule) => rule
+                        .members()
+                        .iter()
+                        .any(|member| in_scope(source, member.as_text())),
+                    Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
+                    _ => true,
+                }
             });
             holds.extend(unresolved_reason(unresolved));
             return holds;
@@ -101,9 +98,7 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
         .filter(|site| site.permission.is_none())
         .map(|site| (site.import, site.written_cause));
     holds.extend(binding_reason(unresolved));
-    if matches!(rule, Rule::InterfaceBoundary(_))
-        && !model.graph().module_rows().any(|(id, _)| model.holds(id))
-    {
+    if matches!(rule, Rule::InterfaceBoundary(_)) && model.graph().module_rows().next().is_none() {
         holds.push(Reason::NoSubjects);
     }
     holds

@@ -10,11 +10,8 @@ use serde_json::{json, Value};
 use super::BASE;
 use crate::check::answer;
 use crate::dual_run::CODE_DIGEST;
-use crate::engine::tests::golden_reply_with;
+use crate::engine::tests::{forbidden_contract, golden_reply_with, no_rules_contract, node_texts};
 use crate::scan::PRODUCER_NOT_VERIFIED;
-
-/// A contract without rules: the run of the frozen reply passes with a complete scope.
-const NO_RULES: &str = r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -30,9 +27,8 @@ fn reply(change: impl FnOnce(&mut Value)) -> Vec<u8> {
 
 fn request(base: Option<&[u8]>) -> Value {
     json!({
-        "protocol": "archkeel-core-check-2",
-        "contract": {"path": "architecture-contract.json", "hex": hex(NO_RULES.as_bytes())},
-        "insides": [],
+        "protocol": "archkeel-core-check-3",
+        "contracts": node_texts(&no_rules_contract()),
         "reply": {"hex": hex(&reply(|_| {}))},
         "roots": [],
         "namespace": "shop",
@@ -92,10 +88,10 @@ fn a_base_of_another_adapter_holds_the_comparison() {
 fn a_base_that_the_store_refuses_holds_the_comparison_without_hiding_a_failure() {
     assert_base_gap(&request(Some(b"not a reply")), "the store refuses it");
     let mut broken = request(Some(b"not a reply"));
-    broken["contract"]["hex"] = json!(hex(&crate::engine::tests::unowned_contract()));
+    broken["contracts"] = node_texts(&forbidden_contract());
     let (got, _, _) = frame(&broken);
     assert_eq!(got["status"], "FAIL", "{got}");
-    assert_eq!(got["rules"]["ASSIGNMENT"][1], "FAIL");
+    assert_eq!(got["rules"]["DOMAIN-NO-DATA"][1], "FAIL");
     assert!(got["gaps"]
         .as_array()
         .unwrap()

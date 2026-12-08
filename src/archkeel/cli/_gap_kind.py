@@ -17,8 +17,6 @@ class GapKind(StrEnum):
     MISSING_SOURCE = "missing_source"
     RULE_KIND_NOT_PORTED = "rule_kind_not_ported"
     BASE = "base"
-    INSIDE_CONTRACT_MISSING = "inside_contract_missing"
-    INSIDE_RULE = "inside_rule"
     TREE_SCOPE = "tree_scope"
     SCOPE_PROOF = "scope_proof"
     CONTRACT_REFUSED = "contract_refused"

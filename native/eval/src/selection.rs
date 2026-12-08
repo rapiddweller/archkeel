@@ -26,16 +26,12 @@ pub(crate) fn source_has_modules(model: &Model, source: &str) -> bool {
     });
     let owner =
         owner.and_then(|owner| components.iter().rev().find(|c| c.label() == owner.label()));
-    model
-        .graph()
-        .module_rows()
-        .filter(|(id, _)| model.holds(*id))
-        .any(|(_, module)| {
-            owner.map_or_else(
-                || in_scope(module.name(), source),
-                |c| claims(c, module.name()),
-            )
-        })
+    model.graph().module_rows().any(|(_, module)| {
+        owner.map_or_else(
+            || in_scope(module.name(), source),
+            |c| claims(c, module.name()),
+        )
+    })
 }
 
 /// The modules that one side of a dependency rule selects (`ModuleSelection`).
@@ -192,22 +188,4 @@ pub(crate) fn unused_by_module(
     let mut found = unused_entries("allowed_sources", allowed, by_scope);
     found.extend(unused_entries("exact_sources", exact, by_name));
     found
-}
-
-#[cfg(test)]
-#[test]
-fn a_rule_source_uses_the_last_component_that_declares_the_package() {
-    use serde_json::json;
-
-    let reply = crate::tests::reply(|_| {}).unwrap();
-    for (second, found) in [("shop.missing", false), ("shop.src.presentation", true)] {
-        let contract = crate::tests::contract(|contract| {
-            contract["components"][0]["packages"] = json!(["shop.logical", "shop.src.main_x2e_ts"]);
-            contract["components"][1]["packages"] = json!(["shop.logical", second]);
-        })
-        .unwrap();
-        let model = Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
-        assert_eq!(source_has_modules(&model, "shop.logical"), found);
-        assert!(source_has_modules(&model, "shop.src.main_x2e_ts"));
-    }
 }

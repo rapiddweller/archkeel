@@ -73,10 +73,6 @@ pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
         || matches!(by_kind(kind), Reads::Interface | Reads::Every)
 }
 
-pub(crate) fn intersects_window(model: &Model, gap: &PairGap, reading: &Reads<'_>) -> bool {
-    (model.selects(&gap.source) || matches!(reading, Reads::Cycles(..))) && intersects(gap, reading)
-}
-
 pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
     let ends = [gap.source.as_str(), gap.target.as_str()];
     let owned = gap.owners.map(|owner| owner.is_some());
@@ -130,7 +126,6 @@ pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> b
             .zip(gap.owners)
             .any(|(name, owner)| {
                 owner.is_none()
-                    && model.source_scope_contains(name)
                     && in_scope(name, scope)
                     && !model
                         .graph()

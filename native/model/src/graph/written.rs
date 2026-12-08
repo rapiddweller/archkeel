@@ -478,33 +478,18 @@ mod tests {
     #[test]
     fn a_no_typeck_row_keeps_the_receipt_of_its_module_open(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use archkeel_contract::{Contract, ParsedContract};
+        use archkeel_contract::Contract;
         use archkeel_facts::door::UnresolvedCause;
-        use serde_json::{json, Value};
+        use serde_json::json;
 
         use crate::{Graph, Model, Producer, Settings};
 
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-        let mut value: Value = serde_json::from_slice(&std::fs::read(format!(
-            "{root}/fixtures/F-architecture/architecture-contract.json"
-        ))?)?;
-        for component in value["components"].as_array_mut().ok_or("components")? {
-            component
-                .as_object_mut()
-                .ok_or("component")?
-                .remove("inside");
-        }
-        value["schema_version"] = json!("3.21.0");
-        value["rules"].as_array_mut().ok_or("rules")?.push(json!({
-            "id": "REQUIRES", "kind": "complete_requires", "rationale": "r",
-            "provenance": ["p"], "decided_by": "architect"}));
-        let ParsedContract::Complete(contract): ParsedContract =
-            archkeel_contract::parse(value.to_string().as_bytes())?
-        else {
-            return Err("a partial contract".into());
-        };
-        let contract: Contract = contract;
-        let facts = crate::edges::tests::golden().ok_or("golden reply")?.facts;
+        let contract: Contract = archkeel_contract::testing::architecture_fixture_contract(&[
+            json!({"id": "REQUIRES", "kind": "complete_requires"}),
+        ])?;
+        let mut facts = crate::edges::tests::golden().ok_or("golden reply")?.facts;
+        facts.files[0].module = archkeel_facts::ids::ModuleName::new("shop.app.orders");
+        facts.files[0].rel_path = "shop/app/orders.py".to_owned();
         let receipt = |sites: Vec<Site>| -> Result<bool, Box<dyn std::error::Error>> {
             let settings =
                 Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
@@ -519,8 +504,8 @@ mod tests {
                     ..archkeel_facts::door::Configuration::default()
                 }],
             }));
-            let model =
-                Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+            let model = Model::of_directories(&contract, graph, None)
+                .map_err(|refused| refused.1.to_string())?;
             let doors = model.graph().written_doors().ok_or("written doors")?;
             let covered = doors
                 .owned_sites(&model)

@@ -11,80 +11,7 @@ use serde_json::{json, Value};
 
 use crate::tests::{reply, shop_settings};
 
-pub(crate) use archkeel_contract::testing::{node, repo};
-
-pub(crate) fn root() -> Value {
-    let mut root = node("shop");
-    root["rules"] = json!([{"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.",
-        "provenance": ["docs/a.md"], "decided_by": "architect"},
-        {"id": "ASSIGN", "kind": "complete_assignment", "source": "shop", "rationale": "Every module has an owner.",
-        "provenance": ["docs/a.md"], "decided_by": "architect"}]);
-    root
-}
-
-pub(crate) const REPO: &str = "shop.src.domain.repository_x2e_ts";
-pub(crate) const INDEX: &str = "shop.src.domain.index_x2e_ts";
-pub(crate) const LOCAL: &str = "shop.src.data.local_x2e_ts";
-pub(crate) const PAGE: &str = "shop.src.presentation.page_x2e_ts";
-
-/// A component that publishes whole modules (the TypeScript form: the frozen reply is TypeScript).
-pub(crate) fn publishing(id: &str, modules: &[&str]) -> Value {
-    let mut item = node(id);
-    item["modules"] = json!(modules);
-    item
-}
-
-pub(crate) fn module_grant(component: &str, modules: &[&str]) -> Value {
-    json!({"component": component, "rationale": "Use it.", "through": [], "modules": modules})
-}
-
-/// Every crossing of the reply has a grant to a published module.
-pub(crate) fn authorized() -> Vec<(&'static str, Value)> {
-    let mut data = publishing("data", &[LOCAL]);
-    data["requires"] = json!([module_grant("domain", &[REPO])]);
-    let mut presentation = publishing("presentation", &[PAGE]);
-    presentation["requires"] = json!([module_grant("domain", &[INDEX, REPO])]);
-    let mut root = root();
-    root["requires"] = json!([
-        module_grant("data", &[LOCAL]),
-        module_grant("presentation", &[PAGE])
-    ]);
-    vec![
-        ("", root),
-        ("src/domain", publishing("domain", &[REPO, INDEX])),
-        ("src/data", data),
-        ("src/presentation", presentation),
-    ]
-}
-
-/// The same crossings granted through operations with bindings: the frozen reply carries no symbol
-/// evidence for the modules, so the publication of an item is not decided.
-pub(crate) fn by_operation() -> Vec<(&'static str, Value)> {
-    let op = |id: &str, name: &str, binding: &str| {
-        let mut item = node(id);
-        item["provides"] =
-            json!([{"id": "ports", "operations": [{"name": name, "binding": binding}]}]);
-        item
-    };
-    let grant = |component: &str, operation: &str| json!({"component": component, "rationale": "Use it.", "through": [format!("ports.{operation}")]});
-    let mut data = op("data", "run_local", &format!("{LOCAL}:local"));
-    data["requires"] = json!([grant("domain", "use_repo")]);
-    let mut presentation = op("presentation", "show", &format!("{PAGE}:page"));
-    presentation["requires"] = json!([grant("domain", "use_index")]);
-    let mut root = root();
-    root["requires"] = json!([grant("data", "run_local"), grant("presentation", "show")]);
-    let mut domain = op("domain", "use_repo", &format!("{REPO}:OrderRepository"));
-    domain["provides"][0]["operations"]
-        .as_array_mut()
-        .expect("operations")
-        .push(json!({"name": "use_index", "binding": format!("{INDEX}:OrderRepository")}));
-    vec![
-        ("", root),
-        ("src/domain", domain),
-        ("src/data", data),
-        ("src/presentation", presentation),
-    ]
-}
+pub(crate) use archkeel_contract::testing::{authorized, by_operation, repo, LOCAL, PAGE, REPO};
 
 fn model_of(nodes: &[(&str, Value)]) -> Model {
     model_scanning(nodes, "src")
@@ -291,25 +218,6 @@ fn s5a_the_directories_give_the_owners_and_the_deepest_directory_wins() {
 }
 
 #[test]
-fn s5a_a_flat_contract_owns_by_its_packages_as_before() {
-    // A flat component has no directory: the directory rule never touches it (parity of the unchanged path).
-    let flat = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
-    let parsed = archkeel_contract::parse(flat.as_bytes()).expect("flat contract");
-    assert!(matches!(
-        parsed,
-        archkeel_contract::ParsedContract::Complete(_)
-    ));
-    let archkeel_contract::ParsedContract::Complete(contract) = parsed else {
-        return;
-    };
-    let graph = Graph::derive(&reply(|_| {}).expect("reply"), shop_settings()).expect("graph");
-    let model = Model::of(&contract, graph, None)
-        .map_err(|e| e.1.to_string())
-        .expect("model");
-    assert_eq!(model.module_owners().len(), 7);
-}
-
-#[test]
 fn s9a_authorized_access_passes() {
     assert_eq!(
         requires_verdict(&authorized()),
@@ -366,13 +274,7 @@ fn owner_findings(
     model: &archkeel_model::ModelTree,
     owners: crate::Owners,
 ) -> usize {
-    let rows = crate::contract_hygiene(
-        contract,
-        (&["shop".to_owned()], &[]),
-        Some(model),
-        owners,
-        (&[], None),
-    );
+    let rows = crate::contract_hygiene(contract, (&["shop".to_owned()], &[]), Some(model), owners);
     rows.findings
         .iter()
         .filter(|(finding, _)| finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner)
@@ -380,8 +282,7 @@ fn owner_findings(
 }
 
 #[test]
-fn the_owner_source_is_typed_a_directory_contract_reads_the_model_and_a_flat_one_its_declarations()
-{
+fn the_owner_source_is_typed_a_directory_contract_reads_the_model() {
     // v6: the components list no package; the model owns by directory.
     let tree = assemble_directory_tree(&repo(&authorized())).expect("the tree assembles");
     let contract = tree.flat_contract();
@@ -398,52 +299,4 @@ fn the_owner_source_is_typed_a_directory_contract_reads_the_model_and_a_flat_one
         owner_findings(&contract, &models, crate::Owners::Declared) > 0,
         "without the model the same entries read as foreign: the discriminator is the only difference"
     );
-
-    // A flat contract: its declared packages decide, whatever model it is paired with. The entry of `data`
-    // names a module of `domain`; the row count of the model equals the component count.
-    let text = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
-    let mut value: Value = serde_json::from_str(text).expect("the contract is JSON");
-    for component in value["components"].as_array_mut().expect("components") {
-        if component["label"] == "data" {
-            component["public"] = json!([REPO]);
-        }
-    }
-    let parsed = archkeel_contract::parse(value.to_string().as_bytes()).expect("flat contract");
-    let archkeel_contract::ParsedContract::Complete(flat) = parsed else {
-        return;
-    };
-    let graph = Graph::derive(&reply(|_| {}).expect("reply"), shop_settings()).expect("graph");
-    let paired = archkeel_model::ModelTree::of_directories(&contract, graph, None)
-        .map_err(|e| e.1.to_string())
-        .expect("a model of another contract with the same component count");
-    assert_eq!(
-        paired.root().component_rows().count(),
-        flat.components().len()
-    );
-    assert_eq!(owner_findings(&flat, &paired, crate::Owners::Declared), 1);
-}
-
-/// Review of #2507: the receipts treat a component with no directory as one that has a claim. That holds because
-/// the flat parser refuses an unplanned component with no claim, and a marker-6 component always has a
-/// directory.
-#[test]
-fn a_pathless_component_always_has_a_claim_and_a_marker_6_component_always_has_a_directory() {
-    let mut contract: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/H-typescript/architecture-contract.json"
-    ))
-    .expect("the flat fixture");
-    contract["components"].as_array_mut().expect("components").push(json!({
-        "id": "COMP-GHOST", "label": "ghost", "packages": [], "public": [], "forbidden_responsibilities": [],
-        "responsibilities": ["Hold nothing yet."], "provenance": ["docs/architecture/shop.md"], "requires": []
-    }));
-    let refused = archkeel_contract::parse(contract.to_string().as_bytes());
-    assert!(
-        matches!(&refused, Err(error) if error.message.contains("must claim at least one package or exact module")),
-        "{refused:?}"
-    );
-    let model = model_of(&authorized());
-    assert!(model
-        .components()
-        .iter()
-        .all(|(_, component)| component.path().is_some()));
 }

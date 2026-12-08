@@ -7,9 +7,7 @@
 
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
-use crate::pair_reads::{
-    hold, intersects, intersects_window, missing_assignment, reads, sides_match, Reads,
-};
+use crate::pair_reads::{hold, intersects, missing_assignment, reads, sides_match, Reads};
 use crate::requires::{pair_dropped, pair_permitted};
 use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
@@ -34,7 +32,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
             if gap.execution {
-                return intersects_window(model, gap, &reading);
+                return intersects(gap, &reading);
             }
             if let Reads::Modules(scope) = &reading {
                 return missing_assignment(model, gap, scope);
@@ -73,9 +71,6 @@ fn open_sites<'m>(
         .named_sites()
         .iter()
         .filter_map(|((source, target), name_free)| {
-            if !model.selects(source) {
-                return None;
-            }
             let owners = [owner_of(components, source), owner_of(components, target)];
             let relevant = match reading {
                 Reads::Interface => {
@@ -126,7 +121,7 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).
 pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
     let modules = model.graph().modules();
-    let observed = || modules.iter().filter(|(id, _)| model.holds(*id));
+    let observed = || modules.iter();
     let mut holds = Vec::new();
     let selected = match rule {
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
@@ -153,14 +148,9 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         // `_layer_order_evaluation_facts`: the selected components; the receipt cites the
         // contract file (`_layer_order_evidence`). The layer gaps are a cause of the state.
         Rule::LayerOrder(rule) => {
-            // AD-385: the receipt of an inside rule cites the file of the inside contract.
-            if model.is_mount() {
-                holds.push(Part::MountedLayerOrder.into());
-            } else {
-                let digest = model.contract().digest().as_text();
-                if model.graph().settings().contract_evidence(digest).is_none() {
-                    holds.push(Part::ContractSource.into());
-                }
+            let digest = model.contract().digest().as_text();
+            if model.graph().settings().contract_evidence(digest).is_none() {
+                holds.push(Part::ContractSource.into());
             }
             !layer_components(model.contract(), rule).is_empty()
         }
@@ -276,11 +266,10 @@ pub(crate) fn dynamic_imports<'m, 'r>(
             // `dynamic_dependency_limits(source_modules=...)`: a mount reads only the limits of
             // its domain. A limit without a source module stops the reference engine.
             limit.source.as_deref().is_none_or(|module| {
-                model.selects(module)
-                    && reaches(Source {
-                        module,
-                        type_only: limit.type_only(),
-                    })
+                reaches(Source {
+                    module,
+                    type_only: limit.type_only(),
+                })
             })
         })
         .map(|limit| limit.id.as_str())
