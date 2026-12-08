@@ -46,10 +46,13 @@ pub(crate) struct Parts {
     pub(super) self_test: SelfTest,
     pub(super) locations: BTreeMap<String, Location>,
     pub(super) collection_gaps: Vec<CollectionGap>,
-    /// The digest of the root node file: the shell binds the frame to the file it sent by it.
+    /// Identity 1 of 3, the input FILE: the SHA-256 of the root node file (or the system document) that the shell sent.
+    /// The shell binds the frame to that file by it. It does not change when a child node file changes.
     pub(super) contract_digest: String,
-    /// The revision of the whole contract tree (`ContractRevision`): every node file path and content. A change of any
-    /// node file changes it. The verification names the contract by it.
+    /// Identity 2 of 3, the architecture: the `ContractRevision` digest of the COMPLETE contract tree that the run
+    /// evaluated (every node file path and content). The verification names the contract by it. It does not cover the
+    /// layout file. Identity 3 is the layout revision, the placement in Studio: the Writer joins it to this one as
+    /// `tree:layout`, and the frame does not carry it.
     pub(super) contract_revision: String,
     /// The gaps of the rules without a decision, each with its kind (AD-546).
     pub(super) gaps: Vec<crate::gap_rows::GapRow>,
