@@ -378,7 +378,7 @@ fn the_frame_publishes_one_verification_result_that_counts_findings_and_gaps_apa
         .all(|row| row["status"] == "FAIL" && row["rule"] == "EXTERNAL-COMPLETE"));
     // A gap is never a finding: the two counts stand apart.
     assert_eq!(result["gaps_count"], 0);
-    assert_eq!(result["revision"]["contract_digest"], "d");
+    assert_eq!(result["revision"]["contract_revision"], "d");
 }
 
 #[test]

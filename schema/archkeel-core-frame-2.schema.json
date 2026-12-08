@@ -16497,7 +16497,7 @@
         "dirty": {
           "type": "boolean"
         },
-        "contract_digest": {
+        "contract_revision": {
           "type": [
             "string",
             "null"
@@ -16507,7 +16507,7 @@
       "required": [
         "git_head",
         "dirty",
-        "contract_digest"
+        "contract_revision"
       ],
       "additionalProperties": false
     },

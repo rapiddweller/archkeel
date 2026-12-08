@@ -172,7 +172,7 @@ def _is_overall(path: str) -> bool:
 
 def _is_identity(path: str, node: str) -> bool:
     return (
-        path in {"/contract_digest", "/verification/revision/contract_digest"}
+        path in {"/contract_digest", "/verification/revision/contract_revision"}
         or path == f"/self_test/collect/contract_files/{node}"
         or bool(NODE_DIGEST.match(path))
     )

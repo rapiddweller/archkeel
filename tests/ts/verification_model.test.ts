@@ -21,7 +21,7 @@ const finding = (id: string, rule: string, source: string | null, target: string
 
 const verification: Verification = {
   kind: "current", mode: "verification", status: "FAIL", scope: "complete",
-  revision: { git_head: "abc", dirty: false, contract_digest: "d" },
+  revision: { git_head: "abc", dirty: false, contract_revision: "d" },
   counts: { PASS: 1, CONDITIONAL_PASS: 0, UNKNOWN: 1, FAIL: 1 },
   findings_count: 2, gaps_count: 1,
   findings: [finding("a", "R1", "core", "shell"), finding("b", "R2", "studio", null)],

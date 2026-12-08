@@ -25,7 +25,7 @@ RESULT = {
     "mode": "verification",
     "status": "FAIL",
     "scope": "complete",
-    "revision": {"git_head": "a" * 40, "dirty": False, "contract_digest": "b" * 64},
+    "revision": {"git_head": "a" * 40, "dirty": False, "contract_revision": "b" * 64},
     "counts": {"PASS": 2, "CONDITIONAL_PASS": 1, "UNKNOWN": 1, "FAIL": 1},
     "findings_count": 1,
     "gaps_count": 1,
