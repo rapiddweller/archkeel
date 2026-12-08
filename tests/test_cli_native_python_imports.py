@@ -180,12 +180,30 @@ def test_forbidden_dependency_does_not_hide_the_interface_finding(
     # `through: ["app.service:VALUE"]` of the flat contract (a v6 port is a module or an operation).
 
 
+def test_a_grant_that_the_contract_also_forbids_holds_the_run(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """A component is granted a pair that a whole-scope rule forbids: the contract contradicts.
+
+    The pair resolves by directory ownership (`closed_world.observed_forbidden`); the run is UNKNOWN
+    and names the pair, though no import crosses it.
+    """
+    decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+    result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), "validate")
+    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+    [gap] = result["frame"]["gaps"]
+    assert gap["kind"] == "closed_world.observed_forbidden"
+    assert "client -> service" in gap["subject"]
+
+
 @pytest.mark.parametrize("verb", ["validate", "report"])
 def test_a_clean_project_passes_each_import_rule(
     release_core: Path, tmp_path: Path, verb: str
 ) -> None:
     # AD-466: `complete_requires` decides each pair; 4.0.1 names open decisions without it.
-    decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+    # `client` is granted `service`, so the clean contract forbids the other direction.
+    reverse = {**rules()[0], "source": "app.service", "target": "app.client"}
+    decided = [reverse, *rules()[1:], {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), verb)
     names = [
         "FORBID",

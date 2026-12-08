@@ -99,9 +99,6 @@ pub(crate) fn check(
         for (family, codes) in rows.unread {
             found.gap(place, family, codes);
         }
-        if let Some(open) = rows.open {
-            found.notes.insert("decision.open", open);
-        }
         // An allowance inspection needs the same model as its rule (AD-1070).
         if models.is_some() {
             found.allowance_paths.push(place.to_owned());

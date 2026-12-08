@@ -227,7 +227,7 @@ pub(crate) fn dynamic_imports<'m, 'r>(
         // Slice S5 (AD-380): a rule that leaves out type-only imports does not see a type-only
         // limit (`rule_support.py:200`). An `indirect` rule reads a module on any chain (AD-1085).
         Rule::ForbiddenDependency(rule) => {
-            let [sources, _] = dependency_sides(rule, model.contract().components());
+            let [sources, _] = dependency_sides(rule);
             let first = sources.matches(source.module)
                 && !rule
                     .allowed_sources()

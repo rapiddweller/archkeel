@@ -118,7 +118,7 @@ fn selected(contract: &archkeel_contract::Contract) -> Option<[Selection<'_>; 2]
     let [archkeel_contract::Rule::ForbiddenDependency(rule)] = contract.rules().as_slice() else {
         return None;
     };
-    Some(dependency_sides(rule, &[]))
+    Some(dependency_sides(rule))
 }
 
 #[test]

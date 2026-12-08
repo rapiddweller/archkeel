@@ -141,7 +141,8 @@ def test_the_text_and_the_report_show_the_chain_with_a_site_for_each_hop(
 ) -> None:
     scan(release_core, tmp_path, forbid(indirect=True), BASE)
     text = command(release_core, tmp_path, "--text").stdout
-    assert "FORBID: indirect forbidden dependency: app.client -> app.mid -> app.service" in text
+    assert "[FAIL] FORBID" in text and "reason: indirect forbidden dependency" in text
+    assert "path: app.client -> app.mid -> app.service" in text
     assert "(src/app/client/__init__.py:1, src/app/mid/__init__.py:2)" in text
     # The report page reads the same violation rows: a chain has a `path` and no `members`.
     done = command(release_core, tmp_path, "--json", verb="report")

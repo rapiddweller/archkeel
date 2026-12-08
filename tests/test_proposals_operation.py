@@ -366,7 +366,8 @@ class _Served:
         )
         self.server = core_explorer_http._ExplorerServer(
             path,
-            self.repo, 0,
+            self.repo,
+            0,
             None,
             (lambda: current_identity(self.project, Path(__file__))) if fingerprint else None,
         )

@@ -58,7 +58,7 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
     assert window["cause"] and window["action"]
     if not violation:
         text = command(release_core, root, "--text").stdout
-        assert "FORBID: PASS (doors), windows: 1" in text
+        assert "FORBID: windows: 1, open: 1" in text
         assert "src/app/client/__init__.py:3" in text
         assert "Diagnosis: runtime_selection" in text
         line = next(line for line in text.splitlines() if window["cause"] in line)

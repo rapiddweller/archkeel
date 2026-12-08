@@ -2,29 +2,23 @@
   "schema": "archkeel-contract-6",
   "id": "native-core",
   "responsibilities": [
-    "Start the one process after the collector: read the arguments, select the request kind and return its exit code; the build script records the code digest of the binary (AD-359, AD-335).",
-    "Parse the root contract and assemble its inside-contract tree from the bytes that the shell sends (AD-366, AD-379).",
-    "Keep the contract and reply of one run. Evaluate its rules once and use the same outcomes for section rows and the ruling (AD-360). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14).",
-    "Publish Capability so scan and catalogue requests use the same capability decision.",
-    "Compare a run with a baseline file in both directions and write the baseline part of the frame (AD-546).",
-    "Bind provenance documents and publish hygiene findings from Eval (AD-466, AD-514).",
-    "Turn one request into one engine frame: send the typed requests to the engine and add the frame metadata and the source locations (AD-360).",
-    "Check that each component ID and module name identifies only one row in the system (AD-618).",
-    "Decode request protocols, reply bytes and inside-contract bytes shared by the request kinds.",
-    "Serve scan, check and refusal requests (AD-390, AD-399, AD-406, AD-420).",
-    "Read and publish the declared target without a source scan (AD-3210).",
-    "Publish the rule catalog without starting a scan (AD-1830)."
+    "Run the one process of the core: read the arguments, select the request kind (scan, check, dual run, rule catalog, capability, contract edit) and return its exit code (AD-359, AD-390, AD-406).",
+    "Orchestrate one run: read the request, start the linked collector once, join the parts and ask Eval for one evaluation of the rules.",
+    "Use that one evaluation for every output of the run: the rule rows, the sections and the ruling (AD-360). Hand the outcomes to Report, which publishes the one frame.",
+    "Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14), and publish the capability decision once for scan and catalogue requests.",
+    "Read the v6 directory contract tree through the contract crate and bind each contract file to the run by its digest; bind provenance documents (AD-466, AD-514).",
+    "Add the metadata of the engine, the source locations of the evidence and the hygiene findings of Eval to the frame of Report.",
+    "Decode the request protocols and the reply bytes that the request kinds share.",
+    "Read and publish the declared target without a source scan (AD-3210), and the rule catalog without a scan (AD-1830).",
+    "Apply a contract edit through the single Writer of the contract crate and report its outcome."
   ],
   "forbidden_responsibilities": [
-    "Answering a request.",
-    "Linking a collector directly (AD-406).",
-    "Reading a file and deciding a rule.",
-    "Reading a file and deciding a verdict.",
-    "Reading a file and changing a verdict.",
-    "Deciding a rule or assessing a hygiene finding.",
-    "Deciding a verdict.",
-    "Reading files, trusting a reply or deciding a rule.",
-    "Deciding a rule and reading a file that the scan does not own."
+    "Deciding a rule, assessing a hygiene finding or deciding a verdict: Eval decides and Report publishes.",
+    "Parsing source, or reading a file that the scan does not own: the repository is read only through the collect and contract crates.",
+    "Linking a collector other than through the collect crate (AD-406).",
+    "Trusting a collector reply that Store has not validated. The request kinds that carry a reply exist in test builds and with the feature `harness` only (#1095).",
+    "Counting, grouping or rendering verdicts: Report publishes the counts and the shell renders them.",
+    "Writing a contract file other than through the Writer of the contract crate."
   ],
   "requires": [
     {
