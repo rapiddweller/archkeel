@@ -19,6 +19,11 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
     """Return `document` with the key `verification` added; the frame is changed in place."""
     rules = document.get("rules", {})
     places = document.get("locations", {})
+    why = document.get("rule_rationales", {})
+
+    def located(evidence: list[str]) -> list[dict[str, Any]]:
+        return [{"column": None, "end_line": None, **places[e]} for e in evidence if e in places]
+
     findings = [
         {
             "id": row.get("id"),
@@ -30,28 +35,40 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
             "target": row.get("target"),
             "cause": row["cause"],
             "evidence": row.get("evidence", []),
-            "locations": [
-                {"column": None, "end_line": None, **places[e]}
-                for e in row.get("evidence", [])
-                if e in places
-            ],
+            "locations": located(row.get("evidence", [])),
             "origin": row.get("evidence_origin", "unspecified"),
             "guidance": None,
-            "rationale": document.get("rule_rationales", {}).get(rule),
+            "rationale": why.get(rule),
             "from_declared_reach": False,
         }
         for rule, rows in document.get("details", {}).items()
         for row in rows
     ]
     gaps = [
-        {"id": row["subject"], "kind": row["kind"], "reason": row["reason"], "source": "contract", "rule": None, "action": row.get("action"), "detail": None, "locations": []}
+        {
+            "id": row["subject"],
+            "kind": row["kind"],
+            "reason": row["reason"],
+            "source": "contract",
+            "rule": None,
+            "action": row.get("action"),
+            "detail": None,
+            "locations": [],
+        }
         for row in document.get("gaps", [])
     ] + [
-        {"id": row["id"], "source": "collection", "kind": row["kind"], "rule": None,
-         "reason": row["reason"], "action": None, "detail": row.get("detail"),
-         "locations": [{"column": None, "end_line": None, **places[e]} for e in row.get("evidence", []) if e in places]}
+        {
+            "id": row["id"],
+            "kind": row["kind"],
+            "reason": row["reason"],
+            "source": "collection",
+            "rule": None,
+            "action": None,
+            "detail": row.get("detail"),
+            "locations": located(row.get("evidence", [])),
+        }
         for row in document.get("collection_gaps", [])
-    ]  # fmt: skip
+    ]
     unknown = [
         {
             "rule": rule,
@@ -59,23 +76,34 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
             "missing": document.get("explained", {}).get(rule),
             "holds": [],
             "guidance": None,
-            "rationale": document.get("rule_rationales", {}).get(rule),
+            "rationale": why.get(rule),
         }
         for rule, (_, status) in rules.items()
         if status == "UNKNOWN"
     ]
     premises = [
-        {"rule": rule, "kind": row["kind"], "subject": row["subject"], "premise_id": None,
-         "decided_by": None, "authored_by": None, "approved_by": None}
+        {
+            "rule": rule,
+            "kind": row["kind"],
+            "subject": row["subject"],
+            "premise_id": None,
+            "decided_by": None,
+            "authored_by": None,
+            "approved_by": None,
+        }
         for rule, rows in document.get("premises", {}).items()
         for row in rows
-    ]  # fmt: skip
+    ]
     document["verification"] = {
         "kind": "current",
         "mode": document.get("mode", "verification"),
         "status": document["status"],
         "scope": document.get("scope", "complete"),
-        "revision": {"git_head": None, "dirty": False, "contract_digest": document.get("contract_digest")},
+        "revision": {
+            "git_head": None,
+            "dirty": False,
+            "contract_digest": document.get("contract_digest"),
+        },
         "counts": {word: sum(1 for _, s in rules.values() if s == word) for word in WORDS},
         "findings_count": len(findings),
         "gaps_count": len(gaps),
@@ -86,8 +114,8 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
         "assumption": document.get("premise"),
         "excluded_sources": document.get("excluded_sources", []),
         "rules": [
-            {"id": rule, "kind": kind, "status": s, "rationale": document.get("rule_rationales", {}).get(rule)}
-            for rule, (kind, s) in sorted(rules.items())
+            {"id": rule, "kind": kind, "status": status, "rationale": why.get(rule)}
+            for rule, (kind, status) in sorted(rules.items())
         ],
-    }  # fmt: skip
+    }
     return document

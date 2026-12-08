@@ -95,7 +95,7 @@ def test_every_state_and_every_part_of_a_result_prints(style: Style) -> None:
         "incomplete scope: 1 import is not resolved",
         "P-WINDOW",
         "decided by architect",
-        "source_resolution_gap",
+        "a name or import that the scan cannot resolve",
         "Findings (proven violations): 1",
         "coverage gaps: 1",
         "a" * 12,
