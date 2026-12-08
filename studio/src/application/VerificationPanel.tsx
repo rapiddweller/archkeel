@@ -30,9 +30,11 @@ const NONE: Rows = { findings: [], gaps: [], unknown: [], premises: [] };
 
 // The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
 // are the ones of the core. `onResult` gives the first page to the diagram, which marks the proven violations.
-export function VerificationPanel({ available, onResult, onSelect, onOpen }: {
+export function VerificationPanel({ available, onResult, onSelect, onOpen, onDependency }: {
   available: boolean; onResult(page: VerificationPage | null): void;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
+  // Select the drawn dependency between two snapshot elements; false when this scope does not draw it.
+  onDependency(source: string, target: string): boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [head, setHead] = useState<VerificationPage | null>(null);
@@ -133,6 +135,9 @@ export function VerificationPanel({ available, onResult, onSelect, onOpen }: {
               </details>
               {row.source_component ? <Target name={row.source_component} element={row.source_element} onGo={id => go(id, true)} /> : null}
               {row.target_component ? <> → <Target name={row.target_component} element={row.target_element} onGo={id => go(id, true)} /></> : null}
+              {row.source_element && row.target_element ? <button type="button"
+                onClick={() => setLookup(onDependency(row.source_element!, row.target_element!)
+                  ? null : "This dependency is not drawn in the scope that is open.")}>Dependency</button> : null}
               {row.source_module_element
                 ? <button type="button" onClick={() => go(row.source_module_element!, false)}>Source {row.source}</button>
                 : <span>Source {row.source}</span>}

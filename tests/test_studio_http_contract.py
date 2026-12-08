@@ -119,6 +119,17 @@ def test_studio_reads_no_page_global_and_owns_its_layout_engine() -> None:
     assert page.count("<script") == 1 and "explorer-app.js" in page
 
 
+def test_the_page_admits_only_scripts_of_its_own_origin_and_holds_no_inline_script() -> None:
+    """Replaces the hash check of the scripts of the retired report page."""
+    policy = core_explorer_http._CSP
+    rules = policy.split(";")
+    script_rule = next(rule for rule in rules if rule.strip().startswith("script-src"))
+    assert script_rule.split() == ["script-src", "'self'"]
+    page = (ROOT / "src/archkeel/cli/assets/explorer.html").read_text(encoding="utf-8")
+    assert not re.findall(r"<script(?![^>]*\bsrc=)", page)
+    assert "onclick=" not in page and "javascript:" not in page
+
+
 def test_every_operation_the_client_sends_is_declared(tmp_path: Path) -> None:
     operations = _names("operations", STUDIO / "src/api/studio-api.ts", tmp_path)
     assert len(operations) >= 9

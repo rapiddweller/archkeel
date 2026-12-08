@@ -37,3 +37,19 @@ test("a graph with a relation to a missing node is refused, not drawn", async ()
   };
   await assert.rejects(layoutGraph(broken));
 });
+
+// Replaces the page test "the Explorer arranges when the page never gets an animation frame": a throttled tab or a
+// headless run still arranges, because the timer of the engine ends the wait for the frame.
+test("the layout arranges when the page never gives an animation frame", async () => {
+  const holder = globalThis as unknown as Record<string, unknown>;
+  holder.requestAnimationFrame = () => 0;
+  holder.document = { hidden: false };
+  try {
+    const { drawing } = declaredDrawing(uml, "interfaces");
+    const placed = readLayout(await layoutGraph(drawing.graph));
+    for (const id of drawing.cards.keys()) assert.ok(placed.nodes.some(node => node.id === id), id);
+  } finally {
+    delete holder.requestAnimationFrame;
+    delete holder.document;
+  }
+});

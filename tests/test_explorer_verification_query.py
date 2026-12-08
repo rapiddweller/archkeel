@@ -27,12 +27,27 @@ def _both(core: Path, cache: Path):
     return _scan(core, cache, files)
 
 
+def _pages(scan, limit: int) -> tuple[dict, dict[str, list]]:
+    """The first page and every row of every list, read page by page."""
+    rows: dict[str, list] = {"findings": [], "gaps": [], "unknown": [], "premises": []}
+    first = None
+    cursor = ""
+    while True:
+        page = scan.ask("verification", limit=limit, cursor=cursor)
+        first = first or page
+        for name in rows:
+            rows[name] += page["verification"][name]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            return first, rows
+
+
 def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _both(release_core, tmp_path / "cache") as scan:
-        reply = scan.ask("verification", limit=200)
-    verification = reply["verification"]
+        reply, rows = _pages(scan, 200)
+    verification = reply["verification"] | rows
     assert reply["kind"] == "current" and verification["kind"] == "current"
     assert verification["status"] == "FAIL"
     counts = verification["counts"]
@@ -43,6 +58,25 @@ def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
     assert {row["rule"] for row in verification["unknown"]}.isdisjoint(
         {row["rule"] for row in verification["findings"]}
     ) or counts["UNKNOWN"] >= 1
+
+
+def test_every_gap_row_keeps_its_reason_and_the_count_is_the_one_of_the_core(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Replaces the companion file of the retired page: the gap records stay whole in the result."""
+    with _both(release_core, tmp_path / "cache") as scan:
+        rows: list[dict] = []
+        cursor = ""
+        while True:
+            page = scan.ask("verification", limit=5, cursor=cursor)
+            rows += page["verification"]["gaps"]
+            cursor = page["next_cursor"]
+            if cursor is None:
+                break
+        stated = page["verification"]["gaps_count"]
+    assert stated == len(rows) >= 1
+    assert all(row["reason"] and row["source"] in {"collection", "contract"} for row in rows)
+    assert len({row["id"] for row in rows}) == len(rows)
 
 
 def test_the_rationale_of_each_named_rule_is_the_one_the_frame_publishes(
@@ -62,16 +96,9 @@ def test_the_rows_are_paged_by_the_cursor_without_a_gap_or_a_repeat(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _both(release_core, tmp_path / "cache") as scan:
-        full = scan.ask("verification", limit=200)["verification"]["findings"]
-        seen: list[object] = []
-        cursor = ""
-        while True:
-            page = scan.ask("verification", limit=1, cursor=cursor)
-            seen += page["verification"]["findings"]
-            cursor = page["next_cursor"]
-            if cursor is None:
-                break
-    assert seen == full
+        _, wide = _pages(scan, 200)
+        _, narrow = _pages(scan, 1)
+    assert wide["findings"] and narrow == wide
 
 
 def test_a_changed_tree_makes_the_snapshot_historical(release_core: Path, tmp_path: Path) -> None:

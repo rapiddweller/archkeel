@@ -68,7 +68,7 @@ def test_the_view_shows_a_fail_beside_an_unknown_and_goes_historical(
                     page.evaluate("document.querySelectorAll('#verification-unknown li').length")
                     >= 1
                 )
-                # The inspector text of a finding: the rationale of its rule, as the frame publishes it.
+                # The text of a finding: the rationale of its rule, as the frame publishes it.
                 shown = page.evaluate(
                     "document.querySelector('#verification-findings details').textContent"
                 )
@@ -130,21 +130,50 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                 )
                 drawn = "document.querySelectorAll('.react-flow__edge.ak-wb-edge-violation')"
                 page.wait(f"{drawn}.length >= 1", timeout=20)
-                assert (
-                    page.evaluate(
-                        "getComputedStyle(document.querySelector("
-                        "'.ak-wb-edge-violation .react-flow__edge-path')).strokeWidth"
-                    )
-                    == "3px"
+                # The edge is drawn in the fail colour: its stroke is the colour of `--fail`.
+                stroke = page.evaluate(
+                    "getComputedStyle(document.querySelector("
+                    "'.ak-wb-edge-violation .react-flow__edge-path')).stroke"
                 )
+                fail = page.evaluate(
+                    "(() => { const probe = document.createElement('span');"
+                    "probe.style.color = 'var(--fail)';"
+                    "document.querySelector('.studio-shell').append(probe);"
+                    "const color = getComputedStyle(probe).color;"
+                    "probe.remove(); return color; })()"
+                )
+                assert stroke == fail != ""
                 page.evaluate("document.getElementById('studio-more').open = true")
                 page.evaluate("document.getElementById('verification').open = true")
                 page.wait(f"{PANEL} === 'FAIL'", timeout=15)
-                page.evaluate(
+                row = (
                     "[...document.querySelectorAll('#verification-findings li')]"
                     ".find(li => li.dataset.rule === 'DEP-MODEL-NO-STORE')"
-                    ".querySelector('button').click()"
                 )
+
+                def click(label: str) -> None:
+                    page.evaluate(
+                        f"{row}.querySelectorAll('button').forEach("
+                        f"b => b.textContent.startsWith({label!r}) && b.click())"
+                    )
+
+                # The dependency: the inspector shows the selected edge between the two components.
+                click("Dependency")
+                page.wait(
+                    "(document.querySelector('#selection-details')?.innerText ?? '')"
+                    ".includes('model') && document.querySelector('#selection-details')"
+                    ".innerText.includes('store')",
+                    timeout=10,
+                )
+                # The source location: the inspector shows the module that holds the import.
+                click("Source")
+                page.wait(
+                    "document.querySelector('#selection-details h2')"
+                    "?.textContent.includes('entities')",
+                    timeout=10,
+                )
+                # The component: the scope of `model` opens.
+                click("model")
                 page.wait(
                     "document.querySelector('#scope-breadcrumbs')?.innerText.endsWith('model')",
                     timeout=10,
@@ -156,7 +185,7 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
 
 @pytest.mark.usefixtures("studio_assets")
 def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path, tmp_path: Path
 ) -> None:
     """A good scan, then a broken node file: the rescan is refused; Studio keeps the old one."""
     cache = tmp_path / "cache"
@@ -165,8 +194,10 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
         (scan.root / "shop/.archkeel.json").write_text("{ not json", encoding="utf-8")
         options = parse(["explore", "--config", SHOP_PART, "--root", str(scan.root), "--no-open"])
         launched: list[tuple[object, ...]] = []
-        monkeypatch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
-        core_only._explore(options, OutputMode.JSON)
+        # A nested context: it restores `launch` before the context of `_scan` does.
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
+            core_only._explore(options, OutputMode.JSON)
         _, _, project, binary, scan_again, _ = launched[0]
         with pytest.raises((CoreError, CoreRefused)):
             core_explorer._prepare_snapshot(project, binary, scan_again, observed=False)
@@ -187,6 +218,41 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
                 text = page.evaluate("document.getElementById('verification-kind').textContent")
                 assert "not proven to match the tree now" in text
                 assert "Current verification" not in page.evaluate("document.body.innerText")
+            finally:
+                server.shutdown()
+                running.result(timeout=5)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Replaces: no box, cell or edge of an UNKNOWN run shows PASS (the retired page)."""
+    # The clean shop: 30 rules pass, 4 are undecided, none fails.
+    with _scan(release_core, tmp_path / "cache", {}) as scan:
+        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
+            running = pool.submit(server.serve_forever)
+            try:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait(READY, 60)
+                page.evaluate("document.getElementById('studio-more').open = true")
+                page.evaluate("document.getElementById('verification').open = true")
+                page.wait(f"{PANEL} === 'UNKNOWN'", timeout=15)
+                assert not page.evaluate("document.querySelector('[data-status=\"PASS\"]')")
+                assert page.evaluate(
+                    "document.getElementById('verification-status').innerText.startsWith('UNKNOWN')"
+                )
+                assert (
+                    page.evaluate("document.querySelectorAll('#verification-unknown li').length")
+                    >= 1
+                )
+                assert (
+                    page.evaluate("document.querySelectorAll('#verification-gaps li').length") >= 1
+                )
+                assert (
+                    page.evaluate("document.querySelectorAll('.ak-wb-edge-violation').length") == 0
+                )
             finally:
                 server.shutdown()
                 running.result(timeout=5)
