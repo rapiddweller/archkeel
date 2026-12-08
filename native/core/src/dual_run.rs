@@ -38,14 +38,15 @@ pub(crate) use frame_parts::{Answered, Collect, Phases, RunMode, RunStop, StopKi
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 #[path = "evaluated_scan.rs"]
 mod evaluated_scan;
+#[path = "dual_run_join.rs"]
+mod join;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use evaluated_scan::run;
 pub(crate) use evaluated_scan::EvaluatedScan;
+pub(crate) use join::ExtraPart;
+use join::{join_parts, Rows};
 
-/// Version 2 adds the settings of the shell: `namespace` and `standard_library` (AD-372).
-/// Version 3 adds `insides`: the inside contracts that the shell read (AD-379).
-/// Version 4 adds `roots`: the scan roots of the configuration (AD-384).
-/// Version 5 removes `pinned`: the core takes no trust statement from a request (AD-388).
+/// Versions 2 to 5 added and removed fields of the settings (AD-372, AD-379, AD-384, AD-388).
 /// Version 6 removes `insides` and makes `contracts` the node files of a marker-6 tree (path to text).
 #[cfg(any(test, feature = "harness"))]
 const PROTOCOL: &str = "archkeel-dual-run-6";
@@ -152,20 +153,6 @@ impl ReplyInput {
     }
 }
 
-/// A further part of a system run (D1): its id, the reply of its collector, the settings that its trust decided and
-/// what its frame rows need. The primary part is the `Run` itself.
-pub(crate) struct ExtraPart {
-    pub(crate) id: String,
-    pub(crate) namespace: String,
-    pub(crate) reply: Ingested,
-    pub(crate) trust: Trust,
-    pub(crate) roots: Vec<String>,
-    pub(crate) snapshot: archkeel_facts::request::Snapshot,
-    pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
-    /// The request that the core derived for this part and the digest of its contract files.
-    pub(crate) collect: Collect,
-}
-
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
 /// (`answer`) or the check request of the shell (`check.rs`). The two kinds differ only here.
 pub(crate) struct Run<B, T> {
@@ -220,73 +207,6 @@ pub(crate) struct Shared {
 pub(crate) struct Trust {
     pub(crate) settings: Settings,
     pub(crate) gap: Option<String>,
-}
-
-/// What the further parts of a system run leave for the frame: the id and snapshot of each, the first reason that a
-/// part cannot supply evidence, and the `collect` part of each part's self-test.
-#[derive(Default)]
-struct Joined {
-    ids: Vec<(String, archkeel_facts::request::Snapshot)>,
-    gap: Option<String>,
-    collects: Vec<frame_parts::PartCollect>,
-    namespaces: Vec<String>,
-}
-
-/// The frame rows that the parts of a system add to: one set of rows, each row naming its part.
-struct Rows<'a> {
-    explorer: &'a mut Vec<archkeel_report::ExplorerPart>,
-    locations: &'a mut BTreeMap<String, frame_parts::Location>,
-    gaps: &'a mut Vec<frame_parts::CollectionGap>,
-}
-
-/// Join the further parts of a system run into the engine, add their rows tagged by part, and return the id and
-/// snapshot of each part and the first reason that a part cannot supply evidence.
-fn join_parts(
-    engine: &mut Engine,
-    others: Vec<ExtraPart>,
-    rows: &mut Rows<'_>,
-    (input, explorer, door_rules): (&ContractInput, bool, bool),
-) -> Result<Joined, String> {
-    let mut joined = Joined::default();
-    for other in others {
-        let settings =
-            settings_of(other.trust.settings, input, other.roots).with_door_rules(door_rules);
-        let enabled = explorer && other.trust.gap.is_none();
-        let facts = (&other.reply.reply().facts, other.reply.linked());
-        for mut row in archkeel_report::explorer_parts(Some(facts), enabled, other.entry_points) {
-            row.set_part(other.id.clone());
-            rows.explorer.push(row);
-        }
-        for (id, place) in
-            collection_frame::locations(Some(&other.reply), &input.path, &input.bytes, &settings)
-        {
-            match rows.locations.get(&id) {
-                None => {
-                    rows.locations.insert(id, place);
-                }
-                Some(known) if *known == place => {}
-                Some(_) => return Err(format!("system: the evidence {id} names two places")),
-            }
-        }
-        let (mut gaps, _) = frame_parts::collection_metadata(Some(&other.reply));
-        for row in &mut gaps {
-            row.part = Some(other.id.clone());
-        }
-        rows.gaps.append(&mut gaps);
-        joined.namespaces.push(other.namespace);
-        let named = other
-            .trust
-            .gap
-            .map(|gap| format!("part {}: {gap}", other.id));
-        joined.gap = joined.gap.take().or(named);
-        joined.collects.push(frame_parts::PartCollect {
-            part: other.id.clone(),
-            collect: other.collect,
-        });
-        joined.ids.push((other.id, other.snapshot));
-        engine.add_part(other.reply, settings);
-    }
-    Ok(joined)
 }
 
 #[expect(

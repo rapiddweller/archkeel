@@ -439,29 +439,11 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     carry.holds.extend(outside);
     carry.holds.extend(joined);
     if let Rule::ForbiddenDependency(spec) = rule {
-        if crosses_profiles(model, spec) {
+        if crate::profiles::crosses_profiles(model, spec) {
             let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
             carry.holds.push(Cause::CrossProfileEdge(id).into());
         }
     }
-}
-
-/// True when the source and the target of a dependency rule lie in different profiles: only a declared edge joins
-/// them, so the code cannot decide the rule.
-fn crosses_profiles(model: &Model, rule: &archkeel_contract::ForbiddenDependency) -> bool {
-    let graph = model.graph();
-    let profiles = |side: &str| -> Vec<&str> {
-        graph
-            .evidence_under(side)
-            .iter()
-            .map(|evidence| evidence.settings().profile_name())
-            .collect()
-    };
-    let (source, target) = (
-        profiles(rule.source().as_text()),
-        profiles(rule.target().as_text()),
-    );
-    graph.is_mixed() && source.iter().any(|from| target.iter().any(|to| from != to))
 }
 
 #[cfg(test)]
