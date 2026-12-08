@@ -273,7 +273,8 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
             monkeypatch.setattr(core_explorer_http, "_ASSETS", tmp_path / "after-upgrade")
             code, body = request("/")
-            assert code == 200 and b'type="module" src="/explorer-app.js"' in body
+            assert code == 200 and b'type="module" src="/explorer-start.js"' in body
+            assert request("/explorer-start.js")[0] == 200
             assert request("/explorer-app.js")[0] == 200
             assert request("/api/studio-api.js")[0] == 200
             assert request("/report-placement.js")[0] == 200

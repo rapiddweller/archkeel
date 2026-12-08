@@ -124,6 +124,19 @@ def test_every_import_of_the_external_api_module_names_its_route() -> None:
     assert "/api/studio-api.js" in core_explorer_http._ROUTES
 
 
+def test_studio_reads_no_global_of_the_page_and_the_loader_passes_the_layout() -> None:
+    """The page loader owns `ArchkeelReportPlacement`; Studio gets the function through `mount`."""
+    named = [
+        file.name
+        for file in (STUDIO / "src").rglob("*.ts*")
+        if "ArchkeelReportPlacement" in file.read_text(encoding="utf-8")
+    ]
+    assert named == []
+    loader = (ROOT / "native/report/assets/explorer/explorer-start.js").read_text(encoding="utf-8")
+    assert "mount(host, (graph) => window.ArchkeelReportPlacement.layout(graph))" in loader
+    assert '"/explorer-start.js"' in (ROOT / "src/archkeel/cli/core_explorer_http.py").read_text()
+
+
 def test_every_operation_the_client_sends_is_declared(tmp_path: Path) -> None:
     operations = _names("operations", STUDIO / "src/api/studio-api.ts", tmp_path)
     assert len(operations) >= 9
