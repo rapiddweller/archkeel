@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, repository, validate
+from rust_repository import CRATE_RULES, repository, rule, validate
 from rustc_dev_support import use_worker_facts_cache
 from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
@@ -47,48 +47,63 @@ def _call_owners(cache: Path, root: Path) -> set[tuple[str, str | None, str]]:
     return owners
 
 
-# KNOWN FALSE FAIL (AD-2403: the impl of a third module is no caller door): the core judges the edge
-# `a -> b` of the selected impl. v6 has no grant for an impl module (an impl names no operation), so
-# the granted form `(True, "PASS")` cannot be written: it is dropped, and the FAIL stays pinned.
-@pytest.mark.parametrize(("grant_b", "expected"), [(False, "FAIL")])
-def test_a_concrete_trait_call_checks_the_selected_impl(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    grant_b: bool,
-    expected: str,
+IMPL = "impl crate::d::Tr for crate::d::Thing { fn m(&self) -> u32 { 1 } }\n"
+NO_A_TO_D = rule(
+    "NO-A-TO-D",
+    "forbidden_dependency",
+    source="native.app.a",
+    target="native.app.d",
+    include_type_checking=True,
+)
+
+# AD-2403, AD-2260 rule 2: the impl of a trait in a third module belongs to the door of the type.
+# The caller is not judged against the module of the impl; the compiler still selects that impl.
+CASES = {
+    "no grant for the module of the impl": ("", IMPL, (), "PASS"),
+    "the caller names the module of the impl": (
+        "    crate::b::helper();\n",
+        IMPL + "pub fn helper() {}\n",
+        (),
+        "FAIL",
+    ),
+    "a rule on the type still fails through the type door": ("", IMPL, (NO_A_TO_D,), "FAIL"),
+}
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_impl_of_a_third_module_is_no_caller_door(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
+    extra, impl, rules, expected = CASES[name]
     use_worker_facts_cache(tmp_path, monkeypatch)
-    parts = list(_facade_parts(("b", "d") if grant_b else ("d",)))
+    parts = list(_facade_parts(("d",)))
     for grant in parts[2]["requires"]:
         grant.pop("through", None)
+    parts[3]["public"] = ["native.app.b:helper"] if "helper" in impl else []
     parts[4]["public"] = ["native.app.d:Thing", "native.app.d:Tr"]
+    if extra:
+        parts[2]["requires"].append({"component": "b", "rationale": "The caller names the impl."})
+        parts[2]["requires"][-1]["through"] = []
     root = repository(
         tmp_path / "repo",
         release_core,
         files={
             "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\n",
             "crates/app/src/a.rs": (
-                "use crate::d::{Thing, Tr};\npub fn f(x: &Thing) -> u32 {\n    x.m()\n}\n"
+                "use crate::d::{Thing, Tr};\n"
+                f"pub fn f(x: &Thing) -> u32 {{\n{extra}    x.m()\n}}\n"
             ),
-            "crates/app/src/b.rs": (
-                "impl crate::d::Tr for crate::d::Thing { fn m(&self) -> u32 { 1 } }\n"
-            ),
+            "crates/app/src/b.rs": impl,
             "crates/app/src/d.rs": "pub struct Thing;\npub trait Tr { fn m(&self) -> u32; }\n",
         },
         components=tuple(parts),
-        rules=(CRATE_RULES[1],),
+        rules=(CRATE_RULES[1], *rules),
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
-    assert _call_owners(tmp_path.parent / "rustc-facts", root) == {("app::d", "app::b", "Thing")}
-    if not grant_b:
-        assert any(
-            row["target"] == "native.app.b"
-            and any(
-                frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
-                and frame["locations"][key]["line"] == 3
-                for key in row["evidence"]
-            )
-            for row in frame["details"]["REQUIRES"]
-        )
+    found = {key: row[1] for key, row in frame["rules"].items()}
+    assert found["REQUIRES"] == ("FAIL" if name.startswith("the caller names") else "PASS"), found
+    assert found.get("NO-A-TO-D", "PASS") == ("FAIL" if rules else "PASS"), found
+    if not extra:  # the compiler selects the impl of `b`, and the caller is not judged against it
+        owners = _call_owners(tmp_path.parent / "rustc-facts", root)
+        assert owners == {("app::d", "app::b", "Thing")}
+    assert expected == ("FAIL" if "FAIL" in (found["REQUIRES"], found.get("NO-A-TO-D")) else "PASS")
