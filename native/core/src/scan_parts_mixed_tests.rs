@@ -480,12 +480,6 @@ fn default_deny_a_provider_with_an_empty_provides_list_is_refused_or_fails() {
         &[],
         "from a.x import run\n\n\ndef go():\n    return run()\n",
     );
-    println!(
-        "PROBE-EMPTY {} outcome {} reason {}",
-        summary(&frame),
-        frame["outcome"],
-        frame["reason"]
-    );
     if frame["outcome"] == "refused" {
         return;
     }
