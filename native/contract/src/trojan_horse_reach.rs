@@ -129,7 +129,7 @@ fn one(raw: &Json, label: &str) -> Parsed<TrojanHorseReach> {
     .any(|key| field(item, key).is_some())
     {
         return Err(invalid(format!(
-            "{label}: trojan_horse_reach approvals are retired; upgrade to schema 3.25 and use a reviewed window_patterns group when a typed witness is available"
+            "{label}: trojan_horse_reach approvals are retired; use a reviewed window_patterns group when a typed witness is available"
         )));
     }
     if let Json::Object(item) = raw {
