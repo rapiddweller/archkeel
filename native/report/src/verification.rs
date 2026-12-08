@@ -18,7 +18,7 @@
 //! | `mode` | `"verification"` | copy of the frame key `mode` |
 //! | `status` | `"PASS"`, `"CONDITIONAL_PASS"`, `"UNKNOWN"` or `"FAIL"` | copy of the frame key `status` |
 //! | `scope` | string (`"complete"` or the reason) | copy of the frame key `scope` |
-//! | `revision` | `{git_head: string or null, dirty: boolean, contract_digest: string}` | NEW grouping of `coverage[].snapshot` and `contract_digest` |
+//! | `revision` | `{git_head: string or null, dirty: boolean, contract_digest: string}` | NEW grouping of `coverage[].snapshot` and `contract_revision` (the digest of every node file) |
 //! | `counts` | `{PASS, CONDITIONAL_PASS, UNKNOWN, FAIL}`, each an integer | NEW: rules by verdict |
 //! | `findings_count`, `gaps_count` | integer | NEW; the two are never summed |
 //! | `findings` | array of Finding | NEW grouping of `details` (proven violations only) |
@@ -71,7 +71,7 @@ struct Parts {
     #[serde(default)]
     mode: Option<String>,
     #[serde(default)]
-    contract_digest: Option<String>,
+    contract_revision: Option<String>,
     #[serde(default)]
     locations: BTreeMap<String, Place>,
     #[serde(default)]
@@ -381,7 +381,7 @@ impl Verification {
             revision: Revision {
                 git_head: snapshot.git_head,
                 dirty: snapshot.dirty,
-                contract_digest: parts.contract_digest.clone(),
+                contract_digest: parts.contract_revision.clone(),
             },
             counts,
             findings_count: findings.len(),

@@ -263,7 +263,12 @@
           }
         },
         "contract_digest": {
-          "type": "string"
+          "type": "string",
+          "description": "Identity 1 of 3, the input FILE: the SHA-256 of the root node file (or the system document) that the shell sent.\nThe shell binds the frame to that file by it. It does not change when a child node file changes."
+        },
+        "contract_revision": {
+          "type": "string",
+          "description": "Identity 2 of 3, the architecture: the `ContractRevision` digest of the COMPLETE contract tree that the run\nevaluated (every node file path and content). The verification names the contract by it. It does not cover the\nlayout file. Identity 3 is the layout revision, the placement in Studio: the Writer joins it to this one as\n`tree:layout`, and the frame does not carry it."
         },
         "gaps": {
           "type": "array",
@@ -292,6 +297,7 @@
         "beyond",
         "collection_gaps",
         "contract_digest",
+        "contract_revision",
         "details",
         "engine",
         "explained",
