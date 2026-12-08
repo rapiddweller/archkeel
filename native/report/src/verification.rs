@@ -259,52 +259,20 @@ impl Verification {
             .details
             .iter()
             .flat_map(|(rule, rows)| rows.iter().map(move |row| (rule, row)))
-            .map(|(rule, row)| finding(rule, row, (&parts.locations, declared, &audit)))
-            .collect();
-        let mut gaps: Vec<Gap> = parts
-            .gaps
-            .iter()
-            .map(|gap| Gap {
-                id: gap.subject.clone(),
-                source: "contract",
-                kind: gap.kind.clone(),
-                rule: None,
-                reason: gap.reason.clone(),
-                action: gap.action.clone(),
+            .map(|(rule, row)| {
+                finding(
+                    rule,
+                    row,
+                    Lookups {
+                        places: &parts.locations,
+                        declared,
+                        audit: &audit,
+                    },
+                )
             })
             .collect();
-        gaps.extend(parts.collection_gaps.iter().map(|gap| Gap {
-            id: gap.id.clone(),
-            source: "collection",
-            kind: gap.kind.clone(),
-            rule: None,
-            reason: gap.reason.clone(),
-            action: None,
-        }));
-        let unknown = publication
-            .rules
-            .iter()
-            .filter(|(_, (_, verdict))| *verdict == Conformity::Unknown)
-            .map(|(rule, _)| Unknown {
-                rule: rule.clone(),
-                why: publication
-                    .unknown_kinds
-                    .get(rule)
-                    .and_then(|why| serde_json::to_value(why).ok()),
-                missing: publication.explained.get(rule).cloned(),
-                holds: publication
-                    .rule_holds
-                    .get(rule)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|hold| serde_json::to_value(hold).ok())
-                    .collect(),
-                guidance: audit
-                    .iter()
-                    .find(|row| &row.rule == rule)
-                    .map(|row| row.first_action.clone()),
-            })
-            .collect();
+        let gaps = gap_rows(&parts);
+        let unknown = unknown_rows(publication, &audit);
         let snapshot = parts
             .coverage
             .first()
@@ -331,15 +299,19 @@ impl Verification {
     }
 }
 
-fn finding(
-    rule: &str,
-    row: &ViolationDetail,
-    (places, declared, audit): (
-        &BTreeMap<String, Place>,
-        &BTreeMap<String, Vec<String>>,
-        &[&AuditRow],
-    ),
-) -> Finding {
+/// What a finding looks up beside its own row.
+struct Lookups<'a> {
+    places: &'a BTreeMap<String, Place>,
+    declared: &'a BTreeMap<String, Vec<String>>,
+    audit: &'a [&'a AuditRow],
+}
+
+fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
+    let Lookups {
+        places,
+        declared,
+        audit,
+    } = lookups;
     let (source_component, target_component) = row.components();
     let (source, target) = row.ends();
     Finding {
@@ -389,6 +361,57 @@ fn premises(by_rule: &BTreeMap<String, Vec<Premise>>) -> Vec<PremiseRow> {
                 authored_by: approval.and_then(|a| serde_json::to_value(a.authored_by).ok()),
                 approved_by: approval.map(|a| a.approved_by.clone()),
             }
+        })
+        .collect()
+}
+
+fn gap_rows(parts: &Parts) -> Vec<Gap> {
+    let mut gaps: Vec<Gap> = parts
+        .gaps
+        .iter()
+        .map(|gap| Gap {
+            id: gap.subject.clone(),
+            source: "contract",
+            kind: gap.kind.clone(),
+            rule: None,
+            reason: gap.reason.clone(),
+            action: gap.action.clone(),
+        })
+        .collect();
+    gaps.extend(parts.collection_gaps.iter().map(|gap| Gap {
+        id: gap.id.clone(),
+        source: "collection",
+        kind: gap.kind.clone(),
+        rule: None,
+        reason: gap.reason.clone(),
+        action: None,
+    }));
+    gaps
+}
+
+fn unknown_rows(publication: &RulePublication, audit: &[&AuditRow]) -> Vec<Unknown> {
+    publication
+        .rules
+        .iter()
+        .filter(|(_, (_, verdict))| *verdict == Conformity::Unknown)
+        .map(|(rule, _)| Unknown {
+            rule: rule.clone(),
+            why: publication
+                .unknown_kinds
+                .get(rule)
+                .and_then(|why| serde_json::to_value(why).ok()),
+            missing: publication.explained.get(rule).cloned(),
+            holds: publication
+                .rule_holds
+                .get(rule)
+                .into_iter()
+                .flatten()
+                .filter_map(|hold| serde_json::to_value(hold).ok())
+                .collect(),
+            guidance: audit
+                .iter()
+                .find(|row| &row.rule == rule)
+                .map(|row| row.first_action.clone()),
         })
         .collect()
 }
