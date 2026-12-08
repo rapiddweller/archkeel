@@ -10,10 +10,98 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-WIRE on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.library_family",
+        "public.versioned_owner",
+        "public.source_digest",
+        "public.test_features",
+        "public.evidence_id",
+        "public.inside",
+        "public.is_identifier",
+        "public.module_identity",
+        "public.outside_script_id",
+        "public.package_of",
+        "public.readable",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.reply_version",
+        "public.printable",
+        "public.string",
+        "public.string_with",
+        "public.gaps_are_unknowns",
+        "public.matrix",
+        "public.native_provenance"
+      ]
     }
   ],
   "decided_by": "architect",
-  "layer": "transport"
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "reply_version",
+          "binding": "native.archkeel_wire.protocol:reply_version"
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_wire.request:decode"
+        },
+        {
+          "name": "decode_dart",
+          "binding": "native.archkeel_wire.request:decode_dart"
+        },
+        {
+          "name": "decode_python",
+          "binding": "native.archkeel_wire.request:decode_python"
+        },
+        {
+          "name": "decode_rust",
+          "binding": "native.archkeel_wire.request:decode_rust"
+        },
+        {
+          "name": "encode_stream",
+          "binding": "native.archkeel_wire.stream:encode_stream"
+        },
+        {
+          "name": "assemble",
+          "binding": "native.archkeel_wire.typed:assemble"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Version",
+      "binding": "native.archkeel_wire.protocol:Version"
+    },
+    {
+      "kind": "opaque",
+      "name": "Head",
+      "binding": "native.archkeel_wire.stream:Head"
+    },
+    {
+      "kind": "opaque",
+      "name": "RecordWriter",
+      "binding": "native.archkeel_wire.stream:RecordWriter"
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionSink",
+      "binding": "native.archkeel_wire.stream:SectionSink"
+    },
+    {
+      "kind": "opaque",
+      "name": "Tail",
+      "binding": "native.archkeel_wire.stream:Tail"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypedSections",
+      "binding": "native.archkeel_wire.typed:TypedSections"
+    }
+  ]
 }

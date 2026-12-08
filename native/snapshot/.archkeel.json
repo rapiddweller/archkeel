@@ -9,5 +9,91 @@
   ],
   "requires": [],
   "decided_by": "architect",
-  "layer": "transport"
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "basename",
+          "binding": "native.archkeel_snapshot.paths:basename"
+        },
+        {
+          "name": "dirname",
+          "binding": "native.archkeel_snapshot.paths:dirname"
+        },
+        {
+          "name": "is_cache_tag",
+          "binding": "native.archkeel_snapshot.paths:is_cache_tag"
+        },
+        {
+          "name": "is_outside",
+          "binding": "native.archkeel_snapshot.paths:is_outside"
+        },
+        {
+          "name": "join",
+          "binding": "native.archkeel_snapshot.paths:join"
+        },
+        {
+          "name": "normpath",
+          "binding": "native.archkeel_snapshot.paths:normpath"
+        },
+        {
+          "name": "within",
+          "binding": "native.archkeel_snapshot.paths:within"
+        },
+        {
+          "name": "bounded",
+          "binding": "native.archkeel_snapshot.work:bounded"
+        },
+        {
+          "name": "depth_limit",
+          "binding": "native.archkeel_snapshot.work:depth_limit"
+        },
+        {
+          "name": "refuse_depth",
+          "binding": "native.archkeel_snapshot.work:refuse_depth"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Entry",
+      "binding": "native.archkeel_snapshot:Entry"
+    },
+    {
+      "kind": "opaque",
+      "name": "Hidden",
+      "binding": "native.archkeel_snapshot:Hidden"
+    },
+    {
+      "kind": "opaque",
+      "name": "RootCheck",
+      "binding": "native.archkeel_snapshot:RootCheck"
+    },
+    {
+      "kind": "opaque",
+      "name": "Snapshot",
+      "binding": "native.archkeel_snapshot:Snapshot"
+    }
+  ],
+  "constants": [
+    {
+      "name": "CACHE_SIGNATURE",
+      "binding": "native.archkeel_snapshot.paths:CACHE_SIGNATURE",
+      "type": "text"
+    },
+    {
+      "name": "CACHE_TAG",
+      "binding": "native.archkeel_snapshot.paths:CACHE_TAG",
+      "type": "text"
+    },
+    {
+      "name": "MAX_FILE_BYTES",
+      "binding": "native.archkeel_snapshot:MAX_FILE_BYTES",
+      "type": "text"
+    }
+  ]
 }

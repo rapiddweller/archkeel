@@ -17,166 +17,426 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "Call the shared helper that digests the sources, so one script owns the digest.",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.check_tree",
+        "public.emit"
+      ]
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed source evidence. Write and read the typed facts that the reply holds (AD-345). Read the characters that repr escapes in Unicode 14 (pyrepr). Build the stable id of a definition.",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-DECLARE, COMP-NATIVE-PY-DUMP, COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-INPUTS, COMP-NATIVE-PY-MODULE, COMP-NATIVE-PY-PARSE, COMP-NATIVE-PY-REPLY, COMP-NATIVE-PY-SCOPE, COMP-NATIVE-PY-SURVEY, COMP-NATIVE-PY-UNPARSE on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.library_family",
+        "public.versioned_owner",
+        "public.source_digest",
+        "public.test_features",
+        "public.evidence_id",
+        "public.inside",
+        "public.is_identifier",
+        "public.module_identity",
+        "public.outside_script_id",
+        "public.package_of",
+        "public.readable",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.reply_version",
+        "public.printable",
+        "public.string",
+        "public.string_with",
+        "public.gaps_are_unknowns",
+        "public.matrix",
+        "public.native_provenance"
+      ]
     },
     {
       "component": "native-pytext",
-      "rationale": "Strip Python white space with its one implementation. Declare the shared Python text dependency of the crate.",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-MODULE on pytext, and the public list of pytext as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.line_count",
+        "public.rstrip",
+        "public.splitlines"
+      ]
     },
     {
       "component": "native-snapshot",
-      "rationale": "Read the snapshot through the one owner of paths, symlink rules and limits. Read the files through the one owner of snapshot reads. Read the inputs through the one owner of snapshot reads.",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-DUMP, COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-INPUTS, COMP-NATIVE-PY-REPLY, COMP-NATIVE-PY-SCOPE, COMP-NATIVE-PY-SURVEY on snapshot, and the public list of snapshot as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.basename",
+        "public.dirname",
+        "public.is_cache_tag",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within",
+        "public.bounded",
+        "public.depth_limit",
+        "public.refuse_depth"
+      ]
     },
     {
       "component": "native-wire",
-      "rationale": "Encode the reply with the shared stream. Decode the request with the shared wire.",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-PY-ENTRY, COMP-NATIVE-PY-REPLY on wire, and the public list of wire as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.reply_version",
+        "public.decode",
+        "public.decode_dart",
+        "public.decode_python",
+        "public.decode_rust",
+        "public.encode_stream",
+        "public.assemble"
+      ]
     }
   ],
   "decided_by": "architect",
   "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_python_collector.claims:check"
+        },
+        {
+          "name": "definition_id",
+          "binding": "native.archkeel_python_collector.declare:definition_id"
+        },
+        {
+          "name": "signature",
+          "binding": "native.archkeel_python_collector.declare:signature"
+        },
+        {
+          "name": "visibility",
+          "binding": "native.archkeel_python_collector.declare:visibility"
+        },
+        {
+          "name": "is_test_source",
+          "binding": "native.archkeel_python_collector.discover:is_test_source"
+        },
+        {
+          "name": "scope",
+          "binding": "native.archkeel_python_collector.discover:scope"
+        },
+        {
+          "name": "run",
+          "binding": "native.archkeel_python_collector.dump:run"
+        },
+        {
+          "name": "inputs",
+          "binding": "native.archkeel_python_collector.inputs:inputs"
+        },
+        {
+          "name": "has",
+          "binding": "native.archkeel_python_collector.module.builtin_roles:has"
+        },
+        {
+          "name": "named",
+          "binding": "native.archkeel_python_collector.module.builtin_roles:named"
+        },
+        {
+          "name": "first_part",
+          "binding": "native.archkeel_python_collector.module:first_part"
+        },
+        {
+          "name": "import_bindings",
+          "binding": "native.archkeel_python_collector.module:import_bindings"
+        },
+        {
+          "name": "plain_name",
+          "binding": "native.archkeel_python_collector.module:plain_name"
+        },
+        {
+          "name": "below_root",
+          "binding": "native.archkeel_python_collector.names:below_root"
+        },
+        {
+          "name": "importable_path",
+          "binding": "native.archkeel_python_collector.names:importable_path"
+        },
+        {
+          "name": "module_for",
+          "binding": "native.archkeel_python_collector.names:module_for"
+        },
+        {
+          "name": "package_for",
+          "binding": "native.archkeel_python_collector.names:package_for"
+        },
+        {
+          "name": "scoped",
+          "binding": "native.archkeel_python_collector.names:scoped"
+        },
+        {
+          "name": "shadowed_in",
+          "binding": "native.archkeel_python_collector.names:shadowed_in"
+        },
+        {
+          "name": "stack_bound",
+          "binding": "native.archkeel_python_collector.parse.limits:stack_bound"
+        },
+        {
+          "name": "code_tokens",
+          "binding": "native.archkeel_python_collector.parse:code_tokens"
+        },
+        {
+          "name": "comments",
+          "binding": "native.archkeel_python_collector.parse:comments"
+        },
+        {
+          "name": "expression",
+          "binding": "native.archkeel_python_collector.parse:expression"
+        },
+        {
+          "name": "parse",
+          "binding": "native.archkeel_python_collector.parse:parse"
+        },
+        {
+          "name": "fstring",
+          "binding": "native.archkeel_python_collector.pyast.fstring:fstring"
+        },
+        {
+          "name": "interpolation_text",
+          "binding": "native.archkeel_python_collector.pyast.fstring:interpolation_text"
+        },
+        {
+          "name": "tstring",
+          "binding": "native.archkeel_python_collector.pyast.fstring:tstring"
+        },
+        {
+          "name": "bool_op",
+          "binding": "native.archkeel_python_collector.pyast:bool_op"
+        },
+        {
+          "name": "cmp_op",
+          "binding": "native.archkeel_python_collector.pyast:cmp_op"
+        },
+        {
+          "name": "operator",
+          "binding": "native.archkeel_python_collector.pyast:operator"
+        },
+        {
+          "name": "unary_op",
+          "binding": "native.archkeel_python_collector.pyast:unary_op"
+        },
+        {
+          "name": "reply",
+          "binding": "native.archkeel_python_collector.reply:reply"
+        },
+        {
+          "name": "typed",
+          "binding": "native.archkeel_python_collector.reply:typed"
+        },
+        {
+          "name": "clamped_from",
+          "binding": "native.archkeel_python_collector.requirement:clamped_from"
+        },
+        {
+          "name": "lazy_annotations",
+          "binding": "native.archkeel_python_collector.requirement:lazy_annotations"
+        },
+        {
+          "name": "requirement",
+          "binding": "native.archkeel_python_collector.requirement:requirement"
+        },
+        {
+          "name": "scripts",
+          "binding": "native.archkeel_python_collector.requirement:scripts"
+        },
+        {
+          "name": "declared_encoding",
+          "binding": "native.archkeel_python_collector.source:declared_encoding"
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_python_collector.source:decode"
+        },
+        {
+          "name": "newlines",
+          "binding": "native.archkeel_python_collector.source:newlines"
+        },
+        {
+          "name": "resolve",
+          "binding": "native.archkeel_python_collector.survey.routes:resolve"
+        },
+        {
+          "name": "survey",
+          "binding": "native.archkeel_python_collector.survey:survey"
+        },
+        {
+          "name": "printable",
+          "binding": "native.archkeel_python_collector.unparse.literal:printable"
+        },
+        {
+          "name": "unparse",
+          "binding": "native.archkeel_python_collector.unparse:unparse"
+        },
+        {
+          "name": "check_archkeel_python_collector",
+          "binding": "native.archkeel_python_collector:check"
+        },
+        {
+          "name": "scripts_archkeel_python_collector",
+          "binding": "native.archkeel_python_collector:scripts"
+        },
+        {
+          "name": "typed_reply_with_navigation",
+          "binding": "native.archkeel_python_collector:typed_reply_with_navigation"
+        }
+      ]
+    }
+  ],
   "types": [
     {
       "kind": "opaque",
-      "name": "PythonRequest"
+      "name": "Scope",
+      "binding": "native.archkeel_python_collector.discover:Scope"
     },
     {
       "kind": "opaque",
-      "name": "Build"
+      "name": "Unseen",
+      "binding": "native.archkeel_python_collector.discover:Unseen"
     },
     {
       "kind": "opaque",
-      "name": "Reply"
+      "name": "Role",
+      "binding": "native.archkeel_python_collector.module.builtin_roles:Role"
     },
     {
       "kind": "opaque",
-      "name": "CollectionState"
+      "name": "Def",
+      "binding": "native.archkeel_python_collector.module.definition:Def"
     },
     {
       "kind": "opaque",
-      "name": "Script"
+      "name": "EvidenceMap",
+      "binding": "native.archkeel_python_collector.module:EvidenceMap"
     },
     {
       "kind": "opaque",
-      "name": "ScriptTable"
+      "name": "Location",
+      "binding": "native.archkeel_python_collector.module:Location"
     },
     {
       "kind": "opaque",
-      "name": "Facts"
+      "name": "Module",
+      "binding": "native.archkeel_python_collector.module:Module"
+    },
+    {
+      "kind": "opaque",
+      "name": "Shadowed",
+      "binding": "native.archkeel_python_collector.names:Shadowed"
+    },
+    {
+      "kind": "opaque",
+      "name": "Work",
+      "binding": "native.archkeel_python_collector.parse.work:Work"
+    },
+    {
+      "kind": "opaque",
+      "name": "ParseFailure",
+      "binding": "native.archkeel_python_collector.parse:ParseFailure"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unread",
+      "binding": "native.archkeel_python_collector.parse:Unread"
+    },
+    {
+      "kind": "opaque",
+      "name": "Piece",
+      "binding": "native.archkeel_python_collector.pyast:Piece"
+    },
+    {
+      "kind": "opaque",
+      "name": "Build",
+      "binding": "native.archkeel_python_collector.reply:Build"
+    },
+    {
+      "kind": "opaque",
+      "name": "Prepared",
+      "binding": "native.archkeel_python_collector.requirement:Prepared"
+    },
+    {
+      "kind": "opaque",
+      "name": "Script",
+      "binding": "native.archkeel_python_collector.requirement:Script"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScriptTable",
+      "binding": "native.archkeel_python_collector.requirement:ScriptTable"
+    },
+    {
+      "kind": "opaque",
+      "name": "Lines",
+      "binding": "native.archkeel_python_collector.source:Lines"
+    },
+    {
+      "kind": "opaque",
+      "name": "Construct",
+      "binding": "native.archkeel_python_collector.survey.support:Construct"
+    },
+    {
+      "kind": "opaque",
+      "name": "Survey",
+      "binding": "native.archkeel_python_collector.survey:Survey"
+    },
+    {
+      "kind": "opaque",
+      "name": "Script_archkeel_python_collector",
+      "binding": "native.archkeel_python_collector:Script"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScriptTable_archkeel_python_collector",
+      "binding": "native.archkeel_python_collector:ScriptTable"
     }
   ],
   "constants": [
     {
+      "name": "PYPROJECT",
+      "binding": "native.archkeel_python_collector.inputs:PYPROJECT",
+      "type": "text"
+    },
+    {
+      "name": "GLOBAL",
+      "binding": "native.archkeel_python_collector.module.namespace_tables:GLOBAL",
+      "type": "text"
+    },
+    {
+      "name": "GLOBALS",
+      "binding": "native.archkeel_python_collector.module.namespace_tables:GLOBALS",
+      "type": "text"
+    },
+    {
+      "name": "LOCAL",
+      "binding": "native.archkeel_python_collector.module.namespace_tables:LOCAL",
+      "type": "text"
+    },
+    {
+      "name": "OWN",
+      "binding": "native.archkeel_python_collector.module.namespace_tables:OWN",
+      "type": "text"
+    },
+    {
+      "name": "TYPE_READERS",
+      "binding": "native.archkeel_python_collector.module.namespace_tables:TYPE_READERS",
+      "type": "text"
+    },
+    {
+      "name": "MAX_SPEC_DEPTH",
+      "binding": "native.archkeel_python_collector.pyast.fstring:MAX_SPEC_DEPTH",
+      "type": "text"
+    },
+    {
       "name": "BUILD",
-      "type": "Build"
+      "binding": "native.archkeel_python_collector:BUILD",
+      "type": "text"
     },
     {
       "name": "TEST_FEATURES",
-      "type": {
-        "list": "text"
-      }
-    }
-  ],
-  "provides": [
-    {
-      "id": "api",
-      "operations": [
-        {
-          "name": "typed_reply_with_navigation",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "PythonRequest"
-              },
-              {
-                "name": "build",
-                "type": "Build"
-              },
-              {
-                "name": "navigation",
-                "type": "bool"
-              }
-            ],
-            "returns": {
-              "result": [
-                {
-                  "tuple": [
-                    "Reply",
-                    "CollectionState"
-                  ]
-                },
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "compressed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "PythonRequest"
-              },
-              {
-                "name": "build",
-                "type": "Build"
-              }
-            ],
-            "returns": {
-              "result": [
-                "bytes",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "scripts",
-          "signature": {
-            "parameters": [
-              {
-                "name": "root",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                {
-                  "list": "Script"
-                },
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "Facts"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
-        }
-      ]
+      "binding": "native.archkeel_python_collector:TEST_FEATURES",
+      "type": "text"
     }
   ]
 }

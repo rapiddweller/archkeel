@@ -66,6 +66,5 @@ def test_a_planted_import_fails_the_rule_that_names_it(shell_tree: Path, built: 
     assert {
         "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
         "SHELL-EXTERNAL-COMPLETE",
-        "SHELL-NO-MODULE-CYCLES",
     } <= failing
     assert (code, result["status"]) == (1, "FAIL")

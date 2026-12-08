@@ -13,10 +13,74 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Write and read the typed facts that the reply holds (AD-345).",
-      "through": []
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-STORE on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "through": [
+        "public.library_family",
+        "public.versioned_owner",
+        "public.source_digest",
+        "public.test_features",
+        "public.evidence_id",
+        "public.inside",
+        "public.is_identifier",
+        "public.module_identity",
+        "public.outside_script_id",
+        "public.package_of",
+        "public.readable",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.reply_version",
+        "public.printable",
+        "public.string",
+        "public.string_with",
+        "public.gaps_are_unknowns",
+        "public.matrix",
+        "public.native_provenance"
+      ]
     }
   ],
   "decided_by": "architect",
-  "layer": "transport"
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "ingest_reply",
+          "binding": "native.archkeel_store:ingest_reply"
+        },
+        {
+          "name": "ingest_typed",
+          "binding": "native.archkeel_store:ingest_typed"
+        },
+        {
+          "name": "sdk_libraries",
+          "binding": "native.archkeel_store:sdk_libraries"
+        },
+        {
+          "name": "standard_library",
+          "binding": "native.archkeel_store:standard_library"
+        },
+        {
+          "name": "standard_library_at",
+          "binding": "native.archkeel_store:standard_library_at"
+        },
+        {
+          "name": "standard_library_everywhere",
+          "binding": "native.archkeel_store:standard_library_everywhere"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Ingested",
+      "binding": "native.archkeel_store:Ingested"
+    },
+    {
+      "kind": "opaque",
+      "name": "StoreFacts",
+      "binding": "native.archkeel_store:StoreFacts"
+    }
+  ]
 }
