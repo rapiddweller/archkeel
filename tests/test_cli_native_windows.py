@@ -6,13 +6,15 @@
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import BASE, command, project, rows, verdict
+from test_cli_native_python_imports import BASE, command, project, rows, rules, verdict
 
 WINDOWS = "WINDOWS-ACCEPTED"
 
 
-def _project(root: Path, source: str) -> Path:
-    tree = project(root, {**BASE, "src/app/client.py": source})
+def _project(root: Path, source: str, *, forbid: bool = True) -> Path:
+    # A grant that FORBID also forbids is a contract defect (exit 2): a clean run needs no FORBID.
+    kept = [row for row in rules() if forbid or row["id"] != "FORBID"]
+    tree = project(root, {**BASE, "src/app/client.py": source}, contract_rules=kept)
     assert (tree / "src/app/client/__init__.py").is_file()  # a component file is a package
     return tree
 
@@ -110,7 +112,7 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
 
 
 def test_no_open_window_passes(release_core: Path, tmp_path: Path):
-    root = _project(tmp_path, "import os\n")
+    root = _project(tmp_path, "import os\n", forbid=False)
     result = verdict(release_core, root)
     assert rows(result)[WINDOWS] == "PASS"
     assert result["frame"]["windows"][WINDOWS] == []
