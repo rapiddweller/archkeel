@@ -235,8 +235,14 @@ impl Graph {
             Vec::new(),
             Vec::new(),
         );
+        let (mut constructs, mut published) = (Vec::new(), Some(Vec::new()));
         for part in parts {
             named.extend(part.names);
+            constructs.push(part.constructs);
+            published = published.zip(part.published).map(|(mut all, items)| {
+                all.extend(items);
+                all
+            });
             let new: Vec<String> = part
                 .builtins
                 .into_iter()
@@ -261,7 +267,7 @@ impl Graph {
             fixed_runtime_loads: loads,
             names: named,
             macro_bodies,
-            published: None,
+            published,
             module_edges,
             package_edges,
             module_measures: module_measured.measures,
@@ -270,7 +276,7 @@ impl Graph {
             cycles,
             observed,
             builtins,
-            constructs: Constructs::default(),
+            constructs: Constructs::joined(constructs),
             symbols: None,
             written_doors: None,
             configuration_imports: None,

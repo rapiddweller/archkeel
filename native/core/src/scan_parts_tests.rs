@@ -243,3 +243,37 @@ fn an_oversized_file_of_the_second_part_fails_the_file_size_rule_by_its_path() {
     // The files of the first part are judged as well: the verdict does not come from one part only.
     assert_eq!(frame["file_sizes"]["SIZE"]["lines"]["alpha/src/a/x.py"], 2);
 }
+
+/// The construct evidence of parts of one profile is united: a `forbidden_construct` rule over both parts is decided
+/// (PASS on a clean system, FAIL at the site of a construct in the second part), never held `no_receipt`.
+#[test]
+fn a_forbidden_construct_rule_is_decided_across_the_parts() {
+    let rule = |id: &str, source: &str| {
+        json!({"id": id, "kind": "forbidden_construct", "source": source, "constructs": ["assert"],
+            "rationale": "No assert.", "provenance": ["docs/target.md"], "decided_by": "architect"})
+    };
+    let root = repo("system-construct");
+    let mut shop = node(&root, ".archkeel.json");
+    let rules = shop["rules"].as_array_mut().unwrap();
+    rules.push(rule("NO-ASSERT-A", "a"));
+    rules.push(rule("NO-ASSERT-B", "b"));
+    write(&root, ".archkeel.json", &shop);
+    let clean = system(&root);
+    for id in ["NO-ASSERT-A", "NO-ASSERT-B"] {
+        assert_eq!(verdict(&clean, id), "PASS", "{id}: {}", summary(&clean));
+    }
+    assert_eq!(clean["status"], "PASS", "{}", summary(&clean));
+    fs::write(
+        root.join("beta/src/b/y.py"),
+        "import a.x\n\n\ndef go():\n    assert a.x.run()\n",
+    )
+    .unwrap();
+    let dirty = system(&root);
+    assert_eq!(
+        verdict(&dirty, "NO-ASSERT-B"),
+        "FAIL",
+        "{}",
+        summary(&dirty)
+    );
+    assert_eq!(verdict(&dirty, "NO-ASSERT-A"), "PASS");
+}

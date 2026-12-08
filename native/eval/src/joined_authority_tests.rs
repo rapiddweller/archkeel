@@ -83,8 +83,9 @@ fn each_kind_that_reads_an_authority_is_unknown_with_the_named_cause() {
     let mut failures = Vec::new();
     for (kind, fields, authority) in cases {
         let (word, holds) = joined(&one(kind, fields), keep);
-        // `written doors` is read only by a profile that requires them: the TypeScript profile does not.
-        let expected = authority != "written doors";
+        // `written doors` is read only by a profile that requires them: the TypeScript profile does not. The construct
+        // evidence of parts of one profile is united, so a joined run that measured it is not held for it.
+        let expected = !matches!(authority, "written doors" | "construct evidence");
         if word != "UNKNOWN" && expected || named(&holds, authority) != expected {
             failures.push(format!("{kind}/{authority}: {word} {holds:?}"));
         }

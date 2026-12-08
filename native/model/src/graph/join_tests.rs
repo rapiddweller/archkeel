@@ -109,7 +109,6 @@ fn a_joined_graph_lacks_the_written_doors_of_a_profile_that_requires_them() {
     assert!(joined.is_joined());
     assert!(joined.authority_lost(Authority::WrittenDoors));
     assert!(joined.authority_lost(Authority::PublicItems));
-    assert!(joined.authority_lost(Authority::ConstructEvidence));
     // A profile that does not require written doors loses none.
     let (a, b) = (first(), second());
     assert!(!Graph::join(vec![a, b])
@@ -282,4 +281,78 @@ fn the_system_is_linked_only_when_every_part_is() {
     assert!(linked(true, true));
     assert!(!linked(true, false));
     assert!(!linked(false, true));
+}
+
+#[test]
+fn the_construct_evidence_of_the_parts_is_united_with_the_stricter_support_and_a_conjunction_of_the_flags(
+) {
+    use archkeel_facts::envelope::ConstructSupport::{Partial, Supported, Unsupported};
+    let part = |unseen: &str, support, measured, limit: Option<Reason>| {
+        let mut part = if unseen == "m.a" { first() } else { second() };
+        part.constructs.unseen = vec![(unseen.to_owned(), "assert".to_owned())];
+        part.constructs.capabilities = vec![("assert".to_owned(), support)];
+        part.constructs.constructs_measured = measured;
+        part.constructs.limit = limit;
+        part
+    };
+    let joined = Graph::join(vec![
+        part("m.a", Supported, true, None),
+        part("m.b", Partial, true, None),
+    ])
+    .expect("the parts join");
+    let found = &joined.constructs;
+    assert_eq!(found.unseen.len(), 2);
+    // The stricter support wins, in either order.
+    assert_eq!(found.capabilities, [("assert".to_owned(), Partial)]);
+    let flipped = Graph::join(vec![
+        part("m.a", Unsupported, true, None),
+        part("m.b", Supported, true, None),
+    ])
+    .expect("the parts join");
+    assert_eq!(
+        flipped.constructs.capabilities,
+        [("assert".to_owned(), Unsupported)]
+    );
+    // The evidence is whole only when every part measured it; the first limit stays.
+    assert!(found.constructs_measured && !joined.authority_lost(Authority::ConstructEvidence));
+    let limited = Graph::join(vec![
+        part("m.a", Supported, true, Some(Reason::TooManyRows("one"))),
+        part("m.b", Supported, false, Some(Reason::TooManyRows("two"))),
+    ])
+    .expect("the parts join");
+    assert!(
+        !limited.constructs.constructs_measured
+            && limited.authority_lost(Authority::ConstructEvidence)
+    );
+    assert_eq!(limited.constructs.limit, Some(Reason::TooManyRows("one")));
+}
+
+#[test]
+fn the_public_items_of_the_parts_are_united_only_when_every_part_has_them() {
+    use crate::published_items::PublicItem;
+    let item = |module: &str| PublicItem {
+        fact_id: format!("F-{module}"),
+        module: module.to_owned(),
+        name: "run".to_owned(),
+        kind: archkeel_contract::PublicItemKind::Function,
+        evidence: Vec::new(),
+        named: true,
+    };
+    let (mut one, mut two) = (first(), second());
+    one.published = Some(vec![item("m.a")]);
+    two.published = Some(vec![item("m.b")]);
+    let joined = Graph::join(vec![one, two]).expect("the parts join");
+    let modules: Vec<&str> = joined
+        .published
+        .iter()
+        .flatten()
+        .map(|i| i.module.as_str())
+        .collect();
+    assert_eq!(modules, ["m.a", "m.b"]);
+    assert!(!joined.authority_lost(Authority::PublicItems));
+    // One part without them: the system has none, and the hold names it.
+    let (mut one, two) = (first(), second());
+    one.published = Some(vec![item("m.a")]);
+    let partial = Graph::join(vec![one, two]).expect("the parts join");
+    assert!(partial.published.is_none() && partial.authority_lost(Authority::PublicItems));
 }
