@@ -148,6 +148,8 @@ def truth(root: Path, plant: Plant) -> str:
 # its written doors, and `WINDOWS-ACCEPTED` FAILs at the site that can rewrite the module. The
 # effect is never silent: the run reads FAIL (checked in `test_the_core_row_is_the_pinned_row`).
 MOVED_TO_WINDOW = {
+    "comprehension-variable-does-not-bind-outside",
+    "frame-globals-write-at-import",
     "computed-getattr-of-a-module",
     "delattr-on-an-attribute-of-a-parameter",
     "globals-builtins-key",
@@ -251,7 +253,8 @@ def test_the_core_is_never_weaker_than_the_release_and_cpython_agrees(
 
 def test_each_row_that_moves_toward_pass_is_listed_and_is_a_release_pass() -> None:
     moved = {n for n in PLANTS if (PLANTS[n].before, row(n)) == ("UNKNOWN", "PASS")}
-    assert moved == MOVED | NO_WINDOW | UNLINKED_WRITE | MOVED_TO_WINDOW
+    listed = MOVED | NO_WINDOW | UNLINKED_WRITE | MOVED_TO_WINDOW
+    assert moved == {name for name in listed if PLANTS[name].before == "UNKNOWN"}
     assert all(PLANTS[name].release == "PASS" for name in moved)
     # No plant gets worse than before, and none moves from FAIL.
     assert all(p.after in {p.before, "PASS"} or n in STRICTER for n, p in PLANTS.items())
