@@ -25,20 +25,23 @@ pub(crate) enum Node6 {
     Child(Box<ChildNode>),
 }
 
-/// The marker check, apart from the grammar: a wrong marker is a `Version` error.
+/// The marker check, apart from the grammar: a wrong marker is a `Version` error that names what the file holds.
 fn marker(bytes: &[u8], expected: &str) -> Result<(), ParseError> {
-    match read(bytes)? {
-        Json::Object(object) => match field(&object, "schema") {
-            Some(Json::Text(found)) if found == expected => Ok(()),
-            _ => Err(ParseError {
-                kind: ErrorKind::Version,
-                message: format!(
-                    "contract generation is not supported; expected schema {expected:?}"
-                ),
-            }),
-        },
-        _ => Err(invalid("node must be an object")),
-    }
+    let Json::Object(object) = read(bytes)? else {
+        return Err(invalid("node must be an object"));
+    };
+    let found = match field(&object, "schema") {
+        Some(Json::Text(found)) if found == expected => return Ok(()),
+        Some(Json::Text(found)) => format!("the contract generation {found:?} was removed in 5.0"),
+        _ if field(&object, "schema_version").is_some() => {
+            "the flat contract format (`schema_version`) was removed in 5.0".to_owned()
+        }
+        _ => "the file has no `schema` marker".to_owned(),
+    };
+    Err(ParseError {
+        kind: ErrorKind::Version,
+        message: format!("{found}; only schema {expected:?} is read"),
+    })
 }
 
 fn methods(data: &DataType) -> &[Operation] {

@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from explorer_support import Browser, browser
 from studio_dataset import READY
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_explorer_runs import attach_rescan
 
 SET = (
     "((id, value) => { const e = document.getElementById(id);"
@@ -72,11 +74,18 @@ class Editor:
             "document.getElementById('ce-pending')?.innerText.startsWith('0 pending')"
             " || document.getElementById('ce-refusal') !== null"
         )
+        # A saved edit scans the saved revision again: wait until the new views are in.
+        self.wait("document.getElementById('ce-rescan')?.dataset.phase !== 'running'")
+        self.wait("document.getElementById('contract-edit') !== null")
 
 
 @contextmanager
 def studio_editor(
-    scan, core: Path, profile: Path, core_of: Callable[[], Path] | None = None
+    scan,
+    core: Path,
+    profile: Path,
+    core_of: Callable[[], Path] | None = None,
+    gate: threading.Event | None = None,
 ) -> Iterator[Editor]:
     """Serve the snapshot with the one Writer, open Studio and the Edit tab."""
     server = _ExplorerServer(
@@ -86,7 +95,17 @@ def studio_editor(
         fingerprint=scan.fingerprint,
         core=core_of or (lambda: core),
     )
-    with server, ThreadPoolExecutor() as pool, browser(profile) as page:
+    later = ExitStack()
+
+    def held(lease: ExitStack):
+        """The scan of the saved tree, as `archkeel explore` publishes it; a test can hold it."""
+        if gate is not None:
+            assert gate.wait(60), "the test never released the scan"
+        return scan.rescan(lease)
+
+    if scan.rescan:
+        attach_rescan(server, scan.root, core, held, later)
+    with later, server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
         try:
             page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")

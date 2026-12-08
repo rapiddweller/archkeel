@@ -103,12 +103,7 @@ fn revision_of(
         .as_ref()
         .map(|revision| revision.digest().as_text().to_owned())
         .unwrap_or_default();
-    let Some(documents) = tree.documents().clone() else {
-        return Err(WriteError::Invalid(
-            "the writer edits a marker-6 contract only: this tree is not one".to_owned(),
-        ));
-    };
-    Ok((format!("{tree_digest}:{layout}"), documents))
+    Ok((format!("{tree_digest}:{layout}"), tree.documents().clone()))
 }
 
 /// The revision that a caller reads before an edit, and the documents it shows.

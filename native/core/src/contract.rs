@@ -154,7 +154,7 @@ pub(crate) fn load(nodes: BTreeMap<String, Vec<u8>>) -> Result<Usable, ContractS
 /// component, so no mount and no domain exist. Its holds travel with it. The v6 document stays in the
 /// tree; this is the derived projection (AD-3405).
 pub(crate) fn usable_of_tree(tree: &ContractTree) -> Usable {
-    let root = tree.as_contract();
+    let root = tree.comparison().clone();
     Usable {
         uml: uml_target(&root),
         root,

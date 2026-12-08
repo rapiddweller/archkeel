@@ -47,7 +47,6 @@ pub(super) struct Component {
     pub(super) parent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) part: Option<String>,
-    pub(super) packages: Vec<String>,
     pub(super) exact_modules: Vec<String>,
     pub(super) planned: bool,
     /// The declared layer and the declared public surface. Empty when the contract states none.

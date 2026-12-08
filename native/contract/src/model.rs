@@ -89,8 +89,6 @@ record!(
         id: ItemId,
         /// The name that a person reads.
         label: ComponentLabel,
-        /// The packages that the component owns.
-        packages: Vec<Package>,
         /// What the element is responsible for.
         responsibilities: Vec<String>,
         /// What the component must not do.
@@ -194,13 +192,12 @@ impl Component {
         }
     }
 
-    /// This component with the modules it owns replaced by exactly these, and no package. A directory
+    /// This component with the modules it owns replaced by exactly these. A directory
     /// contract owns what its files hold: the model lists those modules from the files of the reply
     /// (slice S5a). A prefix would also claim a module of another directory that shares it.
     #[must_use]
     pub fn claiming(&self, modules: &[String]) -> Component {
         Component {
-            packages: Vec::new(),
             exact_modules: wrap_all(modules.to_vec()),
             ..self.clone()
         }

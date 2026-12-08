@@ -17,7 +17,6 @@ use crate::names::{dotted_name, qualified_identifier};
 use crate::read::{
     declared_items, flag, listed_strings, nonempty_field, positive, present, record, text,
 };
-use crate::version::{ContractVersion, Feature};
 
 record!(
     pub(crate),
@@ -105,27 +104,18 @@ pub(crate) const OPTIONAL: [&str; 11] = [
 
 /// The trojan horse reach records, or none for an absent key. The key reads from contract 3.15.0 on, so
 /// that the canonical bytes of an old contract read again (AD-1054).
-pub(crate) fn trojan_horse_reach(
-    object: &Object,
-    version: ContractVersion,
-) -> Parsed<Vec<TrojanHorseReach>> {
-    let Some(items) = declared_items(
-        object,
-        "trojan_horse_reach",
-        (version, Feature::TrojanHorseReach),
-        "trojan_horse_reach declarations require contract schema_version 3.15.0",
-    )?
-    else {
+pub(crate) fn trojan_horse_reach(object: &Object) -> Parsed<Vec<TrojanHorseReach>> {
+    let Some(items) = declared_items(object, "trojan_horse_reach")? else {
         return Ok(Vec::new());
     };
     items
         .iter()
         .enumerate()
-        .map(|(index, raw)| one(raw, &format!("trojan_horse_reach[{index}]"), version))
+        .map(|(index, raw)| one(raw, &format!("trojan_horse_reach[{index}]")))
         .collect()
 }
 
-fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseReach> {
+fn one(raw: &Json, label: &str) -> Parsed<TrojanHorseReach> {
     let item = crate::read::object(raw, label)?;
     if [
         "authored_by",
@@ -139,7 +129,7 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseR
     .any(|key| field(item, key).is_some())
     {
         return Err(invalid(format!(
-            "{label}: trojan_horse_reach approvals are retired; upgrade to schema 3.25 and use a reviewed window_patterns group when a typed witness is available"
+            "{label}: trojan_horse_reach approvals are retired; use a reviewed window_patterns group when a typed witness is available"
         )));
     }
     if let Json::Object(item) = raw {
@@ -154,7 +144,7 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseR
             "{label}.module must be a dotted module name"
         )));
     }
-    let (trojan_horse, name, count) = site_key(item, label, version)?;
+    let (trojan_horse, name, count) = site_key(item, label)?;
     let trojan_horse = trojan_horse.unwrap_or_default();
     let line = match field(item, "line") {
         None => None,
@@ -171,11 +161,11 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseR
         )));
     }
     let statement = field(item, "statement")
-        .map(|raw| statement_hash(raw, &format!("{label}.statement"), version))
+        .map(|raw| statement_hash(raw, &format!("{label}.statement")))
         .transpose()?;
     let user_code = flag(item, "user_code", false, label)?;
     if user_code {
-        user_code_shape(item, label, version, &trojan_horse, name_given(item))?;
+        user_code_shape(item, label, &trojan_horse, name_given(item))?;
     }
     if field(item, "loads_from").is_some() {
         return Err(invalid(format!("{label}.loads_from is retired")));
@@ -190,11 +180,6 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseR
         Some(_) => prefixes(item, "covers", label)?,
         None => Vec::new(),
     };
-    if !covers.is_empty() && !crate::version::supports(version, Feature::TrojanHorseName) {
-        return Err(invalid(format!(
-            "{label}.covers requires contract schema_version 3.20.0"
-        )));
-    }
     let changes = prefixes(item, "changes", label)?;
     let record = TrojanHorseReach {
         id,
@@ -222,18 +207,7 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseR
 
 /// The shape of a user-code record: the forms that run a text, no load, no change, the premise
 /// read by the contract (#2239). A record that breaks it is a contract problem, never applied.
-fn user_code_shape(
-    item: &Object,
-    label: &str,
-    version: ContractVersion,
-    form: &str,
-    named: bool,
-) -> Parsed<()> {
-    if !crate::version::supports(version, Feature::UserCode) {
-        return Err(invalid(format!(
-            "{label}.user_code requires contract schema_version 3.23.0"
-        )));
-    }
+fn user_code_shape(item: &Object, label: &str, form: &str, named: bool) -> Parsed<()> {
     if named || !matches!(form, "eval" | "exec" | "compile") {
         return Err(invalid(format!(
             "{label}.user_code is for a site named by the form eval, exec or compile"
@@ -261,7 +235,7 @@ fn name_given(item: &Object) -> bool {
 /// The form, the name and the count of a record: one of form and name, and a count of 1 or more.
 type SiteKey = (Option<String>, Option<String>, Option<u64>);
 
-fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<SiteKey> {
+fn site_key(item: &Object, label: &str) -> Parsed<SiteKey> {
     let text_of = |key: &str| {
         let found = field(item, key).map(|_| nonempty_field::<String>(item, key, label));
         found.transpose()
@@ -271,12 +245,6 @@ fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<Site
     let count = field(item, "count")
         .map(|raw| positive(raw, &format!("{label}.count")))
         .transpose()?;
-    let named = name.is_some() || count.is_some();
-    if named && !crate::version::supports(version, Feature::TrojanHorseName) {
-        return Err(invalid(format!(
-            "{label}.name and {label}.count require contract schema_version 3.20.0"
-        )));
-    }
     if trojan_horse.is_some() == name.is_some() {
         return Err(invalid(format!(
             "{label} must name its site by trojan_horse or by name"
@@ -286,12 +254,7 @@ fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<Site
 }
 
 /// The statement hash: 16 lowercase hex digits (AD-1480).
-fn statement_hash(raw: &Json, label: &str, version: ContractVersion) -> Parsed<String> {
-    if !crate::version::supports(version, Feature::TrojanHorseName) {
-        return Err(invalid(format!(
-            "{label} requires contract schema_version 3.20.0"
-        )));
-    }
+fn statement_hash(raw: &Json, label: &str) -> Parsed<String> {
     let value = text(raw, label)?;
     if value.len() == 16
         && value
