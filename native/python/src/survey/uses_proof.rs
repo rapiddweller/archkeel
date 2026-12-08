@@ -2,18 +2,18 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! When `self.a = v` is own state (AD-2260 rules 6 and 10): a syntactic proof in the scan.
+//! When `self.a = v` is own state (AD-2260 rules 6 and 10): a name-based presence proof.
 //!
 //! A method is a plain function: `C.m(other)` runs it with `other` as `self`. A write on the
-//! receiver is own state only when the scan proves that no read runs a method of the class without
-//! an instance. The premise is the scanned scope (the part roots); the check is a presence check, no
-//! flow analysis. A class is NOT proven when, in the scan:
-//! - a name that denotes it (also through an import or a module alias) is read other than as the
-//!   callee of `C(...)` or in an annotation;
-//! - another class has it as a base (any subclass);
-//! - `__all__` lists it, or a star import takes its module;
-//! - its module, or a module that imports it, reads `getattr`, `vars`, `setattr`, `delattr`,
-//!   `type(x)`, `__class__` or `__dict__`.
+//! receiver is own state only when the scan proves that nothing can call a method of the class
+//! without an instance. The premise is the scanned scope (the part roots). The proof reads names,
+//! no flow and no alias. A class is NOT proven when:
+//! - its own module reads its name other than as the callee of `C(...)` or in an annotation (a
+//!   base of another class is such a read: any subclass), or lists it in `__all__`;
+//! - its name occurs as an identifier, an attribute or an imported name in any other module;
+//! - a star import takes its module;
+//! - its module, or a module that imports its module, reads `getattr`, `vars`, `setattr`,
+//!   `delattr`, `type(x)`, `__class__` or `__dict__`.
 //!
 //! Missing observation is no proof: the write stays a window.
 
@@ -25,93 +25,64 @@ use ruff_python_ast::{Expr, ExprCall, Stmt};
 use super::super::uses_scan::Scan;
 use crate::module::Module;
 
-type Class = (String, String);
-
-/// The classes `(module, class)` that the scan does not prove, with the cause of the first.
+/// The classes of the scan whose own state is not proven, by module and class name.
 #[derive(Default)]
 pub(crate) struct Unproven {
-    classes: HashMap<Class, &'static str>,
-    stars: HashSet<String>,
+    classes: HashSet<(String, String)>,
+    modules: HashSet<String>,
 }
 
 impl Unproven {
-    pub(super) fn cause(&self, module: &str, class: &str) -> Option<&'static str> {
-        let star = self.stars.contains(module).then_some("star import");
-        let found = self.classes.get(&(module.to_owned(), class.to_owned()));
-        found.copied().or(star)
+    pub(super) fn contains(&self, module: &str, class: &str) -> bool {
+        self.modules.contains(module) || self.classes.contains(&(module.into(), class.into()))
     }
 }
 
-/// What one module reads.
+/// What one module reads: every name, the names that stand in a non-neutral place, the classes it
+/// defines, the names that `__all__` lists, and whether it reflects.
 #[derive(Default)]
 struct Reads {
-    chains: Vec<Vec<String>>,
-    bases: Vec<Vec<String>>,
-    listed: Vec<String>,
+    names: HashSet<String>,
+    exposed: HashSet<String>,
     classes: Vec<String>,
+    listed: Vec<String>,
     dynamic: bool,
-}
-
-fn dotted(expr: &Expr) -> Option<Vec<String>> {
-    match expr {
-        Expr::Name(name) => Some(vec![name.id.to_string()]),
-        Expr::Attribute(node) => {
-            let mut chain = dotted(&node.value)?;
-            chain.push(node.attr.to_string());
-            Some(chain)
-        }
-        _ => None,
-    }
-}
-
-/// The string literals of an `__all__` list or tuple.
-fn names(value: &Expr) -> Vec<String> {
-    let (Expr::List(ruff_python_ast::ExprList { elts, .. })
-    | Expr::Tuple(ruff_python_ast::ExprTuple { elts, .. })) = value
-    else {
-        return Vec::new();
-    };
-    let text = |item: &Expr| {
-        item.as_string_literal_expr()
-            .map(|s| s.value.to_str().to_owned())
-    };
-    elts.iter().filter_map(text).collect()
+    annotation: bool,
 }
 
 impl Reads {
-    /// The left of an attribute access: a dotted name is read, any other expression is walked.
-    fn base(&mut self, value: &Expr) {
-        match dotted(value) {
-            Some(chain) => {
-                self.dynamic |=
-                    (chain.iter()).any(|n| ["__class__", "__dict__"].contains(&n.as_str()));
-                self.chains.push(chain);
-            }
-            None => self.visit_expr(value),
+    fn name(&mut self, text: &str, neutral: bool) {
+        self.names.insert(text.to_owned());
+        if !neutral && !self.annotation {
+            self.exposed.insert(text.to_owned());
         }
     }
 }
 
 impl<'a> Visitor<'a> for Reads {
-    fn visit_annotation(&mut self, _: &'a Expr) {}
+    fn visit_annotation(&mut self, expr: &'a Expr) {
+        self.annotation = true;
+        self.visit_expr(expr);
+        self.annotation = false;
+    }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::ClassDef(node) => {
-                self.classes.push(node.name.to_string());
-                let bases = node.arguments.iter().flat_map(|arguments| &arguments.args);
-                self.bases.extend(bases.clone().filter_map(dotted));
-                bases
-                    .filter(|base| dotted(base).is_none())
-                    .for_each(|b| self.visit_expr(b));
+            Stmt::ClassDef(node) => self.classes.push(node.name.to_string()),
+            Stmt::ImportFrom(node) => {
+                for alias in &node.names {
+                    self.name(alias.name.as_str(), true);
+                    self.name(alias.asname.as_ref().map_or("", |name| name.as_str()), true);
+                }
             }
-            Stmt::Assign(node)
-                if node
-                    .targets
-                    .iter()
-                    .any(|t| dotted(t) == Some(vec!["__all__".into()])) =>
-            {
-                self.listed.extend(names(&node.value));
+            Stmt::Assign(node) if node.targets.iter().any(is_all) => {
+                let items = match &*node.value {
+                    Expr::List(list) => &list.elts,
+                    Expr::Tuple(tuple) => &tuple.elts,
+                    _ => &Vec::new(),
+                };
+                let text = |item: &Expr| item.as_string_literal_expr().map(|s| s.value.to_string());
+                self.listed.extend(items.iter().filter_map(text));
             }
             _ => {}
         }
@@ -120,17 +91,16 @@ impl<'a> Visitor<'a> for Reads {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            // `C(...)` constructs: the callee is no exposure; `getattr(x, ..)` and `type(x)` reflect.
+            // `C(...)` constructs: the callee is a neutral read; reflection is a dynamic read.
             Expr::Call(ExprCall {
                 func, arguments, ..
             }) => {
-                match &**func {
-                    Expr::Name(name) => {
-                        self.dynamic |= ["getattr", "vars", "setattr", "delattr", "type"]
-                            .contains(&name.id.as_str());
-                    }
-                    Expr::Attribute(node) => self.base(&node.value),
-                    other => self.visit_expr(other),
+                if let Expr::Name(name) = &**func {
+                    let reflects = ["getattr", "vars", "setattr", "delattr", "type"];
+                    self.dynamic |= reflects.contains(&name.id.as_str());
+                    self.name(name.id.as_str(), true);
+                } else {
+                    self.visit_expr(func);
                 }
                 arguments
                     .args
@@ -143,39 +113,17 @@ impl<'a> Visitor<'a> for Reads {
             }
             Expr::Attribute(node) => {
                 self.dynamic |= ["__class__", "__dict__"].contains(&node.attr.as_str());
-                self.chains.extend(dotted(expr));
-                self.base(&node.value);
+                self.name(node.attr.as_str(), false);
+                self.visit_expr(&node.value);
             }
-            Expr::Name(_) => self.chains.extend(dotted(expr)),
+            Expr::Name(name) => self.name(name.id.as_str(), false),
             _ => visitor::walk_expr(self, expr),
         }
     }
 }
 
-/// The class that a dotted name read in `module` denotes: a class of the module, an import of one
-/// (`from m import C`), or `m.C` through a module alias.
-fn resolve(scan: &Scan<'_>, module: &str, chain: &[String]) -> Option<Class> {
-    let (first, rest) = chain.split_first()?;
-    let Some((target, symbol)) = scan
-        .imports
-        .get(&(module, first.as_str()))
-        .and_then(|o| o.first())
-    else {
-        return Some((module.to_owned(), first.clone()));
-    };
-    if let Some(symbol) = symbol {
-        return Some(((*target).to_owned(), (*symbol).to_owned()));
-    }
-    // A module alias: the names after it are submodules of the scan until the first class.
-    let mut at = (*target).to_owned();
-    for name in rest {
-        let child = format!("{at}.{name}");
-        if !scan.modules.contains(child.as_str()) {
-            return Some((at, name.clone()));
-        }
-        at = child;
-    }
-    None
+fn is_all(target: &Expr) -> bool {
+    matches!(target, Expr::Name(name) if name.id.as_str() == "__all__")
 }
 
 /// The classes of the scan that are not proven, from one pass over each module.
@@ -184,62 +132,39 @@ pub(super) fn unproven<'m>(
     scan: &Scan<'_>,
     stars: &HashSet<String>,
 ) -> Unproven {
+    let reads: Vec<(&str, Reads)> = modules
+        .map(|module| {
+            let mut reads = Reads::default();
+            reads.visit_body(&module.tree.body);
+            (module.name.as_str(), reads)
+        })
+        .collect();
     let mut found = Unproven {
-        stars: stars.clone(),
+        modules: stars.clone(),
         ..Unproven::default()
     };
-    let (mut defined, mut dynamic) = (HashMap::new(), HashSet::new());
-    for module in modules {
-        let (mut reads, name) = (Reads::default(), module.name.as_str());
-        reads.visit_body(&module.tree.body);
-        let resolved = |chains: &[Vec<String>]| -> Vec<Class> {
-            chains
-                .iter()
-                .filter_map(|chain| resolve(scan, name, chain))
-                .collect()
-        };
-        let listed = reads
-            .listed
-            .iter()
-            .map(|class| (name.to_owned(), class.clone()));
-        let causes = [
-            (
-                resolved(&reads.chains),
-                "referenced other than by a construction or an annotation",
-            ),
-            (resolved(&reads.bases), "subclassed"),
-            (listed.collect(), "exported through __all__"),
-        ];
-        for (classes, cause) in causes {
-            classes.into_iter().for_each(|class| {
-                found.classes.entry(class).or_insert(cause);
-            });
+    // The modules that import a module: a dynamic read there reaches its classes.
+    let mut importers: HashMap<&str, Vec<&str>> = HashMap::new();
+    for ((importer, _), origins) in &scan.imports {
+        for (target, _) in origins {
+            importers.entry(target).or_default().push(importer);
         }
-        if reads.dynamic {
-            dynamic.insert(name.to_owned());
-        }
-        defined.insert(name.to_owned(), reads.classes);
     }
-    // A dynamic read in a module covers its classes and each class that it imports.
-    let own = dynamic
-        .iter()
-        .flat_map(|m| defined[m].iter().map(move |c| (m.clone(), c.clone())));
-    let imported = scan
-        .imports
-        .iter()
-        .filter(|((m, _), _)| dynamic.contains(*m));
-    let imported = imported
-        .flat_map(|(_, origins)| origins)
-        .flat_map(|(target, symbol)| {
-            let all = || defined.get(*target).cloned().unwrap_or_default();
-            let named = symbol.map(|name| vec![name.to_owned()]);
-            named
-                .unwrap_or_else(all)
-                .into_iter()
-                .map(|class| ((*target).to_owned(), class))
-        });
-    for class in own.chain(imported.collect::<Vec<_>>()) {
-        found.classes.entry(class).or_insert("dynamic access");
+    for (name, own) in &reads {
+        let dynamic = own.dynamic
+            || (importers.get(name).into_iter().flatten())
+                .any(|importer| reads.iter().any(|(m, r)| m == importer && r.dynamic));
+        if dynamic {
+            found.modules.insert((*name).to_owned());
+        }
+        for class in &own.classes {
+            let named_elsewhere = reads
+                .iter()
+                .any(|(m, r)| m != name && r.names.contains(class));
+            if named_elsewhere || own.exposed.contains(class) || own.listed.contains(class) {
+                found.classes.insert(((*name).to_owned(), class.clone()));
+            }
+        }
     }
     found
 }

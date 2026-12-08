@@ -103,22 +103,23 @@ item, and a function that returns the type is a door of the function. The driver
 the type next to the path, so that a forbidden type cannot be reached through an alias that the
 provider publishes. The probes are in `tests/test_cli_native_rust_written_path_last_segment.py`.
 
-**Own state needs a proof (replaces the own-state paragraph above, owner steering 2026-12-08).** A
+**Own state needs a proof (replaces the own-state paragraph above, owner decisions 2026-12-08).** A
 method is a plain function: `Local.patch(Store)` runs it with the class `Store` as `self`, and
 `self.page = v` then changes `Store`. A write on the receiver is own state only when the scan proves,
-inside the scanned scope (the part roots), that no read can run a method of the class without an
-instance. The proof is a presence check, no flow analysis. The class is not proven when: a name that
-denotes it (also through an import or a module alias) is read other than as the callee of `C(...)` or
-in an annotation; any class has it as a base; `__all__` lists it or a star import takes its module; or
-its module, or a module that imports it, reads `getattr`, `vars`, `setattr`, `delattr`, `type(x)`,
-`__class__` or `__dict__`. A class of a function body is never proven. The class has no decorator, no
-keyword, no user `__setattr__` or `__delattr__`, and no base but `object` or a builtin that nothing
-shadows. Missing observation is no proof: the write stays a window. The probes are in
+inside the scanned scope (the part roots), that nothing can call a method of the class without an
+instance. The proof is a name-based presence check: no flow, no alias, no subclass analysis. The class
+is not proven when its own module reads its name other than as the callee of `C(...)` or in an
+annotation (a base of another class is such a read), or lists it in `__all__`; when its name occurs as
+an identifier, an attribute or an imported name in any other module; when a star import takes its
+module; or when its module, or a module that imports its module, reads `getattr`, `vars`, `setattr`,
+`delattr`, `type(x)`, `__class__` or `__dict__`. A class of a function body is never proven. The class
+has no decorator, no keyword, no user `__setattr__` or `__delattr__`, and no base but `object` or a
+builtin that nothing shadows. Missing observation is no proof: the write stays a window. The window
+text does not yet name the cause (`own-state not proven: <cause>`): no gap field exists for it, and the
+Studio tests assert the current text. The probes are in
 `tests/test_cli_v6_python_own_state_{writes,exposure,super,adversarial}.py`. Verdicts that moved
-(PASS to a window, because a class with a subclass is not proven): `same-module-base`,
-`base-chain`, `a subclass that nothing reaches`. The text of the window does not yet name the cause
-(`own-state not proven: <cause>`): the window text is asserted by the Studio tests, so the cause needs
-a gap field first.
+(PASS to a window): `same-module-base`, `base-chain`, `a subclass that nothing reaches`, and a class
+that another module names.
 
 **An approval names one operation (owner decision 2026-12-08).** The anchor of a Python writer window
 binds the qualified name of its item, the digest of the whole item (the module for a write at the
