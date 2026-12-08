@@ -36,11 +36,11 @@ use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
 
-#[path = "uses_exposure.rs"]
-mod exposure;
 #[path = "uses_own_state.rs"]
 mod own_state;
-pub(super) use exposure::Exposed;
+#[path = "uses_proof.rs"]
+mod proof;
+pub(super) use proof::Unproven;
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
@@ -77,7 +77,7 @@ pub(super) fn escaped(
     bounds: &[Bound],
 ) -> (Escapes, Vec<Escapes>) {
     let mut scan = Scan {
-        exposed: Exposed::default(),
+        unproven: Unproven::default(),
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         bounds: modules
             .iter()
@@ -90,7 +90,7 @@ pub(super) fn escaped(
         .filter(|record| record.data.data().binding.as_deref() == Some("*"))
         .map(|record| record.data.data().target_module.as_str().to_owned())
         .collect();
-    scan.exposed = exposure::exposed(modules.iter().chain(outside), &scan, &stars);
+    scan.unproven = proof::unproven(modules.iter().chain(outside), &scan, &stars);
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {
