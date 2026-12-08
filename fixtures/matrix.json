@@ -52,7 +52,7 @@
     "G-dart": {
       "language": "dart",
       "runs": [
-      {"name": "G-dart", "section": "clean", "intent": "PASS", "blocked_by": [], "about": "Dart import rules: a facade with show, a conditional import, part and deferred.", "expect": {"exit_code": 0, "rules": {"DEP-DOMAIN-NO-DART-IO": "PASS"}}, "root": "G-dart", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "G-dart", "section": "clean", "intent": "PASS", "blocked_by": [], "about": "Dart import rules: a facade with show, a conditional import, part and deferred. Not claimed: no Dart construct rule in 5.0.", "expect": {"exit_code": 0, "rules": {"DEP-DOMAIN-NO-DART-IO": "PASS"}}, "root": "G-dart", "command": "report", "contract": [".archkeel.json"]},
       {"name": "G-dart-plant-dart-io", "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "A forbidden dependency on an SDK library: The domain layer imports dart:io, which the contract forbids there.", "plant": {"where": "lib/domain/repository.dart", "line": "import 'dart:io';", "rule": "DEP-DOMAIN-NO-DART-IO", "source": "shop.domain.repository", "target": "dart.io", "edits": [{"path": "lib/domain/repository.dart", "old": "import 'dart:async';\n", "new": "import 'dart:async';\nimport 'dart:io';\n"}]}, "expect": {"exit_code": 1, "rules": {"DEP-DOMAIN-NO-DART-IO": "FAIL"}, "details": {"DEP-DOMAIN-NO-DART-IO": {"source": "shop.domain.repository", "target": "dart.io"}}}, "root": "G-dart", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
