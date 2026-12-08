@@ -39,7 +39,7 @@ FAILING = (
 )
 SCAN = (
     '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
-    'contract = ".archkeel.json"\n'
+    ''
 )
 
 
@@ -140,7 +140,6 @@ def test_the_system_status_is_the_status_rule_over_its_parts(
         # Both parts read the one tree, so the component id repeats before any rule id can.
         ({"one": PASSING, "two": PASSING}, [], (), "two parts name the component"),
         ({"one": PASSING}, [{"id": "X"}], (), "a rule between parts"),
-        ({"one": PASSING}, [], ("--baseline", "baseline.json"), "no baseline"),
     ],
 )
 def test_a_system_run_that_the_core_cannot_decide_is_refused(
@@ -154,7 +153,7 @@ def test_a_system_run_that_the_core_cannot_decide_is_refused(
     root = _system(tmp_path, core_binary, parts, rules)
     exit_code, result = _validate(root, core_binary, *more)
 
-    # A refused scan exits 1 with a baseline (AD-546) and 2 without one; it is never a PASS.
+    # A refused scan is never a PASS.
     assert exit_code != 0, result
     # AD-735: a refusal has no verdict, so its status is null.
     assert result["status"] is None

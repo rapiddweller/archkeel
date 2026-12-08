@@ -30,7 +30,7 @@ def python_project(root: Path) -> Path:
     (root / "architecture-contract.json").write_text(json.dumps(contract))
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nroots = ["src/pkg"]\nnamespace = "pkg"\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     commit_tree(root)
     return root

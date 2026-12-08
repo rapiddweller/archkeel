@@ -216,6 +216,15 @@ def _token(word: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w.:-]){re.escape(word)}(?![\w.:-])")
 
 
+def _shown(name: str) -> str:
+    """A module name as the page shows it: `_x2e_` and `_x2d_` are the file dot and dash.
+
+    The page decodes them (native/report/src/html_text.rs, #1617); the matrix plants keep the
+    encoded id. Without this, `violation_block` finds none for such a plant (also on release/5.0).
+    """
+    return name.replace("_x2e_", ".").replace("_x2d_", "-")
+
+
 def violation_block(page: Path, plant: Mapping[str, Any]) -> dict[str, str] | None:
     """The block of the report page that shows the exact finding of a plant.
 
@@ -229,7 +238,7 @@ def violation_block(page: Path, plant: Mapping[str, Any]) -> dict[str, str] | No
         return None
     text = page.read_text(encoding="utf-8")
     violates = re.compile(rf"Violates {re.escape(plant['rule'])}(?![\w-])")
-    names = [_token(plant["source"]), _token(plant["target"])]
+    names = [_token(_shown(plant["source"])), _token(_shown(plant["target"]))]
     for block in re.split(r'(?=<article class="rp-dos" id="x\d+">)', text):
         found = re.match(r'<article class="rp-dos" id="(x\d+)">', block)
         if not found:

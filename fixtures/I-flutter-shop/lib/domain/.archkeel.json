@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain",
+  "responsibilities": [
+    "Own product, cart, order, repository-port, and checkout policy types."
+  ]
+}

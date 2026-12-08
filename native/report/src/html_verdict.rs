@@ -108,7 +108,10 @@ fn badge(frame: &Frame) -> String {
 /// same words as the text summary of the shell.
 fn calls(frame: &Frame) -> String {
     let Some(found) = &frame.calls else {
-        return String::new();
+        // A system of several parts has no call counts: the page says so in a word, not by saying nothing.
+        return frame.measures_state.as_deref().map_or_else(String::new, |state| {
+            format!("<p class=\"body-sm ak-verdict__note\">Calls: {state} (the counts of one part do not state a system of several parts).</p>")
+        });
     };
     let share = if found.calls_total == 0 {
         "n/a".to_owned()
@@ -140,21 +143,6 @@ fn note(status: Option<Status>) -> &'static str {
             "A violation is a fact of this run. An unknown rule is not a pass."
         }
     }
-}
-
-/// The line of the baseline (AD-546). An accepted UNKNOWN keeps its word: it is not a pass.
-fn baseline(frame: &Frame) -> String {
-    let Some((state, accepted)) = &frame.baseline else {
-        return String::new();
-    };
-    format!(
-        "<p class=\"body-sm ak-verdict__note\">Baseline: {}. {} UNKNOWN {} accepted by the \
-baseline; the status stays {}, and an accepted UNKNOWN is not a pass.</p>",
-        escape(state),
-        accepted,
-        if *accepted == 1 { "entry" } else { "entries" },
-        run_word(frame.status)
-    )
 }
 
 /// The components whose responsibility `init` drafted and nobody wrote yet.
@@ -256,7 +244,7 @@ pub(super) fn section(frame: &Frame, places: &Places) -> String {
     format!(
         "<div class=\"rp-head\"><h1>Verdict: {}</h1><section class=\"ak-verdict ak-verdict--{state}\" aria-label=\"Verdict\">\
 <div class=\"ak-verdict__main\"><span class=\"ak-badge ak-badge--{state} tag\">{}{}</span><h2 class=\"h2 ak-verdict__title\">{}</h2>\
-<p class=\"body-sm ak-verdict__note\">{}</p><dl class=\"ak-verdict__stats\">{}{}{}{}{}</dl>{}{}{}{}</div>{}</section></div>
+<p class=\"body-sm ak-verdict__note\">{}</p><dl class=\"ak-verdict__stats\">{}{}{}{}{}</dl>{}{}{}</div>{}</section></div>
 ",
         run_word(frame.status),
         status_icon(status),
@@ -271,7 +259,6 @@ pub(super) fn section(frame: &Frame, places: &Places) -> String {
         stat("Rules FAIL", frame.rules_with(RuleVerdict::Fail)),
         stat("Rules UNKNOWN", frame.rules_with(RuleVerdict::Unknown)),
         gaps(frame),
-        baseline(frame),
         premise(frame),
         trojan_horses(frame),
         calls(frame),

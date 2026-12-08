@@ -26,8 +26,6 @@ pub enum Unsupported {
     Report,
     /// A contract that mounts inside contracts that the shell has not sent yet (AD-379).
     InsideTree,
-    /// The baseline of a request: no slice reads it yet.
-    Baseline,
     /// A rule of an inside contract without the domain of its mount: `Model::of` refuses an
     /// inside contract, and only `ModelTree::tree` makes its model (AD-385).
     InsideRule,
@@ -284,9 +282,6 @@ impl fmt::Display for Unsupported {
             Unsupported::Report => formatter.write_str("the report payload: slice 0d ports it"),
             Unsupported::InsideTree => formatter
                 .write_str("the contract mounts inside contracts that the shell has not sent"),
-            Unsupported::Baseline => {
-                formatter.write_str("the baseline of the request: no slice reads it yet")
-            }
             Unsupported::InsideRule => {
                 formatter.write_str("a rule of an inside contract without the domain of its mount")
             }

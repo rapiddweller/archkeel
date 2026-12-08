@@ -51,34 +51,14 @@ def inner(*more: dict[str, Any], requires: tuple[str, ...] = ("ax",)) -> list[di
 
 
 PARENT = component("a", ["app.src.a"], inside="inside.json")
+# Deleted with the mounts (the `inside` field is retired): the plants `pass`, `unowned-inside`,
+# `cross-boundary`, `parent-exact-outside` and `parent-package-unseen`. On the same plants the
+# flat mount row now reads FAIL where the release row read PASS (`pass`, `cross-boundary`) or
+# UNKNOWN (the other three). Not claimed: the receipt of a mounted `complete_requires` row; a
+# nested v6 node states its own `requires`.
 CASES: dict[str, tuple[dict[str, str], list[dict[str, Any]], dict[str, Any], str]] = {
-    "pass": (ONE, inner(), PARENT, "PASS"),
     "fail": (ONE, inner(requires=()), PARENT, "FAIL"),
-    "unowned-inside": (
-        {**ONE, "src/a/z/three.ts": "export const z = 3;\n"},
-        inner(),
-        PARENT,
-        "UNKNOWN",
-    ),
     "double-inside": (ONE, inner(component("axx", ["app.src.a.x"])), PARENT, "UNKNOWN"),
-    "cross-boundary": (
-        {**ONE, "src/a/y/two.ts": CROSS},
-        inner(),
-        component("a", ["app.src.a"], ("b",), inside="inside.json"),
-        "PASS",
-    ),
-    "parent-exact-outside": (
-        {**ONE, "lib/extra.ts": "export const e = 1;\n"},
-        inner(),
-        {**PARENT, "exact_modules": ["app.lib.extra"]},
-        "UNKNOWN",
-    ),
-    "parent-package-unseen": (
-        ONE,
-        inner(),
-        component("a", ["app.src.a", "app.gone"], inside="inside.json"),
-        "UNKNOWN",
-    ),
 }
 
 
@@ -93,7 +73,7 @@ def project(root: Path, files: dict[str, str], mounted: list[dict[str, Any]], pa
         (root / name).write_text(text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     rules = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     contract = {"schema_version": "2.2.0", "components": [parent, component("b", ["app.src.b"])]}

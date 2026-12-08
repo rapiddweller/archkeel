@@ -117,7 +117,7 @@ def project(root: Path, plant: Plant) -> Path:
     (root / "docs").mkdir()
     (root / "docs/target.md").write_text("# Plant\n")
     (root / "archkeel.toml").write_text(
-        '[scan]\nroots = ["demo"]\nnamespace = "demo"\ncontract = "architecture-contract.json"\n'
+        '[scan]\nroots = ["demo"]\nnamespace = "demo"\n'
     )
     (root / "pyproject.toml").write_text(
         '[project]\nname = "plant"\nversion = "0.0.0"\nrequires-python = ">=3.11"\n'

@@ -16,7 +16,7 @@ def _run_skeleton(as_json: bool, options: Options) -> int:
     """`archkeel init`: the marker-6 skeleton of a Cargo workspace; no snapshot, no grant."""
     plan = skeleton(ProjectRoot.top(options.root).path, options.area)
     files = create_contract(options.out or ProjectRoot.top(options.root).path, plan)
-    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    code = exit_for(Outcome.COMPLETED, None)
     if as_json:
         print(json.dumps(envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}))
         return code
@@ -32,7 +32,7 @@ def _run_snapshot(as_json: bool, options: Options) -> int:
         raise ValueError("--from-snapshot and --out go together")
     derived = derive(options.from_snapshot, ProjectRoot.top(options.root).path)
     files = write_sidecar(options.out, derived)
-    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    code = exit_for(Outcome.COMPLETED, None)
     counts = derived.gap_counts()
     if as_json:
         document = envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}

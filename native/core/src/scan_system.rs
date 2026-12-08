@@ -4,14 +4,13 @@
 
 //! Read scan inputs and construct the trust and links for a collected reply.
 
-use archkeel_collect::{Identity, Over, Scanned};
+use archkeel_collect::Identity;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 use serde::Deserialize;
 
-use crate::baseline_frame;
 use crate::dual_run::{self, Trust, CODE_DIGEST};
 pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 
@@ -24,34 +23,6 @@ pub(super) struct PartOfRequest {
     #[serde(default)]
     pub(super) href: Option<String>,
 }
-/// The baseline of the request: the file read through the safe reader of the inside contracts
-/// (a regular file inside the repository, not a link), checked by the contract crate. A file that
-/// is absent, too large or damaged is a reason, not a silent "nothing accepted" (AD-546).
-pub(super) fn baseline_input(
-    scanned: &Scanned,
-    path: Option<String>,
-    write: bool,
-) -> Option<baseline_frame::Input> {
-    let read = path.map(|path| {
-        let limit = u64::try_from(archkeel_contract::policy::MAX_BASELINE_BYTES).unwrap_or(0);
-        let file = match scanned.read_inside(&path, limit) {
-            Ok(Some((_, bytes))) => archkeel_contract::policy::parse_baseline(&bytes)
-                .map_err(|error| format!("{path}: {error}")),
-            Ok(None) => Err(format!(
-                "{path}: not a regular file inside the repository, or not readable"
-            )),
-            Err(Over(_)) => Err(format!("{path}: more than {limit} bytes")),
-        };
-        (path, file)
-    });
-    match (read, write) {
-        (None, false) => None,
-        (None, true) => Some(baseline_frame::Input::Write),
-        (Some((path, file)), false) => Some(baseline_frame::Input::Compare { path, file }),
-        (Some((path, file)), true) => Some(baseline_frame::Input::CompareAndWrite { path, file }),
-    }
-}
-
 /// The trust of the scan request: the reply comes from the collector that this process ran.
 /// The reply must still name the collector of the profile that ran and the code digest of this
 /// build; anything else names the whole contract.

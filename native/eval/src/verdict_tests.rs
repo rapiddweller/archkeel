@@ -13,7 +13,6 @@ fn a_fail_has_no_reason_and_an_unknown_has_a_reason_with_a_text() {
     assert_eq!(Decision::fail().reason(), None);
     assert_eq!(Decision::fail().verdict(), &Verdict::Fail);
     for reason in [
-        Reason::Unsupported(Unsupported::Baseline),
         Reason::Unsupported(Unsupported::ScopeProof(Part::ForeignRule)),
         Reason::MissingInput(Input::Reply),
         Reason::NoSubjects,

@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 from test_cli_core_only_boundary import HEAD, frame
-from test_cli_report_output import project
+from v6_projects import project as v6_project
+from v6_tree import node
 
 from archkeel.cli import core_exit, core_only
 from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
@@ -23,8 +24,8 @@ from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
 @pytest.fixture(autouse=True)
 def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "archkeel.toml").write_text('[scan]\ncontract = "contract.json"\n')
-    (tmp_path / "contract.json").write_bytes(b"contract")
+    (tmp_path / "archkeel.toml").write_text("[scan]\n")
+    (tmp_path / ".archkeel.json").write_bytes(b"contract")
     monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
 
@@ -34,23 +35,11 @@ def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) ->
     names_parts = bool(document["gaps"] or document["unsupported"]["rules"])
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_only, "exchange", lambda *_: (json.dumps(document).encode(), code))
+        patch.setattr(
+            core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), code)
+        )
         done = core_only.run(argv)
     return done, capsys.readouterr().out
-
-
-def _baseline(state: str, exit_code: int, unknowns: int = 0, new: int = 0) -> dict:
-    row = {"what": "violation", "kind": "k", "subject": "s", "reason": "r", "run": 1, "file": 0}
-    return {
-        "state": state,
-        "exit_code": exit_code,
-        "accepted_entries": unknowns,
-        "accepted_unknowns": unknowns,
-        "new": [row] * new,
-        "gone": [],
-        "gaps": [],
-        "accepted_rules": [],
-    }
 
 
 def test_a_retired_declaration_verdict_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
@@ -69,39 +58,6 @@ def _matrix() -> list[tuple[str, dict, list[str], int, str]]:
         (Status.UNKNOWN, 2, "1 of 1 rules cannot be decided"),
     ):
         cases.append((f"plain-{status}", json.loads(frame(status)), ["validate"], code, reason))
-    accepted = json.loads(frame(Status.UNKNOWN))
-    accepted["baseline"] = _baseline("current", 2, unknowns=52)
-    cases.append(
-        (
-            "accepted-unknown",
-            accepted,
-            ["validate", "--baseline", "b.json"],
-            2,
-            "52 accepted items stay UNKNOWN",
-        )
-    )
-    debt = json.loads(frame(Status.FAIL))
-    debt["baseline"] = _baseline("current", 0)
-    cases.append(
-        (
-            "accepted-violation",
-            debt,
-            ["validate", "--baseline", "b.json"],
-            0,
-            "1 violations are accepted by the baseline",
-        )
-    )
-    drift = json.loads(frame(Status.PASS))
-    drift["baseline"] = _baseline("drift", 1, new=2)
-    cases.append(
-        (
-            "drift",
-            drift,
-            ["validate", "--baseline", "b.json"],
-            1,
-            "the run differs from the baseline: 2 new",
-        )
-    )
     return cases
 
 
@@ -109,9 +65,6 @@ NAMES = [
     "plain-PASS",
     "plain-FAIL",
     "plain-UNKNOWN",
-    "accepted-unknown",
-    "accepted-violation",
-    "drift",
 ]
 
 
@@ -133,27 +86,48 @@ def test_the_header_word_is_the_meaning_of_the_exit_code(
     assert reason in match[3]
 
 
-def test_a_refused_scan_has_the_same_documented_exit_with_and_without_a_baseline(
+def test_a_frame_that_plants_the_retired_refused_collect_part_is_refused_by_name(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1320: a scan that did not run exits 2; with a baseline it exits 1, and the help says so."""
-    document = json.loads(frame(Status.UNKNOWN))
-    _refuse(document, "config: gone")
-    plain, text = _run(document, ["validate", "--text"], capsys)
-    based, text_with = _run(document, ["validate", "--text", "--baseline", "b.json"], capsys)
-    assert (plain, based) == (2, 1)
-    # AD-776: a refusal of a scan names the root and the configuration.
+    """The core never writes `self_test.collect.refused` (the schema holds the request form only):
+    a frame that carries it is no frame, and it never reads as a refused scan."""
+    document = json.loads(frame(Status.PASS))
+    document["self_test"]["collect"] = {"refused": "fixture refused"}
+    done, text = _run(document, ["validate", "--json"], capsys)
+    refusal = json.loads(text)["refusal"]
+    assert done == 2 and refusal["kind"] != "collection_refused"
+    assert "frame" in refusal["message"]
+
+
+def test_a_refused_scan_exits_2_and_names_the_root_and_the_configuration(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """#1320: a scan that did not run exits 2. AD-776: its header names the root and the config."""
+    plain, text = _refused_scan(
+        "collect: unsupported: config: gone", ["validate", "--text"], capsys
+    )
+    assert plain == 2
     assert text.splitlines()[0] == "validate: REFUSED -> exit 2 · root . · config archkeel.toml"
-    assert text_with.splitlines()[0].startswith("validate: REFUSED -> exit 1 · root ")
-    assert "with --baseline and 2 without" in core_only.help_for(core_only.Command.VALIDATE)
 
 
-def _refuse(document: dict, reason: str) -> None:
-    """Make the frame the one of a scan that did not run (`scan::refused`)."""
-    document.update(rules={}, explained={}, violations={}, details={}, unknown_kinds={})
-    document["gaps"] = [{"kind": "collect", "subject": "the whole contract", "reason": reason}]
-    document["unsupported"]["rules"] = reason
-    document["self_test"]["collect"] = {"refused": reason}
+def _refused_scan(
+    reason: str, argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> tuple[int, str]:
+    """Run one command line against the frame of a scan that the core refused."""
+    frame_ = {
+        "protocol": "archkeel-core-frame-2",
+        "engine": "archkeel-core " + "a" * 64,
+        "mode": "verification",
+        "outcome": "refused",
+        "reason": reason,
+        "refusal_kind": "unsupported",
+    }
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            core_only, "exchange", lambda *_, **__: (json.dumps({"frame": frame_}).encode(), 3)
+        )
+        done = core_only.run(argv)
+    return done, capsys.readouterr().out
 
 
 def _many_gaps(count: int = 78) -> dict:
@@ -162,6 +136,7 @@ def _many_gaps(count: int = 78) -> dict:
     document["locations"].update(places)
     document["collection_gaps"] = [
         {
+            "id": f"CGAP-{n:016x}",
             "kind": "source_resolution_gap" if n % 4 else "import_system_change",
             "subjects": [f"app.m{n}"],
             "reason": "A name cannot be resolved by the scan",
@@ -229,9 +204,8 @@ def test_the_core_binary_is_named_only_with_verbose(capsys: pytest.CaptureFixtur
 def test_a_path_is_shown_as_typed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """#1319: the resolved `/private/...` path of the root does not replace what was typed."""
     real = tmp_path.resolve()
-    document = json.loads(frame(Status.UNKNOWN))
-    _refuse(document, f"cannot read {real}/x")
-    _, text = _run(document, ["validate", "--text", "--root", "."], capsys)
+    reason = f"collect: unsupported: config: cannot read {real}/x"
+    _, text = _refused_scan(reason, ["validate", "--text", "--root", "."], capsys)
     assert str(real) not in text and "cannot read ./x" in text
 
 
@@ -252,7 +226,12 @@ def _scan(
     capsys: pytest.CaptureFixture[str],
     mutate: Callable[[Path], None],
 ) -> list[str]:
-    root = project(tmp_path / "p", release_core, "rust", "PASS")
+    root = v6_project(
+        tmp_path / "p",
+        "python",
+        {"src/app/__init__.py": "", "src/app/a/__init__.py": "", "src/app/b/__init__.py": ""},
+        nodes={"src/app/a": node("a"), "src/app/b": node("b")},
+    )
     mutate(root)
     monkeypatch.undo()
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
@@ -260,58 +239,92 @@ def _scan(
     return capsys.readouterr().out.splitlines()
 
 
-def test_a_broken_contract_names_the_file_the_place_and_the_fix(
+def _edit_node(root: Path, change: Callable[[dict], object]) -> None:
+    path = root / "src/app/a/.archkeel.json"
+    document = json.loads(path.read_text())
+    change(document)
+    path.write_text(json.dumps(document))
+
+
+def _refusal(lines: list[str]) -> tuple[str, str]:
+    """The Problem and the Fix line of a refused contract, after the header."""
+    assert lines[0] == "validate: REFUSED -> exit 2" or lines[0].startswith(
+        "validate: REFUSED -> exit 2 "
+    ), lines[0]
+    return lines[1], lines[2]
+
+
+def test_a_broken_root_names_its_file_the_place_and_the_fix(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1324: file, what the core read, what to write; the error is the second line."""
+    """#1324, v6: file, what the core read, what to write; the error is the second line."""
     lines = _scan(
         tmp_path,
         release_core,
         monkeypatch,
         capsys,
-        lambda root: (root / "architecture-contract.json").write_text("{ broken"),
+        lambda root: (root / ".archkeel.json").write_text("{ broken"),
     )
-    assert lines[1].startswith("Problem: architecture-contract.json: invalid JSON: ")
-    assert lines[1].endswith("at line 1 column 3")
-    assert lines[2].startswith("Fix: fix the JSON syntax at line 1, column 3")
+    problem, fix = _refusal(lines)
+    assert problem.startswith("Problem: contract: .archkeel.json: invalid JSON: ")
+    assert problem.endswith("at line 1 column 3")
+    assert fix.startswith("Fix: edit .archkeel.json: fix the JSON syntax at line 1, column 3")
 
 
-def test_a_requires_entry_that_is_no_object_says_what_the_object_holds(
+def test_a_grant_that_is_no_object_names_its_node_and_the_shape(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def mutate(root: Path) -> None:
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        contract["components"][0]["requires"] = ["X"]
-        path.write_text(json.dumps(contract))
+    lines = _scan(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        capsys,
+        lambda r: _edit_node(r, lambda d: d.update(requires=["X"])),
+    )
+    problem, fix = _refusal(lines)
+    assert "src/app/a/.archkeel.json" in problem and "expected struct Grant" in problem
+    assert fix.startswith("Fix: edit src/app/a/.archkeel.json: write a grant object there")
+    assert '"component": "model"' in fix
 
-    lines = _scan(tmp_path, release_core, monkeypatch, capsys, mutate)
-    assert lines[1].endswith("components[0].requires[0] must be an object")
-    assert '{"component": "model", "rationale"' in lines[2]
 
-
-def test_requires_names_a_label_and_a_refused_contract_runs_no_rule(
+def test_a_grant_of_a_missing_component_refuses_the_contract_and_runs_no_rule(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def mutate(root: Path) -> None:
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        base, app = contract["components"]
-        app["requires"][0]["component"] = base["id"]
-        path.write_text(json.dumps(contract))
+    """A grant names a component id: no label exists in v6, so the `use the label` hint is gone."""
+    grant = {"component": "nope", "rationale": "Read it.", "through": []}
+    lines = _scan(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        capsys,
+        lambda r: _edit_node(r, lambda d: d.update(requires=[grant])),
+    )
+    problem, fix = _refusal(lines)
+    assert 'SM2 component "a" requires "nope", which no node declares' in problem
+    assert fix.startswith("Fix: edit src/app/a/.archkeel.json: name the id of a component")
 
-    lines = _scan(tmp_path, release_core, monkeypatch, capsys, mutate)
-    assert "the contract is invalid; no rule ran" in lines[0]
-    assert "use the label, not the id" in lines[1]
+
+def test_a_missing_root_node_names_the_setting_that_points_at_it(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lines = _scan(
+        tmp_path, release_core, monkeypatch, capsys, lambda root: (root / ".archkeel.json").unlink()
+    )
+    problem, fix = _refusal(lines)
+    assert "the core cannot read the contract .archkeel.json" in problem
+    assert fix.startswith("Fix: check that the root node `.archkeel.json` exists")
 
 
 @pytest.mark.parametrize(
@@ -406,9 +419,7 @@ def test_each_refusal_kind_has_plain_words_and_its_own_fix(
     from archkeel.cli.core_frame import RefusalKind
 
     message = "cannot open x [Errno 2] No such file or directory: 'x' (os error 2)"
-    core_only._refused(
-        core_only.Command.VALIDATE, RefusalKind(kind), message, False, baseline=False
-    )
+    core_only._refused(core_only.Command.VALIDATE, RefusalKind(kind), message, False)
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "validate: REFUSED -> exit 2"
     assert not re.search(r"Errno|os error|development line|No such file", "\n".join(lines))

@@ -42,7 +42,7 @@ fn request_version_and_test_scope_match_the_profile() {
                 profile,
                 roots: vec!["src".to_owned()],
                 namespace: "app".to_owned(),
-                contract: Some("contract.json".to_owned()),
+                contract: Some(".archkeel.json".to_owned()),
                 tsconfig: "tsconfig.json".to_owned(),
                 bundler: false,
                 assembly_manifest: None,
@@ -76,12 +76,7 @@ fn request_version_and_test_scope_match_the_profile() {
 }
 
 /// The TypeScript fixtures of the repository with a scan configuration.
-const FIXTURES: [&str; 4] = [
-    "H-typescript",
-    "F-typescript-story",
-    "H-uml-typescript",
-    "L-nest-realworld",
-];
+const FIXTURES: [&str; 3] = ["H-typescript", "F-typescript-story", "L-nest-realworld"];
 
 pub(super) fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
@@ -265,13 +260,7 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     use archkeel_facts::envelope::CollectionState;
 
     let root = repository("H-typescript");
-    let config = root.join("archkeel.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    fs::write(
-        &config,
-        text.replace("architecture-contract.json", "absent.json"),
-    )
-    .unwrap();
+    fs::remove_file(root.join(".archkeel.json")).unwrap();
     let input = identity(root.to_str().unwrap());
     let clock = None::<&fn() -> Duration>;
     assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
@@ -410,7 +399,7 @@ fn a_contract_over_its_budget_is_refused() {
     assert_eq!(refusal.part, "contract");
     assert_eq!(
         refusal.to_string(),
-        "collect: unsupported: contract: architecture-contract.json holds more than 10 bytes"
+        "collect: unsupported: contract: .archkeel.json holds more than 10 bytes"
     );
 }
 

@@ -4,43 +4,10 @@
 
 use serde_json::{json, Value};
 
-use std::collections::BTreeMap;
-
-use archkeel_contract::policy::{ReadFailure, TreeReader};
-
-#[derive(Default)]
-struct Repo(BTreeMap<String, Vec<u8>>);
-
-impl TreeReader for Repo {
-    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
-        Ok(self.0.get(path).cloned())
-    }
-
-    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
-        let prefix = if dir.is_empty() {
-            String::new()
-        } else {
-            format!("{dir}/")
-        };
-        let found: std::collections::BTreeSet<String> = self
-            .0
-            .keys()
-            .filter_map(|file| file.strip_suffix("/.archkeel.json"))
-            .filter_map(|path| path.strip_prefix(&prefix))
-            .filter_map(|rest| rest.split('/').next())
-            .map(|name| format!("{prefix}{name}"))
-            .collect();
-        Ok(found.into_iter().collect())
-    }
-}
-
-fn node(id: &str) -> Value {
-    json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
-}
+use archkeel_contract::testing::{node, Repo};
 
 fn toml(namespace: &str) -> Vec<u8> {
-    format!("[scan]\nroots = [\".\"]\nnamespace = \"{namespace}\"\ncontract = \".archkeel.json\"\n")
-        .into_bytes()
+    format!("[scan]\nroots = [\".\"]\nnamespace = \"{namespace}\"\n").into_bytes()
 }
 
 /// A system of two parts, `alpha` (namespace `a`) and `beta` (`b`), and a documentation component with no

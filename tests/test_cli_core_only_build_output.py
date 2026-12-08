@@ -137,7 +137,7 @@ TYPESCRIPT = {
     "tsconfig.json": '{"compilerOptions":{"allowJs":true},"include":["src"]}',
     "archkeel.toml": (
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     ),
     "architecture-contract.json": json.dumps(
         {

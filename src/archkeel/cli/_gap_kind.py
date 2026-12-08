@@ -17,7 +17,6 @@ class GapKind(StrEnum):
     MISSING_SOURCE = "missing_source"
     RULE_KIND_NOT_PORTED = "rule_kind_not_ported"
     BASE = "base"
-    BASELINE = "baseline"
     INSIDE_CONTRACT_MISSING = "inside_contract_missing"
     INSIDE_RULE = "inside_rule"
     TREE_SCOPE = "tree_scope"
@@ -58,7 +57,6 @@ class GapKind(StrEnum):
     TROJAN_HORSE_REACH_REPEATED = "trojan_horse_reach.repeated"
     TROJAN_HORSE_REACH_INVALID = "trojan_horse_reach.invalid"
     TROJAN_HORSE_REACH_INSIDE = "trojan_horse_reach.inside"
-    BUDGET_UNKNOWN = "budget.unknown"
     CONTRACT_HYGIENE_NOT_PORTED = "contract_hygiene_not_ported"
     CONTRACT_HYGIENE_NOT_READ = "contract_hygiene_not_read"
     HYGIENE_NOT_PORTED = CONTRACT_HYGIENE_NOT_PORTED

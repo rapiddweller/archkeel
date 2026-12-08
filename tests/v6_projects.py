@@ -50,7 +50,7 @@ def project(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode() if isinstance(text, str) else text)
-    (root / "archkeel.toml").write_text(f'[scan]\n{SCANS[language]}contract = "{CONTRACT}"\n')
+    (root / "archkeel.toml").write_text(f'[scan]\n{SCANS[language]}')
     fields: dict[str, Any] = {"rules": rules or []}
     if declarations:
         fields["declarations"] = declarations
@@ -98,3 +98,9 @@ def approve(root: Path, kind: str, sites: list[dict[str, Any]]) -> None:
     document.setdefault("declarations", {})["window_patterns"] = patterns
     path.write_text(json.dumps(document))
     commit_tree(root)
+
+
+def replace_once(text: str, old: str, new: str) -> str:
+    """Replace `old` in `text`, and fail when `old` is absent: a vacuous edit proves nothing."""
+    assert old in text, f"{old!r} is not in the text"
+    return text.replace(old, new)

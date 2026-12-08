@@ -39,7 +39,7 @@ def plant(root: Path) -> Path:
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     components = [component("root", ["app"], exact=True)] + [
         component(name, [f"app.{name}"]) for name in ("argument_markers", "build_tools", "tools")
@@ -73,7 +73,7 @@ def test_the_json_detail_of_a_cycle_gives_its_closed_path_and_its_sorted_members
     locations = result["frame"]["locations"]
     sites = [locations[step["evidence"]] for step in path]
     assert [f"{site['path']}:{site['line']}" for site in sites] == SITES
-    # The identity that the baseline reads stays the sorted set (AD-546).
+    # The identity stays the sorted set (AD-546).
     assert detail["source"] == "argument_markers -> build_tools -> root -> tools"
 
 

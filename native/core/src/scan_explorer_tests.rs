@@ -10,7 +10,7 @@ use super::*;
 #[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
 fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {
     let root = fixture_repository("compiler-topology", "P-rust-story");
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let components = contract["components"].as_array_mut().unwrap();
     components[0]["packages"] = json!([]);
@@ -222,4 +222,24 @@ fn an_observed_rust_failure_does_not_publish_a_pass_premise() {
     assert_eq!(finding["evidence"], json!(["EVD-16509ae02c1b203b"]));
     assert_eq!(finding["evidence_origin"], "observed");
     assert!(frame["premises"].get(rule).is_none());
+}
+
+/// A single scan names no part: the frame of one part carries no `part` key in any row (the rows of a system run do).
+#[test]
+fn a_single_part_frame_has_no_part_key() {
+    let root = fixture_repository("single-part-untagged", "Q-approved-window");
+    let mut request = request(&root);
+    request["explorer"] = json!(true);
+    request["topology"] = json!(true);
+    let (frame, _) = frame(&request);
+    assert_eq!(frame["outcome"], "completed");
+    assert!(!frame["explorer"].as_array().unwrap().is_empty());
+    assert!(!frame["coverage"].as_array().unwrap().is_empty());
+    // The coverage row keeps its old `"part": null`; no row names a part.
+    let text = frame.to_string();
+    assert!(
+        !text.contains("\"part\":\""),
+        "a single part is tagged: {text}"
+    );
+    assert_eq!(frame["coverage"][0]["part"], Value::Null);
 }

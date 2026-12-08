@@ -31,7 +31,7 @@ IMPORT3 = "import { a } from '../../../a/a';\nexport const hidden = a;\n"
 # The scan of the whole repository: the walk meets the linked output directory before `src`.
 ROOT_TOML = (
     '[scan]\nlanguage = "typescript"\nroots = ["."]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+    'tsconfig = "tsconfig.json"\n'
 )
 # A file value that starts with this marker is a symbolic link to the rest of the value.
 LINK = "-> "

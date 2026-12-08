@@ -10,6 +10,7 @@ import pytest
 from core_support import runtime_status
 from test_cli_native_python_imports import BASE, command, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
+from v6_projects import replace_once
 
 from archkeel.cli import core_only
 from archkeel.cli.core_arguments import Options
@@ -184,7 +185,7 @@ def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
     assert ("app.client" in details) is observed
 
 
-def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Path, tmp_path: Path):
+def test_fixed_load_cannot_be_declared_away(release_core: Path, tmp_path: Path):
     source = "import importlib\nimportlib.import_module('app')\n"
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
     path = root / "architecture-contract.json"
@@ -196,13 +197,6 @@ def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Pa
         ]
     }
     path.write_text(json.dumps(contract))
-    clean = root / "clean.json"
-    client = root / "src/app/client.py"
-    client.write_text("import os\n")
-    command(release_core, root, "--json", "--write-baseline", clean.name)
-    assert clean.is_file()
-    client.write_text(source)
-    baseline = root / "accept.json"
     result = verdict(release_core, root)
     assert result["exit_code"] == 1
     assert rows(result)[FIXED] == "FAIL"
@@ -210,16 +204,6 @@ def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Pa
         gap["kind"] == "trojan_horse_reach.unmatched" and "not applied" in gap["reason"]
         for gap in result["gaps"]
     )
-    written = command(release_core, root, "--json", "--write-baseline", baseline.name)
-    assert written.returncode == 2
-    refused = json.loads(written.stdout)
-    assert rows(refused)[FIXED] == "FAIL"
-    assert refused["baseline"]["exit_code"] == 1
-    assert refused["refusal"]["kind"] == "baseline_not_written"
-    assert not baseline.exists()
-    compared = verdict(release_core, root, "validate", "--baseline", clean.name)
-    assert compared["exit_code"] == 1
-    assert compared["baseline"]["state"] == "not_compared"
 
 
 @pytest.mark.parametrize("replaced", [False, True])
@@ -319,11 +303,9 @@ def test_two_parts_qualify_the_fixed_load_before_explaining_it(
     if collision:
         contract["rules"][0]["id"] = collision
     (root / "right.json").write_text(json.dumps(contract))
-    (root / "right.toml").write_text(
-        config.replace("architecture-contract.json", "right.json")
-        .replace('"src"', '"second"')
-        .replace('"app"', '"other"')
-    )
+    right_config = replace_once(config, "architecture-contract.json", "right.json")
+    right_config = replace_once(right_config, '"src"', '"second"')
+    (root / "right.toml").write_text(replace_once(right_config, '"app"', '"other"'))
     parts = [
         {
             "id": name,
@@ -350,7 +332,7 @@ def test_two_parts_qualify_the_fixed_load_before_explaining_it(
         )
         result = json.loads(done.stdout)
         assert done.returncode == result["exit_code"] == 2
-        assert result["refusal"]["kind"] == "core_error"
+        assert result["refusal"]["kind"] == "collection_refused"
         assert f"id is reserved: {collision}" in result["refusal"]["message"]
         assert "frame" not in result
         return

@@ -60,10 +60,6 @@ GAP_KINDS: Final = {
     "trojan_horse_reach.repeated": "a trojan horse with more than one declared reach",
     "trojan_horse_reach.invalid": "a declared trojan horse reach that cannot apply",
     "trojan_horse_reach.inside": "a declared trojan horse reach in an inside contract",
-    "budget.unknown": "a declared budget that has no baseline value to compare with",
-    "budget.exceeded": "a measured budget that is above the baseline",
-    "baseline.invalid": "a baseline file that is not valid",
-    "baseline.older_schema": "a baseline file from release 4.0.1",
 }
 #: What to do after a refusal, by the kind of the refusal (the JSON keeps the machine kind).
 FIXES: Final = {
@@ -75,7 +71,6 @@ FIXES: Final = {
     "not_on_this_development_line": "use the release named above, or leave this option out.",
     "core_error": "run again; if it repeats, keep the output and report it with the version.",
     "internal_error": "run again with --verbose and report what it prints; it is a fault.",
-    "baseline_not_written": "fix the refused part named above, then write the baseline again.",
     "parse_work_limit": (
         "the file is larger or deeper than the scan reads; split it, or leave it out of the scan "
         "roots."
@@ -119,9 +114,7 @@ def _refused_part(message: str) -> _RefusedPart | None:
 PART_FIXES: Final = {
     _RefusedPart.CONFIG: "create archkeel.toml (`archkeel init` drafts one) or pass --config PATH.",
     _RefusedPart.ROOT: "run inside a Git work tree, or pass --root PATH to one.",
-    _RefusedPart.CONTRACT: (
-        "check `contract` under [scan] in archkeel.toml and that the file exists."
-    ),
+    _RefusedPart.CONTRACT: ("check that the root node `.archkeel.json` exists below the root."),
     _RefusedPart.SYSTEM: "check the system document that --config names, and its parts.",
     _RefusedPart.TYPE_REACH: "set ARCHKEEL_FACTS_CACHE to a directory that the scan can write.",
 }
@@ -162,9 +155,28 @@ _OS_ERRORS: Final = (
 )
 
 
+_CONTRACT_FILE: Final = re.compile(
+    r"^contract: (?:directory contract: )?"
+    r'(?:"(?P<quoted>[^"]+)"|(?P<plain>[^\s"]+)): (?P<cause>.+)$'
+)
+
+
+def _contract_edit(message: str) -> str | None:
+    """`edit <file>: <what to write>` for a refused contract file that the message names."""
+    found = _CONTRACT_FILE.match(message)
+    if found is None:
+        return None
+    path = found["quoted"] or found["plain"]
+    if not path.endswith(".json"):
+        return None
+    return f"edit {path}: {contract_fix(found['cause'])}"
+
+
 def fix_for(kind: str, message: str) -> str | None:
     """What to do after a refusal: a refused scan by the part its message names, else by kind."""
     if kind == "collection_refused":
+        if (edit := _contract_edit(message)) is not None:
+            return edit
         part = _refused_part(message)
         if part is _RefusedPart.CONFIG:
             return _config_fix(message)
@@ -195,8 +207,10 @@ _NUMBERS: Final = re.compile(r"\s*\((?:#|AD-)\d+(?:[^)]*)\)|\bAD-\d+\b|\s#\d+\b"
 _PREFIXES: Final = ("collect: unsupported: ", "unsupported: ")
 
 
-_REQUIRES: Final = '{"component": "model", "rationale": "why this part uses the other"}'
-_SCHEMA: Final = "schema/architecture-contract.schema.json"
+_REQUIRES: Final = (
+    '{"component": "model", "rationale": "why this part uses the other", "through": []}'
+)
+_SCHEMA: Final = "schema/archkeel-contract-6.schema.json"
 _JSON_AT: Final = re.compile(r"line (\d+) column (\d+)")
 _SHAPES: Final = re.compile(r"^(?P<path>\S+) must be (?P<what>.+)$")
 
@@ -212,6 +226,17 @@ def contract_fix(message: str) -> str:
         return f"write {shape['what']} there, for example {_REQUIRES}."
     if shape:
         return f"write {shape['what']} at {shape['path']}; the fields are in {_SCHEMA}."
+    wrong = re.match(r"invalid type: (?P<found>.+?), expected (?P<what>.+?)(?: at line|$)", message)
+    if wrong and "struct Grant" in wrong["what"]:
+        return f"write a grant object there, for example {_REQUIRES}."
+    if wrong:
+        return (
+            f"write {wrong['what']} there instead of {wrong['found']}; the fields are in {_SCHEMA}."
+        )
+    if message.startswith("SM") and "which no node declares" in message:
+        return "name the id of a component that a node declares, or add the node of that component."
+    if message.startswith("SM"):
+        return f"change the node so that rule {message.split()[0]} of {_SCHEMA} holds."
     if message.endswith("fields mismatch") or message.endswith("is missing"):
         return f"give that object exactly the fields that {_SCHEMA} lists, no other."
     return f"correct that part of the contract; its form is in {_SCHEMA}."

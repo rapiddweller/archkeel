@@ -31,7 +31,6 @@
 
 use std::sync::Arc;
 
-use archkeel_contract::BudgetName;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
 use crate::ownership::in_scope;
@@ -54,8 +53,6 @@ pub struct Settings {
     roots: Option<Vec<String>>,
     door_rules: bool,
     file_sizes: Arc<FileSizeInventory>,
-    /// The declared budgets that a checked baseline compares in this run: each has a value in the file and in the run.
-    compared_budgets: Vec<BudgetName>,
 }
 
 /// The evidence of the contract file and the digest of the bytes that it cites.
@@ -88,22 +85,7 @@ impl Settings {
             roots: None,
             door_rules: false,
             file_sizes: Default::default(),
-            compared_budgets: Vec::new(),
         }
-    }
-
-    /// The same settings with the budgets that the baseline of the run compares (AD-1090). Such a
-    /// budget is decided by the comparison, so the profile does not hold the run for it.
-    pub fn with_compared_budgets(self, compared_budgets: Vec<BudgetName>) -> Self {
-        Settings {
-            compared_budgets,
-            ..self
-        }
-    }
-
-    /// The budgets for which the shell supplies a comparison.
-    pub fn compared_budgets(&self) -> &[BudgetName] {
-        &self.compared_budgets
     }
 
     /// The linked scan reports windows separately from the door verdict of each rule.

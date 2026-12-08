@@ -135,15 +135,29 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
 }
 
 /// The held references outside the namespace of the configuration (`reference.namespace`).
-pub(crate) fn namespace(contract: &Contract, namespace: &str, sdk: &[String]) -> Vec<Finding> {
-    if namespace.is_empty() {
+pub(crate) fn namespace(
+    contract: &Contract,
+    namespaces: &[String],
+    sdk: &[String],
+) -> Vec<Finding> {
+    if namespaces.iter().any(String::is_empty) {
         return Vec::new();
     }
+    // One namespace for one part; the namespaces of all parts for a system: a reference of any part is inside.
+    let named = match namespaces {
+        [one] => format!("namespace {one}"),
+        many => format!("the namespaces {}", many.join(", ")),
+    };
     held(contract, sdk)
         .into_iter()
-        .filter(|(_, value)| !in_scope(value.split(':').next().unwrap_or_default(), namespace))
+        .filter(|(_, value)| {
+            let module = value.split(':').next().unwrap_or_default();
+            !namespaces
+                .iter()
+                .any(|namespace| in_scope(module, namespace))
+        })
         .map(|(pointer, value)| {
-            let claim = format!("The reference is outside namespace {namespace}.");
+            let claim = format!("The reference is outside {named}.");
             (GapKind::ReferenceNamespace, pointer, value, claim)
         })
         .collect()

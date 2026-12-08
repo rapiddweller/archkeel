@@ -58,7 +58,7 @@ def scan(root: Path, binary: Path, loads: list[str], public: list[str], extra: b
         "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
         "archkeel.toml": (
             '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\n'
+            ''
         ),
     }
     for name, text in files.items():

@@ -115,7 +115,7 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
 ) -> None:
     real = core_only.exchange
 
-    def other(binary: str, kind: str, request: bytes, stderr_sink: list[bytes]) -> Any:
+    def other(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
         answer = real(binary, kind, request, stderr_sink)
         stderr_sink[:] = [stderr]
         return answer
@@ -135,7 +135,7 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
 def test_a_run_that_did_not_ask_for_timings_reads_no_standard_error(
     core_binary: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def noisy(binary: str, kind: str, request: bytes) -> Any:
+    def noisy(binary: str, kind: str, request: bytes, **_kw) -> Any:
         assert "timings" not in json.loads(request)
         return real(binary, kind, request)
 

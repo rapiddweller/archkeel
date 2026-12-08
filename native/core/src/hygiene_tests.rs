@@ -22,7 +22,7 @@ const PAGE: &str = "# Page\n<!-- archkeel-component-graph -->\n```mermaid\nflowc
 #[test]
 fn construct_hygiene_and_the_ruling_share_each_assessment() {
     let root = fixture_repository("construct-once", "S-python-open-contract");
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["rules"] = json!([("NO-ASSERT", "assert"), ("NO-SETATTR", "setattr")].map(
         |(id, construct)| rule(
@@ -91,10 +91,9 @@ fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
         documents,
         usable.as_ref(),
         Err(missing),
-        "app",
+        &["app".to_owned()],
         &[],
         "architecture-contract.json",
-        false,
     )
 }
 

@@ -106,6 +106,7 @@ impl Assembly {
             parts: Parts {
                 explorer: Vec::new(),
                 measures: None,
+                measures_state: None,
                 file_sizes: BTreeMap::new(),
                 topology: None,
                 explain: None,
@@ -122,12 +123,12 @@ impl Assembly {
                     contract: ContractCheck::Rules(BTreeMap::new()),
                     reply: ReplyCheck::Files(0),
                     collect: None,
+                    parts: Vec::new(),
                 },
                 locations: BTreeMap::new(),
                 collection_gaps: Vec::new(),
                 contract_digest,
                 gaps: Vec::new(),
-                baseline: None,
                 system: None,
                 part_of: None,
             },
@@ -214,7 +215,7 @@ impl Assembly {
         &mut self,
         part: &str,
         unsupported: RuleReasons,
-        gaps: &mut Vec<crate::baseline_frame::GapRow>,
+        gaps: &mut Vec<crate::gap_rows::GapRow>,
     ) -> Result<(), String> {
         match unsupported {
             RuleReasons::Each(reasons) => {

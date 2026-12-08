@@ -23,7 +23,7 @@ for the evidence each collector can provide.
 A config without `language` selects the Python profile. There is no partial PASS.
 The shell refuses legacy saved-report inputs, focused-report options, amendments and
 `--write-graph` by name with exit 2.
-Use `validate --baseline` and `validate --write-baseline` for [baselines](#baselines).
+`validate --baseline` and `validate --write-baseline` are retired: the shell refuses them by name with exit 2 ([baselines](#baselines)).
 
 Release 4.0.1 has the Python engine: `check`, `init`, full reports and baselines for Python,
 Dart and TypeScript projects. It has no Rust profile, `explore`, Studio, stories or views.
@@ -42,8 +42,10 @@ The options of `archkeel.toml`:
 [scan]
 roots = ["src"]
 namespace = "app"
-contract = "architecture-contract.json"
 ```
+
+The contract tree is found from the root: the node files `.archkeel.json`. The key `contract` was
+removed in 5.0; a configuration that holds it is refused by name.
 
 Roots are repository-relative, nonoverlapping and not globs. With Python
 `namespace = ""`, module names are relative to their import roots. The
@@ -185,9 +187,7 @@ Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 In JSON, a refusal has the field `refusal` with `kind` and `message`. A command refusal has no frame. A collection refusal or a failed file write keeps its frame. In text, it starts with `REFUSED:`.
 The result of a run that gave a frame also has `refusals`, which lists each refusal in order;
 `refusal` is the first. A run that could not write a file keeps its frame.
-With `--baseline`, exit 2 means that every UNKNOWN is accepted, so only a verdict of the core gives it.
-A refusal, and a baseline file that was not written, exit 1 with `--baseline` and 2 without
-it ([AD-731](architecture/decisions/ad-731-under-a-baseline-only-a-verdict-exits-2.md)).
+Only a verdict of the core gives exit 0 or 1. A refusal, and a file that was not written, exit 2.
 A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN with the gap `rule_kind_not_ported`.
 
 <a id="core-only-architecture-gate"></a>
@@ -210,7 +210,7 @@ monotonic clock, AD-878). `core_seconds` is the time inside the core, not the ti
 `prepare` includes compiler-facts preparation when the scan needs it.
 Standard output, the verdict and the report do not change. A scan that the core refuses, also in one part of a system
 run, writes no file. `--timings` creates a new file and never replaces one: a name that exists (also as a link) is
-refused before the scan, and so is a name that `--output` or `--write-baseline` also names. Give each run a new
+refused before the scan, and so is a name that `--output` also names. Give each run a new
 name, for example `--timings "timings-$(date +%s).json"`.
 `report --json` gives the verdict frame as JSON, and `--text` gives the text summary.
 Neither stdout form is a complete `architecture.json` or an HTML report.
@@ -250,49 +250,12 @@ This safe file output requires POSIX directory handles; other platforms refuse f
 
 ### Baselines
 
-`validate --baseline PATH` compares the run with a baseline file. `validate --write-baseline PATH`
-writes the baseline of the run (schema 1.5.0). `PATH` names a regular file below the root, not an
-absolute or parent path. The two options cannot name the same file. Run `--write-baseline` once,
-review the file, and keep it in the repository.
-
-| What the run has against the file | State | Exit code |
-|---|---|---|
-| A violation, a gap or a budget that the file does not have, or a higher count | `drift` | 1 |
-| An accepted entry that the run no longer has, or a lower count (the file is stale) | `drift` | 1 |
-| The file is absent, outside the repository, damaged or unsorted | `invalid` | 1 |
-| No difference, and the run has at least one UNKNOWN | `current` | 2 |
-| No difference, and no UNKNOWN | `current` | 0 |
-| A refused part of the run (reply, contract, section, report), or a refused scan | `not_compared` | 1 |
-| `--write-baseline` on a run with a refused part: no file is written | `not_written` | 1 with `--baseline`, else the exit code of the run |
-
-The file lists each accepted UNKNOWN as `kind`, `subject` and `reason`, with a `count` above 1.
-A rule row has the rule id as subject, so a new rule that is UNKNOWN for an accepted cause is a new
-entry: write the file again and review the diff. A rule can have several causes, and the file lists
-all of them (schema 1.5.0, [AD-1330](architecture/decisions/ad-1330-a-baseline-keys-every-cause-of-a-rule.md)):
-resolving the first cause is a `gone` entry, never a new one. A file of schema 1.4.0 lists the first
-cause only and is compared on that cause; write it again once to get the full list. A collector gap is
-matched by its exact kind, subject and reason.
-There is no line, evidence id or digest, so an unrelated edit does not change an entry. An accepted
-UNKNOWN stays UNKNOWN: the rule row, the run status and the exit code keep the word, and the text
-says `accepted UNKNOWN entries`. UNKNOWN never exits 0. Accepted violations are known debt: they do
-not make the exit code 1.
-A file of schema 1.4.0 compares the budgets `cycle_edges`, `private_crossings`, `calls_unresolved`,
-`typing_positions` and `untyped_private_accesses`. A budget above its ceiling is `drift`, exit 1.
-A budget that the contract declares and the file lacks is also `drift`, exit 1. A budget that the
-run does not measure is the gap `budget.unmeasured`, exit 2. A file of schema 1.0.0 to 1.3.0 is
-read; it accepts no UNKNOWN, and its three call and typing budgets give
-`baseline.budget_of_older_schema`, exit 2. The status can read `FAIL` with exit 2: the status names
-the worst verdict, the exit code names the gate, and each violation of such a run is accepted
-([AD-1090](architecture/decisions/ad-1090-baseline-1-4-0-compares-the-three-call-and-type-budgets.md)).
-A run that declares `measurement_budgets` and compares with no baseline gets the row `budget.unknown`. The JSON result has a
-`baseline` object with `state`, `exit_code`, `accepted_unknowns`, `new`, `gone` and `gaps`
-([AD-546](architecture/decisions/ad-546-a-baseline-accepts-an-unknown-by-what-it-is-and-the-core-compares-it-both-ways.md)).
-
-A baseline of schema 1.0.0 to 1.3.0 comes from release 4.0.1. The text names that, prints the one
-command that writes it again (`archkeel validate --write-baseline <file>`), and says which parts the
-core does not read: the budgets `calls_unresolved`, `typing_positions` and `untyped_private_accesses`,
-and the amendment file of the project. The text and the page also show the call measure: how many
-calls the core resolved, with the percentage, and how many targets remain open. A proven violation yields FAIL even if another call has an open target.
+The violation baseline is retired in 5.0 (`--baseline`, `--write-baseline`, the baseline file and the
+`baseline` object of the result). The shell refuses both options by name with exit 2, and the core
+refuses the request fields as unknown. A rising measure used to fail against the baseline. The
+replacement is the verdicts of the rules themselves: the cycle rules, `file_size` and the coupling and
+facade budgets (`max_names`). A numeric ratchet is not carried into 5.0. The measurement budgets
+`declarations.measurement_budgets` are retired with it, because they had no value of their own.
 
 `check` always refuses and names each check it cannot run: its expectation, lock, Git and host checks need #1103.
 No failure falls back to Python.

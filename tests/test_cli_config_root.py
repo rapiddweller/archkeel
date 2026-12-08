@@ -20,7 +20,7 @@ from test_cli_core_only_scan import command
 from archkeel.cli import core_only
 from archkeel.cli.core_json import CoreError
 
-SCAN = '[scan]\nroots = ["."]\nnamespace = "app"\ncontract = "c.json"\n'
+SCAN = '[scan]\nroots = ["."]\nnamespace = "app"\n'
 
 
 def _repository(root: Path) -> Path:
@@ -41,7 +41,7 @@ def _sent(
     """The scan request of a command line, or the JSON refusal when the shell sends none."""
     requests: list[dict[str, object]] = []
 
-    def exchange(_binary: str, _kind: str, request: bytes) -> tuple[bytes, int]:
+    def exchange(_binary: str, _kind: str, request: bytes, **_: object) -> tuple[bytes, int]:
         requests.append(json.loads(request))
         raise CoreError("stop after the request")
 

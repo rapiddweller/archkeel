@@ -14,7 +14,8 @@ from test_cli_core_only_scan import command
 ROOT = Path(__file__).parents[1]
 
 
-@pytest.mark.parametrize("fixture", ["F-architecture", "E-runtime"])
+# E-runtime is a marker-6 tree now: the 3.x schema check below applies to F-architecture only.
+@pytest.mark.parametrize("fixture", ["F-architecture"])
 def test_migrated_fixture_loads(core_binary: Path, fixture: str) -> None:
     with materialized(case(f"fixture/{fixture}")) as root:
         contract = root / (

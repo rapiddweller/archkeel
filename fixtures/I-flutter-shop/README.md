@@ -30,3 +30,7 @@ Dart shared UML does not express final/sealed modifiers, generic bounds, mixin-s
 The linked collector proves the inferred static types of nine local constructor bindings in `main`. Their declarations omit annotations. Direct `main`-to-binding references, `State.widget`-mediated disposal, a checkout callback tear-off, and Flutter SDK and stream endpoints still need evidence. The collector projects a factory call to its class without proving the call target. The Target uses the reviewed `Class.Class.named` identity for `Order.Order.fromCart`.
 
 Source was inspected at immutable commits; no reference implementation, assets, or generated code were copied. Ente Auth is AGPL-3.0. Future expansion should add one original slice at a time (for example, sync coordination and event handling) and keep plugin/runtime behavior UNKNOWN until its relevant source graph is actually scanned.
+
+## Status in 5.0
+
+The component tree is the v6 directory tree below this root. The deep UML target is not claimed: Dart is import-level in 5.0 (unsupported language capability).

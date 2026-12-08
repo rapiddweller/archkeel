@@ -104,14 +104,7 @@ fn prepared_tree(
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
     if contract::is_directory(bytes) {
-        // One configured path names the contract. A marker-6 contract is the tree under the repository root:
-        // any other path would leave the tree root and the named file apart.
-        if path != archkeel_contract::policy::NODE_FILE {
-            return Err(Error::contract(format!(
-                "the marker-6 contract must be the repository root {}, not {path}",
-                archkeel_contract::policy::NODE_FILE
-            )));
-        }
+        // The path is the root node (`CONTRACT_FILE`): the key `contract` is removed, so no other path exists.
         let reader = files
             .directories(max_bytes)
             .map_err(|refusal| Error::contract(refusal.to_string()))?;
@@ -150,6 +143,20 @@ fn prepared_tree(
     });
     match exceeded {
         Some(reason) => Err(Error::contract(reason)),
-        None => tree.map(|tree| (tree, total)).map_err(Error::contract),
+        None => tree
+            .map(|tree| (tree, total))
+            .map_err(|reason| Error::contract(format!("{path}: {reason}"))),
+    }
+}
+
+#[cfg(test)]
+mod contract_file_tests {
+    /// The collector reads the root node under the name that the contract crate gives it (one name, two crates).
+    #[test]
+    fn the_collector_and_the_contract_crate_name_one_root_node() {
+        assert_eq!(
+            archkeel_collect::CONTRACT_FILE,
+            archkeel_contract::policy::NODE_FILE
+        );
     }
 }

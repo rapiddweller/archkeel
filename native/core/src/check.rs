@@ -102,8 +102,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             sections: Vec::new(),
             namespace: request.namespace,
             roots: request.roots,
-            baseline: false,
-            accept: None,
             report: false,
             html: false,
             part_of: None,
@@ -115,6 +113,8 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             sdk_libraries: Vec::new(),
             scope_hold: None,
             entry_points: None,
+            part_id: None,
+            others: Vec::new(),
         },
         None::<&fn() -> std::time::Duration>,
     )

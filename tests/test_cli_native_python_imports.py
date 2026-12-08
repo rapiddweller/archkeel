@@ -91,7 +91,7 @@ def project(
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
     (root / "archkeel.toml").write_text(
         f'[scan]\nlanguage = "python"\nroots = {roots}\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     contract = {
         "schema_version": "2.2.0",

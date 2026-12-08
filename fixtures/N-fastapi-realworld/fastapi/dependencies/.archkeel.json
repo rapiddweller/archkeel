@@ -1,0 +1,969 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "dependencies",
+  "responsibilities": [
+    "dependencies"
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "_unwrapped_call",
+          "binding": "fastapi.dependencies.models:_unwrapped_call"
+        },
+        {
+          "name": "_impartial",
+          "binding": "fastapi.dependencies.models:_impartial"
+        },
+        {
+          "name": "_get_oauth_scopes",
+          "binding": "fastapi.dependencies.models:_get_oauth_scopes"
+        },
+        {
+          "name": "_get_cache_key",
+          "binding": "fastapi.dependencies.models:_get_cache_key"
+        },
+        {
+          "name": "_uses_scopes",
+          "binding": "fastapi.dependencies.models:_uses_scopes"
+        },
+        {
+          "name": "_is_security_scheme",
+          "binding": "fastapi.dependencies.models:_is_security_scheme"
+        },
+        {
+          "name": "_get_security_scheme",
+          "binding": "fastapi.dependencies.models:_get_security_scheme"
+        },
+        {
+          "name": "_is_gen_callable_cached",
+          "binding": "fastapi.dependencies.models:_is_gen_callable_cached"
+        },
+        {
+          "name": "_is_gen_callable",
+          "binding": "fastapi.dependencies.models:_is_gen_callable"
+        },
+        {
+          "name": "_is_async_gen_callable_cached",
+          "binding": "fastapi.dependencies.models:_is_async_gen_callable_cached"
+        },
+        {
+          "name": "_is_async_gen_callable",
+          "binding": "fastapi.dependencies.models:_is_async_gen_callable"
+        },
+        {
+          "name": "_is_coroutine_callable_cached",
+          "binding": "fastapi.dependencies.models:_is_coroutine_callable_cached"
+        },
+        {
+          "name": "_is_coroutine_callable",
+          "binding": "fastapi.dependencies.models:_is_coroutine_callable"
+        },
+        {
+          "name": "_get_computed_scope",
+          "binding": "fastapi.dependencies.models:_get_computed_scope"
+        },
+        {
+          "name": "ensure_multipart_is_installed",
+          "binding": "fastapi.dependencies.utils:ensure_multipart_is_installed"
+        },
+        {
+          "name": "get_parameterless_sub_dependant",
+          "binding": "fastapi.dependencies.utils:get_parameterless_sub_dependant"
+        },
+        {
+          "name": "_get_flat_body_params",
+          "binding": "fastapi.dependencies.utils:_get_flat_body_params"
+        },
+        {
+          "name": "_get_model_type",
+          "binding": "fastapi.dependencies.utils:_get_model_type"
+        },
+        {
+          "name": "_get_param_model",
+          "binding": "fastapi.dependencies.utils:_get_param_model"
+        },
+        {
+          "name": "_get_flat_fields_from_params",
+          "binding": "fastapi.dependencies.utils:_get_flat_fields_from_params"
+        },
+        {
+          "name": "get_flat_params",
+          "binding": "fastapi.dependencies.utils:get_flat_params"
+        },
+        {
+          "name": "_get_signature",
+          "binding": "fastapi.dependencies.utils:_get_signature"
+        },
+        {
+          "name": "get_typed_signature",
+          "binding": "fastapi.dependencies.utils:get_typed_signature"
+        },
+        {
+          "name": "get_typed_annotation",
+          "binding": "fastapi.dependencies.utils:get_typed_annotation"
+        },
+        {
+          "name": "get_typed_return_annotation",
+          "binding": "fastapi.dependencies.utils:get_typed_return_annotation"
+        },
+        {
+          "name": "get_stream_item_type",
+          "binding": "fastapi.dependencies.utils:get_stream_item_type"
+        },
+        {
+          "name": "get_dependant",
+          "binding": "fastapi.dependencies.utils:get_dependant"
+        },
+        {
+          "name": "add_non_field_param_to_dependency",
+          "binding": "fastapi.dependencies.utils:add_non_field_param_to_dependency"
+        },
+        {
+          "name": "analyze_param",
+          "binding": "fastapi.dependencies.utils:analyze_param"
+        },
+        {
+          "name": "add_param_to_fields",
+          "binding": "fastapi.dependencies.utils:add_param_to_fields"
+        },
+        {
+          "name": "_solve_generator",
+          "binding": "fastapi.dependencies.utils:_solve_generator"
+        },
+        {
+          "name": "solve_dependencies",
+          "binding": "fastapi.dependencies.utils:solve_dependencies"
+        },
+        {
+          "name": "_validate_value_with_model_field",
+          "binding": "fastapi.dependencies.utils:_validate_value_with_model_field"
+        },
+        {
+          "name": "_is_json_field",
+          "binding": "fastapi.dependencies.utils:_is_json_field"
+        },
+        {
+          "name": "_is_empty_file_input",
+          "binding": "fastapi.dependencies.utils:_is_empty_file_input"
+        },
+        {
+          "name": "_get_multidict_value",
+          "binding": "fastapi.dependencies.utils:_get_multidict_value"
+        },
+        {
+          "name": "_request_param_model_to_args",
+          "binding": "fastapi.dependencies.utils:_request_param_model_to_args"
+        },
+        {
+          "name": "request_params_to_args",
+          "binding": "fastapi.dependencies.utils:request_params_to_args"
+        },
+        {
+          "name": "_get_form_union_models",
+          "binding": "fastapi.dependencies.utils:_get_form_union_models"
+        },
+        {
+          "name": "_add_form_union_validators",
+          "binding": "fastapi.dependencies.utils:_add_form_union_validators"
+        },
+        {
+          "name": "_normalize_form_model",
+          "binding": "fastapi.dependencies.utils:_normalize_form_model"
+        },
+        {
+          "name": "_get_form_models",
+          "binding": "fastapi.dependencies.utils:_get_form_models"
+        },
+        {
+          "name": "_get_form_model",
+          "binding": "fastapi.dependencies.utils:_get_form_model"
+        },
+        {
+          "name": "_should_embed_body_fields",
+          "binding": "fastapi.dependencies.utils:_should_embed_body_fields"
+        },
+        {
+          "name": "_extract_form_items",
+          "binding": "fastapi.dependencies.utils:_extract_form_items"
+        },
+        {
+          "name": "_read_file_bytes",
+          "binding": "fastapi.dependencies.utils:_read_file_bytes"
+        },
+        {
+          "name": "_extract_form_body",
+          "binding": "fastapi.dependencies.utils:_extract_form_body"
+        },
+        {
+          "name": "_is_form_model_supplied",
+          "binding": "fastapi.dependencies.utils:_is_form_model_supplied"
+        },
+        {
+          "name": "_extract_form_model",
+          "binding": "fastapi.dependencies.utils:_extract_form_model"
+        },
+        {
+          "name": "request_body_to_args",
+          "binding": "fastapi.dependencies.utils:request_body_to_args"
+        },
+        {
+          "name": "_get_form_model_schema",
+          "binding": "fastapi.dependencies.utils:_get_form_model_schema"
+        },
+        {
+          "name": "_apply_form_body_schema",
+          "binding": "fastapi.dependencies.utils:_apply_form_body_schema"
+        },
+        {
+          "name": "_get_body_field",
+          "binding": "fastapi.dependencies.utils:_get_body_field"
+        },
+        {
+          "name": "get_validation_alias",
+          "binding": "fastapi.dependencies.utils:get_validation_alias"
+        },
+        {
+          "name": "_get_param_aliases",
+          "binding": "fastapi.dependencies.utils:_get_param_aliases"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Dependant",
+      "binding": "fastapi.dependencies.models:Dependant"
+    },
+    {
+      "kind": "opaque",
+      "name": "_CallIdentity",
+      "binding": "fastapi.dependencies.models:_CallIdentity"
+    },
+    {
+      "kind": "opaque",
+      "name": "ParamDetails",
+      "binding": "fastapi.dependencies.utils:ParamDetails"
+    },
+    {
+      "kind": "opaque",
+      "name": "SolvedDependency",
+      "binding": "fastapi.dependencies.utils:SolvedDependency"
+    }
+  ],
+  "modules": [
+    "fastapi.dependencies",
+    "fastapi.dependencies.models",
+    "fastapi.dependencies.utils"
+  ],
+  "constants": [
+    {
+      "name": "inspect",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:inspect"
+    },
+    {
+      "name": "sys",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:sys"
+    },
+    {
+      "name": "Callable",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:Callable"
+    },
+    {
+      "name": "dataclass",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:dataclass"
+    },
+    {
+      "name": "field",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:field"
+    },
+    {
+      "name": "lru_cache",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:lru_cache"
+    },
+    {
+      "name": "partial",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:partial"
+    },
+    {
+      "name": "Any",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:Any"
+    },
+    {
+      "name": "Literal",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:Literal"
+    },
+    {
+      "name": "ModelField",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:ModelField"
+    },
+    {
+      "name": "_DependencyConcurrency",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:_DependencyConcurrency"
+    },
+    {
+      "name": "SecurityBase",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:SecurityBase"
+    },
+    {
+      "name": "DependencyCacheKey",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:DependencyCacheKey"
+    },
+    {
+      "name": "_UsesScopesCache",
+      "type": "object",
+      "binding": "fastapi.dependencies.models:_UsesScopesCache"
+    },
+    {
+      "name": "_CALLABLE_CLASSIFICATION_CACHE_SIZE",
+      "type": "int",
+      "binding": "fastapi.dependencies.models:_CALLABLE_CLASSIFICATION_CACHE_SIZE"
+    },
+    {
+      "name": "dataclasses",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:dataclasses"
+    },
+    {
+      "name": "fastapi_dependencies_utils__inspect",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:inspect"
+    },
+    {
+      "name": "fastapi_dependencies_utils__sys",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:sys"
+    },
+    {
+      "name": "AsyncGenerator",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:AsyncGenerator"
+    },
+    {
+      "name": "AsyncIterable",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:AsyncIterable"
+    },
+    {
+      "name": "AsyncIterator",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:AsyncIterator"
+    },
+    {
+      "name": "fastapi_dependencies_utils__Callable",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Callable"
+    },
+    {
+      "name": "Generator",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Generator"
+    },
+    {
+      "name": "Iterable",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Iterable"
+    },
+    {
+      "name": "Iterator",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Iterator"
+    },
+    {
+      "name": "Mapping",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Mapping"
+    },
+    {
+      "name": "Sequence",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Sequence"
+    },
+    {
+      "name": "AsyncExitStack",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:AsyncExitStack"
+    },
+    {
+      "name": "contextmanager",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:contextmanager"
+    },
+    {
+      "name": "copy",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:copy"
+    },
+    {
+      "name": "deepcopy",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:deepcopy"
+    },
+    {
+      "name": "fastapi_dependencies_utils__dataclass",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:dataclass"
+    },
+    {
+      "name": "fastapi_dependencies_utils__partial",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:partial"
+    },
+    {
+      "name": "Annotated",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Annotated"
+    },
+    {
+      "name": "fastapi_dependencies_utils__Any",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Any"
+    },
+    {
+      "name": "ForwardRef",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:ForwardRef"
+    },
+    {
+      "name": "fastapi_dependencies_utils__Literal",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Literal"
+    },
+    {
+      "name": "Union",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Union"
+    },
+    {
+      "name": "cast",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:cast"
+    },
+    {
+      "name": "get_args",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:get_args"
+    },
+    {
+      "name": "get_origin",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:get_origin"
+    },
+    {
+      "name": "CancelScope",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:CancelScope"
+    },
+    {
+      "name": "params",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:params"
+    },
+    {
+      "name": "fastapi_dependencies_utils__ModelField",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:ModelField"
+    },
+    {
+      "name": "RequiredParam",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:RequiredParam"
+    },
+    {
+      "name": "Undefined",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Undefined"
+    },
+    {
+      "name": "copy_field_info",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:copy_field_info"
+    },
+    {
+      "name": "create_body_model",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:create_body_model"
+    },
+    {
+      "name": "evaluate_forwardref",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:evaluate_forwardref"
+    },
+    {
+      "name": "field_annotation_is_scalar",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:field_annotation_is_scalar"
+    },
+    {
+      "name": "field_annotation_is_scalar_sequence",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:field_annotation_is_scalar_sequence"
+    },
+    {
+      "name": "field_annotation_is_sequence",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:field_annotation_is_sequence"
+    },
+    {
+      "name": "get_cached_model_fields",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:get_cached_model_fields"
+    },
+    {
+      "name": "get_missing_field_error",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:get_missing_field_error"
+    },
+    {
+      "name": "is_bytes_or_nonable_bytes_annotation",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:is_bytes_or_nonable_bytes_annotation"
+    },
+    {
+      "name": "is_bytes_sequence_annotation",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:is_bytes_sequence_annotation"
+    },
+    {
+      "name": "is_scalar_field",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:is_scalar_field"
+    },
+    {
+      "name": "is_uploadfile_or_nonable_uploadfile_annotation",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:is_uploadfile_or_nonable_uploadfile_annotation"
+    },
+    {
+      "name": "is_uploadfile_sequence_annotation",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:is_uploadfile_sequence_annotation"
+    },
+    {
+      "name": "lenient_issubclass",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:lenient_issubclass"
+    },
+    {
+      "name": "sequence_types",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:sequence_types"
+    },
+    {
+      "name": "serialize_sequence_value",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:serialize_sequence_value"
+    },
+    {
+      "name": "value_is_sequence",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:value_is_sequence"
+    },
+    {
+      "name": "BackgroundTasks",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:BackgroundTasks"
+    },
+    {
+      "name": "_asynccontextmanager_with_shielded_exit",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_asynccontextmanager_with_shielded_exit"
+    },
+    {
+      "name": "_contextmanager_with_concurrency_limit",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_contextmanager_with_concurrency_limit"
+    },
+    {
+      "name": "fastapi_dependencies_utils___DependencyConcurrency",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_DependencyConcurrency"
+    },
+    {
+      "name": "asynccontextmanager",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:asynccontextmanager"
+    },
+    {
+      "name": "contextmanager_in_threadpool",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:contextmanager_in_threadpool"
+    },
+    {
+      "name": "fastapi_dependencies_utils__Dependant",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Dependant"
+    },
+    {
+      "name": "fastapi_dependencies_utils___get_cache_key",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_get_cache_key"
+    },
+    {
+      "name": "fastapi_dependencies_utils___get_computed_scope",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_get_computed_scope"
+    },
+    {
+      "name": "fastapi_dependencies_utils___get_oauth_scopes",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_get_oauth_scopes"
+    },
+    {
+      "name": "fastapi_dependencies_utils___is_async_gen_callable",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_is_async_gen_callable"
+    },
+    {
+      "name": "fastapi_dependencies_utils___is_coroutine_callable",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_is_coroutine_callable"
+    },
+    {
+      "name": "fastapi_dependencies_utils___is_gen_callable",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_is_gen_callable"
+    },
+    {
+      "name": "fastapi_dependencies_utils___UsesScopesCache",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_UsesScopesCache"
+    },
+    {
+      "name": "DependencyScopeError",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:DependencyScopeError"
+    },
+    {
+      "name": "logger",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:logger"
+    },
+    {
+      "name": "SecurityScopes",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:SecurityScopes"
+    },
+    {
+      "name": "fastapi_dependencies_utils__DependencyCacheKey",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:DependencyCacheKey"
+    },
+    {
+      "name": "UnionType",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:UnionType"
+    },
+    {
+      "name": "create_model_field",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:create_model_field"
+    },
+    {
+      "name": "get_path_param_names",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:get_path_param_names"
+    },
+    {
+      "name": "AliasChoices",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:AliasChoices"
+    },
+    {
+      "name": "AliasPath",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:AliasPath"
+    },
+    {
+      "name": "BaseModel",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:BaseModel"
+    },
+    {
+      "name": "BeforeValidator",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:BeforeValidator"
+    },
+    {
+      "name": "ConfigDict",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:ConfigDict"
+    },
+    {
+      "name": "GetJsonSchemaHandler",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:GetJsonSchemaHandler"
+    },
+    {
+      "name": "GetPydanticSchema",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:GetPydanticSchema"
+    },
+    {
+      "name": "Json",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Json"
+    },
+    {
+      "name": "Tag",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Tag"
+    },
+    {
+      "name": "FieldInfo",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:FieldInfo"
+    },
+    {
+      "name": "CoreSchema",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:CoreSchema"
+    },
+    {
+      "name": "StarletteBackgroundTasks",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:StarletteBackgroundTasks"
+    },
+    {
+      "name": "run_in_threadpool",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:run_in_threadpool"
+    },
+    {
+      "name": "FormData",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:FormData"
+    },
+    {
+      "name": "Headers",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Headers"
+    },
+    {
+      "name": "ImmutableMultiDict",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:ImmutableMultiDict"
+    },
+    {
+      "name": "QueryParams",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:QueryParams"
+    },
+    {
+      "name": "UploadFile",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:UploadFile"
+    },
+    {
+      "name": "HTTPConnection",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:HTTPConnection"
+    },
+    {
+      "name": "Request",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Request"
+    },
+    {
+      "name": "Response",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:Response"
+    },
+    {
+      "name": "WebSocket",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:WebSocket"
+    },
+    {
+      "name": "is_typealiastype",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:is_typealiastype"
+    },
+    {
+      "name": "multipart_not_installed_error",
+      "type": "str",
+      "binding": "fastapi.dependencies.utils:multipart_not_installed_error"
+    },
+    {
+      "name": "multipart_incorrect_install_error",
+      "type": "str",
+      "binding": "fastapi.dependencies.utils:multipart_incorrect_install_error"
+    },
+    {
+      "name": "_STREAM_ORIGINS",
+      "type": "object",
+      "binding": "fastapi.dependencies.utils:_STREAM_ORIGINS"
+    }
+  ],
+  "requires": [
+    {
+      "component": "comp-api",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api.Body",
+        "api.Cookie",
+        "api.File",
+        "api.Form",
+        "api.Header",
+        "api.Query",
+        "api.Security",
+        "api._asynccontextmanager_with_shielded_exit",
+        "api._build_dependant_with_parameterless_dependencies",
+        "api._build_response_args",
+        "api._check_event_single_line",
+        "api._check_id_valid",
+        "api._check_single_line",
+        "api._contextmanager_with_concurrency_limit",
+        "api._extract_endpoint_context",
+        "api._frontend_dependency_endpoint",
+        "api._frontend_path_specificity",
+        "api._frontend_scope_specificity",
+        "api._get_fastapi_scope",
+        "api._get_resolved_absolute_path",
+        "api._get_scope_effective_route_context",
+        "api._get_scope_included_router",
+        "api._is_frontend_navigation_request",
+        "api._iter_accept_media_types",
+        "api._iter_included_route_candidates",
+        "api._iter_routes_with_context",
+        "api._join_frontend_paths",
+        "api._merge_lifespan_context",
+        "api._normalize_frontend_path",
+        "api._normalize_non_finite_floats",
+        "api._populate_api_route_state",
+        "api._resolve_frontend_check_dir",
+        "api._restore_fastapi_scope_key",
+        "api._split_sse_lines",
+        "api._update_scope",
+        "api._wrap_gen_lifespan_context",
+        "api.contextmanager_in_threadpool",
+        "api.decimal_encoder",
+        "api.deep_dict_update",
+        "api.fastapi_cli__main",
+        "api.fastapi_datastructures__Default",
+        "api.fastapi_exception_handlers__http_exception_handler",
+        "api.fastapi_exception_handlers__request_validation_exception_handler",
+        "api.fastapi_exception_handlers__websocket_request_validation_exception_handler",
+        "api.fastapi_param_functions__Depends",
+        "api.fastapi_param_functions__Path",
+        "api.fastapi_sse__format_sse_event",
+        "api.fastapi_utils__create_model_field",
+        "api.fastapi_utils__generate_unique_id",
+        "api.fastapi_utils__get_value_or_default",
+        "api.fastapi_utils__is_body_allowed_for_status_code",
+        "api.generate_encoders_by_class_tuples",
+        "api.generate_operation_id_for_path",
+        "api.get_path_param_names",
+        "api.get_request_handler",
+        "api.get_websocket_app",
+        "api.isoformat",
+        "api.iter_route_contexts",
+        "api.jsonable_encoder",
+        "api.request_response",
+        "api.run_endpoint_function",
+        "api.serialize_response",
+        "api.websocket_session"
+      ],
+      "modules": [
+        "fastapi.__main__",
+        "fastapi.applications",
+        "fastapi.background",
+        "fastapi.cli",
+        "fastapi.concurrency",
+        "fastapi.datastructures",
+        "fastapi.encoders",
+        "fastapi.exception_handlers",
+        "fastapi.exceptions",
+        "fastapi.logger",
+        "fastapi.param_functions",
+        "fastapi.params",
+        "fastapi.requests",
+        "fastapi.responses",
+        "fastapi.routing",
+        "fastapi.sse",
+        "fastapi.staticfiles",
+        "fastapi.templating",
+        "fastapi.testclient",
+        "fastapi.types",
+        "fastapi.utils",
+        "fastapi.websockets"
+      ]
+    },
+    {
+      "component": "compat",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api._annotation_is_complex",
+        "api._annotation_is_sequence",
+        "api._has_computed_fields",
+        "api._regenerate_error_with_loc",
+        "api.asdict",
+        "api.fastapi__compat_shared__annotation_is_pydantic_v1",
+        "api.fastapi__compat_shared__field_annotation_is_scalar",
+        "api.fastapi__compat_shared__field_annotation_is_scalar_sequence",
+        "api.fastapi__compat_shared__field_annotation_is_sequence",
+        "api.fastapi__compat_shared__is_bytes_or_nonable_bytes_annotation",
+        "api.fastapi__compat_shared__is_bytes_sequence_annotation",
+        "api.fastapi__compat_shared__is_pydantic_v1_model_instance",
+        "api.fastapi__compat_shared__is_uploadfile_or_nonable_uploadfile_annotation",
+        "api.fastapi__compat_shared__is_uploadfile_sequence_annotation",
+        "api.fastapi__compat_shared__lenient_issubclass",
+        "api.fastapi__compat_shared__value_is_sequence",
+        "api.fastapi__compat_v2__copy_field_info",
+        "api.fastapi__compat_v2__create_body_model",
+        "api.fastapi__compat_v2__evaluate_forwardref",
+        "api.fastapi__compat_v2__get_cached_model_fields",
+        "api.fastapi__compat_v2__get_definitions",
+        "api.fastapi__compat_v2__get_flat_models_from_fields",
+        "api.fastapi__compat_v2__get_missing_field_error",
+        "api.fastapi__compat_v2__get_model_name_map",
+        "api.fastapi__compat_v2__get_schema_from_model_field",
+        "api.fastapi__compat_v2__is_scalar_field",
+        "api.fastapi__compat_v2__serialize_sequence_value",
+        "api.field_annotation_is_complex",
+        "api.get_flat_models_from_annotation",
+        "api.get_flat_models_from_field",
+        "api.get_flat_models_from_model",
+        "api.get_model_fields",
+        "api.is_pydantic_v1_model_class",
+        "api.normalize_name"
+      ],
+      "modules": [
+        "fastapi._compat",
+        "fastapi._compat.shared",
+        "fastapi._compat.v2"
+      ]
+    },
+    {
+      "component": "security",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api.fastapi_security_utils__get_authorization_scheme_param"
+      ],
+      "modules": [
+        "fastapi.security",
+        "fastapi.security.api_key",
+        "fastapi.security.base",
+        "fastapi.security.http",
+        "fastapi.security.oauth2",
+        "fastapi.security.open_id_connect_url",
+        "fastapi.security.utils"
+      ]
+    }
+  ]
+}

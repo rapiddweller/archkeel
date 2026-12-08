@@ -100,7 +100,6 @@ there so both engines see a clean Git tree.
 [scan]
 roots = ["datamimic_ce"]
 namespace = "datamimic_ce"
-contract = "benchmark-contract.json"
 ```
 
 **benchmark-contract.json**

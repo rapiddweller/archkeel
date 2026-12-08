@@ -109,15 +109,13 @@ pub(super) struct Frame {
     pub(super) identity: Identity,
     /// Why the run is not decided: the refusal or the scope text of the frame.
     pub(super) cause: String,
-    /// The baseline of the request: its state and the number of accepted UNKNOWN entries (AD-546).
-    pub(super) baseline: Option<(String, u64)>,
-    /// The rule rows that the baseline accepts. Each stays UNKNOWN (AD-546).
-    pub(super) accepted: std::collections::BTreeSet<String>,
     /// The assumption that the collector states for its proofs (AD-540), or empty.
     pub(super) premise: String,
     pub(super) excluded_sources: Vec<String>,
     /// The call counts of the core (#1327), or `None` when it did not measure.
     pub(super) calls: Option<Calls>,
+    /// `NOT_MEASURED` when the run joins several parts, or `None`.
+    pub(super) measures_state: Option<String>,
     /// Each PASS rule that rests on a premise of the contract, with its premises (AD-664, #1549).
     pub(super) premises: BTreeMap<String, Vec<PremiseRow>>,
     /// Findings that do not change the verdict.
@@ -196,6 +194,7 @@ impl Frame {
             premise: text(&frame["premise"]).unwrap_or_default(),
             excluded_sources: field(frame, "excluded_sources"),
             calls: serde_json::from_value(frame["measures"].clone()).ok(),
+            measures_state: text(&frame["measures_state"]),
             premises,
             notes: field(frame, "notes"),
             assuming,
@@ -222,11 +221,6 @@ impl Frame {
                 .unwrap_or_default()
                 .to_owned(),
             part_of: serde_json::from_value(frame["part_of"].clone()).ok(),
-            accepted: field(&frame["baseline"], "accepted_rules"),
-            baseline: frame["baseline"]["state"].as_str().map(|state| {
-                let accepted = frame["baseline"]["accepted_unknowns"].as_u64();
-                (state.to_owned(), accepted.unwrap_or_default())
-            }),
             head,
         }
     }

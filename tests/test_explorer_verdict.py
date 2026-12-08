@@ -148,7 +148,6 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
         "untrusted": True,
         "truncated": False,
     }
-    assert row["accepted_by_baseline"] is False
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
 
 

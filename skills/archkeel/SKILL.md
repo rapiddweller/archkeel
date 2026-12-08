@@ -78,8 +78,9 @@ defines it:
 roots = ["src"]
 namespace = "app"
 language = "typescript"
-contract = "architecture-contract.json"
 ```
+
+The contract tree is found from the repository root (`.archkeel.json`); the key `contract` was removed in 5.0.
 
 `language` is `rust`, `typescript`, `python` or `dart`; a missing value selects `python`. The
 contract lists components, `requires` entries and rules. Rule kinds and selectors are in the

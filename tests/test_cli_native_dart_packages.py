@@ -70,7 +70,7 @@ def project(root: Path, pubspec: str, files: dict[str, str], rules: list[dict[st
         path.write_text(text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "dart"\nroots = ["lib", "packages/other/lib"]\n'
-        'namespace = "shop"\ncontract = "architecture-contract.json"\n'
+        'namespace = "shop"\n'
     )
     contract = {
         "schema_version": "2.2.0",
@@ -177,7 +177,7 @@ def workspace_project(root: Path, files: dict[str, str]) -> Path:
         path.write_text(text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "dart"\nroots = ["app/lib"]\n'
-        'namespace = "shop"\ncontract = "architecture-contract.json"\n'
+        'namespace = "shop"\n'
     )
     contract = {
         "schema_version": "2.2.0",
@@ -259,7 +259,7 @@ def test_a_module_name_of_another_package_is_a_gap_and_never_a_refusal(
         path.write_text(text)
     (tmp_path / "archkeel.toml").write_text(
         f'[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "{namespace}"\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     contract = {
         "schema_version": "2.2.0",
@@ -290,7 +290,7 @@ def test_a_class_under_an_unsupported_sdk_constraint_is_never_a_refusal(
         path.write_text(text)
     (tmp_path / "archkeel.toml").write_text(
         '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "shop"\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     contract = {
         "schema_version": "2.2.0",

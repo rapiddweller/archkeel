@@ -124,7 +124,7 @@ def test_a_real_project_fixture_holds_only_our_files_and_a_full_pin(name: str) -
     files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
     # Our contract, config, graph, pin and README: no source of the project.
     assert not any(file.endswith((".py", ".dart", ".ts")) for file in files), files
-    assert {"SOURCE.json", "archkeel.toml", "architecture-contract.json"} <= set(files)
+    assert {"SOURCE.json", "archkeel.toml", ".archkeel.json"} <= set(files)
 
 
 def test_a_pinned_run_shows_its_pin_and_a_failed_fetch_is_no_result_and_fails_the_build(

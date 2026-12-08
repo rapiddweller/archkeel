@@ -19,7 +19,7 @@ from filelock import FileLock
 
 from archkeel.cli import core_only, native_scan
 from archkeel.cli.core_frame import CoreError, GapKind, read_frame
-from archkeel.cli.core_json import CoreStopped
+from archkeel.cli.core_json import CoreRefused
 
 PEAK_BOUND = 128 * 1024 * 1024
 
@@ -65,10 +65,13 @@ def canonical(root: Path) -> Path:
 
 def project(root: Path, files: int, depth: int, language: str = "typescript") -> dict[str, object]:
     shutil.copytree(ROOT / "fixtures/H-typescript", root)
-    contract_path = root / "architecture-contract.json"
+    contract_path = root / ".archkeel.json"
     contract = json.loads(contract_path.read_text())
-    contract.get("declarations", {}).pop("uml", None)
     if language == "rust":
+        # The TypeScript nodes of the fixture name TypeScript modules: a Rust crate has none.
+        for node in (root / "src").glob("*/.archkeel.json"):
+            node.unlink()
+        contract.pop("requires", None)
         contract["rules"] = [
             rule
             for rule in contract["rules"]
@@ -97,7 +100,7 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
         )
         (root / "src/lib.rs").write_text("".join(f"mod deep{number};\n" for number in range(files)))
         (root / "archkeel.toml").write_text(
-            '[scan]\nlanguage="rust"\nroots=["."]\nnamespace="shop"\ncontract="architecture-contract.json"\n'
+            '[scan]\nlanguage="rust"\nroots=["."]\nnamespace="shop"\ncontract=".archkeel.json"\n'
         )
     text = "(" * depth + "0" + ")" * depth + ";\n"
     for number in range(files):
@@ -116,6 +119,15 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
         "root": str(canonical(root)),
         "config": "archkeel.toml",
     }
+
+
+def generate_lock(root: Path) -> None:
+    """No lock file: no facts, so a Rust run reads UNKNOWN. Cargo never writes one into a scan."""
+    subprocess.run(
+        ["cargo", "generate-lockfile", "--offline", "--manifest-path", str(root / "Cargo.toml")],
+        check=False,
+        capture_output=True,
+    )
 
 
 def measured_scan(
@@ -256,7 +268,8 @@ def test_a_real_scan_work_refusal_has_no_verdict_on_the_default_path(
     assert code == 2 and result["status"] is None
     assert "frame" not in result
     assert result["outcome"] == "command_refused"
-    assert result["refusal"]["kind"] == "core_error"
+    # The shell types the core refusal by its kind, not as a general core error.
+    assert result["refusal"]["kind"] == "parse_work_limit"
     assert "parse_work_limit" in result["refusal"]["message"]
 
 
@@ -271,7 +284,7 @@ def test_the_shell_refuses_a_stopped_frame_without_a_verdict(
     assert frame["mode"] == "verification" and frame["outcome"] == "refused"
     assert "status" not in frame and "rules" not in frame
     assert "parse_work_limit" in frame["reason"]
-    with pytest.raises(CoreStopped):
+    with pytest.raises(CoreRefused):
         read_frame(stdout, code, scan=True, require_protocol=True, request=request)
 
 

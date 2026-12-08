@@ -1,0 +1,80 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "middleware",
+  "responsibilities": [
+    "middleware"
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "AsyncExitStackMiddleware",
+      "binding": "fastapi.middleware.asyncexitstack:AsyncExitStackMiddleware"
+    }
+  ],
+  "modules": [
+    "fastapi.middleware",
+    "fastapi.middleware.asyncexitstack",
+    "fastapi.middleware.cors",
+    "fastapi.middleware.gzip",
+    "fastapi.middleware.httpsredirect",
+    "fastapi.middleware.trustedhost",
+    "fastapi.middleware.wsgi"
+  ],
+  "constants": [
+    {
+      "name": "Middleware",
+      "type": "object",
+      "binding": "fastapi.middleware:Middleware"
+    },
+    {
+      "name": "AsyncExitStack",
+      "type": "object",
+      "binding": "fastapi.middleware.asyncexitstack:AsyncExitStack"
+    },
+    {
+      "name": "ASGIApp",
+      "type": "object",
+      "binding": "fastapi.middleware.asyncexitstack:ASGIApp"
+    },
+    {
+      "name": "Receive",
+      "type": "object",
+      "binding": "fastapi.middleware.asyncexitstack:Receive"
+    },
+    {
+      "name": "Scope",
+      "type": "object",
+      "binding": "fastapi.middleware.asyncexitstack:Scope"
+    },
+    {
+      "name": "Send",
+      "type": "object",
+      "binding": "fastapi.middleware.asyncexitstack:Send"
+    },
+    {
+      "name": "CORSMiddleware",
+      "type": "object",
+      "binding": "fastapi.middleware.cors:CORSMiddleware"
+    },
+    {
+      "name": "GZipMiddleware",
+      "type": "object",
+      "binding": "fastapi.middleware.gzip:GZipMiddleware"
+    },
+    {
+      "name": "HTTPSRedirectMiddleware",
+      "type": "object",
+      "binding": "fastapi.middleware.httpsredirect:HTTPSRedirectMiddleware"
+    },
+    {
+      "name": "TrustedHostMiddleware",
+      "type": "object",
+      "binding": "fastapi.middleware.trustedhost:TrustedHostMiddleware"
+    },
+    {
+      "name": "WSGIMiddleware",
+      "type": "object",
+      "binding": "fastapi.middleware.wsgi:WSGIMiddleware"
+    }
+  ]
+}

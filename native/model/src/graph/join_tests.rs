@@ -235,3 +235,51 @@ fn a_page_load_gap_of_one_part_is_still_a_gap_of_the_page_boundary_in_the_joined
     let joined = Graph::join(vec![one, two]).expect("the parts join");
     assert_eq!(PageBoundary::read(&joined, None).gaps.len(), 1);
 }
+
+#[test]
+fn a_stream_is_complete_only_when_every_part_covers_it_and_the_worse_state_wins() {
+    use archkeel_facts::envelope::{CollectionState::*, ScopeStates};
+    assert_eq!(worse_state(Complete, Complete), Complete);
+    assert_eq!(worse_state(Complete, Partial), Partial);
+    assert_eq!(worse_state(Partial, Complete), Partial);
+    assert_eq!(worse_state(Partial, NotRequested), NotRequested);
+    assert_eq!(worse_state(Unsupported, Complete), Unsupported);
+    assert_eq!(worse_state(Complete, Unsupported), Unsupported);
+    let states = |source, windows| {
+        Some(ScopeStates {
+            source,
+            windows,
+            source_calls: Complete,
+        })
+    };
+    let joined = |a, b| {
+        let (mut one, mut two) = (first(), second());
+        one.observed.scope_states = a;
+        two.observed.scope_states = b;
+        Graph::join(vec![one, two])
+            .expect("the parts join")
+            .observed
+            .scope_states
+    };
+    assert_eq!(
+        joined(states(Complete, Complete), states(Complete, Partial)),
+        states(Complete, Partial)
+    );
+    // A part that states no collection state leaves none: nothing states that the system is covered.
+    assert_eq!(joined(states(Complete, Complete), None), None);
+}
+
+#[test]
+fn the_system_is_linked_only_when_every_part_is() {
+    let linked = |a, b| {
+        let (mut one, mut two) = (first(), second());
+        one.linked = a;
+        two.linked = b;
+        Graph::join(vec![one, two])
+            .expect("the parts join")
+            .linked()
+    };
+    assert!(linked(true, true));
+    assert!(!linked(true, false));
+    assert!(!linked(false, true));
+}

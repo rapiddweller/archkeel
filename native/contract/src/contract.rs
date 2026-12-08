@@ -5,9 +5,8 @@
 //! `parse_contract`: the checks run in the order of the Python parser, so that the first error
 //! has the same kind in both parsers.
 
-use crate::budgets::check_interface_budgets;
 use crate::component::parse_component;
-use crate::declarations::{budgets, declarations_object, finish, later_records, record_ids};
+use crate::declarations::{declarations_object, finish, later_records, record_ids};
 use crate::document::{classify, Contract, ParsedContract};
 use crate::error::{invalid, ErrorKind, ParseError, Parsed};
 use crate::graph::check_declared_graph;
@@ -71,8 +70,6 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
     let rules = parse_rules(version, rules_raw)?;
     check_labels(&components)?;
     check_rule_components(&components, &rules)?;
-    let (facades, pairs) = records.as_ref().map(budgets).unwrap_or_default();
-    check_interface_budgets(&components, &rules, facades, pairs)?;
     check_unique_ids(&components, records.as_ref(), &rules)?;
     let schema = given(root, "$schema")
         .map(|value| nonempty(value, "contract.$schema"))

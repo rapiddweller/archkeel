@@ -21,7 +21,6 @@ use archkeel_collect::{Identity, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_store::Ingested;
 
-use crate::baseline_frame;
 use crate::contract::{RunTree, Usable};
 use crate::contract_result::ContractResult;
 #[cfg(test)]
@@ -32,7 +31,7 @@ use crate::scan_contracts::{self, Preflight, PreparedScan};
 #[path = "scan_system.rs"]
 mod system_scan;
 pub(crate) use system_scan::in_process;
-use system_scan::{baseline_input, part_of, PartOfRequest};
+use system_scan::{part_of, PartOfRequest};
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 #[cfg(any(test, feature = "harness"))]
@@ -71,16 +70,14 @@ struct ScanRequest {
     /// Give the seconds of the phases on standard error (#659). The frame does not change.
     #[serde(default)]
     timings: bool,
-    /// The repository path of the baseline file to compare with (AD-546).
-    #[serde(default)]
-    baseline: Option<String>,
-    /// Write the baseline of this run: the frame carries the bytes (AD-546).
-    #[serde(default)]
-    write_baseline: bool,
     /// The system document that this configuration is a part of, and the page of the system: the
     /// report page names them and links up (E4, #1451).
     #[serde(default)]
     part_of: Option<PartOfRequest>,
+    /// Verify the whole contract tree: each part collects with its own `archkeel.toml`, the parts join into one model,
+    /// and Eval decides once (D1).
+    #[serde(default)]
+    system: bool,
     /// The document revision that the caller read, for `contract_edit`.
     #[serde(default)]
     expected_revision: Option<String>,
@@ -193,6 +190,9 @@ fn of_request(
     if let dual_run::RunMode::Discovery = mode {
         return discover(request, identity, clock);
     }
+    if request.system {
+        return parts_run(request, identity, clock);
+    }
     match archkeel_collect::read_system(identity) {
         Ok(Some(_)) if request.part_of.is_some() => {
             let reason = "collect: unsupported: --part-of names the system of one part; this configuration is a system document";
@@ -210,12 +210,8 @@ fn discover(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if request.baseline.is_some() || request.write_baseline || request.part_of.is_some() {
-        return refused(
-            request,
-            "Discovery does not read a baseline or a system contract",
-        )
-        .map_err(Into::into);
+    if request.part_of.is_some() {
+        return refused(request, "Discovery does not read a system contract").map_err(Into::into);
     }
     let prepared =
         archkeel_collect::LanguagePrepared::prepare(identity, None, clock, request.explorer)
@@ -265,6 +261,14 @@ fn one(
         .map_err(Into::into)
 }
 
+#[cfg(test)]
+#[path = "scan_parts_tests.rs"]
+mod parts_tests;
+
+#[path = "scan_parts.rs"]
+mod parts_part;
+use parts_part::parts_run;
+
 #[path = "scan_system_run.rs"]
 mod system_run_part;
 use system_run_part::system_run;
@@ -288,16 +292,15 @@ fn collect_scan(
     let scanned = collector.collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
-            let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
             let mut evaluated = decide(
                 scanned,
                 contracts,
                 request,
-                accept,
                 part_of,
                 system_part,
+                None,
                 clock,
             )?;
             evaluated.timings.prepare += prepared;
@@ -309,16 +312,18 @@ fn collect_scan(
     }
 }
 
-/// The run of a scan that `archkeel-collect` completed.
+/// The run of a scan that `archkeel-collect` completed. `joined` names the primary part of a system run and its
+/// further parts.
 fn decide(
     scanned: Scanned,
     contracts: (Usable, u64),
     options: &ScanRequest,
-    accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
     system_part: Option<&str>,
+    joined: Option<(String, Vec<dual_run::ExtraPart>)>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
+    let (part_id, others) = joined.map_or((None, Vec::new()), |(id, others)| (Some(id), others));
     let reading = clock.map(|now| now());
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
@@ -372,8 +377,6 @@ fn decide(
             sections: Vec::new(),
             namespace,
             roots,
-            baseline: false,
-            accept,
             report: false,
             html: options.html,
             part_of,
@@ -393,6 +396,8 @@ fn decide(
             documents: Some(documents),
             scope_hold,
             entry_points,
+            part_id,
+            others,
             sdk_libraries: archkeel_store::sdk_libraries(&library_key)
                 .into_iter()
                 .map(str::to_owned)

@@ -66,7 +66,7 @@ def tree(root: Path, source: str, *, requires_only: bool = False) -> Path:
     files = {
         "archkeel.toml": (
             '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+            'tsconfig = "tsconfig.json"\n'
         ),
         "tsconfig.json": '{"compilerOptions": {"strict": true}, "include": ["src"]}',
         "docs/target.md": GRAPH,

@@ -45,15 +45,6 @@ impl Serialize for Declarations<'_> {
         if presence.compat {
             map.serialize_entry("compat", &value.compat)?;
         }
-        if presence.measurement_budgets {
-            map.serialize_entry("measurement_budgets", &value.measurement_budgets)?;
-        }
-        if let Some(budgets) = &value.facade_budgets {
-            map.serialize_entry("facade_budgets", budgets)?;
-        }
-        if let Some(budgets) = &value.coupling_budgets {
-            map.serialize_entry("coupling_budgets", budgets)?;
-        }
         match (&value.uml, self.1) {
             (Some(target), Some(presence)) => {
                 map.serialize_entry("uml", &crate::node_uml::UmlDocument(target, presence))?

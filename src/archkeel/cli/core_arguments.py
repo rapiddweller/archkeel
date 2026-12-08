@@ -61,7 +61,7 @@ REMOVED_OPTIONS: Final = frozenset(
 # The 5.0 command that replaces a removed option. Release 4.0.1 cannot read a 5.0 config, so it is
 # no remedy. The tests parse each command here, so each refusal names a command that runs.
 _REPLACEMENTS: Final[dict[str, tuple[str, ...]]] = {
-    "--against": ("validate", "--baseline", "FILE"),
+    "--against": ("validate", "--json"),
     "--full": ("report", "--json"),
     "--input": ("report", "--json"),
     "--only": ("report", "--json"),
@@ -126,10 +126,9 @@ class Options(argparse.Namespace):
     output: Path | None = None
     timings: Path | None = None
     format: str = "html"
-    baseline: str | None = None
-    write_baseline: str | None = None
     no_init: bool = False
     part_of: str | None = None
+    system: bool = False
     system_href: str | None = None
     port: int = 0
     no_open: bool = False
@@ -224,16 +223,6 @@ def _new_file_path(flag: str, value: str) -> Path:
     return path
 
 
-def _baseline_path(value: str) -> str:
-    """A baseline path below the root, in the form that the core reads (AD-546)."""
-    path = PurePosixPath(value.replace("\\", "/"))
-    if not value or path.is_absolute() or ".." in path.parts or path.name in {"", "."}:
-        raise argparse.ArgumentTypeError(
-            "a baseline path must name a file below the root, not an absolute or parent path"
-        )
-    return path.as_posix()
-
-
 def _document_path(value: str) -> str:
     """A system document below the root, in the form that the core reads (E4)."""
     path = PurePosixPath(value.replace("\\", "/"))
@@ -287,10 +276,8 @@ def parse(argv: Sequence[str]) -> Options:
             architecture.add_argument("--target", action="store_true")
         if command in {Command.VALIDATE, Command.REPORT}:
             parser.add_argument("--no-init", action="store_true")
+            parser.add_argument("--system", action="store_true")
             parser.add_argument("--timings", type=partial(_new_file_path, "--timings"))
-        if command is Command.VALIDATE:
-            parser.add_argument("--baseline", type=_baseline_path)
-            parser.add_argument("--write-baseline", type=_baseline_path)
         if command is Command.REPORT:
             parser.add_argument("--topology", action="store_true")
             parser.add_argument("--output", type=partial(_file_path, "--output"))
@@ -314,16 +301,15 @@ def parse(argv: Sequence[str]) -> Options:
         if options.root is not None:
             raise ValueError("use either a project path or --root, not both")
         options.root = options.project
-    if options.baseline is not None and options.baseline == options.write_baseline:
-        raise ValueError(
-            "--baseline and --write-baseline name the same file; "
-            "compare with one file and write another, or use --write-baseline alone"
-        )
     if any(arg == "--format" or arg.startswith("--format=") for arg in argv) and not options.output:
         raise ValueError("--format needs --output; no report file was written")
     if options.timings is not None and options.output is not None:
         if options.timings.resolve() == options.output.resolve():
             raise ValueError("--output and --timings name the same file; use two names")
+    if options.system and options.part_of is not None:
+        raise ValueError(
+            "--system and --part-of exclude each other: a system run is no part of one"
+        )
     if options.system_href is not None and options.part_of is None:
         raise ValueError("--system-href needs --part-of: name the system document of this part")
     if options.part_of is not None and (options.output is None or options.format != "html"):

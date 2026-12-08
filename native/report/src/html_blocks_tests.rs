@@ -407,30 +407,13 @@ fn the_page_wraps_a_long_term_and_the_folds_print_open() {
 }
 
 #[test]
-fn an_accepted_unknown_keeps_the_word_unknown_and_says_accepted() {
+fn a_retired_baseline_key_of_a_frame_shows_nothing() {
     let mut frame = unknown_frame();
-    frame["baseline"] = json!({"state": "current", "accepted_unknowns": 12});
+    frame["baseline"] =
+        json!({"state": "current", "accepted_unknowns": 12, "accepted_rules": ["A"]});
     let page = document(&frame);
     assert!(page.contains("<h1>Verdict: UNKNOWN</h1>"));
-    assert!(page.contains(
-        "Baseline: current. 12 UNKNOWN entries accepted by the baseline; the status stays UNKNOWN, and an accepted UNKNOWN is not a pass."
-    ));
-    assert!(!page.contains("<h1>Verdict: PASS</h1>"));
-    assert!(!document(&unknown_frame()).contains("Baseline:"));
-}
-
-#[test]
-fn a_rule_row_that_the_baseline_accepts_says_accepted_and_the_others_do_not() {
-    let mut frame = unknown_frame();
-    frame["baseline"] = json!({"state": "drift", "accepted_unknowns": 1, "accepted_rules": ["A"]});
-    let page = document(&frame);
-    assert_eq!(
-        page.matches("accepted by the baseline, still UNKNOWN")
-            .count(),
-        1
-    );
-    assert!(page.contains(">A</span> (complete requires) <span class=\"caption rp-acc\">(accepted"));
-    assert!(!document(&unknown_frame()).contains("still UNKNOWN"));
+    assert!(!page.contains("Baseline:") && !page.contains("accepted by the baseline"));
 }
 
 // AD-630 (#1325): each number on the page is a count of its list. The heading of the causes, the

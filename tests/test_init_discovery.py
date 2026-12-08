@@ -156,7 +156,9 @@ def test_the_skeleton_names_the_root_and_one_component_for_each_crate(tmp_path: 
     assert plan.components == [(f"native/{n}", f"archkeel-{n}") for n in ("core", "eval", "orphan")]
     assert plan.root_id == "native"
     # The root holds no `scan` block: the scan roots are the part of `archkeel.toml` alone.
-    assert 'contract = ".archkeel.json"' in plan.config and 'roots = ["native"]' in plan.config
+    assert 'roots = ["native"]' in plan.config
+    # The key `contract` is removed in 5.0: the tree is found from the root, so init writes none.
+    assert "contract" not in plan.config
 
 
 def test_a_named_area_that_does_not_exist_is_refused(tmp_path: Path) -> None:
@@ -506,3 +508,52 @@ def test_the_draft_as_the_contract_authorizes_no_import(
     (repo / SIDECAR).write_text(json.dumps(sidecar))
     with_sidecar = _verdict(repo, release_core, monkeypatch)
     assert _without_git(with_sidecar) == _without_git(without)
+
+
+# --- the draft never reads its own outputs --------------------------------------------------------
+
+
+def _scan_files(root: Path, binary: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, int]:
+    """The status of the run and the number of files that the scan read."""
+    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        core_only.run(["validate", "--root", str(root), "--json"])
+    result = json.loads(output.getvalue())
+    return result["status"], result["frame"]["self_test"]["reply"]["files"]
+
+
+def test_the_outputs_of_init_are_never_scanned(
+    tmp_path: Path,
+    release_core: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Integrity: a draft that scanned `archkeel.toml` or the sidecar would change its own evidence.
+    The scan reads the sources of the layout only: the outputs inside a scanned root change neither
+    the files that it reads nor the verdict. (A `.archkeel.json` is a node of the contract: read as
+    contract, never as source; a copy of the root would be a duplicate id.)"""
+    from archkeel.cli import init_discovery
+    from tests.test_cli_auto_init import cargo_workspace
+
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    root = cargo_workspace(tmp_path / "ws")
+    assert core_only.run(["init", "--root", str(root), "--json"]) == 0
+    _commit(root)
+    status, files = _scan_files(root, release_core, monkeypatch)
+    assert files > 0
+    # A second init finds the files and replaces none.
+    assert core_only.run(["init", "--root", str(root), "--json"]) == 2
+    # Plant: the other outputs of init inside a scanned root, as a copy of the real one.
+    source_dir = root / "crates/core-a/src"
+    (source_dir / "archkeel.toml").write_text((root / "archkeel.toml").read_text())
+    sidecar = '{"schema": "archkeel-draft-1", "proposed_grants": []}'
+    (source_dir / SIDECAR).write_text(sidecar)
+    _commit(root)
+    assert _scan_files(root, release_core, monkeypatch) == (status, files)
+    # Mutation: a source module in the same folder IS read, so the count above is sensitive.
+    (source_dir / "extra.rs").write_text("pub fn extra() {}\n")
+    lib = source_dir / "lib.rs"
+    lib.write_text("mod extra;\n" + lib.read_text())
+    _commit(root)
+    assert _scan_files(root, release_core, monkeypatch)[1] == files + 1

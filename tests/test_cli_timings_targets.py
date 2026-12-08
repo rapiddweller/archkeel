@@ -98,22 +98,6 @@ def test_an_output_and_a_timings_file_cannot_be_one_new_file(built: Path, tmp_pa
     assert not (tmp_path / "same.html").exists()
 
 
-def test_a_baseline_and_a_timings_file_cannot_be_one_new_file(built: Path) -> None:
-    with case_root(HONEST) as root:
-        before = _bytes(root)
-        done = command(
-            built / f"archkeel-core{SUFFIX}",
-            root,
-            "--write-baseline",
-            "new.json",
-            "--timings",
-            str(root / "new.json"),
-            cwd=root,
-        )
-        _refused(done, "name the same file")
-        assert _bytes(root) == before
-
-
 def test_a_new_file_is_created_once_and_a_second_run_does_not_replace_it(
     built: Path, tmp_path: Path
 ) -> None:
@@ -137,7 +121,7 @@ def test_a_file_that_appears_during_the_run_is_not_replaced(
     real = core_only.exchange
     target = tmp_path / "timings.json"
 
-    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes]) -> Any:
+    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
         answer = real(binary, kind, request, stderr_sink)
         if racer == "file":
             target.write_bytes(SENTINEL)
@@ -178,5 +162,6 @@ def test_a_refused_scan_writes_no_timings_file_and_is_no_error(built: Path, tmp_
     with case_root(HONEST) as root:
         (root / "archkeel.toml").write_text("[scan\n", encoding="utf-8")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--timings", str(target))
-    assert done.returncode == 2 and "UNKNOWN" in done.stdout, done.stdout + done.stderr
+    # AD-735: a refusal has no verdict.
+    assert done.returncode == 2 and "command_refused" in done.stdout, done.stdout + done.stderr
     assert not target.exists()

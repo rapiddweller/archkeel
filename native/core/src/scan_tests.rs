@@ -61,7 +61,7 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
 
 /// Keep the TypeScript fixture within the import-level profile.
 fn import_only(root: &Path) {
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract.as_object_mut().unwrap().remove("declarations");
     fs::write(path, contract.to_string()).unwrap();
@@ -168,7 +168,7 @@ pub(crate) fn request(root: &Path) -> serde_json::Value {
     })
 }
 
-fn frame(request: &serde_json::Value) -> (Value, bool) {
+pub(crate) fn frame(request: &serde_json::Value) -> (Value, bool) {
     let answered = answer(request.to_string().as_bytes()).unwrap();
     (Value::Object(answered.frame), answered.names_a_gap)
 }
@@ -216,7 +216,11 @@ fn the_core_runs_the_collector_and_derives_the_request() {
 
 fn attribute_repository(name: &str) -> Scratch {
     let root = repository(name);
-    fs::write(root.join("archkeel.toml"), "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\ncontract = \"architecture-contract.json\"\n").unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
     let files = [
         ("crates/Cargo.toml", "[workspace]\nmembers = [\"example\", \"mac\"]\nresolver = \"2\"\n"),
         ("crates/example/Cargo.toml", "[package]\nname = \"example\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[dependencies]\nmac = { path = \"../mac\" }\n"),
@@ -241,7 +245,7 @@ fn attribute_repository(name: &str) -> Scratch {
         "include_type_checking": true,
         "rationale": "The hidden edge must not pass.", "provenance": ["docs/a.md"], "decided_by": "architect"});
     fs::write(
-        root.join("architecture-contract.json"),
+        root.join(".archkeel.json"),
         json!({"schema_version": "2.1.0", "components": [component], "rules": [rule]}).to_string(),
     )
     .unwrap();
@@ -331,7 +335,7 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
         "pub mod helper { pub fn serialize<S: serde::Serializer>(_: &u8, s: S) -> Result<S::Ok, S::Error> { s.serialize_u8(0) } }",
     )
     .unwrap();
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["rules"][0]["source"] = json!("app.example.a");
     contract["rules"][0]["target"] = json!("app.example.b");
@@ -349,7 +353,7 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
     // edge stay PASS. A glob import of the alias makes `Default` ambiguous: rustc refuses the
     // code, the compiler facts fail and every row is UNKNOWN. A fixture without the alias passes.
     let root = attribute_repository("glob-derive");
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let rules = contract["rules"].as_array_mut().unwrap();
     rules.push(json!({"id": "ASSIGNED", "kind": "complete_assignment", "source": "app",
@@ -471,61 +475,4 @@ fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
     }
     assert_eq!(before["rules"], after["rules"]);
     assert_eq!(before["self_test"]["reply"], after["self_test"]["reply"]);
-}
-
-#[test]
-fn the_core_loads_a_nested_contract_tree_once_before_collection() {
-    let root = repository("inside");
-    let path = root.join("architecture-contract.json");
-    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    contract.as_object_mut().unwrap().remove("declarations");
-    for item in contract["components"].as_array_mut().unwrap() {
-        if item["label"] == "domain" {
-            item["inside"] = json!("inside.json");
-        }
-    }
-    fs::write(&path, contract.to_string()).unwrap();
-    let starts = super::COLLECTION_STARTS.get();
-    let (missing, _) = frame(&request(&root));
-    assert_eq!(missing["outcome"], "refused");
-    assert!(missing["reason"].as_str().unwrap().contains("inside.json"));
-    assert_eq!(super::COLLECTION_STARTS.get(), starts);
-    let component = json!({"id": "C-0", "label": "c0",
-        "packages": ["shop.src.domain"], "responsibilities": ["Own it."],
-        "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"],
-        "inside": "nested.json"});
-    let rule = json!({"id": "IN", "kind": "complete_assignment", "source": "shop.src.domain",
-        "rationale": "r", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"});
-    let inside = json!({"schema_version": "2.2.0", "components": [component], "rules": [rule]});
-    let nested = json!({"schema_version": "2.2.0", "components": [], "rules": []});
-    fs::write(root.join("inside.json"), inside.to_string()).unwrap();
-    fs::write(root.join("nested.json"), nested.to_string()).unwrap();
-
-    let mut root_only = request(&root);
-    root_only["root_only"] = json!(true);
-    let (refused, _) = frame(&root_only);
-    assert_eq!(refused["outcome"], "refused");
-    assert!(refused["reason"].as_str().unwrap().contains("inside.json"));
-    assert_eq!(super::COLLECTION_STARTS.get(), starts);
-
-    let parses = archkeel_contract::parse_count();
-    let capability_decisions = crate::scan_contracts::CAPABILITY_DECISIONS.get();
-    let (read, _) = frame(&request(&root));
-    assert_eq!(archkeel_contract::parse_count(), parses + 3);
-    assert_eq!(
-        crate::scan_contracts::CAPABILITY_DECISIONS.get(),
-        capability_decisions + 1
-    );
-    assert_eq!(super::COLLECTION_STARTS.get(), starts + 1);
-    let rules = read["self_test"]["contract"]["rules"].as_object().unwrap();
-    assert!(rules.keys().any(|rule| rule.ends_with("IN")), "{read}");
-    let files = &read["self_test"]["collect"]["contract_files"];
-    for (path, body) in [
-        ("architecture-contract.json", contract),
-        ("inside.json", inside),
-        ("nested.json", nested),
-    ] {
-        let digest = archkeel_facts::identity::sha256_hex(body.to_string().as_bytes());
-        assert_eq!(files[path], digest, "{read}");
-    }
 }

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""One project root for `init`, auto-init, the configuration reason, the baseline and the request.
+"""One project root for `init`, auto-init, the configuration reason and the request.
 
 The root is an explicit `--root`, else the top of the Git work tree (AD-735). A baseline that a
 run writes is the file that the same run reads back, and `init` drafts where `validate` reads.
@@ -19,6 +19,7 @@ from test_cli_core_only_scan import command
 
 from archkeel.cli import core_only, init_discovery
 from archkeel.cli.core_binding import ProjectRoot, RootMode
+from tests.plant_project import plant
 from tests.test_cli_auto_init import cargo_workspace
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
@@ -42,16 +43,6 @@ def _core(built: Path, root: Path, *flags: str) -> tuple[int, dict[str, object]]
     done = command(built / f"archkeel-core{SUFFIX}", root, "--json", *flags)
     assert "Traceback" not in done.stderr, done.stderr
     return done.returncode, json.loads(done.stdout)
-
-
-def test_a_baseline_written_with_an_explicit_root_is_read_back(built: Path, tmp_path: Path) -> None:
-    sub = _nested(tmp_path)
-    code, result = _core(built, sub, "--write-baseline", "b.json")
-    assert code == 0, result
-    assert (sub / "b.json").is_file() and not (tmp_path / "b.json").exists()
-    code, result = _core(built, sub, "--baseline", "b.json")
-    assert code == 0, result
-    assert result["baseline"]["state"] == "current"  # type: ignore[index]
 
 
 def test_init_in_a_folder_of_a_work_tree_drafts_at_the_top(
@@ -82,7 +73,8 @@ def test_the_configuration_reason_looks_where_the_core_looked(
     done = command(built / f"archkeel-core{SUFFIX}", tmp_path, *flags)
     message = json.loads(done.stdout)["refusal"]["message"]
     assert done.returncode == 2
-    assert "the file does not exist" in message, message
+    assert "other.toml does not exist" in message, message
+    assert "omit --config to use archkeel.toml" in message
     assert "exists but cannot be read" not in message
 
 
@@ -104,3 +96,51 @@ def test_absolute_text_header_keeps_the_spelling_of_an_explicit_root(tmp_path: P
     project = ProjectRoot.of(alias, "custom.toml")
     assert project.path == target.resolve()
     assert project.named(tmp_path / "other") == (str(alias), str(alias / "custom.toml"))
+
+
+def _refusal(root: Path, *flags: str, release_core: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    done = command(release_core, root, "--json", *flags)
+    return json.loads(done.stdout)["refusal"]["message"]
+
+
+def test_an_absent_default_configuration_says_so_and_names_init(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = plant(tmp_path)
+    message = _refusal(root, release_core=release_core, monkeypatch=monkeypatch)
+    assert "the file does not exist" in message and "run `archkeel init`" in message
+
+
+def test_an_absent_explicit_configuration_names_the_file_and_the_fix(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = plant(tmp_path)
+    message = _refusal(
+        root, "--config", "other.toml", release_core=release_core, monkeypatch=monkeypatch
+    )
+    assert "other.toml does not exist" in message
+    assert "Create it, or omit --config to use archkeel.toml." in message
+    assert "archkeel init" not in message
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX permissions")
+@pytest.mark.parametrize("kind", ["folder", "unreadable"])
+def test_an_unreadable_explicit_configuration_is_not_called_absent(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    root = plant(tmp_path)
+    target = root / "other.toml"
+    if kind == "folder":
+        target.mkdir()
+    else:
+        target.write_text("[scan]\n", encoding="utf-8")
+        target.chmod(0)
+    try:
+        message = _refusal(
+            root, "--config", "other.toml", release_core=release_core, monkeypatch=monkeypatch
+        )
+    finally:
+        target.chmod(0o644) if kind == "unreadable" else None
+    assert "does not exist" not in message
+    assert ("is a folder" if kind == "folder" else "cannot be read") in message

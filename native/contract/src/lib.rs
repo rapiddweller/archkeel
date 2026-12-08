@@ -21,7 +21,6 @@ mod catalog;
 pub use catalog::{
     declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
 };
-mod budgets;
 mod canonical;
 mod component;
 mod construct;
@@ -77,6 +76,8 @@ mod removed;
 mod rule;
 mod rules;
 mod scan_scope;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub use scan_scope::ScanScope;
 mod structure;
 mod trojan_horse_reach;
@@ -105,7 +106,6 @@ pub use model::{
     TargetKind,
 };
 pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
-pub use model_declarations::BudgetName;
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
