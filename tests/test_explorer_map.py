@@ -722,3 +722,82 @@ def test_large_branch_uses_existing_directories_before_file_groups(tmp_path: Pat
     collapsed = next(item for item in result["items"] if item["kind"] == "directory")
     drill = query(path, tmp_path, "map", {"parent": collapsed["id"], "view": "hierarchy"})
     assert len(drill["items"]) == collapsed["module_count"] == 2
+
+
+def test_layer_group_preserves_architectural_parent_and_decodes_relation_names(
+    tmp_path: Path,
+) -> None:
+    topology = {
+        "version": 1,
+        "components": [
+            {"id": "shop", "name": "Shop", "parent": None},
+            {"id": "cli", "name": "CLI", "parent": "shop", "layer": "Edge"},
+            {"id": "model", "name": "Model", "parent": "shop", "layer": "Core"},
+        ],
+        "modules": [
+            {"name": "shop.my_x2d_cli", "path": "src/my-cli.ts", "component": "cli"},
+            {"name": "shop.my_x2d_model", "path": "src/my-model.ts", "component": "model"},
+        ],
+        "edges": [
+            {
+                "id": "e1",
+                "source": "shop.my_x2d_cli",
+                "target": "shop.my_x2d_model",
+                "resolution": "resolved",
+            }
+        ],
+    }
+    path = tmp_path / "layers.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "policy", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "complete",
+    )
+    scene = query(path, tmp_path, "map", {"parent": "component:shop", "view": "components"})
+    by_id = {item["id"]: item for item in scene["items"]}
+    assert by_id["component:cli"]["parent"] == "component:shop"
+    assert by_id["component:cli"]["layer_group"] == '["layer","component:shop","Edge"]'
+    assert by_id["component:model"]["parent"] == "component:shop"
+    assert by_id["component:model"]["layer_group"] == '["layer","component:shop","Core"]'
+    rels = query(path, tmp_path, "relations", {"element": "module:shop.my_x2d_cli"})
+    assert rels["items"][0]["source_name"] == "shop.my-cli"
+    assert rels["items"][0]["target_name"] == "shop.my-model"
+
+
+def test_unscanned_part_components_have_null_module_count(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "system_parts": [
+            {"id": "scanned", "title": "Scanned"},
+            {"id": "unscanned", "title": "Unscanned"},
+        ],
+        "components": [
+            {"id": "used", "name": "Used", "part": "scanned", "parent": None},
+            {"id": "empty", "name": "Empty", "part": "scanned", "parent": None},
+            {"id": "skipped", "name": "Skipped", "part": "unscanned", "parent": None},
+        ],
+        "modules": [
+            {
+                "name": "scanned.mod",
+                "path": "scanned/mod.py",
+                "component": "used",
+                "part": "scanned",
+            }
+        ],
+        "edges": [],
+    }
+    path = tmp_path / "parts.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "policy", "source"),
+        lambda db: populate(
+            db, topology, tmp_path, VerdictRows("PASS", 0, 0, 0, None, {}, (), (), {})
+        ),
+        "complete",
+    )
+    scanned_scene = query(path, tmp_path, "map", {"parent": "part:scanned"})
+    scanned_counts = {item["id"]: item["module_count"] for item in scanned_scene["items"]}
+    assert scanned_counts == {"component:used": 1, "component:empty": 0}
+    unscanned_scene = query(path, tmp_path, "map", {"parent": "part:unscanned"})
+    assert unscanned_scene["items"][0]["module_count"] is None

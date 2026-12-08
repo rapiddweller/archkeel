@@ -2,22 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interfaceItems, interfaceNotice, type DesignScope } from "../../studio/src/design-model/contracts.js";
 import { interfacesForScope, scopeFromPublished } from "../../studio/src/design-interface/design-scope.js";
-import type { DeclaredUml } from "../../studio/src/model/studio-model.js";
 import { CORE, components, declaredUml, item } from "../design_inspector_scope.js";
 
-// The scope of the fixture holds the published contract nodes, so the lookup of UML component ids works.
-// The fixture replies come from a marker-5 Target. Studio reads marker 6 only (S1), so the contracts of these scopes
-// keep the id of each contract, which the UML lookup needs, and nothing else.
 const idOnly = (contracts: DesignScope["contracts"]): DesignScope["contracts"] => new Map([...contracts].map(([key, view]) => {
   const id = typeof view.node === "object" && view.node !== null && !Array.isArray(view.node) ? view.node.id : null;
   return [key, { path: view.path, node: typeof id === "string" ? { id } : null }];
 }));
 const loaded = (): DesignScope => ({ ...CORE(), contracts: idOnly(CORE().contracts), dependencies: [] });
-const noInterface: DeclaredUml = { entities: [], relationships: [] };
-
-function interfacesOf(scope: DesignScope, uml: DeclaredUml | null | undefined) {
-  return interfacesForScope(scope, uml, components).interfaces;
-}
 
 test("a scope that the contract nodes have not reached is not-loaded, not empty", () => {
   const owner = item("component:core");
@@ -27,59 +18,42 @@ test("a scope that the contract nodes have not reached is not-loaded, not empty"
   assert.match(interfaceNotice(scope.scope.interfaces) ?? "", /not loaded/);
 });
 
-test("a measured snapshot without declared UML is unknown and names the reason", () => {
-  // A snapshot publishes no contract documents and no declared UML.
-  const set = interfacesOf({ ...loaded(), contracts: new Map() }, undefined);
-  assert.deepEqual(set, { state: "unknown", reason: "The artifact publishes no declared UML." });
-  assert.match(interfaceNotice(set) ?? "", /not published.*no declared UML/);
+test("a measured snapshot without contract documents is unknown and names the reason", () => {
+  const set = interfacesForScope({ ...loaded(), contracts: new Map() }, undefined, components).interfaces;
+  assert.deepEqual(set, { state: "unknown", reason: "The artifact publishes no contract documents." });
+  assert.match(interfaceNotice(set) ?? "", /not published.*no contract documents/);
 });
 
-test("declared UML with no entity list is unknown, not empty", () => {
-  const set = interfacesOf(loaded(), {});
-  assert.equal(set.state, "unknown");
-});
-
-test("a Target contract that declares no UML is empty", () => {
-  assert.deepEqual(interfacesOf(loaded(), null), { state: "empty" });
-});
-
-test("an empty entity array is empty and never complete", () => {
-  const set = interfacesOf(loaded(), noInterface);
+test("v6 contract documents without provides entries produce empty and ignore legacy declared_uml", () => {
+  const set = interfacesForScope(loaded(), declaredUml, components).interfaces;
   assert.deepEqual(set, { state: "empty" });
-  assert.notEqual(set.state, "complete");
   assert.deepEqual(interfaceItems(set), []);
 });
 
-test("an unpublished component makes the set partial even when no interface remains", () => {
-  const uml: DeclaredUml = {
-    ...noInterface,
-    relationships: [{ id: "ghost-call", kind: "calls", source_id: "ghost", target_id: "evaluation-evaluate" }],
-    entities: [{ id: "evaluation-evaluate", kind: "method", qualified_name: "x.evaluate", parent_id: "evaluation" },
-      { id: "evaluation", kind: "interface", qualified_name: "x.Evaluation" }],
-  };
-  const set = interfacesOf(loaded(), uml);
+test("a refused marker-6 entry makes the set partial and names the cause", () => {
+  const scope = loaded();
+  const contracts = new Map(scope.contracts);
+  contracts.set("component:core", { path: ".archkeel.json", node: { id: "core", provides: "bad" } });
+  const set = interfacesForScope({ ...scope, contracts }, undefined, components).interfaces;
   assert.equal(set.state, "partial");
-  assert.match(set.state === "partial" ? set.reason : "", /ghost/);
-  assert.notEqual(set.state, "empty");
+  assert.match(set.state === "partial" ? set.reason : "", /component:core: provides is not a list/);
 });
 
-test("a declared interface without a provider component is a gap, not a silent drop", () => {
-  const uml: DeclaredUml = { ...noInterface, entities: [{ id: "orphan", kind: "interface", qualified_name: "x.Orphan" }] };
-  const set = interfacesOf(loaded(), uml);
-  assert.equal(set.state, "partial");
-  assert.match(set.state === "partial" ? set.reason : "", /1 declared interface names no provider/);
-});
-
-// Guarantee kept: no declared UML never turns public names into interfaces. The set is unknown and has no item.
-test("without declared UML, no interface is invented from public names", () => {
-  const set = interfacesOf({ ...CORE(), contracts: new Map() }, undefined);
-  assert.equal(set.state, "unknown");
-  assert.deepEqual(interfaceItems(set), []);
-});
-
-test("the full published UML gives a complete set with its items", () => {
-  const set = interfacesOf(loaded(), declaredUml);
+test("v6 contract documents with valid provides produce a complete set", () => {
+  const scope = loaded();
+  const contracts = new Map(scope.contracts);
+  contracts.set("component:core", {
+    path: ".archkeel.json",
+    node: {
+      id: "core",
+      provides: [{
+        id: "evaluation",
+        operations: [{ name: "evaluate", binding: "core.eval:evaluate" }],
+      }],
+    },
+  });
+  const set = interfacesForScope({ ...scope, contracts }, undefined, components).interfaces;
   assert.equal(set.state, "complete");
-  assert.ok(interfaceItems(set).some(entry => entry.id === "evaluation"));
+  assert.ok(interfaceItems(set).some(entry => entry.name === "evaluation"));
   assert.equal(interfaceNotice(set), null);
 });

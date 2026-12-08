@@ -80,7 +80,7 @@ function ExportButton({ text, refusal }: { text: string | null; refusal: string 
     };
   }, [text]);
   return <>
-    <button type="button" className="studio-export" disabled={text === null}
+    <button type="button" className="studio-control studio-export" disabled={text === null}
       title={text === null ? refusal : undefined} onClick={() => link.current?.click()}>Export contract tree</button>
     {url ? <a ref={link} href={url} download="archkeel-contract-tree.json" hidden tabIndex={-1}>Contract tree</a> : null}
   </>;
@@ -167,7 +167,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
           source commit {sourceCommit ?? "not published"} · contract digest {contractDigest ?? "not published"}
         </span>
       </div>
-      <ExportButton text={design.exported} refusal={design.exportRefusal} />
+      {target ? <ExportButton text={design.exported} refusal={design.exportRefusal} /> : null}
       <details className="studio-more" id="studio-more" open={moreOpen} onToggle={event => {
         setMoreOpen(event.currentTarget.open);
         if (!event.currentTarget.open) setRulesOpen(false);

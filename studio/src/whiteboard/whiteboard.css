@@ -72,7 +72,15 @@
   border: 1px solid var(--wb-border);
 }
 .ak-wb-outside dd { margin: 0; text-align: right; }
-.ak-wb-page-count { margin: 0; padding: 5px 12px; border-bottom: 1px solid #263a4d; }
+.ak-wb-page-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 5px 12px;
+  border-bottom: 1px solid #263a4d;
+}
 
 .ak-wb-undrawn { display: inline-block; margin-inline-start: 12px; }
 .ak-wb-undrawn dl { z-index: 3; }
@@ -162,7 +170,7 @@
   border: 1px solid #526779;
   border-radius: 4px;
 }
-.ak-wb-fit-group { font: inherit; }
+.ak-wb-fit-group { font: inherit; margin-inline-start: auto; }
 .ak-wb-views button[aria-pressed="true"], .ak-wb-group-tools button:hover { border-color: var(--wb-focus); }
 
 .ak-wb-layer .ak-wb-group-head {
@@ -206,6 +214,9 @@
 }
 .ak-wb .react-flow__controls-button:hover { background: #2b465a; }
 .ak-wb .react-flow__minimap { background: var(--wb-card); border: 1px solid var(--wb-border); }
+@media (max-width: 1200px) {
+  .ak-wb .react-flow__minimap { display: none; }
+}
 
 .ak-wb-uml-card { width: 300px; overflow-wrap: anywhere; }
 .ak-wb-uml-card[data-uml-kind="interface"] { border-style: dashed; }

@@ -69,6 +69,7 @@ export interface MapItem {
   path?: string | null;
   contract_path?: string;
   layer?: string | null;
+  layer_group?: string;
   layer_rank?: number;
   planned?: boolean | string[] | null;
   is_planned?: boolean;

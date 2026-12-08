@@ -12,7 +12,9 @@ export function cardDetails(item: StudioItem): string[] {
       return [
         ...(published === undefined ? [] : [`${published} public`]),
         ...(planned ? [`${planned} planned`] : []),
-        ...(item.module_count == null ? [] : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`]),
+        ...(item.module_count === null ? ["not measured"]
+          : item.module_count === undefined ? []
+          : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`]),
       ];
     }
     case "method":

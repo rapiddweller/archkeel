@@ -90,7 +90,7 @@ fn assembles_three_levels_without_a_component_for_the_gap() {
     assert_eq!(nested.parent().path().as_deref(), Some("z-orders"));
     let leaf = &nested.contract().components()[0];
     assert_eq!(leaf.id().as_text(), "billing");
-    assert_eq!(leaf.display_name(), "billing-ui");
+    assert_eq!(leaf.display_name(), "billing");
     assert_eq!(
         leaf.path().as_deref(),
         Some("z-orders/subfolder/billing-ui")

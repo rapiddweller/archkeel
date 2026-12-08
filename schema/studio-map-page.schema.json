@@ -253,6 +253,9 @@
             "null"
           ]
         },
+        "layer_group": {
+          "type": "string"
+        },
         "layer_rank": {
           "type": "integer"
         },

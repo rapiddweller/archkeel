@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
-  Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
+  Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, ReactFlow, useNodesInitialized,
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
@@ -47,12 +47,13 @@ function InitialView() {
 
 function Diagram({
   layout, response, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove, edge, bundle,
+  positions, onMove, edge, bundle, onFitGroup,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
   layers: ReturnType<typeof layerOverview>;
   vertical: boolean;
+  onFitGroup: (fit: ((id: string) => void) | null) => void;
 }) {
   const key = `${response.snapshot}:${response.parent}`;
   const items = useMemo(() => pageItems(response), [response]);
@@ -60,7 +61,7 @@ function Diagram({
   const initial = useMemo(() => {
     const groups = new Set(response.groups.map((group) => group.id));
     const outside = new Set(response.stubs.map(item => item.id));
-    const labels = packed ? moduleLabels(response.items) : undefined;
+    const labels = moduleLabels(response.items);
     const placed = new Map(layout.nodes.map((node) => [node.id, node]));
     const childCounts = new Map<string, number>();
     for (const { id, parentId } of layout.nodes) {
@@ -91,7 +92,7 @@ function Diagram({
           item, observed, vertical, outside: outside.has(id), internal: internal.get(id), label: labels?.get(id),
         } }];
     });
-  }, [internal, items, key, layers, layout, observed, packed, positions, response.groups, response.items, response.stubs, vertical]);
+  }, [internal, items, key, layers, layout, observed, positions, response.groups, response.items, response.stubs, vertical]);
   const [nodes, , onNodesChange] = useNodesState<MapNode>(initial);
   const [hovered, setHovered] = useState<string | null>(null);
   // The Workspace owns the selected relation. A single-relation line has the id of its relation.
@@ -129,7 +130,6 @@ function Diagram({
     });
   }, [byId, hovered, inspect, layers, layout, packed, relations, selectedEdge, selectedId, violations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
-  const groups = nodes.filter(({ type }) => type === "scopeGroup");
   const focusSelected = () => {
     if (!selected || !fitView) return;
     const visible = selected.type === "scopeGroup" ? [selected.id] :
@@ -140,7 +140,13 @@ function Diagram({
   };
   return <NodeActions.Provider value={actions}>
     <ReactFlow nodes={shownNodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={mapNodeTypes} edgeTypes={mapEdgeTypes}
-      onInit={(flow) => setFitView(() => flow.fitView)}
+      onInit={(flow) => {
+        setFitView(() => flow.fitView);
+        onFitGroup((id: string) => {
+          const node = flow.getNode(id);
+          if (node) void flow.fitView({ ...fitViewOptions, duration: 180, nodes: [node] });
+        });
+      }}
       nodesConnectable={false} nodesFocusable={false} disableKeyboardA11y deleteKeyCode={null}
       zIndexMode="manual"
       minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
@@ -153,18 +159,6 @@ function Diagram({
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
       <InitialView key={key} />
       <Background gap={20} color="#344557" />
-      {(layers || relations.length > denseRelationLimit) && groups.length > 1 && <Panel position={layers ? "top-right" : "top-left"}>
-        <select className="ak-wb-fit-group" aria-label="Fit group" value={selected?.type === "scopeGroup" ? selected.id : ""}
-          onChange={(event) => {
-            const group = byId.get(event.currentTarget.value);
-            if (!group || !fitView) return;
-            onSelect(group.data.item);
-            void fitView({ ...fitViewOptions, duration: 180, nodes: [group] });
-          }}>
-          <option value="" disabled>Fit group</option>
-          {groups.map(({ id, data }) => <option key={id} value={id}>{itemName(data.item)}</option>)}
-        </select>
-      </Panel>}
       <Controls showInteractive={false}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
           aria-label="Fit selection and connected items" title="Fit selection and connected items">◎</button>}
@@ -188,27 +182,45 @@ export function MapDiagram(props: PageProps) {
   const { graph: input, vertical } = useMemo(() => buildLayoutGraph(page, lines, collapsed), [collapsed, lines, page]);
   const empty = !input.children?.length;
   const layout = usePlacement(empty ? null : input);
+  const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
+  const showFitGroup = (layers || lines.length > denseRelationLimit) && page.groups.length > 1;
   return <>
     <div className="ak-wb-page-count">
-      {drawn.length.toLocaleString()} {grouped
-        ? facet === "declared" ? "permitted dependencies" : "relations in this facet"
-        : layout || empty ? "drawn" : "in this facet"}
-      {grouped && layout && ` · ${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"}`}
-      {" · "}{notDrawn.otherFacet.toLocaleString()} outside this facet
-      {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} with an endpoint off this page`}
+      <span>
+        {drawn.length.toLocaleString()} {grouped
+          ? facet === "declared" ? "permitted dependencies" : "relations in this facet"
+          : layout || empty
+            ? `${drawn.length === 1 ? "relation" : "relations"} drawn`
+            : `${drawn.length === 1 ? "relation" : "relations"} in this facet`}
+        {grouped && layout && ` · ${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"}`}
+        {" · "}{notDrawn.otherFacet.toLocaleString()} {notDrawn.otherFacet === 1 ? "relation" : "relations"} outside this facet
+        {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} with an endpoint off this page`}
+      </span>
       {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
-        <summary>{notDrawn.publisher.toLocaleString()} not drawn by the publisher in this facet</summary>
+        <summary>{notDrawn.publisher.toLocaleString()} {notDrawn.publisher === 1 ? "relation" : "relations"} not shown in this facet</summary>
         <dl>{Array.from(undrawnReasons, ([reason, count]) => <div key={reason}>
           <dt>{reason}</dt><dd>{count.toLocaleString()}</dd>
         </div>)}</dl>
       </details>}
+      {showFitGroup && <select className="ak-wb-fit-group" aria-label="Fit group"
+        value={page.groups.some(group => group.id === props.selectedId) ? (props.selectedId ?? "") : ""}
+        onChange={(event) => {
+          const id = event.currentTarget.value;
+          const group = page.groups.find(candidate => candidate.id === id);
+          if (!group) return;
+          props.onSelect(group);
+          fitGroup?.(id);
+        }}>
+        <option value="" disabled>Fit group</option>
+        {page.groups.map(group => <option key={group.id} value={group.id}>{itemName(group)}</option>)}
+      </select>}
     </div>
     <div className="ak-wb-stage">
       {empty ? <p className="ak-wb-state">No items in this scope.</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
         : layout ? <Diagram {...props} response={page} layout={layout} relations={lines} internal={internal} layers={layers}
-          vertical={vertical} />
+          vertical={vertical} onFitGroup={(fit) => setFitGroup(() => fit)} />
         : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
     </div>
   </>;

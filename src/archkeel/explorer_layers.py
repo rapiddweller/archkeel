@@ -133,5 +133,6 @@ def _layer_groups(
         group = found.setdefault(layer["id"], layer)
         if "layer_rank" in group:
             item["layer_rank"] = group["layer_rank"]
-        item["parent"] = group["id"]
+        # Preserve authoritative architectural `parent`; record visual layer membership separately.
+        item["layer_group"] = group["id"]
     return [group for key, group in found.items() if key not in groups]

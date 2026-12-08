@@ -4,11 +4,8 @@ import type { Workspace } from "../workspace/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 
 export function itemLabel(item: StudioItem, design: boolean, root = false): string {
-  const name = item.display_name ?? item.name;
-  if (!design) return name;
-  if (root) return "System";
-  return name.replace(/(^|-)([a-z])/g, (_match, separator: string, letter: string) =>
-    `${separator ? " " : ""}${letter.toUpperCase()}`);
+  if (design && root) return "System";
+  return item.display_name ?? item.name;
 }
 
 interface TreeRow {

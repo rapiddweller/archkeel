@@ -243,7 +243,7 @@ export async function fetchEvidence(relation: string, limit: number, cursor?: st
 function isItem(value: unknown): value is StudioItem {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.name !== "string" || typeof value.kind !== "string") return false;
-  for (const key of ["path", "display_name", "annotation", "class_kind"]) {
+  for (const key of ["path", "display_name", "annotation", "class_kind", "layer_group"]) {
     if (value[key] !== undefined && typeof value[key] !== "string") return false;
   }
   for (const key of ["parent", "module", "language", "layer", "returns", "source"]) {

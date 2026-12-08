@@ -49,13 +49,16 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
   const [previous, setPrevious] = useState<VerificationPage | null>(null);
-  // The run before this one stays inspectable as history: the server keeps its snapshot.
+  // The run before this one stays inspectable as history only when the server reports a previous run.
   useEffect(() => {
-    if (!available) return;
+    if (!available || !head?.has_previous) {
+      setPrevious(null);
+      return;
+    }
     let active = true;
     void fetchPreviousVerification().then(page => { if (active) setPrevious(page); }, () => { if (active) setPrevious(null); });
     return () => { active = false; };
-  }, [available]);
+  }, [available, head]);
 
   // The diagram needs the result without the panel being open.
   useEffect(() => { if (available) setRequest({ cursor: "" }); }, [available]);

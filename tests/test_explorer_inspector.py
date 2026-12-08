@@ -39,8 +39,7 @@ assert.equal(missing.rows.some(row => ["Layer", "Path", "Status"].includes(row.l
 const published = identity({ id: "f", name: "f", kind: "method", layer: "core", path: "f.rs",
   is_planned: true, module_count: null });
 assert.deepEqual(published.missing, ["language"]);
-assert.equal(published.rows.find(row => row.label === "Modules").value,
-  "not measured: Target has no source verification");
+assert.equal(published.rows.find(row => row.label === "Modules").value, "not measured");
 assert.equal(published.rows.find(row => row.label === "Status").value, "planned");
 const state = { loaded: true, loading: false, failed: false, count: 0,
   hasMore: false, complete: true, reason: null };
@@ -53,7 +52,7 @@ assert.equal(sectionState({ ...state, hasMore: true }).label, "Unknown");
 assert.equal(sectionState({ ...state, failed: true }).label, "Unknown");
 const reason = "Rust call resolution covers direct calls to local functions only.";
 assert.equal(sectionState({ ...state, reason }).label, "Unknown");
-assert.equal(count(null), "not measured: Target has no source verification");
+assert.equal(count(null), "not measured");
 assert.equal(count(0), "0");
 const edge = { kind: "import", resolution: "resolved", origin: "observed_static" };
 const edges = [

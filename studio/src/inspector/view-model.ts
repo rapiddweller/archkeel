@@ -12,12 +12,12 @@ export function surface(item: StudioItem, query: string, limit: number) {
 }
 
 export function count(value: number | null | undefined): string {
-  return value === null ? "not measured: Target has no source verification" :
+  return value === null ? "not measured" :
     value === undefined ? "not established" : String(value);
 }
 
 export function mapConnections(edges: MapEdge[], items: StudioItem[], id: string) {
-  const parents = new Map(items.map(item => [item.id, item.parent]));
+  const parents = new Map(items.map(item => [item.id, item.layer_group ?? item.parent]));
   const inside = (endpoint: string | null) => {
     const seen = new Set<string>();
     for (let key = endpoint; key && !seen.has(key); key = parents.get(key) ?? null) {

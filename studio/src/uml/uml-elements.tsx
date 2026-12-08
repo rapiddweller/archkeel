@@ -118,7 +118,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
       <small className="ak-uml-origin" data-origin="declared">declared</small>
       <small className="ak-uml-verification">{verificationLabel("declared")}</small>
       {card.operations.map(({ identity, name: operation }) => <button key={identity} className="nodrag nopan"
-        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}()</button>)}
+        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}</button>)}
       <small>{surfaceCaption}</small>
     </div>}
   </div>;

@@ -69,9 +69,9 @@ def _groups(
     for group in groups.values():
         members = []
         for item in items:
-            owner = item["parent"]
+            owner = item.get("layer_group", item["parent"])
             while owner in groups and owner != group["id"]:
-                owner = groups[owner]["parent"]
+                owner = groups[owner].get("layer_group", groups[owner]["parent"])
             if owner == group["id"]:
                 members.append(item)
         langs = sorted(
@@ -97,7 +97,7 @@ def _hierarchy_branch(
 ) -> tuple[list[_MapNode], list[_MapNode], list[tuple[str, str]]]:
     children: dict[str, list[_MapNode]] = {}
     for node in nodes:
-        children.setdefault(node["parent"], []).append(node)
+        children.setdefault(node.get("layer_group", node["parent"]), []).append(node)
     items: list[_MapNode] = []
     groups: list[_MapNode] = []
     aliases: list[tuple[str, str]] = []
@@ -144,10 +144,10 @@ def _grouped_branch(
     items, groups, aliases = _hierarchy_branch(parent, nodes)
     if len(items) <= 36 or not groups:
         return items, groups, aliases
-    parents = {group["id"]: group["parent"] for group in groups}
+    parents = {group["id"]: group.get("layer_group", group["parent"]) for group in groups}
     underneath: dict[str, set[str]] = {group["id"]: set() for group in groups}
     for item in items:
-        owner = item["parent"]
+        owner = item.get("layer_group", item["parent"])
         while owner in parents:
             underneath[owner].add(item["id"])
             owner = parents[owner]

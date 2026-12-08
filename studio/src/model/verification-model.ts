@@ -96,6 +96,7 @@ export interface VerificationPage {
   identity_known: boolean;
   // When the snapshot was published (seconds since the epoch).
   run_at: number | null;
+  has_previous?: boolean;
   freshness: "fresh" | "stale" | "unknown";
 }
 

@@ -264,36 +264,50 @@ def _decide(options: Options, mode: OutputMode) -> int:
     return _scan(options, project, binary, mode)
 
 
+def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot) -> int:
+    from .core_explorer import launch_target
+    from .core_target import TargetRefused
+
+    try:
+        return launch_target(options, mode, project, locate_core())
+    except TargetRefused as error:
+        code = exit_for(Outcome.COMMAND_REFUSED, None)
+        if mode is OutputMode.JSON:
+            print(
+                json.dumps(
+                    envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
+                    | {
+                        "issues": error.issues,
+                    }
+                )
+            )
+        else:
+            for issue in error.issues:
+                print(f"{issue['kind']}: {issue['path']}: {issue['message']}")
+        return code
+
+
 def _explore(options: Options, mode: OutputMode) -> int:
-    from .core_explorer import launch, launch_target
+    from .core_explorer import launch
 
     if options.target:
-        from .core_target import TargetRefused
-
-        project = ProjectRoot.top(options.root)
-        try:
-            return launch_target(options, mode, project, locate_core())
-        except TargetRefused as error:
-            code = exit_for(Outcome.COMMAND_REFUSED, None)
-            if mode is OutputMode.JSON:
-                print(
-                    json.dumps(
-                        envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
-                        | {
-                            "issues": error.issues,
-                        }
-                    )
-                )
-            else:
-                for issue in error.issues:
-                    print(f"{issue['kind']}: {issue['path']}: {issue['message']}")
-            return code
+        return _launch_target_mode(options, mode, ProjectRoot.top(options.root))
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     configured = (project.path / project.config).is_file()
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
     if not configured:
+        # Start in Target mode when no explicit mode/config is given and `.archkeel.json` exists.
+        target_project = ProjectRoot.top(options.root)
+        if not options.discovery and (target_project.path / ".archkeel.json").is_file():
+            target_options = copy.copy(options)
+            target_options.target = True
+            print(
+                f"No {project.config} found; starting Studio in Target mode from .archkeel.json.",
+                file=sys.stderr,
+            )
+            return _launch_target_mode(target_options, mode, target_project)
         raise ValueError("Discovery needs a scan configuration; use --config")
     binary = locate_core()
 

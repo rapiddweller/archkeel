@@ -58,7 +58,7 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
   return <div className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     <CardHandles vertical={vertical} />
     <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.kind}`}
-      aria-pressed={selected} title={item.name} onKeyDown={onKeyDown}>
+      aria-pressed={selected} title={name} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className="ak-wb-name">{label ?? name}</strong>
       {details.length > 0 && <span className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
@@ -77,7 +77,7 @@ function GroupCard({ data: { item, observed, vertical, count, countLabel, layer,
     <CardHandles vertical={vertical} />
     <div className="ak-wb-group-head">
       <button className="ak-wb-group-name" type="button" aria-label={`${name}, ${item.kind}`}
-        aria-pressed={selected} title={item.name} onKeyDown={onKeyDown}>
+        aria-pressed={selected} title={name} onKeyDown={onKeyDown}>
         <span className="ak-wb-stereotype">{cardKind(item, observed)}</span>
         <strong className="ak-wb-name">{name}</strong>
       </button>

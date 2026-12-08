@@ -18,6 +18,7 @@ export interface StudioItem {
   planned?: boolean | string[] | null;
   is_planned?: boolean;
   layer?: string | null;
+  layer_group?: string;
   layer_rank?: number;
   stub?: boolean;
   context?: StudioItem[];

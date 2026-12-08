@@ -78,7 +78,8 @@ def _map_layout(
         if not items and layer not in order:
             raise ValueError("unknown map parent")
         for item in items:
-            item["parent"] = parent
+            # Keep architectural `parent`; record visual layer membership separately.
+            item["layer_group"] = parent
             if layer in order:
                 item["layer_rank"] = order.index(layer)
     elif view == "hierarchy" and scope is not None and scope[0] == "part":
@@ -115,7 +116,7 @@ def _focus_projection(
         raise ValueError("unknown map focus")
     by_parent: dict[str, list[str]] = {}
     for item in [*items, *groups]:
-        by_parent.setdefault(item["parent"], []).append(item["id"])
+        by_parent.setdefault(item.get("layer_group", item["parent"]), []).append(item["id"])
     pending = [focus]
     inside: set[str] = set()
     while pending:

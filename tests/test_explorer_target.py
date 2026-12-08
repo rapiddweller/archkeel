@@ -661,3 +661,40 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}
     assert ("X9 obligation", "requires api") in held
     assert ("S8 signature conformity", "calls.fetch") in held
+
+
+def test_studio_dot_auto_starts_target_mode_on_valid_v6_root_and_refuses_invalid_contract(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    from archkeel.cli import core_explorer, core_only
+
+    valid = {
+        "schema": "archkeel-contract-6",
+        "id": "demo",
+        "responsibilities": ["Serve the demo."],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(valid), encoding="utf-8")
+    launched: list[tuple[bool, Path]] = []
+
+    def fake_launch_target(options, mode, project, binary) -> int:
+        launched.append((options.target, project.path))
+        return 0
+
+    monkeypatch.setattr(core_explorer, "launch_target", fake_launch_target)
+    monkeypatch.chdir(tmp_path)
+    code = core_only.run(["studio", "."])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert launched == [(True, tmp_path.resolve())]
+    assert "Target mode" in captured.err
+
+    # Explicit --discovery must never silently fall back to Target mode.
+    code_disc = core_only.run(["studio", ".", "--discovery"])
+    assert code_disc == 2
+
+    # Invalid root .archkeel.json must refuse cleanly via real Target validation, never recover.
+    monkeypatch.undo()
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".archkeel.json").write_text('{"schema":"archkeel-contract-6"}', encoding="utf-8")
+    code_invalid = core_only.run(["studio", ".", "--no-open"])
+    assert code_invalid == 2

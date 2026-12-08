@@ -283,7 +283,7 @@ export function UmlBoard(props: DesignBoardProps) {
     {view === "interface" && interfaceNotice(interfaces) !== null &&
       <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{interfaceNotice(interfaces)}</p>}
     {props.scope.holds.length > 0 && <details className="ak-uml-count" data-holds={props.scope.holds.length}>
-      <summary>{props.scope.holds.length} declared {props.scope.holds.length === 1 ? "item is" : "items are"} held, not checked</summary>
+      <summary>{props.scope.holds.length} declared {props.scope.holds.length === 1 ? "item is" : "items are"} not yet checked by this version</summary>
       <ul>{props.scope.holds.map(hold => <li key={[hold.capability, hold.component, hold.item, hold.field].join("|")}>
         {hold.component} · {hold.item} ({hold.field}): held until {hold.capability}
       </li>)}</ul>

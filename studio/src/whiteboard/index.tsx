@@ -40,8 +40,8 @@ export function Whiteboard(props: WhiteboardProps) {
             <dt>No linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
           </dl>
         </details>
-        <span title="Underlying relations that the publisher does not mark for drawing">
-          {format(publisherNotDrawn)} underlying relations not drawn by the publisher
+        <span title="Measured relations outside this diagram or not drawn on this canvas">
+          {format(publisherNotDrawn)} relations not shown on canvas
         </span>
         {(!response.scope_complete || response.coverage?.complete === false) &&
           <strong className="ak-wb-incomplete">Incomplete scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}

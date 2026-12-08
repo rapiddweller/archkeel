@@ -65,14 +65,18 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   const compact = collapsed.size > 0 || outside.size > 1;
   const routed = packed ? [] : relations;
   const dense = routed.length > denseRelationLimit ? denseSpacing : {};
+  function visualParent(item: StudioItem | undefined) {
+    return item?.layer_group ?? item?.parent;
+  }
   function groupParent(item: StudioItem) {
     // A group with a missing or cyclic parent still has a place on this page.
     const seen = new Set([item.id]);
-    for (let parent = item.parent; parent && groups.has(parent); parent = entries.get(parent)?.parent) {
+    const direct = visualParent(item);
+    for (let parent = direct; parent && groups.has(parent); parent = visualParent(entries.get(parent))) {
       if (seen.has(parent)) return page.parent;
       seen.add(parent);
     }
-    return item.parent && groups.has(item.parent) ? item.parent : page.parent;
+    return direct && groups.has(direct) ? direct : page.parent;
   }
   const ordered = [...entries.values()].sort((a, b) =>
     (b.layer_rank ?? -1) - (a.layer_rank ?? -1) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

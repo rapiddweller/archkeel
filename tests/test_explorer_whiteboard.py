@@ -75,7 +75,8 @@ for (const facet of ["structure", "diff", "unknown", "toString"]) {
 assert.deepEqual(relationSummary(scope_counts), { outside: 35, publisherNotDrawn: 37 });
 assert.deepEqual(cardDetails(a), ["1 public", "1 planned"]);
 assert.deepEqual(cardDetails({ ...a, public_names: undefined }), ["1 public", "1 planned"]);
-assert.deepEqual(cardDetails({ ...b, module_count: null }), []);
+assert.deepEqual(cardDetails({ ...b, module_count: null }), ["not measured"]);
+assert.deepEqual(cardDetails({ ...b, module_count: undefined }), []);
 assert.deepEqual(cardDetails({ kind: "method", parameters: [{ name: "arg", annotation: "T" }],
   returns: "R", signature_complete: false }), ["(arg: T) → R · incomplete"]);
 assert.deepEqual(cardDetails({ kind: "function" }), ["Signature not available"]);

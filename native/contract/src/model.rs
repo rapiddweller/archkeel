@@ -124,8 +124,13 @@ record!(
 );
 
 impl Component {
-    /// The directory name, or the component label when no directory name is available.
+    /// The component id, or the directory name / label when no id is set.
     pub fn display_name(&self) -> &str {
+        // Prefer the explicit contract id over the directory basename so e.g. `src/archkeel` (id "shell") displays as "shell".
+        let id = self.id.as_text();
+        if !id.is_empty() {
+            return id;
+        }
         self.path
             .as_deref()
             .and_then(|path| path.rsplit('/').find(|name| !name.is_empty()))
