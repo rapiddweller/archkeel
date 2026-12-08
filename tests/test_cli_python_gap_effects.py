@@ -89,7 +89,7 @@ def files_pass(**more: str) -> dict[str, str]:
 def test_sys_modules_lookup_keeps_the_runtime_window(
     release_core: Path, tmp_path: Path, key: str
 ) -> None:
-    path = "src/app/client.py"
+    path = "src/app/client/__init__.py"
     source = f"import sys\nvalue = sys.modules.get({key}) is None\n"
     files = {
         "src/app/__init__.py": "",

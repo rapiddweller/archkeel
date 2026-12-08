@@ -166,7 +166,7 @@ def test_a_written_facade_import_passes_when_the_namespace_later_escapes(
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         if window["cause"].startswith("escaped_value:")
     ]
-    assert {"path": "src/app/client.py", "line": 3} in [
+    assert {"path": "src/app/client/__init__.py", "line": 3} in [
         frame["locations"].get(evidence) for evidence in escape["evidence"]
     ]
 
@@ -213,7 +213,7 @@ def test_an_escaped_reexport_keeps_the_bound_package_window(
         window["id"]
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         if window["cause"].startswith("escaped_name:")
-        and {"path": "src/app/client.py", "line": 2}
+        and {"path": "src/app/client/__init__.py", "line": 2}
         in [frame["locations"].get(evidence) for evidence in window["evidence"]]
     ]
     assert escape_ids, (frame["windows"], frame["locations"])
@@ -245,7 +245,7 @@ def test_a_later_public_hop_cannot_grant_an_unpublished_written_entry(
     violation = frame["details"]["INTERFACE"][0]
     assert violation["target"] == "app.facade:run"
     assert frame["locations"][violation["evidence"][0]] == {
-        "path": "src/app/client.py",
+        "path": "src/app/client/__init__.py",
         "line": 1,
     }
 
@@ -273,7 +273,7 @@ def test_a_written_import_from_unpublished_io_contracts_fails(
     violation = frame["details"]["INTERFACE"][0]
     assert violation["target"] == "app.engine.io.contracts:OPTIONAL_TYPE"
     assert frame["locations"][violation["evidence"][0]] == {
-        "path": "src/app/client.py",
+        "path": "src/app/client/__init__.py",
         "line": 1,
     }
 

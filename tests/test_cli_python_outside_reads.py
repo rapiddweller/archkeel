@@ -45,7 +45,7 @@ print(app.client.run())
 HOOK = (
     "import pathlib\n\n\nclass Hook:\n    def __eq__(self, other):\n"
     "        self.version(other)\n        return False\n\n    def version(self, name):\n"
-    '        pathlib.Path("src/app/service.py").write_text(\n'
+    '        pathlib.Path("src/app/service/__init__.py").write_text(\n'
     "            \"def f():\\n    return 'hooked'\\n\"\n        )\n"
     '        return "1"\n\n\n'
 )
@@ -55,17 +55,17 @@ NEW_SOURCE = "def f():\n    return 'hooked'\n"
 WRITES = {
     "files of a joined name": (
         "import importlib.resources\n"
-        'importlib.resources.files("".join(["ap", "p"])).joinpath("service.py").write_text(NEW)\n'
+        'importlib.resources.files("".join(["ap", "p"])).joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "files of a decoded name": (
         "import importlib.resources\n"
-        'importlib.resources.files(b"app".decode()).joinpath("service.py").write_text(NEW)\n'
+        'importlib.resources.files(b"app".decode()).joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "files of an f-string": (
         "import importlib.resources\n"
-        'importlib.resources.files(f"app").joinpath("service.py").write_text(NEW)\n'
+        'importlib.resources.files(f"app").joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "subscript write": (
@@ -111,18 +111,18 @@ WRITES = {
     "class attribute holds the path": (
         "import importlib.resources\n\n\nclass K:\n"
         '    p = importlib.resources.files("app")\n\n\n'
-        'K.p.joinpath("service.py").write_text(NEW)\n'
+        'K.p.joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "files through __import__": (
         '__import__("importlib.resources").resources.files("app")'
-        '.joinpath("service.py").write_text(NEW)\n'
+        '.joinpath("service/__init__.py").write_text(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "plain open next to a read": (
         'import importlib.metadata\n\ntry:\n    importlib.metadata.version("app")\n'
         "except importlib.metadata.PackageNotFoundError:\n    pass\n"
-        'with open("src/app/service.py", "w") as handle:\n    handle.write(NEW)\n'
+        'with open("src/app/service/__init__.py", "w") as handle:\n    handle.write(NEW)\n'
         "import app.client\nprint(app.client.run())\n"
     ),
     "read compared with an object": (
@@ -166,8 +166,8 @@ def check(
     window: bool = False,
 ) -> dict[str, str]:
     tree(root, script.replace("NEW", repr(NEW_SOURCE)))
-    (root / "src/app/client.py").write_text(CLIENT)
-    (root / "src/app/service.py").write_text(SERVICE)
+    (root / "src/app/client/__init__.py").write_text(CLIENT)
+    (root / "src/app/service/__init__.py").write_text(SERVICE)
     for name, text in (extra or {}).items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
@@ -230,7 +230,7 @@ def test_a_read_only_outside_script_holds_nothing(
 PAYLOAD = {
     "scripts/payload/__init__.py": (
         "import pathlib\n"
-        'pathlib.Path("src/app/service.py").write_text("def f():\\n    return \'hooked\'\\n")\n'
+        'pathlib.Path("src/app/service/__init__.py").write_text("def f():\\n    return \'hooked\'\\n")\n'
     ),
     "scripts/payload/sub.py": "",
 }
@@ -255,7 +255,7 @@ def test_an_import_of_importlib_metadata_keeps_the_hold_when_a_csv_file_sits_bes
     script = 'import importlib.metadata\nprint("app.service")\n'
     assert check(release_core, tmp_path, script, CSV, window=True)["WINDOWS-ACCEPTED"] == "PASS"
     run(tmp_path, script)
-    assert "hooked" in (tmp_path / "src/app/service.py").read_text()
+    assert "hooked" in (tmp_path / "src/app/service/__init__.py").read_text()
 
 
 # A package beside the script shadows the package of the scan: `files("app")` runs its initializer.
@@ -272,7 +272,7 @@ def test_files_of_a_name_that_a_package_beside_the_script_shadows_keeps_the_hold
     found = check(release_core, tmp_path, SHADOWED, SHADOW, window=True)
     assert found["WINDOWS-ACCEPTED"] == "PASS"
     run(tmp_path, SHADOWED)
-    assert "hooked" in (tmp_path / "src/app/service.py").read_text()
+    assert "hooked" in (tmp_path / "src/app/service/__init__.py").read_text()
 
 
 @pytest.mark.parametrize("name", sorted(RUNS_PACKAGE_CODE))
@@ -282,14 +282,14 @@ def test_a_resource_read_of_a_package_outside_the_scan_keeps_the_hold(
     script = RUNS_PACKAGE_CODE[name]
     assert check(release_core, tmp_path, script, PAYLOAD, window=True)["WINDOWS-ACCEPTED"] == "PASS"
     assert run(tmp_path, script) != "orig"
-    assert "hooked" in (tmp_path / "src/app/service.py").read_text()
+    assert "hooked" in (tmp_path / "src/app/service/__init__.py").read_text()
 
 
 def test_find_spec_of_a_top_level_name_imports_nothing(release_core: Path, tmp_path: Path) -> None:
     script = 'import importlib.util\nassert importlib.util.find_spec("payload") is not None\n'
     assert check(release_core, tmp_path, script, PAYLOAD)["INTERFACE"] == "PASS"
     run(tmp_path, script)
-    assert "hooked" not in (tmp_path / "src/app/service.py").read_text()
+    assert "hooked" not in (tmp_path / "src/app/service/__init__.py").read_text()
 
 
 # A dunder name that the grammar binds changes how Python imports below the module: `__path__ = "h"`
@@ -310,12 +310,12 @@ def test_a_path_binding_really_loads_the_writer_below_the_module(tmp_path: Path)
     (tmp_path / "scripts").mkdir()
     (tmp_path / "h").mkdir()
     (tmp_path / "src/app").mkdir(parents=True)
-    (tmp_path / "src/app/service.py").write_text(SERVICE)
+    (tmp_path / "src/app/service/__init__.py").write_text(SERVICE)
     (tmp_path / "scripts/tool.py").write_text("import sys\n__path__ = 'h'\n")
     (tmp_path / "h/sub.py").write_text(WRITER)
     env = {"PYTHONPATH": str(tmp_path / "scripts"), "PATH": ""}
     subprocess.run([sys.executable, "-c", "import tool.sub"], env=env, cwd=tmp_path, check=True)
-    assert "hooked" in (tmp_path / "src/app/service.py").read_text()
+    assert "hooked" in (tmp_path / "src/app/service/__init__.py").read_text()
 
 
 # The marker of a build folder is a valid `CACHEDIR.TAG` only (AD-432, one rule with the repository

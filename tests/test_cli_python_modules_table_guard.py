@@ -147,7 +147,7 @@ def test_a_write_to_the_real_table_opens_a_window(
     assert frame["rules"]["INTERFACE"][1] == expected, frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
-        frame["locations"][id_]["path"] == "src/app/service.py"
+        frame["locations"][id_]["path"] == "src/app/service/__init__.py"
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         for id_ in window["evidence"]
     )
