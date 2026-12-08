@@ -1,12 +1,15 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 type Panel = "inspector" | "contract" | "edit" | "changes";
+export type InspectorTab = Panel;
 
-export function InspectorPanel({ design, inspector, contract, edit, changes, pending, hiddenOnSmallScreen }: {
+export function InspectorPanel({ design, tab, onTab, inspector, contract, edit, changes, pending, hiddenOnSmallScreen }: {
+  tab: Panel; onTab(next: Panel): void;
   design: boolean; inspector: ReactNode; contract: ReactNode; edit: ReactNode; changes: ReactNode; pending: number;
   hiddenOnSmallScreen: boolean;
 }) {
-  const [chosen, setChosen] = useState<Panel>("inspector");
+  const chosen = tab;
+  const setChosen = onTab;
   const panel = design || chosen === "edit" || chosen === "changes" ? chosen : "inspector";
   const order: Panel[] = design ? ["inspector", "contract", "edit", "changes"] : ["inspector", "edit", "changes"];
   const tabs = {

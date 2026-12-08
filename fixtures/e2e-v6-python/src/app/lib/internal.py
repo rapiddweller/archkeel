@@ -1,2 +1,2 @@
 def secret() -> int:
-    return 42
+    return 0
