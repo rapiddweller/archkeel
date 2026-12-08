@@ -99,6 +99,7 @@ mod status;
 mod topology;
 mod topology_declared;
 mod topology_projection;
+mod verification;
 mod violation_detail;
 mod why;
 
