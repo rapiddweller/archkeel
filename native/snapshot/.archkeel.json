@@ -19,6 +19,14 @@
           "binding": "native.archkeel_snapshot.paths:basename"
         },
         {
+          "name": "bounded",
+          "binding": "native.archkeel_snapshot.work:bounded"
+        },
+        {
+          "name": "depth_limit",
+          "binding": "native.archkeel_snapshot.work:depth_limit"
+        },
+        {
           "name": "dirname",
           "binding": "native.archkeel_snapshot.paths:dirname"
         },
@@ -39,20 +47,12 @@
           "binding": "native.archkeel_snapshot.paths:normpath"
         },
         {
-          "name": "within",
-          "binding": "native.archkeel_snapshot.paths:within"
-        },
-        {
-          "name": "bounded",
-          "binding": "native.archkeel_snapshot.work:bounded"
-        },
-        {
-          "name": "depth_limit",
-          "binding": "native.archkeel_snapshot.work:depth_limit"
-        },
-        {
           "name": "refuse_depth",
           "binding": "native.archkeel_snapshot.work:refuse_depth"
+        },
+        {
+          "name": "within",
+          "binding": "native.archkeel_snapshot.paths:within"
         }
       ]
     }

@@ -9,9 +9,9 @@ use archkeel_facts::envelope::{
     Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role, SectionName,
     Validation,
 };
+use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
-use archkeel_wire::protocol::Version;
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 use archkeel_wire::typed::assemble;
 

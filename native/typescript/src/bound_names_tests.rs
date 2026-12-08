@@ -7,9 +7,9 @@
 // default import are not guessed (AD-2390).
 
 use archkeel_facts::envelope::Reply;
+use archkeel_facts::protocol::Version;
 use archkeel_facts::{ImportFact, IntoSection};
 use archkeel_snapshot::test_tree::Tree;
-use archkeel_wire::protocol::Version;
 
 use crate::collect::tests::{provenance, request};
 

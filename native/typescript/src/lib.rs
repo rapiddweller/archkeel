@@ -49,8 +49,8 @@ mod tree;
 mod unselected;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
+use archkeel_facts::protocol::Version;
 use archkeel_facts::request::TypeScriptRequest;
-use archkeel_wire::protocol::Version;
 
 pub use crate::collect::reply;
 

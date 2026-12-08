@@ -21,36 +21,8 @@
       "id": "public",
       "operations": [
         {
-          "name": "assemble_tree",
-          "binding": "native.archkeel_contract.policy:assemble_tree"
-        },
-        {
-          "name": "assemble_tree_from",
-          "binding": "native.archkeel_contract.policy:assemble_tree_from"
-        },
-        {
-          "name": "baseline_bytes",
-          "binding": "native.archkeel_contract.policy:baseline_bytes"
-        },
-        {
-          "name": "budget_word",
-          "binding": "native.archkeel_contract.policy:budget_word"
-        },
-        {
-          "name": "clip_inside",
-          "binding": "native.archkeel_contract.policy:clip_inside"
-        },
-        {
-          "name": "declared_budgets",
-          "binding": "native.archkeel_contract.policy:declared_budgets"
-        },
-        {
-          "name": "parse_baseline",
-          "binding": "native.archkeel_contract.policy:parse_baseline"
-        },
-        {
-          "name": "provenance_paths",
-          "binding": "native.archkeel_contract.policy:provenance_paths"
+          "name": "assemble_directory_tree",
+          "binding": "native.archkeel_contract.policy:assemble_directory_tree"
         },
         {
           "name": "assumption_words",
@@ -61,20 +33,12 @@
           "binding": "native.archkeel_contract:bare_reference"
         },
         {
-          "name": "canonical_bytes",
-          "binding": "native.archkeel_contract:canonical_bytes"
-        },
-        {
           "name": "declaration_forms",
           "binding": "native.archkeel_contract:declaration_forms"
         },
         {
           "name": "declared_premise_id",
           "binding": "native.archkeel_contract:declared_premise_id"
-        },
-        {
-          "name": "declared_premises",
-          "binding": "native.archkeel_contract:declared_premises"
         },
         {
           "name": "edit_contract",
@@ -93,12 +57,16 @@
           "binding": "native.archkeel_contract:merge_targets"
         },
         {
-          "name": "parse",
-          "binding": "native.archkeel_contract:parse"
-        },
-        {
           "name": "premise_word",
           "binding": "native.archkeel_contract:premise_word"
+        },
+        {
+          "name": "provenance_paths",
+          "binding": "native.archkeel_contract.policy:provenance_paths"
+        },
+        {
+          "name": "rule_components",
+          "binding": "native.archkeel_contract:rule_components"
         },
         {
           "name": "rule_field_versions",
@@ -107,10 +75,6 @@
         {
           "name": "rule_forms",
           "binding": "native.archkeel_contract:rule_forms"
-        },
-        {
-          "name": "serialize_node",
-          "binding": "native.archkeel_contract:serialize_node"
         },
         {
           "name": "tree_revision",
@@ -124,126 +88,6 @@
     }
   ],
   "types": [
-    {
-      "kind": "opaque",
-      "name": "ParseError",
-      "binding": "native.archkeel_contract.error:ParseError"
-    },
-    {
-      "kind": "opaque",
-      "name": "ContractDigest",
-      "binding": "native.archkeel_contract.model:ContractDigest"
-    },
-    {
-      "kind": "opaque",
-      "name": "ModuleObjectGrant",
-      "binding": "native.archkeel_contract.model:ModuleObjectGrant"
-    },
-    {
-      "kind": "opaque",
-      "name": "Requirement",
-      "binding": "native.archkeel_contract.model:Requirement"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleHead",
-      "binding": "native.archkeel_contract.model:RuleHead"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleKind",
-      "binding": "native.archkeel_contract.model:RuleKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "SelectorRole",
-      "binding": "native.archkeel_contract.model_constructs:SelectorRole"
-    },
-    {
-      "kind": "opaque",
-      "name": "TypeIgnore",
-      "binding": "native.archkeel_contract.model_constructs:TypeIgnore"
-    },
-    {
-      "kind": "opaque",
-      "name": "Declarations",
-      "binding": "native.archkeel_contract.model_declarations:Declarations"
-    },
-    {
-      "kind": "opaque",
-      "name": "MeasurementBudget",
-      "binding": "native.archkeel_contract.model_declarations:MeasurementBudget"
-    },
-    {
-      "kind": "opaque",
-      "name": "Parameter",
-      "binding": "native.archkeel_contract.model_uml:Parameter"
-    },
-    {
-      "kind": "opaque",
-      "name": "Visibility",
-      "binding": "native.archkeel_contract.model_uml:Visibility"
-    },
-    {
-      "kind": "opaque",
-      "name": "BaselineFingerprint",
-      "binding": "native.archkeel_contract.policy.baseline_value:BaselineFingerprint"
-    },
-    {
-      "kind": "opaque",
-      "name": "Clipped",
-      "binding": "native.archkeel_contract.policy.clip:Clipped"
-    },
-    {
-      "kind": "opaque",
-      "name": "AcceptedUnknown",
-      "binding": "native.archkeel_contract.policy:AcceptedUnknown"
-    },
-    {
-      "kind": "opaque",
-      "name": "BaselineBudget",
-      "binding": "native.archkeel_contract.policy:BaselineBudget"
-    },
-    {
-      "kind": "opaque",
-      "name": "BaselineRole",
-      "binding": "native.archkeel_contract.policy:BaselineRole"
-    },
-    {
-      "kind": "opaque",
-      "name": "BaselineViolation",
-      "binding": "native.archkeel_contract.policy:BaselineViolation"
-    },
-    {
-      "kind": "opaque",
-      "name": "ContractTree",
-      "binding": "native.archkeel_contract.policy:ContractTree"
-    },
-    {
-      "kind": "opaque",
-      "name": "InsideMount",
-      "binding": "native.archkeel_contract.policy:InsideMount"
-    },
-    {
-      "kind": "opaque",
-      "name": "TreeError",
-      "binding": "native.archkeel_contract.policy:TreeError"
-    },
-    {
-      "kind": "opaque",
-      "name": "ValidationBaseline",
-      "binding": "native.archkeel_contract.policy:ValidationBaseline"
-    },
-    {
-      "kind": "opaque",
-      "name": "ExternalUser",
-      "binding": "native.archkeel_contract.unused_public:ExternalUser"
-    },
-    {
-      "kind": "opaque",
-      "name": "BudgetName",
-      "binding": "native.archkeel_contract:BudgetName"
-    },
     {
       "kind": "opaque",
       "name": "CompleteRequires",
@@ -281,8 +125,23 @@
     },
     {
       "kind": "opaque",
+      "name": "ContractDigest",
+      "binding": "native.archkeel_contract.model:ContractDigest"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractRevision",
+      "binding": "native.archkeel_contract.policy.revision:ContractRevision"
+    },
+    {
+      "kind": "opaque",
       "name": "ContractStore",
       "binding": "native.archkeel_contract:ContractStore"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractTree",
+      "binding": "native.archkeel_contract.policy:ContractTree"
     },
     {
       "kind": "opaque",
@@ -303,6 +162,16 @@
       "kind": "opaque",
       "name": "DeclarationForm",
       "binding": "native.archkeel_contract:DeclarationForm"
+    },
+    {
+      "kind": "opaque",
+      "name": "Declarations",
+      "binding": "native.archkeel_contract.model_declarations:Declarations"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredPremise",
+      "binding": "native.archkeel_contract.premises:DeclaredPremise"
     },
     {
       "kind": "opaque",
@@ -341,6 +210,11 @@
     },
     {
       "kind": "opaque",
+      "name": "FixedRuntimeLoadRule",
+      "binding": "native.archkeel_contract.fixed_runtime_load:FixedRuntimeLoadRule"
+    },
+    {
+      "kind": "opaque",
       "name": "ForbiddenConstruct",
       "binding": "native.archkeel_contract:ForbiddenConstruct"
     },
@@ -348,6 +222,21 @@
       "kind": "opaque",
       "name": "ForbiddenDependency",
       "binding": "native.archkeel_contract:ForbiddenDependency"
+    },
+    {
+      "kind": "opaque",
+      "name": "Hold",
+      "binding": "native.archkeel_contract.node6_semantic:Hold"
+    },
+    {
+      "kind": "opaque",
+      "name": "Hold_root",
+      "binding": "native.archkeel_contract:Hold"
+    },
+    {
+      "kind": "opaque",
+      "name": "InsideMount",
+      "binding": "native.archkeel_contract.policy:InsideMount"
     },
     {
       "kind": "opaque",
@@ -376,6 +265,11 @@
     },
     {
       "kind": "opaque",
+      "name": "ModuleObjectGrant",
+      "binding": "native.archkeel_contract.model:ModuleObjectGrant"
+    },
+    {
+      "kind": "opaque",
       "name": "NoComponentCycles",
       "binding": "native.archkeel_contract:NoComponentCycles"
     },
@@ -386,8 +280,8 @@
     },
     {
       "kind": "opaque",
-      "name": "NodePresence",
-      "binding": "native.archkeel_contract:NodePresence"
+      "name": "OperationWitness",
+      "binding": "native.archkeel_contract.window_patterns:OperationWitness"
     },
     {
       "kind": "opaque",
@@ -396,13 +290,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Parameter",
+      "binding": "native.archkeel_contract.model_uml:Parameter"
+    },
+    {
+      "kind": "opaque",
       "name": "ParameterKind",
       "binding": "native.archkeel_contract:ParameterKind"
     },
     {
       "kind": "opaque",
-      "name": "ParsedContract",
-      "binding": "native.archkeel_contract:ParsedContract"
+      "name": "ParseError",
+      "binding": "native.archkeel_contract.error:ParseError"
     },
     {
       "kind": "opaque",
@@ -421,6 +320,11 @@
     },
     {
       "kind": "opaque",
+      "name": "ReadFailure",
+      "binding": "native.archkeel_contract.policy:ReadFailure"
+    },
+    {
+      "kind": "opaque",
       "name": "Receipt",
       "binding": "native.archkeel_contract:Receipt"
     },
@@ -436,13 +340,18 @@
     },
     {
       "kind": "opaque",
-      "name": "RequirementPresence",
-      "binding": "native.archkeel_contract:RequirementPresence"
+      "name": "Requirement",
+      "binding": "native.archkeel_contract.model:Requirement"
     },
     {
       "kind": "opaque",
       "name": "ResolutionKind",
       "binding": "native.archkeel_contract:ResolutionKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewedSite",
+      "binding": "native.archkeel_contract.window_patterns:ReviewedSite"
     },
     {
       "kind": "opaque",
@@ -461,8 +370,23 @@
     },
     {
       "kind": "opaque",
+      "name": "RuleHead",
+      "binding": "native.archkeel_contract.model:RuleHead"
+    },
+    {
+      "kind": "opaque",
+      "name": "RuleKind",
+      "binding": "native.archkeel_contract.model:RuleKind"
+    },
+    {
+      "kind": "opaque",
       "name": "RuleKind_archkeel_contract",
       "binding": "native.archkeel_contract:RuleKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScanScope",
+      "binding": "native.archkeel_contract.scan_scope:ScanScope"
     },
     {
       "kind": "opaque",
@@ -476,6 +400,11 @@
     },
     {
       "kind": "opaque",
+      "name": "SelectorRole",
+      "binding": "native.archkeel_contract.model_constructs:SelectorRole"
+    },
+    {
+      "kind": "opaque",
       "name": "SiblingIsolation",
       "binding": "native.archkeel_contract:SiblingIsolation"
     },
@@ -483,16 +412,6 @@
       "kind": "opaque",
       "name": "Signature",
       "binding": "native.archkeel_contract:Signature"
-    },
-    {
-      "kind": "opaque",
-      "name": "SiteApproval",
-      "binding": "native.archkeel_contract:SiteApproval"
-    },
-    {
-      "kind": "opaque",
-      "name": "SiteKind",
-      "binding": "native.archkeel_contract:SiteKind"
     },
     {
       "kind": "opaque",
@@ -516,13 +435,38 @@
     },
     {
       "kind": "opaque",
+      "name": "TreeError",
+      "binding": "native.archkeel_contract.policy:TreeError"
+    },
+    {
+      "kind": "opaque",
+      "name": "TreeReader",
+      "binding": "native.archkeel_contract.policy:TreeReader"
+    },
+    {
+      "kind": "opaque",
+      "name": "TreeReader_definition",
+      "binding": "native.archkeel_contract.policy.tree_reader:TreeReader"
+    },
+    {
+      "kind": "opaque",
       "name": "TrojanHorseReach",
       "binding": "native.archkeel_contract:TrojanHorseReach"
     },
     {
       "kind": "opaque",
+      "name": "TypeIgnore",
+      "binding": "native.archkeel_contract.model_constructs:TypeIgnore"
+    },
+    {
+      "kind": "opaque",
       "name": "UnusedPublic",
       "binding": "native.archkeel_contract:UnusedPublic"
+    },
+    {
+      "kind": "opaque",
+      "name": "Visibility",
+      "binding": "native.archkeel_contract.model_uml:Visibility"
     },
     {
       "kind": "opaque",
@@ -536,8 +480,13 @@
     },
     {
       "kind": "opaque",
-      "name": "WindowApproval",
-      "binding": "native.archkeel_contract:WindowApproval"
+      "name": "WindowKind",
+      "binding": "native.archkeel_contract.window_patterns:WindowKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowPattern",
+      "binding": "native.archkeel_contract.window_patterns:WindowPattern"
     },
     {
       "kind": "opaque",
@@ -552,8 +501,18 @@
   ],
   "constants": [
     {
-      "name": "MAX_BASELINE_BYTES",
-      "binding": "native.archkeel_contract.policy:MAX_BASELINE_BYTES",
+      "name": "NODE6_SCHEMA",
+      "binding": "native.archkeel_contract:NODE6_SCHEMA",
+      "type": "text"
+    },
+    {
+      "name": "NODE_FILE",
+      "binding": "native.archkeel_contract.policy:NODE_FILE",
+      "type": "text"
+    },
+    {
+      "name": "NODE_SCHEMA",
+      "binding": "native.archkeel_contract:NODE_SCHEMA",
       "type": "text"
     },
     {

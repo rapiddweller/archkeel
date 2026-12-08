@@ -15,12 +15,12 @@ use archkeel_facts::envelope::{
     Adapter, ConstructSupport, Coverage, Evidence, Input, Profile, Provenance, Reply, Runtime,
     SectionName, TargetSource, Validation,
 };
+use archkeel_facts::protocol::reply_version;
 use archkeel_facts::sections::SignalFact;
 use archkeel_facts::{
     CallFact, ConstructFact, GapFact, ImportFact, Record, ReferenceFact, SymbolFact,
 };
 use archkeel_snapshot::Snapshot;
-use archkeel_wire::protocol::reply_version;
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 use archkeel_wire::typed::assemble;
 

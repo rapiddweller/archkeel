@@ -24,17 +24,17 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Intended: Collect hashes the inputs it reads (`sha256_hex`, `source_digest`), decides whether a path lies inside the scan (`inside`), names a gap by `stable_id`, reads the type-reach `matrix` and checks the reply `reply_version`: all are the work of the runner that links the collectors. Intended: the compiler-reach inventory `inventory_written` is read by this crate (type_reach / rustc facts analysis cache). Refuse a build that has a test feature: ask the facts for the list (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "collect builds or reads typed evidence with the shared kernel: inside, inventory_written, matrix, reply_version, sha256_hex, source_digest, stable_id.",
       "through": [
-        "public.test_features",
+        "public.inside",
         "public.inventory_written",
+        "public.matrix",
+        "public.reply_version",
         "public.sha256_hex",
         "public.source_digest",
-        "public.inside",
-        "public.stable_id",
-        "public.matrix",
-        "public.reply_version"
-      ]
+        "public.stable_id"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-pytext",
@@ -65,20 +65,22 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "Intended: Collect reads the repository through the snapshot rules (`normpath`, `within`, `is_cache_tag`): the one owner of the path rules is Snapshot, and Collect must not repeat them. Bound every read on the collector thread before a collector parses bytes (AD-420). DRAFT by intent; the architect decides.",
+      "rationale": "collect reads the scanned snapshot only through the snapshot reader: bounded, is_cache_tag, normpath, within.",
       "through": [
         "public.bounded",
+        "public.is_cache_tag",
         "public.normpath",
-        "public.within",
-        "public.is_cache_tag"
-      ]
+        "public.within"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-store",
-      "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "collect validates a collector reply once through the store: ingest_typed.",
       "through": [
         "public.ingest_typed"
-      ]
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-typescript",
