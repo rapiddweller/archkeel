@@ -74,7 +74,7 @@ def test_a_late_evidence_reply_does_not_reach_the_next_selection(tmp_path: Path)
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

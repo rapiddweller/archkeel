@@ -111,7 +111,7 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
 
         explorer_mcp._query_tools(Server(), path, root)
         assert registered["relations"](args["element"], "out") == answer
-        with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        with _ExplorerServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -248,7 +248,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
 
         explorer_mcp._query_tools(Server(), snapshot, root)
         assert registered["relations"](args["element"], "out") == answer
-        with _ExplorerServer(snapshot, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        with _ExplorerServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)

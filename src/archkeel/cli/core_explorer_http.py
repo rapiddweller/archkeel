@@ -68,7 +68,6 @@ class _ExplorerServer(ThreadingHTTPServer):
         self,
         path: Path,
         root: Path,
-        report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
         port: int,
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
@@ -76,11 +75,9 @@ class _ExplorerServer(ThreadingHTTPServer):
         self.snapshot = path
         self.map_pages = MapScopePages()
         self.root = root
-        self.report = report
         self.confirm = confirm
         self.fingerprint = fingerprint
         self.chat_lock = Lock()
-        self.report_lock = Lock()
         # A running server must serve the client that matches its query protocol.
         self.assets: dict[str, tuple[bytes, str]] = {}
         for route, (file, content) in _ROUTES.items():
@@ -193,10 +190,6 @@ class _Browse(BaseHTTPRequestHandler):
                 self._reply(200, *self.server.assets[url.path])
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
-            elif url.path == "/report":
-                self._native_report()
-            elif url.path.startswith("/archkeel-gaps-") and url.path.endswith(".json"):
-                self._report_gaps(url.path)
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:
@@ -204,7 +197,7 @@ class _Browse(BaseHTTPRequestHandler):
         except ValueError:
             self._reply(400, b"Invalid Explorer request.")
         except (OSError, CoreError):
-            self._reply(409, b"The report is unavailable for this snapshot. Restart the Explorer.")
+            self._reply(409, b"The snapshot is unavailable. Restart the Explorer.")
 
     def _stories(self, args: list[tuple[str, str]]) -> None:
         try:
@@ -222,32 +215,6 @@ class _Browse(BaseHTTPRequestHandler):
             self._reply(409, b"Studio could not read the story or its snapshot.")
         else:
             self._json(200, result)
-
-    def _native_report(self) -> None:
-        if self.server.report is None:
-            self._reply(404, b"The observed-only snapshot has no architecture contract report.")
-            return
-        link = '<a class="ui" href="/">Open architecture whiteboard</a>'
-        with self.server.report_lock:
-            page, _ = self.server.report()
-        page = page.replace("</header>", link + "</header>", 1)
-        self._reply(
-            200,
-            page.encode(),
-            "text/html; charset=utf-8",
-            csp="base-uri 'none'; frame-ancestors 'none'",
-        )
-
-    def _report_gaps(self, path: str) -> None:
-        if self.server.report is None:
-            self._reply(404, b"Page not found.")
-            return
-        with self.server.report_lock:
-            _, (name, content) = self.server.report()
-        if path != "/" + name:
-            self._reply(404, b"Page not found.")
-            return
-        self._reply(200, content, "application/json; charset=utf-8")
 
     def _api(self, operation: str, query_string: str) -> None:
         pairs = parse_qsl(query_string, keep_blank_values=True, max_num_fields=12)

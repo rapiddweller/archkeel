@@ -337,6 +337,7 @@ class _Served:
         assets = tmp_path / "assets"
         assets.mkdir()
         for route, (file, _) in core_explorer_http._ROUTES.items():
+            (assets / file).parent.mkdir(parents=True, exist_ok=True)
             (assets / file).write_bytes(route.encode())
         (assets / "explorer-tokens.css").write_bytes(b"")
         monkeypatch.setattr(core_explorer_http, "_ASSETS", assets)
@@ -365,9 +366,7 @@ class _Served:
         )
         self.server = core_explorer_http._ExplorerServer(
             path,
-            self.repo,
-            None,
-            0,
+            self.repo, 0,
             None,
             (lambda: current_identity(self.project, Path(__file__))) if fingerprint else None,
         )

@@ -64,7 +64,7 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

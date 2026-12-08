@@ -37,9 +37,6 @@ from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .core_target import publish_target, read_contract
 
-_REPORT_CACHE_BYTES = 64 << 20
-_ReportPresentation = Callable[[str | None, Mapping[str, object]], tuple[str, tuple[str, bytes]]]
-
 
 def _verdict_rows(
     frame: CoreFrame,
@@ -216,8 +213,8 @@ def _publish(
             "observed_only": False,
         }
         populate(connection, display, project.path, rows)
-        connection.execute("CREATE TABLE frame(document TEXT NOT NULL, html TEXT)")
-        connection.execute("INSERT INTO frame VALUES (?, ?)", (json.dumps(document), None))
+        connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
         if _fingerprint(project, binary)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
@@ -297,7 +294,7 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
     """Publish a target and serve it through the existing Explorer."""
     with ExitStack() as lease:
         path, snapshot = prepare_target(project.path, lease, binary)
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, None)
+        return _launch_snapshot(options, mode, project, binary, snapshot, path, False)
 
 
 def launch(
@@ -306,14 +303,14 @@ def launch(
     project: ProjectRoot,
     binary: Path,
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
-    present_report: _ReportPresentation | None,
+    verified: bool,
 ) -> int:
     """Scan and publish a new snapshot, then start the local Explorer."""
     with ExitStack() as lease:
         path, snapshot = _prepare_snapshot(
-            project, binary, scan, observed=present_report is None, lease=lease
+            project, binary, scan, observed=not verified, lease=lease
         )
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, present_report)
+        return _launch_snapshot(options, mode, project, binary, snapshot, path, verified)
 
 
 def _launch_snapshot(
@@ -323,38 +320,14 @@ def _launch_snapshot(
     binary: Path,
     snapshot: SnapshotIdentity,
     path: Path,
-    present_report: _ReportPresentation | None,
+    verified: bool,
 ) -> int:
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        if _fingerprint(project, binary, discovery=present_report is None)[0] != snapshot:
+        if _fingerprint(project, binary, discovery=not verified)[0] != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
-
-    cached_report: tuple[str, tuple[str, bytes]] | None = None
-
-    def report() -> tuple[str, tuple[str, bytes]]:
-        nonlocal cached_report
-        confirm_snapshot()
-        if present_report is None:
-            raise CoreError("the core did not give the native report")
-        if cached_report is None:
-            try:
-                with open_snapshot(path, snapshot) as connection:
-                    row = connection.execute("SELECT document, html FROM frame").fetchone()
-                if row is None:
-                    raise CoreError("the Explorer snapshot has no report frame")
-                document = as_object(json.loads(as_text(row["document"], "frame")), "frame")
-            except (sqlite3.Error, ValueError) as error:
-                raise CoreError("the Explorer snapshot report cannot be read") from error
-            page = None if row["html"] is None else as_text(row["html"], "report HTML")
-            result = present_report(page, document)
-            confirm_snapshot()
-            if len(result[0].encode("utf-8")) + len(result[1][1]) <= _REPORT_CACHE_BYTES:
-                cached_report = result
-            return result
-        return cached_report
 
     code = exit_for(Outcome.COMPLETED, None)
     with (
@@ -362,12 +335,11 @@ def _launch_snapshot(
         _ExplorerServer(
             path,
             project.path,
-            report if present_report else None,
             options.port,
             confirm_snapshot,
             None
             if options.target
-            else lambda: current_identity(project, binary, discovery=present_report is None),
+            else lambda: current_identity(project, binary, discovery=not verified),
         ) as server,
     ):
         confirm_snapshot()

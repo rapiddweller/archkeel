@@ -102,7 +102,7 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     monkeypatch.setattr(core_explorer_http, "query", query)
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
