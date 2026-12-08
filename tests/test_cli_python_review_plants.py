@@ -61,10 +61,12 @@ def test_no_plant_gives_a_pass_that_python_does_not_back(
         assert row == "FAIL", (name, row)
         assert any(item["target"] == "app.lib:f" for item in result["frame"]["details"]["BOUNDARY"])
         return
-    if name.startswith("b-all-"):
+    if name.startswith("b-all-") or name == "x-target-module-write":
+        # AD-2260: the door rule reads PASS; the write is a window, its own FAIL, and the run fails.
         frame = result["frame"]
         assert row == "PASS", (name, row)
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", (name, frame)
+        assert (result["status"], result["exit_code"]) == ("FAIL", 1), (name, result["status"])
         assert any(
             frame["locations"][id_]["path"] == "src/app/lib/_patch.py"
             for window in frame["windows"]["WINDOWS-ACCEPTED"]

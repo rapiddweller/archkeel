@@ -20,10 +20,9 @@ from typing import Any
 import pytest
 from core_support import runtime_statuses
 from test_cli_core_only_scan import command
-from test_cli_core_uml_compare import ROW as UML_ROW
 from test_cli_core_uml_compare import module, target
-from test_cli_native_python_imports import project, rows, verdict
-from test_cli_python_gap_effects import FILES, ON_FILES, RULES
+from test_cli_native_python_imports import rows, verdict
+from test_cli_python_gap_effects import FILES, ON_FILES, RULES, components
 from test_cli_python_trojan_horse_reach import (
     GIT,
     assert_doors_pass_with_open_windows,
@@ -54,13 +53,11 @@ def stated(
     records: list[dict[str, Any]],
     premises: list[Any],
     *,
-    version: str = "3.23.0",
     uml: dict[str, Any] | None = None,
 ) -> None:
-    project(root, {**FILES, **files}, contract_rules=RULES)
-    path = root / "architecture-contract.json"
+    components(root, {**FILES, **files})
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = version
     contract["declarations"] = {"trojan_horse_reach": records, "premises": premises}
     if uml is not None:
         contract["declarations"]["uml"] = uml
@@ -100,7 +97,7 @@ def test_legacy_site_approval_is_refused_and_plain_reach_stays_open(
         source = source.replace("return eval", "exec")
     files = {path: source}
     anchor = RECORD | {"trojan_horse": form, "user_code": False, "loads": [], "scope": "run"}
-    found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    found = with_statement(release_core, tmp_path / "anchor", files, anchor)
     entry = RECORD | {
         "trojan_horse": form,
         "scope": found["scope"],
@@ -123,8 +120,8 @@ def test_legacy_site_approval_is_refused_and_plain_reach_stays_open(
     for file, code in files.items():
         compile(code, file, "exec")
     root = tmp_path / "project"
-    stated(root, files, [entry], [premise], version="3.24.0")
-    result = verdict(release_core, root)
+    stated(root, files, [entry], [premise])
+    result = json.loads(command(release_core, root, "--json", verb="validate").stdout)
     if case != "missing":
         assert result["exit_code"] == 2
         assert "trojan_horse_reach approvals are retired" in json.dumps(result), result
@@ -156,7 +153,7 @@ def test_a_passing_uml_target_names_the_window_approval(
     compile(source, path, "exec")
     files = {path: source}
     anchor = RECORD | {"user_code": False, "loads": [], "scope": "run"}
-    found = with_statement(release_core, tmp_path / "anchor", files, anchor, version="3.23.0")
+    found = with_statement(release_core, tmp_path / "anchor", files, anchor)
     entry = RECORD | {"scope": found["scope"], "statement": found["statement"]}
     decision = {
         "premise_id": PREMISE["id"],
@@ -174,18 +171,21 @@ def test_a_passing_uml_target_names_the_window_approval(
         files,
         [entry],
         [PREMISE],
-        version="3.24.0",
         uml=target(entities=[entity], relationships=[]),
     )
 
-    result = verdict(release_core, root)
+    result = json.loads(command(release_core, root, "--json", verb="validate").stdout)
     if approved:
         assert result["exit_code"] == 2
         assert "trojan_horse_reach approvals are retired" in json.dumps(result), result
         return
-    assert rows(result)[UML_ROW] == "UNKNOWN"
+    [uml_row] = [name for name in rows(result) if name.startswith("UML-TARGET-")]
+    # AD-2260: the UML target reads its doors (PASS); the open window fails the run.
+    assert rows(result)[uml_row] == "PASS"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     premises = result["frame"].get("premises", {})
-    assert UML_ROW not in premises
+    assert uml_row not in premises
 
 
 @pytest.mark.parametrize("namespace", [", {}", ", scope"])
@@ -194,12 +194,14 @@ def test_a_fresh_or_unknown_namespace_passes_under_the_user_code_premise(
 ) -> None:
     result = scanned(release_core, tmp_path, site(namespace))
     assert_doors_pass_with_open_windows(result)
-    assuming = result["frame"]["assuming"]
-    assert assuming == "premise user_code_outside_product (user-code site U-EVAL)", assuming
+    # AD-2665: the declared premise has no approved decision, so it stands for nothing: the window
+    # stays its own FAIL and the run never passes. The record is valid (not refused).
+    assert "assuming" not in result["frame"], result["frame"]["assuming"]
+    assert [row["id"] for row in result["frame"]["trojan_horse_reach"]] == ["U-EVAL"]
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     assert not any(gap["kind"] == "trojan_horse_reach.invalid" for gap in result["gaps"])
     text = command(release_core, tmp_path, "--text").stdout
-    assert "premise user_code_outside_product (user-code site U-EVAL)" in text, text
-    assert "declared reach" not in text, text
+    assert "premise user_code_outside_product" not in text, text
 
 
 @pytest.mark.parametrize("namespace", ["", ", globals()", ", vars()", ", locals()"])
@@ -238,11 +240,9 @@ def test_a_rule_between_modules_that_do_not_reach_the_site_still_reads_the_premi
     stated(tmp_path, OTHER, [OTHER_RECORD], [PREMISE])
     result = verdict(release_core, tmp_path)
     assert_doors_pass_with_open_windows(result)
-    assert result["frame"]["assuming"] == (
-        "premise user_code_outside_product (user-code site U-EVAL)"
-    )
-    # The rules that read no code stay plain.
-    assert set(result["frame"]["premises"]) == {r["id"] for r in RULES} - set(ON_FILES)
+    # AD-2665: the unapproved premise is not applied; the window fails the run.
+    assert "assuming" not in result["frame"]
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 def test_a_real_forbidden_edge_stays_a_fail_beside_a_user_code_record(
