@@ -293,7 +293,8 @@ impl Written<'_, '_> {
             return None;
         }
         let file = items::absolute(&start.file.name.prefer_local_unconditionally().to_string());
-        let file = json::text(file.strip_prefix(&self.state.root)?);
+        file.strip_prefix(&self.state.root)?;
+        let file = json::text(&items::relative(&self.state.root, &file));
         Some(format!("[{file},{},{}]", start.line, start.col.0))
     }
 }

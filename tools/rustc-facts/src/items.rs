@@ -54,5 +54,29 @@ pub(crate) fn absolute(path: &str) -> String {
 
 pub(crate) fn relative(root: &str, path: &str) -> String {
     let abs = absolute(path);
-    abs.strip_prefix(root).map(str::to_string).unwrap_or(abs)
+    match abs.strip_prefix(root) {
+        // Cargo names a member through its link; the scan lists the real file. A fact under the link
+        // path would match no scanned file and be dropped: the code of the member would go unread.
+        Some(named) => real_relative(root, &abs).unwrap_or_else(|| named.to_owned()),
+        None => abs,
+    }
+}
+
+fn real_relative(root: &str, abs: &str) -> Option<String> {
+    thread_local! {
+        static REAL: std::cell::RefCell<std::collections::HashMap<String, Option<String>>> =
+            std::cell::RefCell::default();
+    }
+    REAL.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry(abs.to_owned())
+            .or_insert_with(|| {
+                let real = std::fs::canonicalize(abs).ok()?;
+                let real_root = std::fs::canonicalize(root).ok()?;
+                let below = real.strip_prefix(real_root).ok()?;
+                Some(below.to_string_lossy().replace('\\', "/"))
+            })
+            .clone()
+    })
 }

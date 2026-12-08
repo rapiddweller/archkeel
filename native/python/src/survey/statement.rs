@@ -16,7 +16,7 @@ use ruff_text_size::{Ranged, TextRange};
 use crate::module::Module;
 
 #[derive(Default)]
-pub(super) struct ItemPath(Vec<String>);
+pub(super) struct ItemPath(Vec<(String, TextRange)>);
 
 impl ItemPath {
     pub(super) fn enter(&mut self, stmt: &Stmt) -> bool {
@@ -25,7 +25,7 @@ impl ItemPath {
             Stmt::FunctionDef(node) => &node.name,
             _ => return false,
         };
-        self.0.push(name.to_string());
+        self.0.push((name.to_string(), stmt.range()));
         true
     }
 
@@ -34,7 +34,13 @@ impl ItemPath {
     }
 
     pub(super) fn snapshot(&self) -> String {
-        self.0.join(".")
+        let names: Vec<&str> = self.0.iter().map(|(name, _)| name.as_str()).collect();
+        names.join(".")
+    }
+
+    /// The source range of the innermost item that holds the place.
+    fn range(&self) -> Option<TextRange> {
+        self.0.last().map(|(_, range)| *range)
     }
 }
 
@@ -69,14 +75,45 @@ pub(super) fn namespace_site(
     )
 }
 
+/// The digest of the normalised text of each item that holds a site, for one module.
+#[derive(Default)]
+pub(super) struct ItemDigests(HashMap<Option<TextRange>, String>);
+
+impl ItemDigests {
+    fn of(&mut self, module: &Module, item: Option<TextRange>) -> String {
+        let whole = module.tree.range();
+        self.0
+            .entry(item)
+            .or_insert_with(|| {
+                let text = module.source_of(&item.unwrap_or(whole)).unwrap_or_default();
+                hash(text)
+            })
+            .clone()
+    }
+}
+
+/// The anchor binds the qualified name of the item, the digest of the whole item (the module for a
+/// statement at the module level) and the normalised statement: no position. A change anywhere in
+/// the item changes the anchor, so an approval of an operation ends with the item that it named; a
+/// restored, byte-identical item holds it again. Two writes of one item that read the same share
+/// the anchor: they are ambiguous, and no approval applies to either.
 pub(super) fn anchored(
     module: &Module,
     item: &ItemPath,
     statement: &impl Ranged,
+    digests: &mut ItemDigests,
 ) -> Option<AnchoredStatement> {
-    let statement = normalize(module.source_of(statement)?);
-    let anchor = OperationAnchor::of(&item.snapshot(), &statement)?;
-    Some(AnchoredStatement { anchor, statement })
+    let text = normalize(module.source_of(statement)?);
+    let scope = format!(
+        "{}\u{1f}{}",
+        item.snapshot(),
+        digests.of(module, item.range())
+    );
+    let anchor = OperationAnchor::of(&scope, &text)?;
+    Some(AnchoredStatement {
+        anchor,
+        statement: text,
+    })
 }
 
 /// The hashes of the statements of a scan, one for each module and range: a statement with many
