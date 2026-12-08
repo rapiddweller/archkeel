@@ -332,7 +332,27 @@ impl<'tree> Reader<'_, 'tree> {
                 .find(|argument| argument.kind() != "comment")
         });
         self.uncertain_target(owner)
-            || argument.is_some_and(|argument| self.uncertain_target(argument))
+            || argument.is_some_and(|argument| {
+                self.uncertain_target(argument) || self.unproven_receiver(argument)
+            })
+    }
+
+    /// The target of a reflective write is no free name (`reflective` reads those) and no provably local
+    /// value: a parameter, a call result, `this` or a member can be the global object (`write(window)`).
+    fn unproven_receiver(&self, target: Node) -> bool {
+        let target = unwrapped(target);
+        match Node::kind(&target) {
+            // A fresh value: the write cannot reach a global.
+            "object" | "array" | "arrow_function" | "function_expression" | "generator_function"
+            | "class" => false,
+            "identifier" => {
+                let name = self.text(target);
+                self.declared.get(&name).is_some_and(|bindings| {
+                    !shown_receiver(bindings, target, self.reassigned.get(&name))
+                })
+            }
+            _ => true,
+        }
     }
 
     /// A free name of the global object (`window`, `globalThis`, …).
@@ -490,3 +510,7 @@ impl<'tree> Reader<'_, 'tree> {
 fn plain(text: &str) -> Option<String> {
     (!text.contains('\\')).then(|| text.to_owned())
 }
+
+#[cfg(test)]
+#[path = "outside_reflective_tests.rs"]
+mod reflective_tests;
