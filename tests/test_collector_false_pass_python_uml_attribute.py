@@ -23,7 +23,6 @@ from python_symbol_plants import C, pl
 from python_symbol_sources import Want, project
 from test_cli_core_only_scan import command
 
-ROW = "UML-TARGET-a2e40c5592b1b06a"
 SLOT = "class A:\n    __slots__ = ('int',)\n    x: int\n"
 PLAIN = "class A:\n    x: int\n"
 # name: (demo/m.py, more files below demo, files at the root, Python, the truth of `x`)
@@ -62,7 +61,10 @@ READ = (
 
 def _row(release_core: Path, root: Path) -> str:
     done = command(release_core, root, "--json")
-    return json.loads(done.stdout)["frame"]["rules"][ROW][1]
+    rules = json.loads(done.stdout)["frame"]["rules"]
+    # The row name carries a digest of the target, so it is looked up.
+    [row] = [name for name in rules if name.startswith("UML-TARGET-")]
+    return rules[row][1]
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
