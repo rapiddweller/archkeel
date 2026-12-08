@@ -47,7 +47,6 @@ from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
 from .core_json import unique_fields as _unique
-from .core_output import read_html
 from .core_schema import check_frame, check_refusal, frame_variants
 from .core_topology import Topology, frame_topology, require_topology
 from .core_trojan_horses import (
@@ -219,7 +218,6 @@ class CoreFrame:
     collection_gaps: tuple[CollectionGap, ...] = ()
     topology: Topology | None = None
     explain: Explain | None = None
-    html: str | None = None
     # The call-resolution counts of the core, or `None` when it did not measure (#1327).
     measures: Mapping[str, int] | None = None
     # `NOT_MEASURED` when the run joins several parts: the counts of one part do not state a system.
@@ -255,7 +253,7 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
         raise CoreError("the core wrote more than one frame")
     response = as_object(value, "response")
     if scan:
-        if response.keys() - {"frame", "html"} or "frame" not in response:
+        if response.keys() - {"frame"} or "frame" not in response:
             raise CoreError("the core response has invalid fields")
         found = as_object(response["frame"], "frame")
     else:
@@ -348,7 +346,7 @@ def read_frame(
     ):
         signal = f" (signal {-exit_code})" if exit_code < 0 else ""
         raise CoreExecutionError(f"the core exits with {exit_code}{signal}")
-    frame, response = _document(stdout, scan)
+    frame, _ = _document(stdout, scan)
     if scan and request is not None and frame.get("mode") != request.get("mode"):
         raise CoreError("the core frame mode differs from the request")
     _require_completed(frame)
@@ -425,7 +423,6 @@ def read_frame(
         collection_gaps=read_collection_gaps(frame.get("collection_gaps", [])),
         topology=frame_topology(frame, rules),
         explain=read_explain(frame["explain"], violations) if "explain" in frame else None,
-        html=read_html(response, request) if scan else None,
         measures=measures,
         measures_state=_measures_state(frame),
         premise=_premise(frame, scan, passes),

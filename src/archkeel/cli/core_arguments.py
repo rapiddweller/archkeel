@@ -125,7 +125,7 @@ class Options(argparse.Namespace):
     agent: str = ""
     output: Path | None = None
     timings: Path | None = None
-    format: str = "html"
+    format: str = "json"
     no_init: bool = False
     system: bool = False
     port: int = 0
@@ -269,7 +269,7 @@ def parse(argv: Sequence[str]) -> Options:
         if command is Command.REPORT:
             parser.add_argument("--topology", action="store_true")
             parser.add_argument("--output", type=partial(_file_path, "--output"))
-            parser.add_argument("--format", choices=["html", "json", "markdown"], default="html")
+            parser.add_argument("--format", choices=["json", "markdown"], default="json")
     try:
         options, extra = parser.parse_known_args(argv[1:], Options(command=command))
     except ValueError as error:

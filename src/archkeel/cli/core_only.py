@@ -148,11 +148,9 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     }
     if (claim := identity(project.path)) is not None:
         request["git_head"], request["dirty"] = claim
-    page = options.output is not None and options.format == "html"
-    if options.topology or page:
+    markdown = options.output is not None and options.format == "markdown"
+    if options.topology or markdown:
         request["topology"] = True
-    if page:
-        request["html"] = True
     if options.explorer:
         request["explorer"] = True
     if options.timings is not None:
@@ -341,7 +339,6 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
             message = _config_reason(options, project, message)
         return _refused(options.command, _refusal_kind(error), message, mode, project=project)
     document = dict(frame.document)
-    document.pop("html", None)
     if not options.topology:
         document.pop("topology", None)
         frame = replace(frame, topology=None)

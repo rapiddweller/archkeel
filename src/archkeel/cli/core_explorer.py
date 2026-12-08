@@ -217,7 +217,7 @@ def _publish(
         }
         populate(connection, display, project.path, rows)
         connection.execute("CREATE TABLE frame(document TEXT NOT NULL, html TEXT)")
-        connection.execute("INSERT INTO frame VALUES (?, ?)", (json.dumps(document), frame.html))
+        connection.execute("INSERT INTO frame VALUES (?, ?)", (json.dumps(document), None))
         if _fingerprint(project, binary)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 

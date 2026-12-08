@@ -11,26 +11,10 @@ import math
 import os
 import secrets
 import stat
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from .core_json import CoreError, as_object, as_text
-
-
-def read_html(
-    frame: Mapping[str, object],
-    request: Mapping[str, object] | None,
-) -> str | None:
-    """The HTML part of a frame if the request asked for it, else `None`."""
-
-    if "html" not in frame and not (request and request.get("html")):
-        return None
-    part = as_object(frame.get("html"), "html")
-    if part["protocol"] != "archkeel-core-html-1":
-        raise CoreError("the core HTML part has another protocol")
-    return as_text(part["document"], "html.document")
-
+from .core_json import CoreError
 
 _TIMINGS_PROTOCOL: Final = "archkeel-core-timings-1"
 _PHASES: Final = ("prepare", "collect", "validate", "evaluate", "render", "join")
