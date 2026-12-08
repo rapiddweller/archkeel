@@ -135,6 +135,16 @@ fn compare_signature(
     found: &mut Found,
 ) {
     let is_async = entity.modifiers.contains(&ModifierKind::Async);
+    compare_parts(declared, is_async, &entity.receiver, observed, found);
+}
+
+fn compare_parts(
+    declared: &DeclaredSignature,
+    is_async: bool,
+    receiver: &SymbolReceiver,
+    observed: &SymbolSignature,
+    found: &mut Found,
+) {
     if declared.is_async != is_async {
         found.differ(
             "async",
@@ -143,7 +153,7 @@ fn compare_signature(
         );
     }
     // The receiver comes from the measured evidence only (the entity kind and the method kind of the collector).
-    match receiver_skip(&entity.receiver, observed) {
+    match receiver_skip(receiver, observed) {
         None => found.unmeasured.push("receiver not measured".to_owned()),
         Some(skip) => {
             let parameters = &observed.parameters[skip..];
@@ -256,10 +266,11 @@ fn annotation_of(
 
 #[cfg(test)]
 mod tests {
-    use archkeel_contract::ParameterKind;
-    use archkeel_model::{SymbolParam, SymbolReceiver, SymbolSignature};
+    use archkeel_contract::{DeclaredParameter, DeclaredSignature, DeclaredType, ParameterKind};
+    use archkeel_facts::reason::GapKind;
+    use archkeel_model::{Hygiene, Reason, SymbolParam, SymbolReceiver, SymbolSignature};
 
-    use super::receiver_skip;
+    use super::{compare_parts, receiver_skip, Found};
 
     fn signature(names: &[&str]) -> SymbolSignature {
         SymbolSignature {
@@ -292,5 +303,44 @@ mod tests {
             receiver_skip(&SymbolReceiver::Parameter("this".to_owned()), &named),
             None
         );
+    }
+
+    #[test]
+    fn missing_or_mismatched_receiver_evidence_reports_receiver_not_measured() {
+        let declared = DeclaredSignature {
+            component: "lib".to_owned(),
+            operation: "api.decide".to_owned(),
+            binding: Some("app.lib.impl.Service:decide".to_owned()),
+            parameters: vec![DeclaredParameter {
+                name: "amount".to_owned(),
+                ty: DeclaredType::Name("integer".to_owned()),
+                omittable: false,
+            }],
+            returns: DeclaredType::Name("bool".to_owned()),
+            is_async: false,
+        };
+        let mut observed = signature(&["self", "amount"]);
+        observed.parameters[1].annotation = Some("int".to_owned());
+        observed.returns = Some("bool".to_owned());
+
+        for receiver in [
+            SymbolReceiver::NotMeasured,
+            SymbolReceiver::Parameter("this".to_owned()),
+        ] {
+            let mut found = Found::default();
+            compare_parts(&declared, false, &receiver, &observed, &mut found);
+            assert!(found.differences.is_empty());
+            assert_eq!(found.unmeasured, ["receiver not measured"]);
+            let reason = Reason::Hygiene(Hygiene::keyed(
+                GapKind::SignatureUnmeasured,
+                found.unmeasured.join("; "),
+                &declared.component,
+                vec![declared.operation.clone()],
+            ));
+            assert_eq!(
+                archkeel_model::gap_kind(&reason),
+                GapKind::SignatureUnmeasured
+            );
+        }
     }
 }

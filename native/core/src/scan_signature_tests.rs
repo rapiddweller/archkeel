@@ -127,10 +127,20 @@ fn a_changed_parameter_type_fails_with_its_place() {
     );
     assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
     assert_eq!(frame["status"], "FAIL");
-    let text = frame["details"]["SIG"].to_string();
+    let rows = frame["details"]["SIG"].as_array().expect("detail rows");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row = &rows[0];
+    let target = row["target"].as_str().unwrap_or("");
     assert!(
-        text.contains("parameter amount") && text.contains("integer") && text.contains("str"),
-        "{text}"
+        target.contains("parameter amount") && target.contains("integer") && target.contains("str"),
+        "{row}"
+    );
+    let evidence_id = row["evidence"][0].as_str().expect("evidence id");
+    let place = &frame["locations"][evidence_id];
+    assert_eq!(place["path"], "src/app/lib/impl.py", "{place}");
+    assert!(
+        place["line"].as_u64().is_some_and(|line| line >= 1),
+        "{place}"
     );
 }
 
@@ -189,7 +199,10 @@ fn a_missing_annotation_is_unknown_and_names_it() {
         true,
     );
     let hold = frame["rule_holds"]["SIG"].to_string();
-    assert!(hold.contains("annotation missing"), "{hold}");
+    assert!(
+        hold.contains("annotation missing") && hold.contains("signature.unmeasured"),
+        "{hold}"
+    );
     assert_eq!(frame["status"], "UNKNOWN");
 }
 
@@ -271,4 +284,59 @@ fn a_function_with_a_parameter_called_self_is_compared_as_declared() {
     let frame = plant("sig-self-function", code, &signature, true);
     assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
     assert!(frame["details"]["SIG"].to_string().contains("parameters"));
+}
+
+/// An instance method whose receiver is not named `self` still uses the measured receiver evidence.
+#[test]
+fn a_method_with_a_non_self_receiver_parameter_is_compared_without_the_receiver() {
+    let at = "app.lib.impl.Service:decide";
+    let code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
+    let frame = plant_at("sig-method-ctx", &code, &method_signature(), (true, at));
+    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
+    let changed = code.replace("amount: int", "amount: str");
+    let frame = plant_at(
+        "sig-method-ctx-differ",
+        &changed,
+        &method_signature(),
+        (true, at),
+    );
+    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
+}
+
+/// `@staticmethod` has `Receiver::None`; `@classmethod` uses `Receiver::Parameter` regardless of its name.
+#[test]
+fn staticmethod_has_no_receiver_and_classmethod_uses_measured_receiver() {
+    let at = "app.lib.impl.Service:decide";
+    let static_ok = "class Service:\n    @staticmethod\n    def decide(amount: int) -> bool:\n        return amount > 0\n";
+    let frame = plant_at("sig-static-ok", static_ok, &method_signature(), (true, at));
+    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
+
+    let static_extra = "class Service:\n    @staticmethod\n    def decide(ctx, amount: int) -> bool:\n        return amount > 0\n";
+    let frame = plant_at(
+        "sig-static-fail",
+        static_extra,
+        &method_signature(),
+        (true, at),
+    );
+    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
+    assert!(frame["details"]["SIG"].to_string().contains("parameters"));
+
+    let class_ok = "class Service:\n    @classmethod\n    def decide(klass, amount: int) -> bool:\n        return amount > 0\n";
+    let frame = plant_at("sig-class-ok", class_ok, &method_signature(), (true, at));
+    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
+}
+
+/// An instance method with no positional receiver parameter has `Receiver::NotMeasured` and is UNKNOWN.
+#[test]
+fn an_instance_method_without_positional_receiver_reports_receiver_not_measured() {
+    let at = "app.lib.impl.Service:decide";
+    let code =
+        "class Service:\n    def decide(*, amount: int) -> bool:\n        return amount > 0\n";
+    let frame = plant_at("sig-no-pos-receiver", code, &method_signature(), (true, at));
+    assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
+    let hold = frame["rule_holds"]["SIG"].to_string();
+    assert!(
+        hold.contains("receiver not measured") && hold.contains("signature.unmeasured"),
+        "{hold}"
+    );
 }
