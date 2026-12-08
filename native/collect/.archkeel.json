@@ -24,9 +24,10 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Refuse a build that has a test feature: ask the facts for the list (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Refuse a build that has a test feature, and check the source digest of a collector reply and of the compiler inputs against the content digest that the facts define (AD-406). DRAFT by intent; the architect decides.",
       "through": [
-        "public.test_features"
+        "public.test_features",
+        "public.sha256_hex"
       ]
     },
     {
@@ -58,9 +59,10 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "Bound every read on the collector thread before a collector parses bytes (AD-420). DRAFT by intent; the architect decides.",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (AD-420), and normalise the scan roots with the snapshot rule for repository paths. DRAFT by intent; the architect decides.",
       "through": [
-        "public.bounded"
+        "public.bounded",
+        "public.normpath"
       ]
     },
     {
