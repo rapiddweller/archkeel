@@ -63,7 +63,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
         let Ok(tree) = archkeel_contract::testing::tree(&[("", root)]) else {
             return Err("expected a complete contract");
         };
-        let parsed = tree.flat_contract();
+        let parsed = tree.as_contract();
         let components = Model::components_of(&parsed).unwrap();
         Ok(Model::made(
             parsed,
