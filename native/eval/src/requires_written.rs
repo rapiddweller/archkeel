@@ -128,16 +128,20 @@ fn operation(
             )
         })
     };
-    // A facade that binds none of the owner's names did not publish the owner (a returned `impl Trait`
-    // or a returned type that the facade does not re-export): the owner's own module decides.
-    if let Some(facade) = facade.filter(|facade| bindings.iter().any(|b| b.module == *facade)) {
+    if let Some(facade) = facade {
         owner_of(model.components(), facade)?;
-        return Some(
-            bindings
-                .iter()
-                .filter(|binding| binding.module == facade)
-                .any(allowed),
-        );
+        let at_facade = |binding: &&Binding| binding.module == facade;
+        // A facade that binds none of the owner's names did not publish the owner (a returned `impl
+        // Trait`, or a type that the facade does not re-export): the route is known, and the owner's
+        // own module decides with its own grant. A binding elsewhere (an unrelated re-export) lends none.
+        let wanted = |binding: &&Binding| {
+            if bindings.iter().any(|b| b.module == facade) {
+                at_facade(binding)
+            } else {
+                binding.module == module
+            }
+        };
+        return Some(bindings.iter().filter(wanted).any(allowed));
     }
     if bindings
         .iter()
