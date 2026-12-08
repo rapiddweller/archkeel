@@ -203,6 +203,30 @@ def test_a_part_file_in_another_directory_reads_pass_for_each_rule(
     assert rows(result) == decided(), result["frame"]["explained"]
 
 
+def test_a_part_file_that_spawns_an_isolate_still_fails_the_window_rule(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Control for the part-file PASS above: a part file has no `import`, so the window of its
+    `Isolate.spawn` is the `dart:isolate` import of its library. WINDOWS-ACCEPTED FAILs there;
+    the other rules stay PASS (per rule). `forbidden_construct` has no Dart form in 5.0, so the
+    part-file construct plant has no verdict to pin."""
+    files = {
+        **BASE,
+        "lib/data/repo.dart": "import 'dart:isolate';\n"
+        "import 'package:shop/domain/model.dart';\n"
+        "part '../domain/repo_part.dart';\n",
+        "lib/domain/repo_part.dart": "part of '../data/repo.dart';\n"
+        "void go() { Isolate.spawn(run, 1); }\nvoid run(int x) {}\n",
+    }
+    result = verdict(release_core, project(tmp_path, files))
+    assert rows(result) == {**decided(), "WINDOWS-ACCEPTED": "FAIL"}, result["frame"]["explained"]
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
+    [window] = result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+    assert "dart:isolate" in window["cause"]
+    [site] = [result["frame"]["locations"][item] for item in window["evidence"]]
+    assert (site["path"], site["line"]) == ("lib/data/repo.dart", 1)
+
+
 DENSE = "var x = [" + "1," * 70_000 + "];\n"
 GAPS: dict[str, dict[str, str]] = {
     "DartTargetMissing": {"lib/data/x.dart": "import 'gone.dart';\n"},
