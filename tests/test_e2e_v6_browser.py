@@ -20,8 +20,10 @@ No step grants access to the internal, and no step approves anything or sets `de
 from __future__ import annotations
 
 import json
+from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import pytest
 from explorer_authoring import Editor
@@ -66,6 +68,16 @@ def draft(shop: Shop) -> None:
     shop.git("commit", "-qm", "draft contract tree")
 
 
+def read_verification(url: str) -> dict[str, Any]:
+    """The published verification of the running Studio (the page reads the same route)."""
+    parsed = urlparse(url)
+    assert parsed.port is not None
+    client = HTTPConnection(parsed.hostname or "127.0.0.1", parsed.port, timeout=120)
+    status, answer = call(client, "GET", "/api/v1/verification")
+    assert status == 200, answer
+    return answer  # type: ignore[no-any-return]
+
+
 def open_studio(page: Any, url: str) -> Editor:
     page.send("Page.navigate", url=url)
     page.wait(READY, 60)
@@ -77,7 +89,7 @@ def open_verification(editor: Editor) -> None:
     editor.page.evaluate("document.getElementById('verification').open = true")
 
 
-def test_the_vertical_slice_on_the_installed_wheel(
+def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_wheel(
     repository: Shop, installed_only: None, tmp_path: Path
 ) -> None:
     shop, root = repository, repository.root
@@ -85,12 +97,21 @@ def test_the_vertical_slice_on_the_installed_wheel(
     # 1. Discover the existing code: no contract, observed structure only.
     with shop.studio("--discovery") as client:
         status, overview = call(client, "GET", "/api/v1/overview")
+        _, shown = call(client, "GET", "/api/v1/verification")
+        _, verdict = call(client, "GET", "/api/v1/verdict")
+    assert shown["kind"] == "discovery" and shown["verification"] is None, shown
+    assert verdict["status"] is None, verdict
     assert status == 200 and overview["artifact"]["kind"] == "discovery", overview
     facts = overview["coverage"]["parts"][0]["facts"]
     assert facts["imports"] >= 1 and facts["symbols"] >= 3, facts
+    # Discovery publishes observed facts and no verdict: nothing to pass or fail.
+    assert overview["coverage"]["verdict"] is None and overview["coverage"]["observed_only"], (
+        overview
+    )
     assert not (root / ".archkeel.json").exists()
 
-    # 2. Draft the v6 tree. The measurement names the unwanted dependency: rule, file, line.
+    # 2. Only a DRAFT contract gives a verdict: its measurement names the unwanted dependency
+    # (rule, file, line).
     draft(shop)
     code, measured = shop.validate()
     assert code == 1 and measured["frame"]["rules"]["REQUIRES"][1] == "FAIL", measured
@@ -103,11 +124,8 @@ def test_the_vertical_slice_on_the_installed_wheel(
         # The agent measures through MCP, from the same snapshot.
         tools = shop.mcp_tools()
         assert len(tools) == 22 and {"contract_revision", "contract_edit"} <= set(tools), tools
-        found, before_verdict = shop.mcp(
-            [("findings", {"rule": "REQUIRES"}), ("verdict", {})], before_snapshot
-        )
+        [found] = shop.mcp([("findings", {"rule": "REQUIRES"})], before_snapshot)
     assert "REQUIRES" in json.dumps(found) and "main.py" in json.dumps(found), found
-    before_text = json.dumps(before_verdict)
 
     # 3. The agent designs through the MCP tools: the typed public operation and the dependency.
     [revision] = shop.mcp([("contract_revision", {})])
@@ -160,6 +178,7 @@ def test_the_vertical_slice_on_the_installed_wheel(
     assert set(shop.git("diff", "--name-only").split()) == {LIB_NODE, CLI_NODE}
     lib = json.loads((root / LIB_NODE).read_text(encoding="utf-8"))
     assert "Decide whether an amount is accepted." in lib["responsibilities"]
+    # DECLARED signature: the contract holds it, as the agent wrote it.
     assert lib["provides"][0]["operations"][0]["signature"] == TYPED
 
     # 7. The contract grants `api.decide` only. The access to the internal still FAILS, in the
@@ -173,7 +192,17 @@ def test_the_vertical_slice_on_the_installed_wheel(
         editor.wait("document.querySelectorAll('#verification-findings li').length > 0")
         shown = editor.text("verification-findings")
         fail_snapshot = shop.snapshot
+        fail_run = read_verification(url)["verification"]
     assert "REQUIRES" in shown and "main.py" in shown, shown
+    assert fail_run["status"] == "FAIL", fail_run
+    # MEASURED signature: the collector read `decide(amount: int) -> bool` from the code.
+    [measured] = [
+        item
+        for item in shop.mcp([("search", {"text": "decide"})], fail_snapshot)[0]["items"]
+        if item.get("qualified_name") == "app.lib.impl.decide"
+    ]
+    assert [(p["name"], p["annotation"]) for p in measured["parameters"]] == [("amount", "int")]
+    assert measured["returns"] == "bool" and measured["signature_complete"] is True, measured
     code, fails = shop.validate()
     [row] = violations(fails["frame"], "REQUIRES")
     assert code == 1 and row["places"] == [f"{MAIN}:1"], fails
@@ -183,26 +212,34 @@ def test_the_vertical_slice_on_the_installed_wheel(
     (root / MAIN).write_text(GOOD_MAIN, encoding="utf-8")
     assert {n: (root / n).read_bytes() for n in contract} == contract
 
-    # 9. PASS, by the command line and in the browser.
-    code, fixed = shop.validate()
-    gaps = fixed.get("frame", {}).get("explained") or fixed.get("frame", {}).get("gaps")
-    assert code == 0 and fixed["frame"]["status"] == "PASS", (code, gaps, json.dumps(fixed)[:1500])
+    # 9. The SAME contract revision now gives PASS: only the implementation changed.
     with shop.studio_url() as url, browser(tmp_path / "profile3") as page:
         editor = open_studio(page, url)
         open_verification(editor)
-        editor.wait(f"{PANEL} === 'PASS'", 120)
+        editor.wait(f"{PANEL} !== null && {PANEL} !== 'running'", 120)
+        pass_run = read_verification(url)["verification"]
         after_snapshot = shop.snapshot
-    assert after_snapshot != fail_snapshot
+    same = fail_run["revision"]["contract_digest"] == pass_run["revision"]["contract_digest"]
+    assert same, (fail_run["revision"], pass_run["revision"])
+    assert after_snapshot != fail_snapshot, "the FAIL run keeps its own snapshot"
+    # ENFORCED conformity: the Eval verdict. Until S8 is ported (`iface-1`) it is UNKNOWN and the
+    # candidate is PARTIAL: the typed interface is declared and measured, not yet enforced.
+    kinds = [gap["kind"] for gap in pass_run["gaps"]]
+    assert "contract_hygiene_not_ported" not in kinds, (
+        "PARTIAL: the signature conformity (S8) is not enforced yet; declared and measured only",
+        pass_run["status"],
+        kinds,
+    )
+    assert pass_run["status"] == "PASS", pass_run["status"]
+    code, fixed = shop.validate()
+    assert code == 0 and fixed["frame"]["status"] == "PASS", fixed
 
-    # 10. Before and after. The new snapshot says PASS. The old one still reads as the old FAIL.
-    [after_verdict, old_verdict] = [
-        shop.mcp([("verdict", {})], after_snapshot)[0],
-        shop.mcp([("verdict", {})], fail_snapshot)[0],
-    ]
+    # 10. Before and after, from the two kept snapshots: the old one still reads FAIL.
+    after_verdict = shop.mcp([("verdict", {})], after_snapshot)[0]
+    old_verdict = shop.mcp([("verdict", {})], fail_snapshot)[0]
     assert "PASS" in json.dumps(after_verdict), after_verdict
     assert "FAIL" in json.dumps(old_verdict), old_verdict
     assert after_verdict != old_verdict
-    assert "FAIL" in before_text
 
     # Negative check: no grant reaches an internal, now or before.
     final = json.loads((root / CLI_NODE).read_text(encoding="utf-8"))
