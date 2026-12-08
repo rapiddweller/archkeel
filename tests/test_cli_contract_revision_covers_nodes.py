@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""`revision.contract_digest` of the frame names the whole contract tree, not only the root node file."""
+"""`revision.contract_digest` of the frame names the whole contract tree, not the root file only."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 from core_support import run
 from v6_projects import project, rule
 
-from archkeel.cli import core_only
+from archkeel.cli import core_contract, core_only
 
 PAGE = "docs/arch.md"
 FILES = {
@@ -80,3 +80,43 @@ def test_the_digest_follows_the_content_of_a_child_node(release_core: Path, tmp_
         assert _digest(release_core, root) != base, f"a changed {name} must change the digest"
         _rewrite(root, json.dumps(document))
         assert _digest(release_core, root) == base, "the original content has the original digest"
+
+
+LAYOUT = ".archkeel.layout.json"
+
+
+def _writer_tree_revision(
+    release_core: Path, root: Path, capsys: pytest.CaptureFixture[str]
+) -> str:
+    """The Writer's revision is `tree:layout`: the tree part is the architecture revision."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_contract, "locate_core", lambda: release_core)
+        assert core_contract.run(["revision", "--root", str(root)]) == 0
+    tree, _, layout = str(json.loads(capsys.readouterr().out)["revision"]).partition(":")
+    assert layout, "the Writer revision names the layout after the tree"
+    return tree
+
+
+def test_the_layout_file_is_not_part_of_the_architecture_revision(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = _plant(tmp_path / "p")
+    base = _digest(release_core, root)
+    (root / LAYOUT).write_text('{"nodes": {"a": [1, 2]}}', encoding="utf-8")
+    assert _digest(release_core, root) == base, "a placement change is no contract change"
+
+
+def test_the_frame_and_the_writer_name_one_architecture_revision(
+    release_core: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _plant(tmp_path / "p")
+    frame_revision = _digest(release_core, root)
+    assert len(frame_revision) == 64, "the complete revision, not a prefix"
+    assert _writer_tree_revision(release_core, root, capsys) == frame_revision
+    (root / LAYOUT).write_text('{"nodes": {"a": [1, 2]}}', encoding="utf-8")
+    assert _writer_tree_revision(release_core, root, capsys) == frame_revision
+    document = json.loads((root / CHILD).read_text())
+    _rewrite(root, json.dumps({**document, "responsibilities": ["Own something else."]}))
+    changed = _digest(release_core, root)
+    assert changed != frame_revision
+    assert _writer_tree_revision(release_core, root, capsys) == changed
