@@ -37,6 +37,7 @@ def _digest(release_core: Path, root: Path) -> str:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: release_core)
         _, envelope = run("validate", "--root", str(root))
+    assert "frame" in envelope, envelope
     return envelope["frame"]["verification"]["revision"]["contract_digest"]
 
 
