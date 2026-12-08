@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { operationInput, parseNamedTypes, type ContractEdit, type NodeDocument } from "../model/contract-edit-model.js";
+import { operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument } from "../model/contract-edit-model.js";
 import { Choose, Field } from "./ContractFields.js";
 
 interface Props { component: string; document: NodeDocument; ids: readonly string[]; all: readonly NodeDocument[];
@@ -23,6 +23,9 @@ export function InterfaceEditor({ component, document, stage }: Pick<Props, "com
     <h3>Interfaces</h3>
     <ul id="ce-interfaces">{faces.map(entry => <li key={entry.id}>{entry.id}:{" "}
       {entry.operations.map(op => <span key={op.name}>{op.name}{" "}
+        <button type="button" onClick={() => { const next = operationFields(op); setFace(entry.id); setName(op.name);
+          setBinding(next.binding); setParameters(next.parameters); setReturns(next.returns); setErrors(next.errors); }}>
+          Edit {op.name}</button>{" "}
         <button type="button" onClick={() => stage({ op: "remove_operation", component, interface: entry.id, name: op.name })}>
           Remove {op.name}</button>{" "}</span>)}
       <button type="button" onClick={() => stage({ op: "remove_interface", component, id: entry.id })}>
@@ -38,6 +41,9 @@ export function InterfaceEditor({ component, document, stage }: Pick<Props, "com
     <button type="button" id="ce-op-add" disabled={!faces.some(entry => entry.id === face)}
       onClick={() => stage({ op: "add_operation", component, interface: face, operation: operation() })}>
       Add operation to the interface</button>{" "}
+    <button type="button" id="ce-op-set" disabled={!faces.some(entry => entry.id === face)}
+      onClick={() => stage({ op: "set_operation", component, interface: face, operation: operation() })}>
+      Change the operation of this name (inputs, output, errors, binding)</button>{" "}
     <button type="button" id="ce-if-add"
       onClick={() => stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() })}>
       Add new interface with this operation</button>
