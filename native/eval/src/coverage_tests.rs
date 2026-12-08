@@ -52,7 +52,8 @@ struct Case {
     baseline: &'static str,
 }
 
-/// Kinds whose coverage check is PROVED: with the roots at `full` the rule is `baseline`, with the roots at `inside`
+/// Kinds whose coverage check is PROVED (an exact kind reads only the components that its rule selects, so its
+/// `inside` roots leave the selected component `data` outside; the other components are irrelevant to it): with the roots at `full` the rule is `baseline`, with the roots at `inside`
 /// every subject of the rule is in the evidence and nothing but coverage can make the rule UNKNOWN.
 fn proved() -> Vec<Case> {
     let local = "shop.src.data.local_x2e_ts";
@@ -69,13 +70,13 @@ fn proved() -> Vec<Case> {
         case(
             "complete_assignment",
             json!({"source": "shop.src.data"}),
-            "src/data,src/domain",
+            "src/domain",
             "PASS",
         ),
         case(
             "root_layout",
             json!({"root": "shop.src.data", "allowed_children": [local, remote]}),
-            "src/data,src/domain",
+            "src/domain",
             "PASS",
         ),
         case(
@@ -87,19 +88,19 @@ fn proved() -> Vec<Case> {
         case(
             "complete_external_scope",
             json!({"source": "shop.src.data"}),
-            "src/data,src/domain",
+            "src/domain",
             "PASS",
         ),
         case(
             "sibling_isolation",
             json!({"members": [local, remote]}),
-            "src/data,src/domain",
+            "src/domain",
             "PASS",
         ),
         case(
             "forbidden_dependency",
             json!({"source": local, "target": remote, "include_type_checking": true}),
-            "src/data,src/domain",
+            "src/domain",
             "PASS",
         ),
         case(

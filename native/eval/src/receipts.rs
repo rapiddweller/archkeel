@@ -77,10 +77,11 @@ pub(crate) fn cycle(
             }));
         }
         CycleLevel::Module => {
+            // The model's components carry the claims of a directory contract; the contract's own do not.
             let scope: Vec<_> = model
-                .contract()
                 .components()
                 .iter()
+                .map(|(_, component)| component)
                 .filter(|component| selected(component.label().as_text()))
                 .collect();
             let any = modules.iter().any(|(_, module)| {
@@ -177,6 +178,24 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
     }
 }
 
+/// The module name that the modules of `directory` carry as a prefix, when every scanned module names its
+/// directory the same way (`<prefix>.<directory with dots>.<file>`); `None` when the evidence does not prove one rule.
+fn directory_name(model: &Model, directory: &str) -> Option<String> {
+    let mut prefix: Option<&str> = None;
+    for (_, module) in model.graph().modules().iter() {
+        let Some((folder, _)) = module.file().rsplit_once('/') else {
+            continue;
+        };
+        let stem = module.name().rsplit_once('.')?.0;
+        let dotted = folder.replace('/', ".");
+        let own = stem.strip_suffix(dotted.as_str())?;
+        if *prefix.get_or_insert(own) != own {
+            return None;
+        }
+    }
+    Some(format!("{}{}", prefix?, directory.replace('/', ".")))
+}
+
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(), Reason> {
@@ -201,13 +220,27 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
             .components()
             .iter()
             .any(|(_, component)| claims_under(component));
-    // A component with no declared package is a directory mount: its modules carry no name that a prefix can be
-    // matched against, so it can always hold a module under the prefix.
+    // A component with no declared package is a directory mount: it holds a module under the prefix only when its
+    // directory can carry the names that the prefix selects. The names of the directories come from the scanned
+    // modules; when they do not follow the one rule `<prefix>.<directory with dots>`, the mount is relevant.
     let by_directory = |component: &archkeel_contract::Component| {
         component.packages().is_empty() && component.exact_modules().is_empty()
     };
+    let directory_may_hold = |component: &archkeel_contract::Component| {
+        let name = component
+            .path()
+            .as_deref()
+            .filter(|directory| !directory.is_empty())
+            .and_then(|directory| directory_name(model, directory));
+        match (name, under) {
+            (Some(name), Some(prefixes)) => prefixes.iter().any(|p| overlaps(&name, p)),
+            _ => true,
+        }
+    };
     let relevant = |component: &archkeel_contract::Component| {
-        !narrowed || claims_under(component) || by_directory(component)
+        !narrowed
+            || claims_under(component)
+            || (by_directory(component) && directory_may_hold(component))
     };
     let packages: Vec<&str> = parent_packages
         .iter()

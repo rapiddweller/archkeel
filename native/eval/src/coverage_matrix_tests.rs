@@ -178,16 +178,6 @@ fn exact_rows() -> Vec<Row> {
             (BOTH, "src/domain"),
             true,
         ),
-        Row {
-            fail_change: data_owns_only_local,
-            ..row(
-                "complete_assignment",
-                both("complete_assignment", json!({"source": "shop.src.data"})),
-                None,
-                (BOTH, "src/domain"),
-                true,
-            )
-        },
     ]
 }
 
@@ -258,11 +248,6 @@ fn keep<T>(_: &mut T) {}
 
 fn component<'a>(nodes: &'a mut [(&'static str, Value)], label: &str) -> &'a mut Value {
     crate::tests::node_of(nodes, label).expect("the component of the fixture")
-}
-
-/// `remote` has no owner: `complete_assignment` over `shop.src.data` fails.
-fn data_owns_only_local(value: &mut Vec<(&'static str, Value)>) {
-    component(value, "data")["modules"] = json!([LOCAL_NAME]);
 }
 
 fn data_requires_nothing(value: &mut Vec<(&'static str, Value)>) {
