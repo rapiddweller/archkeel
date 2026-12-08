@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -49,6 +50,20 @@ pub fn encode_field<T: crate::skip::Present>(field: &T) -> bool {
 """
 
 
+def _require_registry_crates() -> None:
+    """The fixture builds `serde` and `serde_json` from the lock file, offline. A test that cannot
+    run reads NOT RUN with its reason, never as a pass and never as a silent UNKNOWN."""
+    lock = (Path(__file__).with_name("rust_serde_dispatch.lock")).read_text(encoding="utf-8")
+    home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    cached = {path.name for path in home.glob("registry/cache/*/*.crate")}
+    needed = re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry\+', lock)
+    missing = [
+        f"{name}-{version}" for name, version in needed if f"{name}-{version}.crate" not in cached
+    ]
+    if missing:
+        pytest.skip(f"NOT RUN: the cargo registry cache lacks {', '.join(missing[:4])}")
+
+
 def _exact(
     label: str, needs: tuple[str, ...], *modules: str, public: tuple[str, ...] = ()
 ) -> dict[str, Any]:
@@ -79,6 +94,7 @@ def _check(result: dict[str, Any], allow_callback: bool) -> None:
 def test_requires_keeps_evidence_for_a_serialization_hook(
     tmp_path: Path, release_core: Path
 ) -> None:
+    _require_registry_crates()
     cases = (
         ("construct", "", False, False, True),
         ("write", 'assert_eq!(serde_json::to_string(&value).unwrap(), "{}");', True, False, True),
@@ -178,6 +194,7 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
 def test_derive_with_an_array_length_has_complete_written_coverage(
     tmp_path: Path, release_core: Path
 ) -> None:
+    _require_registry_crates()
     lock = Path(__file__).with_name("rust_serde_dispatch.lock").read_text(encoding="utf-8")
     root = repository(
         tmp_path,
