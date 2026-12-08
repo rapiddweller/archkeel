@@ -636,6 +636,23 @@
             "kind",
             "value"
           ]
+        },
+        {
+          "description": "A rule that a declared signature agrees with the measured signature.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "signature_conformity"
+            },
+            "value": {
+              "$ref": "#/$defs/SignatureConformity"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
         }
       ]
     },
@@ -1442,6 +1459,19 @@
         "symbol",
         "consumer",
         "rationale"
+      ]
+    },
+    "SignatureConformity": {
+      "description": "A rule that the declared signature of each selected operation agrees with the measured one.",
+      "type": "object",
+      "properties": {
+        "head": {
+          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "$ref": "#/$defs/RuleHead"
+        }
+      },
+      "required": [
+        "head"
       ]
     },
     "Declarations": {

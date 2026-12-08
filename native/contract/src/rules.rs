@@ -13,7 +13,7 @@ use crate::read::object;
 use crate::rule::Rule;
 use crate::structure::{
     complete_requires, interface_boundary, layer_order, no_component_cycles, root_layout,
-    sibling_isolation, source_rule,
+    sibling_isolation, signature_conformity, source_rule,
 };
 use crate::words::value_of;
 
@@ -89,4 +89,5 @@ rule_parsers! {
     InterfaceBoundary => interface_boundary(raw, label).map(Rule::InterfaceBoundary),
     SiblingIsolation => sibling_isolation(raw, label).map(Rule::SiblingIsolation),
     UnusedPublic => crate::unused_public::unused_public(raw, label).map(Rule::UnusedPublic),
+    SignatureConformity => signature_conformity(raw, label).map(Rule::SignatureConformity),
 }

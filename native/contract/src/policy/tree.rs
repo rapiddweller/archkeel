@@ -63,6 +63,9 @@ record!(
         /// What a marker-6 contract declares and this build cannot check, so a verdict must not rest on it.
         #[serde(skip)]
         holds: Vec<crate::node6_semantic::Hold>,
+        /// The signatures that the marker-6 nodes declare (the interface to the conformity of Eval).
+        #[serde(skip)]
+        signatures: Vec<crate::node6_signatures::DeclaredSignature>,
         /// The directories that the root `scan.exclude` takes out of the node walk, sorted.
         #[serde(skip)]
         excluded: Vec<String>,
@@ -140,6 +143,7 @@ pub(crate) fn finish(
         revision,
         documents: BTreeMap::new(),
         holds: Vec::new(),
+        signatures: Vec::new(),
         excluded: Vec::new(),
         skipped_node_files: 0,
     }

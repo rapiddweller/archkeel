@@ -25,7 +25,7 @@ pub(crate) fn needed(rule: &Rule) -> Option<Needed<'_>> {
         // can close through any component, and each import must be a declared requirement.
         Rule::NoComponentCycles(_) | Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_) => None,
         // The files are listed and measured by Git for its own globs: no scan root decides its evidence.
-        Rule::FileSize(_) => None,
+        Rule::FileSize(_) | Rule::SignatureConformity(_) => None,
         // The rule judges the modules under one package: a component elsewhere cannot change its verdict.
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
             Some(Under(vec![rule.source().as_text()]))
@@ -76,6 +76,7 @@ pub(crate) fn authorities(rule: &Rule) -> &'static [Authority] {
         | Rule::SiblingIsolation(_)
         | Rule::ExternalDependencyScope(_)
         | Rule::CompleteExternalScope(_)
+        | Rule::SignatureConformity(_)
         | Rule::CompleteAssignment(_)
         | Rule::RootLayout(_)
         | Rule::FileSize(_) => &[],

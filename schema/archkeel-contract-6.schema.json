@@ -3493,6 +3493,47 @@
                   "source"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "The id of the item, unique in the contract.",
+                    "$ref": "#/$defs/NodeDocumentItemId",
+                    "pattern": "\\S"
+                  },
+                  "rationale": {
+                    "description": "Why the item exists, as the contract states it.",
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "provenance": {
+                    "description": "Where the item comes from.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "decided_by": {
+                    "description": "Who decided it.",
+                    "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "signature_conformity"
+                  }
+                },
+                "required": [
+                  "id",
+                  "provenance",
+                  "kind",
+                  "rationale",
+                  "decided_by"
+                ],
+                "additionalProperties": false
               }
             ]
           },

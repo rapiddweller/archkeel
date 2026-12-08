@@ -62,7 +62,7 @@ impl ReadSet {
                 layout: true,
                 ..Self::default()
             },
-            K::LayerOrder | K::FileSize => Self::default(),
+            K::LayerOrder | K::FileSize | K::SignatureConformity => Self::default(),
             K::ExternalDependencyScope
             | K::CompleteExternalScope
             | K::SiblingIsolation
@@ -334,7 +334,10 @@ fn read_set(
                     .is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name));
             read.in_scope(selected)
         }
-        Rule::LayerOrder(_) | Rule::FileSize(_) | Rule::UnusedPublic(_) => read,
+        Rule::LayerOrder(_)
+        | Rule::FileSize(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => read,
     }
 }
 

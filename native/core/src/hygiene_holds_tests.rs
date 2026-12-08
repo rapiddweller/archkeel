@@ -146,3 +146,45 @@ fn a_real_obligation_document_gives_exactly_one_named_unknown_with_its_reason_te
         "unsupported: the contract hygiene checks X9 obligation: no slice ports them yet"
     );
 }
+
+fn signature_rule() -> Value {
+    json!({"id": "SIG", "kind": "signature_conformity",
+           "rationale": "A declared signature agrees with the measured one.",
+           "provenance": ["docs/architecture.md"], "decided_by": "architect"})
+}
+
+#[test]
+fn signature_conformity_retires_signature_and_async_holds_for_typed_operations() {
+    let mut core = core_requiring_eval(false);
+    core["rules"] = json!([signature_rule()]);
+    let mut eval = eval_with_signature();
+    eval["provides"][0]["operations"][0]["async"] = json!(true);
+    let usable = usable(core, eval);
+    assert!(hold_rows(&usable).is_empty(), "{:?}", usable.holds);
+}
+
+#[test]
+fn signature_conformity_keeps_s8_hold_for_errors_and_uncovered_async_operations() {
+    let mut core = core_requiring_eval(false);
+    core["rules"] = json!([signature_rule()]);
+
+    let mut with_errors = eval_with_signature();
+    with_errors["provides"][0]["operations"][0]["async"] = json!(true);
+    with_errors["provides"][0]["operations"][0]["errors"] = json!(["text"]);
+    let held_errors = usable(core.clone(), with_errors);
+    assert_eq!(
+        hold_rows(&held_errors),
+        ["hygiene:S8 signature conformity:.archkeel.json"]
+    );
+
+    let mut with_uncovered_async = eval_with_signature();
+    with_uncovered_async["provides"][0]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "ping", "binding": "archkeel_eval:ping", "async": true}));
+    let held_async = usable(core, with_uncovered_async);
+    assert_eq!(
+        hold_rows(&held_async),
+        ["hygiene:S8 signature conformity:.archkeel.json"]
+    );
+}

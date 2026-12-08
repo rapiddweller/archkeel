@@ -77,6 +77,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         rules: root.rules,
         declarations: root.declarations,
         digest,
+        signatures: Vec::new(),
     };
     let mut paths = provenance_paths(&root);
     paths.extend(files.keys().cloned());
@@ -92,6 +93,9 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     tree.holds = holds(&entries);
+    tree.signatures = crate::node6_signatures::declared(&entries);
+    // The contract that Eval reads carries them, so the Model can relate them.
+    tree.comparison.signatures.clone_from(&tree.signatures);
     tree.excluded = excluded.into_iter().collect();
     tree.skipped_node_files = skipped;
     tree.documents = v6
@@ -369,6 +373,7 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
                 rules: Vec::new(),
                 declarations: None,
                 digest: digest.clone(),
+                signatures: Vec::new(),
             };
             Some(InsideMount {
                 parent: node.component.clone(),

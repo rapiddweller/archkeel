@@ -46,7 +46,10 @@ fn value<T: serde::Serialize>(item: &T) -> Value {
 fn head_position(kind: RuleKind) -> usize {
     use RuleKind as K;
     match kind {
-        K::CompleteRequires | K::NoComponentCycles | K::InterfaceBoundary => 0,
+        K::CompleteRequires
+        | K::NoComponentCycles
+        | K::InterfaceBoundary
+        | K::SignatureConformity => 0,
         K::CompleteAssignment
         | K::CompleteExternalScope
         | K::LayerOrder

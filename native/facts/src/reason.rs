@@ -104,6 +104,8 @@ closed! {
         ResponsibilityMissing = "responsibility.missing",
         /// An API surface is missing.
         ApiSurfaceMissing = "api_surface.missing",
+        /// A declared signature has no usable measured signature to compare with.
+        SignatureUnmeasured = "signature.unmeasured",
         /// An interface is not declared.
         InterfaceUndeclared = "interface.undeclared",
         /// The use of an interface is unknown.

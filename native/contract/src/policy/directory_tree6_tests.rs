@@ -461,3 +461,39 @@ fn sm15_a_uses_entry_names_a_declared_type_and_declared_members() {
     );
     assert!(twice.contains("twice"), "{twice}");
 }
+
+#[test]
+fn the_tree_lists_the_declared_signatures_as_typed_data() {
+    use crate::{DeclaredParameter, DeclaredSignature, DeclaredType};
+    let mut eval = eval_with_signature(
+        json!([{"name": "x", "type": {"optional": "text"}, "omittable": true}, {"name": "y", "type": "Box"}]),
+        json!({"list": "Box"}),
+    );
+    eval["provides"][0]["operations"][0]["async"] = json!(true);
+
+    eval["types"] = json!([{"kind": "opaque", "name": "Box"}]);
+    let tree = tree_with(eval);
+    let name = |text: &str| DeclaredType::Name(text.to_owned());
+    assert_eq!(
+        tree.signatures(),
+        &[DeclaredSignature {
+            component: "eval".to_owned(),
+            operation: "verdicts.decide".to_owned(),
+            binding: Some("archkeel_eval:decide".to_owned()),
+            parameters: vec![
+                DeclaredParameter {
+                    name: "x".to_owned(),
+                    ty: DeclaredType::Optional(Box::new(name("text"))),
+                    omittable: true
+                },
+                DeclaredParameter {
+                    name: "y".to_owned(),
+                    ty: name("Box"),
+                    omittable: false
+                },
+            ],
+            returns: DeclaredType::List(Box::new(name("Box"))),
+            is_async: true,
+        }]
+    );
+}

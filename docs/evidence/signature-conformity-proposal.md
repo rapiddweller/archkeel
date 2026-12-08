@@ -109,3 +109,17 @@ Any other form (`Any`, `Callable`, `Literal`, a `Union` of two or more types, a 
 
 Done (`5cdf6d275`): SM6, SM8 and SM15 type-reference checks at load. They are declared-contract checks, not conformity.
 Not done: steps 1-4 above. They need the owner's decision on A (new rule kind) and C (two new frame codes). The candidate is PARTIAL for typed public operations until then.
+
+## Interfaces between steps
+
+The Contract publishes the declared signatures as typed data. Eval and the Model read them. Nobody re-reads the JSON.
+
+| Item | Where | Rule |
+|---|---|---|
+| `DeclaredSignature { component, operation, binding, parameters, returns, is_async }` | `archkeel_contract` (`node6_signatures.rs`) | Only an operation with a `signature` is listed. `operation` is `interface.operation`, or `Type.method` for a method. |
+| `DeclaredParameter { name, ty, omittable }` | same | `omittable` is `false` when absent. |
+| `DeclaredType` (`Name`, `Optional`, `List`, `Map`, `Result`, `Tuple`) | same | `Name` holds the text as declared: a builtin, `Name`, or `component.Name`. |
+| `ContractTree::signatures()` | `policy/tree.rs` | Filled for a marker-6 tree, in tree order. Empty otherwise. |
+
+Step 2 (Data owner, Model): relate each `DeclaredSignature.binding` (`module:Name`) to an `Entity` and its `Signature`, and hand Eval the pairs. A signature without a binding has no relation: Eval reads it as UNKNOWN `binding missing`. The Model does no mapping and no comparison.
+Step 3 (Eval) reads the pairs. Until step 2 lands, the Eval tests use a stub list of pairs.

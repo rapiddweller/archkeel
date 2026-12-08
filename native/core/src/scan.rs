@@ -230,6 +230,9 @@ mod parts_mixed_tests;
 #[cfg(test)]
 #[path = "scan_parts_tests.rs"]
 mod parts_tests;
+#[cfg(test)]
+#[path = "scan_signature_tests.rs"]
+mod signature_tests;
 
 #[path = "scan_parts.rs"]
 mod parts_part;

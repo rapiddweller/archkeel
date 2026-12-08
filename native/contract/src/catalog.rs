@@ -38,6 +38,9 @@ fn need(kind: RuleKind) -> &'static str {
         K::NoComponentCycles => "Reject component or module import cycles.",
         K::InterfaceBoundary => "Require imports to use the declared public interface.",
         K::SiblingIsolation => "Prevent peers from importing each other.",
+        K::SignatureConformity => {
+            "Require the declared signature of an operation to agree with the measured signature."
+        }
         K::UnusedPublic => {
             "Require each selected public name to have a user outside its component."
         }

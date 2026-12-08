@@ -162,6 +162,7 @@ impl Serialize for RuleDocument<'_> {
                     rule.components.as_ref(),
                 )?;
             }
+            Rule::SignatureConformity(_) => {}
             Rule::CompleteRequires(rule) => {
                 if rule.include_type_checking_present {
                     map.serialize_entry("include_type_checking", &rule.include_type_checking)?;

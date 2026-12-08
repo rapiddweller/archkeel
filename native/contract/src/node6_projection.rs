@@ -31,7 +31,9 @@ pub(crate) enum Fate {
     Held(&'static str),
 }
 
-const SIGNATURE: Fate = Fate::Held("S8 signature conformity");
+/// The capability of the declared signature holds. A `signature_conformity` rule retires it for the run.
+pub const SIGNATURE_CAPABILITY: &str = "S8 signature conformity";
+const SIGNATURE: Fate = Fate::Held(SIGNATURE_CAPABILITY);
 const MEMBER: Fate = Fate::Held("S8 member conformity");
 /// The capability of a planned item that the projection cannot list (it has no binding) and of a grant lifecycle.
 pub(crate) const LIFECYCLE_CAPABILITY: &str = "S6 lifecycle";

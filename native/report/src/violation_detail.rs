@@ -258,6 +258,21 @@ impl ViolationDetail {
         )
     }
 
+    fn signature(row: &archkeel_eval::MismatchedSignature) -> Self {
+        Self {
+            evidence_origin: FindingOrigin::Observed,
+            ..detail(
+                format!("{}.{}", row.component, row.operation),
+                Some(format!(
+                    "{}: declared {}, measured {}",
+                    row.place, row.declared, row.observed
+                )),
+                "Python signature text compared (errors are not compared): it differs from the declared signature",
+                &row.evidence,
+            )
+        }
+    }
+
     fn file_size(path: &str, lines: u64) -> Self {
         Self {
             line_count: Some(lines),
@@ -287,6 +302,7 @@ impl ViolationDetail {
     pub(crate) fn of(violation: &Violation, component_id: impl Fn(&str) -> Option<String>) -> Self {
         let mut row = match violation {
             Violation::FileSize(row) => Self::file_size(&row.path, row.lines),
+            Violation::SignatureMismatch(row) => Self::signature(row),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
             Violation::Undeclared { cited, .. } => {

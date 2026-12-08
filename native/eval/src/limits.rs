@@ -131,6 +131,7 @@ fn reads(rule: &Rule) -> Reads {
         Rule::CompleteRequires(_) => Reads::Ports,
         Rule::UnusedPublic(_) => Reads::Published,
         Rule::FileSize(_)
+        | Rule::SignatureConformity(_)
         | Rule::ForbiddenDependency(_)
         | Rule::ExternalDependencyScope(_)
         | Rule::CompleteAssignment(_)
