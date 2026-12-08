@@ -23,7 +23,8 @@ def test_observed_flat_scripts_use_the_real_native_collector(tmp_path: Path, bui
     document = discover(
         tmp_path,
         built / "archkeel-core",
-        '[scan]\nlanguage = "python"\nnamespace = "main"\nroots = ["."]\nexclude_test_sources = true\n',
+        '[scan]\nlanguage = "python"\nnamespace = "main"\nroots = ["."]\n'
+        "exclude_test_sources = true\n",
     )
     paths = {file["path"] for part in document["explorer"] for file in part["files"]}
     assert "main.py" in paths, document["collection_gaps"]

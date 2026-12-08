@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Run the real Discovery scan of a committed tree, the same request that `explore --discovery` sends."""
+"""The real Discovery scan of a committed tree: the request that `explore --discovery` sends."""
 
 from __future__ import annotations
 
