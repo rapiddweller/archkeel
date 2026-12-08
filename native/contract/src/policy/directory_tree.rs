@@ -55,7 +55,8 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         String::new(),
     );
     let mut nodes = vec![located];
-    walk(reader, &mut nodes, &mut v6)?;
+    let excluded = excluded(&v6);
+    walk(reader, &mut nodes, &mut v6, &excluded)?;
     resolve_v6(&mut nodes, &v6)?;
     let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
     check_references(&nodes, &root_ids)?;
@@ -104,10 +105,11 @@ fn walk(
     reader: &impl TreeReader,
     nodes: &mut Vec<LocatedComponent>,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
+    excluded: &BTreeSet<String>,
 ) -> Result<(), TreeError> {
     let mut pending = Vec::new();
     if let Some(root) = nodes.first() {
-        enqueue(reader, &mut pending, "", &root.key, 1)?;
+        enqueue(reader, &mut pending, "", &root.key, 1, excluded)?;
     }
     while let Some(mut dir) = pending.pop() {
         let file = format!("{}/{NODE_FILE}", dir.path);
@@ -125,7 +127,14 @@ fn walk(
             dir.owner = located.key.clone();
             nodes.push(located);
         }
-        enqueue(reader, &mut pending, &dir.path, &dir.owner, dir.depth + 1)?;
+        enqueue(
+            reader,
+            &mut pending,
+            &dir.path,
+            &dir.owner,
+            dir.depth + 1,
+            excluded,
+        )?;
     }
     Ok(())
 }
@@ -197,12 +206,14 @@ fn enqueue(
     parent: &str,
     owner: &str,
     depth: usize,
+    excluded: &BTreeSet<String>,
 ) -> Result<(), TreeError> {
     let mut children = reader
         .child_dirs(parent)
         .map_err(|failure| read_error(parent, failure))?;
     children.sort_unstable();
     children.dedup();
+    children.retain(|path| !excluded.contains(path));
     for path in children.into_iter().rev() {
         if !is_direct_child(parent, &path) {
             return Err(read_error(&path, ReadFailure::Escape));
@@ -217,6 +228,19 @@ fn enqueue(
         });
     }
     Ok(())
+}
+
+/// The directories that the root `scan.exclude` takes out of the node walk. The code scan does not read this list.
+fn excluded(v6: &[(String, Node6, serde_json::Value)]) -> BTreeSet<String> {
+    match v6.first() {
+        Some((_, Node6::Root(root), _)) => root
+            .scan
+            .iter()
+            .filter_map(|scan| scan.exclude.as_ref())
+            .flat_map(|paths| paths.0.iter().map(|path| path.as_str().to_owned()))
+            .collect(),
+        _ => BTreeSet::new(),
+    }
 }
 
 fn is_direct_child(parent: &str, path: &str) -> bool {

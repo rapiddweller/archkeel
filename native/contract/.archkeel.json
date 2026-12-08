@@ -13,15 +13,5 @@
     "Reading a file, evaluating a rule, and using a source fact or a source id."
   ],
   "requires": [],
-  "provenance": [
-    "docs/architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md",
-    "docs/architecture/decisions/ad-364-the-rust-contract-parser-reads-the-whole-grammar.md",
-    "docs/architecture/decisions/ad-366-the-inside-contract-tree-is-assembled-and-checked-in-the-contract-crate.md",
-    "docs/architecture/decisions/ad-373-the-contract-crate-compares-two-contract-trees-for-against.md",
-    "docs/architecture/decisions/ad-375-the-contract-crate-reads-amendments-and-binds-them-to-a-comparison.md",
-    "docs/architecture/decisions/ad-386-the-contract-crate-reads-and-writes-baselines.md",
-    "docs/architecture/decisions/ad-3011-keep-the-typed-tree-before-the-display-projection.md",
-    "docs/architecture/decisions/ad-3214-preserve-uml-field-presence-in-directory-nodes.md"
-  ],
   "decided_by": "architect"
 }
