@@ -64,3 +64,126 @@ pub fn repo(nodes: &[(&str, Value)]) -> Repo {
 pub fn tree(nodes: &[(&str, Value)]) -> Result<ContractTree, TreeError> {
     assemble_directory_tree(&repo(nodes))
 }
+
+// The H-typescript shop as a marker-6 tree: the directories own, the grants permit (AD-3405). The frozen reply
+// of `fixtures/H-typescript` is TypeScript with the scan root `src` and the namespace `shop`.
+
+/// The root node of the shop: it grants every crossing by the rule `complete_requires` and owns what no child owns.
+pub fn root() -> Value {
+    let mut root = node("shop");
+    root["rules"] = json!([{"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.",
+        "provenance": ["docs/a.md"], "decided_by": "architect"},
+        {"id": "ASSIGN", "kind": "complete_assignment", "source": "shop", "rationale": "Every module has an owner.",
+        "provenance": ["docs/a.md"], "decided_by": "architect"}]);
+    root
+}
+
+/// A module of `domain` that `data` and `presentation` use.
+pub const REPO: &str = "shop.src.domain.repository_x2e_ts";
+/// A module of `domain` that `presentation` uses.
+pub const INDEX: &str = "shop.src.domain.index_x2e_ts";
+/// The module that `data` publishes.
+pub const LOCAL: &str = "shop.src.data.local_x2e_ts";
+/// The module that `presentation` publishes.
+pub const PAGE: &str = "shop.src.presentation.page_x2e_ts";
+
+/// A component that publishes whole modules (the TypeScript form: the frozen reply is TypeScript).
+pub fn publishing(id: &str, modules: &[&str]) -> Value {
+    let mut item = node(id);
+    item["modules"] = json!(modules);
+    item
+}
+
+/// A grant of the modules of a component, with the reason.
+pub fn module_grant(component: &str, modules: &[&str]) -> Value {
+    json!({"component": component, "rationale": "Use it.", "through": [], "modules": modules})
+}
+
+/// Every crossing of the reply has a grant to a published module.
+pub fn authorized() -> Vec<(&'static str, Value)> {
+    let mut data = publishing("data", &[LOCAL]);
+    data["requires"] = json!([module_grant("domain", &[REPO])]);
+    let mut presentation = publishing("presentation", &[PAGE]);
+    presentation["requires"] = json!([module_grant("domain", &[INDEX, REPO])]);
+    let mut root = root();
+    root["requires"] = json!([
+        module_grant("data", &[LOCAL]),
+        module_grant("presentation", &[PAGE])
+    ]);
+    vec![
+        ("", root),
+        ("src/domain", publishing("domain", &[REPO, INDEX])),
+        ("src/data", data),
+        ("src/presentation", presentation),
+    ]
+}
+
+/// The same crossings granted through operations with bindings: the frozen reply carries no symbol
+/// evidence for the modules, so the publication of an item is not decided.
+pub fn by_operation() -> Vec<(&'static str, Value)> {
+    let op = |id: &str, name: &str, binding: &str| {
+        let mut item = node(id);
+        item["provides"] =
+            json!([{"id": "ports", "operations": [{"name": name, "binding": binding}]}]);
+        item
+    };
+    let grant = |component: &str, operation: &str| json!({"component": component, "rationale": "Use it.", "through": [format!("ports.{operation}")]});
+    let mut data = op("data", "run_local", &format!("{LOCAL}:local"));
+    data["requires"] = json!([grant("domain", "use_repo")]);
+    let mut presentation = op("presentation", "show", &format!("{PAGE}:page"));
+    presentation["requires"] = json!([grant("domain", "use_index")]);
+    let mut root = root();
+    root["requires"] = json!([grant("data", "run_local"), grant("presentation", "show")]);
+    let mut domain = op("domain", "use_repo", &format!("{REPO}:OrderRepository"));
+    domain["provides"][0]["operations"] = json!([
+        {"name": "use_repo", "binding": format!("{REPO}:OrderRepository")},
+        {"name": "use_index", "binding": format!("{INDEX}:OrderRepository")}
+    ]);
+    vec![
+        ("", root),
+        ("src/domain", domain),
+        ("src/data", data),
+        ("src/presentation", presentation),
+    ]
+}
+
+/// A shop rule by its id, as the H-typescript contract names it: `REQUIRES`, `ASSIGNMENT`, `LAYOUT`,
+/// `COMPONENT-CYCLES`, `MODULE-CYCLES`, `DOMAIN-NO-DATA`, `DATA-PEERS`, `EXTERNAL-COMPLETE` and `EXTERNAL-SHOP`.
+///
+/// `None` when the shop has no rule of this id.
+pub fn shop_rule(id: &str) -> Option<Value> {
+    let because = "Keep the shop dependency boundary explicit.";
+    let common = |mut rule: Value| {
+        rule["id"] = json!(id);
+        rule["rationale"] = json!(because);
+        rule["provenance"] = json!(["docs/architecture/shop.md"]);
+        rule["decided_by"] = json!("architect");
+        rule
+    };
+    let rule = match id {
+        "REQUIRES" => json!({"kind": "complete_requires"}),
+        "ASSIGNMENT" => json!({"kind": "complete_assignment", "source": "shop"}),
+        "LAYOUT" => json!({"kind": "root_layout", "root": "shop.src", "allowed_children": [
+            "shop.src.domain", "shop.src.data", "shop.src.presentation", "shop.src.main_x2e_ts"]}),
+        "COMPONENT-CYCLES" => json!({"kind": "no_component_cycles"}),
+        "MODULE-CYCLES" => json!({"kind": "no_component_cycles", "level": "module"}),
+        "DOMAIN-NO-DATA" => json!({"kind": "forbidden_dependency", "source": "shop.src.domain",
+            "target": "shop.src.data", "include_type_checking": true}),
+        "DATA-PEERS" => json!({"kind": "sibling_isolation", "members": [
+            "shop.src.data.local_x2e_ts", "shop.src.data.remote_x2e_ts"]}),
+        "EXTERNAL-COMPLETE" => json!({"kind": "complete_external_scope", "source": "shop"}),
+        "EXTERNAL-SHOP" => {
+            json!({"kind": "external_dependency_scope", "dependency": "@shop/transport",
+            "allowed_sources": ["shop.src.data"]})
+        }
+        _ => return None,
+    };
+    Some(common(rule))
+}
+
+/// The authorized shop tree whose root states exactly `rules`.
+pub fn shop_with(rules: Vec<Value>) -> Vec<(&'static str, Value)> {
+    let mut nodes = authorized();
+    nodes[0].1["rules"] = Value::Array(rules);
+    nodes
+}
