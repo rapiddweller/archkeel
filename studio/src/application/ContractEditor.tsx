@@ -66,8 +66,12 @@ export function ContractEditor({ draft, hint }: { draft: ContractDraft; hint: st
     savedSinceLoad: draft.applied.length > 0 });
   return <div id="contract-edit" className="ce">
     <p id="ce-state" role="status" data-state={state}>{STATE_TEXT[state]}</p>
+    {draft.onDisk !== null && draft.onDisk !== draft.tree.revision ? <p id="ce-changed" role="alert">
+      The Contract changed on disk (revision <code>{draft.onDisk.slice(0, 12)}</code>). Your pending edits are kept; a
+      save from the loaded revision is refused.
+      <button type="button" id="ce-reload-changed" onClick={() => void draft.reload()}>Reload</button></p> : null}
     {draft.rescan.phase !== "idle" ? <p id="ce-rescan" role="status" data-phase={draft.rescan.phase}>{draft.rescan.text}</p> : null}
-    <p id="ce-revision">Loaded revision <code>{draft.tree.revision.slice(0, 12)}</code> · draft, not authorized.</p>
+    <p id="ce-revision" data-revision={draft.tree.revision}>Loaded revision <code>{draft.tree.revision.slice(0, 12)}</code> · draft, not authorized.</p>
     <p className="ce-note" id="ce-authorize">Authorization is the protected Git review of the revision, outside Studio: commit the
       changed <code>.archkeel.json</code> files, open a pull request, and let a human reviewer approve and merge it.</p>
     {draft.tree.issues.length ? <ul id="ce-issues" role="alert">{draft.tree.issues.map((issue, at) =>

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -16,7 +17,7 @@ from explorer_support import Browser, browser
 from studio_dataset import READY
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_map import MapScopePages
+from archkeel.cli.core_explorer_runs import attach_rescan
 
 SET = (
     "((id, value) => { const e = document.getElementById(id);"
@@ -80,7 +81,11 @@ class Editor:
 
 @contextmanager
 def studio_editor(
-    scan, core: Path, profile: Path, core_of: Callable[[], Path] | None = None
+    scan,
+    core: Path,
+    profile: Path,
+    core_of: Callable[[], Path] | None = None,
+    gate: threading.Event | None = None,
 ) -> Iterator[Editor]:
     """Serve the snapshot with the one Writer, open Studio and the Edit tab."""
     server = _ExplorerServer(
@@ -92,14 +97,14 @@ def studio_editor(
     )
     later = ExitStack()
 
-    def again() -> str:
-        """The scan of the saved tree, as `archkeel explore` publishes it."""
-        path, _ = scan.rescan(later)
-        server.snapshot = path
-        server.map_pages = MapScopePages()
-        return path.stem
+    def held(lease: ExitStack):
+        """The scan of the saved tree, as `archkeel explore` publishes it; a test can hold it."""
+        if gate is not None:
+            assert gate.wait(60), "the test never released the scan"
+        return scan.rescan(lease)
 
-    server.rescan = again if scan.rescan else None
+    if scan.rescan:
+        attach_rescan(server, scan.root, core, held, later)
     with later, server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
         try:

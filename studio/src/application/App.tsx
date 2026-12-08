@@ -176,7 +176,8 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
-          <VerificationPanel key={`v:${response?.snapshot}`} available={verified} onResult={setVerification}
+          <VerificationPanel key={`v:${response?.snapshot}`} available={verified}
+            loadedRevision={contractDraft.tree?.revision ?? null} rescanning={contractDraft.rescan.phase === "running"} onResult={setVerification}
             onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
             onDependency={(from, to) => {
               const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);

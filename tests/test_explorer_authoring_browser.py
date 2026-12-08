@@ -12,6 +12,7 @@ the new Contract in the editor, and a new scan shows it on the map).
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -233,3 +234,57 @@ def test_a_lost_answer_after_the_writer_ran_reads_the_disk_and_never_claims_save
             assert git_diff_files(scan.root) == [B]
             assert "Written, answer lost." in editor.text("ce-responsibilities")
             assert read_revision(scan.root, release_core)[:12] in shown
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_saved_edit_makes_the_old_result_historical_and_the_new_one_a_draft_of_its_revision(
+    release_core: Path, tmp_path: Path
+) -> None:
+    gate = threading.Event()
+    digest = lambda: digest()  # noqa: E731
+    kind = "document.getElementById('verification-kind')?.dataset.kind"
+    shown = "document.getElementById('verification-draft')?.dataset.revision"
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile", gate=gate) as ed:
+
+            def digest() -> str:
+                return ed.page.evaluate("document.getElementById('ce-revision').dataset.revision")
+
+            ed.page.evaluate("document.getElementById('studio-more').open = true")
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            ed.wait(f"{kind} === 'current'")
+            before = ed.page.evaluate(shown)
+            assert before == digest()
+            assert "Draft verification" in ed.text("verification-draft")
+            assert "not authorized" in ed.text("verification-draft")
+            # Remove the dependency of `a` on `b`: the code still imports it, so the new run fails.
+            ed.fill("ce-component", "a")
+            ed.page.evaluate(
+                "[...document.querySelectorAll('#ce-requires button')]"
+                ".find(b => b.textContent === 'Remove b').click()"
+            )
+            ed.press("ce-save")
+            # The scan is held: the saved edit is on disk, and the old result is historical at once.
+            ed.wait("document.getElementById('ce-rescan')?.dataset.phase === 'running'")
+            ed.wait(f"{kind} === 'historical'")
+            assert ed.page.evaluate(shown) == before, "the old result still names the old revision"
+            assert "not proven to match the tree" in ed.text("verification-kind")
+            gate.set()
+            ed.wait("document.getElementById('ce-rescan')?.dataset.phase === 'done'")
+            ed.page.evaluate("document.getElementById('studio-more').open = true")
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            ed.wait(f"{kind} === 'current' && {shown} !== {json.dumps(before)}")
+            after = ed.page.evaluate(shown)
+            assert after == digest()
+            assert after == read_revision(scan.root, release_core)
+            status = ed.page.evaluate(
+                "document.getElementById('verification-status')?.dataset.status"
+            )
+            assert status == "FAIL"
+            ed.page.evaluate("document.getElementById('verification').open = true")
+            assert "Draft verification of revision" in ed.text("verification-draft")
+            assert "not authorized" in ed.text("verification-draft")
+            assert "not established by ArchKeel" in ed.text("verification-draft")
+            assert "authorized." not in ed.text("verification-draft").replace("not authorized.", "")
+            # The revision of the editor is the one that the command line reads.
+            assert read_revision(scan.root, release_core)[:12] in ed.text("ce-revision")

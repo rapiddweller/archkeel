@@ -54,8 +54,8 @@ def _lease(path: Path) -> Path:
 @contextmanager
 def _lock(path: Path, exclusive: bool, timeout: float = 0) -> Iterator[None]:
     # SQLite's file locks work across processes on both Unix and Windows.
-    # The lease of a later snapshot is taken by a request thread and released by the main thread. One
-    # owner uses the connection at a time: it only holds the file lock.
+    # A later snapshot is leased by a request thread and released by the main thread. One owner
+    # uses the connection at a time: it only holds the file lock.
     with closing(sqlite3.connect(path, timeout=timeout, check_same_thread=False)) as guard:
         guard.execute("PRAGMA journal_mode=MEMORY")
         guard.execute("BEGIN EXCLUSIVE" if exclusive else "BEGIN")

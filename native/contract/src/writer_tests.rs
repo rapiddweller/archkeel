@@ -137,6 +137,7 @@ fn every_operation_has_a_valid_case() {
         json!({"op": "set_lifecycle", "component": "core", "lifecycle": "planned"}),
         json!({"op": "set_lifecycle", "component": "core", "lifecycle": null}),
         json!({"op": "set_grant", "component": "core", "grant": {"component": "eval", "rationale": "Ask again.", "through": ["verdicts.decide"]}}),
+        json!({"op": "set_operation", "component": "eval", "interface": "reports", "operation": {"name": "explain", "signature": {"parameters": [{"name": "who", "type": "Outcome"}], "returns": "Outcome"}, "errors": ["Outcome"]}}),
         json!({"op": "remove_operation", "component": "eval", "interface": "reports", "name": "explain"}),
         json!({"op": "remove_type", "component": "eval", "name": "Outcome"}),
         json!({"op": "remove_grant", "component": "core", "provider": "eval"}),
@@ -189,6 +190,7 @@ fn an_invalid_edit_writes_nothing() {
         json!({"op": "remove_forbidden_responsibility", "component": "eval", "text": "Nothing."}),
         json!({"op": "remove_operation", "component": "eval", "interface": "verdicts", "name": "ghost"}),
         json!({"op": "set_layer", "component": "eval", "layer": "  "}),
+        json!({"op": "set_operation", "component": "eval", "interface": "verdicts", "operation": {"name": "ghost"}}),
         // The last operation of an interface cannot go: an interface holds one operation at least.
         json!({"op": "remove_operation", "component": "eval", "interface": "verdicts", "name": "decide"}),
         json!({"op": "set_lifecycle", "component": "eval", "lifecycle": "retired"}),

@@ -16,7 +16,6 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
-from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import populate, system_map_edges
 from archkeel.explorer_store import (
     SnapshotIdentity,
@@ -34,6 +33,7 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _fingerprint, current_identity
+from .core_explorer_runs import attach_rescan
 from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .core_target import publish_target, read_contract
@@ -353,14 +353,6 @@ def _launch_snapshot(
         if _fingerprint(project, binary, discovery=not verified)[0] != pinned[0]:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
-    def publish_again() -> str:
-        """Scan the saved Contract again and serve the new snapshot; the old one stays pinned."""
-        new_path, new_snapshot = rescan(later)
-        pinned[0] = new_snapshot
-        server.snapshot = new_path
-        server.map_pages = MapScopePages()
-        return new_path.stem
-
     code = exit_for(Outcome.COMPLETED, None)
     with (
         ExitStack() as later,
@@ -376,7 +368,9 @@ def _launch_snapshot(
             lambda: binary,
         ) as server,
     ):
-        server.rescan = publish_again
+        attach_rescan(
+            server, project.path, binary, rescan, later, lambda new: pinned.__setitem__(0, new)
+        )
         confirm_snapshot()
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:
