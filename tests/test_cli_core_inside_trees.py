@@ -33,7 +33,8 @@ FILES = {
     "src/app/a/__init__.py": "x = 1\n",
     "src/app/a/leaf/__init__.py": "y = 1\n",
 }
-CHANGED = "the core frame answers another work tree state than the shell read"
+CHANGED = "the nested contract changed after the request started"
+DIFFERS = "the nested contract digest or byte limit differs"
 
 
 def _node(name: str) -> dict:
@@ -118,8 +119,10 @@ def test_an_invalid_node_file_never_gives_pass(
         assert "PASS" not in done.stdout
         if form == "--json":
             result = json.loads(done.stdout)
-            # AD-735: a refusal has no verdict, so its status is null.
-            assert result["status"] is None and result["exit_code"] == 2
+            # AD-735: a refusal has no verdict, so its status is null. A linked directory is not a
+            # node: the tree has no `leaf`, the scan finds a module without owner, and reads UNKNOWN.
+            expected = "UNKNOWN" if fault == "directory-link" else None
+            assert result["status"] == expected and result["exit_code"] == 2
 
 
 @pytest.mark.parametrize("when", ["before-read", "backdated-write", "after-read", "replay"])
@@ -160,8 +163,8 @@ def test_a_nested_only_change_refuses_the_frame(
     assert core_only.run(["validate", "--root", str(root), "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert result["refusal"]["kind"] == "request_mismatch"
-    # The message no longer names the changed file (finding): it names the changed work tree.
-    assert CHANGED in result["refusal"]["message"]
+    message = result["refusal"]["message"]
+    assert (DIFFERS if when == "replay" else CHANGED) in message and LEAF in message
     assert (root / ROOT_NODE).read_bytes() == original
 
 
@@ -199,7 +202,7 @@ def test_a_future_mtime_keeps_the_digest_check(
         result = json.loads(capsys.readouterr().out)
         if changed:
             assert result["refusal"]["kind"] == "request_mismatch"
-            assert CHANGED in result["refusal"]["message"]
+            assert DIFFERS in result["refusal"]["message"] and LEAF in result["refusal"]["message"]
         else:
             assert result["status"] == "PASS"
 
