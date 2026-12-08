@@ -65,3 +65,52 @@ integrated head; the tests do not exist yet.
 | AC-2 | The Changes tab shows the draft against the loaded revision: each changed declaration, and none for a change that returns to the base. | `tests/test_explorer_changes_tab_browser.py::test_the_changes_tab_lists_the_draft_against_the_loaded_revision`; `::test_a_change_that_returns_to_the_base_shows_no_change` |
 | AC-3 | Studio and MCP show the same revision after one write. Two edits from one revision apply once, from either client. | `tests/test_explorer_one_revision.py::test_studio_and_mcp_show_the_same_revision_after_one_write`; `::test_two_edits_from_one_revision_apply_once_from_studio_and_mcp` |
 
+
+## Install and start
+
+Verified on 2026-12-08 on a macOS arm64 host, in a clean Python 3.11 virtual environment with only
+the wheel installed and `PATH=/usr/bin:/bin`. The wheel carries the Core binary and the built Studio
+assets, so the user needs neither Node nor a checkout to run Studio.
+
+### Build the wheel (candidate; no release is published yet)
+
+Warning: the build needs Node.js 22, `uv` and a release Core binary (`make core`).
+
+1. `make studio-ui-generate`
+2. `make core`
+3. `SETUPTOOLS_SCM_PRETEND_VERSION=5.0.0 ARCHKEEL_BUNDLE_NATIVE=$PWD/native/target/release/archkeel-core uv build --wheel --out-dir dist .`
+
+The wheel holds `archkeel/cli/assets/explorer-app.js`, `explorer-app.css`, `explorer.html`,
+`api/studio-api.js` and `archkeel/_native/archkeel-core` with its `.sha256` file.
+
+### Install
+
+1. `uv venv --python 3.11 venv`
+2. `uv pip install --python venv/bin/python "archkeel[mcp] @ file://$PWD/dist/archkeel-5.0.0-py3-none-macosx_11_0_arm64.whl"`
+3. `venv/bin/archkeel --version` prints `archkeel 5.0.0`.
+
+Use the wheel file name that your build printed. Leave out `[mcp]` when you do not need the MCP server.
+
+### Check a project
+
+`venv/bin/archkeel validate --root <project> --summary`
+
+Exit codes: 0 PASS, 1 FAIL, 2 UNKNOWN or not run. A Rust project needs `cargo` on `PATH` and the
+operator permission `ARCHKEEL_ALLOW_BUILD=1` for the compiler facts. Without it the verdict is
+UNKNOWN (`operator_not_allowed`). Verified: a Rust project gives PASS with the permission, and a
+Python fixture with an unapproved window gives FAIL with exit 1.
+
+### Start Studio
+
+`venv/bin/archkeel studio --target --root <project> --no-open --json`
+
+The command prints one JSON object with `url` (`http://127.0.0.1:<port>/`) and keeps the server
+running. Press Ctrl-C to stop it. Drop `--no-open` to open the browser. Use `--port <n>` for a fixed
+port. `archkeel explore` is a compatibility alias with the same options. Verified: `/`,
+`/explorer-app.js`, `/explorer-app.css`, `/explorer-tokens.css` and `/api/studio-api.js` answer 200.
+
+### Start the MCP server
+
+`venv/bin/archkeel-mcp --target --root <project>`
+
+The server speaks MCP on stdio. Verified: it answers `initialize` and `tools/list`.
