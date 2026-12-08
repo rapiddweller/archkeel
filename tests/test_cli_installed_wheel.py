@@ -76,6 +76,7 @@ def wheel(
         )
     shutil.copy2(ROOT / "pyproject.toml", source)
     shutil.copy2(ROOT / "README.md", source)
+    (source / "native").mkdir()
     shutil.copy2(ROOT / "native/hatch_build.py", source / "native")
     _uv(
         *("build", "--wheel", "--no-sources", "--out-dir", str(output), str(source)),
