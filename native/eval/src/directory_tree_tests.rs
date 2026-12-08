@@ -164,7 +164,7 @@ pub(crate) fn model_set(
         ),
     )
     .expect("graph");
-    Model::of_directories(&tree.flat_contract(), graph, None)
+    Model::of_directories(&tree.as_contract(), graph, None)
         .map_err(|e| e.1.to_string())
         .expect("model")
 }
@@ -252,7 +252,7 @@ fn s5a_mutation_without_the_directory_rule_nothing_is_owned() {
         shop_settings().with_roots(vec!["src".to_owned()]),
     )
     .expect("graph");
-    let model = Model::of(&tree.flat_contract(), graph, None)
+    let model = Model::of(&tree.as_contract(), graph, None)
         .map_err(|e| e.1.to_string())
         .expect("model");
     assert!(model.module_owners().is_empty());
@@ -285,7 +285,7 @@ fn owner_findings(
 fn the_owner_source_is_typed_a_directory_contract_reads_the_model() {
     // v6: the components list no package; the model owns by directory.
     let tree = assemble_directory_tree(&repo(&authorized())).expect("the tree assembles");
-    let contract = tree.flat_contract();
+    let contract = tree.as_contract();
     let graph = Graph::derive(
         &reply(|_| {}).expect("reply"),
         shop_settings().with_roots(vec!["src".to_owned()]),

@@ -282,163 +282,18 @@
   "types": [
     {
       "kind": "opaque",
-      "name": "Inventory",
-      "binding": "native.archkeel_eval.builtin:Inventory"
+      "name": "ApprovalRejection",
+      "binding": "native.archkeel_eval.window_approval:ApprovalRejection"
     },
     {
       "kind": "opaque",
-      "name": "RuntimeLoad",
-      "binding": "native.archkeel_eval.builtin:RuntimeLoad"
+      "name": "ApprovalRejection_archkeel_eval",
+      "binding": "native.archkeel_eval:ApprovalRejection"
     },
     {
       "kind": "opaque",
       "name": "Assessment",
       "binding": "native.archkeel_eval.construct_match:Assessment"
-    },
-    {
-      "kind": "opaque",
-      "name": "Crossing",
-      "binding": "native.archkeel_eval.crossing:Crossing"
-    },
-    {
-      "kind": "opaque",
-      "name": "Conformity",
-      "binding": "native.archkeel_eval.decide:Conformity"
-    },
-    {
-      "kind": "opaque",
-      "name": "Outcome",
-      "binding": "native.archkeel_eval.decide:Outcome"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleEvidence",
-      "binding": "native.archkeel_eval.decide:RuleEvidence"
-    },
-    {
-      "kind": "opaque",
-      "name": "RulePremise",
-      "binding": "native.archkeel_eval.decide:RulePremise"
-    },
-    {
-      "kind": "opaque",
-      "name": "RuleResult",
-      "binding": "native.archkeel_eval.decide:RuleResult"
-    },
-    {
-      "kind": "opaque",
-      "name": "OversizedFile",
-      "binding": "native.archkeel_eval.file_size:OversizedFile"
-    },
-    {
-      "kind": "opaque",
-      "name": "WindowKind",
-      "binding": "native.archkeel_eval.gap_effects:WindowKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "Scope",
-      "binding": "native.archkeel_eval.proof:Scope"
-    },
-    {
-      "kind": "opaque",
-      "name": "PublicUse",
-      "binding": "native.archkeel_eval.published:PublicUse"
-    },
-    {
-      "kind": "opaque",
-      "name": "Unused",
-      "binding": "native.archkeel_eval.published:Unused"
-    },
-    {
-      "kind": "opaque",
-      "name": "Evaluated",
-      "binding": "native.archkeel_eval.run:Evaluated"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunOutcome",
-      "binding": "native.archkeel_eval.run:RunOutcome"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunRows",
-      "binding": "native.archkeel_eval.run:RunRows"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunScope",
-      "binding": "native.archkeel_eval.run:RunScope"
-    },
-    {
-      "kind": "opaque",
-      "name": "SystemOutcome",
-      "binding": "native.archkeel_eval.run:SystemOutcome"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunGap",
-      "binding": "native.archkeel_eval.run_proof:RunGap"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunPass",
-      "binding": "native.archkeel_eval.run_proof:RunPass"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunCoverage",
-      "binding": "native.archkeel_eval.scope_order:RunCoverage"
-    },
-    {
-      "kind": "opaque",
-      "name": "Selection",
-      "binding": "native.archkeel_eval.selection:Selection"
-    },
-    {
-      "kind": "opaque",
-      "name": "UnusedAllowance",
-      "binding": "native.archkeel_eval.selection:UnusedAllowance"
-    },
-    {
-      "kind": "opaque",
-      "name": "Direction",
-      "binding": "native.archkeel_eval.sides:Direction"
-    },
-    {
-      "kind": "opaque",
-      "name": "Shape",
-      "binding": "native.archkeel_eval.sides:Shape"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlOutcome",
-      "binding": "native.archkeel_eval.uml:UmlOutcome"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlResult",
-      "binding": "native.archkeel_eval.uml:UmlResult"
-    },
-    {
-      "kind": "opaque",
-      "name": "UmlDiff",
-      "binding": "native.archkeel_eval.uml_assessment:UmlDiff"
-    },
-    {
-      "kind": "opaque",
-      "name": "Decision",
-      "binding": "native.archkeel_eval.verdict:Decision"
-    },
-    {
-      "kind": "opaque",
-      "name": "ScopeComplete",
-      "binding": "native.archkeel_eval.verdict:ScopeComplete"
-    },
-    {
-      "kind": "opaque",
-      "name": "Verdict",
-      "binding": "native.archkeel_eval.verdict:Verdict"
     },
     {
       "kind": "opaque",
@@ -452,73 +307,13 @@
     },
     {
       "kind": "opaque",
-      "name": "ConstructViolation",
-      "binding": "native.archkeel_eval.violation:ConstructViolation"
-    },
-    {
-      "kind": "opaque",
-      "name": "CycleStep",
-      "binding": "native.archkeel_eval.violation:CycleStep"
-    },
-    {
-      "kind": "opaque",
-      "name": "Cyclic",
-      "binding": "native.archkeel_eval.violation:Cyclic"
-    },
-    {
-      "kind": "opaque",
-      "name": "EvidenceOrigin",
-      "binding": "native.archkeel_eval.violation:EvidenceOrigin"
-    },
-    {
-      "kind": "opaque",
-      "name": "Layered",
-      "binding": "native.archkeel_eval.violation:Layered"
-    },
-    {
-      "kind": "opaque",
-      "name": "Published",
-      "binding": "native.archkeel_eval.violation:Published"
-    },
-    {
-      "kind": "opaque",
-      "name": "UnusedItem",
-      "binding": "native.archkeel_eval.violation:UnusedItem"
-    },
-    {
-      "kind": "opaque",
-      "name": "Violation",
-      "binding": "native.archkeel_eval.violation:Violation"
-    },
-    {
-      "kind": "opaque",
-      "name": "ApprovalRejection",
-      "binding": "native.archkeel_eval.window_approval:ApprovalRejection"
-    },
-    {
-      "kind": "opaque",
-      "name": "RejectedApproval",
-      "binding": "native.archkeel_eval.window_approval:RejectedApproval"
-    },
-    {
-      "kind": "opaque",
-      "name": "WindowApprovals",
-      "binding": "native.archkeel_eval.window_approval:WindowApprovals"
-    },
-    {
-      "kind": "opaque",
-      "name": "WindowDecision",
-      "binding": "native.archkeel_eval.window_approval:WindowDecision"
-    },
-    {
-      "kind": "opaque",
-      "name": "ApprovalRejection_archkeel_eval",
-      "binding": "native.archkeel_eval:ApprovalRejection"
-    },
-    {
-      "kind": "opaque",
       "name": "Cited_archkeel_eval",
       "binding": "native.archkeel_eval:Cited"
+    },
+    {
+      "kind": "opaque",
+      "name": "Conformity",
+      "binding": "native.archkeel_eval.decide:Conformity"
     },
     {
       "kind": "opaque",
@@ -527,8 +322,23 @@
     },
     {
       "kind": "opaque",
+      "name": "ConstructViolation",
+      "binding": "native.archkeel_eval.violation:ConstructViolation"
+    },
+    {
+      "kind": "opaque",
       "name": "ConstructViolation_archkeel_eval",
       "binding": "native.archkeel_eval:ConstructViolation"
+    },
+    {
+      "kind": "opaque",
+      "name": "Crossing",
+      "binding": "native.archkeel_eval.crossing:Crossing"
+    },
+    {
+      "kind": "opaque",
+      "name": "CycleStep",
+      "binding": "native.archkeel_eval.violation:CycleStep"
     },
     {
       "kind": "opaque",
@@ -537,8 +347,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Cyclic",
+      "binding": "native.archkeel_eval.violation:Cyclic"
+    },
+    {
+      "kind": "opaque",
       "name": "Cyclic_archkeel_eval",
       "binding": "native.archkeel_eval:Cyclic"
+    },
+    {
+      "kind": "opaque",
+      "name": "Decision",
+      "binding": "native.archkeel_eval.verdict:Decision"
     },
     {
       "kind": "opaque",
@@ -547,8 +367,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Direction",
+      "binding": "native.archkeel_eval.sides:Direction"
+    },
+    {
+      "kind": "opaque",
       "name": "Direction_archkeel_eval",
       "binding": "native.archkeel_eval:Direction"
+    },
+    {
+      "kind": "opaque",
+      "name": "Evaluated",
+      "binding": "native.archkeel_eval.run:Evaluated"
     },
     {
       "kind": "opaque",
@@ -557,8 +387,23 @@
     },
     {
       "kind": "opaque",
+      "name": "EvidenceOrigin",
+      "binding": "native.archkeel_eval.violation:EvidenceOrigin"
+    },
+    {
+      "kind": "opaque",
       "name": "EvidenceOrigin_archkeel_eval",
       "binding": "native.archkeel_eval:EvidenceOrigin"
+    },
+    {
+      "kind": "opaque",
+      "name": "HygieneRows",
+      "binding": "native.archkeel_eval.hygiene:HygieneRows"
+    },
+    {
+      "kind": "opaque",
+      "name": "Inventory",
+      "binding": "native.archkeel_eval.builtin:Inventory"
     },
     {
       "kind": "opaque",
@@ -567,8 +412,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Layered",
+      "binding": "native.archkeel_eval.violation:Layered"
+    },
+    {
+      "kind": "opaque",
       "name": "Layered_archkeel_eval",
       "binding": "native.archkeel_eval:Layered"
+    },
+    {
+      "kind": "opaque",
+      "name": "Outcome",
+      "binding": "native.archkeel_eval.decide:Outcome"
     },
     {
       "kind": "opaque",
@@ -577,8 +432,28 @@
     },
     {
       "kind": "opaque",
+      "name": "OversizedFile",
+      "binding": "native.archkeel_eval.file_size:OversizedFile"
+    },
+    {
+      "kind": "opaque",
       "name": "OversizedFile_archkeel_eval",
       "binding": "native.archkeel_eval:OversizedFile"
+    },
+    {
+      "kind": "opaque",
+      "name": "Owners",
+      "binding": "native.archkeel_eval:Owners"
+    },
+    {
+      "kind": "opaque",
+      "name": "PublicUse",
+      "binding": "native.archkeel_eval.published:PublicUse"
+    },
+    {
+      "kind": "opaque",
+      "name": "Published",
+      "binding": "native.archkeel_eval.violation:Published"
     },
     {
       "kind": "opaque",
@@ -587,8 +462,23 @@
     },
     {
       "kind": "opaque",
+      "name": "RejectedApproval",
+      "binding": "native.archkeel_eval.window_approval:RejectedApproval"
+    },
+    {
+      "kind": "opaque",
       "name": "RejectedApproval_archkeel_eval",
       "binding": "native.archkeel_eval:RejectedApproval"
+    },
+    {
+      "kind": "opaque",
+      "name": "RuleEvidence",
+      "binding": "native.archkeel_eval.decide:RuleEvidence"
+    },
+    {
+      "kind": "opaque",
+      "name": "RulePremise",
+      "binding": "native.archkeel_eval.decide:RulePremise"
     },
     {
       "kind": "opaque",
@@ -597,8 +487,23 @@
     },
     {
       "kind": "opaque",
+      "name": "RuleResult",
+      "binding": "native.archkeel_eval.decide:RuleResult"
+    },
+    {
+      "kind": "opaque",
       "name": "RuleResult_archkeel_eval",
       "binding": "native.archkeel_eval:RuleResult"
+    },
+    {
+      "kind": "opaque",
+      "name": "RunCoverage",
+      "binding": "native.archkeel_eval.scope_order:RunCoverage"
+    },
+    {
+      "kind": "opaque",
+      "name": "RunGap",
+      "binding": "native.archkeel_eval.run_proof:RunGap"
     },
     {
       "kind": "opaque",
@@ -607,8 +512,18 @@
     },
     {
       "kind": "opaque",
+      "name": "RunOutcome",
+      "binding": "native.archkeel_eval.run:RunOutcome"
+    },
+    {
+      "kind": "opaque",
       "name": "RunOutcome_archkeel_eval",
       "binding": "native.archkeel_eval:RunOutcome"
+    },
+    {
+      "kind": "opaque",
+      "name": "RunPass",
+      "binding": "native.archkeel_eval.run_proof:RunPass"
     },
     {
       "kind": "opaque",
@@ -617,8 +532,18 @@
     },
     {
       "kind": "opaque",
+      "name": "RunRows",
+      "binding": "native.archkeel_eval.run:RunRows"
+    },
+    {
+      "kind": "opaque",
       "name": "RunRows_archkeel_eval",
       "binding": "native.archkeel_eval:RunRows"
+    },
+    {
+      "kind": "opaque",
+      "name": "RunScope",
+      "binding": "native.archkeel_eval.run:RunScope"
     },
     {
       "kind": "opaque",
@@ -627,8 +552,23 @@
     },
     {
       "kind": "opaque",
+      "name": "RuntimeLoad",
+      "binding": "native.archkeel_eval.builtin:RuntimeLoad"
+    },
+    {
+      "kind": "opaque",
       "name": "RuntimeLoad_archkeel_eval",
       "binding": "native.archkeel_eval:RuntimeLoad"
+    },
+    {
+      "kind": "opaque",
+      "name": "Scope",
+      "binding": "native.archkeel_eval.proof:Scope"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScopeComplete",
+      "binding": "native.archkeel_eval.verdict:ScopeComplete"
     },
     {
       "kind": "opaque",
@@ -637,8 +577,23 @@
     },
     {
       "kind": "opaque",
+      "name": "Selection",
+      "binding": "native.archkeel_eval.selection:Selection"
+    },
+    {
+      "kind": "opaque",
+      "name": "Shape",
+      "binding": "native.archkeel_eval.sides:Shape"
+    },
+    {
+      "kind": "opaque",
       "name": "Shape_archkeel_eval",
       "binding": "native.archkeel_eval:Shape"
+    },
+    {
+      "kind": "opaque",
+      "name": "SystemOutcome",
+      "binding": "native.archkeel_eval.run:SystemOutcome"
     },
     {
       "kind": "opaque",
@@ -647,8 +602,18 @@
     },
     {
       "kind": "opaque",
+      "name": "UmlDiff",
+      "binding": "native.archkeel_eval.uml_assessment:UmlDiff"
+    },
+    {
+      "kind": "opaque",
       "name": "UmlDiff_archkeel_eval",
       "binding": "native.archkeel_eval:UmlDiff"
+    },
+    {
+      "kind": "opaque",
+      "name": "UmlOutcome",
+      "binding": "native.archkeel_eval.uml:UmlOutcome"
     },
     {
       "kind": "opaque",
@@ -657,8 +622,33 @@
     },
     {
       "kind": "opaque",
+      "name": "UmlResult",
+      "binding": "native.archkeel_eval.uml:UmlResult"
+    },
+    {
+      "kind": "opaque",
       "name": "UmlResult_archkeel_eval",
       "binding": "native.archkeel_eval:UmlResult"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unused",
+      "binding": "native.archkeel_eval.published:Unused"
+    },
+    {
+      "kind": "opaque",
+      "name": "UnusedAllowance",
+      "binding": "native.archkeel_eval.selection:UnusedAllowance"
+    },
+    {
+      "kind": "opaque",
+      "name": "UnusedItem",
+      "binding": "native.archkeel_eval.violation:UnusedItem"
+    },
+    {
+      "kind": "opaque",
+      "name": "Verdict",
+      "binding": "native.archkeel_eval.verdict:Verdict"
     },
     {
       "kind": "opaque",
@@ -667,8 +657,18 @@
     },
     {
       "kind": "opaque",
+      "name": "Violation",
+      "binding": "native.archkeel_eval.violation:Violation"
+    },
+    {
+      "kind": "opaque",
       "name": "Violation_archkeel_eval",
       "binding": "native.archkeel_eval:Violation"
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowApprovals",
+      "binding": "native.archkeel_eval.window_approval:WindowApprovals"
     },
     {
       "kind": "opaque",
@@ -677,8 +677,18 @@
     },
     {
       "kind": "opaque",
+      "name": "WindowDecision",
+      "binding": "native.archkeel_eval.window_approval:WindowDecision"
+    },
+    {
+      "kind": "opaque",
       "name": "WindowDecision_archkeel_eval",
       "binding": "native.archkeel_eval:WindowDecision"
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowKind",
+      "binding": "native.archkeel_eval.gap_effects:WindowKind"
     },
     {
       "kind": "opaque",
