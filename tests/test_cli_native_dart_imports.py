@@ -348,12 +348,9 @@ def test_dart_test_scope_is_explicit_and_visible(
         text = command(release_core, root, "--text").stdout
         assert "Excluded test sources:" in text
         assert all(path in text for path in paths)
-        page = root / "report.html"
-        report = command(release_core, root, "--output", str(page), verb="report")
-        assert report.returncode == 0, report.stdout + report.stderr
-        html = page.read_text()
-        assert "Excluded test sources:" in html
-        assert all(path in html for path in paths)
+        # The HTML page that also listed them is retired (#2527); the JSON publishes the same list.
+        report = json.loads(command(release_core, root, "--json", verb="report").stdout)
+        assert report["frame"]["verification"]["excluded_sources"] == paths
 
 
 def test_dart_import_into_excluded_test_is_unknown(release_core: Path, tmp_path: Path) -> None:
