@@ -45,7 +45,7 @@ from test_e2e_v6_workflow import (
 )
 
 PANEL = "document.getElementById('verification-status')?.dataset.status"
-TYPED = {"parameters": [{"name": "amount", "type": "int"}], "returns": "bool"}
+TYPED = {"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"}
 
 
 @pytest.fixture
@@ -139,7 +139,7 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
     [first] = shop.mcp(
         [("contract_edit", {"expected_revision": revision["revision"], "edit": interface})]
     )
-    assert first["outcome"] == "applied" and first["authorized"] is False, first
+    assert first["outcome"] == "applied" and first["authorized"] is False, first["message"]
     [applied] = shop.mcp(
         [
             (
