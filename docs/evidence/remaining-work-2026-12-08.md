@@ -155,6 +155,36 @@ The Studio owner reports that the frame's `revision.contract_digest` did not cha
 
 `tests/test_e2e_v6_workflow.py::test_a_retired_contract_format_is_refused_by_its_name[source-flat]` expects the text 'flat contract format (`schema_version`) was removed in 5.0'; `legacy-1` writes 'not a marker-6 contract node (the flat contract file was removed in 5.0; write the contract as `.archkeel.json` nodes)'. Both are merged in `c8cafa3ae`, so the test is red until the E2E owner or the Legacy owner changes one text. No test was edited to hide it. Two more source-mode E2E tests fail locally with `KeyError: 'url'` (Studio start): E2E owner.
 
+
+## Principal architect decisions D1 to D5 (2026-12-08, binding)
+
+| # | Decision | Register effect |
+|---|---|---|
+| D1 | Option 1: SND-02 rests on the unique module identity (`JoinRefusal::DuplicateModule`, the existing Model join). No `target_part`, no second topology join. The real-Core test is `tests/test_cli_system_duplicate_module.py` (`compiler-fix-2`): UNKNOWN, exit 2, named `DuplicateModule` holds, never PASS | SND-02: REMOVED pending independent verification of that test. `cutover/harness-fix-1`: DROPPED BY OWNER DECISION D1 (the branch is not deleted; ask before deleting) |
+| D2 | `signature_conformity` and its two codes are AUTHORIZED, narrow scope: Python written forms; Eval owns verdicts; no suffix matching of types; unsupported, ambiguous or incomplete is UNKNOWN; S8 retired only for covered operations; error types not compared. The grammar freeze amendment (AD-3405) is authorized by D2 | `model-sig-1` and `iface-1` merge only after the independent reviewer's note on the exact schema diff |
+| D3 | The minimal additive wheel-E2E CI change is AUTHORIZED; required checks stay unchanged | merge the `e2e-1` workflow commit when it arrives |
+| D4 | Continue integration; the 37 collector failures stay with the Compiler owner | - |
+| D5 | Scope: one Python vertical slice | - |
+
+Still PENDING with the owner: `contract_revision` (`harness-rev-1`, parked).
+
+## Defect found and fixed on a parked branch (information integrity)
+
+The frame's `contract_digest` covers only the root node file bytes. A change to a child node does not change it, so the frame does not identify the contract revision. Fix: `contract_revision`, the digest of the whole tree, test `tests/test_cli_contract_revision_covers_nodes.py` with a mutation. Status: PENDING AUTHORIZATION (a public frame field; branch `harness-rev-1`, not merged). Until then the E2E asserts `evaluated_revision`.
+
+## Rows from `cutover/compiler-fix-2` (`docs/evidence/register-findings-compiler-fix-2-2026-12-08.md`, merged at `dca66d013`)
+
+| ID | Criterion | Status | Evidence | Owner | Gate |
+|---|---|---|---|---|---|
+| MEA-01 | `Profile::symbol_facts()` is true for TypeScript and Dart, but their collectors state no symbol records. | NOT REMOVED. Finding, not for the Python slice. | Plant (real Core, TypeScript fixture with `import { a } from "./lib"`): the reply holds one record set `imports`; the import record has `symbol: "a"` and `symbols_known: false`; no symbols section. Code: `native/typescript/src/collect.rs:192`, `native/facts/src/profile_traits.rs:146`. Effect: the symbol table of such a run is empty, not a named gap. For a UML target the symbol part would read as an empty section instead of the gap "the typescript collector states no symbol facts" (`native/model/src/uml_facts.rs:45`). Setting it to false changes this to the named gap. | Compiler / Model | REL |
+| MEA-02 | The contract signature of an operation (`signature`, `errors`, `async`) is held, not enforced. | By design (S8). Written in `measurement-capabilities-2026-12-08.md` section 3. | `tests/test_cli_v6_python_door_granularity.py::test_a_declared_signature_is_held_unknown_and_never_compared`. | Compiler (S8 slice) | REL |
+| SM6-01 | Fixture contracts declared types that are no contract builtin (`int`, `str`, `float`, `object`, or a class name with no declaration). SM6 (`5cdf6d275`) refuses such a contract at load. | REMOVED for `K-python-realworld`, `N-fastapi-realworld`, `test_cli_python_trojan_horse_reach.py`. | The contracts name `integer`, `text`, `number` and declared opaque types without a binding for what the contract cannot name (`Object`, `APIRouter`, `CryptContext`, `Default`, `ParamSpec`, `TypeVar`). Builtins are not widened. The matrix rows `K-python-realworld`, `K-python-realworld-plant-models-db` and (with `ARCHKEEL_FETCH_SOURCES=1`) `N-fastapi-realworld` read their original expectations. A scan of all 246 `.archkeel.json` files of the repository finds no other undeclared type name. | Compiler | PR |
+| FIX-01 | `F-architecture` and `F-architecture-tests` rows expect PASS (exit 0) and read FAIL (exit 1): 10 imports with the cause `other_symbol`, first `shop.app.orders imports Line, other_symbol`. | NOT ANALYSED. Not an SM6 refusal. | `tests/test_cli_fixture_matrix.py -k F-architecture` on `cutover/compiler-fix-2`. | open | PR |
+| FIX-02 | `tests/studio_dataset.py:240,254` writes `"type": "int"` in a Studio dataset. | NOT CHECKED against the Core: the dataset is not loaded by the Core in any test that I ran. | `grep`. | Studio | REL |
+
+The measurement capabilities of each profile are in `docs/evidence/measurement-capabilities-2026-12-08.md`.
+After the merge of `compiler-fix-1` and `compiler-fix-2`, `tests/test_cli_fixture_matrix.py`, `test_cli_shop_system.py` and `test_cli_python_trojan_horse_reach.py` agree: 117 passed, 10 skipped on the merged head.
+
 ## Gate delta: run `48040167607` (head `62e414362`) against run `48034062176` (head `4e8d348be`), first causal error per job
 
 | Job | Before | Now | First causal error (now) | Owner |
