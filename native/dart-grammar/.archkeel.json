@@ -8,5 +8,6 @@
     "Parsing source, collecting facts and reading a snapshot."
   ],
   "requires": [],
-  "decided_by": "architect"
+  "decided_by": "architect",
+  "layer": "foundation"
 }

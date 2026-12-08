@@ -8,5 +8,6 @@
     "Reading a snapshot, parsing source, building facts and using a collector crate."
   ],
   "requires": [],
-  "decided_by": "architect"
+  "decided_by": "architect",
+  "layer": "foundation"
 }

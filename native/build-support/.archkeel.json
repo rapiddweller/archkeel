@@ -9,5 +9,6 @@
     "Importing a collector crate."
   ],
   "requires": [],
-  "decided_by": "architect"
+  "decided_by": "architect",
+  "layer": "foundation"
 }

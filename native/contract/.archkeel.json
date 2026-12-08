@@ -13,5 +13,6 @@
     "Reading a file, evaluating a rule, and using a source fact or a source id."
   ],
   "requires": [],
-  "decided_by": "architect"
+  "decided_by": "architect",
+  "layer": "contract"
 }

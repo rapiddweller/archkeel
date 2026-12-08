@@ -24,6 +24,26 @@
       "decided_by": "architect"
     },
     {
+      "id": "LAYERS",
+      "kind": "layer_order",
+      "layers": [
+        "foundation",
+        "transport",
+        "collector",
+        "collection",
+        "contract",
+        "model",
+        "evaluation",
+        "report",
+        "core"
+      ],
+      "rationale": "A crate may use only crates of a lower layer. DRAFT: needs an architect decision: the old layer collector-entry is merged into collector, because one crate holds one layer now.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
       "id": "EXTERNAL-CC",
       "kind": "external_dependency_scope",
       "dependency": "cc",

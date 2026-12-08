@@ -51,5 +51,6 @@
       "through": []
     }
   ],
-  "decided_by": "architect"
+  "decided_by": "architect",
+  "layer": "collection"
 }

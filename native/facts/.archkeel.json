@@ -14,5 +14,6 @@
     "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720)."
   ],
   "requires": [],
-  "decided_by": "architect"
+  "decided_by": "architect",
+  "layer": "foundation"
 }
