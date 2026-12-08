@@ -32,6 +32,129 @@ Reproduce, wheel mode: `ARCHKEEL_ALLOW_BUILD=1 ARCHKEEL_BUNDLE_NATIVE=1 uv build
 **Heavy-run slot:** it is the bottleneck. CI agents pause broad full-suite runs while the wheel E2E runs.
 The Writer has no `add_rule`: rules stay human-edited (authorization). Accepted.
 
+
+## Window groups (Compiler second line; the collector fix `8d261bf03` is NOT merged, it waits for the adversarial review)
+
+Source: a local `make self-check` on `cutover/v6` at `77c0384a7` (446 windows in `WINDOWS-ACCEPTED`), and a second run after the change `8d261bf03` (91 windows). The window rows, their evidence places and the source text at each place were read from `result.json`. The self-check verdict stays FAIL.
+
+Classes: **a** wrong classification, **b** provable static binding exists, **c** missing evidence (a gap, not a window), **d** unnecessary dynamic operation in our code, **e** legitimate runtime operation: needs a named approval by a person other than the author.
+
+| Group | Count before -> after | Example | Class | Owner | Fix size |
+|---|---|---|---|---|---|
+| G1 Generated AJV validators: `validateN.errors = [...]`, `validateN.evaluated = {...}` (a property write on a declared function) | 355 -> 0 | `studio/src/api/map-page-validate.ts:3` | a | TypeScript collector (`outside_names.rs`) | done: `8d261bf03`, 1 function, 3 tests |
+| G2 Generated AJV validators: `evaluatedN.props/items = ...` (alias `const evaluatedN = validateN.evaluated`) | 35 -> 35 | `studio/src/design-interface/contract-validate.ts:3` | b | TypeScript collector | medium: needs the proof that every write of `validateN.evaluated` stores a fresh object literal (a set of property writes per function). Not built. |
+| G3 Generated AJV validators: `vErrors.length = n` (`let vErrors`, rebound with `null` or `[err]`) | 12 -> 12 | `studio/src/api/map-page-validate.ts:3` | b | TypeScript collector | small to medium: the receiver is fresh if every assignment stores a literal or `null`. Not built: it needs a proof over all assignments. |
+| G4 Generated AJV validators: `require("ajv/dist/runtime/...")` (Unproven or shadowed require call) | 2 -> 2 | `studio/src/api/map-page-validate.ts:3` | c | TypeScript collector (resolver) | the package is not resolved through a written path; evidence of `node_modules` is missing |
+| G5 Studio code: `setTimeout(done, 100)` (the callback is a parameter) | 1 -> 1 | `studio/src/uml/layout-engine.ts:12` | d | Studio | rewrite so that the callback is written in place |
+| G6 Studio code: `loaded.current = value` (a property write on the result of `useRef`) | 1 -> 1 | `studio/src/application/useContractDraft.ts:24` | e | Studio, named approval | no proof of the receiver |
+| G7 Python own state: `self.x = v` in `__init__` and methods of classes that another module names or that have a base class of another module (KL-3) | 31 -> 31 | `src/archkeel/cli/core_contract.py:111`, `src/archkeel/explorer_map.py:56`, `tools/studio_ui.py:208` | e (known limit KL-3, accepted by the owner on 2026-12-08) | Compiler (own state, AD-2260 rules 6 and 10) | design: a class named in another module is not proven. The window text does not name this cause. |
+| G8 Rust: an erased `&mut dyn Write` handed on | 6 -> 6 | `native/core/src/main.rs:99, 110, 140, 163, 164, 168` | d | Core (`main.rs`) | small: make `out` a generic `W: Write` |
+| G9 Rust: `thread_local!` under a test feature | 3 -> 3 | `native/eval/src/lib.rs:262`, `native/contract/src/contract.rs:18`, `native/eval/src/construct_match.rs:28` | a (cause read from the code, not proven by an experiment) | Compiler (`tools/rustc-facts/src/written_handovers.rs`) | small: the macro expansion hands a function value to `LocalKey`; the probe does not read it as written. Needs the probe on the Compiler channel. |
+
+Total before 446 = 355 + 35 + 12 + 2 + 1 + 1 + 31 + 6 + 3. After: 91.
+
+## Top three shared causes by count (before the change)
+
+1. A property write on a declared function object (G1): 355 of 446. Removed by the producer change.
+2. Own-state writes of Python classes (G7): 31. Accepted limit KL-3. No change here.
+3. A property write on an alias or a rebound local of generated AJV code (G2, G3): 47. Not built: it needs a proof over all writes of the receiver. Heuristics are refused.
+
+## Generated provenance and completeness
+
+The AJV validators stay standard generation: no exclusion, no heuristic, no blanket approval. The change in G1 does not read the provenance: a hand-written module with the same form gets the same result. What remains in G2 to G4 (49 windows) is open evidence, not an approval.
+
+## Controls of the change `8d261bf03`
+
+- Valid: a property write on a function declaration, a function value or a generator is no window (`outside_names_tests.rs`).
+- Violation: a rebound name, two declarations of one name, a parameter, an alias read from a member, a call result, a computed key and a name inside an `eval` scope stay windows.
+- Mutation: with `function_declaration` removed from the shown kinds, the valid test fails.
+
+## SND-02 decision evidence (owner decision pending; status PARTIAL)
+
+**(a) Where `join` is called.** `Topology::join` (`native/report/src/topology_join.rs:84`) is called only in
+`native/report/src/system_topology_tests.rs`. No production code calls it. **(b) Real frame shape.** The Core
+publishes the system topology as one namespace: module and edge rows carry no `part`. The test
+`scan::parts_tests::the_topology_of_a_system_holds_the_edges_of_every_part` and the test
+`an_external_end_in_a_system_frame_is_a_row_and_the_topology_stays` (both in `native/core/src/scan_parts_tests.rs`)
+read such a frame. Only the join and the hand-built frames of `tests/test_cli_core_topology_identity.py` have
+part-qualified rows. **(c) The witness.** `test_system_module_homonyms_keep_part_specific_relations` builds a frame
+by hand with two parts that hold the same module name. A real system run cannot produce this frame: the Core refuses
+a module name that two parts hold with `JoinRefusal::DuplicateModule`
+(`native/model/src/graph_join.rs:26`, raised by `distinct_modules` at `:38-47`). **(d) Option 2** (the Core uses the
+part-qualified join for system runs) would change: the system run in `native/core/src/dual_run.rs` and
+`dual_run_join.rs` (call `Topology::join` per part), `native/report/src/topology_join.rs` (the new `target_part`
+field, already built on `cutover/harness-fix-1`), `topology_edge_rows.rs`, `schema/archkeel-core-frame-2.schema.json`
+(+7 lines), `src/archkeel/cli/core_topology.py` and `src/archkeel/explorer_queries.py` (already built), and the
+Studio consumers of part-qualified rows. The branch `cutover/harness-fix-1` holds that variant (`87e3ae3ff`,
+`31859a26c`, `634d0bbd3`). **Option 1** keeps the one-namespace frame: SND-02 then rests on `DuplicateModule` and a
+real-Core test of that refusal (not yet written).
+
+Still to write: a real-Core test of the `JoinRefusal::DuplicateModule` refusal (a homonym across parts is refused by name), assigned to the Compiler second line (`compiler-fix-2`). `harness-fix-1` (carries `target_part`) is parked, not merged.
+
+## Python tests and the skip table (`ci-py-1`)
+
+Branch `cutover/ci-py-1`. Base: `cutover/v6` at `77c0384a7` and later. Local run: macOS, one worker, release core built from the tree.
+
+## Skipped tests: 450 in the local run
+
+A skipped test is an unverified test. The column "Class" says if the candidate needs it.
+
+| Skip reason | Count | Files | Class | Where it runs |
+|---|---|---|---|---|
+| Node.js 22 missing: `make studio-ui-generate` not run | 357 | 64 | MANDATORY (CI-03, STD-02) | Run here with Node 22.23.5 after `make studio-ui-generate`: 456 passed in 70 files (see below) |
+| `studio/node_modules` not installed | 37 | 4 | MANDATORY | Same run |
+| Node.js 22 missing: `make browser-runtime-install` not run | 26 | 2 | MANDATORY | Same run |
+| `fixtures/archkeel-target` is still marker-5 (two spellings) | 9 | 3 | MANDATORY, blocked | Studio owner migrates the fixture. The tests stay skipped until then: unverified |
+| Windows path prefixes, redirected output, long paths, path resolution, junction | 8 | 4 | PLATFORM | Windows CI jobs only |
+| The coarse clock is Linux | 2 | 1 | PLATFORM | Linux CI only |
+| The pinned source needs the network | 3 | 2 | OPTIONAL | Nightly run (AD-1062) |
+| Fixture matrix rows without a CLI verdict expectation (by design) | 8 | 1 | OPTIONAL | Skipped by the matrix itself; another test compares the data |
+| `fastmcp` not installed (mcp extra) | 5 | 3 | MANDATORY | Run here with `uv run --extra mcp`: passed |
+
+Total 450 = 357 + 37 + 26 + 9 + 8 + 2 + 3 + 8. The `fastmcp` skips show only when Node 22 is present, so they are not in the 450.
+
+After the Node 22 and mcp run of the 70 files that skipped for Node: 456 passed, 7 skipped (the marker-5 target fixture and one Windows test), 5 failed. The 5 failures are listed below.
+
+## Failures fixed on this branch (test drift, no assertion relaxed)
+
+| Test | First causal error | Fix | SHA |
+|---|---|---|---|
+| `test_cli_fetch_sources_gate.py::...writes_exactly_fetch_or_skip` | The test read a comment of the next workflow step as a script line | Keep only the lines that the `run:` block indents | `53010dcf7` |
+| `test_cli_timings_protocol.py::...does_not_fit_the_run...` | One case needed a refused frame with a decided timings line | Case removed. Retired by `b165fa269` (the shell has no frame-level refusal). Covered by `test_a_line_that_disagrees_with_its_frame_is_an_error` with `(_line(), True)` | `53010dcf7` |
+| `test_cli_frame_nullable.py` | The default fixture grants client to service and forbids the same edge; the core refuses | Rules without the contradicting FORBID | `53010dcf7` |
+| `test_cli_native_windows.py::test_no_open_window_passes` | Same contradiction gives a hygiene gap, so the verdict stays UNKNOWN | Same fix | `33989f49f` |
+| `test_cli_python_gap_effects.py::...local_variable_annotation...[PASS]` | Same contradiction | The probe drops the unused grant | `33989f49f` |
+| `test_explorer_entry_points.py` (5), `test_cli_explorer_flat_python.py` (1) | `core_explorer._observed_scan` is gone (Discovery reads the project directly since `05554c859`) | One helper `tests/discovery_support.py` sends the Discovery request; each test names its scan | `017a3e2b8` |
+| `test_explorer_target.py` (2) | The `Server` stub took a retired argument list | Stub takes the real `_ExplorerServer` arguments | `08527ef50` |
+| `test_explorer_verdict_snapshot.py` (8) | The shop part config is `shop/archkeel.toml`; the honest project keeps its rules in `.archkeel.json` | Name the part config; edit the v6 root node | `f3ed271a4` |
+| `test_explorer_topology_local.py` (2) | Flat `exact_modules` edit; the Rust evidence button names the old file path | See the retired guarantee below; the regex names `src/reservation/mod.rs` | `1bbe667d2` |
+
+## Retired guarantees
+
+| Guarantee | Retired by | Covered by |
+|---|---|---|
+| A real scan can hold an unowned module (`exact_modules`) | v6: the root node owns every file (the same rule is in `test_cli_native_type_publication.py`) | `test_cli_core_topology_identity.py::test_an_unowned_label_is_not_a_component_endpoint`; the negative `component:unowned` assertions stay |
+| Observed scan of root scripts drafts a config in a copy | `05554c859` (Discovery needs a scan configuration) | `test_cli_explorer_flat_python.py` now asserts that Discovery writes nothing but the named config |
+| Timings line of a decided frame for a refused scan | `b165fa269` | `test_cli_timings_protocol.py::test_a_line_that_disagrees_with_its_frame_is_an_error` |
+
+## Still failing, with the owner (not changed here)
+
+| Tests | First causal error | Owner |
+|---|---|---|
+| `test_explorer_verdict.py` (4), `test_cli_shop_system.py` (6), `test_cli_fixture_matrix.py` F-architecture rows | `self._root = root` at `fixtures/F-architecture/shop/store/repository.py:24` reads as `escaped_write: module namespace can change`: one extra unapproved window, so the counts are 4 and not 3 | Compiler (SND-01). The tests stay as they are |
+| `test_explorer_design_shell.py::test_design_shell_uses_only_published_records` | The generated asset `assets/design-interface/contract-validate.js` holds `require("ajv/dist/runtime/equal")`; Node loads it as an ES module | Studio (asset build) |
+| `test_cli_core_uml_needs.py` (12), `test_cli_python_symbols.py` (7), `test_cli_python_literal_call.py` (12), `test_cli_fixture_matrix.py` (rest), `test_cli_native_python_target_symbol.py` (4), `test_cli_native_prototype_patch.py` (4), `test_cli_core_interface_receipt.py` (6 plants) | Flat contract fixtures | `ci-rust-1` (his ledger) |
+| `test_cli_timings.py::test_report_writes_the_page_and_the_phases`, `test_phase_timings.py::test_reference_report_writes_distinct_pages_and_measures_render` | The report page is the JSON frame, not HTML | Data (publication) |
+| `test_cli_python_trojan_horse_name.py::test_a_statement_with_thousands_of_sites_is_hashed_once` | Fails when run alone: 9.4 s for 8000 sites against a bound of 6.9 s (control 0.38 s); the hosted run took 17.4 s. This is a measured slowdown of the core, not machine load | Compiler (core performance); AD-1480 review set the bound |
+
+## Known caveat: the contract digest of two runs
+
+The Studio owner reports that the frame's `revision.contract_digest` did not change when a dependency was removed. The Data owner investigates (urgent). Until it is explained, an E2E assertion that a FAIL frame and a PASS frame carry the same `contract_digest` is NOT evidence of the same revision; Studio uses `evaluated_revision` (the revision the Core read before and after the scan). The E2E must assert that field.
+
+## Retired-format text: two owners disagree
+
+`tests/test_e2e_v6_workflow.py::test_a_retired_contract_format_is_refused_by_its_name[source-flat]` expects the text 'flat contract format (`schema_version`) was removed in 5.0'; `legacy-1` writes 'not a marker-6 contract node (the flat contract file was removed in 5.0; write the contract as `.archkeel.json` nodes)'. Both are merged in `c8cafa3ae`, so the test is red until the E2E owner or the Legacy owner changes one text. No test was edited to hide it. Two more source-mode E2E tests fail locally with `KeyError: 'url'` (Studio start): E2E owner.
+
 ## Gate delta: run `48040167607` (head `62e414362`) against run `48034062176` (head `4e8d348be`), first causal error per job
 
 | Job | Before | Now | First causal error (now) | Owner |
