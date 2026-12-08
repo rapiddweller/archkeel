@@ -206,7 +206,7 @@ def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
-          const { fetchArtifact } = await import('/studio-api.js');
+          const { fetchArtifact } = await import('/api/studio-api.js');
           const original = window.fetch;
           const replies = [
             {snapshot: 'legacy', coverage: {total: {}, parts: []}, items: [], next_cursor: null},
@@ -246,7 +246,7 @@ def test_evidence_client_checks_identity_and_pagination(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
-          const { fetchEvidence } = await import('/studio-api.js');
+          const { fetchEvidence } = await import('/api/studio-api.js');
           const original = window.fetch;
           const edge = {id: 'edge', source: 'a', target: 'b', kind: 'import', resolution: 'local'};
           const valid = {relation: edge, items: [], total: 0, evidence_total: 0,
@@ -275,7 +275,7 @@ def test_relations_client_checks_request_and_page(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
-          const { fetchRelations } = await import('/studio-api.js');
+          const { fetchRelations } = await import('/api/studio-api.js');
           const original = window.fetch;
           const edge = {id: 'edge', source: 'a', target: 'b', kind: 'call', resolution: 'resolved'};
           const replies = [

@@ -17,7 +17,7 @@ from corpus_support import commit_tree
 from archkeel.cli import core_explorer, core_explorer_http, core_only
 from archkeel.cli.core_arguments import Options, parse
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_explorer_identity import _file_digest, _fingerprint
 from archkeel.cli.core_frame import CoreCommand, CoreFrame, Status
 from archkeel.cli.core_topology import LIMITS, frame_topology
 
@@ -64,7 +64,7 @@ def test_explorer_does_not_draft_a_contract(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "unused")
     assert core_only.run(["explore", "--root", str(tmp_path), "--json"]) == 2
-    assert "Git work tree" in capsys.readouterr().out
+    assert "Discovery needs a scan configuration" in capsys.readouterr().out
     assert not list(tmp_path.iterdir())
 
 
@@ -275,7 +275,7 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
             code, body = request("/")
             assert code == 200 and b'type="module" src="/explorer-app.js"' in body
             assert request("/explorer-app.js")[0] == 200
-            assert request("/studio-api.js")[0] == 200
+            assert request("/api/studio-api.js")[0] == 200
             assert request("/report-placement.js")[0] == 200
             assert request("/explorer-startup.js")[0] == 404
             assert request("/report")[0] == 200
@@ -313,7 +313,7 @@ def test_observed_scan_preserves_names_across_cold_builds(tmp_path: Path) -> Non
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-        digests[name] = core_explorer._file_digest(path)
+        digests[name] = _file_digest(path)
 
     visits = []
 
