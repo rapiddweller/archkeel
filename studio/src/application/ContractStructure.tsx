@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   describeOperation, mergeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument,
   type WrittenOperation,
@@ -25,6 +25,23 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   const [typeFields, setTypeFields] = useState("");
   const faces = document.provides ?? [];
   const operation = () => operationInput(name, binding, parameters, returns, errors);
+  // Switching component clears the edited operation so a prior component's base is never reused.
+  useEffect(() => {
+    setFace("");
+    setNewFace("");
+    setName("");
+    setBinding("");
+    setParameters("");
+    setReturns("");
+    setErrors("");
+    setBase(null);
+  }, [component]);
+  // Clear a stale base when the operation was removed or changed on disk by a save or reload.
+  useEffect(() => {
+    if (base === null) return;
+    const current = (document.provides ?? []).find(entry => entry.id === face)?.operations.find(op => op.name === base.name);
+    if (!current || JSON.stringify(current) !== JSON.stringify(base)) setBase(null);
+  }, [document, face, base]);
   return <>
     <h3>Interfaces</h3>
     <ul id="ce-interfaces">{faces.map(entry => <li key={entry.id}>{entry.id}:{" "}
@@ -40,7 +57,8 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
       <button type="button" onClick={() => stage({ op: "remove_interface", component, id: entry.id })}>
         Remove interface {entry.id}</button></li>)}</ul>
     {faces.length === 0 ? <p className="ce-note">No interface: this component publishes no operation to a consumer.</p> : null}
-    <Choose id="ce-if-select" label="Interface" value={face} options={faces.map(entry => entry.id)} onChange={setFace} />
+    <Choose id="ce-if-select" label="Interface" value={face} options={faces.map(entry => entry.id)}
+      onChange={next => { setFace(next); setBase(null); }} />
     <Field id="ce-if-id" label="New interface id (to add an interface)" value={newFace} onChange={setNewFace} />
     {form ? <p id="ce-op-kept" className="ce-note">Changing {base?.name}: every property that is not edited here is kept as written
       {form.kept.length ? ` (kept, not editable: ${form.kept.join(", ")})` : ""}.{" "}
@@ -54,14 +72,14 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
     <Field id="ce-op-errors" label="Errors (a type per line)" value={errors} onChange={setErrors} multiline
       readOnly={form !== null && !form.editable.errors} />
     <button type="button" id="ce-op-add" disabled={!faces.some(entry => entry.id === face)}
-      onClick={() => stage({ op: "add_operation", component, interface: face, operation: operation() })}>
+      onClick={() => { stage({ op: "add_operation", component, interface: face, operation: operation() }); setBase(null); }}>
       Add operation to the interface</button>{" "}
     <button type="button" id="ce-op-set" disabled={base === null || !faces.some(entry => entry.id === face)}
       onClick={() => base && stage({ op: "set_operation", component, interface: face,
         operation: mergeOperation(base, { binding, parameters, returns, errors }) })}>
       Change the operation of this name (inputs, output, errors, binding)</button>{" "}
     <button type="button" id="ce-if-add"
-      onClick={() => stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() })}>
+      onClick={() => { stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() }); setBase(null); }}>
       Add new interface with this operation</button>
 
     <h3>Data types</h3>

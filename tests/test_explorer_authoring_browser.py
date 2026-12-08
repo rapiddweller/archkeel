@@ -307,7 +307,7 @@ def test_a_layout_only_edit_moves_the_writer_revision_and_not_the_architecture_r
         assert after["architecture_revision"] == before["architecture_revision"]
         # The frame names the architecture revision: the layout does not change what it evaluated.
         with _explore_scan(release_core, tmp_path / "cache2", scan.root) as again:
-            named = again.ask("verification")["verification"]["revision"]["contract_digest"]
+            named = again.ask("verification")["verification"]["revision"]["contract_revision"]
         assert named == before["architecture_revision"]
 
 
@@ -341,6 +341,7 @@ def test_a_change_during_the_scan_labels_the_result_with_the_revision_that_the_c
             ed.page.evaluate("document.getElementById('verification').open = true")
             ed.wait(f"{shown} === {json.dumps(evaluated['architecture_revision'])}")
             assert ed.page.evaluate(shown) != later["architecture_revision"]
+            ed.page.evaluate("window.dispatchEvent(new Event('focus'))")
             ed.wait("document.getElementById('ce-changed') !== null")
 
 

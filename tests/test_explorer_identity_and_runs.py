@@ -4,7 +4,7 @@
 """A snapshot without the revision that it evaluated is never current, and Studio keeps two runs.
 
 Real Core and a real snapshot. Not claimed: the field names of the frame (the Data owner owns them;
-Studio reads `revision.contract_digest` of the verification result).
+Studio reads `revision.contract_revision` of the verification result).
 """
 
 from __future__ import annotations
@@ -25,34 +25,43 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_explorer_runs import KEPT, attach_rescan
 
 
-def _without_identity(snapshot: Path) -> None:
-    """Make the snapshot an older one: the frame does not name the revision that it evaluated."""
+def _without_identity(snapshot: Path, old_name: bool = False) -> None:
+    """Make the snapshot an older one: the frame does not name the revision that it evaluated.
+
+    With `old_name` the frame carries the old field `contract_digest` instead: that is no
+    identity."""
     connection = sqlite3.connect(snapshot)
     document = json.loads(connection.execute("SELECT document FROM frame").fetchone()[0])
-    del document["verification"]["revision"]["contract_digest"]
+    revision = document["verification"]["revision"]
+    named = revision.pop("contract_revision")
+    if old_name:
+        revision["contract_digest"] = named
     connection.execute("UPDATE frame SET document = ?", (json.dumps(document),))
     connection.commit()
     connection.close()
 
 
+@pytest.mark.parametrize("old_name", [False, True], ids=["no revision", "old field name"])
 def test_a_snapshot_without_the_revision_is_historical_and_makes_none_up(
-    release_core: Path, tmp_path: Path
+    release_core: Path, tmp_path: Path, old_name: bool
 ) -> None:
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         fresh = scan.ask("verification")
         assert fresh["kind"] == "current" and fresh["identity_known"] is True
-        _without_identity(scan.snapshot)
+        assert len(fresh["verification"]["revision"]["contract_revision"]) == 64
+        _without_identity(scan.snapshot, old_name)
         old = scan.ask("verification")
     assert old["kind"] == "historical" and old["identity_known"] is False
-    assert "contract_digest" not in old["verification"]["revision"]
+    assert "contract_revision" not in old["verification"]["revision"]
 
 
+@pytest.mark.parametrize("old_name", [False, True], ids=["no revision", "old field name"])
 @pytest.mark.usefixtures("studio_assets")
 def test_studio_marks_an_older_snapshot_as_identity_unknown_and_never_current(
-    release_core: Path, tmp_path: Path
+    release_core: Path, tmp_path: Path, old_name: bool
 ) -> None:
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
-        _without_identity(scan.snapshot)
+        _without_identity(scan.snapshot, old_name)
         server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
@@ -79,10 +88,11 @@ def test_the_server_keeps_the_last_two_runs_and_frees_the_older_ones(tmp_path: P
     first = tmp_path / "first.sqlite3"
     first.write_bytes(b"")
     server = SimpleNamespace(snapshot=first, runs=[], map_pages=None, rescan=None)
-    later, closed = ExitStack(), []
+    later, closed, made = ExitStack(), [], []
 
     def scan(lease: ExitStack) -> tuple[Path, object]:
-        path = tmp_path / f"run-{len(closed) + len(server.runs)}.sqlite3"
+        path = tmp_path / f"run-{len(made)}.sqlite3"
+        made.append(path)
         path.write_bytes(b"")
         lease.callback(lambda: closed.append(path))
         return path, object()

@@ -80,4 +80,9 @@ test("an edit of a parameter type keeps its flag, and no key of the record can b
   const kept = mergeOperation(complex, { binding: "", parameters: "", returns: "integer", errors: "text" });
   assert.deepEqual(kept.signature, complex.signature);
   assert.deepEqual(kept.errors, complex.errors);
+  // A non-editable parameter list stays as written while an editable return type can change.
+  const complexParams = { name: "h", signature: { parameters: [{ name: "x", type: { list: "text" } }], returns: "text" } };
+  assert.deepEqual(operationFields(complexParams).editable, { parameters: false, returns: true, errors: true });
+  const mergedParams = mergeOperation(complexParams, { binding: "", parameters: "x: integer", returns: "integer", errors: "" });
+  assert.deepEqual(mergedParams.signature, { parameters: [{ name: "x", type: { list: "text" } }], returns: "integer" });
 });

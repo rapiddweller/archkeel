@@ -83,11 +83,11 @@ def _verification(
     start, offset = int(row_text), int(part_text or 0)
     limit = _number(args, "limit", 25, 200)
     slots = _slots(published)
-    # An older snapshot does not record the revision that it evaluated. It is never `current`, and
-    # no revision is made up for it.
+    # An older snapshot does not record the revision that it evaluated (no `contract_revision`; the
+    # old name `contract_digest` does not count). It is never `current`, and none is made up for it.
     revision = published.get("revision")
-    named = revision.get("contract_digest") if isinstance(revision, dict) else None
-    identity_known = isinstance(named, str) and bool(named)
+    named = revision.get("contract_revision") if isinstance(revision, dict) else None
+    identity_known = isinstance(named, str) and bool(named.strip())
     fresh = freshness["freshness"] == _Freshness.FRESH
     kind = "current" if fresh and identity_known else "historical"
     stated = document.get("rule_rationales")

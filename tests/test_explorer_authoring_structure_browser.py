@@ -270,7 +270,9 @@ def test_changing_only_the_binding_keeps_every_other_property_of_the_operation(
         after = (scan.root / B).read_text(encoding="utf-8").splitlines()
         changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
         assert len(before) == len(after)
-        assert [b.strip() for _, b in changed] == ['"binding": "app.b:fetch_all"'], changed
+        assert [b.strip().rstrip(",") for _, b in changed] == ['"binding": "app.b:fetch_all"'], (
+            changed
+        )
         operation = next(
             op for op in _node(scan.root, B)["provides"][0]["operations"] if op["name"] == "fetch"
         )
@@ -312,3 +314,59 @@ def test_a_part_that_the_editor_cannot_edit_is_read_only_and_cannot_be_dropped(
         )
         assert operation["signature"]["returns"] == {"optional": "text"}
         assert operation["binding"] == "app.b:maybe_all"
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_switching_component_or_starting_a_new_operation_clears_the_edited_operation_base(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clicking Edit on one operation then switching component or clicking Write a new operation
+    clears `base`, so a brand-new operation never reuses the prior operation's hidden flags."""
+    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        tools = _mcp_tools(scan.root)
+        revision = tools["contract_revision"]()["revision"]
+        done = tools["contract_edit"](
+            revision,
+            {"op": "add_operation", "component": "b", "interface": "api", "operation": WRITTEN},
+        )
+        assert done["outcome"] == "applied", done
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            editor.fill("ce-component", "b")
+            editor.page.evaluate(
+                "[...document.querySelectorAll('#ce-interfaces button')]"
+                ".find(b => b.textContent === 'Edit fetch').click()"
+            )
+            assert editor.page.evaluate("document.getElementById('ce-op-kept') !== null") is True
+            assert editor.page.evaluate("document.getElementById('ce-op-name').readOnly") is True
+            # Switching component clears `base`, `face`, and the read-only operation name.
+            editor.fill("ce-component", "a")
+            editor.wait("document.getElementById('ce-op-kept') === null")
+            assert editor.page.evaluate("document.getElementById('ce-op-name').readOnly") is False
+            assert editor.page.evaluate("document.getElementById('ce-op-name').value") == ""
+            assert editor.page.evaluate("document.getElementById('ce-op-set').disabled") is True
+            # Back to `b`, click Edit fetch again, then switch to writing a brand-new operation.
+            editor.fill("ce-component", "b")
+            editor.page.evaluate(
+                "[...document.querySelectorAll('#ce-interfaces button')]"
+                ".find(b => b.textContent === 'Edit fetch').click()"
+            )
+            editor.wait("document.getElementById('ce-op-kept') !== null")
+            editor.press("ce-op-new")
+            editor.wait("document.getElementById('ce-op-kept') === null")
+            assert editor.page.evaluate("document.getElementById('ce-op-name').readOnly") is False
+            assert editor.page.evaluate("document.getElementById('ce-op-set').disabled") is True
+            editor.fill("ce-op-name", "fetch_copy")
+            editor.fill("ce-op-binding", "app.b:fetch_copy")
+            editor.fill("ce-op-params", "id: integer")
+            editor.fill("ce-op-returns", "text")
+            editor.fill("ce-op-errors", "")
+            editor.press("ce-op-add")
+            editor.save()
+        ops = {op["name"]: op for op in _node(scan.root, B)["provides"][0]["operations"]}
+        assert ops["fetch"] == WRITTEN
+        assert ops["fetch_copy"] == {
+            "name": "fetch_copy",
+            "binding": "app.b:fetch_copy",
+            "signature": {"parameters": [{"name": "id", "type": "integer"}], "returns": "text"},
+        }

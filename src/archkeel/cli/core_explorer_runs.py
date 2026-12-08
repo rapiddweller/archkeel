@@ -26,7 +26,7 @@ KEPT = 2  # the before and after workflow needs the current run and the one befo
 @dataclass(frozen=True)
 class Run:
     """One snapshot that the server served, and when it was published. The revision that a run
-    evaluated is in its own frame (`revision.contract_digest`): nothing here derives one.
+    evaluated is in its own frame (`revision.contract_revision`): nothing here derives one.
     `lease` holds the snapshot on disk; closing it frees the snapshot."""
 
     path: Path

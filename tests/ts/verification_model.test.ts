@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { joinRowParts } from "../../studio/src/api/studio-api-verification.js";
+import { isVerificationPage, joinRowParts } from "../../studio/src/api/studio-api-verification.js";
 import {
   componentHasViolation,
   selectFindings,
@@ -31,7 +31,7 @@ const verification: Verification = {
   rules: [],
 };
 const page = (kind: VerificationPage["kind"], value: Verification | null = verification): VerificationPage =>
-  ({ kind, verification: value, rationales: { R1: "why" }, next_cursor: null, freshness: kind === "current" ? "fresh" : "stale" });
+  ({ kind, verification: value, rationales: { R1: "why" }, next_cursor: null, identity_known: kind === "current", run_at: null, freshness: kind === "current" ? "fresh" : "stale" });
 
 test("a FAIL and an UNKNOWN both show: the counts and the lists come from the result", () => {
   assert.equal(shownStatus(page("current")), "FAIL");
@@ -76,4 +76,17 @@ test("the parts of one big row join to the row, and the cursor is the one of the
   assert.deepEqual(joined.verification.findings, [row]);
   assert.equal(joined.next_cursor, null);
   assert.equal(joinRowParts(answer(0, "3", [row]), []) !== null, true);
+});
+
+test("isVerificationPage accepts legacy snapshots marked historical with identity_known=false and rejects non-string contract_revision", () => {
+  const legacy = {
+    ...page("historical", { ...verification, kind: "historical", revision: { git_head: "abc", dirty: false, contract_revision: null } }),
+    identity_known: false,
+  };
+  assert.equal(isVerificationPage(legacy), true);
+  const bad = {
+    ...legacy,
+    verification: { ...legacy.verification, revision: { git_head: "abc", dirty: false, contract_revision: 123 } },
+  };
+  assert.equal(isVerificationPage(bad), false);
 });
