@@ -33,25 +33,29 @@ ARCHKEEL_E2E_REQUIRE_WHEEL=1 ARCHKEEL_E2E_WHEEL="$PWD"/dist/native/archkeel-*-py
 tests skip. Hosted CI sets it: the PR gate job `wheel-e2e` calls `native-wheels.yml` with
 `macos_arm64_only: true`, and the macOS arm64 job runs the command above.
 
-## Steps and status
+## Steps, status and evidence
 
-| Step | Status |
-|---|---|
-| 1 discovery: observed facts, no verdict | automated |
-| 2 draft contract; measured FAIL with rule, file, line | automated |
-| 3 agent edits through MCP (typed operation, grant) | automated |
-| 4 Studio shows the MCP revision; human edit; one revision for Studio, CLI, MCP | automated |
-| 5 files on disk, declared signature | automated |
-| 6 authorization | MANUAL: the protected Git review; the test skips with the reason `MANUAL (step 8)` |
-| 7 access to the internal fails (CLI and browser) | automated |
-| 8 refactor `cli`; contract bytes unchanged; no grant to `internal` | automated |
-| 9 PASS on the same revision | red until S8 (`contract_hygiene_not_ported`): the candidate is PARTIAL |
-| 10 before/after from the two kept snapshots | not reached while step 9 is red |
-| stale edit; retired formats by name | automated |
+`archkeel init` drafts a Cargo workspace only. On this Python fixture it refuses by name. The
+contract is therefore initialized through the Writer (`init_contract`, `add_component`) by the CLI,
+MCP or Studio. The test asserts the refusal.
 
-The manual step has no local command. A person creates a branch, commits the contract revision,
-opens a pull request and merges it after a review by someone else on the protected branch. The test
-never approves and never sets `decided_by`.
+| Step | Positive evidence | Negative evidence | Status |
+|---|---|---|---|
+| 1 discovery | `kind: discovery`; imports and symbols counted | `verification: null`; verdict status `null`; no contract file | automated |
+| 2 initialize through the Writer; measure | FAIL: rule `REQUIRES`, `app.cli.main`, `src/app/cli/main.py:1`, target `app.lib.internal` | `archkeel init` on Python exits 2, names the Cargo limit, writes nothing | automated |
+| 3 agent edits by MCP | 22 tools listed; `contract_edit` applies the typed operation and the grant; `authorized: false` | the grant covers `api.decide` only | automated |
+| 4 Studio and MCP read one revision | Studio shows the MCP revision; after the browser edit the CLI and MCP read the new one | a stale edit from the old revision is refused (`stale`) | automated |
+| 5 files on disk | the diff holds exactly the lib and cli nodes; the signature is persisted | no other file changed | automated |
+| 6 authorization | the Studio text names the protected Git review | the test never approves and never sets `decided_by` | MANUAL |
+| 7 access to the internal fails | FAIL in the CLI and in the Studio panel, with rule, file, line | no grant to `internal` exists | automated |
+| 8 refactor `cli` | `cli` imports `decide` | the contract bytes are identical before and after | automated |
+| 9 PASS, same revision | the frame `contract_revision` is equal at FAIL and PASS (needs `harness-rev-1`) | UNKNOWN `contract_hygiene_not_ported` while S8 is open: the candidate is PARTIAL | red until S8 |
+| 10 before and after | two kept snapshots: old one reads FAIL, new one PASS | not reached while step 9 is red | red until S8 |
+| retired formats | each form refused with `RETIRED FORMAT`, its name, `5.0` | nothing written | automated |
+
+Open assertions, not written yet because the product fields do not exist on `cutover/v6`: the
+individual `signature_conformity` rule row (the fixture does not carry the rule yet) and the final
+frame and verification field names of the Data owner.
 
 ## Signature: three places
 
