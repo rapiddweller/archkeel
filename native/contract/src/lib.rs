@@ -104,7 +104,7 @@ pub use model_uml::{
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
-pub use node::{FieldPresence, NodeField, NodeObject, ProjectionStatus, NODE_FIELDS, NODE_SCHEMA};
+pub use node::FieldPresence;
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
 pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;

@@ -227,7 +227,7 @@ fn a_marker_5_or_flat_repository_is_refused_not_edited() {
     let marker_5 = Memory {
         files: RefCell::new(BTreeMap::from([(
             NODE_FILE.to_owned(),
-            json!({"schema": crate::NODE_SCHEMA, "id": "app", "responsibilities": [], "forbidden_responsibilities": []})
+            json!({"schema": "archkeel-contract-5", "id": "app", "responsibilities": [], "forbidden_responsibilities": []})
                 .to_string()
                 .into_bytes(),
         )])),

@@ -68,6 +68,27 @@ fn a_valid_child_and_a_valid_root_are_read() {
 fn another_marker_is_a_wrong_generation() {
     let error = refused_child(|v| v["schema"] = json!("archkeel-contract-5"));
     assert_eq!(error.kind, ErrorKind::Version);
+    assert!(
+        error
+            .message
+            .contains("\"archkeel-contract-5\" was removed in 5.0"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_flat_contract_is_refused_by_its_name() {
+    let flat = json!({"schema_version": "3.26.0", "components": [], "rules": []});
+    let error = parse_node6(flat.to_string().as_bytes(), true).expect_err("a flat contract");
+    assert_eq!(error.kind, ErrorKind::Version);
+    assert!(
+        error
+            .message
+            .contains("flat contract format (`schema_version`)"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]

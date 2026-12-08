@@ -94,11 +94,10 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
     tree.holds = holds(&entries);
     tree.excluded = excluded.into_iter().collect();
     tree.skipped_node_files = skipped;
-    tree.documents = Some(
-        v6.into_iter()
-            .map(|(file, _, document)| (file, document))
-            .collect(),
-    );
+    tree.documents = v6
+        .into_iter()
+        .map(|(file, _, document)| (file, document))
+        .collect();
     Ok(tree)
 }
 
