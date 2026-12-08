@@ -116,7 +116,27 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     };
     let clean = scan();
     let clean = &clean.reply.reply().facts;
-    assert!(clean.coverage.full_scope);
+    // The shop is not whole-scan complete before the planted hazard: `OrderRepository` is imported by
+    // name in other modules, so its `self._root = root` is not proven own state (AD-2260 rules 6 and
+    // 10) and stays a window at its site. The direct call does not depend on that coverage.
+    let paths = |facts: &archkeel_facts::envelope::Facts| {
+        let mut found: Vec<_> = (facts.coverage.gaps.iter())
+            .filter_map(|gap| {
+                gap.data
+                    .data()
+                    .runtime_site
+                    .as_ref()
+                    .map(|site| site.path.clone())
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(paths(clean), ["shop/store/repository.py"]);
+    assert_eq!(
+        clean.coverage.scope_states.unwrap().source_calls,
+        CollectionState::Complete
+    );
     let site = "SITE-6c685729409452dc";
     let baseline = clean
         .direct_calls
@@ -143,6 +163,11 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             .as_ref()
             .is_some_and(|site| site.path == "shop/model/entities.py")
     }));
+    assert_eq!(
+        paths(partial),
+        ["shop/model/entities.py", "shop/store/repository.py"],
+        "the planted hazard adds one window and keeps the other"
+    );
     assert!(partial.direct_calls.as_ref().unwrap().contains(baseline));
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, partial_reply.reply.reply()).unwrap();
