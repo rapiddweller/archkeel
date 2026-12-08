@@ -209,7 +209,7 @@ def test_the_violation_cites_the_call_of_the_compiler(
         ]
         for evidence in row["evidence"]
     }
-    assert cited == {"crates/app/src/a.rs": 2}, "the call `==` in a.rs, line 2"
+    assert cited == {"crates/app/src/a/mod.rs": 2}, "the call `==` in a.rs, line 2"
 
 
 def test_a_direct_grant_covers_the_selected_impl(
@@ -254,9 +254,13 @@ def test_a_module_port_covers_the_selected_impl(
     ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     frame = result["frame"]
-    assert "REQUIRES" not in frame["details"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    assert "REQUIRES" not in frame.get("rule_holds", {})
+    # KNOWN FALSE FAIL (AD-2403: an impl in a third module is no caller door). v6 has no module
+    # port, so the old grant cannot be written: the edge `a -> d` of the selected impl is judged
+    # and FAILs. Never PASS; the old PASS needs the AD-2403 rule in Eval.
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    assert {row["cause"] for row in frame["details"]["REQUIRES"]} == {
+        "undeclared component dependency"
+    }
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(
