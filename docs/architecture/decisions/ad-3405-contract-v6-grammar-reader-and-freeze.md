@@ -75,7 +75,8 @@ The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text 
 | SM1 unique names, SM2 grants name a declared component once, SM3 `through` names a declared operation | the stacked S2a and S3 change (not S1) |
 | SM14 an operation in `through` needs a binding in M0 | the stacked S2a and S3 change (refusal); derivation is S7 |
 | SM4, SM5 | retired |
-| SM6, SM8, SM9, SM10, SM11, SM12, SM15, SM16, SM17, SM18, SM19 | **not enforced in M0**: S6, S7 and S8. A contract that depends on them is named in the Core result as a hold (the stacked change) |
+| SM6 a type name resolves, SM8 a type of another component needs a grant, SM15 a `uses` entry names declared members | the contract reader (`node6_references.rs`): an unresolved reference is a named finding at load, never a pass. This does not compare a signature with the code: that hold stays (see AD-2260 rule 14) |
+| SM9, SM10, SM11, SM12, SM16, SM17, SM18, SM19 | **not enforced in M0**: S6, S7 and S8. A contract that depends on them is named in the Core result as a hold (the stacked change) |
 
 ## The M0 bridge (`node6_bridge.rs`)
 

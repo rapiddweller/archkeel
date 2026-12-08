@@ -43,6 +43,7 @@ mod node6;
 mod node6_names;
 mod node6_parse;
 mod node6_projection;
+mod node6_references;
 mod node6_rules;
 #[cfg_attr(
     not(test),

@@ -380,3 +380,84 @@ fn a_type_only_grant_stays_in_the_document_even_when_the_projection_drops_it() {
     let kept = tree.documents()[NODE_FILE]["requires"][0]["through"].clone();
     assert_eq!(kept, json!([]));
 }
+
+fn eval_with_signature(parameters: Value, returns: Value) -> Value {
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    eval["provides"][0]["operations"][0]["signature"] =
+        json!({"parameters": parameters, "returns": returns});
+    eval
+}
+
+#[test]
+fn sm6_a_type_name_is_a_builtin_or_a_declared_type_and_an_unresolved_name_is_named() {
+    let mut eval = eval_with_signature(json!([{"name": "x", "type": "Missing"}]), json!("bool"));
+    let text = refusal(consumer(&["verdicts.decide"]), &[("eval", eval.clone())]);
+    assert!(
+        text.contains("SM6") && text.contains("\"Missing\""),
+        "{text}"
+    );
+    assert!(text.contains("verdicts.decide"), "{text}");
+    // The same name declared by the component resolves; nested forms resolve as well.
+    eval["types"] = json!([{"kind": "opaque", "name": "Missing"}]);
+    eval["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
+        json!({"list": {"optional": "Missing"}});
+    assert!(
+        assemble_directory_tree(&repo(consumer(&["verdicts.decide"]), &[("eval", eval)])).is_ok()
+    );
+    // A constant, a field and an error name are read as well.
+    let mut errors = eval_with_signature(json!([]), json!("bool"));
+    errors["provides"][0]["operations"][0]["errors"] = json!(["Gone"]);
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", errors)]).contains("SM6"));
+    let mut field = provider(Some("archkeel_eval:decide"));
+    field["types"] =
+        json!([{"kind": "record", "name": "Box", "fields": [{"name": "a", "type": "Gone"}]}]);
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", field)]).contains("SM6"));
+    let mut constant = provider(Some("archkeel_eval:decide"));
+    constant["constants"] = json!([{"name": "LIMIT", "type": "Gone", "binding": "pkg.api:LIMIT"}]);
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", constant)]).contains("SM6"));
+}
+
+#[test]
+fn sm8_a_type_of_another_component_needs_a_grant_to_it() {
+    let mut eval = eval_with_signature(json!([]), json!("bool"));
+    eval["types"] = json!([{"kind": "opaque", "name": "Verdict"}]);
+    let mut core = consumer(&["verdicts.decide"]);
+    core["provides"] = json!([{"id": "ports", "operations": [{"name": "run", "binding": "pkg.api:run",
+        "signature": {"parameters": [], "returns": "eval.Verdict"}}]}]);
+    assert!(assemble_directory_tree(&repo(core.clone(), &[("eval", eval.clone())])).is_ok());
+    core["requires"] = json!([]);
+    let text = refusal(core, &[("eval", eval)]);
+    assert!(
+        text.contains("SM8") && text.contains("eval.Verdict"),
+        "{text}"
+    );
+}
+
+#[test]
+fn sm15_a_uses_entry_names_a_declared_type_and_declared_members() {
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    eval["types"] = json!([{"kind": "record", "name": "Verdict", "fields": [{"name": "status", "type": "text"}]}]);
+    let uses = |entries: Value| {
+        let mut core = consumer(&["verdicts.decide"]);
+        core["requires"][0]["uses"] = entries;
+        refusal(core, &[("eval", eval.clone())])
+    };
+    assert_eq!(
+        uses(json!([{"type": "Verdict", "members": ["status"]}])),
+        "assembled"
+    );
+    let unknown_member = uses(json!([{"type": "Verdict", "members": ["gone"]}]));
+    assert!(
+        unknown_member.contains("SM15") && unknown_member.contains("gone"),
+        "{unknown_member}"
+    );
+    let unknown_type = uses(json!([{"type": "Gone", "members": ["status"]}]));
+    assert!(
+        unknown_type.contains("SM15") && unknown_type.contains("Gone"),
+        "{unknown_type}"
+    );
+    let twice = uses(
+        json!([{"type": "Verdict", "members": ["status"]}, {"type": "Verdict", "members": ["status"]}]),
+    );
+    assert!(twice.contains("twice"), "{twice}");
+}
