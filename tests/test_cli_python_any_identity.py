@@ -8,6 +8,7 @@ interpreter ships as `typing.Any`. A true `typing.Any` that the survey cannot pr
 (a named gap), never PASS. Each plant runs in CPython first, then against the release core.
 """
 
+import json
 import subprocess
 import sys
 import typing
@@ -327,31 +328,27 @@ def test_shop_construct_absence_and_each_written_violation(
 
 
 @pytest.mark.parametrize(
-    "source",
+    ("source", "expected"),
     [
-        "",
-        "from typing import Any\nitem: Any = None\n",
-        "def ready(item: str) -> bool:\n    return item == 'ready'\n",
+        ("", ("UNKNOWN", "UNKNOWN")),
+        ("from typing import Any\nitem: Any = None\n", ("FAIL", "UNKNOWN")),
+        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("UNKNOWN", "FAIL")),
     ],
     ids=["clean", "any-annotation", "string-compare"],
 )
-def test_a_system_run_never_decides_a_construct_rule_without_its_receipt(
-    release_core: Path, source: str
+def test_a_system_run_decides_the_construct_rules_like_the_shop_alone(
+    release_core: Path, source: str, expected: tuple[str, str]
 ) -> None:
-    """Per rule: the system frame holds both construct rows at UNKNOWN, so a written violation
-    never reads PASS and a clean shop never reads PASS either.
-
-    Not claimed (finding for the join): the system frame carries no construct receipt
-    (`unknown_kinds: no_receipt`), so a system run decides no `forbidden_construct` rule.
-    """
+    """Per rule: the join carries the construct evidence, so the system rows equal the rows of the
+    shop alone. The earlier `no_receipt` hold ("not measured") is gone."""
     compile(source, "shop/app/probe.py", "exec")
     with fixture_tree(SHOP) as root:
         if source:
             (root / "shop/app/probe.py").write_text(source)
         frame = shop_verdict(release_core, root)["frame"]
-    for rule_id in (SHOP_RULE, COMPARE_RULE):
-        assert frame["rules"][rule_id] == ["forbidden_construct", "UNKNOWN"], frame["explained"]
-        assert frame["unknown_kinds"][rule_id] == "no_receipt"
+    actual = (frame["rules"][SHOP_RULE][1], frame["rules"][COMPARE_RULE][1])
+    assert actual == expected, frame["explained"]
+    assert "not measured" not in json.dumps(frame["explained"])
 
 
 @pytest.mark.parametrize(

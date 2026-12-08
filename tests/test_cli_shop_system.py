@@ -9,6 +9,7 @@ the tests read the rows of the rules, not the status of the run.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -19,13 +20,18 @@ from shop_system import shop_verdict
 from tools.fixture_tree import fixture_tree
 
 SHOP = ROOT / "fixtures/F-architecture"
+# The construct rows that still hold, each with the cause that the core gives. The other three
+# construct rows (`DYNAMIC`, `ASSERT`, `BROAD-EXCEPT`) decide PASS. Since the join carries the
+# construct evidence, no row reads "not measured" any more.
 CONSTRUCTS = {
-    "CONSTRUCT-NO-ANY",
-    "CONSTRUCT-NO-ASSERT",
-    "CONSTRUCT-NO-BROAD-EXCEPT",
-    "CONSTRUCT-NO-DYNAMIC",
-    "CONSTRUCT-NO-PLACEHOLDER",
-    "CONSTRUCT-NO-STRING-LITERAL-COMPARE",
+    "CONSTRUCT-NO-ANY": "a written form can hide a site of any_annotation in shop.app.maintenance",
+    "CONSTRUCT-NO-PLACEHOLDER": "construct absence is not completely observed",
+    "CONSTRUCT-NO-STRING-LITERAL-COMPARE": (
+        "a written form can hide a site of string_literal_compare in shop.store.codec"
+    ),
+    "TESTS-CONSTRUCT-NO-ANY": (
+        "a written form can hide a site of any_annotation in tests.integration.test_place_order"
+    ),
 }
 # The one `import` that `complete_requires` cannot decide: a name imported only for type checking
 # (`shop/app/orders.py`) has no proven use, so no port matches (`requires.rs`, `permission` None).
@@ -48,13 +54,48 @@ def _plant(release_core: Path, *edits: dict[str, str]) -> dict[str, Any]:
 
 def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_core: Path) -> None:
     result = _plant(release_core)
-    held = _held(_rows(result["frame"]))
-    # Per rule. The six construct rows have no receipt in a system run (a finding for the join);
-    # `REQUIRES-COMPLETE` holds one import that only type checking reads (control below).
+    frame = result["frame"]
+    held = _held(_rows(frame))
+    # Per rule: four construct rows hold with their cause; `REQUIRES-COMPLETE` holds one import
+    # that only type checking reads (control below). The three other construct rows are PASS.
     assert held == {**dict.fromkeys(CONSTRUCTS, "UNKNOWN"), "REQUIRES-COMPLETE": "UNKNOWN"}
-    assert result["frame"]["unknown_kinds"]["REQUIRES-COMPLETE"] == "undecided"
-    assert {result["frame"]["unknown_kinds"][rule] for rule in CONSTRUCTS} == {"no_receipt"}
+    for rule_id, cause in CONSTRUCTS.items():
+        assert cause in frame["explained"][rule_id], frame["explained"][rule_id]
+    assert "not measured" not in json.dumps(frame["explained"])
+    assert frame["unknown_kinds"]["REQUIRES-COMPLETE"] == "undecided"
     assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert {frame["rules"][r][1] for r in _construct_rules(frame)} == {"PASS", "UNKNOWN"}
+
+
+def _construct_rules(frame: dict[str, Any]) -> list[str]:
+    return [rule for rule, row in frame["rules"].items() if row[0] == "forbidden_construct"]
+
+
+ANY = "from typing import Any\nitem: Any = None\n"
+
+
+@pytest.mark.parametrize(
+    ("path", "rule_id", "module"),
+    [
+        ("shop/app/probe.py", "CONSTRUCT-NO-ANY", "shop.app.probe"),
+        ("tests/unit/probe.py", "TESTS-CONSTRUCT-NO-ANY", "tests.unit.probe"),
+    ],
+    ids=["shop-part", "tests-part"],
+)
+def test_a_construct_in_either_part_fails_its_own_rule_with_its_file(
+    release_core: Path, path: str, rule_id: str, module: str
+) -> None:
+    """One plant for each part. The row of the part's rule moves from UNKNOWN to FAIL, and the
+    site is the planted file. The rule of the other part keeps its hold."""
+    result = _plant(release_core, {"path": path, "append": ANY})
+    frame = result["frame"]
+    assert frame["rules"][rule_id][1] == "FAIL"
+    [finding] = frame["details"][rule_id]
+    assert finding["source"] == f"{module} (any_annotation)"
+    assert [frame["locations"][item]["path"] for item in finding["evidence"]] == [path]
+    other = ({"CONSTRUCT-NO-ANY", "TESTS-CONSTRUCT-NO-ANY"} - {rule_id}).pop()
+    assert frame["rules"][other][1] == "UNKNOWN"
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 def test_without_the_type_only_import_the_requires_row_is_decided(release_core: Path) -> None:
@@ -62,7 +103,7 @@ def test_without_the_type_only_import_the_requires_row_is_decided(release_core: 
     edit = {"path": "shop/app/orders.py", "old": TYPE_ONLY, "new": "    pass\n"}
     rows = _rows(_plant(release_core, edit)["frame"])
     assert rows["REQUIRES-COMPLETE"] == "PASS"
-    assert set(_held(rows)) == CONSTRUCTS
+    assert set(_held(rows)) == set(CONSTRUCTS)
 
 
 def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(
@@ -83,7 +124,7 @@ def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(
         "shop.model.entities",
         "undeclared component dependency",
     )
-    assert set(_held(rows)) - {"REQUIRES-COMPLETE"} == CONSTRUCTS
+    assert set(_held(rows)) - {"REQUIRES-COMPLETE"} == set(CONSTRUCTS)
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 

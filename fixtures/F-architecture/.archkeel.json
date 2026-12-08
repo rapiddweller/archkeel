@@ -250,6 +250,19 @@
       "decided_by": "architect"
     },
     {
+      "id": "TESTS-CONSTRUCT-NO-ANY",
+      "kind": "forbidden_construct",
+      "source": "tests",
+      "constructs": [
+        "any_annotation"
+      ],
+      "rationale": "A value that crosses a test helper boundary carries a type the reader can follow, as in the shop.",
+      "provenance": [
+        "docs/architecture/tests.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
       "id": "CONSTRUCT-NO-PLACEHOLDER",
       "kind": "forbidden_construct",
       "source": "shop",
