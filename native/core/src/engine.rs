@@ -323,33 +323,7 @@ fn derive_model(
                 graphs.push(part(reply, settings)?);
             }
             Graph::join(graphs).map_err(|refusal| {
-                let parts =
-                    std::iter::once((reply, settings)).chain(others.iter().map(|(r, s)| (r, s)));
-                let text = match &refusal {
-                    // The part indices of the refusal are no name: say which parts hold the module.
-                    JoinRefusal::DuplicateModule { module, .. } => {
-                        let holders: Vec<String> = parts
-                            .filter(|(reply, settings)| {
-                                part(reply, settings).is_ok_and(|graph| {
-                                    graph.module_rows().any(|(_, row)| row.name() == module)
-                                })
-                            })
-                            .map(|(_, settings)| {
-                                format!(
-                                    "namespace {:?} with scan roots {:?}",
-                                    settings.namespaces(),
-                                    settings.roots().unwrap_or_default()
-                                )
-                            })
-                            .collect();
-                        format!(
-                            "DuplicateModule: the module {module:?} is held by {} parts: {}",
-                            holders.len(),
-                            holders.join("; ")
-                        )
-                    }
-                    other => format!("{other:?}"),
-                };
+                let text = join_refusal_text(&refusal, (reply, settings), others, &part);
                 Reason::from(Cause::InputHold(
                     GapKind::TreeScope,
                     format!("the parts of the system cannot be joined: {text}"),
@@ -380,6 +354,37 @@ fn derive_model(
             graph,
         },
     }
+}
+
+fn join_refusal_text<'a>(
+    refusal: &JoinRefusal,
+    first: (&'a Ingested, &'a Settings),
+    others: &'a [(Ingested, Settings)],
+    part: &impl Fn(&Ingested, &Settings) -> Result<Graph, Reason>,
+) -> String {
+    // The part indices of the refusal are no name: say which parts hold the module.
+    let JoinRefusal::DuplicateModule { module, .. } = refusal else {
+        return format!("{refusal:?}");
+    };
+    let parts = std::iter::once(first).chain(others.iter().map(|(r, s)| (r, s)));
+    let holders: Vec<String> = parts
+        .filter(|(reply, settings)| {
+            part(reply, settings)
+                .is_ok_and(|graph| graph.module_rows().any(|(_, row)| row.name() == module))
+        })
+        .map(|(_, settings)| {
+            format!(
+                "namespace {:?} with scan roots {:?}",
+                settings.namespaces(),
+                settings.roots().unwrap_or_default()
+            )
+        })
+        .collect();
+    format!(
+        "DuplicateModule: the module {module:?} is held by {} parts: {}",
+        holders.len(),
+        holders.join("; ")
+    )
 }
 
 #[cfg(test)]
