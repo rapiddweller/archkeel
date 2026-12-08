@@ -145,5 +145,5 @@ export function signatureEnforcement(page: VerificationPage | null): string {
     return "Not enforced: no verification result is loaded (a Discovery gives none).";
   }
   const gap = page.verification.gaps.find(row => row.kind.startsWith("contract_hygiene"));
-  return gap ? `Not enforced for this language: ${gap.reason}` : "Not established: the frame publishes no verdict row for signature conformity.";
+  return gap ? `Not enforced: ${gap.reason}` : "Not established: the frame publishes no verdict row for signature conformity.";
 }

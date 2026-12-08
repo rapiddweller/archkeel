@@ -143,6 +143,9 @@ impl Profile {
     /// True when the collector of this profile states the symbol facts of the modules that it
     /// reads. For any other profile the symbol part of a UML target is a named gap: the core
     /// never reads a missing section as an empty one (AD-512).
+    /// Known mismatch: TypeScript and Dart return true, but their replies hold only the
+    /// `imports` and `unknowns` sections (`import_level_only`; plant in
+    /// `docs/evidence/measurement-capabilities-2026-12-08.md`). The symbol table of such a run is empty.
     pub fn symbol_facts(self) -> bool {
         match self {
             Profile::TypeScript | Profile::Python | Profile::Dart => true,
@@ -198,8 +201,10 @@ impl Profile {
     /// whole module as an import record of its own (AD-604). A module is no value in Rust: a use
     /// through it is a qualified path, and each qualified path ends as a record or a gap (AD-352).
     /// So an import that names a whole module binds no name of it, and the interface rule judges
-    /// the uses. A TypeScript namespace object and a Python module object are values: a use
-    /// through them is no record, so their import stays the one place to judge.
+    /// the uses. A TypeScript namespace object is a value: a use through it is no record, so its
+    /// import stays the one place to judge. Python records a name row for a read through a module
+    /// object (`m.name` gives `module:name`, plant in `tests/test_cli_v6_python_door_granularity.py`);
+    /// the flag is false because the import of the module object stays a row of its own.
     pub fn namespace_uses_recorded(self) -> bool {
         match self {
             Profile::Rust => true,
