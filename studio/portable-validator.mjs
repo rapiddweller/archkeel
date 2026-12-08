@@ -1,4 +1,4 @@
-// Make the code of an ajv standalone validator fit the Studio architecture scan and the browser. Not versioned output.
+// Make the code of an ajv standalone validator fit the Studio architecture scan and the browser. The output is tracked.
 //
 // ajv writes the errors of a call onto the function (`validate10.errors = [...]`, 400 times in one file). The scan reads
 // each such write as an unbounded run-time operation (a window). The file keeps the errors in one module variable and
