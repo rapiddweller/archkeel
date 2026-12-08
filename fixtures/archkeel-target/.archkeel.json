@@ -1,11 +1,9 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "system",
   "responsibilities": [
     "Define the ArchKeel architecture."
   ],
-  "forbidden_responsibilities": [],
-  "public": [],
   "requires": [],
   "declarations": {
     "uml": {
