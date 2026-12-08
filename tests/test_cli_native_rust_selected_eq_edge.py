@@ -261,8 +261,11 @@ def test_a_module_port_covers_the_selected_impl(
     # port, so the old grant cannot be written: the edge `a -> d` of the selected impl is judged
     # and FAILs. Never PASS; the old PASS needs the AD-2403 rule in Eval.
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    # The grants join their operation by the exact item: `b` and `d` publish only what they list, so
+    # the missing grant of `d` reads `missing dependency port`, and a missing grant of `b` an edge.
     assert {row["cause"] for row in frame["details"]["REQUIRES"]} == {
-        "undeclared component dependency"
+        "undeclared component dependency",
+        "missing dependency port",
     }
 
 
