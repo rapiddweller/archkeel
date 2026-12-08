@@ -354,3 +354,41 @@ fn a_uml_target_with_the_id_of_a_rule_is_refused() {
     });
     assert_eq!(rule(Ok(&model), named).map(|_| ()), refused);
 }
+
+#[test]
+fn the_frame_publishes_one_verification_result_that_counts_findings_and_gaps_apart() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "verification", "contract_digest": "d"}))
+        .unwrap()
+        .into_document();
+    let result = &frame["verification"];
+    assert_eq!(result["kind"], "current");
+    assert_eq!(result["status"], frame["status"]);
+    assert_eq!(result["status"], "FAIL");
+    assert_eq!(result["counts"]["FAIL"], 1);
+    assert_eq!(result["counts"]["PASS"], 0);
+    let findings = result["findings"].as_array().unwrap();
+    assert_eq!(result["findings_count"], findings.len());
+    assert!(!findings.is_empty());
+    assert!(findings
+        .iter()
+        .all(|row| row["status"] == "FAIL" && row["rule"] == "EXTERNAL-COMPLETE"));
+    // A gap is never a finding: the two counts stand apart.
+    assert_eq!(result["gaps_count"], 0);
+    assert_eq!(result["revision"]["contract_digest"], "d");
+}
+
+#[test]
+fn a_discovery_frame_has_no_verification_result() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "discovery"}))
+        .unwrap()
+        .into_document();
+    assert!(frame.get("verification").is_none());
+}

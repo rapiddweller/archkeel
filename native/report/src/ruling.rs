@@ -20,6 +20,7 @@ use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectC
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
 use serde::Serialize;
+use serde_json::Value;
 
 #[path = "ruling_rows.rs"]
 mod rows;
@@ -173,6 +174,10 @@ impl IndirectReport {
 }
 
 impl Ruling {
+    pub(crate) fn publication(&self) -> &RulePublication {
+        &self.publication
+    }
+
     /// The verdict published in the frame.
     pub fn status(&self) -> Status {
         self.status
@@ -259,7 +264,13 @@ impl Ruling {
     pub fn frame<P: Serialize>(&self, parts: &P) -> Result<EngineFrame, FrameError> {
         let ruling = serde_json::to_value(self);
         let reasons = serde_json::to_value(&self.unsupported);
-        crate::engine_frame::write(ruling, reasons, parts)
+        let parts_json = serde_json::to_value(parts);
+        let verification = parts_json
+            .as_ref()
+            .ok()
+            .and_then(Value::as_object)
+            .and_then(|parts| crate::verification::Verification::of(self, parts));
+        crate::engine_frame::write(ruling, reasons, parts, verification)
     }
 }
 

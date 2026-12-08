@@ -12,6 +12,8 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::verification::Verification;
+
 /// The object of one engine frame. Only `Ruling::frame` makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EngineFrame {
@@ -66,8 +68,14 @@ pub(crate) fn write<P: Serialize>(
     ruling: Result<Value, serde_json::Error>,
     reasons: Result<Value, serde_json::Error>,
     parts: &P,
+    verification: Option<Verification>,
 ) -> Result<EngineFrame, FrameError> {
-    let ruling = object(ruling)?;
+    let mut ruling = object(ruling)?;
+    if let Some(verification) = verification {
+        let value = serde_json::to_value(verification)
+            .map_err(|error| FrameError::Encode(error.to_string()))?;
+        ruling.insert("verification".to_owned(), value);
+    }
     let mut parts = object(serde_json::to_value(parts))?;
     if let Some(key) = parts.keys().find(|key| ruling.contains_key(*key)) {
         return Err(FrameError::RulingKey(key.clone()));

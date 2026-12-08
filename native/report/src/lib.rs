@@ -98,6 +98,7 @@ mod topology;
 mod topology_declared;
 mod topology_projection;
 mod verification;
+pub use verification::Verification;
 mod violation_detail;
 mod why;
 

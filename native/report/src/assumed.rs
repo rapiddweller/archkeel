@@ -73,6 +73,16 @@ pub(crate) struct Premises {
 }
 
 impl Premises {
+    /// The premises of each PASS rule.
+    pub(crate) fn by_rule(&self) -> &BTreeMap<String, Vec<Premise>> {
+        &self.premises
+    }
+
+    /// Each FAIL rule that rests on a declared reach only, with the declaration ids.
+    pub(crate) fn fail_from_declared_reach(&self) -> &BTreeMap<String, Vec<String>> {
+        &self.fail_from_declared_reach
+    }
+
     /// The premises of the PASS rules and the applied trojan horse declarations of the run.
     pub(crate) fn of(
         premises: BTreeMap<String, Vec<Premise>>,
