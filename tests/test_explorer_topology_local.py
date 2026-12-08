@@ -317,7 +317,8 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     assert (
                         page.evaluate(
                             "[...document.querySelectorAll('#selection-details button')]"
-                            ".filter(b => /^src\\/reservation\\/mod\\.rs:\\d+$/.test(b.textContent))"
+                            ".filter(b => /^src\\/reservation\\/mod\\.rs:\\d+$/"
+                            ".test(b.textContent))"
                             ".length"
                         )
                         > 5

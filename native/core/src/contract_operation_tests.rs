@@ -190,5 +190,7 @@ fn a_retired_contract_is_refused_by_its_name() {
         assert!(response["documents"].is_null());
         let message = response["issues"][0]["message"].as_str().unwrap();
         assert!(message.contains(retired_name), "{message}");
+        assert!(message.contains("RETIRED FORMAT"), "{message}");
+        assert!(message.contains("archkeel init"), "{message}");
     }
 }

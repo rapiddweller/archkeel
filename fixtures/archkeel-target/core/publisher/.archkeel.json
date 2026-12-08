@@ -1,5 +1,5 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "publisher",
   "responsibilities": [
     "Publish the result without changing its meaning."
@@ -7,22 +7,30 @@
   "forbidden_responsibilities": [
     "Rescan or decide a verdict."
   ],
-  "public": [
-    "publish"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "publish",
+          "binding": "archkeel_publisher:publish"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "eval",
       "rationale": "Consume decided result.",
       "through": [
-        "evaluate"
+        "api.evaluate"
       ]
     },
     {
       "component": "model",
       "rationale": "Project observed topology.",
       "through": [
-        "owner_of"
+        "api.owner_of"
       ]
     }
   ]

@@ -93,8 +93,6 @@ record!(
         responsibilities: Vec<String>,
         /// What the component must not do.
         forbidden_responsibilities: Vec<String>,
-        /// Where the item comes from.
-        provenance: Vec<String>,
         /// The components that this one may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         requires: Option<Vec<Requirement>>,

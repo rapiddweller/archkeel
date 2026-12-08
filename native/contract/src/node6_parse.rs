@@ -40,7 +40,9 @@ fn marker(bytes: &[u8], expected: &str) -> Result<(), ParseError> {
     };
     Err(ParseError {
         kind: ErrorKind::Version,
-        message: format!("{found}; only schema {expected:?} is read"),
+        message: format!(
+            "RETIRED FORMAT: {found}; only schema {expected:?} is read. Run `archkeel init` to draft marker-6 nodes, or rewrite the node by hand"
+        ),
     })
 }
 

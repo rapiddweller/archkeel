@@ -207,6 +207,7 @@ class Shop:
             line = server.stdout.readline()
             assert line, "studio printed no URL"
             started = json.loads(line)
+            assert "url" in started, f"studio did not start: {started}"
             self.snapshot = Path(started["snapshot"]) if started.get("snapshot") else None
             yield str(started["url"])
         finally:
@@ -447,31 +448,52 @@ def test_a_stale_revision_is_refused_and_writes_nothing(
     assert (root / ".archkeel.json").read_bytes() == written
 
 
+# The stable words of the refusal of each retired form. Not one exact sentence: the Legacy wording
+# is the product text. Each form has its own name; all name the year of removal and the action.
 RETIRED = {
-    "marker 5": (
-        {"schema": "archkeel-contract-5", "id": "app", "responsibilities": ["x"]},
-        '"archkeel-contract-5" was removed in 5.0',
+    "marker-5 node": (
+        ".archkeel.json",
+        json.dumps({"schema": "archkeel-contract-5", "id": "app", "responsibilities": ["x"]}),
+        ("RETIRED FORMAT", "archkeel-contract-5", "5.0", "archkeel init"),
     ),
-    "flat": (
-        {"schema_version": "3.26.0", "components": [], "rules": []},
-        "flat contract format (`schema_version`) was removed in 5.0",
+    "flat file": (
+        ".archkeel.json",
+        json.dumps({"schema_version": "3.26.0", "components": [], "rules": []}),
+        ("RETIRED FORMAT", "flat contract", "5.0", "archkeel init"),
+    ),
+    "contract key": (
+        "archkeel.toml",
+        SCAN + 'contract = "arch.json"\n',
+        ("RETIRED FORMAT", "scan.contract", "removed"),
+    ),
+    "json system document": (
+        "archkeel.toml",
+        json.dumps({"parts": []}),
+        ("RETIRED FORMAT", "JSON system document", "5.0", "archkeel init"),
     ),
 }
 
 
-@pytest.mark.parametrize("name", sorted(RETIRED))
-def test_a_retired_contract_format_is_refused_by_its_name(repository: Shop, name: str) -> None:
-    """Step 10b: the refusal names the retired format, over `validate` and over an edit."""
+@pytest.mark.parametrize("form", sorted(RETIRED))
+def test_a_retired_contract_format_is_refused_by_its_name(repository: Shop, form: str) -> None:
+    """Step 10b: each retired form gets its own named refusal and nothing is written."""
     shop, root = repository, repository.root
-    document, named = RETIRED[name]
-    (root / ".archkeel.json").write_text(json.dumps(document), encoding="utf-8")
-    kept = (root / ".archkeel.json").read_bytes()
+    shop.edit("none", {"op": "init_contract", "id": "app", "responsibilities": ["x"]})
+    name, text, words = RETIRED[form]
+    (root / name).write_text(text, encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in root.glob("*") if p.is_file()}
     code, out, err = shop.run("validate", "--root", str(root), "--text")
-    assert code == 2 and named in out + err, out + err
-    code, answer = shop.edit("x", {"op": "add_responsibility", "component": "app", "text": "Y."})
-    assert (code, answer["authorized"]) == (1, False), answer
-    assert named in str(answer["message"]), answer
-    assert (root / ".archkeel.json").read_bytes() == kept
+    refusal = out + err
+    assert code == 2, refusal
+    for word in words:
+        assert word in refusal, (form, word, refusal)
+    if name == ".archkeel.json":
+        code, answer = shop.edit(
+            "x", {"op": "add_responsibility", "component": "app", "text": "Y."}
+        )
+        assert (code, answer["authorized"]) == (1, False), answer
+        assert "RETIRED FORMAT" in str(answer["message"]), answer
+    assert {p.name: p.read_bytes() for p in root.glob("*") if p.is_file()} == before
 
 
 def test_the_authorization_step_is_manual() -> None:

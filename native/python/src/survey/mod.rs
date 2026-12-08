@@ -229,6 +229,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
+    let mut witnesses = statement::Witnesses::default();
     for (index, site) in hazards {
         let module = &modules[index];
         let span = Module::span(
@@ -240,7 +241,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let id = module.evidence(&mut evidence, &site.range);
         let exposed = hazards::exposed(modules, &imports, (&module.name, &site.binding));
         let stated = hashes.of(index, module, site.statement, site.range);
-        let (key, gap) = targets::hazard_gap(site, module, (&id, exposed, stated));
+        let (key, gap) = targets::hazard_gap(
+            site,
+            (index, module),
+            (&id, exposed, stated),
+            &mut witnesses,
+        );
         if matches!(&gap.data, archkeel_facts::GapFact::SourceResolutionGap(data)
             if matches!(data.effect, Some(archkeel_facts::data::GapEffect::EveryModule)))
         {

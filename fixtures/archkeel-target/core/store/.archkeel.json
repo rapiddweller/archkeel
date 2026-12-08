@@ -1,17 +1,25 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "store",
   "responsibilities": [
     "Admit and bind evidence."
   ],
-  "forbidden_responsibilities": [],
-  "public": [
-    "admit"
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "admit",
+          "binding": "archkeel_store:admit"
+        }
+      ]
+    }
   ],
   "requires": [
     {
       "component": "facts",
-      "rationale": "Validate typed records."
+      "rationale": "Validate typed records.",
+      "through": []
     }
   ]
 }

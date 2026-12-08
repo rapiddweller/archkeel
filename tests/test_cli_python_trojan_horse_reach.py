@@ -67,8 +67,8 @@ def scanned(
     # their constants, so `client` is granted the same ports.
     ports = ["app.service", "app.service.model", "app.service.secret"]
     constants = [
-        {"name": "VALUE", "type": "int", "binding": "app.service.model:VALUE"},
-        {"name": "KEY", "type": "int", "binding": "app.service.secret:KEY"},
+        {"name": "VALUE", "type": "integer", "binding": "app.service.model:VALUE"},
+        {"name": "KEY", "type": "integer", "binding": "app.service.secret:KEY"},
     ]
     edit_json(
         made,
