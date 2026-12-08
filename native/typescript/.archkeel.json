@@ -18,64 +18,46 @@
       "component": "native-build-support",
       "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
-        "public.check_tree",
         "public.emit"
       ]
     },
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY, COMP-NATIVE-TS-FLOW, COMP-NATIVE-TS-PARSE, COMP-NATIVE-TS-RECORDS, COMP-NATIVE-TS-WALK on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
-        "public.evidence_id",
         "public.inside",
-        "public.is_identifier",
         "public.module_identity",
+        "public.native_provenance",
         "public.outside_script_id",
         "public.package_of",
-        "public.readable",
-        "public.sha256_hex",
         "public.stable_id",
-        "public.reply_version",
-        "public.printable",
-        "public.string",
-        "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.test_features"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-snapshot",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-DISCOVER, COMP-NATIVE-TS-ENTRY, COMP-NATIVE-TS-FLOW, COMP-NATIVE-TS-RESOLVE on snapshot, and the public list of snapshot as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
       "through": [
         "public.basename",
+        "public.depth_limit",
         "public.dirname",
-        "public.is_cache_tag",
         "public.is_outside",
         "public.join",
         "public.normpath",
-        "public.within",
-        "public.bounded",
-        "public.depth_limit",
-        "public.refuse_depth"
-      ]
+        "public.refuse_depth",
+        "public.within"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-wire",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY, COMP-NATIVE-TS-FLOW, COMP-NATIVE-TS-RECORDS on wire, and the public list of wire as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "typescript speaks the collector wire only through the wire crate: assemble, encode_stream.",
       "through": [
-        "public.reply_version",
-        "public.decode",
-        "public.decode_dart",
-        "public.decode_python",
-        "public.decode_rust",
-        "public.encode_stream",
-        "public.assemble"
-      ]
+        "public.assemble",
+        "public.encode_stream"
+      ],
+      "decided_by": "agent"
     }
   ],
   "decided_by": "architect",

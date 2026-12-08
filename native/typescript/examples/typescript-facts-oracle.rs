@@ -9,8 +9,8 @@
 use std::io::Read;
 use std::process::ExitCode;
 
+use archkeel_facts::protocol::reply_version;
 use archkeel_typescript_collector::{provenance, reply};
-use archkeel_wire::protocol::reply_version;
 use archkeel_wire::request::decode;
 
 fn run() -> Result<(), String> {

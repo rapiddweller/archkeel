@@ -6,8 +6,8 @@
 // read as a complete scan of zero files.
 
 use archkeel_facts::envelope::{Dirty, Profile};
+use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Scope, Snapshot as SnapshotRequest, TypeScriptSettings};
-use archkeel_wire::protocol::Version;
 
 use super::*;
 use archkeel_snapshot::test_tree::Tree;

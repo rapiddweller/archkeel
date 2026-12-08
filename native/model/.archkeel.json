@@ -21,72 +21,32 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-MATCH, COMP-NATIVE-MODEL-PROOF, COMP-NATIVE-MODEL-RUN, COMP-NATIVE-MODEL-TERMS, COMP-NATIVE-MODEL-UML on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "model reads and writes the architecture through the typed interface of the contract: assumption_words, bare_reference, merge_targets, premise_word.",
       "through": [
-        "public.assemble_tree",
-        "public.assemble_tree_from",
-        "public.baseline_bytes",
-        "public.budget_word",
-        "public.clip_inside",
-        "public.declared_budgets",
-        "public.parse_baseline",
-        "public.provenance_paths",
         "public.assumption_words",
         "public.bare_reference",
-        "public.canonical_bytes",
-        "public.declaration_forms",
-        "public.declared_premise_id",
-        "public.declared_premises",
-        "public.edit_contract",
-        "public.head_of",
-        "public.kind_of",
         "public.merge_targets",
-        "public.parse",
-        "public.premise_word",
-        "public.rule_field_versions",
-        "public.rule_forms",
-        "public.serialize_node",
-        "public.tree_revision",
-        "public.uml_target_id"
-      ]
+        "public.premise_word"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-MATCH, COMP-NATIVE-MODEL-PROOF, COMP-NATIVE-MODEL-RUN, COMP-NATIVE-MODEL-TERMS, COMP-NATIVE-MODEL-UML on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "model builds or reads typed evidence with the shared kernel: evidence_id, sha256_hex, stable_id.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
         "public.evidence_id",
-        "public.inside",
-        "public.is_identifier",
-        "public.module_identity",
-        "public.outside_script_id",
-        "public.package_of",
-        "public.readable",
         "public.sha256_hex",
-        "public.stable_id",
-        "public.reply_version",
-        "public.printable",
-        "public.string",
-        "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.stable_id"
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-store",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-RUN on store, and the public list of store as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "model validates a collector reply once through the store: standard_library.",
       "through": [
-        "public.ingest_reply",
-        "public.ingest_typed",
-        "public.sdk_libraries",
-        "public.standard_library",
-        "public.standard_library_at",
-        "public.standard_library_everywhere"
-      ]
+        "public.standard_library"
+      ],
+      "decided_by": "agent"
     }
   ],
   "provides": [

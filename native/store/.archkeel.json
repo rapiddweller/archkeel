@@ -13,29 +13,13 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-STORE on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, versioned_owner.",
       "through": [
-        "public.library_family",
-        "public.versioned_owner",
-        "public.source_digest",
-        "public.test_features",
-        "public.evidence_id",
         "public.inside",
-        "public.is_identifier",
-        "public.module_identity",
-        "public.outside_script_id",
-        "public.package_of",
-        "public.readable",
-        "public.sha256_hex",
-        "public.stable_id",
-        "public.reply_version",
-        "public.printable",
-        "public.string",
-        "public.string_with",
-        "public.gaps_are_unknowns",
-        "public.matrix",
-        "public.native_provenance"
-      ]
+        "public.library_family",
+        "public.versioned_owner"
+      ],
+      "decided_by": "agent"
     }
   ],
   "decided_by": "architect",
