@@ -32,7 +32,7 @@ const MAX_LAYER_ORDERS: usize = 4_096;
 /// Project the observed and declared topology within the publication budgets.
 pub fn project_topology(
     models: Result<&ModelTree, Reason>,
-    facts: Option<&Facts>,
+    facts: &[&Facts],
     scope: &RunScope,
     links: &BTreeMap<String, BTreeSet<String>>,
     explorer: bool,
@@ -51,8 +51,8 @@ pub fn project_topology(
     let mut component_edges = Vec::new();
     let mut requires = Vec::new();
     let mut layers = Vec::new();
-    match (models, facts) {
-        (Ok(models), Some(facts)) => {
+    match (models, facts.is_empty()) {
+        (Ok(models), false) => {
             let relationships = models.observed_component_relationships(facts);
             components = component_rows(models);
             modules = module_rows(models, models.root().graph().language());
@@ -67,7 +67,7 @@ pub fn project_topology(
         (Err(reason), _) => {
             gaps.insert(reason.to_string());
         }
-        (Ok(_), None) => {
+        (Ok(_), true) => {
             gaps.insert("missing input: collector reply".to_owned());
         }
     }
@@ -191,15 +191,15 @@ fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
 
 fn edge_rows(
     models: &ModelTree,
-    facts: &Facts,
+    facts: &[&Facts],
     links: &BTreeMap<String, BTreeSet<String>>,
     modules: &[Module],
     relationships: &[ComponentRelationship<'_>],
     explorer: bool,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let locations: BTreeMap<_, _> = facts
-        .evidence
         .iter()
+        .flat_map(|facts| facts.evidence.iter())
         .map(|e| {
             (
                 e.id.as_str(),
@@ -212,13 +212,16 @@ fn edge_rows(
         })
         .collect();
     let targets: BTreeMap<&str, &Target> = facts
-        .imports
         .iter()
+        .flat_map(|facts| facts.imports.iter())
         .map(|target| (target.import_id().as_str(), target))
         .collect();
     let mut buckets = BTreeMap::new();
     let listed: BTreeSet<&str> = modules.iter().map(|m| m.name.as_str()).collect();
-    let written_sites = facts.analysis_capabilities().written_sites_required;
+    let graph = models.root().graph();
+    let any_written = facts
+        .iter()
+        .any(|facts| facts.analysis_capabilities().written_sites_required);
     for import in models
         .root()
         .graph()
@@ -226,10 +229,19 @@ fn edge_rows(
         .iter()
         .filter(|import| !import.declared())
     {
+        let written_sites = graph
+            .analysis_of(import.source_module())
+            .is_some_and(|analysis| analysis.written_sites_required);
         let Some((target, resolution, file)) =
             observed_target(import, targets.get(import.id()).copied(), written_sites)
         else {
             continue;
+        };
+        // An import of one part to a module of another part: the part that wrote it does not list the module, the
+        // system does. The system decides which modules are local.
+        let resolution = match resolution {
+            Resolution::External if listed.contains(target) => Resolution::Resolved,
+            other => other,
         };
         let target_file = file.filter(|_| !listed.contains(target));
         add(
@@ -238,10 +250,10 @@ fn edge_rows(
             import.id(),
             import.evidence().iter().map(String::as_str),
             (&locations, links),
-            (explorer && written_sites).then(|| models.root().has_written_coverage()),
+            (explorer && any_written).then(|| models.root().has_written_coverage()),
         );
     }
-    for section in &facts.sections {
+    for section in facts.iter().flat_map(|facts| facts.sections.iter()) {
         if let Section::Imports(records) = section {
             for record in records.iter().filter(|row| {
                 matches!(
@@ -280,7 +292,7 @@ fn edge_rows(
                 import.id(),
                 import.evidence().iter().map(String::as_str),
                 (&locations, links),
-                (explorer && written_sites).then(|| models.root().has_written_coverage()),
+                (explorer && any_written).then(|| models.root().has_written_coverage()),
             );
         }
     }
