@@ -332,12 +332,19 @@
         },
         "status": {
           "$ref": "#/$defs/Conformity"
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "id",
         "kind",
-        "status"
+        "status",
+        "rationale"
       ],
       "additionalProperties": false
     },
@@ -16580,6 +16587,12 @@
             "null"
           ]
         },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "from_declared_reach": {
           "type": "boolean"
         }
@@ -16597,6 +16610,7 @@
         "locations",
         "origin",
         "guidance",
+        "rationale",
         "from_declared_reach"
       ],
       "additionalProperties": false
@@ -16708,6 +16722,12 @@
             "string",
             "null"
           ]
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -16715,7 +16735,8 @@
         "why",
         "missing",
         "holds",
-        "guidance"
+        "guidance",
+        "rationale"
       ],
       "additionalProperties": false
     }

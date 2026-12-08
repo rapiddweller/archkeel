@@ -37,6 +37,7 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
             ],
             "origin": row.get("evidence_origin", "unspecified"),
             "guidance": None,
+            "rationale": document.get("rule_rationales", {}).get(rule),
             "from_declared_reach": False,
         }
         for rule, rows in document.get("details", {}).items()
@@ -58,6 +59,7 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
             "missing": document.get("explained", {}).get(rule),
             "holds": [],
             "guidance": None,
+            "rationale": document.get("rule_rationales", {}).get(rule),
         }
         for rule, (_, status) in rules.items()
         if status == "UNKNOWN"
@@ -83,6 +85,9 @@ def published(document: dict[str, Any]) -> dict[str, Any]:
         "premises": premises,
         "assumption": document.get("premise"),
         "excluded_sources": document.get("excluded_sources", []),
-        "rules": [{"id": rule, "kind": kind, "status": s} for rule, (kind, s) in sorted(rules.items())],
+        "rules": [
+            {"id": rule, "kind": kind, "status": s, "rationale": document.get("rule_rationales", {}).get(rule)}
+            for rule, (kind, s) in sorted(rules.items())
+        ],
     }  # fmt: skip
     return document

@@ -27,14 +27,14 @@
 //! | `premises` | array of Premise | NEW flat list of `premises` |
 //! | `assumption` | string or null | copy of the frame key `premise`: the one assumption of the collector |
 //! | `excluded_sources` | array of string | copy of the frame key `excluded_sources` |
-//! | `rules` | array of `{id, kind, status}` | NEW: every rule with its verdict, sorted by id |
+//! | `rules` | array of `{id, kind, status, rationale}` | NEW: every rule with its verdict, sorted by id; `rationale` is the text of the frame key `rule_rationales` (the `rationale` of the contract rule), null when the rule states none |
 //!
 //! Finding: `id` (string, the violation id), `rule` (string), `status` (`"FAIL"`),
 //! `source_component` and `target_component` (string or null), `source` (string, the module),
 //! `target` (string or null), `cause` (string), `evidence` (array of evidence ids),
 //! `locations` (array of `{path: string, line: integer, column: integer, end_line: integer}`,
 //! resolved from the frame key `locations`), `origin` (the evidence origin word),
-//! `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean).
+//! `rationale` (string or null, as in `rules`), `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean).
 //!
 //! Gap (a coverage or contract gap, never a violation): `id` (string), `source`
 //! (`"collection"` or `"contract"`), `kind` (the gap kind word), `rule` (string or null),
@@ -76,6 +76,8 @@ struct Parts {
     coverage: Vec<Coverage>,
     #[serde(default)]
     explain: Option<ExplainPart>,
+    #[serde(default)]
+    rule_rationales: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -183,6 +185,7 @@ struct Finding {
     locations: Vec<Located>,
     origin: Value,
     guidance: Option<String>,
+    rationale: Option<String>,
     from_declared_reach: bool,
 }
 
@@ -205,6 +208,7 @@ struct Unknown {
     missing: Option<String>,
     holds: Vec<Value>,
     guidance: Option<String>,
+    rationale: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -253,6 +257,7 @@ struct RuleRow {
     id: String,
     kind: String,
     status: Conformity,
+    rationale: Option<String>,
 }
 
 impl Verification {
@@ -298,6 +303,7 @@ impl Verification {
                     rule,
                     row,
                     Lookups {
+                        rationales: &parts.rule_rationales,
                         places: &parts.locations,
                         declared,
                         audit: &audit,
@@ -306,7 +312,7 @@ impl Verification {
             })
             .collect();
         let gaps = gap_rows(&parts);
-        let unknown = unknown_rows(publication, &audit);
+        let unknown = unknown_rows(publication, &audit, &parts.rule_rationales);
         let snapshot = parts
             .coverage
             .first()
@@ -338,6 +344,7 @@ impl Verification {
                     id: id.clone(),
                     kind: kind.clone(),
                     status: *verdict,
+                    rationale: parts.rule_rationales.get(id).cloned(),
                 })
                 .collect(),
         })
@@ -346,6 +353,7 @@ impl Verification {
 
 /// What a finding looks up beside its own row.
 struct Lookups<'a> {
+    rationales: &'a BTreeMap<String, String>,
     places: &'a BTreeMap<String, Place>,
     declared: &'a BTreeMap<String, Vec<String>>,
     audit: &'a [&'a AuditRow],
@@ -364,6 +372,7 @@ impl Located {
 
 fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
     let Lookups {
+        rationales,
         places,
         declared,
         audit,
@@ -393,6 +402,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
                 .find(|row| row.id.as_deref() == Some(window))
                 .map(|row| row.first_action.clone())
         }),
+        rationale: rationales.get(rule).cloned(),
         from_declared_reach: declared.contains_key(rule),
     }
 }
@@ -451,7 +461,11 @@ fn gap_rows(parts: &Parts) -> Vec<Gap> {
     gaps
 }
 
-fn unknown_rows(publication: &RulePublication, audit: &[&AuditRow]) -> Vec<Unknown> {
+fn unknown_rows(
+    publication: &RulePublication,
+    audit: &[&AuditRow],
+    rationales: &BTreeMap<String, String>,
+) -> Vec<Unknown> {
     publication
         .rules
         .iter()
@@ -474,6 +488,7 @@ fn unknown_rows(publication: &RulePublication, audit: &[&AuditRow]) -> Vec<Unkno
                 .iter()
                 .find(|row| &row.rule == rule)
                 .map(|row| row.first_action.clone()),
+            rationale: rationales.get(rule).cloned(),
         })
         .collect()
 }
