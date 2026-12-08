@@ -154,14 +154,21 @@ Each file moves to a marker-6 tree through `tests/v6_projects.py` or `tests/v6_t
 | `test_cli_v6_scan.py` | 1 | removes a flat contract file that the fixture no longer has | Done |
 | `test_cli_typescript_import_call.py` | 6 | expects the flat gap path `architecture-contract.json/components/1/public/N`; the public list was not in the v6 nodes | Done: v6 gap id; symbol entries go through operations and keep the refusal |
 | `test_cli_core_interface_receipt.py` | 9 | flat plants with `packages`, `exact_modules` and a `inside` mount | Done for 3 plants (hidden violation outside the scan roots). 6 plants not portable, see below |
-| `test_cli_core_uml_needs.py` | 12 | open | |
-| `test_cli_python_symbols.py` | 7 | open (`UML-TARGET` id) | |
-| `test_cli_python_literal_call.py` | 12 | open | |
-| `test_cli_shop_system.py` | 6 | open | |
-| `test_cli_fixture_matrix.py` | 5 | open | |
-| `test_cli_native_python_target_symbol.py` | 4 | open | |
-| `test_cli_native_prototype_patch.py` | 4 | open | |
-| `test_cli_core_topology_identity.py`, `test_cli_explorer_flat_python.py`, `test_cli_fetch_sources_gate.py`, `test_cli_frame_nullable.py`, `test_cli_native_windows.py`, `test_cli_python_gap_effects.py`, `test_cli_python_trojan_horse_name.py`, `test_cli_timings.py`, `test_cli_timings_protocol.py` | 1 each | open | |
+| `test_cli_core_uml_needs.py` | 12 | the `verification` block shifts list indexes; new commit-head pointer | Done: the block is keyed by row id; its status, counts and digest join the existing classes; no class widened |
+| `test_cli_python_symbols.py` | 7 | fixed UML row digest | Done: the row id comes from the frame |
+| `test_cli_python_literal_call.py` | 12 | pinned UNKNOWN for an unproven import call | Done: the pin is FAIL for every form; an unapproved window is FAIL (AD-2260 rule 3); never PASS is kept |
+| `test_cli_native_python_target_symbol.py` | 4 | flat contract | Done: `forbidden_dependency` with `target_symbol` in a v6 tree; the four statuses are unchanged |
+| `test_cli_frame_nullable.py`, `test_cli_native_windows.py` | 2 | the shared fixture grants `client -> service` and a rule forbids it: hygiene exit 2 | Done: the clean run states no FORBID rule |
+| `test_cli_fetch_sources_gate.py` | 1 | the test cut comment lines of the next workflow step into the script | Done |
+| `test_cli_shop_system.py` (6), `test_cli_fixture_matrix.py` F-architecture and F-architecture-tests (2) | 8 | `escaped_write` false window at `shop/store/repository.py:24` | Compiler owner |
+| `test_cli_fixture_matrix.py` I-flutter-shop, J-compass (2) | 2 | hygiene `directory_unscanned`: a grouping node (`lib/presentation`) holds no module itself, only its child nodes | Decision: core or fixture |
+| `test_cli_fixture_matrix.py` M-review-workflow (1) | 1 | hygiene: a `public` entry that no module reaches | Decision: fixture or core |
+| `test_cli_native_prototype_patch.py` | 4 | TypeScript collection gap `role: resolution` on `tsconfig.json`, so no PASS | Compiler owner |
+| `test_cli_python_gap_effects.py` | 1 | `x: eval('1') = 1` in a function reads UNKNOWN, the test expects PASS | Compiler owner |
+| `test_cli_explorer_flat_python.py` (and `test_explorer_entry_points.py`) | 1 | `core_explorer._observed_scan` no longer exists (commit `05554c859`) | Studio owner |
+| `test_cli_timings.py`, `test_cli_timings_protocol.py` | 2 | the timings page is the JSON frame; the protocol error text differs | Data owner |
+| `test_cli_python_trojan_horse_name.py` | 1 | wall-clock bound (9 s against 6.7 s) on a shared machine | Measure again on the hosted runner |
+| `test_cli_core_topology_identity.py` | 1 | `DID NOT RAISE CoreError`: not triaged | open |
 
 Retired guarantees (ledger lines, `interface-plants.json`): the plants `41`, `41b`, `41c`, `41f`, `41h` and `42` claimed ownership by package name (`app.gone`), by `exact_modules` or by a zero-module component. The marker-6 grammar has no `packages` or `exact_modules` field (commit `9c2554f39` retired them as unchecked); a node owns its directory.
 Open question for the Compiler owner: a v6 node without modules, and a public `modules` entry that names no module, both read PASS for `interface_boundary` (measured on `src/a/z` and `app.src.a.x.none_x2e_ts`). Decide whether a claim that no module satisfies must be UNKNOWN.
