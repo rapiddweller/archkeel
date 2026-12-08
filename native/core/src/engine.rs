@@ -255,12 +255,6 @@ impl Engine {
         self.derived.as_ref().map_or(Err(missing), Derived::models)
     }
 
-    /// The graph of the root model, when the run derived models (AD-546: the budgets read it).
-    pub(crate) fn graph(&self) -> Option<&archkeel_model::Graph> {
-        let derived = self.derived.as_ref()?;
-        derived.models().ok().map(|models| models.root().graph())
-    }
-
     /// Validate the collector facts at the harness byte boundary too (AD-688).
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {

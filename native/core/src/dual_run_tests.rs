@@ -384,7 +384,6 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 roots: scanned.roots.clone(),
                 report: true,
                 html: false,
-                part_of: None,
                 fixed_runtime_load: None,
                 topology: false,
                 explorer: false,

@@ -49,22 +49,6 @@ pub(crate) struct Parts {
     pub(super) contract_digest: String,
     /// The gaps of the rules without a decision, each with its kind (AD-546).
     pub(super) gaps: Vec<crate::gap_rows::GapRow>,
-    /// The parts of a system run (AD-616); `crate::system::join` writes it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) system: Option<SystemFrame<archkeel_report::Status>>,
-    /// The system of the page of a part (E4): `engine_frame::write` takes it out for the page, so
-    /// the frame does not carry it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(skip)]
-    pub(super) part_of: Option<PartOf>,
-}
-
-/// The system of the page of one part (E4, #1451): the titles come from the system document.
-#[derive(Serialize)]
-pub(crate) struct PartOf {
-    pub(crate) system: String,
-    pub(crate) part: String,
-    pub(crate) href: Option<String>,
 }
 
 /// The rows of each section, as rows of the envelope or an error that names the bad row.
@@ -330,74 +314,3 @@ mod phases_tests;
 #[cfg(test)]
 #[path = "frame_parts_tests.rs"]
 mod tests;
-
-/// The part `system` of a frame (AD-616): `crate::system::join` writes it.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "SystemFrame")]
-pub(crate) struct SystemFrame<Status> {
-    /// The title of the system.
-    pub(crate) title: String,
-    /// The repository path of the system document.
-    pub(crate) document: String,
-    /// True if every part has complete scope, even when the display text explains an UNKNOWN rule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) scope_complete: Option<bool>,
-    /// Each part, in the order of the document.
-    pub(crate) parts: Vec<PartRow<Status>>,
-    /// What crosses between the parts, in the order of the document.
-    pub(crate) interfaces: Vec<InterfaceRow>,
-}
-
-/// One interface between two parts of a system frame: a crossing that is no import.
-#[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct InterfaceRow {
-    pub(crate) id: String,
-    /// The id of the part that uses the interface.
-    pub(crate) source: String,
-    /// The id of the part that provides it.
-    pub(crate) target: String,
-    /// What crosses, in one line.
-    pub(crate) title: String,
-    /// The repository path of the schema of what crosses.
-    pub(crate) schema: String,
-    /// The declaration in the confirmed system contract.
-    pub(crate) provenance: InterfaceProvenance,
-}
-
-/// Evidence that the system contract declares an interface.
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum InterfaceProvenance {
-    Declared {
-        document: String,
-        contract_digest: String,
-        declaration_id: String,
-    },
-}
-
-/// One part of a system frame.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "PartRow")]
-pub(crate) struct PartRow<Status> {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    /// The repository path of the configuration of the part.
-    pub(crate) config: String,
-    /// What the system document assigns to this part.
-    pub(crate) responsibilities: Vec<String>,
-    /// What the system document excludes from this part.
-    pub(crate) forbidden_responsibilities: Vec<String>,
-    /// What the part provides to the rest of the system.
-    pub(crate) provides: Vec<String>,
-    /// The profile of the collector that read the part, from its collection request.
-    pub(crate) profile: Option<String>,
-    pub(crate) status: Status,
-    /// The ids of the rules of the part.
-    pub(crate) rules: Vec<String>,
-    /// The comparison inventory, when the part requests the Rust compiler analysis.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) rust_indirect_calls: Option<archkeel_report::IndirectReport>,
-    /// The items that only another platform builds, listed and holding no rule (AD-2406).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) platform_coverage: Option<Vec<archkeel_facts::door::PlatformGap>>,
-}

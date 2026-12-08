@@ -17,7 +17,8 @@ use crate::manifest::Lookup;
 use crate::references::{Form, Reference};
 use crate::resolve::Found;
 use crate::source_input::{
-    classify_asset, classify_file, classify_plain_asset, ModuleFormat, SourceKind, Specifier, SpecifierKind,
+    classify_asset, classify_file, classify_plain_asset, ModuleFormat, SourceKind, Specifier,
+    SpecifierKind,
 };
 
 // The reserved identity of an asset edge; a colon cannot occur in an npm package name.
