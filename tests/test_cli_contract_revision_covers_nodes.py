@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""`revision.contract_digest` of the frame names the whole contract tree, not only the root node file."""
+"""`revision.contract_digest` of the frame names the whole contract tree, not the root file only."""
 
 from __future__ import annotations
 
