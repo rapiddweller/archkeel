@@ -1,10 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""`revision.contract_digest` of the frame names the whole contract tree, not the root file only."""
+"""`contract_revision` names the whole contract tree; `contract_digest` names the root file only."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -37,12 +38,16 @@ def _child_b() -> dict:
     return {**_child(), "id": "b"}
 
 
-def _digest(release_core: Path, root: Path) -> str:
+def _frame(release_core: Path, root: Path) -> dict:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: release_core)
         _, envelope = run("validate", "--root", str(root))
     assert "frame" in envelope, envelope.get("refusal")
-    return envelope["frame"]["verification"]["revision"]["contract_digest"]
+    return envelope["frame"]
+
+
+def _digest(release_core: Path, root: Path) -> str:
+    return _frame(release_core, root)["verification"]["revision"]["contract_revision"]
 
 
 def _plant(root: Path, **fields: object) -> Path:
@@ -120,3 +125,26 @@ def test_the_frame_and_the_writer_name_one_architecture_revision(
     changed = _digest(release_core, root)
     assert changed != frame_revision
     assert _writer_tree_revision(release_core, root, capsys) == changed
+
+
+def test_each_name_has_one_meaning_in_a_real_frame(
+    release_core: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _plant(tmp_path / "p")
+    frame = _frame(release_core, root)
+    # Identity 1: the root FILE. It does not move when a child node changes.
+    file_digest = hashlib.sha256((root / ".archkeel.json").read_bytes()).hexdigest()
+    assert frame["contract_digest"] == file_digest
+    # Identity 2: the TREE, once at the top and once in the verification, under the same name.
+    tree = frame["contract_revision"]
+    assert tree != file_digest
+    assert tree == _writer_tree_revision(release_core, root, capsys)
+    revision = frame["verification"]["revision"]
+    assert revision["contract_revision"] == tree
+    # The verification names no file digest: `contract_digest` is not a second name for the tree.
+    assert "contract_digest" not in revision
+    document = json.loads((root / CHILD).read_text())
+    _rewrite(root, json.dumps({**document, "responsibilities": ["Own something else."]}))
+    moved = _frame(release_core, root)
+    assert moved["contract_digest"] == file_digest, "a child edit leaves the file digest"
+    assert moved["contract_revision"] != tree

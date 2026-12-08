@@ -74,7 +74,7 @@ export interface Verification {
   mode: "verification";
   status: VerdictWord;
   scope: string;
-  revision: { git_head: string | null; dirty: boolean; contract_digest: string | null };
+  revision: { git_head: string | null; dirty: boolean; contract_revision: string | null };
   counts: Readonly<Record<VerdictWord, number>>;
   findings_count: number;
   gaps_count: number;
