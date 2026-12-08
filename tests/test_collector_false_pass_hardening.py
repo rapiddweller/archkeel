@@ -72,7 +72,11 @@ def scan(
     """
     port = "app.src.b" if b_public is None else b_public
     grant = {"component": "b", "rationale": "r", "through": [], "modules": [port]}
-    nodes = {"src/a": v6_node("a", requires=[grant]), "src/b": v6_node("b", modules=[port])}
+    base = "lib/src" if "dart" in config else "src"
+    nodes = {
+        f"{base}/a": v6_node("a", requires=[grant]),
+        f"{base}/b": v6_node("b", modules=[port]),
+    }
     written = {"archkeel.toml": f"[scan]\n{config}", "p": graph, **files}
     for name, text in written.items():
         path = root / name
