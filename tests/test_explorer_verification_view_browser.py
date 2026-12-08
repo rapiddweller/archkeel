@@ -269,7 +269,8 @@ def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
 def _clean_project(root: Path, extra: str = "") -> Path:
     """Two components with one granted edge and two rules that both pass: a run with only PASS.
 
-    `extra` is added to module `b`: a line that cannot be read leaves every rule undecided (UNKNOWN, no FAIL)."""
+    `extra` is added to module `b`: a line that cannot be read leaves every rule undecided.
+    """
     files = {
         "src/app/__init__.py": "",
         "src/app/a/__init__.py": "from app.b import value\n",
