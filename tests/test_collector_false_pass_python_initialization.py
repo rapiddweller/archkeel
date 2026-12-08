@@ -71,9 +71,8 @@ def test_import_time_effect_must_be_bounded(
         {"src/app/__init__.py": "", "src/app/client.py": client, "src/app/service.py": service},
         contract_rules=[rule],
     )
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.7.0"
     contract["components"] = [component("app", ["app"])]
     path.write_text(json.dumps(contract))
     use_standard_library_premise(root)
