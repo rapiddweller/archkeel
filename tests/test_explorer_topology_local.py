@@ -27,7 +27,7 @@ from archkeel.explorer_queries import query
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_real_local_asset_and_unowned_import_survive_shared_queries(
+def test_real_local_asset_import_survives_shared_queries(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
@@ -36,11 +36,6 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         tsconfig = json.loads((root / "tsconfig.json").read_text())
         tsconfig.setdefault("compilerOptions", {})["resolveJsonModule"] = True
         (root / "tsconfig.json").write_text(json.dumps(tsconfig))
-        contract = json.loads((root / "architecture-contract.json").read_text())
-        component = next(row for row in contract["components"] if row["id"] == "COMP-A")
-        component["packages"] = []
-        component["exact_modules"] = ["app.src.a.owned_x2e_ts"]
-        (root / "architecture-contract.json").write_text(json.dumps(contract))
         (root / "src/a/owned.ts").write_text("export const owned = true;\n")
         (root / "src/a/config.json").write_text('{"flag":true}\n')
         (root / "src/a/a.ts").write_text(
@@ -81,7 +76,10 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         ] = "builtin"
         assert frame_topology(builtin, builtin["rules"]) is not None
         source = next(row for row in topology["modules"] if row["name"] == asset["source"])
-        assert source["ownership"] == "unowned" and source["component"] is None
+        # v6: the root node owns every file, so a real scan has no unowned module (as in
+        # test_cli_native_type_publication). The unowned label is covered with a frame in
+        # test_cli_core_topology_identity::test_an_unowned_label_is_not_a_component_endpoint.
+        assert source["ownership"] == "owned" and source["component"] == "a"
         assert not any(edge["source"] == "unowned" for edge in topology["component_edges"])
         args = {"element": "module:" + asset["source"], "direction": "out"}
         answer = query(path, root, "relations", args)
@@ -319,7 +317,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     assert (
                         page.evaluate(
                             "[...document.querySelectorAll('#selection-details button')]"
-                            ".filter(b => /^src\\/reservation\\.rs:\\d+$/.test(b.textContent))"
+                            ".filter(b => /^src\\/reservation\\/mod\\.rs:\\d+$/.test(b.textContent))"
                             ".length"
                         )
                         > 5
