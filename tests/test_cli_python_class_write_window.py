@@ -110,10 +110,13 @@ def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, p
         cwd=root / "src",
         check=True,
     )
+    # The helper writes a component file `x.py` as `x/__init__.py`; the site path names that file.
+    written = "src/app/patch/__init__.py"
+    assert (root / written).is_file()
     frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert any(
         gap["reason"] == "escaped_write: module namespace can change"
-        and any(frame["locations"][site]["path"] == "src/app/patch.py" for site in gap["evidence"])
+        and any(frame["locations"][site]["path"] == written for site in gap["evidence"])
         for gap in frame["collection_gaps"]
     )
