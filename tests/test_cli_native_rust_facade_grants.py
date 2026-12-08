@@ -1,0 +1,192 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""The facade of a written Rust operation never lends a grant that the consumer does not hold.
+
+Review of the facade fix (AD-2403): a facade that binds none of the owner's names does not decide
+the operation, and the owner's own module decides with its own grant. Each case runs the real core
+and has one verdict. A call through a returned `impl Trait` writes the module `c` (the facade), and
+the trait `Run` lives in `b` (or `e`).
+"""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from rust_repository import component, repository, rule, validate
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
+from test_cli_native_rust_selected_eq_edge import FACADE_SOURCES, B, _facade_parts
+
+pytestmark = needs_rustc_dev
+
+RUN = "pub struct T;\npub trait Run { fn run(&self); }\nimpl Run for T { fn run(&self) {} }\n"
+RULES = (rule("REQUIRES", "complete_requires"),)
+
+
+def _part(name: str, needs: dict[str, list[str] | None], items: tuple[str, ...]) -> dict[str, Any]:
+    module = f"native.app.{name}"
+    found = {
+        **component(name, "app", tuple(needs)),
+        "packages": [],
+        "exact_modules": [module],
+        "public": [f"{module}:{item}" for item in items],
+    }
+    for entry in found["requires"]:
+        if (through := needs[entry["component"]]) is not None:
+            entry["through"] = through
+    return found
+
+
+def _frame(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+    parts: list[dict[str, Any]],
+) -> dict[str, Any]:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    modules = "".join(f"pub mod {name};\n" for name in files)
+    root = {
+        **component("root", "app", tuple(part["label"] for part in parts)),
+        "packages": [],
+        "exact_modules": ["native.app", "native.app.cargo_toml"],
+    }
+    sources = {"crates/app/src/lib.rs": modules}
+    sources |= {f"crates/app/src/{name}.rs": text for name, text in files.items()}
+    repo = repository(
+        tmp_path / "repo",
+        release_core,
+        sources,
+        components=(component("base", "base_crate"), root, *parts),
+        rules=RULES,
+    )
+    return validate(repo)["frame"]
+
+
+def _rows(frame: dict[str, Any]) -> set[tuple[str, str, str]]:
+    return {(row["source"], row["target"], row["cause"]) for row in frame["details"]["REQUIRES"]}
+
+
+def test_a_facade_that_a_has_no_grant_for_is_judged_and_never_passes(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(1) `a` holds `b:T`, `b:Run`; `c` is a separate component that `a` does not require."""
+    files = {
+        "a": "use crate::b::Run;\npub fn run() { crate::c::opaque().run(); }\n",
+        "b": RUN,
+        "c": "pub fn opaque() -> impl crate::b::Run { crate::b::T }\n",
+    }
+    parts = [
+        _part("a", {"b": ["native.app.b:T", "native.app.b:Run"]}, ("run",)),
+        _part("b", {}, ("T", "Run")),
+        _part("c", {"b": ["native.app.b:T", "native.app.b:Run"]}, ("opaque",)),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    # The grant of `b` is whole: the judged edge is `a -> c`, and nothing is judged against `b`.
+    assert _rows(frame) == {("native.app.a", "native.app.c", "undeclared component dependency")}
+
+
+def test_a_grant_for_another_trait_of_the_facade_does_not_cover_the_owner(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(2) `c` binds the trait `Other` with a method `run`; `a` holds `c`, `b:T`, not `b:Run`."""
+    files = {
+        "a": "use crate::b::Run;\npub fn run() { crate::c::opaque().run(); }\n",
+        "b": RUN,
+        "c": (
+            "pub trait Other { fn run(&self); }\nimpl Other for crate::b::T { fn run(&self) {} }\n"
+            "pub fn opaque() -> impl crate::b::Run { crate::b::T }\n"
+        ),
+    }
+    parts = [
+        _part(
+            "a",
+            {"b": ["native.app.b:T"], "c": ["native.app.c:opaque", "native.app.c:Other"]},
+            ("run",),
+        ),
+        _part("b", {}, ("T", "Run")),
+        _part("c", {"b": ["native.app.b:T", "native.app.b:Run"]}, ("opaque", "Other")),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    assert _rows(frame) == {("native.app.a", "native.app.b:Run", "missing dependency port")}
+
+
+def test_a_grant_for_one_of_two_modules_that_bind_a_trait_run_does_not_cover_the_other(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(3) `b` and `e` each bind a trait `Run`; the call resolves to `e::Run`; `a` holds `b:Run`."""
+    files = {
+        "a": "use crate::e::Run;\npub fn run() { crate::c::opaque().run(); }\n",
+        "b": RUN,
+        "e": RUN,
+        "c": "pub fn opaque() -> impl crate::e::Run { crate::e::T }\n",
+    }
+    parts = [
+        _part("a", {"b": ["native.app.b:T", "native.app.b:Run"], "c": None}, ("run",)),
+        _part("b", {}, ("T", "Run")),
+        _part("e", {}, ("T", "Run")),
+        _part("c", {"e": ["native.app.e:T", "native.app.e:Run"]}, ("opaque",)),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    assert {row for row in _rows(frame) if row[1].startswith("native.app.e")} == {
+        ("native.app.a", "native.app.e", "undeclared component dependency")
+    }
+
+
+@pytest.mark.parametrize(
+    ("through", "impl_module", "expected"),
+    [
+        (["native.app.b:Y"], "d", "PASS"),
+        # FINDING: AD-2403 says the caller reach into an impl of a third module is not checked, but
+        # the core judges `a -> f` here (FAIL, never PASS). A false FAIL: pinned with its cause.
+        (["native.app.b:Y"], "f", "FAIL"),
+        (["native.app.b:make"], "d", "FAIL"),
+    ],
+    ids=["impl in the module of the type", "impl in a third module", "no port for the type"],
+)
+def test_the_operator_of_a_type_written_through_its_facade_is_decided_by_the_port_of_the_type(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    through: list[str],
+    impl_module: str,
+    expected: str,
+) -> None:
+    """(4) `Y` lives in `d`, `b` re-exports it. `a` holds a port for `b` and none for `d` or `f`.
+
+    The impl lives in the module of the type: the port `b:Y` that covers the written path also
+    covers the `==` (the code that a value of the type runs belongs to the type door, AD-2260 rule
+    2). The impl lives in a third module: the core judges the edge to it (see the finding below).
+    """
+    d = B.replace(B[B.index("impl PartialEq") : B.index("pub fn hits")], "")
+    impl = "impl PartialEq for crate::d::Y {\n    fn eq(&self, _other: &Self) -> bool { true }\n}\n"
+    files = {
+        "a": "pub fn same() -> bool { crate::b::Y == crate::b::Y }\n",
+        "b": "pub use crate::d::{hits, Y};\npub fn make() -> Y { Y }\n",
+        "d": d + (impl if impl_module == "d" else "").replace("crate::d::Y", "Y"),
+        "f": impl if impl_module == "f" else "",
+    }
+    parts = _facade_parts(("b",))
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts[2]["requires"][0]["through"] = through
+    parts[1]["requires"].append({"component": "f", "rationale": "The root declares the module."})
+    parts[3]["public"] = ["native.app.b:Y", "native.app.b:make"]
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            **FACADE_SOURCES,
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod d;\npub mod f;\n",
+            **{f"crates/app/src/{name}.rs": text for name, text in files.items()},
+        },
+        components=(
+            *parts,
+            {**component("f", "app", ("d",)), "packages": [], "exact_modules": ["native.app.f"]},
+        ),
+        rules=RULES,
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
