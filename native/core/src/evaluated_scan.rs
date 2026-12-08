@@ -35,7 +35,6 @@ pub(crate) struct EvaluatedScan {
     pub(super) parts: Parts,
     pub(super) verification: Verification,
     pub(super) case: String,
-    pub(super) html: bool,
     pub(crate) names_a_gap: bool,
     pub(crate) timings: Phases,
 }
@@ -51,19 +50,17 @@ impl EvaluatedScan {
             parts: &self.parts,
             binding: bind_verification.then(|| self.verification.binding()),
         };
-        let (frame, html) = self
+        let frame = self
             .ruling
-            .with_html(self.html)
             .frame(&publication)
             .map_err(|error| format!("{}: an inconsistent frame: {error}", self.case))?
-            .into_parts();
+            .into_document();
         let mut timings = self.timings;
         if let Some((now, start)) = clock.zip(started) {
             timings.render += now().saturating_sub(start);
         }
         Ok(Answered {
             frame,
-            html,
             names_a_gap: self.names_a_gap,
             timings: Some(timings),
             timings_asked: false,

@@ -41,7 +41,8 @@ _COMMON: Final = """\
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
 usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
-                         [--json | --text | --summary] [--all] [--verbose]
+                         [--json | --text | --summary] [--all] [--no-color]
+                        [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 
@@ -66,7 +67,7 @@ examples:
   archkeel validate --text
 """
 _REPORT: Final = """\
-usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format html|json|markdown]]
+usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format json|markdown]]
                        [--topology] [--timings FILE] [--json | --text | --summary] [--all]
                        [--verbose]
 
@@ -76,10 +77,10 @@ Verification requires a contract. Use `archkeel init` to draft it, then review t
 options:
 {common}
   --output FILE   Write the report to this file. No file is written by default.
-  --format FORMAT With --output: html (default, a page with the architecture), json, or
-                  markdown (a guide of the components, requirements and layer orders).
+  --format FORMAT With --output: json (default) or markdown (a guide of the components,
+                  requirements and layer orders).
   --topology      Add the bounded topology to the printed result (the JSON field `topology`,
-                  and a count line in text). The HTML page always draws the architecture.
+                  and a count line in text).
 
 {output}
 With --output and no --json or --text, the command prints one line: the verdict and the file.
@@ -88,7 +89,7 @@ exit codes (the same as validate):
 {table}
 
 examples:
-  archkeel report --output report.html
+  archkeel report --output report.json
   archkeel report --json --topology
 """
 _EXPLORE: Final = """\

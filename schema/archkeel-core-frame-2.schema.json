@@ -283,6 +283,9 @@
           "items": {
             "$ref": "#/$defs/ScopedCoverage"
           }
+        },
+        "verification": {
+          "$ref": "#/$defs/Verification"
         }
       },
       "required": [
@@ -318,62 +321,42 @@
     }
   ],
   "$defs": {
-    "IndirectCall": {
+    "PremiseRow": {
       "type": "object",
       "properties": {
-        "site": {
-          "$ref": "#/$defs/IndirectSite",
-          "description": "The exact caller and span."
+        "rule": {
+          "type": "string"
         },
-        "module": {
+        "kind": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "premise_id": {
           "type": [
             "string",
             "null"
-          ],
-          "description": "The scan module proved to own the caller, when available."
+          ]
         },
-        "kinds": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/IndirectKind"
-          },
-          "description": "The kinds seen at the site across monomorphizations."
-        },
-        "operations": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/CompilerOperation"
-          },
-          "description": "The compiler facts, kept even when other facts at the site are incomplete."
-        },
-        "witness": {
+        "decided_by": true,
+        "authored_by": true,
+        "approved_by": {
           "type": [
             "string",
             "null"
-          ],
-          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
-        },
-        "runtime_site": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RuntimeSite"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The observed expression that an approval can bind to, if the compiler located it."
+          ]
         }
       },
       "required": [
-        "site",
-        "module",
-        "kinds",
-        "witness"
+        "rule",
+        "kind",
+        "subject",
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by"
       ],
-      "description": "One runtime choice. No implementation target is implied.",
       "additionalProperties": false
     },
     "Conformity": {
@@ -1808,47 +1791,30 @@
       "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
       "additionalProperties": false
     },
-    "IndirectCalls": {
+    "Unknown": {
       "type": "object",
       "properties": {
-        "provenance": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CompilerProvenance"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The verified producer and inputs, when any unit bound to the scan."
+        "rule": {
+          "type": "string"
         },
-        "complete": {
-          "type": "boolean",
-          "description": "Every unit completed, and each dynamic site was classified and bound to its owner."
-        },
-        "milliseconds": {
+        "why": true,
+        "missing": {
           "type": [
-            "integer",
+            "string",
             "null"
-          ],
-          "format": "uint64",
-          "minimum": 0,
-          "description": "Elapsed compiler analysis time, when the analysis yielded a receipt."
+          ]
         },
-        "sites": {
+        "holds": {
           "type": "array",
-          "items": {
-            "$ref": "#/$defs/IndirectCall"
-          },
-          "description": "The distinct workspace sites observed, even if part of the inventory is missing."
+          "items": true
         }
       },
       "required": [
-        "complete",
-        "milliseconds",
-        "sites"
+        "rule",
+        "why",
+        "missing",
+        "holds"
       ],
-      "description": "The receipt of the compiler analysis, separate from the live rule inventory.",
       "additionalProperties": false
     },
     "ExplorerPart": {
@@ -16277,6 +16243,386 @@
         "site"
       ],
       "description": "One global operation of a loaded script (AD-2460)."
+    },
+    "IndirectCalls": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompilerProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The verified producer and inputs, when any unit bound to the scan."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Every unit completed, and each dynamic site was classified and bound to its owner."
+        },
+        "milliseconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Elapsed compiler analysis time, when the analysis yielded a receipt."
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IndirectCall"
+          },
+          "description": "The distinct workspace sites observed, even if part of the inventory is missing."
+        }
+      },
+      "required": [
+        "complete",
+        "milliseconds",
+        "sites"
+      ],
+      "description": "The receipt of the compiler analysis, separate from the live rule inventory.",
+      "additionalProperties": false
+    },
+    "IndirectCall": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "$ref": "#/$defs/IndirectSite",
+          "description": "The exact caller and span."
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scan module proved to own the caller, when available."
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/IndirectKind"
+          },
+          "description": "The kinds seen at the site across monomorphizations."
+        },
+        "operations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/CompilerOperation"
+          },
+          "description": "The compiler facts, kept even when other facts at the site are incomplete."
+        },
+        "witness": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
+        },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observed expression that an approval can bind to, if the compiler located it."
+        }
+      },
+      "required": [
+        "site",
+        "module",
+        "kinds",
+        "witness"
+      ],
+      "description": "One runtime choice. No implementation target is implied.",
+      "additionalProperties": false
+    },
+    "Verification": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "scope": true,
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "counts": {
+          "$ref": "#/$defs/Counts2"
+        },
+        "findings_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "gaps_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Gap"
+          }
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Unknown"
+          }
+        },
+        "premises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PremiseRow"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "mode",
+        "status",
+        "scope",
+        "revision",
+        "counts",
+        "findings_count",
+        "gaps_count",
+        "findings",
+        "gaps",
+        "unknown",
+        "premises"
+      ],
+      "description": "The published result of one verification run (the key `verification` of the frame).",
+      "additionalProperties": false
+    },
+    "Revision": {
+      "type": "object",
+      "properties": {
+        "git_head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "contract_digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "git_head",
+        "dirty",
+        "contract_digest"
+      ],
+      "additionalProperties": false
+    },
+    "Counts2": {
+      "type": "object",
+      "properties": {
+        "PASS": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "CONDITIONAL_PASS": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "UNKNOWN": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "FAIL": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "PASS",
+        "CONDITIONAL_PASS",
+        "UNKNOWN",
+        "FAIL"
+      ],
+      "additionalProperties": false
+    },
+    "Finding": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "source_component": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_component": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cause": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "origin": true,
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from_declared_reach": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "status",
+        "source_component",
+        "target_component",
+        "source",
+        "target",
+        "cause",
+        "evidence",
+        "locations",
+        "origin",
+        "guidance",
+        "from_declared_reach"
+      ],
+      "additionalProperties": false
+    },
+    "Located": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "column": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "end_line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "column",
+        "end_line"
+      ],
+      "additionalProperties": false
+    },
+    "Gap": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "kind",
+        "rule",
+        "reason",
+        "action"
+      ],
+      "additionalProperties": false
     }
   }
 }

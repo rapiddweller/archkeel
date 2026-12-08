@@ -63,7 +63,7 @@ def test_the_help_documents_only_flags_that_work() -> None:
 
 def test_topology_help_says_what_it_changes() -> None:
     text = core_only.help_for(CoreCommand.REPORT)
-    assert "printed result" in text and "HTML page always draws the architecture" in text
+    assert "printed result" in text and "HTML" not in text
 
 
 @pytest.mark.parametrize("flag", ["--only", "--input"])

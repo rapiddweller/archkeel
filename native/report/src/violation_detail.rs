@@ -70,6 +70,30 @@ pub(crate) struct PathStep {
     possible: bool,
 }
 
+impl ViolationDetail {
+    pub(crate) fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+    pub(crate) fn components(&self) -> (Option<&str>, Option<&str>) {
+        (
+            self.source_component.as_deref(),
+            self.target_component.as_deref(),
+        )
+    }
+    pub(crate) fn ends(&self) -> (&str, Option<&str>) {
+        (&self.source, self.target.as_deref())
+    }
+    pub(crate) fn cause(&self) -> &'static str {
+        self.cause
+    }
+    pub(crate) fn evidence(&self) -> &[String] {
+        &self.evidence
+    }
+    pub(crate) fn origin(&self) -> serde_json::Value {
+        serde_json::to_value(&self.evidence_origin).unwrap_or(serde_json::Value::Null)
+    }
+}
+
 impl PathStep {
     fn of(step: &CycleStep) -> Self {
         Self {

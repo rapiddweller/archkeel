@@ -115,7 +115,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             namespace: request.namespace,
             roots: request.roots,
             report: true,
-            html: false,
             fixed_runtime_load: None,
             base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
             trust: move |namespace, _: Option<&Ingested>| Trust {
@@ -182,7 +181,6 @@ pub(crate) struct Run<B, T> {
     /// True when the frame names the report payload part (the dual run).
     pub(crate) report: bool,
     /// Request a static presentation of the same ruling in the frame.
-    pub(crate) html: bool,
     /// The reserved id of the mandatory rule in this linked scan.
     pub(crate) fixed_runtime_load: Option<FixedRuntimeLoadRule>,
     /// The reading of the base reply of a check request (AD-399); the dual run has none.
@@ -476,7 +474,6 @@ pub(crate) fn evaluate(
         parts,
         verification,
         case: run.case,
-        html: run.html,
         names_a_gap,
         timings: Phases::evaluation(evaluating, rendering, rendering),
     })

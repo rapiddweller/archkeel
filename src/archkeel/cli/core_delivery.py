@@ -76,24 +76,13 @@ def _gap_file(
 def _write_report(options: Options, frame: CoreFrame, document: Mapping[str, object]) -> None:
     if options.output is None:
         return
-    companion = None
-    if options.format == "html":
-        if frame.html is None:
-            raise _missing_report_part(frame, "HTML")
-        page = frame.html
-        gaps = document.get("collection_gaps")
-        if _GAP_MARKER in page and isinstance(gaps, list):
-            markup, path, content = _gap_file(options.output, document, len(gaps))
-            page = page.replace(_GAP_MARKER, markup, 1)
-            companion = (path, content)
-        payload = page.encode("utf-8")
-    elif options.format == "markdown":
+    if options.format == "markdown":
         if frame.topology is None:
             raise _missing_report_part(frame, "topology")
         payload = render(frame.topology).encode("utf-8")
     else:
         payload = json.dumps(document).encode("utf-8")
-    write_output(options.output, payload, companion=companion)
+    write_output(options.output, payload)
 
 
 def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:

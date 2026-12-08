@@ -105,7 +105,12 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
         }
         // A member that is a link has two paths: the facts name the real files (the scan lists those), so
         // the real directory is a member directory too. Without it the facts of the member read as foreign.
-        if let Ok(relative) = Path::new(&real_dir).strip_prefix(scan_root) {
+        // The root member (its real directory is the scan root) has the directory "" already.
+        if let Some(relative) = Path::new(&real_dir)
+            .strip_prefix(scan_root)
+            .ok()
+            .filter(|relative| !relative.as_os_str().is_empty())
+        {
             let real = format!("{}/", relative.display());
             if !found.dirs.contains(&real) {
                 found.dirs.push(real);

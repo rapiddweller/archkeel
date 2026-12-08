@@ -383,7 +383,6 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 namespace: scanned.namespace.clone(),
                 roots: scanned.roots.clone(),
                 report: true,
-                html: false,
                 fixed_runtime_load: None,
                 topology: false,
                 explorer: false,

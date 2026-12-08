@@ -20,6 +20,7 @@ use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectC
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
 use serde::Serialize;
+use serde_json::Value;
 
 #[path = "ruling_rows.rs"]
 mod rows;
@@ -84,8 +85,6 @@ impl RuleReasons {
 pub struct Ruling {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
-    #[serde(skip)]
-    html: bool,
     #[serde(skip)]
     decided: Decided,
     status: Status,
@@ -175,15 +174,13 @@ impl IndirectReport {
 }
 
 impl Ruling {
+    pub(crate) fn publication(&self) -> &RulePublication {
+        &self.publication
+    }
+
     /// The verdict published in the frame.
     pub fn status(&self) -> Status {
         self.status
-    }
-
-    /// Request a static presentation of this same ruling, without changing its decision.
-    pub fn with_html(mut self, html: bool) -> Self {
-        self.html = html;
-        self
     }
 
     /// The `explain` part of the frame (AD-484): the shape of each rule, the path of each cycle
@@ -267,7 +264,13 @@ impl Ruling {
     pub fn frame<P: Serialize>(&self, parts: &P) -> Result<EngineFrame, FrameError> {
         let ruling = serde_json::to_value(self);
         let reasons = serde_json::to_value(&self.unsupported);
-        crate::engine_frame::write(ruling, reasons, parts, self.html)
+        let parts_json = serde_json::to_value(parts);
+        let verification = parts_json
+            .as_ref()
+            .ok()
+            .and_then(Value::as_object)
+            .and_then(|parts| crate::verification::Verification::of(self, parts));
+        crate::engine_frame::write(ruling, reasons, parts, verification)
     }
 }
 
@@ -335,7 +338,6 @@ pub fn render_ruling(
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
     let ruling = Ruling {
         protocol: "archkeel-core-frame-2",
-        html: false,
         status: decided.status(),
         decided,
         publication: RulePublication {

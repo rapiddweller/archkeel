@@ -28,7 +28,6 @@ fn the_process_writes_exactly_one_frame_or_none() {
     assert_eq!((code, message), (3, None));
     // Two frames in a row are no JSON value: `from_slice` refuses the trailing bytes.
     let response: Value = serde_json::from_slice(&out).unwrap_or(Value::Null);
-    assert!(response.get("html").is_none());
     assert_eq!(
         response["frame"]["status"],
         "UNKNOWN",
