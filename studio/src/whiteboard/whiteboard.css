@@ -229,3 +229,4 @@
 }
 .ak-wb-uml-selection strong { display: block; margin-top: 5px; }
 .ak-wb-definitions { position: absolute; }
+.ak-wb .react-flow__edge.ak-wb-edge-violation .react-flow__edge-path { stroke: var(--fail); stroke-width: 3; opacity: 1; }

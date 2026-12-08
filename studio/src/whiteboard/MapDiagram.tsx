@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
+import { ViolationContext } from "../workspace/violation-context.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
@@ -104,6 +105,7 @@ function Diagram({
     if (bundle.relations.length === 1) onSelectEdge(bundle.relations[0]);
     else onSelectBundle(bundle);
   }, [onSelectBundle, onSelectEdge]);
+  const violations = useContext(ViolationContext);
   const edges = useMemo(() => {
     const moved = new Set<string>();
     const placed = new Map(layout.nodes.map(node => [node.id, node]));
@@ -123,9 +125,9 @@ function Diagram({
       else if (packed && start && end) route = packedRoute(start, end, index);
       const muted = !focused && ((active !== null && relations.length > denseRelationLimit) ||
         (!layers && relations.length > denseRelationLimit));
-      return mapEdge(bundle, route, focused, muted, inspect);
+      return mapEdge(bundle, route, focused, muted, inspect, violations.has(`${source.id}\u0000${target.id}`));
     });
-  }, [byId, hovered, inspect, layers, layout, packed, relations, selectedEdge, selectedId]);
+  }, [byId, hovered, inspect, layers, layout, packed, relations, selectedEdge, selectedId, violations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
   const groups = nodes.filter(({ type }) => type === "scopeGroup");
   const focusSelected = () => {

@@ -44,7 +44,8 @@
       "rationale": "Name the records of the artifact, the rules and the coverage.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+        "studio.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.studio.src.model.verification_x2d_model_x2e_ts"
       ]
     },
     {
@@ -91,6 +92,7 @@
       "modules": [
         "studio.studio.src.workspace.contracts_x2e_ts",
         "studio.studio.src.workspace.design_x2d_navigation_x2e_ts",
+        "studio.studio.src.workspace.violation_x2d_context_x2e_ts",
         "studio.studio.src.workspace.workspace_x2d_state_x2e_ts",
         "studio.studio.src.workspace.workspace_x2e_ts"
       ]

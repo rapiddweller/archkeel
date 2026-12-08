@@ -1,0 +1,156 @@
+import { useEffect, useMemo, useState } from "react";
+import { fetchSearch, fetchVerification } from "../api/studio-api.js";
+import type { StudioItem } from "../model/studio-model.js";
+import {
+  selectFindings, shownStatus, type Verification, type VerificationPage, type VerdictWord,
+} from "../model/verification-model.js";
+import { canOpenScope } from "../workspace/workspace-state.js";
+
+const WORDS: readonly VerdictWord[] = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"];
+const label = (word: VerdictWord) => word.replace("_", " ");
+const KIND_TEXT = {
+  current: "Current verification: the snapshot matches the tree now.",
+  historical: "Historical snapshot: it is not proven to match the tree now. Run validate again.",
+  discovery: "Discovery: structure was measured and no verdict was given.",
+} as const;
+
+// Which section a verdict filter keeps: a finding is a proven violation (FAIL); a gap or an undecided rule is UNKNOWN;
+// a premise belongs to a rule that passed under it.
+const SECTIONS = {
+  findings: ["FAIL"], unknown: ["UNKNOWN"], gaps: ["UNKNOWN"], premises: ["PASS", "CONDITIONAL_PASS"],
+} as const;
+
+type Rows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises">;
+const NONE: Rows = { findings: [], gaps: [], unknown: [], premises: [] };
+
+// The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
+// are the ones of the core. `onResult` gives the first page to the diagram, which marks the proven violations.
+export function VerificationPanel({ available, onResult, onSelect, onOpen }: {
+  available: boolean; onResult(page: VerificationPage | null): void;
+  onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [head, setHead] = useState<VerificationPage | null>(null);
+  const [rows, setRows] = useState<Rows>(NONE);
+  const [next, setNext] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [request, setRequest] = useState<{ cursor: string } | null>(null);
+  const [verdict, setVerdict] = useState<VerdictWord | "">("");
+  const [rule, setRule] = useState("");
+  const [component, setComponent] = useState("");
+  const [lookup, setLookup] = useState<string | null>(null);
+
+  // The diagram needs the result without the panel being open.
+  useEffect(() => { if (available) setRequest({ cursor: "" }); }, [available]);
+
+  useEffect(() => {
+    if (!request) return;
+    let active = true;
+    const { cursor } = request;
+    setError(null);
+    fetchVerification(cursor || undefined).then(page => {
+      if (!active) return;
+      if (!cursor) { setHead(page); onResult(page); }
+      const more = page.verification;
+      setRows(previous => ({
+        findings: [...(cursor ? previous.findings : []), ...(more?.findings ?? [])],
+        gaps: [...(cursor ? previous.gaps : []), ...(more?.gaps ?? [])],
+        unknown: [...(cursor ? previous.unknown : []), ...(more?.unknown ?? [])],
+        premises: [...(cursor ? previous.premises : []), ...(more?.premises ?? [])],
+      }));
+      setNext(page.next_cursor);
+    }, (reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : "The verification request failed.");
+    });
+    return () => { active = false; };
+  }, [request, onResult]);
+
+  const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
+  const findings = useMemo(() => shown("findings")
+    ? selectFindings(rows.findings, { rule: rule || undefined, component: component || undefined }) : [],
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [rows.findings, verdict, rule, component]);
+  const rules = useMemo(() => [...new Set([
+    ...rows.findings.map(row => row.rule), ...rows.unknown.map(row => row.rule),
+    ...rows.gaps.flatMap(row => row.rule === null ? [] : [row.rule]), ...rows.premises.map(row => row.rule),
+  ])].sort(), [rows]);
+  const components = useMemo(() => [...new Set(rows.findings.flatMap(row =>
+    [row.source_component, row.target_component].flatMap(id => id === null ? [] : [id])))].sort(), [rows.findings]);
+
+  function go(id: string, scope: boolean) {
+    setLookup(null);
+    void fetchSearch({ id, limit: 1 }).then(page => {
+      const [item] = page.items;
+      if (!item) setLookup(`${id} is not in this snapshot.`);
+      else if (scope && canOpenScope(item)) onOpen(item);
+      else onSelect(item);
+    }, () => setLookup(`${id} could not be looked up.`));
+  }
+
+  const verification = head?.verification ?? null;
+  const status = head ? shownStatus(head) : null;
+  return <details id="verification" hidden={!available} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Verification</summary>
+    <div className="verification-panel">
+      {head ? <p id="verification-kind" role="status" data-kind={head.kind}>{KIND_TEXT[head.kind]}</p> : null}
+      {head && verification && status ? <>
+        <p id="verification-status" data-status={status}>
+          <strong>{label(status)}</strong> · scope {verification.scope}
+          {verification.revision.git_head ? ` · commit ${verification.revision.git_head.slice(0, 8)}${verification.revision.dirty ? " (dirty)" : ""}` : ""}
+        </p>
+        <ul id="verification-counts" aria-label="Rules by verdict">
+          {WORDS.map(word => <li key={word} data-verdict={word}>{label(word)}: {verification.counts[word]}</li>)}
+        </ul>
+        <p>{verification.findings_count} proven violations · {verification.gaps_count} coverage or contract gaps</p>
+        <div className="verification-filters" role="group" aria-label="Filter">
+          <label>Verdict <select id="verification-verdict" value={verdict}
+            onChange={event => setVerdict(event.currentTarget.value as VerdictWord | "")}>
+            <option value="">all</option>{WORDS.map(word => <option key={word} value={word}>{label(word)}</option>)}
+          </select></label>
+          <label>Rule <select id="verification-rule" value={rule} onChange={event => setRule(event.currentTarget.value)}>
+            <option value="">all</option>{rules.map(id => <option key={id} value={id}>{id}</option>)}
+          </select></label>
+          <label>Component <select id="verification-component" value={component}
+            onChange={event => setComponent(event.currentTarget.value)}>
+            <option value="">all</option>{components.map(id => <option key={id} value={id}>{id}</option>)}
+          </select></label>
+        </div>
+        {lookup ? <p role="alert">{lookup}</p> : null}
+        <section aria-label="Findings" hidden={!shown("findings")}>
+          <h3>Proven violations</h3>
+          {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map(row =>
+            <li key={row.id ?? `${row.rule}:${row.source}:${row.target}`} data-rule={row.rule}>
+              <details><summary>{row.rule}: {row.cause}</summary>
+                <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
+                <p>{row.guidance ?? "No rationale or action is published for this rule."}</p>
+                {row.from_declared_reach ? <p>Reached through a declared reach.</p> : null}
+              </details>
+              {row.source_component ? <button type="button" onClick={() => go(row.source_component!, true)}>{row.source_component}</button> : null}
+              {row.target_component ? <> → <button type="button" onClick={() => go(row.target_component!, true)}>{row.target_component}</button></> : null}
+              <button type="button" onClick={() => go(row.source, false)}>Source {row.source}</button>
+              {row.locations.map(place => <small key={`${place.path}:${place.line}`}> {place.path}:{place.line}</small>)}
+            </li>)}</ul>}
+        </section>
+        <section aria-label="Gaps" hidden={!shown("gaps")}>
+          <h3>Gaps: unmeasured, never a dependency</h3>
+          <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule).map(row =>
+            <li key={row.id}>{row.rule ? `${row.rule}: ` : ""}{row.reason}{row.action ? ` · ${row.action}` : ""}</li>)}</ul>
+        </section>
+        <section aria-label="Undecided rules" hidden={!shown("unknown")}>
+          <h3>Undecided rules</h3>
+          <ul id="verification-unknown">{rows.unknown.filter(row => !rule || row.rule === rule).map(row =>
+            <li key={row.rule}>{row.rule}: {row.why ?? "not decided"}{row.missing ? ` · ${row.missing}` : ""}</li>)}</ul>
+        </section>
+        <section aria-label="Premises" hidden={!shown("premises")}>
+          <h3>Conditional premises</h3>
+          <ul id="verification-premises">{rows.premises.filter(row => !rule || row.rule === rule).map(row =>
+            <li key={`${row.rule}:${row.subject}:${row.premise_id ?? ""}`}>{row.rule}: {row.kind} · {row.subject}
+              {row.approved_by ? ` · approved by ${row.approved_by}` : ""}</li>)}</ul>
+        </section>
+      </> : head ? <p id="verification-none">No verdict: this snapshot is a Discovery.</p> : null}
+      {error ? <><p role="alert">{error}</p>
+        <button type="button" onClick={() => setRequest({ cursor: "" })}>Retry</button></> : null}
+      {next ? <button type="button" id="verification-more" onClick={() => setRequest({ cursor: next })}>More rows</button> : null}
+    </div>
+  </details>;
+}
