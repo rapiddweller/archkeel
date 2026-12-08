@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from python_literal_forms import FORMS, Form
 from test_cli_core_only_scan import command
-from test_cli_core_uml_review import PLANTS, ROW, project
+from test_cli_core_uml_review import PLANTS, project, uml_row
 
 
 def plant(form: Form) -> tuple:
@@ -34,7 +34,10 @@ def test_a_call_gives_the_row_of_4_0_1_or_unknown_and_never_a_pass(
     result = json.loads(done.stdout)
     assert "refusal" not in result, result
     frame = result["frame"]
-    assert frame["rules"][ROW] == ["uml_target", form.core], (form.name, frame.get("explained"))
-    assert form.four == "FAIL" and frame["rules"][ROW][1] != "PASS"
+    assert frame["rules"][uml_row(frame)] == ["uml_target", form.core], (
+        form.name,
+        frame.get("explained"),
+    )
+    assert form.four == "FAIL" and frame["rules"][uml_row(frame)][1] != "PASS"
     if form.proven:
-        assert "only a call-form import" in json.dumps(frame["details"][ROW])
+        assert "only a call-form import" in json.dumps(frame["details"][uml_row(frame)])

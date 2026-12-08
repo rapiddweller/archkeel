@@ -57,6 +57,21 @@ DART_GAP = "name: app\nworkspace:\n  - other\nenvironment:\n  sdk: ^3.5.0\n"
 RULE = {"rationale": "r", "provenance": ["p"], "decided_by": "architect"}
 
 
+def component(label: str, prefix: str, *, public: list[str] | None = None, needs: tuple = ()):
+    """A flat component row of the package `prefix.label`; `rust_repository` writes it as a node."""
+    found = {
+        "id": f"COMP-{label.upper()}",
+        "label": label,
+        "packages": [f"{prefix}.{label}"],
+        "responsibilities": [label],
+        "forbidden_responsibilities": [],
+        "provenance": ["p"],
+        "requires": [{"component": name, "rationale": "r"} for name in needs],
+        "decided_by": "architect",
+    }
+    return {**found, "public": public} if public is not None else found
+
+
 def scan(
     root: Path,
     config: str,

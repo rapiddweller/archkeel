@@ -124,7 +124,7 @@ def test_a_covers_list_clears_the_exposure_of_the_modules_it_names_and_no_other(
     assert_doors_pass_with_open_windows(covered)
     (row,) = covered["frame"]["trojan_horse_reach"]
     assert row["covered"] == ["app.client.page"] and row["covered_count"] == 1, row
-    # The text lines about the covered modules are retired (#2527): the frame row above is the guarantee.
+    # The text lines about the covered modules are retired: the frame row above is the guarantee.
 
     # A module that `covers` does not name stays refused, and Python really imports the module.
     attribute = f"import app.service.model as model\nmodel.pickle.loads({BLOB})\n"

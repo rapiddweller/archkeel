@@ -84,7 +84,7 @@ def test_an_outside_python_writer_keeps_a_window(
 
     frame = result["frame"]
     # AD-1118: the script names modules of the scan, so their symbol records are withheld and the
-    # rule that reads them is UNKNOWN (the evidence is missing, never a PASS). The write is a window.
+    # rule that reads them is UNKNOWN (the evidence is missing, never a PASS). A write is a window.
     assert any(
         gap["reason"].startswith("outside_file_withholds_symbols: outside.py")
         for gap in frame["collection_gaps"]

@@ -17,7 +17,7 @@ from archkeel.cli import core_explorer_http
 
 
 def mount_with(page, port: str) -> None:
-    """Remount the app with another layout function: `port` is `(realLayout) => (graph) => Promise`."""
+    """Remount the app with another layout: `port` is `(realLayout) => (graph) => Promise`."""
     page.wait("!!document.getElementById('studio-app')", timeout=10)
     page.evaluate(
         "import('/explorer-app.js').then(app => "

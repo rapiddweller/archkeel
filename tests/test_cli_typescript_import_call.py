@@ -19,7 +19,6 @@ from test_cli_core_only_scan import command
 from test_cli_core_uml_review import (
     ONE,
     PROVENANCE,
-    ROW,
     RULE,
     TS_MODULES,
     T,
@@ -27,6 +26,7 @@ from test_cli_core_uml_review import (
     project,
     readme,
     ts,
+    uml_row,
 )
 
 LAZY = {
@@ -86,7 +86,9 @@ def test_a_lazy_import_meets_a_declared_edge_as_release_4_0_1_does(
     plant = ts(TS_MODULES, [imports("one", "t")], files=files)
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
     assert "refusal" not in result, result
-    assert result["frame"]["rules"][ROW] == ["uml_target", "PASS"], result["frame"].get("explained")
+    assert result["frame"]["rules"][uml_row(result["frame"])] == ["uml_target", "PASS"], result[
+        "frame"
+    ].get("explained")
     assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "PASS"]
 
 

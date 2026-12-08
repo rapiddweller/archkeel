@@ -10,8 +10,8 @@ import json
 import pytest
 from test_cli_core_only_boundary import frame
 from test_cli_text_output import _run
-from verification_literals import result
 from test_cli_text_output import environment as environment
+from verification_literals import result
 
 from archkeel.cli.core_frame import Status
 

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, ROOT, case_root
-from test_cli_phase_timings_reference import reference_command
 from test_cli_fixture_source_pins import _upstream
+from test_cli_phase_timings_reference import reference_command
 
 from tools import phase_timings
 from tools.fixture_source import SourceError

@@ -55,8 +55,8 @@ def grants(
     """A grant for each `requires` entry.
 
     The grant goes through the operations that its provider publishes. An entry that lists its own
-    `through` items (`module:symbol`) narrows the grant to the operations bound to exactly those items. A whole
-    module in the list has no operation in v6: it grants nothing.
+    `through` items (`module:symbol`) narrows the grant to the operations bound to exactly those
+    items. A whole module in the list has no operation in v6: it grants nothing.
     """
     found = []
     for need in requires:

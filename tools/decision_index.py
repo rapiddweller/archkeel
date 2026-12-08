@@ -34,10 +34,7 @@ def supersession(text: str) -> str:
     status_text = "\n".join(
         status.group(1).replace(". ", ".\n") for status in STATUS.finditer(text)
     )
-    notices = [
-        notice.group("partial")
-        for notice in SUPERSEDED.finditer(f"{text}\n{status_text}")
-    ]
+    notices = [notice.group("partial") for notice in SUPERSEDED.finditer(f"{text}\n{status_text}")]
     if not notices:
         return ""
     return "superseded in part" if all(notices) else "superseded"

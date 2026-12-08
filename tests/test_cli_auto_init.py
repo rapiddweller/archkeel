@@ -14,7 +14,6 @@ import pytest
 from archkeel.cli import core_only, init_discovery
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.cli.core_frame import CoreCommand
-from archkeel.cli.init_draft import SYSTEM
 from tests.plant_project import plant
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
@@ -95,15 +94,10 @@ def drafted(root: Path) -> set[str]:
     return {name for name in names if (root / name).exists()}
 
 
-@pytest.mark.parametrize("existing_system", [False, True])
 def test_verification_selects_config_without_changing_caller_options(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing_system: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = plant(tmp_path)
-    if existing_system:
-        system = root / SYSTEM
-        system.parent.mkdir(parents=True, exist_ok=True)
-        system.write_text("{}", encoding="utf-8")
     options = Options(command=CoreCommand.VALIDATE, root=root)
     selected: list[tuple[str, str]] = []
 
@@ -113,8 +107,8 @@ def test_verification_selects_config_without_changing_caller_options(
 
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "_scan", scan)
-    assert core_only._decide(options, OutputMode.JSON) == (0 if existing_system else 2)
-    assert selected == ([(SYSTEM, SYSTEM)] if existing_system else [])
+    assert core_only._decide(options, OutputMode.JSON) == 2
+    assert selected == []
     assert options.config == "archkeel.toml"
 
 

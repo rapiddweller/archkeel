@@ -365,15 +365,15 @@ def create_contract(out: Path, plan: Skeleton) -> list[str]:
     revision = "none"
     edits: list[dict[str, object]] = [
         {"op": "init_contract", "id": plan.root_id, "responsibilities": [_OPEN]},
-        *(
-            {
-                "op": "add_component",
-                "directory": directory,
-                "id": identifier,
-                "responsibilities": [_OPEN],
-            }
-            for directory, identifier in plan.components
-        ),
+    ]
+    edits += [
+        {
+            "op": "add_component",
+            "directory": directory,
+            "id": identifier,
+            "responsibilities": [_OPEN],
+        }
+        for directory, identifier in plan.components
     ]
     for edit in edits:
         result = run_edit(out, binary, revision, edit)

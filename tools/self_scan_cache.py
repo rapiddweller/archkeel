@@ -40,9 +40,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-if __package__:
+if TYPE_CHECKING or __package__:
     from tools.system_parts import part_nodes
 else:  # the tool runs as a script from `tools/`: its sibling is a top-level module
     from system_parts import part_nodes

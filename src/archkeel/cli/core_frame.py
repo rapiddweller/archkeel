@@ -174,7 +174,7 @@ def _measures_state(frame: Mapping[str, object]) -> str | None:
         return None
     if state != "NOT_MEASURED":
         raise CoreError(f"the core frame field measures_state has the unknown word {state!r}")
-    return state
+    return "NOT_MEASURED"
 
 
 def _premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:

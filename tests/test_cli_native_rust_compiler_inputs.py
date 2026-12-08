@@ -180,7 +180,7 @@ def test_release_door_coverage_requires_verified_receipts(
     for config in configs:
         kinds = records["release", config]
         if configured:
-            # `signature_type` rows (type shapes of signatures) are in every receipt; red on release/5.0.
+            # `signature_type` rows (type shapes of signatures) are in every receipt.
             extra = {"door_unlocated", "signature_type"}
             allowed = window_rows | door_rows | extra
             assert window_rows | door_rows <= kinds <= allowed

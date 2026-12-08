@@ -248,7 +248,7 @@ def main(argv: list[str]) -> int:
                 raise ValueError(f"the verification command failed with exit {code}")
             if before != after:
                 raise ValueError("the verification inputs changed during the run")
-            frame_status = (result or {}).get("frame", {}).get("status") if result else None
+            frame_status = str(((result or {}).get("frame") or {}).get("status"))
             if code != EXIT_OF.get(frame_status):
                 raise ValueError(f"the command exit {code} differs from the frame status")
             if not isinstance(result, dict) or result.get("outcome") != "verdict":

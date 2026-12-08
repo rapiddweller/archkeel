@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
+from typing import Any, cast
 
 from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
@@ -27,14 +28,16 @@ def _slots(published: Row) -> list[tuple[str, str | None]]:
     found += [
         (name, member)
         for name, member in _NESTED
-        if isinstance(published.get(name), dict) and isinstance(published[name].get(member), list)
+        if isinstance(nested := published.get(name), dict) and isinstance(nested.get(member), list)
     ]
     return found
 
 
-def _rows(published: Row, slot: tuple[str, str | None]) -> list:
+def _rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:
     name, member = slot
-    return published[name] if member is None else published[name][member]
+    return cast(
+        "list[Any]", published[name] if member is None else cast("Row", published[name])[member]
+    )
 
 
 def _element(db: sqlite3.Connection, kind: str, name: object) -> str | None:
@@ -83,7 +86,7 @@ def _verification(
     kind = "current" if freshness["freshness"] == _Freshness.FRESH else "historical"
     stated = document.get("rule_rationales")
 
-    def rows_of(slot: tuple[str, str | None], count: int) -> list:
+    def rows_of(slot: tuple[str, str | None], count: int) -> list[Any]:
         found = _rows(published, slot)[start : start + count]
         return [_located_finding(db, row) for row in found] if slot == ("findings", None) else found
 
