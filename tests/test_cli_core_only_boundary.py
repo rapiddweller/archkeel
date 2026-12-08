@@ -171,6 +171,7 @@ def _document(status: Status) -> dict:
         "coverage": [],
         "engine": "archkeel-core " + "a" * 64,
         "contract_digest": hashlib.sha256(b"contract").hexdigest(),
+        "contract_revision": hashlib.sha256(b"contract").hexdigest(),
         "status": status,
         "rules": {"R1": ["forbidden_dependency", status]},
         "explained": {"R1": "pair gap at app.a -> app.b (src/a.ts:4)"}

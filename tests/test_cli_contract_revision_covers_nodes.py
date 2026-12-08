@@ -33,17 +33,27 @@ def _child(**fields: object) -> dict:
     }
 
 
+def _child_b() -> dict:
+    return {**_child(), "id": "b"}
+
+
 def _digest(release_core: Path, root: Path) -> str:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: release_core)
         _, envelope = run("validate", "--root", str(root))
-    assert "frame" in envelope, envelope
+    assert "frame" in envelope, envelope.get("refusal")
     return envelope["frame"]["verification"]["revision"]["contract_digest"]
 
 
 def _plant(root: Path, **fields: object) -> Path:
     plain = rule("ASSIGN", "complete_assignment", source="app", provenance=[PAGE])
-    return project(root, "python", FILES, rules=[plain], nodes={"src/app/a": _child(**fields)})
+    return project(
+        root,
+        "python",
+        FILES,
+        rules=[plain],
+        nodes={"src/app/a": _child(**fields), "src/app/b": _child_b()},
+    )
 
 
 def _rewrite(root: Path, text: str) -> None:
@@ -57,8 +67,14 @@ def test_the_digest_follows_the_content_of_a_child_node(release_core: Path, tmp_
     assert _digest(release_core, root) == base, "the same content gives the same digest"
     for name, change in {
         "responsibility": {"responsibilities": ["Own something else."]},
-        "grant": {"requires": [{"component": "b", "rationale": "Use it.", "through": []}]},
-        "operation": {"provides": [{"id": "api", "operations": [{"name": "x", "binding": "app.a:x"}]}]},
+        "grant": {
+            "requires": [
+                {"component": "b", "rationale": "Use it.", "through": [], "modules": ["app.b"]}
+            ]
+        },
+        "operation": {
+            "provides": [{"id": "api", "operations": [{"name": "x", "binding": "app.a:x"}]}]
+        },
     }.items():
         _rewrite(root, json.dumps({**document, **change}))
         assert _digest(release_core, root) != base, f"a changed {name} must change the digest"
