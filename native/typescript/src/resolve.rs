@@ -10,9 +10,9 @@
 
 use serde_json::Value;
 
+use crate::installed::in_node_modules;
 use crate::manifest::{self, Json, Lookup, Unknown};
 use crate::options::Resolution;
-use crate::installed::in_node_modules;
 use crate::resolver::{Kinds, Resolver, NODE_RUNTIME, TS_AND_DECLARATION};
 use crate::source_input::{
     classify_file, classify_specifier, ModuleFormat, SourceKind, Specifier, SpecifierKind, Suffix,

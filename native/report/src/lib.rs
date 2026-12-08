@@ -114,7 +114,7 @@ pub use head::Status;
 pub use html::HtmlPage;
 pub use requested_sections::Section;
 pub use ruling::{
-    render_ruling, Explain, IndirectReport, Named, PartRuling, RulePublication, RuleReasons, Ruling,
+    render_ruling, Explain, IndirectReport, Named, RulePublication, RuleReasons, Ruling,
 };
 pub use run_scope::RunScope;
 pub use sections::{answer_sections, split_sections, SectionAnswer};

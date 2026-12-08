@@ -2,12 +2,25 @@
   "schema": "archkeel-contract-6",
   "id": "native-dart-grammar",
   "responsibilities": [
-    "Expose the Dart grammar: the vendored C parser of tree-sitter-dart 0.1.0, which the Python collector also loads, as one Tree-sitter language (AD-342)."
+    "Expose the Dart grammar as one Tree-sitter language: the vendored C parser of tree-sitter-dart 0.1.0, which the Python collector also loads (AD-342)."
   ],
   "forbidden_responsibilities": [
-    "Parsing source, collecting facts and reading a snapshot."
+    "Parsing source, collecting facts or reading a snapshot.",
+    "Using any other crate of the workspace."
   ],
   "requires": [],
   "decided_by": "architect",
-  "layer": "foundation"
+  "layer": "foundation",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "LanguageFn"
+    }
+  ],
+  "constants": [
+    {
+      "name": "LANGUAGE",
+      "type": "LanguageFn"
+    }
+  ]
 }

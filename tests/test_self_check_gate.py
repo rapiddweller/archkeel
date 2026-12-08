@@ -8,7 +8,6 @@ Each case runs `tools/self_check_gate.py` as a process on a real result of the c
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -145,62 +144,55 @@ def test_a_newline_in_a_message_never_starts_a_log_line(tmp_path: Path) -> None:
 
 
 def system_frame(tmp_path: Path, **changes: object) -> dict[str, object]:
-    """The bare frame of a system run: two parts, each with its own rules (AD-1380)."""
+    """The bare frame of a system run: one rule set, two parts named in the coverage (D1)."""
     result = real("base.json")
     worse("UNKNOWN", result)
     frame = result["frame"]
     frame["rules"]["SHELL-RULE"] = ["forbidden_dependency", "PASS"]
-    frame["system"] = {
-        "parts": [
-            {
-                "id": "core",
-                "status": "UNKNOWN",
-                "rules": [r for r in frame["rules"] if r != "SHELL-RULE"],
-            },
-            {"id": "shell", "status": "PASS", "rules": ["SHELL-RULE"]},
-        ]
-    }
-    (tmp_path / "system.json").write_text(json.dumps({"parts": [{"id": "core"}, {"id": "shell"}]}))
+    frame["coverage"] = [
+        dict(frame["coverage"][0], part="core"),
+        dict(frame["coverage"][0], part="shell"),
+    ]
     frame.update(changes)
     return frame  # type: ignore[no-any-return]
 
 
-def test_a_system_frame_with_an_unknown_part_is_red_and_needs_no_envelope(tmp_path: Path) -> None:
+def test_a_system_frame_with_an_unknown_rule_is_red_and_needs_no_envelope(tmp_path: Path) -> None:
     done = gate(save(tmp_path, "s.json", system_frame(tmp_path)))
-    red(done, "core: rule", "UNKNOWN")
+    red(done, "rule", "UNKNOWN")
 
 
-def test_a_fail_or_a_violation_in_one_part_fails_the_system_and_names_the_part(
+def test_a_fail_or_a_violation_of_any_rule_fails_the_system_and_names_the_rule(
     tmp_path: Path,
 ) -> None:
     frame = system_frame(tmp_path)
     frame["rules"]["SHELL-RULE"][1] = "FAIL"  # type: ignore[index]
     frame["details"] = {"SHELL-RULE": [{"source": "a", "target": "b"}]}
     frame["violations"] = {"SHELL-RULE": 1}
-    red(
-        gate(save(tmp_path, "s.json", frame)), "shell: rule SHELL-RULE is FAIL", "shell: violation:"
-    )
+    red(gate(save(tmp_path, "s.json", frame)), "rule SHELL-RULE is FAIL", "violation: SHELL-RULE")
 
 
-def test_a_part_without_rows_in_the_frame_proves_nothing(tmp_path: Path) -> None:
+def test_a_frame_without_a_named_part_proves_nothing(tmp_path: Path) -> None:
+    """The guarantee of the old gate: a system result with no parts proves nothing."""
+    for name, coverage in (("none", []), ("unnamed", [{"part": None}])):
+        frame = system_frame(tmp_path, coverage=coverage)
+        red(gate(save(tmp_path, f"{name}.json", frame)), "names no part in its coverage")
+
+
+def test_a_part_named_twice_or_an_unbound_root_node_is_red(tmp_path: Path) -> None:
     frame = system_frame(tmp_path)
-    del frame["rules"]["SHELL-RULE"]  # type: ignore[attr-defined]
-    red(gate(save(tmp_path, "s.json", frame)), "shell: the result has no rules")
-    red(gate(save(tmp_path, "e.json", system_frame(tmp_path, system={"parts": []}))), "no parts")
+    frame["coverage"] = [{"part": "core"}, {"part": "core"}]
+    red(gate(save(tmp_path, "twice.json", frame)), "names a part twice")
+    frame = system_frame(tmp_path)
+    frame["self_test"]["collect"]["contract_files"][".archkeel.json"] = "f" * 64  # type: ignore[index]
+    red(gate(save(tmp_path, "unbound.json", frame)), "root contract node is not bound")
 
 
-def test_a_missing_part_and_its_rules_are_red(tmp_path: Path) -> None:
-    (tmp_path / "system.json").write_text(json.dumps({"parts": [{"id": "core"}, {"id": "shell"}]}))
-    frame = {
-        "protocol": "archkeel-core-frame-2",
-        "mode": "verification",
-        "outcome": "completed",
-        "contract_digest": "0" * 64,
-        "status": "PASS",
-        "rules": {"CORE": ["kind", "PASS"]},
-        "system": {"parts": [{"id": "core", "rules": ["CORE"]}]},
-    }
-    red(gate(save(tmp_path, "missing-part.json", frame)), "system parts differ")
+@pytest.mark.parametrize("built_in", ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"])
+def test_a_frame_without_a_built_in_rule_is_red(tmp_path: Path, built_in: str) -> None:
+    frame = system_frame(tmp_path)
+    del frame["rules"][built_in]  # type: ignore[attr-defined]
+    red(gate(save(tmp_path, "built-in.json", frame)), f"built-in rule {built_in} has no row")
 
 
 def test_a_conditional_pass_result_is_historical(tmp_path: Path) -> None:
@@ -240,16 +232,6 @@ def test_an_overall_fail_with_no_fail_rows_is_red(tmp_path: Path, system: bool) 
     )
 
 
-@pytest.mark.parametrize("status", ["FAIL", "PASS"])
-def test_an_unassigned_rule_or_violation_is_red(tmp_path: Path, status: str) -> None:
-    frame = system_frame(tmp_path)
-    frame["rules"]["UNASSIGNED"] = ["forbidden_dependency", status]  # type: ignore[index]
-    if status == "PASS":
-        frame["details"] = {"UNASSIGNED": [{"source": "a", "target": "b"}]}
-        frame["violations"] = {"UNASSIGNED": 1}
-    red(gate(save(tmp_path, "unassigned.json", frame)), "rule UNASSIGNED has no system part")
-
-
 def test_a_system_exit_code_must_match_its_status(tmp_path: Path) -> None:
     frame = system_frame(tmp_path)
     result = {"frame": frame, "status": "UNKNOWN", "exit_code": 0}
@@ -257,12 +239,6 @@ def test_a_system_exit_code_must_match_its_status(tmp_path: Path) -> None:
     result["status"] = "FAIL"
     result["exit_code"] = 2
     red(gate(save(tmp_path, "status.json", result)), "result status FAIL differs from UNKNOWN")
-
-
-def test_a_shared_rule_is_checked(tmp_path: Path) -> None:
-    frame = system_frame(tmp_path)
-    frame["system"]["parts"][1]["rules"].append(RULE)  # type: ignore[index]
-    red(gate(save(tmp_path, "shared.json", frame)), "shell: rule", "UNKNOWN")
 
 
 def test_a_violation_without_a_rule_is_red(tmp_path: Path) -> None:

@@ -67,6 +67,21 @@ fn a_valid_system_passes_and_every_part_is_named_in_the_frame() {
     assert!(frame["measures"].is_null());
 }
 
+/// The old paired-run guarantee: every rule of the contract runs ONCE in a run of several parts. One evaluation decides
+/// the complete contract; no part decides its own rules.
+#[test]
+fn each_rule_of_the_contract_runs_once_in_a_system_run() {
+    let root = repo("system-once");
+    let before = archkeel_eval::rule_execution_count();
+    let frame = system(&root);
+    let declared = frame["self_test"]["contract"]["rules"]
+        .as_object()
+        .unwrap()
+        .len();
+    assert!(declared >= 2, "{}", summary(&frame));
+    assert_eq!(archkeel_eval::rule_execution_count() - before, declared);
+}
+
 /// (c) A dependency across the parts that no `requires` grants: FAIL at the import site of the other part.
 #[test]
 fn an_unauthorized_dependency_across_the_parts_fails_at_its_site() {

@@ -81,16 +81,18 @@ BOUNDED = {
     "augmented": "class A:\n    def bump(self):\n        self.n += 1\n",
     "object-base": "class A(object):\n    def __init__(self, v):\n        self.a = v\n",
     "builtin-base": "class E(Exception):\n    def __init__(self, r):\n        self.r = r\n",
-    "same-module-base": (
-        "class A:\n    def __init__(self):\n        self.a = 1\n\n\n"
-        "class B(A):\n    def __init__(self):\n        self.b = 2\n"
-    ),
-    "base-chain": (
-        "class A:\n    pass\n\n\nclass B(A):\n    pass\n\n\n"
-        "class C(B):\n    def __init__(self):\n        self.c = 3\n"
-    ),
 }
 WINDOWS = {
+    # A class with a subclass is not proven (`B.m(other)` reaches the methods of `A`: AD-2260
+    # own state, owner steering 2026-12-08): no chain analysis, so the subclass is a window too.
+    "S1 a same-module base": (
+        "class A:\n    def __init__(self):\n        self.a = 1  # W\n\n\n"
+        "class B(A):\n    def __init__(self):\n        self.b = 2  # W\n"
+    ),
+    "S2 a base chain": (
+        "class A:\n    pass\n\n\nclass B(A):\n    pass\n\n\n"
+        "class C(B):\n    def __init__(self):\n        self.c = 3  # W\n"
+    ),
     "C1 a parameter of a function": "def f(o):\n    o.x = 1  # W\n",
     "C2 another parameter of a method": (
         "class A:\n    def m(self, o):\n        self.a = 1\n        o.x = 2  # W\n"

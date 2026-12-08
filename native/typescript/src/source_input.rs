@@ -433,7 +433,10 @@ fn splitext(path: &str) -> (&str, &str) {
 /// A query alone never turns a source file (`./w.ts?worker`) into an asset.
 pub(crate) fn classify_asset(specifier: &str) -> Option<&str> {
     let (path, query) = specifier.split_once('?').unwrap_or((specifier, ""));
-    if ASSET_SUFFIXES.iter().any(|(suffix, _)| *suffix == splitext(path).1) {
+    if ASSET_SUFFIXES
+        .iter()
+        .any(|(suffix, _)| *suffix == splitext(path).1)
+    {
         return Some(path);
     }
     let queried = !query.is_empty() && query.split('&').any(|key| ASSET_QUERIES.contains(&key));

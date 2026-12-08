@@ -264,9 +264,7 @@ def test_an_impl_that_its_module_anchors_keeps_its_verdict(
     assert verdict == "PASS", claims(result)
 
 
-def _modules(
-    requires: tuple[str, ...], base_public: tuple[str, ...] = ()
-) -> tuple[dict[str, Any], ...]:
+def _modules(requires: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
     """A component for each module of `app` and for `base`. `requires` is what `a` and `c` need."""
     root = {
         "id": "COMP-ROOT",
@@ -283,8 +281,7 @@ def _modules(
         "decided_by": "architect",
     }
     base = component("base", "base_crate")
-    if base_public:
-        base["public"] = [*base["public"], *base_public]
+    base["public"] = [*base["public"], "native.base_crate:S"]  # v6: `a` and `b` use the type `S`
     return (
         base,
         root,
@@ -321,8 +318,7 @@ def test_an_unselected_impl_does_not_create_a_dependency(
     capsys: pytest.CaptureFixture[str],
     requires: tuple[str, ...],
 ) -> None:
-    # `a` and `b` write the type `S`: it is a door of `base`, so `base` publishes it (a v6 port).
-    components = _modules(requires, ("native.base_crate:S",))
+    components = _modules(requires)
     root = repository(tmp_path, core_binary, BASE_TYPE, components=components)
     result = validate(root, capsys)
 
@@ -376,6 +372,17 @@ def test_a_dispatch_through_a_factory_needs_its_own_door(
 ) -> None:
     result, verdict = _check(tmp_path, core_binary, capsys, OPEN[name])
 
-    assert verdict == ("PASS" if name in NO_DIRECT_DOOR else "FAIL"), claims(result)
-    if name == "a value of a type of b: dyn":
+    dyn = name == "a value of a type of b: dyn"
+    # A call through `dyn` is a window (AD-2260 rule 3): the rules that read `a` are held by it, so
+    # the rule reads FAIL with its window and never PASS. Red on `release/5.0` with the old PASS.
+    assert verdict == ("PASS" if name in NO_DIRECT_DOOR and not dyn else "FAIL"), claims(result)
+    if dyn:
         assert statuses(result)["WINDOWS-ACCEPTED"] == "FAIL", claims(result)
+        held = {
+            row["blocker"].split(" in ")[0]
+            for page in result["frame"]["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "NO-A-TO-B"
+        }
+        assert any("Virtual" in text for text in held), held
+        assert any("CallbackHandover" in text for text in held), held

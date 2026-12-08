@@ -41,10 +41,6 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
         };
         let at = evidence.and_then(|e| frame.locations.get(&e).cloned());
         let rules: Vec<&str> = place.rules.iter().map(|r| r.rule.as_str()).collect();
-        let part = rules
-            .first()
-            .and_then(|rule| frame.rule_parts.get(*rule))
-            .map(String::as_str);
         let kind = rules
             .first()
             .and_then(|r| frame.rules.get(*r))
@@ -56,9 +52,8 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
                 "title": one_line(names, place), "remedy_ref": refs.id(cause),
                 "path": at.as_ref().map(|l| l.path.clone()), "line": at.map(|l| l.line),
             }),
-            modules: modules.iter().map(|name| module_key(part, name)).collect(),
-            pair: pair
-                .map(|(source, target)| (module_key(part, &source), module_key(part, &target))),
+            modules: modules.iter().map(|name| module_key(name)).collect(),
+            pair: pair.map(|(source, target)| (module_key(&source), module_key(&target))),
         });
     }
     found
@@ -217,8 +212,7 @@ fn components(
                 "planned": (!node.planned.is_empty()).then_some(&node.planned),
                 "provenance": node.provenance.iter().map(|p| refs.id(p)).collect::<Vec<_>>(), "groups": node.members,
                 "directory": node.directory, "decided_by": Node::decided_by(node),
-                "system_part": node.system_part,
-                "is_component": !node.system_part && !node.directory && !node.grouped && node.rank.is_none(),
+                "is_component": !node.directory && !node.grouped && node.rank.is_none(),
             })
         })
         .collect();
@@ -359,13 +353,11 @@ fn whole_scan_holds(frame: &Frame) -> Vec<Value> {
 /// topology.
 pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Option<(Value, Marks)> {
     let topology = frame.topology.as_ref()?;
-    let tree = Tree::of(topology, &frame.system_parts);
+    let tree = Tree::of(topology);
     let mut refs = Refs::default();
     let found = findings(frame, places, names, &mut refs);
-    let levels = levels(frame, topology, &tree, &found, &mut refs);
-    let (mut parts, mut marks) = components(&tree, &levels, frame, &found, &mut refs);
-    let components = parts.split_off(frame.system_parts.len());
-    let marks = marks.split_off(frame.system_parts.len());
+    let levels = levels(topology, &tree, &found, &mut refs);
+    let (components, marks) = components(&tree, &levels, frame, &found, &mut refs);
     let rule_assessments = rule_assessments(frame, &found, &mut refs);
     let coverage = json!([[{"entity_kinds": ["module"], "relationship_kinds": [], "scope_id": "",
         "status": "unavailable", "reason": "This version does not list symbols."}]]);
@@ -387,7 +379,7 @@ pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Opti
         "repository": home["repository"], "status": run_word(frame.status), "declared_rules": run_word(frame.status),
         "result": result(frame), "reason": frame.cause,
         "source": {"git_head": frame.identity.git_head, "source_digest": frame.identity.contract_digest},
-        "parts": parts, "components": components, "modules": levels.modules, "assignments": levels.assignments,
+        "components": components, "modules": levels.modules, "assignments": levels.assignments,
         "cells": levels.cells, "levels": levels.rows, "deviations": levels.deviations,
         "balance": levels.balance, "findings": found.iter().map(|f| &f.value).collect::<Vec<_>>(),
         "rule_assessments": rule_assessments, "unknowns": unknowns(frame), "gap_messages_complete": true,
@@ -424,17 +416,7 @@ fn result(frame: &Frame) -> String {
         .unwrap_or_else(|| run_word(frame.status).to_string())
 }
 
-/// The root of the Explorer (E4, #1451): the page of a part names "<part> of <system>" and the
-/// page of its system; a system page names its title; the page of one run says "System".
-fn home(frame: &Frame) -> Value {
-    match &frame.part_of {
-        Some(link) => json!({
-            "repository": format!("{} of {}", link.part, link.system), "main_href": "",
-            "part_title": link.part, "system_title": link.system, "system_href": link.href,
-        }),
-        None if !frame.system_title.is_empty() => {
-            json!({"repository": frame.system_title, "main_href": ""})
-        }
-        None => json!({"repository": "System", "main_href": ""}),
-    }
+/// The root of the Explorer: the page of one run says "System".
+fn home(_frame: &Frame) -> Value {
+    json!({"repository": "System", "main_href": ""})
 }

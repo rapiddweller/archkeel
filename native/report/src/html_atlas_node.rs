@@ -35,8 +35,6 @@ pub(super) struct Node {
     /// A box that the report makes to split a level with more boxes than stay readable (AD-630):
     /// the report decided it, not the contract (#1644).
     pub(super) grouped: bool,
-    /// A declared system part, not a component of a part.
-    pub(super) system_part: bool,
 }
 
 impl Node {

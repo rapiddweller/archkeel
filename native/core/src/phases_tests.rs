@@ -57,11 +57,3 @@ fn the_timings_line_is_one_json_document_with_the_phases_in_the_order_of_the_run
     );
     assert!(line.find("prepare") < line.find("render"));
 }
-
-#[test]
-fn the_phases_of_the_parts_of_a_system_run_are_summed() {
-    let sum = Phases::plus(each(1), each(2));
-    assert_eq!(sum.collect, Duration::from_secs(3));
-    assert_eq!(sum.join, Duration::from_secs(3));
-    assert_eq!(sum.wall, Duration::from_secs(21));
-}
