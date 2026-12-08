@@ -330,3 +330,29 @@ fn the_topology_of_a_system_holds_the_edges_of_every_part() {
         );
     }
 }
+
+/// An end that is not resolved inside the system (an external package) is a row with its resolution, not a refusal of
+/// the frame. The real Core publishes the system topology as one namespace (no `part`, no `target_part`): the join
+/// that qualifies rows by part (`Topology::join`) has no production caller yet.
+#[test]
+fn an_external_end_in_a_system_frame_is_a_row_and_the_topology_stays() {
+    let root = repo("system-topology-ends");
+    let path = root.join("beta/src/b/y.py");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("import not_a_known_package\n{text}")).unwrap();
+    let mut asked = super::tests::request(&root);
+    asked["system"] = json!(true);
+    asked["topology"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    let frame = super::tests::frame(&asked).0;
+    let edges = frame["topology"]["edges"].as_array().unwrap();
+    let open = edges
+        .iter()
+        .find(|edge| edge["target"] == "not_a_known_package")
+        .expect("the external end is still a row");
+    assert_ne!(open["resolution"], "resolved", "{open}");
+    assert!(edges.iter().all(|edge| edge.get("target_part").is_none()));
+    assert!(edges
+        .iter()
+        .any(|edge| edge["target"] == "a.x" && edge["resolution"] == "resolved"));
+}
