@@ -25,6 +25,9 @@
 //! | `gaps` | array of Gap | NEW grouping of `gaps` and `collection_gaps` |
 //! | `unknown` | array of Unknown | NEW grouping of `unknown_kinds`, `explained` and `rule_holds` |
 //! | `premises` | array of Premise | NEW flat list of `premises` |
+//! | `assumption` | string or null | copy of the frame key `premise`: the one assumption of the collector |
+//! | `excluded_sources` | array of string | copy of the frame key `excluded_sources` |
+//! | `rules` | array of `{id, kind, status}` | NEW: every rule with its verdict, sorted by id |
 //!
 //! Finding: `id` (string, the violation id), `rule` (string), `status` (`"FAIL"`),
 //! `source_component` and `target_component` (string or null), `source` (string, the module),
@@ -223,14 +226,38 @@ pub struct Verification {
     gaps: Vec<Gap>,
     unknown: Vec<Unknown>,
     premises: Vec<PremiseRow>,
+    assumption: Option<String>,
+    excluded_sources: Vec<String>,
+    rules: Vec<RuleRow>,
+}
+
+/// What the ruling hands over beside the parts of the core.
+#[derive(Clone, Copy)]
+pub(crate) struct Run<'a> {
+    pub(crate) status: Conformity,
+    pub(crate) scope: &'a RunScope,
+    pub(crate) publication: &'a RulePublication,
+    pub(crate) assumption: Option<&'a str>,
+    pub(crate) excluded_sources: &'a [String],
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct RuleRow {
+    id: String,
+    kind: String,
+    status: Conformity,
 }
 
 impl Verification {
     /// Count and group what the ruling and the parts of the core already hold. Nothing runs again.
-    pub(crate) fn of(
-        (status, scope, publication): (Conformity, &RunScope, &RulePublication),
-        parts: &Map<String, Value>,
-    ) -> Option<Self> {
+    pub(crate) fn of(run: &Run<'_>, parts: &Map<String, Value>) -> Option<Self> {
+        let Run {
+            status,
+            scope,
+            publication,
+            assumption,
+            excluded_sources,
+        } = *run;
         let parts: Parts = serde_json::from_value(Value::Object(parts.clone())).ok()?;
         let mode = parts
             .mode
@@ -295,6 +322,17 @@ impl Verification {
             gaps,
             unknown,
             premises: premises(publication.premises.by_rule()),
+            assumption: assumption.map(str::to_owned),
+            excluded_sources: excluded_sources.to_vec(),
+            rules: publication
+                .rules
+                .iter()
+                .map(|(id, (kind, verdict))| RuleRow {
+                    id: id.clone(),
+                    kind: kind.clone(),
+                    status: *verdict,
+                })
+                .collect(),
         })
     }
 }

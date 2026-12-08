@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import readable
+from .core_words import GAP_ACTIONS, readable
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -146,6 +146,17 @@ class _Writer:
         heading = f"{title} ({count})"
         return ["", f"### {heading}" if self.style is Style.MARKDOWN else heading]
 
+    def notes(self) -> list[str]:
+        """The one assumption of the collector and the test sources that the scan left out."""
+        out = []
+        if assumption := self.result.get("assumption"):
+            out.append(f"Assumption: {_text(assumption)}")
+        excluded = _items(self.result.get("excluded_sources"))
+        if excluded:
+            out.append("Excluded test sources:")
+            out.extend(f"  {_text(path)}" for path in excluded)
+        return out
+
     def findings(self) -> list[str]:
         rows, more = self.cut(self.rows("findings"))
         if not rows:
@@ -213,7 +224,8 @@ class _Writer:
             "Coverage gaps (not violations)", int(str(self.result.get("gaps_count", len(rows))))
         )
         for row in rows:
-            action = f"action: {row['action']}" if row.get("action") else ""
+            code = row.get("action")
+            action = f"action: {_action(str(code))}" if code else ""
             out += self.bullet(
                 "[GAP]",
                 f"{row.get('kind')} ({row.get('source')})",
@@ -226,8 +238,30 @@ class _Writer:
         return [f"  and {count} more {noun}; use --all or --json"] if count else []
 
     def text(self) -> str:
-        lines = [*self.head(), *self.findings(), *self.unknown(), *self.premises(), *self.gaps()]
+        lines = [
+            *self.head(),
+            *self.notes(),
+            *self.findings(),
+            *self.unknown(),
+            *self.premises(),
+            *self.gaps(),
+        ]
         return "\n".join(lines)
+
+
+def _action(code: str) -> str:
+    """The words of a gap action that the core named, or the code when the shell has none."""
+    return next((words for known, words in GAP_ACTIONS.items() if str(known) == code), code)
+
+
+def render_rules(result: Mapping[str, object]) -> str:
+    """Every rule with its verdict (the option `--all`)."""
+    rows = result.get("rules")
+    lines = ["Rule verdicts:"]
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, Mapping):
+            lines.append(f"  {row.get('id')}: {_label(str(row.get('status')))} ({row.get('kind')})")
+    return "\n".join(lines)
 
 
 def _items(value: object) -> list[object]:

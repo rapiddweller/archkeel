@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 use crate::assumed::{Premise, Premises};
 use crate::rule_publication::RulePublication;
-use crate::verification::Verification;
+use crate::verification::{Run, Verification};
 
 fn decision() -> WindowDecision {
     WindowDecision {
@@ -47,14 +47,14 @@ fn published(with_premise: bool) -> Value {
     let Value::Object(parts): Value = parts else {
         return Value::Null;
     };
-    let result = Verification::of(
-        (
-            Conformity::ConditionalPass,
-            &RunScope::Complete,
-            &publication,
-        ),
-        &Map::from_iter(parts),
-    );
+    let run = Run {
+        status: Conformity::ConditionalPass,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let result = Verification::of(&run, &Map::from_iter(parts));
     serde_json::to_value(result).unwrap_or(Value::Null)
 }
 

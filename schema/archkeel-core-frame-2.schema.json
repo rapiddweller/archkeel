@@ -321,41 +321,23 @@
     }
   ],
   "$defs": {
-    "PremiseRow": {
+    "RuleRow": {
       "type": "object",
       "properties": {
-        "rule": {
+        "id": {
           "type": "string"
         },
         "kind": {
           "type": "string"
         },
-        "subject": {
-          "type": "string"
-        },
-        "premise_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "decided_by": true,
-        "authored_by": true,
-        "approved_by": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "status": {
+          "$ref": "#/$defs/Conformity"
         }
       },
       "required": [
-        "rule",
+        "id",
         "kind",
-        "subject",
-        "premise_id",
-        "decided_by",
-        "authored_by",
-        "approved_by"
+        "status"
       ],
       "additionalProperties": false
     },
@@ -1791,24 +1773,27 @@
       "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
       "additionalProperties": false
     },
-    "Unknown": {
+    "PremiseRow": {
       "type": "object",
       "properties": {
         "rule": {
           "type": "string"
         },
-        "why": true,
-        "missing": {
+        "kind": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "premise_id": {
           "type": [
             "string",
             "null"
           ]
         },
-        "holds": {
-          "type": "array",
-          "items": true
-        },
-        "guidance": {
+        "decided_by": true,
+        "authored_by": true,
+        "approved_by": {
           "type": [
             "string",
             "null"
@@ -1817,10 +1802,12 @@
       },
       "required": [
         "rule",
-        "why",
-        "missing",
-        "holds",
-        "guidance"
+        "kind",
+        "subject",
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by"
       ],
       "additionalProperties": false
     },
@@ -16437,6 +16424,24 @@
           "items": {
             "$ref": "#/$defs/PremiseRow"
           }
+        },
+        "assumption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "excluded_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRow"
+          }
         }
       },
       "required": [
@@ -16451,7 +16456,10 @@
         "findings",
         "gaps",
         "unknown",
-        "premises"
+        "premises",
+        "assumption",
+        "excluded_sources",
+        "rules"
       ],
       "description": "The published result of one verification run (the key `verification` of the frame).",
       "additionalProperties": false
@@ -16661,6 +16669,39 @@
         "rule",
         "reason",
         "action"
+      ],
+      "additionalProperties": false
+    },
+    "Unknown": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "why": true,
+        "missing": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "holds": {
+          "type": "array",
+          "items": true
+        },
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "why",
+        "missing",
+        "holds",
+        "guidance"
       ],
       "additionalProperties": false
     }
