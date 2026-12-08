@@ -4,18 +4,24 @@
 
 | Branch | Head | Ahead of `cutover/v6` | Blocking dependency | Owner | Merged at |
 |---|---|---|---|---|---|
-| `cutover/studio-fix-1` | `7e432a9cd` | 0 | none | Studio | contained in c9dd3f550 |
-| `cutover/harness-fix-1` | `7e54c39f1` | 2 | see merge note | Data | not yet |
-| `cutover/ci-rust-1` | `c788a2159` | 0 | none | CI Rust | contained in c9dd3f550 |
-| `cutover/ci-pack-1` | `fe394cfba` | 0 | none | CI pack | contained in c9dd3f550 |
-| `cutover/ci-py-1` | (no branch yet) | - | none | CI Python | - |
-| `cutover/e2e-1` | `ecbf3c3c8` | 0 | none | E2E | contained in c9dd3f550 |
-| `cutover/compiler-fix-1` | `b1482d3c4` | 0 | none | Compiler | contained in c9dd3f550 |
-| `cutover/compiler-fix-2` | `fd2928ff0` | 0 | none | Compiler | contained in c9dd3f550 |
-| `cutover/legacy-1` | (no branch yet) | - | none | Legacy (WP-A) | - |
+| `cutover/studio-fix-1` | `7e432a9cd` | 0 | none | Studio | `7e432a9cd` (in `cutover/v6`) |
+| `cutover/harness-fix-1` | `06891ad4f` | 0 | none | Data | `77c0384a7` |
+| `cutover/ci-rust-1` | `61d9e36e5` | 0 | none | CI Rust | `e60cea90f` |
+| `cutover/ci-pack-1` | `fe394cfba` | 0 | none | CI pack | in `cutover/v6` |
+| `cutover/e2e-1` | `ecbf3c3c8` | 0 | none | E2E | in `cutover/v6` |
+| `cutover/compiler-fix-1` / `-2` | `b1482d3c4` / `fd2928ff0` | 0 | none | Compiler | in `cutover/v6` |
+| `cutover/ci-py-1` | (no branch yet) | - | waits for the branch | CI Python | - |
+| `cutover/iface-1` | (no branch yet) | - | waits for the branch | Interface agent | - |
+| `cutover/legacy-1` | `66029d789` | 1 | not merged: removes `flat_contract`; I have not run its targeted check | Legacy (WP-A) | - |
+| `cutover/wpa-1` | `see git` | 1 | **DO NOT MERGE AS IS: it does not compile.** Handoff note below | Integrator (WIP), then Legacy | never merged |
 
-`cutover/v6` = `c9dd3f550` (pushed). Gate run `48045400004` is running on it. It replaced no active run: `48040167607` on `62e414362` had finished (FAILURE).
-Merge notes: `collect/.archkeel.json` conflicted twice between `compiler-fix-1` and `harness-fix-1`; the Compiler owner's version stays (owner of the node).
+`cutover/v6` = `77c0384a7`. Run `48047134026` is on it. It was pushed while run `48045400004` on `c9dd3f550` was still in progress, because the owner asked for the Data and CI fixes within 15 minutes; if the gate shows `48045400004` as cancelled, that is the reason.
+
+**Handoff note for `cutover/wpa-1` (for the Legacy owner).** It holds my one commit of WP-A step b, partial.
+- Done: deleted `KIND_GATES`, `FIELD_GATES` and `check_rule_features` (`contract/src/rules.rs`); removed the `version` parameter and the version gates from `contract/src/{read,premises,window_patterns,declarations,trojan_horse_reach,contract}.rs`; removed the `since` fields, `FieldVersion` and `rule_field_versions` from `contract/src/catalog.rs`, `contract/src/lib.rs` and `core/src/capability.rs`.
+- Does not compile: `contract/src/node6_rules.rs:77` still passes `version`; unused imports in `declarations.rs` and `rules.rs`; unused `version` in `contract.rs:35`; `trojan_horse_reach.rs:253` unused `named`.
+- Not done: `version.rs` (`ContractVersion`, `Feature`, `start`, `supports`) itself; `document.rs`, `node.rs`, `canonical.rs` (`version_text`), `error.rs` still use `ContractVersion`; `tools/rule_catalog.py` still reads `since` and `rule_field_versions`; `docs/rules.md` and the catalog schema are not regenerated.
+- Rule: do not merge this branch as is, and do not add a compat path to make it compile.
 
 ## Gate delta: run `48040167607` (head `62e414362`) against run `48034062176` (head `4e8d348be`), first causal error per job
 
@@ -55,37 +61,34 @@ Confidence: 1, 3, 4, 6 are small and bounded (medium-high). 2, 9 and 10 are low:
 
 ## Owner decision table (the one table for the owner)
 
-Nothing below is authorized yet. Every row is a PROPOSAL; a `Cargo.toml` entry or an observed use is not an authorization. I did not change any `decided_by` string.
+Decisions of 2026-12-08, option A: the self-check, the required checks, branch protection, security policy and verdict semantics are not weakened. Columns keep three states apart: PROPOSED (written in the contract by an agent), AUTHORIZED (a person decided it, with the decision cited), ENFORCED (a rule reads it today and what it proves).
 
-| # | Decision | Recommendation | Why |
-|---|---|---|---|
-| 1 | The 19 root rules marked `decided_by: agent` (18 `EXTERNAL-*` / `EXTERNAL-COMPLETE`, `LAYERS`) | Accept the external scopes as a group ONLY after rows 2 to 4 below; keep `LAYERS` as a proposal until row 3 | the old architect-decided contract had module-level scopes (196 `allowed_sources`); these are weaker (whole crates) |
-| 2 | External dependency scopes (table below) | Authorize per dependency; the rule checks `use` statements in the scan, not `Cargo.toml` | Cargo already limits what a crate may declare; the rule adds the check that code only uses what the crate declares |
-| 3 | `LAYERS`: foundation < transport < collector < collection < contract < model < evaluation < report < core | Keep as proposal. The direction matches the 47 crate pairs of the old architect-decided `requires` (all in the order). I did not re-justify each against the responsibility text: `store` (transport) is used by `model` (model) and `collect` (collection) which is in order; `contract` (above collection) is not used by any collector, which is in order | not evaluated: the rule is UNKNOWN in every self-check run (it waits on unresolved evidence) |
-| 4 | Generated-artifact scope (SIM-01): a distinct scope for generated code (serde/derive, generated TypeScript) | Decide whether a distinct scope exists at all; AJV: standard generation and esbuild stay, no heuristics, no blanket approval | 2661 gaps; 1000+ from serde/derive, 800+ from generated Studio code |
-| 5 | The 444 windows | No blanket approval. Each: code becomes a door, or a named approval by a person other than the author | 403 TypeScript, 28 Python `escaped_write`, 9 Rust callback handovers |
-| 6 | `NATIVE-INTERFACE-BOUNDARY` | Port after the interface design (ARC-02); it works through the real Core (default-deny tests) | not ported today |
+| # | Rule / permission | Proposed | Authorized | Enforced and what it proves | Owner decision of 2026-12-08 |
+|---|---|---|---|---|---|
+| 1 | `EXTERNAL-*` (18 rules) and `EXTERNAL-COMPLETE` | one rule per dependency, allowed set = the crates that declare it (`decided_by: agent`) | none | enforced: an import of the dependency from a crate outside the set FAILs; it does not prove the crates need the dependency | individual narrow authorization only; Data investigates `serde_json`/`schemars` in eval/model, Compiler `sha2` in python/build-support |
+| 2 | `LAYERS` | order foundation < transport < collector < collection < contract < model < evaluation < report < core | none | not decided: it reads UNKNOWN in every run (waits on unresolved evidence), so it proves nothing today | stays a proposal until justified by responsibilities and actual dependencies; no silent removal or waiver |
+| 3 | Generated code (SIM-01) | none | none | the scan reports 2661 gaps; the AJV decision stands: standard generation, no exclusion, no approval, no weaker scope | generated provenance is distinct from evidence completeness; do not weaken the scope |
+| 4 | The 446 windows | none | none | `WINDOWS-ACCEPTED` FAILs for each unapproved window | grouped by root cause by Compiler (`compiler-fix-2`); no blanket approval; a window becomes a door only with binding evidence |
+| 5 | `NATIVE-INTERFACE-BOUNDARY` | not ported | the old rule was architect-decided | not enforced for the native crates | agent on `cutover/iface-1` |
+| 6 | The other ported root rules (assignment, cycles, file size, neutral-profile, public-has-a-user, shell rules) | carried with their old role | the old architect decision is the only authorization | enforced: each FAILs at its site | no group authorization; each keeps its own row |
 
-### External dependency review (PROPOSAL for every row)
+### External dependency review (PROPOSAL for every row; the owner decision of 2026-12-08: individual narrow authorization only)
 
-Kind: prod = `[dependencies]`, build = `[build-dependencies]`, dev = `[dev-dependencies]` (the rules do not allow dev use as such: dev code is in the scan only where tests are not excluded). Enforcement: the rule `EXTERNAL-<NAME>` reports an import of the dependency from a source outside the listed crates; it reads the code of the scan, not `Cargo.toml`. Authorization: none cited for any row; I found no decision record for these scopes.
+Kind: prod = `[dependencies]`, build = `[build-dependencies]`, dev = `[dev-dependencies]`. Enforcement: the rule `EXTERNAL-<NAME>` reports an import of the dependency from a source outside the listed crates; it reads the code of the scan, not `Cargo.toml`. A `Cargo.toml` entry or an observed use is not an authorization. No row is authorized.
 
-| Dependency | Crates (kind) | Architectural purpose | Proposed permission |
-|---|---|---|---|
-| serde | 12 crates (prod) | typed facts and frames on the wire | all crates that own a typed record: keep |
-| serde_json | 12 prod, eval dev | JSON text at the boundaries | same; `eval` and `model` should not need it in production: check |
-| schemars | eval, model, core, report, facts, contract (prod) | JSON Schema of frames and the grammar | `facts`, `contract`, `core`, `report`; question `eval`, `model` |
-| sha2 | python, facts, snapshot, store, contract, build-support (prod); report, dart-grammar (dev) | digests | `snapshot`, `store`, `facts`, `contract`; question `python`, `build-support` (digest logic belongs to `facts::identity` and `snapshot`) |
-| flate2 | wire, store (prod); 7 crates dev | compressed replies | `wire`, `store` only |
-| toml | python, collect (prod) | `archkeel.toml` and `pyproject.toml` | `collect` (configuration); `python` reads `pyproject` scripts: keep, say so |
-| tree_sitter | typescript, dart (prod); dart-grammar dev | parsers | the two collectors |
-| tree_sitter_typescript | typescript | TypeScript grammar | same |
-| tree_sitter_language | dart-grammar | the Dart grammar crate | same |
-| cc | dart-grammar (build) | compiles the C grammar | same |
-| syn, proc_macro2 | rust (prod) | reads Rust source | `rust` only |
-| ruff_python_parser / _ast / _text_size | python (prod) | reads Python source | `python` only |
-| saphyr | dart (prod) | reads `pubspec.yaml` | `dart` only |
-| unicode_ident | contract (prod) | names in the grammar | `contract` only |
+| Dependency | Crates (kind) | Purpose | Investigation | Proposed permission |
+|---|---|---|---|---|
+| serde | 12 crates (prod) | typed facts and frames | not investigated | keep for crates that own a typed record |
+| serde_json | 12 prod crates | JSON text at the boundaries | eval: dev only, no production use (Data, `external-dependency-investigation-2026-12-08.md`); model: 3 uses (`gaps.rs:257` digest, `symbols.rs:293`, `symbols/inventory.rs:42` enum words) | eval: none in production; model: remove by moving the digest to `facts::identity::stable_id` and the two word conversions to the enum owner `facts` (not a one-line change; keep for this candidate) |
+| schemars | eval, model, core, report, facts, contract (prod) | JSON Schema of frame types | eval: derive on `Conformity`, `RunScope`, `WindowDecision`, `ApprovalRejection`, `RejectedApproval`; model: derive on `Window`, `WindowOrigin`, `WindowDiagnosis`, `Measures`; the derive must sit on the type | eval and model: derive only, on frame-published types |
+| sha2 | python, facts, snapshot, store, contract, build-support (prod); report, dart-grammar (dev) | digests | `EXTERNAL-SHA2` lists `report`, which has `sha2` only as a dev dependency (Data narrows the rule); Compiler investigates python and build-support | `snapshot`, `store`, `facts`, `contract`; python and build-support await the Compiler's finding |
+| flate2 | wire, store (prod); 7 crates dev | compressed replies | not investigated | `wire`, `store` |
+| toml | python, collect (prod) | `archkeel.toml`, `pyproject.toml` | not investigated | `collect`; python reads `pyproject` scripts |
+| tree_sitter, tree_sitter_typescript, tree_sitter_language, cc | typescript, dart, dart-grammar | parsers and the C grammar build | not investigated | the owning collector crates only |
+| syn, proc_macro2 | rust (prod) | reads Rust source | not investigated | `rust` only |
+| ruff_python_parser / _ast / _text_size | python (prod) | reads Python source | not investigated | `python` only |
+| saphyr | dart (prod) | reads `pubspec.yaml` | not investigated | `dart` only |
+| unicode_ident | contract (prod) | names in the grammar | not investigated | `contract` only |
 
 ## Grant review: 8486 -> 71 -> 69
 
