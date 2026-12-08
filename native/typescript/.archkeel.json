@@ -16,8 +16,7 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check_tree",
         "public.emit"
@@ -25,8 +24,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY, COMP-NATIVE-TS-FLOW, COMP-NATIVE-TS-PARSE, COMP-NATIVE-TS-RECORDS, COMP-NATIVE-TS-WALK on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",
@@ -52,8 +50,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-DISCOVER, COMP-NATIVE-TS-ENTRY, COMP-NATIVE-TS-FLOW, COMP-NATIVE-TS-RESOLVE on snapshot, and the public list of snapshot as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.basename",
         "public.dirname",
@@ -69,8 +66,7 @@
     },
     {
       "component": "native-wire",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-TS-ENTRY, COMP-NATIVE-TS-FLOW, COMP-NATIVE-TS-RECORDS on wire, and the public list of wire as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.reply_version",
         "public.decode",

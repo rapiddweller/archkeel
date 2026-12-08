@@ -10,8 +10,7 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-WIRE on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",

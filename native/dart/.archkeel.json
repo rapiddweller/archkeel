@@ -16,8 +16,7 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check_tree",
         "public.emit"
@@ -25,14 +24,12 @@
     },
     {
       "component": "native-dart-grammar",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-PARSE on dart-grammar, and the public list of dart-grammar as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": []
     },
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-DISCOVER, COMP-NATIVE-DART-DUMP, COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-RECORDS, COMP-NATIVE-DART-SURVEY on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",
@@ -58,8 +55,7 @@
     },
     {
       "component": "native-pytext",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-RECORDS, COMP-NATIVE-DART-TEXT on pytext, and the public list of pytext as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.line_count",
         "public.rstrip",
@@ -68,8 +64,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-DISCOVER, COMP-NATIVE-DART-DUMP, COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-SURVEY on snapshot, and the public list of snapshot as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.basename",
         "public.dirname",
@@ -85,8 +80,7 @@
     },
     {
       "component": "native-wire",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-DART-ENTRY, COMP-NATIVE-DART-SURVEY on wire, and the public list of wire as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.reply_version",
         "public.decode",

@@ -15,8 +15,7 @@
   "requires": [
     {
       "component": "native-dart",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on dart, and the public list of dart as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.decode_dart_string",
         "public.directive_uri",
@@ -63,8 +62,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",
@@ -90,8 +88,8 @@
     },
     {
       "component": "native-pytext",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on pytext, and the public list of pytext as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "decided_by": "architect",
       "through": [
         "public.line_count",
         "public.rstrip",
@@ -100,8 +98,7 @@
     },
     {
       "component": "native-python",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on python, and the public list of python as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check",
         "public.definition_id",
@@ -154,8 +151,8 @@
     },
     {
       "component": "native-rust",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on rust, and the public list of rust as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "decided_by": "architect",
       "through": [
         "public.builtin_parts",
         "public.call_span_id",
@@ -203,8 +200,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on snapshot, and the public list of snapshot as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.basename",
         "public.dirname",
@@ -220,8 +216,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on store, and the public list of store as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.ingest_reply",
         "public.ingest_typed",
@@ -233,8 +228,8 @@
     },
     {
       "component": "native-typescript",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-COLLECT on typescript, and the public list of typescript as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
+      "decided_by": "architect",
       "through": [
         "public.gather",
         "public.records",

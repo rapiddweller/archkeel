@@ -18,8 +18,7 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-RULING on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.assemble_tree",
         "public.assemble_tree_from",
@@ -50,8 +49,7 @@
     },
     {
       "component": "native-eval",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-PAYLOAD, COMP-NATIVE-REPORT-RULING on eval, and the public list of eval as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check",
         "public.fixed_runtime_load",
@@ -109,8 +107,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-FRAME, COMP-NATIVE-REPORT-PAGE, COMP-NATIVE-REPORT-RULING on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",
@@ -136,8 +133,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-REPORT, COMP-NATIVE-REPORT-BUILD, COMP-NATIVE-REPORT-CHECK, COMP-NATIVE-REPORT-PAGE, COMP-NATIVE-REPORT-RULING on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.cycle_path",
         "public.cycles_of_components",

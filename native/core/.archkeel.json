@@ -23,8 +23,7 @@
   "requires": [
     {
       "component": "native-build-support",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE on build-support, and the public list of build-support as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check_tree",
         "public.emit"
@@ -32,8 +31,7 @@
     },
     {
       "component": "native-collect",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on collect, and the public list of collect as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check",
         "public.prepare_rustc_facts",
@@ -43,8 +41,7 @@
     },
     {
       "component": "native-contract",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.assemble_tree",
         "public.assemble_tree_from",
@@ -75,8 +72,7 @@
     },
     {
       "component": "native-eval",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE on eval, and the public list of eval as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.check",
         "public.fixed_runtime_load",
@@ -134,8 +130,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-DECODE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",
@@ -161,8 +156,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-CONTRACT, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-HYGIENE, COMP-NATIVE-CORE-REQUESTS on model, and the public list of model as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.cycle_path",
         "public.cycles_of_components",
@@ -218,8 +212,7 @@
     },
     {
       "component": "native-report",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-REQUESTS on report, and the public list of report as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.words",
         "public.construct_row",
@@ -243,8 +236,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-CORE, COMP-NATIVE-CORE-BASELINE, COMP-NATIVE-CORE-ENGINE, COMP-NATIVE-CORE-FRAME, COMP-NATIVE-CORE-REQUESTS on store, and the public list of store as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.ingest_reply",
         "public.ingest_typed",

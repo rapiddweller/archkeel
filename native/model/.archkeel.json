@@ -21,8 +21,7 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-MATCH, COMP-NATIVE-MODEL-PROOF, COMP-NATIVE-MODEL-RUN, COMP-NATIVE-MODEL-TERMS, COMP-NATIVE-MODEL-UML on contract, and the public list of contract as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.assemble_tree",
         "public.assemble_tree_from",
@@ -53,8 +52,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-MATCH, COMP-NATIVE-MODEL-PROOF, COMP-NATIVE-MODEL-RUN, COMP-NATIVE-MODEL-TERMS, COMP-NATIVE-MODEL-UML on facts, and the public list of facts as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.library_family",
         "public.versioned_owner",
@@ -80,8 +78,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "DRAFT from the old architect-decided requires and public lists (native/architecture-contract.json before the cutover): needs an architect decision.",
-      "decided_by": "agent",
+      "rationale": "Carried from the flat contract native/architecture-contract.json (deleted in ea1bca38a): the requires of COMP-NATIVE-MODEL, COMP-NATIVE-MODEL-GRAPH, COMP-NATIVE-MODEL-RUN on store, and the public list of store as `through`. Not newly designed; narrow it in the interface design (ARC-02).",
       "through": [
         "public.ingest_reply",
         "public.ingest_typed",
