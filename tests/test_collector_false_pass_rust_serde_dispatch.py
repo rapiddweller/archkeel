@@ -50,18 +50,36 @@ pub fn encode_field<T: crate::skip::Present>(field: &T) -> bool {
 """
 
 
-def _require_registry_crates() -> None:
-    """The fixture builds `serde` and `serde_json` from the lock file, offline. A test that cannot
-    run reads NOT RUN with its reason, never as a pass and never as a silent UNKNOWN."""
+def _missing_crates() -> list[str]:
     lock = (Path(__file__).with_name("rust_serde_dispatch.lock")).read_text(encoding="utf-8")
     home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
     cached = {path.name for path in home.glob("registry/cache/*/*.crate")}
     needed = re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry\+', lock)
-    missing = [
+    return [
         f"{name}-{version}" for name, version in needed if f"{name}-{version}.crate" not in cached
     ]
-    if missing:
+
+
+def _require_registry_crates() -> None:
+    """The fixture builds `serde` and `serde_json` from the lock file. Locally, a test that cannot
+    run reads NOT RUN with its reason, never as a pass and never as a silent UNKNOWN. In CI,
+    `_fetch_registry_crates` gets the crates: the pinned versions are not those of `native/`."""
+    missing = _missing_crates()
+    if missing and not os.environ.get("CI"):
         pytest.skip(f"NOT RUN: the cargo registry cache lacks {', '.join(missing[:4])}")
+
+
+def _fetch_registry_crates(root: Path) -> None:
+    """The one online step of the fixture: the crates of its own lock file (`--locked`). The
+    build and the check that follow stay offline."""
+    if _missing_crates():
+        done = subprocess.run(
+            ["cargo", "fetch", "--locked", "--manifest-path", str(root / "crates/Cargo.toml")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
 
 
 def _exact(
@@ -170,6 +188,7 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             parts,
             (rule("REQUIRES", "complete_requires"),),
         )
+        _fetch_registry_crates(root)
         _check(validate(root), allow_callback)
 
         witness = subprocess.run(
@@ -211,5 +230,6 @@ def test_derive_with_an_array_length_has_complete_written_coverage(
         },
         rules=(rule("REQUIRES", "complete_requires"),),
     )
+    _fetch_registry_crates(root)
     result = validate(root)
     assert statuses(result)["REQUIRES"] == "PASS", claims(result)
