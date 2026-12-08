@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Keep the verdict rows of the core frame in a snapshot and answer three bounded questions.
 
-The rows are a copy of what Eval decided and Report published. Nothing here decides a verdict (AD-1084).
+The rows are a copy of what Eval decided and Report published. Nothing here decides a verdict
+(AD-1084).
 """
 
 import hashlib
