@@ -16,9 +16,9 @@ from typing import Any
 import pytest
 from python_interface_plants import DEFINES, IMPL, LIB, Plant, build
 from test_cli_core_only_boundary import frame
-from verification_literals import finding, result
 from test_cli_native_python_imports import verdict
 from test_cli_text_output import _run, environment  # noqa: F401
+from verification_literals import finding, result
 
 from archkeel.cli.core_frame import Status
 
