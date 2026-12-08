@@ -126,7 +126,7 @@ def test_a_new_component_with_an_interface_and_a_dependency_is_one_revision_for_
             editor.fill("ce-if-id", "ports")
             editor.fill("ce-op-name", "ping")
             editor.fill("ce-op-binding", "app.c:ping")
-            editor.fill("ce-op-returns", "Count")
+            editor.fill("ce-op-returns", "integer")
             editor.press("ce-if-add")
             editor.save()
             editor.fill("ce-component", "a")
@@ -165,18 +165,18 @@ def test_an_operation_gets_typed_inputs_output_and_errors_after_it_was_written(
                 "[...document.querySelectorAll('#ce-interfaces button')]"
                 ".find(b => b.textContent === 'Edit value').click()"
             )
-            editor.fill("ce-op-params", "key: Text")
-            editor.fill("ce-op-returns", "Count")
-            editor.fill("ce-op-errors", "Missing")
+            editor.fill("ce-op-params", "key: text")
+            editor.fill("ce-op-returns", "integer")
+            editor.fill("ce-op-errors", "text")
             editor.press("ce-op-set")
             editor.save()
             operation = _node(scan.root, B)["provides"][0]["operations"][0]
             assert operation["name"] == "value" and operation["binding"] == "app.b:value"
             assert operation["signature"] == {
-                "parameters": [{"name": "key", "type": "Text"}],
-                "returns": "Count",
+                "parameters": [{"name": "key", "type": "text"}],
+                "returns": "integer",
             }
-            assert operation["errors"] == ["Missing"]
+            assert operation["errors"] == ["text"]
             assert git_diff_files(scan.root) == [B]
 
 
@@ -193,7 +193,7 @@ def test_a_written_signature_is_declared_not_measured_and_not_enforced_by_name(
                 "[...document.querySelectorAll('#ce-interfaces button')]"
                 ".find(b => b.textContent === 'Edit value').click()"
             )
-            editor.fill("ce-op-returns", "Count")
+            editor.fill("ce-op-returns", "integer")
             editor.press("ce-op-set")
             editor.save()
             editor.wait(
@@ -201,7 +201,7 @@ def test_a_written_signature_is_declared_not_measured_and_not_enforced_by_name(
                 ".innerText.includes('no verification result')"
             )
             shown = editor.text("ce-interfaces")
-            assert "value() → Count" in shown or "value(" in shown
+            assert "value() → integer" in shown or "value(" in shown
             assert "Declared in the contract" in shown
             assert "Measured: not measured" in shown
             assert "Enforced:" in shown and "verified" not in shown.lower()

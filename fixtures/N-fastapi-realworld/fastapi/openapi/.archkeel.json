@@ -276,6 +276,10 @@
       "kind": "opaque",
       "name": "_OpenAPIDependencyData",
       "binding": "fastapi.openapi.utils:_OpenAPIDependencyData"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
     }
   ],
   "modules": [
@@ -288,392 +292,392 @@
   "constants": [
     {
       "name": "METHODS_WITH_BODY",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.constants:METHODS_WITH_BODY"
     },
     {
       "name": "REF_PREFIX",
-      "type": "str",
+      "type": "text",
       "binding": "fastapi.openapi.constants:REF_PREFIX"
     },
     {
       "name": "REF_TEMPLATE",
-      "type": "str",
+      "type": "text",
       "binding": "fastapi.openapi.constants:REF_TEMPLATE"
     },
     {
       "name": "json",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:json"
     },
     {
       "name": "Annotated",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:Annotated"
     },
     {
       "name": "Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:Any"
     },
     {
       "name": "Doc",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:Doc"
     },
     {
       "name": "jsonable_encoder",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:jsonable_encoder"
     },
     {
       "name": "HTMLResponse",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:HTMLResponse"
     },
     {
       "name": "swagger_ui_default_parameters",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.docs:swagger_ui_default_parameters"
     },
     {
       "name": "Callable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Callable"
     },
     {
       "name": "Iterable",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Iterable"
     },
     {
       "name": "Mapping",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Mapping"
     },
     {
       "name": "Enum",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Enum"
     },
     {
       "name": "fastapi_openapi_models__Annotated",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Annotated"
     },
     {
       "name": "fastapi_openapi_models__Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Any"
     },
     {
       "name": "Literal",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Literal"
     },
     {
       "name": "Optional",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Optional"
     },
     {
       "name": "Union",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Union"
     },
     {
       "name": "with_info_plain_validator_function",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:with_info_plain_validator_function"
     },
     {
       "name": "logger",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:logger"
     },
     {
       "name": "AnyUrl",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:AnyUrl"
     },
     {
       "name": "BaseModel",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:BaseModel"
     },
     {
       "name": "Field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:Field"
     },
     {
       "name": "GetJsonSchemaHandler",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:GetJsonSchemaHandler"
     },
     {
       "name": "TypedDict",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:TypedDict"
     },
     {
       "name": "typing_deprecated",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:typing_deprecated"
     },
     {
       "name": "SchemaType",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:SchemaType"
     },
     {
       "name": "SchemaOrBool",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:SchemaOrBool"
     },
     {
       "name": "SecurityScheme",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.models:SecurityScheme"
     },
     {
       "name": "copy",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:copy"
     },
     {
       "name": "http",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:http"
     },
     {
       "name": "inspect",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:inspect"
     },
     {
       "name": "warnings",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:warnings"
     },
     {
       "name": "Sequence",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:Sequence"
     },
     {
       "name": "dataclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:dataclass"
     },
     {
       "name": "field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:field"
     },
     {
       "name": "fastapi_openapi_utils__Any",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:Any"
     },
     {
       "name": "fastapi_openapi_utils__Literal",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:Literal"
     },
     {
       "name": "cast",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:cast"
     },
     {
       "name": "routing",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:routing"
     },
     {
       "name": "ModelField",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:ModelField"
     },
     {
       "name": "get_definitions",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:get_definitions"
     },
     {
       "name": "get_flat_models_from_fields",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:get_flat_models_from_fields"
     },
     {
       "name": "get_model_name_map",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:get_model_name_map"
     },
     {
       "name": "get_schema_from_model_field",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:get_schema_from_model_field"
     },
     {
       "name": "lenient_issubclass",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:lenient_issubclass"
     },
     {
       "name": "DefaultPlaceholder",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:DefaultPlaceholder"
     },
     {
       "name": "_Unset",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_Unset"
     },
     {
       "name": "Dependant",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:Dependant"
     },
     {
       "name": "_get_cache_key",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_get_cache_key"
     },
     {
       "name": "_get_oauth_scopes",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_get_oauth_scopes"
     },
     {
       "name": "_get_security_scheme",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_get_security_scheme"
     },
     {
       "name": "_is_security_scheme",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_is_security_scheme"
     },
     {
       "name": "_UsesScopesCache",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_UsesScopesCache"
     },
     {
       "name": "_get_flat_fields_from_params",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_get_flat_fields_from_params"
     },
     {
       "name": "_get_param_aliases",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_get_param_aliases"
     },
     {
       "name": "_get_param_model",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_get_param_model"
     },
     {
       "name": "get_flat_params",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:get_flat_params"
     },
     {
       "name": "fastapi_openapi_utils__jsonable_encoder",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:jsonable_encoder"
     },
     {
       "name": "FastAPIDeprecationWarning",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:FastAPIDeprecationWarning"
     },
     {
       "name": "fastapi_openapi_utils__METHODS_WITH_BODY",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:METHODS_WITH_BODY"
     },
     {
       "name": "fastapi_openapi_utils__REF_PREFIX",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:REF_PREFIX"
     },
     {
       "name": "fastapi_openapi_utils__OpenAPI",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:OpenAPI"
     },
     {
       "name": "Body",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:Body"
     },
     {
       "name": "ParamTypes",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:ParamTypes"
     },
     {
       "name": "fastapi_openapi_utils__Response",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:Response"
     },
     {
       "name": "_SSE_EVENT_SCHEMA",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:_SSE_EVENT_SCHEMA"
     },
     {
       "name": "DependencyCacheKey",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:DependencyCacheKey"
     },
     {
       "name": "ModelNameMap",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:ModelNameMap"
     },
     {
       "name": "deep_dict_update",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:deep_dict_update"
     },
     {
       "name": "generate_operation_id_for_path",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:generate_operation_id_for_path"
     },
     {
       "name": "is_body_allowed_for_status_code",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:is_body_allowed_for_status_code"
     },
     {
       "name": "JSONResponse",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:JSONResponse"
     },
     {
       "name": "BaseRoute",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:BaseRoute"
     },
     {
       "name": "validation_error_definition",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:validation_error_definition"
     },
     {
       "name": "validation_error_response_definition",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:validation_error_response_definition"
     },
     {
       "name": "status_code_ranges",
-      "type": "object",
+      "type": "Object",
       "binding": "fastapi.openapi.utils:status_code_ranges"
     }
   ],

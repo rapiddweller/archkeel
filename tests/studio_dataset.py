@@ -237,7 +237,7 @@ def marker_6_documents() -> dict[str, Row]:
                             "parameters": [
                                 {"name": "cursor", "type": {"optional": "text"}},
                                 {"name": "level", "type": "Level"},
-                                {"name": "limit", "type": "int", "omittable": True},
+                                {"name": "limit", "type": "integer", "omittable": True},
                             ],
                             "returns": "bool",
                         },
@@ -251,7 +251,7 @@ def marker_6_documents() -> dict[str, Row]:
             {
                 "kind": "enumeration",
                 "name": "Level",
-                "values": ["Low", {"name": "High", "fields": [{"name": "by", "type": "int"}]}],
+                "values": ["Low", {"name": "High", "fields": [{"name": "by", "type": "integer"}]}],
             },
         ],
     }

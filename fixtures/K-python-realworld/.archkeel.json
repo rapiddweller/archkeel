@@ -31,6 +31,11 @@
       "kind": "opaque",
       "name": "AppSettings",
       "binding": "app.core.settings.app:AppSettings"
+    },
+    {
+      "kind": "opaque",
+      "name": "Environments",
+      "binding": "app.core.config:environments"
     }
   ],
   "modules": [
@@ -40,7 +45,7 @@
   "constants": [
     {
       "name": "environments",
-      "type": "object",
+      "type": "Environments",
       "binding": "app.core.config:environments"
     }
   ],

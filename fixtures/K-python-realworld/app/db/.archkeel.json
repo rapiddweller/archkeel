@@ -54,6 +54,10 @@
       "kind": "opaque",
       "name": "UsersRepository",
       "binding": "app.db.repositories.users:UsersRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
     }
   ],
   "modules": [
@@ -69,22 +73,22 @@
   "constants": [
     {
       "name": "AUTHOR_USERNAME_ALIAS",
-      "type": "str",
+      "type": "text",
       "binding": "app.db.repositories.articles:AUTHOR_USERNAME_ALIAS"
     },
     {
       "name": "SLUG_ALIAS",
-      "type": "str",
+      "type": "text",
       "binding": "app.db.repositories.articles:SLUG_ALIAS"
     },
     {
       "name": "CAMEL_OR_SNAKE_CASE_TO_WORDS",
-      "type": "str",
+      "type": "text",
       "binding": "app.db.repositories.articles:CAMEL_OR_SNAKE_CASE_TO_WORDS"
     },
     {
       "name": "UserLike",
-      "type": "object",
+      "type": "Object",
       "binding": "app.db.repositories.profiles:UserLike"
     }
   ],
