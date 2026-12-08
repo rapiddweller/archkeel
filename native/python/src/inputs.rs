@@ -11,9 +11,8 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::envelope::{Input, Role};
-use archkeel_facts::identity::sha256_hex;
+use archkeel_facts::identity::{sha256_hex, Sha256Stream};
 use archkeel_snapshot::Snapshot;
-use sha2::{Digest, Sha256};
 
 pub(crate) const PYPROJECT: &str = "pyproject.toml";
 
@@ -33,7 +32,7 @@ pub(crate) fn inputs(
     if snapshot.is_file(PYPROJECT) {
         paths.entry(PYPROJECT).or_insert(Role::Resolution);
     }
-    let mut source = Sha256::new();
+    let mut source = Sha256Stream::default();
     let mut found = Vec::new();
     for (rel, role) in paths {
         let raw = match snapshot.read(rel) {
@@ -50,12 +49,7 @@ pub(crate) fn inputs(
         source.update(&raw);
         source.update(b"\0");
     }
-    let digest = source
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    (found, digest)
+    (found, source.finish_hex())
 }
 
 #[cfg(test)]
