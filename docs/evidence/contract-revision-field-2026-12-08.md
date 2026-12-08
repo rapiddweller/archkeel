@@ -77,3 +77,15 @@ collector. None exists, and a sleeping fixture is not deterministic. The argumen
 
 A following scan reads the new tree and shows the new revision. This follows from points 1 and 2 and the three tests of
 this note (child edit, layout edit, Writer equality).
+
+## Follow-up delta `a56649911..0b898d93e`
+
+- **CONFIRMED:** `schema/archkeel-core-frame-2.schema.json` (`$defs.Revision`) carries `contract_revision` in both `properties` and `required` (lines 16500-16511), and does not contain `contract_digest`.
+- **CONFIRMED:** `git grep -n -E 'revision\.contract_digest|revision\[.contract_digest' -- src studio tests` finds no old-name consumer on `cutover/harness-rev-1` at `0b898d93e`.
+- **CONFIRMED:** committed schema byte-equality tests in `native`:
+  - `cd native && cargo test --locked -p archkeel-core the_committed_` — 4 passed, 0 failed (194 filtered out).
+  - `cd native && cargo test --locked -p archkeel-facts the_committed_` — 2 passed, 0 failed (57 filtered out).
+- **CONFIRMED (with expected branch-lag failures):** after `make core` (`Finished release profile [optimized]`):
+  - `uv run --locked pytest -q tests/test_cli_contract_revision_covers_nodes.py tests/test_cli_verdict_preserves_identity.py tests/test_cli_verdict_view.py tests/test_cli_core_uml_needs.py` — 27 passed, 2 failed (`91.71s`).
+  - Both failures are `K-python-realworld` in `tests/test_cli_core_uml_needs.py` (`test_a_uml_target_changes_only_its_rows_and_the_identity_of_its_node[K-python-realworld]` and `test_an_edit_of_a_node_without_a_target_leaves_the_uml_row_and_the_other_nodes_alone[K-python-realworld]`, both `KeyError: 'frame'` at `tests/test_cli_core_uml_needs.py:109`) because `cutover/harness-rev-1` is behind `origin/cutover/v6`'s SM6 fixture update (`7b24e42c5`). All 27 other cases passed (including `test_each_name_has_one_meaning_in_a_real_frame` against the real Core frame).
+- **NOTE ON STUDIO SNAPSHOT IDENTITY AND `cutover/v6` MERGE:** Studio snapshot identity enforcement lives on `cutover/studio-fix-1` (already merged into `origin/cutover/v6` at `b3b132d9e`), not on `cutover/harness-rev-1`. On `cutover/harness-rev-1`, `explorer_verification.py` sets `kind="current"` from snapshot freshness alone without checking the revision field name. Additionally, `origin/cutover/v6` currently reads `revision.contract_digest` in `studio/src/application/VerificationPanel.tsx` (lines 111, 125, 126) and mentions it in `src/archkeel/cli/core_explorer_runs.py` (line 27), so merging `cutover/harness-rev-1` into `cutover/v6` must update those `cutover/v6` references to `revision.contract_revision` (or `evaluated_revision`).
