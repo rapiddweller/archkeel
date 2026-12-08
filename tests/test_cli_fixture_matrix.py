@@ -49,7 +49,9 @@ def test_run_names_are_unique_and_safe_as_directory_names() -> None:
 def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     scan = _scan(entry)
     assert entry["language"] == scan.get("language", "python")
-    assert entry["contract"] == [scan.get("contract", ".archkeel.json")]
+    # The key `contract` is refused by name (5.0): the tree is found from the root node.
+    assert "contract" not in scan
+    assert (FIXTURES / entry["root"] / ".archkeel.json").is_file()
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
 
 
