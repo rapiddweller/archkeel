@@ -24,9 +24,95 @@ pub(crate) struct Assessment<'a> {
     pub(crate) unused: Vec<UnusedAllowance>,
 }
 
-#[cfg(any(test, feature = "test-rule-count"))]
-thread_local! {
-    pub(crate) static ASSESSMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+#[cfg(feature = "test-rule-count")]
+type RuleCounts = (usize, std::collections::BTreeMap<String, usize>);
+
+#[cfg(feature = "test-rule-count")]
+static ASSESSMENTS: std::sync::Mutex<Vec<(std::thread::ThreadId, usize)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "test-rule-count")]
+static RULE_EXECUTIONS: std::sync::Mutex<Vec<(std::thread::ThreadId, RuleCounts)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "test-rule-count")]
+pub(crate) fn assessment_count() -> usize {
+    let tid = std::thread::current().id();
+    let guard = match ASSESSMENTS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, count) in guard.iter() {
+        if *owner == tid {
+            return *count;
+        }
+    }
+    0
+}
+
+#[cfg(feature = "test-rule-count")]
+fn count_assessment() {
+    let tid = std::thread::current().id();
+    let mut guard = match ASSESSMENTS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, count) in guard.iter_mut() {
+        if *owner == tid {
+            *count += 1;
+            return;
+        }
+    }
+    guard.push((tid, 1));
+}
+
+#[cfg(feature = "test-rule-count")]
+pub(crate) fn rule_execution_count() -> usize {
+    let tid = std::thread::current().id();
+    let guard = match RULE_EXECUTIONS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, (total, _)) in guard.iter() {
+        if *owner == tid {
+            return *total;
+        }
+    }
+    0
+}
+
+#[cfg(feature = "test-rule-count")]
+pub(crate) fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
+    let tid = std::thread::current().id();
+    let guard = match RULE_EXECUTIONS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, (_, by_id)) in guard.iter() {
+        if *owner == tid {
+            return by_id.clone();
+        }
+    }
+    std::collections::BTreeMap::new()
+}
+
+#[cfg(feature = "test-rule-count")]
+pub(crate) fn record_rule_execution(id: &str) {
+    let tid = std::thread::current().id();
+    let mut guard = match RULE_EXECUTIONS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, (total, by_id)) in guard.iter_mut() {
+        if *owner == tid {
+            *total += 1;
+            *by_id.entry(id.to_owned()).or_default() += 1;
+            return;
+        }
+    }
+    let mut by_id = std::collections::BTreeMap::new();
+    by_id.insert(id.to_owned(), 1);
+    guard.push((tid, (1, by_id)));
 }
 
 struct Work(usize);
@@ -43,8 +129,8 @@ impl Work {
 
 /// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
 pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessment<'a> {
-    #[cfg(any(test, feature = "test-rule-count"))]
-    ASSESSMENTS.set(ASSESSMENTS.get() + 1);
+    #[cfg(feature = "test-rule-count")]
+    count_assessment();
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
     let cost = 1usize

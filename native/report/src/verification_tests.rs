@@ -54,7 +54,7 @@ fn published(with_premise: bool) -> Value {
         assumption: None,
         excluded_sources: &[],
     };
-    let result = Verification::of(&run, &Map::from_iter(parts));
+    let result = Verification::of(&run, &Map::from_iter(parts)).expect("valid verification parts");
     serde_json::to_value(result).unwrap_or(Value::Null)
 }
 
@@ -108,7 +108,8 @@ fn grouped(reasons: &[(&str, &str)]) -> Value {
     let Value::Object(parts) = parts else {
         return Value::Null;
     };
-    serde_json::to_value(Verification::of(&run, &parts)).unwrap_or(Value::Null)
+    let result = Verification::of(&run, &parts).expect("valid verification parts");
+    serde_json::to_value(result).unwrap_or(Value::Null)
 }
 
 #[test]
@@ -150,4 +151,30 @@ fn imports_of_missing_packages_are_counted_by_package_and_paths_are_no_package()
         grouped(&[("source_resolution_gap", "Unresolved module: ../up")])["missing_packages"],
         Value::Null
     );
+}
+
+#[test]
+fn malformed_verification_parts_return_explicit_error_and_non_verification_returns_none() {
+    let publication = RulePublication::default();
+    let run = Run {
+        status: Conformity::Pass,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let discovery = json!({"mode": "discovery", "locations": "ignored"})
+        .as_object()
+        .cloned()
+        .unwrap();
+    assert!(Verification::of(&run, &discovery).unwrap().is_none());
+
+    let malformed = json!({"mode": "verification", "locations": "not-a-map"})
+        .as_object()
+        .cloned()
+        .unwrap();
+    assert!(matches!(
+        Verification::of(&run, &malformed),
+        Err(crate::engine_frame::FrameError::Encode(_))
+    ));
 }

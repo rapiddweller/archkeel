@@ -260,24 +260,22 @@ impl Ruling {
     pub fn frame<P: Serialize>(&self, parts: &P) -> Result<EngineFrame, FrameError> {
         let ruling = serde_json::to_value(self);
         let reasons = serde_json::to_value(&self.unsupported);
-        let parts_json = serde_json::to_value(parts);
-        let verification = parts_json
-            .as_ref()
-            .ok()
-            .and_then(Value::as_object)
-            .and_then(|parts| {
-                crate::verification::Verification::of(
-                    &crate::verification::Run {
-                        status: self.status,
-                        scope: &self.scope,
-                        publication: &self.publication,
-                        assumption: self.premise.as_deref(),
-                        excluded_sources: &self.excluded_sources,
-                    },
-                    parts,
-                )
-            });
-        crate::engine_frame::write(ruling, reasons, parts, verification)
+        let parts_json =
+            serde_json::to_value(parts).map_err(|error| FrameError::Encode(error.to_string()))?;
+        let Value::Object(parts_map) = &parts_json else {
+            return Err(FrameError::NotAnObject);
+        };
+        let verification = crate::verification::Verification::of(
+            &crate::verification::Run {
+                status: self.status,
+                scope: &self.scope,
+                publication: &self.publication,
+                assumption: self.premise.as_deref(),
+                excluded_sources: &self.excluded_sources,
+            },
+            parts_map,
+        )?;
+        crate::engine_frame::write(ruling, reasons, &parts_json, verification)
     }
 }
 
@@ -290,6 +288,7 @@ pub fn render_ruling(
     keep_links: bool,
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
     let (evaluated, run) = evaluated.into_parts();
+    let (rule_rows, uml, builtins, approvals) = evaluated.into_parts();
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
     let mut rows = Rows::default();
     let mut gaps = named.rules;
@@ -298,21 +297,14 @@ pub fn render_ruling(
         .fixed_runtime_load
         .as_ref()
         .map(FixedRuntimeLoadRule::windows_id);
-    let edge_links = collect_rules(
-        &mut rows,
-        &evaluated.rules,
-        &mut gaps,
-        &mut doors,
-        keep_links,
-    )?;
-    if let Some((id, uml)) = evaluated.uml {
+    let edge_links = collect_rules(&mut rows, &rule_rows, &mut gaps, &mut doors, keep_links)?;
+    if let Some((id, uml)) = uml {
         rows.uml(id, uml, &mut gaps)?;
     }
     let mut fixed_runtime_load = None;
-    if let Some((rule, (inventory, load))) = named.fixed_runtime_load.zip(evaluated.builtins) {
+    if let Some((rule, (inventory, load))) = named.fixed_runtime_load.zip(builtins) {
         let model = observed.map(ModelTree::root).and_then(|model| {
-            evaluated
-                .approvals
+            approvals
                 .get(&model.serial())
                 .map(|approvals| (model, approvals))
         });

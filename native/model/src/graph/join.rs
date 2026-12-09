@@ -372,44 +372,25 @@ impl Graph {
         let (module_edges, package_edges) = edges::of_names(&names, &imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let static_facades = parts[0].observed().analysis().static_facade_reexports;
+        let mut observed = joined_observed(&parts);
+        let static_facades = observed.analysis().static_facade_reexports;
         let cycles =
             cycles::from_imports(&modules, &packages, &imports, &settings, |_| static_facades);
-        let observed = joined_observed(&parts);
+        super::pair_cycles::measure_module_cycles(
+            &mut observed.pair_gaps,
+            &names,
+            &modules,
+            &packages,
+            &imports,
+            static_facades,
+        );
         // The system is linked only when every part is: one saved reply cannot lend its coverage to the others.
         let linked = parts.iter().all(Graph::linked);
         let lost_reach = parts.iter().any(|part| {
             !part.trojan_horses.applied().is_empty() || !part.trojan_horses.problems().is_empty()
         });
-        let mut named = imports::Names::default();
-        let mut builtins: Vec<String> = Vec::new();
-        let (mut incomplete, mut gaps, mut windows, mut loads, mut unresolved) = (
-            Vec::new(),
-            Vec::new(),
-            std::collections::BTreeMap::new(),
-            Vec::new(),
-            Vec::new(),
-        );
-        let (mut constructs, mut published) = (Vec::new(), Some(Vec::new()));
-        for part in parts {
-            named.extend(part.names);
-            constructs.push(part.constructs);
-            published = published.zip(part.published).map(|(mut all, items)| {
-                all.extend(items);
-                all
-            });
-            let new: Vec<String> = part
-                .builtins
-                .into_iter()
-                .filter(|builtin| !builtins.contains(builtin))
-                .collect();
-            builtins.extend(new);
-            incomplete.extend(part.incomplete);
-            gaps.extend(part.gaps);
-            windows.extend(part.windows);
-            loads.extend(part.fixed_runtime_loads);
-            unresolved.extend(part.unresolved_imports);
-        }
+        let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
+            merge_part_fields(parts);
         Ok(Graph {
             modules,
             packages,
@@ -431,7 +412,7 @@ impl Graph {
             cycles,
             observed,
             builtins,
-            constructs: Constructs::joined(constructs),
+            constructs,
             symbols: None,
             written_doors: None,
             configuration_imports: None,
@@ -445,6 +426,62 @@ impl Graph {
     }
 }
 
+#[allow(clippy::type_complexity)]
+fn merge_part_fields(
+    parts: Vec<Graph>,
+) -> (
+    imports::Names,
+    Vec<String>,
+    Vec<crate::coverage::Incomplete>,
+    Vec<crate::gaps::CoverageGap>,
+    std::collections::BTreeMap<String, crate::gaps::Window>,
+    Vec<crate::FixedRuntimeLoad>,
+    Vec<crate::imports::UnresolvedImport>,
+    Constructs,
+    Option<Vec<crate::published_items::PublicItem>>,
+) {
+    let mut named = imports::Names::default();
+    let mut builtins: Vec<String> = Vec::new();
+    let (mut incomplete, mut gaps, mut windows, mut loads, mut unresolved) = (
+        Vec::new(),
+        Vec::new(),
+        std::collections::BTreeMap::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let (mut constructs, mut published) = (Vec::new(), Some(Vec::new()));
+    for part in parts {
+        named.extend(part.names);
+        constructs.push(part.constructs);
+        published = published.zip(part.published).map(|(mut all, items)| {
+            all.extend(items);
+            all
+        });
+        let new: Vec<String> = part
+            .builtins
+            .into_iter()
+            .filter(|builtin| !builtins.contains(builtin))
+            .collect();
+        builtins.extend(new);
+        incomplete.extend(part.incomplete);
+        gaps.extend(part.gaps);
+        windows.extend(part.windows);
+        loads.extend(part.fixed_runtime_loads);
+        unresolved.extend(part.unresolved_imports);
+    }
+    (
+        named,
+        builtins,
+        incomplete,
+        gaps,
+        windows,
+        loads,
+        unresolved,
+        Constructs::joined(constructs),
+        published,
+    )
+}
+
 #[cfg(test)]
 #[path = "join_tests.rs"]
-mod tests;
+pub(super) mod tests;

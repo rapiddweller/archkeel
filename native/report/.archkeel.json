@@ -58,58 +58,28 @@
       "operations": [
         {
           "name": "answer_sections",
-          "binding": "native.archkeel_report.sections:answer_sections"
-        },
-        {
-          "name": "answer_sections_archkeel_report",
           "binding": "native.archkeel_report:answer_sections"
         },
         {
           "name": "explorer_parts",
-          "binding": "native.archkeel_report.explorer:explorer_parts"
-        },
-        {
-          "name": "explorer_parts_archkeel_report",
           "binding": "native.archkeel_report:explorer_parts"
         },
         {
           "name": "project_topology",
-          "binding": "native.archkeel_report.topology_projection:project_topology"
-        },
-        {
-          "name": "project_topology_archkeel_report",
           "binding": "native.archkeel_report:project_topology"
         },
         {
           "name": "render_ruling",
-          "binding": "native.archkeel_report.ruling:render_ruling"
-        },
-        {
-          "name": "render_ruling_archkeel_report",
           "binding": "native.archkeel_report:render_ruling"
         },
         {
           "name": "split_sections",
-          "binding": "native.archkeel_report.sections:split_sections"
-        },
-        {
-          "name": "split_sections_archkeel_report",
           "binding": "native.archkeel_report:split_sections"
         }
       ]
     }
   ],
   "types": [
-    {
-      "kind": "opaque",
-      "name": "BuildError",
-      "binding": "native.archkeel_report.build_error:BuildError"
-    },
-    {
-      "kind": "opaque",
-      "name": "Decided",
-      "binding": "native.archkeel_report.report:Decided"
-    },
     {
       "kind": "opaque",
       "name": "EngineFrame",

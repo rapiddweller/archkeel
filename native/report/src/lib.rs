@@ -75,7 +75,6 @@
 #![deny(unreachable_pub)]
 
 mod construct;
-pub use construct::construct_row;
 
 #[cfg(test)]
 mod construct_replay_tests;

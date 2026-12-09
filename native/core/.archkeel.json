@@ -88,18 +88,13 @@
     },
     {
       "component": "native-report",
-      "rationale": "core publishes the result only through the report crate: answer_sections, answer_sections_archkeel_report, explorer_parts, explorer_parts_archkeel_report, project_topology, project_topology_archkeel_report, render_ruling, render_ruling_archkeel_report, split_sections, split_sections_archkeel_report.",
+      "rationale": "core publishes the result only through the report crate: answer_sections, explorer_parts, project_topology, render_ruling, split_sections.",
       "through": [
         "public.answer_sections",
-        "public.answer_sections_archkeel_report",
         "public.explorer_parts",
-        "public.explorer_parts_archkeel_report",
         "public.project_topology",
-        "public.project_topology_archkeel_report",
         "public.render_ruling",
-        "public.render_ruling_archkeel_report",
-        "public.split_sections",
-        "public.split_sections_archkeel_report"
+        "public.split_sections"
       ],
       "decided_by": "agent"
     },

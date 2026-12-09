@@ -212,7 +212,10 @@ impl Entity {
 
 /// A closed contract value of a recorded word, or `None` for a word outside it.
 pub(crate) fn parse<T: serde::de::DeserializeOwned>(word: &str) -> Option<T> {
-    serde_json::from_value(serde_json::Value::String(word.to_owned())).ok()
+    use serde::de::IntoDeserializer;
+    let deserializer: serde::de::value::StrDeserializer<'_, serde::de::value::Error> =
+        word.into_deserializer();
+    T::deserialize(deserializer).ok()
 }
 
 pub(crate) fn nullable<T: Clone>(value: &Nullable<T>) -> Option<T> {

@@ -62,12 +62,11 @@ pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
 
 /// The profile limits that hold one rule: its own capability and any symbol capability it reads.
 pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
-    let contract = model.contract();
     let mut limits = Vec::new();
     for evidence in non_written_evidence(model, rule) {
         let mut found = own_limit(rule, evidence);
         found.extend(
-            symbol_readers(contract, rule)
+            symbol_readers_for(model.contract(), rule, Some((model, evidence)))
                 .into_iter()
                 .filter_map(|subject| symbol_limit(evidence, &subject)),
         );
@@ -345,13 +344,14 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
 
 /// The subjects held when the linked collector cannot supply dependency symbols (AD-500).
 pub(crate) fn stated_holds(model: &Model, rule: &Rule) -> Vec<String> {
-    let contract = model.contract();
     let mut held: Vec<String> = Vec::new();
     for evidence in non_written_evidence(model, rule) {
         let stated = evidence
             .observed()
             .profile_limits()
-            .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated));
+            .map_or_else(Vec::new, |stated| {
+                stated_readers_for(model.contract(), rule, stated, Some((model, evidence)))
+            });
         for subject in stated {
             if !held.contains(&subject) {
                 held.push(subject);
@@ -361,43 +361,80 @@ pub(crate) fn stated_holds(model: &Model, rule: &Rule) -> Vec<String> {
     held
 }
 
-/// `stated_holds` for the statements of one linked collector.
+/// Whether `component` owns modules in `evidence` in a mixed-profile graph.
+/// Unobserved components stay conservative so a missing scan never yields a false PASS.
+fn component_in_evidence(model: &Model, component: &Component, evidence: &Graph) -> bool {
+    if !model.graph().is_mixed() {
+        return true;
+    }
+    let Some((cid, _)) = model
+        .components()
+        .iter()
+        .find(|(_, item)| item.id() == component.id())
+    else {
+        return true;
+    };
+    let mut found = Vec::new();
+    let matched = component_evidence(model, cid, component, &mut found);
+    !matched || found.is_empty() || found.iter().any(|graph| std::ptr::eq(*graph, evidence))
+}
+
+fn rule_in_evidence(model: &Model, other: &Rule, evidence: &Graph) -> bool {
+    !model.graph().is_mixed()
+        || rule_evidence(model, other)
+            .iter()
+            .any(|graph| std::ptr::eq(*graph, evidence))
+}
+
+#[cfg(test)]
 fn stated_readers(contract: &Contract, rule: &Rule, stated: ProfileLimits) -> Vec<String> {
+    stated_readers_for(contract, rule, stated, None)
+}
+
+fn stated_readers_for(
+    contract: &Contract,
+    rule: &Rule,
+    stated: ProfileLimits,
+    scope: Option<(&Model, &Graph)>,
+) -> Vec<String> {
     if stated.dependency_symbols != LimitSupport::Unsupported {
         return Vec::new();
     }
     // AD-749: a stated publication surface gives the interface rule each `public` symbol entry.
-    // `interface_crossings` still drops each import that a `target_symbol` rule rejects, and that
-    // verdict reads the names of every dependency, so such a rule still holds it.
     if reads(rule) == Reads::Interface && stated.publication_surface == LimitSupport::Supported {
-        return selectors(contract).collect();
+        return selectors_in(contract, scope).collect();
     }
-    symbol_readers(contract, rule)
+    symbol_readers_for(contract, rule, scope)
 }
 
-/// The symbol selectors of the contract that the evaluation of `rule` reads (`reads`), by
-/// its subject: a `target_symbol` rule, a component with a `through` symbol port or a component
-/// with a `public` symbol entry. Each other kind reads no symbol fact.
+#[cfg(test)]
 fn symbol_readers(contract: &Contract, rule: &Rule) -> Vec<String> {
-    let components = contract.components();
-    let ports = || {
-        components
+    symbol_readers_for(contract, rule, None)
+}
+
+fn symbol_readers_for(
+    contract: &Contract,
+    rule: &Rule,
+    scope: Option<(&Model, &Graph)>,
+) -> Vec<String> {
+    let pick = |wanted: fn(&Component) -> bool| {
+        contract
+            .components()
             .iter()
-            .filter(|c| has_symbol_port(c))
+            .filter(|c| wanted(c) && scope.is_none_or(|(m, ev)| component_in_evidence(m, c, ev)))
             .map(|c| c.id().as_text().to_owned())
-    };
-    let publics = || {
-        components
-            .iter()
-            .filter(|c| has_symbol_public(c))
-            .map(|c| c.id().as_text().to_owned())
+            .collect::<Vec<_>>()
     };
     match reads(rule) {
-        Reads::OwnSymbol => vec![archkeel_contract::head_of(rule).id().as_text().to_owned()],
-        Reads::Ports => ports().collect(),
-        Reads::Interface => publics().chain(selectors(contract)).collect(),
-        // AD-670: without the names of the imports, every item would look unused.
-        Reads::Published => vec![archkeel_contract::head_of(rule).id().as_text().to_owned()],
+        Reads::OwnSymbol | Reads::Published => {
+            vec![archkeel_contract::head_of(rule).id().as_text().to_owned()]
+        }
+        Reads::Ports => pick(has_symbol_port),
+        Reads::Interface => {
+            let mut found = pick(has_symbol_public);
+            found.extend(selectors_in(contract, scope));
+            found
+        }
         Reads::Constructs | Reads::Edges => Vec::new(),
     }
 }
@@ -419,12 +456,17 @@ fn has_symbol_port(component: &Component) -> bool {
         .any(|entry| entry.as_text().contains(':'))
 }
 
-/// The id of each `target_symbol` rule of the contract, in contract order.
-fn selectors(contract: &Contract) -> impl Iterator<Item = String> + '_ {
+fn selectors_in<'a>(
+    contract: &'a Contract,
+    scope: Option<(&'a Model, &'a Graph)>,
+) -> impl Iterator<Item = String> + 'a {
     contract
         .rules()
         .iter()
-        .filter(|other| reads(other) == Reads::OwnSymbol)
+        .filter(move |other| {
+            reads(other) == Reads::OwnSymbol
+                && scope.is_none_or(|(m, ev)| rule_in_evidence(m, other, ev))
+        })
         .map(|other| archkeel_contract::head_of(other).id().as_text().to_owned())
 }
 

@@ -167,7 +167,7 @@ pub(crate) fn rule_allowances(
     rows: &archkeel_eval::RunRows<'_>,
 ) -> BTreeMap<String, Reason> {
     let mut found = Found::default();
-    for (place, (model, outcomes)) in paths.iter().zip(&rows.rules) {
+    for (place, (model, outcomes)) in paths.iter().zip(rows.rules()) {
         for (position, (rule, outcome)) in model.contract().rules().iter().zip(outcomes).enumerate()
         {
             let id = archkeel_contract::head_of(rule).id().as_text();

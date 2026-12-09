@@ -26,7 +26,7 @@ pub(crate) mod uri;
 mod workspace;
 
 use archkeel_facts::envelope::{Coverage, Evidence, FileFact, Input, Target};
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 use archkeel_facts::ids::FactId;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
@@ -39,7 +39,7 @@ use crate::pytext::is_blank;
 use crate::records::{discovery_gaps, file_evidence, inputs, parse_gaps};
 use crate::syntax::DirectiveKind;
 use index::{Index, Kind};
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 use names::NamedGap;
 use names::{GapName, Gaps, Place};
 
@@ -75,7 +75,7 @@ pub(crate) struct Survey {
     /// Sorted by id.
     pub unknowns: Vec<Record<GapFact>>,
     /// The survey gaps of `unknowns` with their names, sorted by id.
-    #[cfg(any(test, feature = "dump"))]
+    #[cfg(test)]
     pub named: Vec<NamedGap>,
     /// The coverage of the survey, with its gaps.
     pub coverage: Coverage,
@@ -125,7 +125,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         })
         .collect();
     let unknowns: Vec<Record<GapFact>> = gaps.records.into_values().collect();
-    #[cfg(any(test, feature = "dump"))]
+    #[cfg(test)]
     let named = gaps
         .named
         .into_iter()
@@ -152,7 +152,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         imports: built.imports,
         targets: built.targets,
         unknowns,
-        #[cfg(any(test, feature = "dump"))]
+        #[cfg(test)]
         named,
         evidence: gaps.evidence.into_values().collect(),
     })
@@ -269,7 +269,7 @@ fn file_facts(index: &Index<'_>, gaps: &mut Gaps) -> Vec<FileFact> {
 }
 
 /// Each edge as `<source module> import|export <target module>`, sorted.
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 pub(crate) fn edge_rows(found: &Survey) -> Vec<String> {
     let mut rows: Vec<String> = found
         .imports
@@ -291,7 +291,7 @@ pub(crate) fn edge_rows(found: &Survey) -> Vec<String> {
 }
 
 /// The count of the gaps by survey name, or by problem kind for a gap without a name.
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 pub(crate) fn gap_rows(found: &Survey) -> std::collections::BTreeMap<String, usize> {
     let mut rows = std::collections::BTreeMap::new();
     for record in &found.unknowns {

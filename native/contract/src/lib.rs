@@ -89,10 +89,9 @@ mod unused_public;
 pub mod window_patterns;
 mod words;
 
-pub use canonical::canonical_bytes;
 #[cfg(feature = "test-parse-count")]
 pub use contract::parse_count;
-pub use document::{declared_premise_id, declared_premises, Contract};
+pub use document::{declared_premise_id, Contract};
 pub use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;

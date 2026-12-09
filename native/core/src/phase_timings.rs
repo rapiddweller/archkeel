@@ -18,9 +18,38 @@ use std::time::Duration;
 /// The protocol word of the timings line.
 const PROTOCOL: &str = "archkeel-core-timings-1";
 
-thread_local! {
-    static LAST_PREPARE_BREAKDOWN: std::cell::Cell<Option<(Duration, Duration)>> =
-        const { std::cell::Cell::new(None) };
+type PrepareSlot = (std::thread::ThreadId, Option<(Duration, Duration)>);
+
+static LAST_PREPARE_BREAKDOWN: std::sync::Mutex<Vec<PrepareSlot>> =
+    std::sync::Mutex::new(Vec::new());
+
+fn set_prepare_breakdown(value: Option<(Duration, Duration)>) {
+    let tid = std::thread::current().id();
+    let mut guard = match LAST_PREPARE_BREAKDOWN.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, slot) in guard.iter_mut() {
+        if *owner == tid {
+            *slot = value;
+            return;
+        }
+    }
+    guard.push((tid, value));
+}
+
+fn get_prepare_breakdown() -> Option<(Duration, Duration)> {
+    let tid = std::thread::current().id();
+    let guard = match LAST_PREPARE_BREAKDOWN.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, slot) in guard.iter() {
+        if *owner == tid {
+            return *slot;
+        }
+    }
+    None
 }
 
 /// The time of each phase of one scan, or of the sum of the parts of a system run.
@@ -41,17 +70,17 @@ pub(crate) struct Phases {
 impl Phases {
     /// Record the split between repository/contract preparation and compiler-facts preparation.
     pub(crate) fn record_prepare_breakdown(repo: Duration, producer: Duration) {
-        LAST_PREPARE_BREAKDOWN.with(|slot| slot.set(Some((repo, producer))));
+        set_prepare_breakdown(Some((repo, producer)));
     }
 
     /// Clear any recorded preparation breakdown before a new scan starts on this thread.
     pub(crate) fn clear_prepare_breakdown() {
-        LAST_PREPARE_BREAKDOWN.with(|slot| slot.set(None));
+        set_prepare_breakdown(None);
     }
 
     /// Return `(repository, producer)` preparation times matching `self.prepare`.
     pub(crate) fn prepare_breakdown(&self) -> (Duration, Duration) {
-        match LAST_PREPARE_BREAKDOWN.get() {
+        match get_prepare_breakdown() {
             Some((repo, producer)) if repo.saturating_add(producer) == self.prepare => {
                 (repo, producer)
             }
@@ -62,9 +91,7 @@ impl Phases {
     /// Return `(repo_prepare, producer_prepare)` from the most recent timed scan on this thread.
     #[cfg(test)]
     pub(crate) fn last_prepare_breakdown() -> (Duration, Duration) {
-        LAST_PREPARE_BREAKDOWN
-            .get()
-            .unwrap_or((Duration::ZERO, Duration::ZERO))
+        get_prepare_breakdown().unwrap_or((Duration::ZERO, Duration::ZERO))
     }
     /// The evaluation and rendering phases between the supplied monotonic times.
     #[cfg_attr(

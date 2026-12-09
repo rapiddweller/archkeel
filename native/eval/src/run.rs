@@ -144,15 +144,36 @@ fn run_verdict(
 
 /// The rule results that the core collects for the run decision.
 pub struct RunRows<'m> {
-    /// The outcomes of each model of the tree: root first, then each mount.
-    pub rules: Vec<(&'m Model, Vec<Outcome>)>,
-    /// The result of the UML comparison, or the gap that prevented it.
-    pub uml: Option<(String, Result<UmlResult, Reason>)>,
-    /// The window inventory and fixed runtime load decisions.
-    pub builtins: Option<(Inventory, RuntimeLoad<'m>)>,
-    /// The window approval judgments, keyed by their model serial within this run.
-    pub approvals: BTreeMap<u64, WindowApprovals>,
+    pub(crate) rules: Vec<(&'m Model, Vec<Outcome>)>,
+    pub(crate) uml: Option<(String, Result<UmlResult, Reason>)>,
+    pub(crate) builtins: Option<(Inventory, RuntimeLoad<'m>)>,
+    pub(crate) approvals: BTreeMap<u64, WindowApprovals>,
     pub(crate) coverage: BTreeMap<u64, (Vec<Reason>, bool)>,
+}
+
+impl<'m> RunRows<'m> {
+    /// The outcomes of each model of the tree: root first, then each mount.
+    pub fn rules(&self) -> &[(&'m Model, Vec<Outcome>)] {
+        &self.rules
+    }
+
+    /// True when the run includes a UML comparison result.
+    pub fn has_uml(&self) -> bool {
+        self.uml.is_some()
+    }
+
+    /// Consume the rows into their evaluated parts for report rendering.
+    #[allow(clippy::type_complexity)]
+    pub fn into_parts(
+        self,
+    ) -> (
+        Vec<(&'m Model, Vec<Outcome>)>,
+        Option<(String, Result<UmlResult, Reason>)>,
+        Option<(Inventory, RuntimeLoad<'m>)>,
+        BTreeMap<u64, WindowApprovals>,
+    ) {
+        (self.rules, self.uml, self.builtins, self.approvals)
+    }
 }
 
 /// One run verdict bound to the exact rule results that eval aggregated.

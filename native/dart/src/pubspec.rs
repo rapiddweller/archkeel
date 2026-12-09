@@ -19,17 +19,6 @@ pub(crate) enum SdkState {
     Invalid,
 }
 
-impl SdkState {
-    #[cfg(feature = "dump")]
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            SdkState::Declared => "declared",
-            SdkState::Missing => "requirement_missing",
-            SdkState::Invalid => "requirement_invalid",
-        }
-    }
-}
-
 /// The metadata of one `pubspec.yaml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pubspec {

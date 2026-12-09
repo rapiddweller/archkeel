@@ -27,10 +27,6 @@ mod tree;
 mod unicode_tables;
 mod work;
 
-// The test-only dump of the parity tools; the release build has no dump (AD-323).
-#[cfg(feature = "dump")]
-pub mod dump;
-
 pub use import_survey::claims::check;
 pub use import_survey::reply::decode;
 pub use import_survey::reply::typed_reply;
@@ -38,11 +34,7 @@ pub use pubspec::package_name;
 
 /// The test features of this build. A build with one of them is refused by `archkeel-collect`
 /// (AD-406). The release build has none.
-pub const TEST_FEATURES: &[&str] = if cfg!(feature = "dump") {
-    &["dump"]
-} else {
-    &[]
-};
+pub const TEST_FEATURES: &[&str] = &[];
 
 /// The version and the workspace code digest that `build.rs` records, and the compiler.
 const BUILD: (&str, &str) = (env!("ARCHKEEL_VERSION"), env!("ARCHKEEL_CODE_DIGEST"));

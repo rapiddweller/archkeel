@@ -17,7 +17,7 @@ use crate::rule::{body_of, head_of, kind_of, Rule};
 use crate::words::spelling;
 
 /// The canonical bytes of a contract.
-pub fn canonical_bytes(contract: &Contract) -> Vec<u8> {
+pub(crate) fn canonical_bytes(contract: &Contract) -> Vec<u8> {
     let mut root = Map::new();
     root.insert("components".to_owned(), value(&contract.components));
     let rules = contract.rules.iter().map(rule).collect();

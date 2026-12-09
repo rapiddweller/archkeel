@@ -27,17 +27,6 @@ record!(
     }
 );
 
-/// The names of the premises that `contract` declares, in contract order.
-pub fn declared_premises(contract: &Contract) -> Vec<PremiseName> {
-    let mut names: Vec<PremiseName> = Vec::new();
-    if let Some(declarations) = &contract.declarations {
-        for premise in &declarations.premises {
-            names.push(premise.name);
-        }
-    }
-    names
-}
-
 /// The contract ID of a named premise, if the contract declares it.
 pub fn declared_premise_id(contract: &Contract, name: PremiseName) -> Option<&str> {
     contract

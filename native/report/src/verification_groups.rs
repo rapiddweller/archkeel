@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::rule_publication::RulePublication;
@@ -174,22 +174,6 @@ struct PatternRow {
     expected: usize,
 }
 
-/// The fields of a published window that this result reads.
-#[derive(Deserialize)]
-struct PublishedRow {
-    id: String,
-    cause: String,
-    action: String,
-    #[serde(default)]
-    diagnosis: Option<Value>,
-    #[serde(default)]
-    evidence: Vec<String>,
-    #[serde(default)]
-    file: Option<String>,
-    #[serde(default)]
-    line: Option<i64>,
-}
-
 pub(super) fn window_rows(
     publication: &RulePublication,
     places: &BTreeMap<String, Place>,
@@ -198,9 +182,8 @@ pub(super) fn window_rows(
         .windows
         .iter()
         .flat_map(|(rule, rows)| rows.iter().map(move |row| (rule, row)))
-        .filter_map(|(rule, row)| {
-            let value = serde_json::to_value(row).ok()?;
-            let own: PublishedRow = serde_json::from_value(value).ok()?;
+        .map(|(rule, row)| {
+            let own = &row.observed;
             let mut locations: Vec<Located> = own
                 .evidence
                 .iter()
@@ -208,9 +191,9 @@ pub(super) fn window_rows(
                 .map(Located::of)
                 .collect();
             if locations.is_empty() {
-                if let (Some(path), Some(line)) = (own.file, own.line) {
+                if let (Some(path), Some(line)) = (own.file.as_ref(), own.line) {
                     locations.push(Located {
-                        path,
+                        path: path.clone(),
                         line,
                         column: None,
                         end_line: None,
@@ -224,18 +207,16 @@ pub(super) fn window_rows(
                 approved_by: decision.approved_by.clone(),
                 pattern_id: decision.pattern_id.clone(),
             });
-            Some(WindowRow {
+            WindowRow {
                 rule: rule.clone(),
-                id: own.id,
-                cause: own.cause,
-                diagnosis: own
-                    .diagnosis
-                    .and_then(|word| word.as_str().map(str::to_owned)),
-                action: own.action,
+                id: own.id.clone(),
+                cause: own.cause.clone(),
+                diagnosis: own.diagnosis_word().map(str::to_owned),
+                action: own.action.to_owned(),
                 locations,
                 open: approval.is_none(),
                 approval,
-            })
+            }
         })
         .collect()
 }
@@ -246,11 +227,7 @@ pub(super) fn window_rules(publication: &RulePublication) -> Vec<WindowRule> {
         .windows
         .values()
         .flatten()
-        .filter_map(|row| {
-            let value = serde_json::to_value(row).ok()?;
-            let id = value.get("id")?.as_str()?.to_owned();
-            Some((id, row.approval().is_some()))
-        })
+        .map(|row| (row.observed.id.clone(), row.approval().is_some()))
         .collect();
     let rules: std::collections::BTreeSet<&String> = publication
         .windows

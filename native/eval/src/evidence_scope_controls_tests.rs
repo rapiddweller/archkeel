@@ -389,3 +389,95 @@ fn signature_conformity_scoped_to_python_bindings_ignores_unrelated_rust_gaps() 
     }
     let _ = EvidenceId::new("EVD-op");
 }
+
+fn evaluate_mixed_ts_rust_symbol_ports(ts_has_symbol_port: bool) -> Vec<crate::Outcome> {
+    use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
+    let mut root = node("sys");
+    root["rules"] = json!([rule("REQUIRES", "complete_requires", json!({}))]);
+    let (mut rs_a, mut rs_b, mut ts_a, mut ts_b) =
+        (node("rs_a"), node("rs_b"), node("ts_a"), node("ts_b"));
+    rs_a["requires"] = json!([{"component": "rs_b", "rationale": "r", "through": ["public.op"]}]);
+    rs_b["provides"] =
+        json!([{"id": "public", "operations": [{"name": "op", "binding": "native.rs_b:op"}]}]);
+    if ts_has_symbol_port {
+        ts_a["requires"] =
+            json!([{"component": "ts_b", "rationale": "r", "through": ["public.fn"]}]);
+        ts_b["provides"] =
+            json!([{"id": "public", "operations": [{"name": "fn", "binding": "tsapp.b:fn"}]}]);
+    }
+    let root_bytes = root.to_string().into_bytes();
+    let contract = tree(&[
+        ("", root),
+        ("rs/a", rs_a),
+        ("rs/b", rs_b),
+        ("ts/a", ts_a),
+        ("ts/b", ts_b),
+    ])
+    .expect("tree")
+    .comparison()
+    .clone();
+    let derive = |reply, ns: &str, profile: Profile, dir: &str| {
+        let ingested = archkeel_store::ingest_typed(reply).expect("reply");
+        let settings = Settings::new(ns.to_owned(), profile.as_str().to_owned(), vec![])
+            .with_roots(vec![dir.to_owned()])
+            .with_producer(Producer::Trusted)
+            .with_contract_source(CONTRACT_PATH, &root_bytes);
+        Graph::derive(&ingested, settings).expect("graph")
+    };
+    let rs_reply = base_reply(
+        Profile::Rust,
+        "rs",
+        &[
+            ("FILE-rs-a", "rs/a/lib.rs", "native.rs_a", "native"),
+            ("FILE-rs-b", "rs/b/lib.rs", "native.rs_b", "native"),
+        ],
+    );
+    let mut ts_reply = base_reply(
+        Profile::TypeScript,
+        "ts",
+        &[
+            ("FILE-ts-a", "ts/a/index.ts", "tsapp.a", "tsapp"),
+            ("FILE-ts-b", "ts/b/index.ts", "tsapp.b", "tsapp"),
+        ],
+    );
+    ts_reply
+        .facts
+        .capabilities
+        .resolution_features
+        .retain(|f| f != "script-globals-v1");
+    for entry in &mut ts_reply.facts.validation.registered {
+        entry.features.retain(|f| f != "script-globals-v1");
+    }
+    ts_reply.facts.profile_limits = Some(ProfileLimits {
+        dependency_symbols: LimitSupport::Unsupported,
+        interface_boundary: LimitSupport::Supported,
+        publication_surface: LimitSupport::Supported,
+    });
+    let graph = Graph::join(vec![
+        derive(rs_reply, "native", Profile::Rust, "rs"),
+        derive(ts_reply, "tsapp", Profile::TypeScript, "ts"),
+    ])
+    .expect("profiles join");
+    let model = Model::of_directories(&contract, graph, None)
+        .map_err(|r| r.1)
+        .expect("model");
+    crate::evaluate(&model, None)
+}
+
+#[test]
+fn ts_unsupported_dependency_symbols_holds_ts_ports_only_never_rust_components() {
+    let rust_only = evaluate_mixed_ts_rust_symbol_ports(false);
+    assert_eq!(verdict(&rust_only, "REQUIRES"), ("PASS".to_owned(), None));
+
+    let both = evaluate_mixed_ts_rust_symbol_ports(true);
+    assert_eq!(verdict(&both, "REQUIRES").0, "UNKNOWN");
+    let req = crate::tree_tests::find(&both, "REQUIRES").expect("REQUIRES outcome");
+    let holds: Vec<String> = req
+        .result()
+        .holds()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(holds.iter().any(|h| h.contains("ts_a")), "got: {holds:?}");
+    assert!(holds.iter().all(|h| !h.contains("rs_a")), "got: {holds:?}");
+}

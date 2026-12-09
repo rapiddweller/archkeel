@@ -38,8 +38,11 @@ pub(crate) fn root_resolution_count() -> usize {
     crate::identity::prep_count::get(&ROOT_RESOLUTION_COUNT)
 }
 
-#[cfg_attr(unix, path = "repository_directory_unix.rs")]
-#[cfg_attr(not(unix), path = "repository_directory.rs")]
+#[cfg(unix)]
+#[path = "repository_directory_unix.rs"]
+mod directory;
+#[cfg(not(unix))]
+#[path = "repository_directory.rs"]
 mod directory;
 pub use directory::{ContractDirectories, DirectoryReadError};
 

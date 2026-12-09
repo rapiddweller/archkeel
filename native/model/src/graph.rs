@@ -176,7 +176,8 @@ impl Graph {
         pair_cycles::measure_module_cycles(
             &mut observed.pair_gaps,
             &names,
-            &facts.files,
+            &modules,
+            &packages,
             &split.imports,
             static_facades,
         );

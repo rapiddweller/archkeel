@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::data::{GapEffect, RuntimeSiteKind};
 use archkeel_facts::envelope::{Coverage, Facts};
-use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::indirect_calls::{IndirectCalls, IndirectSite};
 use archkeel_facts::{GapFact, Record, Section};
@@ -95,6 +94,13 @@ pub struct Window {
     /// The kind of evidence that keeps this window open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diagnosis: Option<WindowDiagnosis>,
+}
+
+impl Window {
+    /// The published diagnosis word for this window, when present.
+    pub fn diagnosis_word(&self) -> Option<&'static str> {
+        self.diagnosis.map(WindowDiagnosis::as_str)
+    }
 }
 
 /// The source observation cited by a runtime window.
@@ -254,7 +260,7 @@ fn indirect_window_id(site: &IndirectSite) -> Option<String> {
 
 /// The source identity of an indirect call site in the compiler receipt.
 pub fn indirect_anchor(site: &IndirectSite) -> Option<String> {
-    Some(sha256_hex(&serde_json::to_vec(site).ok()?))
+    site.digest()
 }
 
 fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
@@ -301,6 +307,14 @@ pub enum WindowDiagnosis {
 impl WindowDiagnosis {
     /// All diagnoses that the rule catalog publishes.
     pub const ALL: &'static [Self] = &[Self::RuntimeSelection, Self::UncheckedFirstHop];
+
+    /// The published snake_case word for this diagnosis.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RuntimeSelection => "runtime_selection",
+            Self::UncheckedFirstHop => "unchecked_first_hop",
+        }
+    }
 
     fn of(gap: &GapFact) -> Self {
         match gap {

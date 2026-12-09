@@ -14,17 +14,17 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::data::GapData;
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 use archkeel_facts::envelope::FileFact;
 use archkeel_facts::envelope::{Evidence, Input, Role};
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::vocab::{Area, EvidenceClass, ExceptionName};
 use archkeel_facts::GapFact;
 use archkeel_facts::Record;
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 use serde_json::{Map, Value};
 
 use crate::discover::{Discovery, Source};
@@ -32,21 +32,15 @@ use crate::pubspec::SdkState;
 use crate::syntax::{ConcernKind, Span, Syntax};
 use archkeel_pytext::splitlines;
 
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 use crate::pytext::is_blank;
 use crate::pytext::rstrip;
 
 /// The reply sections of a discovery.
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 pub(crate) struct Sections {
     /// Sorted by path.
     pub(crate) inputs: Vec<Input>,
-    /// The SHA-256 of the input listing (`SourceInfo.source_digest`).
-    #[cfg_attr(
-        not(feature = "dump"),
-        expect(dead_code, reason = "the dump writes it")
-    )]
-    pub(crate) source_digest: String,
     /// The glob of each scan root.
     pub(crate) scope: Vec<String>,
     pub(crate) files: Vec<FileFact>,
@@ -54,16 +48,11 @@ pub(crate) struct Sections {
     pub(crate) gaps: Vec<Record<GapFact>>,
     /// Sorted by id.
     pub(crate) evidence: Vec<Evidence>,
-    #[cfg_attr(
-        not(feature = "dump"),
-        expect(dead_code, reason = "the dump writes it")
-    )]
-    pub(crate) selected_files: Vec<String>,
 }
 
 /// Build the sections of `discovery` for the scan roots `roots`. `syntax` holds the parse of
 /// each source, in the order of `discovery.sources`.
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 pub(crate) fn sections(discovery: &Discovery, roots: &[String], syntax: &[Syntax]) -> Sections {
     let mut evidence = BTreeMap::new();
     let inputs = inputs(discovery);
@@ -94,17 +83,11 @@ pub(crate) fn sections(discovery: &Discovery, roots: &[String], syntax: &[Syntax
         })
         .collect();
     Sections {
-        source_digest: listing_digest(&inputs),
         inputs,
         scope: roots.iter().map(|root| pattern(root)).collect(),
         files,
         gaps: gaps.into_values().collect(),
         evidence: evidence.into_values().collect(),
-        selected_files: discovery
-            .sources
-            .iter()
-            .map(|source| source.rel_path.clone())
-            .collect(),
     }
 }
 
@@ -284,7 +267,7 @@ pub(crate) fn gap(
     (id, record)
 }
 
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 /// The Python listing: the compact JSON object of each input, joined with no separator.
 pub(crate) fn listing_digest(inputs: &[Input]) -> String {
     let listing: String = inputs
@@ -305,7 +288,7 @@ pub(crate) fn listing_digest(inputs: &[Input]) -> String {
     sha256_hex(listing.as_bytes())
 }
 
-#[cfg(any(test, feature = "dump"))]
+#[cfg(test)]
 pub(crate) fn pattern(root: &str) -> String {
     if root == "." {
         "**/*.dart".to_owned()

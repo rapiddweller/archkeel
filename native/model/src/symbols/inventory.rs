@@ -39,9 +39,7 @@ impl Symbols {
             let inventory = match (found.next(), found.next()) {
                 (Some(inventory), None) => inventory,
                 (None, _) => {
-                    let word = serde_json::to_value(kind).unwrap_or_default();
-                    let word = word.as_str().unwrap_or_default();
-                    return Err(format!("no member inventory holds a {word}"));
+                    return Err(format!("no member inventory holds a {}", kind.word()));
                 }
                 (Some(_), Some(_)) => {
                     return Err("the owner has more than one member inventory of a kind".to_owned());

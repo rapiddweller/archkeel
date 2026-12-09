@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use archkeel_facts::envelope::FileFact;
-
 use crate::condensation::component_members;
+use crate::ids::{ModuleId, PackageId, Table};
 use crate::imports::Import;
+use crate::modules::{Module, Package};
 use crate::observed::ObservedPairGap;
 
 pub(crate) fn endpoints<'g>(
@@ -45,21 +45,29 @@ pub(crate) fn endpoints<'g>(
 /// The module graph is shared by all models of the reply, including the mounted parts.
 pub(crate) fn measure_module_cycles(
     gaps: &mut [ObservedPairGap],
-    modules: &HashSet<&str>,
-    files: &[FileFact],
+    module_names: &HashSet<&str>,
+    modules: &Table<ModuleId, Module>,
+    packages: &Table<PackageId, Package>,
     imports: &[Import],
     is_rust_facade: bool,
 ) {
     if gaps.is_empty() {
         return;
     }
-    let module_packages: HashMap<&str, &str> = files
+    let module_packages: HashMap<&str, &str> = modules
         .iter()
-        .map(|file| (file.module.as_str(), file.package.as_str()))
+        .filter_map(|(_, module)| Some((module.name(), packages.get(module.package())?.name())))
         .collect();
-    let edges = endpoints(gaps, imports, modules, &module_packages, is_rust_facade).collect();
+    let edges = endpoints(
+        gaps,
+        imports,
+        module_names,
+        &module_packages,
+        is_rust_facade,
+    )
+    .collect();
     let cycles = cycles(&edges, |name| {
-        modules.contains(name).then(|| name.to_owned())
+        module_names.contains(name).then(|| name.to_owned())
     });
     let members: Vec<_> = gaps
         .iter()
@@ -120,14 +128,60 @@ pub(crate) fn shared_cycle<N: Ord, M>(
 }
 
 #[cfg(test)]
-#[test]
-fn cycle_candidates_follow_a_deep_chain_without_recursion() {
-    let last = 99_999;
-    let mut chain: BTreeSet<_> = (0..last).map(|node| (node, node + 1)).collect();
-    assert!(cycles(&chain, Some).is_empty());
-    chain.insert((last, 0));
-    assert_eq!(
-        shared_cycle(&cycles(&chain, Some), last, 0).unwrap().len(),
-        last + 1
-    );
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cycle_candidates_follow_a_deep_chain_without_recursion() {
+        let last = 99_999;
+        let mut chain: BTreeSet<_> = (0..last).map(|node| (node, node + 1)).collect();
+        assert!(cycles(&chain, Some).is_empty());
+        chain.insert((last, 0));
+        assert_eq!(
+            shared_cycle(&cycles(&chain, Some), last, 0).unwrap().len(),
+            last + 1
+        );
+    }
+
+    #[test]
+    fn joined_profile_recomputes_pair_gap_module_cycle_across_parts() {
+        let mut part_a = crate::graph::join::tests::first();
+        let mut part_b = crate::graph::join::tests::second();
+        let template = part_a.imports()[0].clone();
+        part_a.imports.clear();
+        let (a_mod, b_mod) = {
+            let mut names = part_a.module_rows().map(|(_, m)| m.name().to_owned());
+            (names.next().unwrap(), names.next().unwrap())
+        };
+        part_a
+            .observed
+            .pair_gaps
+            .push(crate::observed::ObservedPairGap {
+                id: "GAP-AB".to_owned(),
+                source: a_mod.clone(),
+                target: b_mod.clone(),
+                dispatch: false,
+                execution: false,
+                no_name_route: false,
+                module_cycle: None,
+            });
+        part_b.imports.push(Import {
+            source_module: b_mod.clone(),
+            target_module: a_mod.clone(),
+            resolved: crate::imports::Resolved::Local,
+            ..template
+        });
+        let joined = crate::Graph::join(vec![part_a, part_b]).expect("same profile joins");
+        let gap = joined
+            .observed()
+            .pair_gaps
+            .iter()
+            .find(|g| g.id == "GAP-AB")
+            .expect("pair gap kept");
+        let cycle = gap
+            .module_cycle
+            .as_ref()
+            .expect("module cycle recomputed across joined parts");
+        assert!(cycle.contains(&a_mod) && cycle.contains(&b_mod));
+    }
 }

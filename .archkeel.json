@@ -206,7 +206,6 @@
         "native.archkeel_core",
         "native.archkeel_dart_collector",
         "native.archkeel_facts",
-        "native.archkeel_model",
         "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",

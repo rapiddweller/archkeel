@@ -13,8 +13,6 @@ use serde_json::Value;
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct Parts {
     #[serde(default)]
-    pub(super) mode: Option<String>,
-    #[serde(default)]
     pub(super) contract_revision: Option<String>,
     #[serde(default)]
     pub(super) locations: BTreeMap<String, Place>,

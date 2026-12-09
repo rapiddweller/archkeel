@@ -85,6 +85,13 @@ pub struct IndirectSite {
     pub end_col: u64,
 }
 
+impl IndirectSite {
+    /// The SHA-256 hex digest of this indirect call site's serialized JSON representation.
+    pub fn digest(&self) -> Option<String> {
+        Some(crate::identity::sha256_hex(&serde_json::to_vec(self).ok()?))
+    }
+}
+
 /// One runtime choice. No implementation target is implied.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct IndirectCall {

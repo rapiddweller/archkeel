@@ -8,7 +8,7 @@ use archkeel_eval::ConstructViolation;
 use serde_json::{json, Value};
 
 /// The canonical decoded row of a forbidden construct. It carries no verdict or PASS claim.
-pub fn construct_row(row: &ConstructViolation) -> Value {
+pub(crate) fn construct_row(row: &ConstructViolation) -> Value {
     let data = match &row.selector {
         Some(selector) => json!({
             "source": row.source, "selector_role": selector.role(),

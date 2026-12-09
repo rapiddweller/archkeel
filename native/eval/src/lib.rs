@@ -250,29 +250,22 @@ pub fn evaluate_verification<'m>(
     }
 }
 
-#[cfg(feature = "test-rule-count")]
-thread_local! {
-    static RULE_EXECUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    static RULE_EXECUTIONS_BY_ID: std::cell::RefCell<std::collections::BTreeMap<String, usize>> =
-        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
-}
-
 /// Count the declared rules executed on the current thread.
 #[cfg(feature = "test-rule-count")]
 pub fn rule_execution_count() -> usize {
-    RULE_EXECUTIONS.get()
+    construct_match::rule_execution_count()
 }
 
 /// Count the declared executions of each rule on the current thread in test builds.
 #[cfg(feature = "test-rule-count")]
 pub fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
-    RULE_EXECUTIONS_BY_ID.with(|counts| counts.borrow().clone())
+    construct_match::rule_execution_counts()
 }
 
 /// Count construct assessments on the current thread in test builds.
 #[cfg(feature = "test-rule-count")]
 pub fn construct_assessment_count() -> usize {
-    construct_match::ASSESSMENTS.get()
+    construct_match::assessment_count()
 }
 
 fn outcome(
@@ -283,13 +276,9 @@ fn outcome(
     approvals: &WindowApprovals,
     (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
 ) -> Outcome {
-    #[cfg(feature = "test-rule-count")]
-    RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
     let id = head_of(rule).id().as_text();
     #[cfg(feature = "test-rule-count")]
-    RULE_EXECUTIONS_BY_ID.with(|counts| {
-        *counts.borrow_mut().entry(id.to_owned()).or_default() += 1;
-    });
+    construct_match::record_rule_execution(id);
     let test_scope = test_scope.filter(|_| gap_effects::reads_excluded_sources(model, rule));
     let public = match rule {
         Rule::UnusedPublic(rule) => published::judge(model, rule),

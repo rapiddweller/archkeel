@@ -147,13 +147,10 @@ impl Profile {
     /// True when the collector of this profile states the symbol facts of the modules that it
     /// reads. For any other profile the symbol part of a UML target is a named gap: the core
     /// never reads a missing section as an empty one (AD-512).
-    /// Known mismatch: TypeScript and Dart return true, but their replies hold only the
-    /// `imports` and `unknowns` sections (`import_level_only`; plant in
-    /// `docs/evidence/measurement-capabilities-2026-12-08.md`). The symbol table of such a run is empty.
     pub fn symbol_facts(self) -> bool {
         match self {
-            Profile::TypeScript | Profile::Python | Profile::Dart => true,
-            Profile::Rust => false,
+            Profile::Python => true,
+            Profile::TypeScript | Profile::Dart | Profile::Rust => false,
         }
     }
 
@@ -196,8 +193,8 @@ impl Profile {
     /// and no class has a base receipt (AD-518).
     pub fn symbol_sites(self) -> bool {
         match self {
-            Profile::TypeScript | Profile::Python | Profile::Dart => true,
-            Profile::Rust => false,
+            Profile::Python => true,
+            Profile::TypeScript | Profile::Dart | Profile::Rust => false,
         }
     }
 

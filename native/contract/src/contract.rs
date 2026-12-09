@@ -14,20 +14,40 @@ use crate::rule::{head_of, rule_components, Rule};
 use crate::rules::{parse_rule, rule_kind};
 
 #[cfg(feature = "test-parse-count")]
-thread_local! {
-    static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
+static PARSES: std::sync::Mutex<Vec<(std::thread::ThreadId, usize)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// The number of contract tree assemblies on this test thread.
 #[cfg(feature = "test-parse-count")]
 pub fn parse_count() -> usize {
-    PARSES.get()
+    let tid = std::thread::current().id();
+    let guard = match PARSES.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, count) in guard.iter() {
+        if *owner == tid {
+            return *count;
+        }
+    }
+    0
 }
 
 /// Count one tree assembly (the test counter of the work that a scan does).
 #[cfg(feature = "test-parse-count")]
 pub(crate) fn count_assembly() {
-    PARSES.with(|count| count.set(count.get() + 1));
+    let tid = std::thread::current().id();
+    let mut guard = match PARSES.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    for (owner, count) in guard.iter_mut() {
+        if *owner == tid {
+            *count += 1;
+            return;
+        }
+    }
+    guard.push((tid, 1));
 }
 
 /// Check the rule kinds before parsing the rule bodies.

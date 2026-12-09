@@ -45,7 +45,7 @@ fn replay_frozen_construct_rows() -> Result<(), Box<dyn std::error::Error>> {
             let mut expected = expected.as_object().ok_or("no reference row")?.clone();
             expected.remove("title");
             assert_eq!(
-                serde_json::to_vec(&crate::construct_row(&row))?,
+                serde_json::to_vec(&crate::construct::construct_row(&row))?,
                 serde_json::to_vec(&expected)?,
                 "{}",
                 case["name"]

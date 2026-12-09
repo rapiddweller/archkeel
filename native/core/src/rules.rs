@@ -66,16 +66,16 @@ pub(crate) fn ruling(
     ));
     let sections = answer_sections(
         (graph, models.map(ModelTree::root).map_err(Clone::clone)),
-        &evaluated.rules,
+        evaluated.rules(),
         requested,
     );
     if models.is_ok()
         && named.contract.is_none()
         && evaluated
-            .rules
+            .rules()
             .iter()
             .all(|(_, outcomes)| outcomes.is_empty())
-        && evaluated.uml.is_none()
+        && !evaluated.has_uml()
         && named.rules.is_empty()
     {
         named.contract = Some(Reason::Unsupported(Unsupported::NoRules).to_string());

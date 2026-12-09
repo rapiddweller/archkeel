@@ -62,6 +62,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::assumed::Premise;
+use crate::engine_frame::FrameError;
 use crate::rule_publication::RulePublication;
 use crate::violation_detail::ViolationDetail;
 use archkeel_eval::RunScope;
@@ -116,7 +117,10 @@ pub(crate) struct Run<'a> {
 
 impl Verification {
     /// Count and group what the ruling and the parts of the core already hold. Nothing runs again.
-    pub(crate) fn of(run: &Run<'_>, parts: &Map<String, Value>) -> Option<Self> {
+    pub(crate) fn of(
+        run: &Run<'_>,
+        parts: &Map<String, Value>,
+    ) -> Result<Option<Self>, FrameError> {
         let Run {
             status,
             scope,
@@ -124,14 +128,23 @@ impl Verification {
             assumption,
             excluded_sources,
         } = *run;
-        let parts: Parts = serde_json::from_value(Value::Object(parts.clone())).ok()?;
-        let mode = parts
-            .mode
-            .clone()
-            .unwrap_or_else(|| "verification".to_owned());
+        let mode = match parts.get("mode") {
+            Some(Value::String(mode)) => mode.as_str(),
+            None => "verification",
+            Some(_) => {
+                return Err(FrameError::Encode(
+                    "verification part field `mode` must be a string".to_owned(),
+                ))
+            }
+        };
         if mode != "verification" {
-            return None;
+            return Ok(None);
         }
+        let parts: Parts =
+            serde_json::from_value(Value::Object(parts.clone())).map_err(|error| {
+                FrameError::Encode(format!("malformed verification parts: {error}"))
+            })?;
+        let mode = mode.to_owned();
         let audit: Vec<&AuditRow> = parts
             .explain
             .iter()
@@ -173,7 +186,7 @@ impl Verification {
             .first()
             .map(|row| row.snapshot.clone())
             .unwrap_or_default();
-        Some(Self {
+        Ok(Some(Self {
             kind: "current",
             mode,
             status,
@@ -206,7 +219,7 @@ impl Verification {
                     rationale: parts.rule_rationales.get(id).cloned(),
                 })
                 .collect(),
-        })
+        }))
     }
 }
 

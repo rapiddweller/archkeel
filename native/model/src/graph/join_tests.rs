@@ -12,13 +12,13 @@ use crate::ids::Table;
 use crate::settings::Settings;
 
 /// The golden graph: the first part.
-fn first() -> Graph {
+pub(crate) fn first() -> Graph {
     let reply = golden().expect("the golden reply");
     Graph::recorded(&reply.facts, Settings::default()).expect("the graph")
 }
 
 /// A second part of the same profile that holds no module and no import of its own.
-fn second() -> Graph {
+pub(crate) fn second() -> Graph {
     let mut part = first();
     part.modules = Table::of_rows(Vec::new()).expect("a table");
     part.packages = Table::of_rows(Vec::new()).expect("a table");

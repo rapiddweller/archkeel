@@ -23,11 +23,6 @@ serde_json.workspace = true
 saphyr = { version = "0.3.4", default-features = false }
 tree-sitter.workspace = true
 
-[features]
-# Test only: `--dump` prints the discovery sections as JSON for `tools/dart_discovery_parity.py`.
-# The release binary is built without it (AD-323).
-dump = []
-
 [dev-dependencies]
 archkeel-snapshot = { workspace = true, features = ["test-tree"] }
 
