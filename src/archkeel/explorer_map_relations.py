@@ -78,6 +78,8 @@ class _MapEdge(TypedDict):
     evidence_ids: NotRequired[list[str]]
     rationale: NotRequired[str]
     through: NotRequired[list[str]]
+    granted_operations: NotRequired[list[str]]
+    type_bindings: NotRequired[list[str]]
     reason: NotRequired[str | None]
     title: NotRequired[str]
     expression: NotRequired[str]

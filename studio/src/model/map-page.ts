@@ -184,6 +184,8 @@ export interface MapEdge {
   evidence_ids?: string[];
   rationale?: string;
   through?: string[];
+  granted_operations?: string[];
+  type_bindings?: string[];
   reason?: string | null;
   title?: string;
   expression?: string;
