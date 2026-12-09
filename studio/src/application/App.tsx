@@ -18,7 +18,7 @@ import type { StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { VerificationPanel } from "./VerificationPanel.js";
-import { signatureEnforcement, violatingPairs } from "../model/verification-model.js";
+import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
 import { useWorkspace } from "../workspace/workspace.js";
@@ -138,8 +138,15 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
   const [showTree, setShowTree] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [verificationVerdict, setVerificationVerdict] = useState<VerdictWord | "">("");
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
+
+  const openVerification = useCallback((verdict: VerdictWord | "") => {
+    setVerificationVerdict(verdict);
+    setVerificationOpen(true);
+  }, []);
 
   const contractSnapshot = useMemo<ContractSnapshotArg>(() => (
     contractDraft.tree ? {
@@ -149,7 +156,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
     } : null
   ), [contractDraft.tree]);
 
-  const workspace = useWorkspace(artifact, !storyActive, contractSnapshot);
+  const workspace = useWorkspace(artifact, !storyActive, contractSnapshot, rescanning);
   const verification = workspace.verification.head;
   const violations = useMemo(
     () => verification ? violatingPairs(verification, workspace.verification.rows.findings) : new Set<string>(),
@@ -230,6 +237,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
   useEffect(() => {
     if (!storyActive) return;
     setMoreOpen(false);
+    setVerificationOpen(false);
   }, [storyActive]);
 
   function showMode(next: Workspace["mode"]) {
@@ -241,6 +249,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
       setShowInspector(false);
     }
     setMoreOpen(false);
+    setVerificationOpen(false);
   }
 
   return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme}>
@@ -291,16 +300,6 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
-          <VerificationPanel available={verified} verification={workspace.verification}
-            loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
-            onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
-            onDependency={(from, to) => {
-              const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
-              if (!found) return false;
-              workspace.selectEdge(found);
-              setShowInspector(true);
-              return true;
-            }} />
           <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
             {theme === "dark" ? "Light theme" : "Dark theme"}
@@ -321,7 +320,9 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
         onClick={() => void onReloadContract()}>Reload contract</button>
     </div> : null}
     <main className="studio-main" hidden={storyActive}>
-      <ScopeBar workspace={workspace} designScope={designScope}>
+      <ScopeBar workspace={workspace} designScope={designScope}
+        verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
+        onSelectVerification={openVerification}>
         {target ? null : <>
           <ExploreControls workspace={workspace} observedOnly={observedOnly} />
           <Search key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
@@ -332,6 +333,18 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
         <button type="button" id="inspector-toggle" className="studio-mobile-toggle" aria-pressed={showInspector}
           aria-controls="selection-details" onClick={() => { setShowInspector(!showInspector); setShowTree(false); }}>Inspector</button>
       </ScopeBar>
+      <VerificationPanel available={verified} verification={workspace.verification}
+        loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
+        open={verificationOpen} onOpenChange={setVerificationOpen}
+        verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
+        onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
+        onDependency={(from, to) => {
+          const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
+          if (!found) return false;
+          workspace.selectEdge(found);
+          setShowInspector(true);
+          return true;
+        }} />
       <p id="architecture-notice" role="status" data-scope-state={scopeState}>
         {!activeError && loading ? "Loading scope…" : null}
         {error ? <>{error} <button type="button" onClick={workspace.retry}>Retry</button></> : null}

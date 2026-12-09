@@ -26,17 +26,29 @@ const SECTIONS = {
 
 // The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
 // are the ones of the core. `useWorkspace` owns the single verification fetch for the active snapshot.
-export function VerificationPanel({ available, verification: state, loadedRevision, rescanning, onSelect, onOpen, onDependency }: {
+export function VerificationPanel({
+  available,
+  verification: state,
+  loadedRevision,
+  rescanning,
+  open,
+  onOpenChange,
+  verdict,
+  onVerdictChange,
+  onSelect,
+  onOpen,
+  onDependency,
+}: {
   // The revision of the Contract on disk, and whether the scan of a saved edit runs: the result is then historical.
   loadedRevision: string | null; rescanning: boolean;
   available: boolean; verification: VerificationState;
+  open: boolean; onOpenChange(open: boolean): void;
+  verdict: VerdictWord | ""; onVerdictChange(verdict: VerdictWord | ""): void;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
   // Select the drawn dependency between two snapshot elements; false when this scope does not draw it.
   onDependency(source: string, target: string): boolean;
 }) {
   const { head, rows, nextCursor, previous, error, loadMore, retry } = state;
-  const [open, setOpen] = useState(false);
-  const [verdict, setVerdict] = useState<VerdictWord | "">("");
   const [rule, setRule] = useState("");
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
@@ -80,8 +92,9 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
     head.freshness_reason ?? null,
     head.action ?? null,
   ].filter(Boolean).join(" · ") : "";
-  return <details id="verification" hidden={!available} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Verification</summary>
+  return <details id="verification" className="verification-drawer" hidden={!available} open={open}
+    onToggle={event => onOpenChange(event.currentTarget.open)}>
+    <summary>Verification details</summary>
     <div className="verification-panel">
       {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={head.freshness}>
         {KIND_TEXT[shownKind]}{head.freshness !== "fresh" ? ` · ${head.freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
@@ -121,7 +134,7 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
         <p>{verification.findings_count} proven violations · {verification.gaps_count} coverage or contract gaps</p>
         <div className="verification-filters" role="group" aria-label="Filter">
           <label>Verdict <select id="verification-verdict" value={verdict}
-            onChange={event => setVerdict(event.currentTarget.value as VerdictWord | "")}>
+            onChange={event => onVerdictChange(event.currentTarget.value as VerdictWord | "")}>
             <option value="">all</option>{WORDS.map(word => <option key={word} value={word}>{label(word)}</option>)}
           </select></label>
           <label>Rule <select id="verification-rule" value={rule} onChange={event => setRule(event.currentTarget.value)}>
@@ -137,8 +150,10 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
           <h3>Rules and their verdicts</h3>
           <ul id="verification-rules">{rows.rules.filter(row =>
             (verdict === "" || row.status === verdict) && (!rule || row.id === rule)).map(row =>
-            <li key={row.id} data-rule={row.id} data-verdict={row.status}>
-              <details><summary>{row.id}: {label(row.status)}</summary>
+            <li key={row.id} data-rule={row.id} data-verdict={row.status} data-origin={row.origin ?? ""}>
+              <details><summary>{row.id}: {label(row.status)}{row.origin
+                ? <span className="verification-origin" data-origin={row.origin}>{row.origin === "built_in" ? "built-in" : "declared"}</span>
+                : null}</summary>
                 <p>Rule type: {row.kind}</p>
                 <p>Rationale: {row.rationale ?? "none published for this rule"}</p>
                 {rows.unknown.filter(entry => entry.rule === row.id).map(entry =>

@@ -29,6 +29,8 @@ pub(super) mod explain;
 #[derive(Default)]
 pub(super) struct Rows {
     seen: BTreeSet<String>,
+    pub(super) declared_rules: BTreeSet<String>,
+    pub(super) builtin_checks: BTreeSet<String>,
     pub(super) rules: BTreeMap<String, (String, RuleVerdict)>,
     pub(super) explained: BTreeMap<String, String>,
     pub(super) violations: BTreeMap<String, usize>,
@@ -88,6 +90,7 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
+        self.declared_rules.insert(id.clone());
         let result = outcome.result();
         self.evidence(&id, result);
         if let Some(reason) = outcome.gap() {
@@ -135,6 +138,7 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
+        self.builtin_checks.insert(id.clone());
         let loads = outcome.loads;
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
         let verdict = outcome.result.conformity();
@@ -167,6 +171,7 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
+        self.builtin_checks.insert(id.clone());
         let kind = FixedRuntimeLoadRule::WINDOWS_KIND;
         self.explain.built_in(&id, kind);
         let mut open: Vec<_> = outcome
@@ -283,6 +288,7 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
+        self.declared_rules.insert(id.clone());
         let outcome = match evaluated {
             Ok(outcome) => outcome,
             Err(reason) => {

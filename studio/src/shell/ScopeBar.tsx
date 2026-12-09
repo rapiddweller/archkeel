@@ -1,11 +1,36 @@
 import { Fragment, type ReactNode } from "react";
-import type { Workspace } from "../workspace/contracts.js";
+import type { VerdictKey, Workspace } from "../workspace/contracts.js";
 import { views, viewOwner } from "../workspace/design-navigation.js";
 import type { DesignScope } from "../design-model/contracts.js";
 import { itemLabel } from "./ArchitectureTree.js";
 
-export function ScopeBar({ workspace, designScope, children }: {
-  workspace: Workspace; designScope: DesignScope | null; children?: ReactNode;
+const VERDICT_BUTTONS: readonly VerdictKey[] = ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"];
+
+function verdictLabel(word: VerdictKey): string {
+  return word.replace("_", " ");
+}
+
+function freshnessLabel(verification: NonNullable<Workspace["verificationSummary"]>): string {
+  if (verification.kind === "current") return "Current · fresh (matches tree)";
+  if (verification.rescanning) return "Historical · rescanning";
+  if (verification.contractChanged) return "Historical · contract changed";
+  return `Historical · ${verification.freshness}`;
+}
+
+export function ScopeBar({
+  workspace,
+  designScope,
+  verificationOpen = false,
+  verificationVerdict = "",
+  onSelectVerification,
+  children,
+}: {
+  workspace: Workspace;
+  designScope: DesignScope | null;
+  verificationOpen?: boolean;
+  verificationVerdict?: VerdictKey | "";
+  onSelectVerification?: (verdict: VerdictKey | "") => void;
+  children?: ReactNode;
 }) {
   const { tree, scope, view } = workspace;
   const design = workspace.mode === "design";
@@ -15,8 +40,11 @@ export function ScopeBar({ workspace, designScope, children }: {
   const chain = publishedChain.length ? publishedChain : scope;
   const interfaceLabel = design && shownView === "interface" && owner;
 
-  const verification = !design ? workspace.verificationSummary : null;
-  const revShort = verification?.contractRevision?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
+  const verification = workspace.verificationSummary;
+  const revShort = verification?.contractRevision?.replace(/^sha256:/, "").slice(0, 8) ?? null;
+  const shownFreshness = verification
+    ? (verification.contractChanged || verification.rescanning ? "stale" : verification.freshness)
+    : null;
 
   return <>
     <div className="studio-sub">
@@ -47,25 +75,54 @@ export function ScopeBar({ workspace, designScope, children }: {
       </div> : null}
       {children}
     </div>
-    {verification ? <div className="studio-verification-strip" role="status" aria-label="Verification summary">
+    {verification ? <section id="verification-summary" className="studio-verification-strip" aria-label="Verification summary">
       <strong className="studio-verdict-badge" data-verdict={verification.status}>
-        {verification.status.replace("_", " ")}
+        {verdictLabel(verification.status)}
       </strong>
-      <span>
-        {verification.counts.FAIL} fail · {verification.counts.UNKNOWN} unknown · {verification.counts.PASS + verification.counts.CONDITIONAL_PASS} pass
+      <span className="studio-verif-group" role="group" aria-label="Rule counts">
+        <span className="studio-verif-metric" data-metric="declared">
+          Declared {verification.declaredRulesCount ?? "not published"}
+        </span>
+        {verification.builtinChecksCount !== null ? <span className="studio-verif-metric" data-metric="builtin">
+          Built-in {verification.builtinChecksCount}
+        </span> : null}
+        <button type="button" className="studio-verif-btn" data-verif-action="evaluated"
+          aria-pressed={verificationOpen && verificationVerdict === ""}
+          onClick={() => onSelectVerification?.("")}>
+          Evaluated {verification.evaluatedRulesCount ?? "not published"}
+        </button>
       </span>
-      <span title={verification.scope}>
+      <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
+        {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"
+          data-verdict={word} aria-pressed={verificationOpen && verificationVerdict === word}
+          onClick={() => onSelectVerification?.(word)}>
+          {verdictLabel(word)} {verification.counts[word]}
+        </button>)}
+      </span>
+      <span className="studio-verif-group" role="group" aria-label="Proven violations and gaps">
+        <button type="button" className="studio-verif-btn" data-verif-action="violations"
+          onClick={() => onSelectVerification?.("FAIL")}>
+          Violations {verification.findingsCount}
+        </button>
+        <button type="button" className="studio-verif-btn" data-verif-action="gaps"
+          onClick={() => onSelectVerification?.("UNKNOWN")}>
+          Gaps {verification.gapsCount}
+        </button>
+      </span>
+      <span className="studio-verif-meta" title={verification.scope}>
         Scope: {verification.parts.length ? `${verification.parts.join(", ")} · ` : ""}{verification.scope}
       </span>
-      <span title={verification.contractRevision ?? undefined}>
+      <span className="studio-verif-meta" data-evaluated-revision={verification.contractRevision ?? ""}
+        title={verification.contractRevision ?? undefined}>
         Contract rev: <code>{revShort ?? "not recorded"}</code>
       </span>
-      <span title={verification.snapshot}>
+      <span className="studio-verif-meta" title={verification.snapshot}>
         Snapshot: <code>{verification.snapshot.slice(0, 8)}</code>
       </span>
-      <span className="studio-freshness" data-freshness={verification.freshness}>
-        Snapshot inputs: {verification.freshness} ({verification.kind === "current" ? "matches tree" : "historical"})
+      <span className="studio-freshness" data-freshness={shownFreshness ?? verification.freshness}
+        data-snapshot-kind={verification.kind}>
+        {freshnessLabel(verification)}
       </span>
-    </div> : null}
+    </section> : null}
   </>;
 }

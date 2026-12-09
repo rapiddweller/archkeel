@@ -378,7 +378,30 @@ fn the_frame_publishes_one_verification_result_that_counts_findings_and_gaps_apa
         .all(|row| row["status"] == "FAIL" && row["rule"] == "EXTERNAL-COMPLETE"));
     // A gap is never a finding: the two counts stand apart.
     assert_eq!(result["gaps_count"], 0);
+    assert_eq!(result["declared_rules_count"], 1);
+    assert_eq!(result["builtin_checks_count"], 0);
+    assert_eq!(result["evaluated_rules_count"], 1);
+    assert_eq!(result["rules"][0]["origin"], "declared");
     assert_eq!(result["revision"]["contract_revision"], "d");
+}
+
+#[test]
+fn render_ruling_counts_declared_rule_gaps_in_declared_rules_count() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let named = Named {
+        rules: [("DECLARED-WITH-GAP".to_owned(), Reason::Uml(UmlGap::Empty))].into(),
+        ..Named::default()
+    };
+    let ruling = rule(Ok(&model), named).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "verification", "contract_revision": "d"}))
+        .unwrap()
+        .into_document();
+    let result = &frame["verification"];
+    assert_eq!(result["declared_rules_count"], 2);
+    assert_eq!(result["builtin_checks_count"], 0);
+    assert_eq!(result["evaluated_rules_count"], 1);
 }
 
 #[test]

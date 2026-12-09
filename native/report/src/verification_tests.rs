@@ -246,3 +246,89 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
     assert_eq!(findings[1]["source"], "cycle among a, b, c");
     assert_eq!(findings[1]["target"], Value::Null);
 }
+
+#[test]
+fn published_counts_distinguish_declared_rules_builtin_checks_and_rule_origins() {
+    let mut publication = RulePublication::default();
+    for id in ["DECL-FAIL", "DECL-GAP", "DECL-PASS"] {
+        publication.declared_rules.insert(id.to_owned());
+    }
+    for id in ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"] {
+        publication.builtin_checks.insert(id.to_owned());
+    }
+    publication.rules.insert(
+        "DECL-PASS".to_owned(),
+        ("no_component_cycles".to_owned(), Conformity::Pass),
+    );
+    publication.rules.insert(
+        "DECL-FAIL".to_owned(),
+        ("complete_requires".to_owned(), Conformity::Fail),
+    );
+    publication.rules.insert(
+        "FIXED-RUNTIME-LOAD".to_owned(),
+        ("fixed_runtime_load".to_owned(), Conformity::Pass),
+    );
+    publication.rules.insert(
+        "WINDOWS-ACCEPTED".to_owned(),
+        ("windows_accepted".to_owned(), Conformity::ConditionalPass),
+    );
+    // DECL-GAP has a contract gap, so it is declared but has no evaluated verdict row.
+    let parts = json!({
+        "mode": "verification",
+        "gaps": [{
+            "kind": "contract_gap",
+            "subject": "DECL-GAP",
+            "reason": "unsupported declared rule"
+        }]
+    })
+    .as_object()
+    .cloned()
+    .unwrap();
+    let run = Run {
+        status: Conformity::Fail,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let result = serde_json::to_value(Verification::of(&run, &parts).unwrap()).unwrap();
+    let declared = result["declared_rules_count"].as_u64().unwrap();
+    let builtin = result["builtin_checks_count"].as_u64().unwrap();
+    let evaluated = result["evaluated_rules_count"].as_u64().unwrap();
+    assert_eq!(declared, 3);
+    assert_eq!(builtin, 2);
+    assert_eq!(evaluated, 4);
+    assert!(declared > evaluated - builtin);
+    assert_eq!(result["gaps_count"], 1);
+
+    let origins: BTreeMap<String, String> = result["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["id"].as_str().unwrap().to_owned(),
+                row["origin"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        origins,
+        BTreeMap::from([
+            ("DECL-FAIL".to_owned(), "declared".to_owned()),
+            ("DECL-PASS".to_owned(), "declared".to_owned()),
+            ("FIXED-RUNTIME-LOAD".to_owned(), "built_in".to_owned()),
+            ("WINDOWS-ACCEPTED".to_owned(), "built_in".to_owned()),
+        ])
+    );
+}
+
+#[test]
+fn hand_constructed_publication_without_origin_sets_falls_back_to_evaluated_rules_len() {
+    let result = published(true);
+    assert_eq!(result["declared_rules_count"], 2);
+    assert_eq!(result["builtin_checks_count"], 0);
+    assert_eq!(result["evaluated_rules_count"], 2);
+    let rows = result["rules"].as_array().unwrap();
+    assert!(rows.iter().all(|row| row["origin"] == "declared"));
+}

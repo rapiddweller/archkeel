@@ -54,17 +54,24 @@ export interface DesignData {
   retry(): void;
 }
 
-// Published verification summary for the active snapshot, shown prominently in Explore mode.
-// Values come straight from the published verification query and overview identity; nothing is inferred.
+export type VerdictKey = "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
+
+// Published verification summary for the active snapshot, shown prominently across Explore and Design.
+// Values come straight from the published verification query and overview identity; nothing is inferred or counted.
 export interface VerificationSummary {
-  status: "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
+  status: VerdictKey;
   kind: "current" | "historical" | "discovery";
   freshness: "fresh" | "stale" | "unknown";
   scope: string;
   parts: readonly string[];
   contractRevision: string | null;
+  contractChanged: boolean;
+  rescanning: boolean;
   snapshot: string;
-  counts: Readonly<Record<"PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL", number>>;
+  counts: Readonly<Record<VerdictKey, number>>;
+  declaredRulesCount: number | null;
+  builtinChecksCount: number | null;
+  evaluatedRulesCount: number | null;
   findingsCount: number;
   gapsCount: number;
 }

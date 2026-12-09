@@ -61,10 +61,14 @@ export interface VerificationPremise {
   approved_by: string | null;
 }
 
+// Whether a rule row came from the contract or from a built-in core check.
+export type RuleOrigin = "declared" | "built_in";
+
 // One rule with its verdict and the rationale of the contract, as the core publishes it (`rules`).
 export interface VerificationRule {
   id: string;
   kind: string;
+  origin?: RuleOrigin;
   status: VerdictWord;
   rationale: string | null;
 }
@@ -76,6 +80,9 @@ export interface Verification {
   scope: string;
   revision: { git_head: string | null; dirty: boolean; contract_revision: string | null };
   counts: Readonly<Record<VerdictWord, number>>;
+  declared_rules_count?: number;
+  builtin_checks_count?: number;
+  evaluated_rules_count?: number;
   findings_count: number;
   gaps_count: number;
   findings: readonly VerificationFinding[];

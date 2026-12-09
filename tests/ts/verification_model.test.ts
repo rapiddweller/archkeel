@@ -129,3 +129,45 @@ test("signatureEnforcement reads explicit signature_conformity rule or contract-
   });
   assert.match(unrelated, /Not established/);
 });
+
+test("isVerificationPage validates authoritative rule counts and origins while keeping legacy snapshots valid", () => {
+  const withAuthoritative = page("current", {
+    ...verification,
+    declared_rules_count: 5,
+    builtin_checks_count: 2,
+    evaluated_rules_count: 6,
+    counts: { PASS: 2, CONDITIONAL_PASS: 1, UNKNOWN: 1, FAIL: 2 },
+    // Paginated page carries only 1 row, proving counts are not derived from `rules.length`.
+    rules: [{ id: "WINDOWS-ACCEPTED", kind: "windows_accepted", origin: "built_in", status: "CONDITIONAL_PASS", rationale: null }],
+  });
+  assert.equal(isVerificationPage(withAuthoritative), true);
+  assert.equal(withAuthoritative.verification?.rules.length, 1);
+  assert.equal(withAuthoritative.verification?.evaluated_rules_count, 6);
+
+  // Legacy snapshot omitting the three new counts and `origin` stays accepted.
+  const legacy = page("current", {
+    ...verification,
+    rules: [{ id: "R1", kind: "complete_requires", status: "PASS", rationale: null }],
+  });
+  assert.equal(isVerificationPage(legacy), true);
+
+  // Negative controls: negative counts or unknown rule origins are rejected.
+  assert.equal(
+    isVerificationPage(page("current", { ...verification, declared_rules_count: -1 })),
+    false,
+  );
+  assert.equal(
+    isVerificationPage(page("current", { ...verification, builtin_checks_count: 1.5 })),
+    false,
+  );
+  assert.equal(
+    isVerificationPage({
+      ...page("current"),
+      verification: {
+        ...verification,
+        rules: [{ id: "R1", kind: "k", origin: "guessed", status: "PASS", rationale: null }],
+      },
+    }),
+    false,
+  );
+});

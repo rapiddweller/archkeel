@@ -225,10 +225,19 @@ pub(super) struct PremiseRow {
     pub(super) approved_by: Option<String>,
 }
 
+/// Whether a verification rule row came from the contract or from a built-in core check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum RuleOrigin {
+    Declared,
+    BuiltIn,
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct RuleRow {
     pub(super) id: String,
     pub(super) kind: String,
+    pub(super) origin: RuleOrigin,
     pub(super) status: Conformity,
     pub(super) rationale: Option<String>,
 }

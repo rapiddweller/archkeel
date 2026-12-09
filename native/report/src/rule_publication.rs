@@ -4,7 +4,7 @@
 
 //! Join published rule rows without reading a serialized frame.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -89,6 +89,10 @@ pub(crate) struct PatternCoverage {
 /// The published verdict and evidence rows indexed by rule ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct RulePublication {
+    #[serde(skip)]
+    pub(crate) declared_rules: BTreeSet<String>,
+    #[serde(skip)]
+    pub(crate) builtin_checks: BTreeSet<String>,
     pub(crate) rules: BTreeMap<String, (String, RuleVerdict)>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) windows: BTreeMap<String, Vec<PublishedWindow>>,

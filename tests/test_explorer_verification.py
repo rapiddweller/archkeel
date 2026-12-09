@@ -256,3 +256,154 @@ def test_studio_verification_shows_the_site_of_each_violation(tmp_path: Path) ->
 def test_studio_verification_says_when_a_violation_has_no_published_site(tmp_path: Path) -> None:
     text = _violations_text(tmp_path, [])
     assert "a.main" in text and "site not published" in text, text
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_persists_in_design(
+    tmp_path: Path,
+) -> None:
+    """Summary bar is visible without opening More across Explore and Design, shows Core counts
+    (not paginated row lengths), filters #verification on click, and marks stale runs historical."""
+    payload = _verification_payload(
+        status="FAIL",
+        findings=[
+            {
+                "id": "F1",
+                "rule": "DECL-FAIL",
+                "status": "FAIL",
+                "source_component": "a",
+                "target_component": "b",
+                "source": "a.main",
+                "target": "b.store",
+                "cause": "forbidden import",
+                "evidence": ["E1"],
+                "locations": [],
+                "guidance": None,
+                "from_declared_reach": False,
+            }
+        ],
+        rules=[
+            {
+                "id": "DECL-FAIL",
+                "kind": "complete_requires",
+                "origin": "declared",
+                "status": "FAIL",
+                "rationale": "Declared imports only.",
+            },
+            {
+                "id": "WINDOWS-ACCEPTED",
+                "kind": "windows_accepted",
+                "origin": "built_in",
+                "status": "CONDITIONAL_PASS",
+                "rationale": None,
+            },
+        ],
+    ) | {
+        "counts": {"PASS": 2, "CONDITIONAL_PASS": 1, "FAIL": 2, "UNKNOWN": 1},
+        "declared_rules_count": 5,
+        "builtin_checks_count": 2,
+        "evaluated_rules_count": 6,
+        "findings_count": 3,
+        "gaps_count": 2,
+    }
+    rows = replace(
+        _rows(tmp_path),
+        status="FAIL",
+        exit_code=1,
+        sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
+        presentation={"status": "FAIL", "label": "FAIL", "premise_ids": []},
+    )
+    scan = _synthetic(tmp_path, rows)
+    _with_verification_frame(scan, payload)
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
+        with ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                with browser(tmp_path / "chrome", width=1440, height=900) as page:
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    page.wait(READY, 60)
+                    page.wait("document.getElementById('verification-summary')?.checkVisibility()")
+                    # 1. Visible WITHOUT opening More.
+                    assert not page.evaluate("document.getElementById('studio-more').open")
+                    summary_text = page.evaluate(
+                        "document.getElementById('verification-summary').innerText"
+                    )
+                    # 2. Authoritative counts (not derived from the 2 rule rows).
+                    for expected in (
+                        "FAIL",
+                        "Declared 5",
+                        "Built-in 2",
+                        "Evaluated 6",
+                        "PASS 2",
+                        "CONDITIONAL PASS 1",
+                        "FAIL 2",
+                        "UNKNOWN 1",
+                        "Violations 3",
+                        "Gaps 2",
+                        "bbbbbbbb",
+                        "Current · fresh (matches tree)",
+                    ):
+                        assert expected in summary_text, (expected, summary_text)
+                    assert (
+                        page.evaluate(
+                            "document.querySelector('#verification-summary [data-snapshot-kind]')"
+                            ".dataset.snapshotKind"
+                        )
+                        == "current"
+                    )
+                    assert (
+                        page.evaluate(
+                            "document.querySelector("
+                            "'#verification-summary [data-evaluated-revision]')"
+                            ".dataset.evaluatedRevision"
+                        )
+                        == "b" * 64
+                    )
+
+                    # 3. Clicking each verdict counter opens #verification pre-filtered.
+                    for word in ("PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"):
+                        btn = f'#verification-summary .studio-verif-count[data-verdict="{word}"]'
+                        page.evaluate(f"document.querySelector({btn!r}).click()")
+                        page.wait(
+                            f"document.getElementById('verification').open && "
+                            f"document.getElementById('verification-verdict').value === '{word}'"
+                        )
+                        assert not page.evaluate("document.getElementById('studio-more').open")
+                        assert (
+                            page.evaluate(f"document.querySelector({btn!r}).ariaPressed") == "true"
+                        )
+                    # Clicking Evaluated opens unfiltered and shows rule origin badges.
+                    page.evaluate(
+                        "document.querySelector("
+                        "'#verification-summary button[data-verif-action=\"evaluated\"]')"
+                        ".click()"
+                    )
+                    page.wait("document.getElementById('verification-verdict').value === ''")
+                    origins = page.evaluate(
+                        "[...document.querySelectorAll('#verification-rules .verification-origin')]"
+                        ".map(el => el.dataset.origin + ':' + el.textContent)"
+                    )
+                    assert origins == ["declared:declared", "built_in:built-in"], origins
+
+                    # 4. Stays visible in Design mode WITHOUT opening More.
+                    page.evaluate("document.getElementById('mode-design').click()")
+                    page.wait("document.getElementById('mode-design').ariaPressed === 'true'")
+                    assert not page.evaluate("document.getElementById('studio-more').open")
+                    assert page.evaluate(
+                        "document.getElementById('verification-summary').checkVisibility()"
+                    )
+
+                    # 5. Stale input marks the summary bar as historical (never current).
+                    (tmp_path / "scanned.txt").write_text("changed after scan")
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    page.wait("document.getElementById('verification-summary')?.checkVisibility()")
+                    freshness_el = (
+                        "document.querySelector('#verification-summary [data-snapshot-kind]')"
+                    )
+                    page.wait(f"{freshness_el}?.dataset.snapshotKind === 'historical'")
+                    freshness_text = page.evaluate(f"{freshness_el}.textContent")
+                    assert "Historical" in freshness_text and "stale" in freshness_text
+                    assert "Current" not in freshness_text
+            finally:
+                server.shutdown()
+                running.result(timeout=3)

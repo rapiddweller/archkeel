@@ -10,6 +10,10 @@ function nullableText(value: unknown): boolean {
   return value === null || typeof value === "string";
 }
 
+function nonNegInt(value: unknown): boolean {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
 function rows(value: unknown, check: (row: Record<string, unknown>) => boolean): boolean {
   return Array.isArray(value) && value.every(row => isRecord(row) && check(row));
 }
@@ -35,8 +39,11 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
 function isVerification(value: unknown): value is Verification {
   if (!isRecord(value) || !WORDS.some(word => word === value.status) || typeof value.scope !== "string") return false;
   const { counts, revision } = value;
-  return isRecord(counts) && WORDS.every(word => Number.isSafeInteger(counts[word]) && Number(counts[word]) >= 0) &&
-    Number.isSafeInteger(value.findings_count) && Number.isSafeInteger(value.gaps_count) &&
+  return isRecord(counts) && WORDS.every(word => nonNegInt(counts[word])) &&
+    (value.declared_rules_count === undefined || nonNegInt(value.declared_rules_count)) &&
+    (value.builtin_checks_count === undefined || nonNegInt(value.builtin_checks_count)) &&
+    (value.evaluated_rules_count === undefined || nonNegInt(value.evaluated_rules_count)) &&
+    nonNegInt(value.findings_count) && nonNegInt(value.gaps_count) &&
     isRecord(revision) && nullableText(revision.git_head) && typeof revision.dirty === "boolean" &&
     (revision.contract_revision === undefined || nullableText(revision.contract_revision)) &&
     rows(value.findings, row => typeof row.rule === "string" && row.status === "FAIL" &&
@@ -50,6 +57,7 @@ function isVerification(value: unknown): value is Verification {
     rows(value.unknown, row => typeof row.rule === "string" && nullableText(row.why) && nullableText(row.missing)) &&
     rows(value.premises, row => typeof row.rule === "string" && typeof row.subject === "string") &&
     rows(value.rules, row => typeof row.id === "string" && typeof row.kind === "string" &&
+      (row.origin === undefined || row.origin === "declared" || row.origin === "built_in") &&
       WORDS.some(word => word === row.status) && nullableText(row.rationale));
 }
 

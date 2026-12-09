@@ -20,6 +20,9 @@
 //! | `scope` | string (`"complete"` or the reason) | copy of the frame key `scope` |
 //! | `revision` | `{git_head: string or null, dirty: boolean, contract_revision: string}` | NEW grouping of `coverage[].snapshot` and `contract_revision` (the digest of every node file) |
 //! | `counts` | `{PASS, CONDITIONAL_PASS, UNKNOWN, FAIL}`, each an integer | NEW: rules by verdict |
+//! | `declared_rules_count` | integer | NEW: distinct contract rules declared for this run, including rules held by a gap |
+//! | `builtin_checks_count` | integer | NEW: distinct built-in core checks published for this run |
+//! | `evaluated_rules_count` | integer | NEW: evaluated rules across all verdicts (`PASS + CONDITIONAL_PASS + UNKNOWN + FAIL`) |
 //! | `findings_count`, `gaps_count` | integer | NEW; the two are never summed |
 //! | `findings` | array of Finding | NEW grouping of `details` (proven violations only) |
 //! | `gaps` | array of Gap | NEW grouping of `gaps` and `collection_gaps` |
@@ -31,7 +34,7 @@
 //! | `missing_packages` | `{count, packages: [{name, count}], guidance}` or null | NEW: the unresolved imports of bare package names, by package |
 //! | `windows` | array of `{rule, id, cause, diagnosis, action, locations, approval, open}` | NEW grouping of the frame key `windows`; `approval` is `{premise_id, decided_by, authored_by, approved_by, pattern_id}` or null; `open` is true without an approval |
 //! | `window_rules` | array of `{rule, windows, open, patterns: [{pattern_id, accepted, expected}]}` | NEW: the windows of each rule, counted, with the approval patterns of the frame key `window_patterns` |
-//! | `rules` | array of `{id, kind, status, rationale}` | NEW: every rule with its verdict, sorted by id; `rationale` is the text of the frame key `rule_rationales` (the `rationale` of the contract rule), null when the rule states none |
+//! | `rules` | array of `{id, kind, origin, status, rationale}` | NEW: every rule with its origin (`"declared"` or `"built_in"`) and verdict, sorted by id; `rationale` is the text of the frame key `rule_rationales` (the `rationale` of the contract rule), null when the rule states none |
 //!
 //! Finding: `id` (string, the violation id), `rule` (string), `status` (`"FAIL"`),
 //! `source_component` and `target_component` (string or null), `source` (string, the module),
@@ -77,7 +80,7 @@ use groups::{
 };
 use wire::{
     AuditRow, Counts, CyclesPart, Finding, Gap, Located, Parts, Place, PremiseRow, Revision,
-    RuleRow, Step, Unknown,
+    RuleOrigin, RuleRow, Step, Unknown,
 };
 
 /// The published result of one verification run (the key `verification` of the frame).
@@ -89,6 +92,9 @@ pub struct Verification {
     scope: Value,
     revision: Revision,
     counts: Counts,
+    declared_rules_count: usize,
+    builtin_checks_count: usize,
+    evaluated_rules_count: usize,
     findings_count: usize,
     gaps_count: usize,
     findings: Vec<Finding>,
@@ -143,15 +149,8 @@ impl Verification {
             .filter_map(|explain| explain.audit.as_ref())
             .flat_map(|audit| audit.pages.iter().flatten())
             .collect();
-        let mut counts = Counts::default();
-        for (_, verdict) in publication.rules.values() {
-            match verdict {
-                Conformity::Pass => counts.pass += 1,
-                Conformity::ConditionalPass => counts.conditional_pass += 1,
-                Conformity::Unknown => counts.unknown += 1,
-                Conformity::Fail => counts.fail += 1,
-            }
-        }
+        let (counts, declared_rules_count, builtin_checks_count, evaluated_rules_count) =
+            rule_counts(publication);
         let declared = publication.premises.fail_from_declared_reach();
         let findings: Vec<Finding> = publication
             .details
@@ -189,6 +188,9 @@ impl Verification {
                 contract_revision: parts.contract_revision.clone(),
             },
             counts,
+            declared_rules_count,
+            builtin_checks_count,
+            evaluated_rules_count,
             findings_count: findings.len(),
             gaps_count: gaps.len(),
             windows: window_rows(publication, &parts.locations),
@@ -201,18 +203,55 @@ impl Verification {
             premises: premises(publication.premises.by_rule()),
             assumption: assumption.map(str::to_owned),
             excluded_sources: excluded_sources.to_vec(),
-            rules: publication
-                .rules
-                .iter()
-                .map(|(id, (kind, verdict))| RuleRow {
-                    id: id.clone(),
-                    kind: kind.clone(),
-                    status: *verdict,
-                    rationale: parts.rule_rationales.get(id).cloned(),
-                })
-                .collect(),
+            rules: rule_rows(publication, &parts.rule_rationales),
         }))
     }
+}
+
+fn rule_counts(publication: &RulePublication) -> (Counts, usize, usize, usize) {
+    let mut counts = Counts::default();
+    for (_, verdict) in publication.rules.values() {
+        match verdict {
+            Conformity::Pass => counts.pass += 1,
+            Conformity::ConditionalPass => counts.conditional_pass += 1,
+            Conformity::Unknown => counts.unknown += 1,
+            Conformity::Fail => counts.fail += 1,
+        }
+    }
+    // Hand-constructed unit-test publications may populate only `rules`; fall back only then.
+    let declared_rules_count =
+        if publication.declared_rules.is_empty() && publication.builtin_checks.is_empty() {
+            publication.rules.len()
+        } else {
+            publication.declared_rules.len()
+        };
+    let builtin_checks_count = publication.builtin_checks.len();
+    let evaluated_rules_count =
+        counts.pass + counts.conditional_pass + counts.unknown + counts.fail;
+    (
+        counts,
+        declared_rules_count,
+        builtin_checks_count,
+        evaluated_rules_count,
+    )
+}
+
+fn rule_rows(publication: &RulePublication, rationales: &BTreeMap<String, String>) -> Vec<RuleRow> {
+    publication
+        .rules
+        .iter()
+        .map(|(id, (kind, verdict))| RuleRow {
+            id: id.clone(),
+            kind: kind.clone(),
+            origin: if publication.builtin_checks.contains(id) {
+                RuleOrigin::BuiltIn
+            } else {
+                RuleOrigin::Declared
+            },
+            status: *verdict,
+            rationale: rationales.get(id).cloned(),
+        })
+        .collect()
 }
 
 /// What a finding looks up beside its own row.

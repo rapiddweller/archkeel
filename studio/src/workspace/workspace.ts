@@ -23,6 +23,7 @@ export function useWorkspace(
   artifact: StudioArtifact,
   active: boolean,
   contractSnapshot: ContractDocumentSnapshot | null = null,
+  rescanning = false,
 ): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const [state, setState] = useState(initialScope);
@@ -107,8 +108,13 @@ export function useWorkspace(
     const v = verificationHead.verification;
     if (verificationHead.kind === "discovery" || v === null) return null;
     const evaluated = v.revision.contract_revision ?? null;
+    const loadedRevision = contractSnapshot?.architectureRevision ?? null;
+    const contractChanged = loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated;
+    const outdated = rescanning || contractChanged;
     const unknownIdentity = !verificationHead.identity_known || !evaluated;
-    const shownKind = unknownIdentity && verificationHead.kind === "current" ? "historical" : verificationHead.kind;
+    const shownKind = (outdated || unknownIdentity) && verificationHead.kind === "current"
+      ? "historical"
+      : verificationHead.kind;
     const parts = (artifact.identity?.parts ?? [])
       .map(entry => entry.part)
       .filter((part): part is string => typeof part === "string" && part.length > 0);
@@ -119,12 +125,17 @@ export function useWorkspace(
       scope: v.scope,
       parts,
       contractRevision: evaluated,
+      contractChanged,
+      rescanning,
       snapshot: snapshotId,
       counts: v.counts,
+      declaredRulesCount: v.declared_rules_count ?? null,
+      builtinChecksCount: v.builtin_checks_count ?? null,
+      evaluatedRulesCount: v.evaluated_rules_count ?? null,
       findingsCount: v.findings_count,
       gapsCount: v.gaps_count,
     };
-  }, [artifact.identity, kind, observedOnly, snapshotId, verificationHead]);
+  }, [artifact.identity, contractSnapshot?.architectureRevision, kind, observedOnly, rescanning, snapshotId, verificationHead]);
 
   const loadMoreVerification = useCallback(() => {
     if (!snapshotId || !verificationNext) return;

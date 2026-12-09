@@ -16487,6 +16487,21 @@
         "counts": {
           "$ref": "#/$defs/Counts2"
         },
+        "declared_rules_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "builtin_checks_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "evaluated_rules_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
         "findings_count": {
           "type": "integer",
           "format": "uint",
@@ -16575,6 +16590,9 @@
         "scope",
         "revision",
         "counts",
+        "declared_rules_count",
+        "builtin_checks_count",
+        "evaluated_rules_count",
         "findings_count",
         "gaps_count",
         "findings",
@@ -17001,6 +17019,9 @@
         "kind": {
           "type": "string"
         },
+        "origin": {
+          "$ref": "#/$defs/RuleOrigin"
+        },
         "status": {
           "$ref": "#/$defs/Conformity"
         },
@@ -17014,10 +17035,19 @@
       "required": [
         "id",
         "kind",
+        "origin",
         "status",
         "rationale"
       ],
       "additionalProperties": false
+    },
+    "RuleOrigin": {
+      "type": "string",
+      "enum": [
+        "declared",
+        "built_in"
+      ],
+      "description": "Whether a verification rule row came from the contract or from a built-in core check."
     },
     "GapGroup": {
       "type": "object",

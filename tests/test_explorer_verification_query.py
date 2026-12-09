@@ -29,7 +29,13 @@ def _both(core: Path, cache: Path):
 
 def _pages(scan, limit: int) -> tuple[dict, dict[str, list]]:
     """The first page and every row of every list, read page by page."""
-    rows: dict[str, list] = {"findings": [], "gaps": [], "unknown": [], "premises": []}
+    rows: dict[str, list] = {
+        "findings": [],
+        "gaps": [],
+        "unknown": [],
+        "premises": [],
+        "rules": [],
+    }
     first = None
     cursor = ""
     while True:
@@ -58,6 +64,32 @@ def test_a_fail_beside_an_unknown_shows_both_and_the_counts_are_the_core_words(
     assert {row["rule"] for row in verification["unknown"]}.isdisjoint(
         {row["rule"] for row in verification["findings"]}
     ) or counts["UNKNOWN"] >= 1
+    assert verification["declared_rules_count"] >= 1
+    assert verification["builtin_checks_count"] >= 1
+    assert verification["evaluated_rules_count"] == sum(counts.values())
+    rules_by_id = {row["id"]: row for row in verification["rules"]}
+    assert all(row["origin"] in {"declared", "built_in"} for row in rules_by_id.values())
+    assert rules_by_id["WINDOWS-ACCEPTED"]["origin"] == "built_in"
+    assert rules_by_id["FIXED-RUNTIME-LOAD"]["origin"] == "built_in"
+    assert rules_by_id["DEP-MODEL-NO-STORE"]["origin"] == "declared"
+
+
+def test_authoritative_counts_stay_verbatim_on_every_paginated_page(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _both(release_core, tmp_path / "cache") as scan:
+        first = scan.ask("verification", limit=1, cursor="")["verification"]
+        full = scan.ask("verification", limit=200, cursor="")["verification"]
+    assert len(first["rules"]) == 1 < full["evaluated_rules_count"]
+    for key in (
+        "declared_rules_count",
+        "builtin_checks_count",
+        "evaluated_rules_count",
+        "counts",
+        "findings_count",
+        "gaps_count",
+    ):
+        assert first[key] == full[key], key
 
 
 def test_every_gap_row_keeps_its_reason_and_the_count_is_the_one_of_the_core(

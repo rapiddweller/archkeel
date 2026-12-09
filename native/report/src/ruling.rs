@@ -341,6 +341,8 @@ pub fn render_ruling(
         status: decided.status(),
         decided,
         publication: RulePublication {
+            declared_rules: rows.declared_rules,
+            builtin_checks: rows.builtin_checks,
             rules: rows.rules,
             windows: rows.windows,
             window_inventory: rows.window_inventory,
@@ -374,6 +376,7 @@ pub fn render_ruling(
 fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<String, String> {
     let mut reasons = BTreeMap::new();
     for (id, reason) in gaps {
+        rows.declared_rules.insert(id.clone());
         reasons.insert(id.clone(), reason.to_string());
         rows.causes.insert(id, reason);
     }
