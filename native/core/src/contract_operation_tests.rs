@@ -144,7 +144,7 @@ fn contract_returns_declared_architecture_for_a_folder_without_code_or_configura
         root.0.file_name().unwrap().to_str().unwrap()
     );
     assert_eq!(result["components"][1]["parent"], "shop");
-    assert_eq!(result["components"][1]["name"], "payment-folder");
+    assert_eq!(result["components"][1]["name"], "payments");
     assert_eq!(result["components"][1]["is_planned"], true);
     assert_eq!(result["components"][1]["planned"], json!(["shop.payments"]));
     assert_eq!(result["requires"][0]["target"], "payments");

@@ -52,7 +52,7 @@ def test_target_tree_keyboard_and_tabs_keep_the_newest_scope(
         page.evaluate(f"{views}[3].click()")
         page.wait(f"{READY} && {views}[3].ariaPressed === 'true'")
         breadcrumb = "document.getElementById('scope-breadcrumbs').textContent"
-        assert page.evaluate(breadcrumb) == "System/Core/Model/Model interface"
+        assert page.evaluate(breadcrumb) == "System/core/model/model interface"
         assert (
             page.evaluate("document.getElementById('studio-tab-inspector').ariaSelected") == "true"
         )

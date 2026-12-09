@@ -301,8 +301,18 @@ def _explore(options: Options, mode: OutputMode) -> int:
         # Start in Target mode when no explicit mode/config is given and `.archkeel.json` exists.
         target_project = ProjectRoot.top(options.root)
         if not options.discovery and (target_project.path / ".archkeel.json").is_file():
-            target_options = copy.copy(options)
-            target_options.target = True
+            target_options = Options(
+                command=options.command,
+                root=options.root,
+                project=options.project,
+                config=options.config,
+                config_given=options.config_given,
+                json=options.json,
+                text=options.text,
+                port=options.port,
+                no_open=options.no_open,
+                target=True,
+            )
             print(
                 f"No {project.config} found; starting Studio in Target mode from .archkeel.json.",
                 file=sys.stderr,

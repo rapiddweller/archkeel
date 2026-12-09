@@ -141,13 +141,17 @@ def test_real_local_asset_import_survives_shared_queries(
                     )
                     page.wait(asset_relation + " !== null")
                     text = page.evaluate("document.getElementById('selection-details').innerText")
-                    assert asset["target"] in text
-                    assert owned["target"] in text
+                    assert relation["target_display_name"] in text
+                    assert shared["target_display_name"] in text
                     page.evaluate(asset_relation + ".click()")
                     page.wait(
                         "document.getElementById('selection-details').innerText"
                         ".includes('src/a/a.ts:1')"
                     )
+                    expanded = page.evaluate(
+                        "document.getElementById('selection-details').innerText"
+                    )
+                    assert asset["target"] in expanded
                     assert not page.evaluate(
                         "document.querySelector('[data-id=\"component:unowned\"]') !== null"
                     )

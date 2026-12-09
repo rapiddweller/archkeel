@@ -4,8 +4,8 @@ import { fetchFindings, fetchRules, type FindingPage, type RulePage } from "../a
 type Row = RulePage["items"][number];
 
 // The Rules of the last verified snapshot. The panel marks them as history, and loads when it opens.
-export function RulesPanel({ available, open, onToggle }: {
-  available: boolean; open: boolean; onToggle(open: boolean): void;
+export function RulesPanel({ snapshot, available, open, onToggle }: {
+  snapshot: string | null; available: boolean; open: boolean; onToggle(open: boolean): void;
 }) {
   const [summary, setSummary] = useState("");
   const [rows, setRows] = useState<readonly Row[]>([]);
@@ -16,7 +16,7 @@ export function RulesPanel({ available, open, onToggle }: {
 
   useEffect(() => {
     if (open && available) setRequest({ cursor: "" });
-  }, [open, available]);
+  }, [open, available, snapshot]);
 
   useEffect(() => {
     if (!request) return;
@@ -42,8 +42,12 @@ export function RulesPanel({ available, open, onToggle }: {
     return () => { active = false; };
   }, [request]);
 
-  return <details id="rule-verdicts" hidden={!available} open={open} onToggle={event => onToggle(event.currentTarget.open)}>
-    <summary>Rules</summary>
+  return <details id="rule-verdicts" hidden={!available} open={open}>
+    <summary onClick={event => {
+      // Synchronous controlled toggle prevents async toggle events from racing map/overview re-renders.
+      event.preventDefault();
+      onToggle(!open);
+    }}>Rules</summary>
     <div className="rule-panel">
       <p id="rule-summary" role="status">{summary}</p>
       <ul id="rule-rows">{rows.map(row => <li key={row.rule}>

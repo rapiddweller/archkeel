@@ -168,15 +168,18 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
         </span>
       </div>
       {target ? <ExportButton text={design.exported} refusal={design.exportRefusal} /> : null}
-      <details className="studio-more" id="studio-more" open={moreOpen} onToggle={event => {
-        setMoreOpen(event.currentTarget.open);
-        if (!event.currentTarget.open) setRulesOpen(false);
-      }}>
-        <summary>More</summary>
+      <details className="studio-more" id="studio-more" open={moreOpen}>
+        <summary onClick={event => {
+          // Synchronous controlled toggle avoids the native <details> async toggle race during re-renders.
+          event.preventDefault();
+          const next = !moreOpen;
+          setMoreOpen(next);
+          if (!next) setRulesOpen(false);
+        }}>More</summary>
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
-          <VerificationPanel key={`v:${response?.snapshot}`} available={verified}
+          <VerificationPanel key={`v:${response?.snapshot ?? ""}`} available={verified}
             loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={contractDraft.rescan.phase === "running"} onResult={setVerification}
             onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
             onDependency={(from, to) => {
@@ -186,7 +189,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
               setShowInspector(true);
               return true;
             }} />
-          <RulesPanel key={response?.snapshot} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
+          <RulesPanel snapshot={response?.snapshot ?? null} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
           <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
             {theme === "dark" ? "Light theme" : "Dark theme"}

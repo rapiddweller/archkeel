@@ -64,6 +64,8 @@ export interface StudioEdge {
   target: string | null;
   source_name?: string | null;
   target_name?: string | null;
+  source_display_name?: string | null;
+  target_display_name?: string | null;
   kind: RelationKind;
   resolution: Resolution;
   title?: string;
@@ -129,6 +131,6 @@ export type MapResponse = Omit<GeneratedMapResponse, "items" | "groups" | "scope
 };
 export type StudioCoverage = MapCoverage;
 // The schema types `kind` and `resolution` as strings; the client check in `studio-api.ts` narrows them to the vocabulary.
-export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<StudioEdge, "kind" | "resolution">;
+export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<StudioEdge, "kind" | "resolution" | "source_display_name" | "target_display_name">;
 export type DeclaredEntity = NonNullable<DeclaredUml["entities"]>[number];
 export type DeclaredRelationship = NonNullable<DeclaredUml["relationships"]>[number];

@@ -50,7 +50,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
         "Call coverage is not published." : null });
   function relatedItem(edge: StudioEdge) {
     const id = direction === "in" ? edge.source : edge.target;
-    const name = (direction === "in" ? edge.source_name : edge.target_name) ?? id;
+    const name = (direction === "in" ? (edge.source_display_name ?? edge.source_name) : (edge.target_display_name ?? edge.target_name)) ?? id;
     return <>
       {id && name && <button onClick={() => onOpenRelated(id, name)}>Select {name}</button>}
       {kind === "call" && direction === "out" && edge.reason && <div className="inspector-muted">{edge.reason}</div>}

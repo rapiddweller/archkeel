@@ -207,24 +207,20 @@ def _relations(
             if section in {"module_import", "component_import"}:
                 body["edge_id"] = row["id"]
             if domain is not None:
-                body.update(
-                    source_name=readable(source_name)
-                    if isinstance(source_name, str)
-                    else source_name,
-                    target_name=readable(target_name)
-                    if isinstance(target_name, str)
-                    else target_name,
-                )
+                body.update(source_name=source_name, target_name=target_name)
+                if isinstance(source_name, str):
+                    body["source_display_name"] = readable(source_name)
+                if isinstance(target_name, str):
+                    body["target_display_name"] = readable(target_name)
             if kind == "call":
                 for end in ("source", "target"):
                     label = connection.execute(
                         "SELECT name,parent FROM element WHERE id=?", (body[end],)
                     ).fetchone()
                     if label:
-                        body[end + "_name"] = (
-                            readable(label[0]) if isinstance(label[0], str) else label[0]
-                        )
-                        body[end + "_owner"] = label[1]
+                        body[end + "_name"], body[end + "_owner"] = label
+                        if isinstance(label[0], str):
+                            body[end + "_display_name"] = readable(label[0])
             connection.execute(
                 "INSERT INTO relation VALUES (?,?,?,?,?)",
                 (key, source, target, relation_kind, json.dumps(body)),
@@ -421,9 +417,12 @@ def query(
                 _unmeasured_nodes(items)
         elif table == "relation":
             for item in items:
-                for key in ("source_name", "target_name"):
+                for key, display_key in (
+                    ("source_name", "source_display_name"),
+                    ("target_name", "target_display_name"),
+                ):
                     if isinstance(text := item.get(key), str):
-                        item[key] = readable(text)
+                        item[display_key] = readable(text)
         return result | {
             "items": items,
             "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,

@@ -131,6 +131,8 @@ function isEdge(value: unknown): value is StudioEdge {
        value.source_file.kind === "not_observed" || value.source_file.kind === "ambiguous"))) &&
     (value.source_name == null || typeof value.source_name === "string") &&
     (value.target_name == null || typeof value.target_name === "string") &&
+    (value.source_display_name == null || typeof value.source_display_name === "string") &&
+    (value.target_display_name == null || typeof value.target_display_name === "string") &&
     (value.binding_import_id == null || typeof value.binding_import_id === "string") &&
     optionalString(value.binding) && optionalString(value.published_as) && optionalStrings(value.reexport_chain) &&
     (value.route_complete === undefined || typeof value.route_complete === "boolean") &&

@@ -97,7 +97,7 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
             }
             edge_group = next(group["id"] for group in scene["groups"] if group["name"] == "Edge")
             assert all(
-                item["parent"] == edge_group
+                item["parent"] == parent["id"] and item["layer_group"] == edge_group
                 for item in scene["items"]
                 if item["name"] in {"cli", "render"}
             )
