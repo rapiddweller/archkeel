@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import "@xyflow/react/dist/style.css";
 import "./app.css";
+import "./panels.css";
 import { layoutGraph } from "../uml/layout-engine.js";
 import { LayoutContext, type LayoutPort } from "../uml/use-placement.js";
 import { App } from "./App.js";
