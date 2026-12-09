@@ -26,20 +26,26 @@ pub(crate) fn binding(decl: Node) -> Binding {
     // A function declaration or a function value is a fresh object that the binding names: a property write on
     // it cannot reach a global (a reassignment or a second declaration is refused by `shown_receiver`).
     let shown = match decl.kind() {
-        "variable_declarator" => decl
-            .child_by_field_name("value")
-            .map(unwrapped)
-            .is_some_and(|value| {
-                matches!(
-                    value.kind(),
-                    "object"
-                        | "array"
-                        | "class"
-                        | "arrow_function"
-                        | "function_expression"
-                        | "generator_function"
-                )
-            }),
+        // A destructuring pattern (`const { o } = { o: window }`) extracts a property of unknown
+        // origin even when the right-hand side is a literal; only a bare identifier is fresh.
+        "variable_declarator" => {
+            decl.child_by_field_name("name")
+                .is_some_and(|name| name.kind() == "identifier")
+                && decl
+                    .child_by_field_name("value")
+                    .map(unwrapped)
+                    .is_some_and(|value| {
+                        matches!(
+                            value.kind(),
+                            "object"
+                                | "array"
+                                | "class"
+                                | "arrow_function"
+                                | "function_expression"
+                                | "generator_function"
+                        )
+                    })
+        }
         "class_declaration" | "function_declaration" | "generator_function_declaration" => true,
         _ => false,
     };

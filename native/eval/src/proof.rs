@@ -85,7 +85,7 @@ fn collect_rule_state(
     let contract = model.contract();
     let mut holds = Vec::new();
     let mut unread = Vec::new();
-    for evidence in limits::non_written_evidence(model, rule) {
+    for evidence in limits::rule_evidence(model, rule) {
         let (ev_holds, ev_unread) = profile_state(contract, evidence);
         for reason in ev_holds {
             let unknown_imports = matches!(

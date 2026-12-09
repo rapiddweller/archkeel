@@ -94,13 +94,8 @@ struct Carry {
 }
 
 /// The sources of a subject, in order.
-fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
+fn order(subject: Subject<'_>) -> &'static [Source] {
     match subject {
-        Subject::Rule(rule @ (Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_)))
-            if crate::limits::all_written_doors(model, rule) =>
-        {
-            &[Source::Foreign, Source::WrittenDoors, Source::PairGaps]
-        }
         Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,
         Subject::Run(..) => &RUN_ORDER,
@@ -150,7 +145,7 @@ pub(crate) fn read_rule(
         assessed_holds,
         ..Carry::default()
     };
-    for source in order(model, subject) {
+    for source in order(subject) {
         if let Err(reason) = read(model, *source, subject, &mut carry, scope) {
             if *source == Source::Foreign {
                 return vec![reason];
@@ -181,7 +176,7 @@ pub(crate) fn run_causes(
 ) -> (Vec<Reason>, bool) {
     let subject = Subject::Run(coverage);
     let mut carry = Carry::default();
-    for &source in order(model, subject) {
+    for &source in order(subject) {
         if let Err(reason) = read(model, source, subject, &mut carry, scope) {
             carry.holds.push(reason);
         }
@@ -433,10 +428,9 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 }),
             );
             if matches!(rule, Rule::CompleteRequires(_)) {
-                let non_written = crate::limits::non_written_evidence(model, rule);
                 carry
                     .holds
-                    .extend(receipts::requires(model, &non_written, roots()));
+                    .extend(receipts::requires(model, &evidence, roots()));
             }
         }
         _ => carry.holds.extend(receipt(model, rule)),

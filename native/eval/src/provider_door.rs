@@ -149,26 +149,35 @@ fn publication<'m>(
 }
 
 /// Imports and publications whose binding evidence does not establish a public relation.
+/// Profiles with compiler `written_doors` report unresolved crossings in `Source::WrittenDoors`;
+/// only syntax-import profiles are checked through `import_publication` here.
 pub(crate) fn unresolved_publications(model: &Model, rule: &InterfaceBoundary) -> Vec<HeldImport> {
     let mut undecided: Vec<(InterfaceGap, &Import, Option<&str>)> = Vec::new();
-    for crossing in interface_crossings(model, rule) {
-        if let Err(gap) = import_publication(
-            model,
-            crossing.target,
-            crossing.import,
-            module_object_granted(rule, crossing.import),
-        ) {
-            undecided.push((gap, crossing.import, crossing.import.symbol()));
+    for evidence in model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .filter(|evidence| evidence.written_doors().is_none())
+    {
+        for crossing in profile_crossings(model, rule, evidence) {
+            if let Err(gap) = import_publication(
+                model,
+                crossing.target,
+                crossing.import,
+                module_object_granted(rule, crossing.import),
+            ) {
+                undecided.push((gap, crossing.import, crossing.import.symbol()));
+            }
         }
-    }
-    for publication in interface_publications(model, rule) {
-        // A re-export that is also a crossing is one import: the crossing names it first.
-        let counted = undecided
-            .iter()
-            .any(|(_, seen, _)| seen.id() == publication.import.id());
-        if !publication.listed && !publication.name_known && !counted {
-            let gap = InterfaceGap::UnreadBinding;
-            undecided.push((gap, publication.import, Some(publication.name)));
+        for publication in profile_publications(model, rule, evidence) {
+            // A re-export that is also a crossing is one import: the crossing names it first.
+            let counted = undecided
+                .iter()
+                .any(|(_, seen, _)| seen.id() == publication.import.id());
+            if !publication.listed && !publication.name_known && !counted {
+                let gap = InterfaceGap::UnreadBinding;
+                undecided.push((gap, publication.import, Some(publication.name)));
+            }
         }
     }
     undecided

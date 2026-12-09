@@ -109,11 +109,7 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
                 node.child_by_field_name("left")
             }
             "call_expression" => {
-                let uncertain = reader.uncertain_reflective(node);
-                let write = reader.reflective(node).or_else(|| {
-                    uncertain.then(|| Found::global(reader.source.span(node, None), node))
-                });
-                if let Some(mut write) = write {
+                if let Some((mut write, uncertain)) = reader.reflective_call(node) {
                     write.opaque = uncertain || opaque_scope(node, &eval_scopes);
                     found.push(write);
                 }
@@ -247,32 +243,9 @@ impl<'tree> Reader<'_, 'tree> {
             || (root.id() != unwrapped(target).id() && self.binding(root) == Some(true))
     }
 
-    fn uncertain_reflective(&self, call: Node) -> bool {
-        let Some(callee) = call.child_by_field_name("function").map(unwrapped) else {
-            return false;
-        };
-        let Some(owner) = callee.child_by_field_name("object").map(unwrapped) else {
-            return false;
-        };
-        let Some(method) = self.member(callee) else {
-            return false;
-        };
-        if !REFLECTIVE.contains(&(self.text(owner).as_str(), method.as_str())) {
-            return false;
-        }
-        let argument = call.child_by_field_name("arguments").and_then(|arguments| {
-            named_children(arguments)
-                .into_iter()
-                .find(|argument| argument.kind() != "comment")
-        });
-        self.uncertain_target(owner)
-            || argument.is_some_and(|argument| {
-                self.uncertain_target(argument) || self.unproven_receiver(argument)
-            })
-    }
-
-    /// The target of a reflective write is no free name (`reflective` reads those) and no provably local
-    /// value: a parameter, a call result, `this` or a member can be the global object (`write(window)`).
+    /// The target of a reflective write is no free name and no provably fresh local value: a
+    /// parameter, a call result, `this`, an import or a member can be the global object
+    /// (`write(window)`).
     fn unproven_receiver(&self, target: Node) -> bool {
         let target = unwrapped(target);
         match Node::kind(&target) {
@@ -284,9 +257,12 @@ impl<'tree> Reader<'_, 'tree> {
             | "generator_function"
             | "class" => false,
             "identifier" => {
+                if self.binding(target) == Some(false) {
+                    return false;
+                }
                 let name = self.text(target);
-                self.declared.get(&name).is_some_and(|bindings| {
-                    !shown_receiver(bindings, target, self.reassigned.get(&name))
+                !self.declared.get(&name).is_some_and(|bindings| {
+                    shown_receiver(bindings, target, self.reassigned.get(&name))
                 })
             }
             _ => true,
@@ -357,11 +333,67 @@ impl<'tree> Reader<'_, 'tree> {
         Node::kind(&node) == "identifier" && !self.declared_at(node)
     }
 
-    /// A reflective write on a window name: `Object.defineProperty(window, 'x', …)` and the other
-    /// members of `REFLECTIVE`, and `window.__defineGetter__('x', …)`.
-    fn reflective(&self, call: Node) -> Option<Found> {
-        let span = || self.source.span(call, None);
+    fn window_chain(&self, mut node: Node) -> bool {
+        while !self.window(node) {
+            let Some(inner) = matches!(
+                Node::kind(&node),
+                "member_expression" | "subscript_expression"
+            )
+            .then(|| node.child_by_field_name("object"))
+            .flatten()
+            .map(unwrapped) else {
+                return false;
+            };
+            if !self.member(node).is_some_and(|name| is_window_name(&name)) {
+                return false;
+            }
+            node = inner;
+        }
+        true
+    }
+
+    /// The `Object` or `Reflect` owner of a reflective call, either bare or through a window chain
+    /// (`window.Object`, `globalThis.Reflect`).
+    fn reflective_owner(&self, object: Node) -> Option<String> {
+        if self.window(object) {
+            return None;
+        }
+        if Node::kind(&object) == "identifier" {
+            return Some(Reader::text(self, object));
+        }
+        object
+            .child_by_field_name("object")
+            .map(unwrapped)
+            .filter(|root| self.window_chain(*root))
+            .and_then(|_| self.member(object))
+    }
+
+    /// A reflective write (`Object.assign`, `Reflect.set`, `Object.defineProperty`, …) or
+    /// `__defineGetter__`/`__defineSetter__`. Emits a runtime window for any free or unproven
+    /// receiver; only a provably fresh local receiver is exempt.
+    fn reflective_call(&self, call: Node) -> Option<(Found, bool)> {
         let callee = call.child_by_field_name("function").map(unwrapped)?;
+        let method = self
+            .member(callee)
+            .filter(|_| Node::kind(&callee) != "identifier")?;
+        let object = callee.child_by_field_name("object").map(unwrapped)?;
+        let span = self.source.span(call, None);
+        if matches!(
+            String::as_str(&method),
+            "__defineGetter__" | "__defineSetter__"
+        ) {
+            // `window.__defineGetter__('x', g)` writes `x`; `console.__defineGetter__('log', g)`
+            // patches `console` (#1674); any unproven receiver can be a global.
+            if self.free(object) {
+                return Some((Found::global(span, object), false));
+            }
+            let uncertain = self.uncertain_target(object) || self.unproven_receiver(object);
+            return uncertain.then(|| (Found::global(span, call), true));
+        }
+        let owner = self.reflective_owner(object)?;
+        if !REFLECTIVE.contains(&(owner.as_str(), method.as_str())) {
+            return None;
+        }
         let arguments: Vec<Node> = call
             .child_by_field_name("arguments")
             .map(named_children)
@@ -369,35 +401,16 @@ impl<'tree> Reader<'_, 'tree> {
             .into_iter()
             .filter(|a| Node::kind(a) != "comment")
             .collect();
-        let method = self
-            .member(callee)
-            .filter(|_| Node::kind(&callee) != "identifier")?;
-        let object = callee.child_by_field_name("object").map(unwrapped)?;
-        if matches!(
-            String::as_str(&method),
-            "__defineGetter__" | "__defineSetter__"
-        ) {
-            // `window.__defineGetter__('x', g)` writes `x`; `console.__defineGetter__('log', g)`
-            // patches `console` (#1674).
-            return self.free(object).then(|| Found::global(span(), object));
+        let owner_uncertain = self.uncertain_target(object)
+            || (Node::kind(&object) == "identifier" && self.unproven_receiver(object));
+        let owner_declared = Node::kind(&object) == "identifier" && self.declared_at(object);
+        let target = arguments.first().copied().map(unwrapped);
+        let target_uncertain = target
+            .is_some_and(|target| self.uncertain_target(target) || self.unproven_receiver(target));
+        if owner_uncertain || target_uncertain {
+            return Some((Found::global(span, call), true));
         }
-        let owner = if self.window(object) {
-            None
-        } else if Node::kind(&object) == "identifier" && !self.declared_at(object) {
-            Some(Reader::text(self, object))
-        } else {
-            object
-                .child_by_field_name("object")
-                .filter(|root| self.window(*root))
-                .and_then(|_| self.member(object))
-        };
-        let reflective = owner
-            .as_deref()
-            .is_some_and(|owner| REFLECTIVE.contains(&(owner, String::as_str(&method))));
-        let target = arguments
-            .first()
-            .copied()
-            .filter(|target| self.free(unwrapped(*target)))?;
+        let target = target.filter(|target| !owner_declared && self.free(*target))?;
         let writes_members = !matches!(method.as_str(), "assign" | "defineProperties")
             || arguments
                 .iter()
@@ -410,7 +423,7 @@ impl<'tree> Reader<'_, 'tree> {
                             .iter()
                             .any(|part| part.kind() != "comment")
                 });
-        (reflective && writes_members).then(|| Found::global(span(), target))
+        writes_members.then(|| (Found::global(span, target), false))
     }
 
     /// The top-level bindings of a classic script: each one is a global of the page.

@@ -127,7 +127,7 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
-    let evidence = crate::limits::non_written_evidence(model, rule);
+    let evidence = crate::limits::rule_evidence(model, rule);
     let effects = evidence
         .into_iter()
         .flat_map(|graph| graph.observed().effects());
@@ -353,10 +353,10 @@ fn sourced(source: &str, module: &str) -> bool {
     in_scope(module, source)
 }
 
-/// True when any non-written profile in `rule`'s scope reports page loads.
+/// True when any profile in `rule`'s scope reports page loads.
 pub(crate) fn reads_profile_page_loads(model: &Model, rule: &Rule) -> bool {
     reads_page_loads(model, rule)
-        && crate::limits::non_written_evidence(model, rule)
+        && crate::limits::rule_evidence(model, rule)
             .iter()
             .any(|g| g.observed().has_page_loads())
 }

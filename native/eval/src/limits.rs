@@ -80,17 +80,10 @@ pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
     limits
 }
 
-/// True when `rule` reads written doors across every profile in its scope (single-profile Rust).
-pub(crate) fn all_written_doors(model: &Model, rule: &Rule) -> bool {
-    let ev = rule_evidence(model, rule);
-    !ev.is_empty() && ev.iter().all(|g| g.written_doors().is_some())
-}
-
-/// The profiles of `rule_evidence` whose coverage comes from syntax/observation sources rather
-/// than compiler `written_doors`. For `CompleteRequires` and `InterfaceBoundary`, profiles with
-/// `written_doors` are evaluated via `Source::WrittenDoors` + `Source::PairGaps`, while any other
-/// profile in a mixed system still requires its own observation, limit, gap, and dynamic-import
-/// proofs.
+/// The profiles of `rule_evidence` that rely on syntax-import `ProfileLimits` rather than
+/// compiler `written_doors`. Used only for `ProfileLimits` capability checks (`rule_limit`,
+/// `stated_holds`, and `interface_receipt`); observation state, scoped gaps, dynamic imports, and
+/// scan receipts always read the full `rule_evidence`.
 pub(crate) fn non_written_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph> {
     let evidence = rule_evidence(model, rule);
     if matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_)) {

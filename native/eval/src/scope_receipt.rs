@@ -300,7 +300,7 @@ pub(crate) fn dynamic_imports<'m, 'r>(
         }
         other => reads_dynamic_imports(kind_of(other)),
     };
-    crate::limits::non_written_evidence(model, rule)
+    crate::limits::rule_evidence(model, rule)
         .into_iter()
         .flat_map(|graph| graph.observed().dynamic_imports())
         .filter(move |limit| {
