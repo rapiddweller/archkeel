@@ -81,6 +81,7 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
         target,
         permission,
         written_cause,
+        from_written_doors: true,
     })
 }
 

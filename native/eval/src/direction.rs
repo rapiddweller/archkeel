@@ -193,7 +193,7 @@ pub(crate) fn requires(
     let mut undecided = 0;
     for crossing in crossings
         .iter()
-        .filter(|crossing| crossing.permission.is_none())
+        .filter(|crossing| crossing.permission.is_none() && !crossing.from_written_doors)
     {
         if crossing.import.selected_impl() {
             publication = true;

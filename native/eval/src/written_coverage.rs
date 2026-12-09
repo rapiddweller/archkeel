@@ -107,7 +107,7 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
     }
     let unresolved = found
         .into_iter()
-        .filter(|site| site.permission.is_none())
+        .filter(|site| site.from_written_doors && site.permission.is_none())
         .map(|site| (site.import, site.written_cause));
     holds.extend(binding_reason(unresolved));
     if matches!(rule, Rule::InterfaceBoundary(_)) && model.graph().module_rows().next().is_none() {

@@ -66,6 +66,7 @@ fn profile_crossings<'m>(
                     )
                     .ok(),
                     written_cause: None,
+                    from_written_doors: false,
                 })
             },
         )

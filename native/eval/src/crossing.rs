@@ -23,6 +23,9 @@ pub(crate) struct Crossing<'m> {
     pub(crate) permission: Option<bool>,
     /// The missing compiler evidence for a written site.
     pub(crate) written_cause: Option<UnresolvedCause>,
+    /// True when produced from compiler `written_doors` (whose unresolved holds are reported
+    /// per site by `Source::WrittenDoors`, not as a duplicate syntax-import `Cause::Undecided`).
+    pub(crate) from_written_doors: bool,
 }
 
 /// A name that a re-export publishes outside its package (AD-608).

@@ -158,6 +158,7 @@ fn profile_crossings<'m>(
             target,
             permission,
             written_cause: None,
+            from_written_doors: false,
         });
     }
     found
