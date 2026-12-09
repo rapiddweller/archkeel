@@ -13,12 +13,14 @@ export const UML_CARD_METRICS = {
   interfaceComponentWidth: 244,
   interfaceComponentHeight: 112,
   classifierMinWidth: 560,
+  classifierMaxWidth: 760,
   classifierHeadHeight: 86,
   classifierSigPadY: 12,
   classifierSigPadX: 16,
   classifierSigRowHeight: 22,
-  classifierSigGap: 4,
-  classifierCharWidth: 9.2,
+  classifierSigGap: 6,
+  classifierNoteHeight: 26,
+  classifierCharWidth: 8.8,
   typeMinWidth: 204,
   typeHeadHeight: 62,
   typePadY: 8,
@@ -32,18 +34,27 @@ export const UML_CARD_METRICS = {
   surfacePadY: 14,
 } as const;
 
-export function classifierSize(operations: readonly string[], minWidth: number = UML_CARD_METRICS.classifierMinWidth) {
+export function classifierSize(
+  operations: readonly string[],
+  minWidth: number = UML_CARD_METRICS.classifierMinWidth,
+  hasTypesNote = false,
+) {
   const m = UML_CARD_METRICS;
   const maxOpWidth = operations.reduce(
     (max, op) => Math.max(max, Math.ceil(op.length * m.classifierCharWidth) + m.classifierSigPadX * 2 + 12),
     0,
   );
+  const width = Math.max(m.classifierMinWidth, minWidth, Math.min(m.classifierMaxWidth, maxOpWidth));
+  const innerWidth = Math.max(200, width - m.classifierSigPadX * 2 - 8);
+  const charsPerLine = Math.max(24, Math.floor(innerWidth / m.classifierCharWidth));
+  const wrappedLines = operations.reduce((total, op) => total + Math.max(1, Math.ceil(op.length / charsPerLine)), 0);
   const rowsHeight = operations.length
-    ? operations.length * m.classifierSigRowHeight + (operations.length - 1) * m.classifierSigGap
+    ? wrappedLines * m.classifierSigRowHeight + (operations.length - 1) * m.classifierSigGap
     : m.classifierSigRowHeight;
+  const noteHeight = hasTypesNote ? m.classifierSigGap + m.classifierNoteHeight : 0;
   return {
-    width: Math.max(m.classifierMinWidth, minWidth, maxOpWidth),
-    height: m.border + m.classifierHeadHeight + m.classifierSigPadY * 2 + rowsHeight,
+    width,
+    height: m.border + m.classifierHeadHeight + m.classifierSigPadY * 2 + rowsHeight + noteHeight + 8,
   };
 }
 

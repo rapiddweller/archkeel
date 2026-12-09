@@ -26,6 +26,25 @@
     {
       "id": "LAYERS",
       "kind": "layer_order",
+      "components": [
+        "native-build-support",
+        "native-collect",
+        "native-contract",
+        "native-core",
+        "native-dart",
+        "native-dart-grammar",
+        "native-eval",
+        "native-facts",
+        "native-model",
+        "native-pytext",
+        "native-python",
+        "native-report",
+        "native-rust",
+        "native-snapshot",
+        "native-store",
+        "native-typescript",
+        "native-wire"
+      ],
       "layers": [
         "foundation",
         "transport",
@@ -208,11 +227,7 @@
       "allowed_sources": [
         "native.archkeel_build_support",
         "native.archkeel_contract",
-        "native.archkeel_facts",
-        "native.archkeel_python_collector",
-        "native.archkeel_report",
-        "native.archkeel_snapshot",
-        "native.archkeel_store"
+        "native.archkeel_facts"
       ],
       "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
       "provenance": [

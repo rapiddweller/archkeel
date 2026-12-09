@@ -310,7 +310,16 @@
 .ak-uml-signatures code {
   display: block;
   font: 14px/var(--uml-sig-row-height, 22px) ui-monospace, monospace;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ak-uml-types-note {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed #475569;
+  color: #b9c6d9;
+  font-size: 12px;
+  line-height: 18px;
 }
 .ak-uml-data-type {
   display: grid;

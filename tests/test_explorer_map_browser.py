@@ -222,7 +222,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                 page.wait("document.querySelectorAll('.ak-wb-card').length === 2")
                 assert page.evaluate("document.querySelectorAll('.ak-wb-card').length") == 2
                 entry = "document.querySelector('[data-id=\"component:entry\"] .ak-wb-card-button')"
-                assert "1 public" in page.evaluate(entry + ".textContent")
+                assert "1 observed pub" in page.evaluate(entry + ".textContent")
                 assert "app.entry.start" not in page.evaluate(entry + ".textContent")
                 page.evaluate(entry + ".click()")
                 page.wait(

@@ -17,7 +17,7 @@ use archkeel_facts::{FactData, GapFact, Record, Section};
 use crate::stored::{visit, Visitor};
 use crate::validate::unique;
 use crate::view::View;
-use sha2::{Digest, Sha256};
+use archkeel_facts::identity::sha256_hex;
 
 /// `in_scope` of `ir/facts.py`: a qualified name inside a dotted prefix.
 fn in_scope(name: &str, scope: &str) -> bool {
@@ -346,7 +346,6 @@ impl<'a> Modules<'a> {
 
 /// `stable_id(prefix, part)` of the runtime effect ids that a collector writes, for one part.
 fn stable_id(prefix: &str, part: &str) -> String {
-    let digest = Sha256::digest(part.as_bytes());
-    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    let hex = sha256_hex(part.as_bytes());
     format!("{prefix}-{}", &hex[..16])
 }

@@ -86,9 +86,13 @@ test("compact edge labels, shared card metrics, concise summaries, and scope-rel
     + UML_CARD_METRICS.classifierHeadHeight
     + UML_CARD_METRICS.classifierSigPadY * 2
     + ops.length * UML_CARD_METRICS.classifierSigRowHeight
-    + (ops.length - 1) * UML_CARD_METRICS.classifierSigGap;
+    + (ops.length - 1) * UML_CARD_METRICS.classifierSigGap
+    + 8;
   assert.equal(box.height, expectedHeight);
   assert.ok(box.width >= UML_CARD_METRICS.classifierMinWidth);
+  assert.ok(box.width <= UML_CARD_METRICS.classifierMaxWidth);
+  const withNote = classifierSize(ops, UML_CARD_METRICS.classifierMinWidth, true);
+  assert.equal(withNote.height, expectedHeight + UML_CARD_METRICS.classifierSigGap + UML_CARD_METRICS.classifierNoteHeight);
   assert.ok(dataTypeSize("shop.Order", ["id: text", "total: integer"]).height >= 100);
 
   assert.equal(

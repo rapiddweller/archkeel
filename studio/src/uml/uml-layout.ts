@@ -27,7 +27,7 @@ type ComponentCard = { item: StudioItem } & (
 );
 
 export type UmlCard = { id: string } & (ComponentCard
-  | { kind: "classifier"; definition: DesignInterface; operations: readonly string[] }
+  | { kind: "classifier"; definition: DesignInterface; operations: readonly string[]; omittedTypeCount: number }
   | { kind: "joint"; definition: DesignInterface; ball: boolean; sockets: readonly Socket[] }
   | { kind: "type"; dataType: DesignDataType }
   | { kind: "interface-row" }
@@ -286,7 +286,11 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     cards.set(row, { id: row, kind: "interface-row" });
 
     const operations = definition.operations.map(signatureLine);
-    const typeCards = definition.dataTypes.map(dataType => {
+    // Progressive disclosure: draw small type sets (<= 4) inline on the canvas; keep larger
+    // exchanged type catalogs in the Inspector so the interface diagram remains readable at 1440px.
+    const inlineTypes = definition.dataTypes.length <= 4 ? definition.dataTypes : [];
+    const omittedTypeCount = definition.dataTypes.length - inlineTypes.length;
+    const typeCards = inlineTypes.map(dataType => {
       const key = id("type", dataType.id);
       cards.set(key, { id: key, kind: "type", dataType });
       const lines = memberLines(dataType);
@@ -300,9 +304,11 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
       edges.push({ id: key, sources: [classifier], targets: [node.id] });
       lines.push({ id: key, kind: "type-reference", source: classifier, target: node.id, label: "" });
     }
-    const minTypesWidth = typeCards.reduce((sum, node) => sum + node.width + 26, -26);
-    const classifierBox = classifierSize(operations, minTypesWidth);
-    cards.set(classifier, { id: classifier, kind: "classifier", definition, operations });
+    const minTypesWidth = typeCards.length
+      ? typeCards.reduce((sum, node) => sum + node.width + 26, -26)
+      : UML_CARD_METRICS.classifierMinWidth;
+    const classifierBox = classifierSize(operations, minTypesWidth, omittedTypeCount > 0);
+    cards.set(classifier, { id: classifier, kind: "classifier", definition, operations, omittedTypeCount });
     groups.push({
       id: id("diagram"), layoutOptions: { ...interfaceLayering, "elk.direction": "DOWN" }, edges,
       children: [

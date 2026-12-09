@@ -93,6 +93,11 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
         <span className="ak-uml-signatures">
           {card.operations.map((signature, index) =>
             <code key={card.definition.operations[index].id}>{signature}</code>)}
+          {card.omittedTypeCount > 0 && (
+            <small className="ak-uml-types-note">
+              {card.omittedTypeCount} exchanged data types · select interface to inspect
+            </small>
+          )}
         </span>
       </button>
     </div>;

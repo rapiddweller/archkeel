@@ -134,12 +134,16 @@ def test_studio_target_geometry_has_no_overflow_clipping_or_banner_obstruction(
                     "(() => {"
                     "  const overflows = [];"
                     "  const cards = document.querySelectorAll("
-                    "    '.ak-uml-interface-card, .ak-uml-node'"
+                    "    '.ak-uml-classifier, .ak-uml-interface-card, .ak-uml-node'"
                     "  );"
+                    "  let classifierWidth = 0;"
                     "  for (const card of cards) {"
                     "    const cr = card.getBoundingClientRect();"
                     "    if (cr.width === 0 || cr.height === 0) continue;"
-                    "    for (const row of card.querySelectorAll('li, .ak-uml-op')) {"
+                    "    if (card.classList.contains('ak-uml-classifier')) {"
+                    "      classifierWidth = Math.max(classifierWidth, cr.width);"
+                    "    }"
+                    "    for (const row of card.querySelectorAll('li, code, .ak-uml-op')) {"
                     "      const rr = row.getBoundingClientRect();"
                     "      if (rr.bottom > cr.bottom + 2 || rr.right > cr.right + 2) {"
                     "        overflows.push({"
@@ -163,11 +167,15 @@ def test_studio_target_geometry_has_no_overflow_clipping_or_banner_obstruction(
                     "      if (hit) bannerOverlap = true;"
                     "    }"
                     "  }"
-                    "  return {overflows, bannerOverlap};"
+                    "  return {overflows, bannerOverlap, classifierWidth};"
                     "})()"
                 )
                 assert check["overflows"] == [], f"{comp_id} overflow: {check['overflows']}"
                 assert not check["bannerOverlap"], f"{comp_id} banner overlapped node"
+                if width >= 1440:
+                    assert check["classifierWidth"] >= 380, (
+                        f"{comp_id} classifier too small at {width}x{height}: {check}"
+                    )
         finally:
             page.close()
     finally:

@@ -204,8 +204,10 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         for site in row["evidence"]
     }
     if mixed:
-        assert {key: frame["rules"][key][1] for key in readers | {"LAYERS"}} == dict.fromkeys(
-            readers | {"LAYERS"}, "UNKNOWN"
+        # LAYERS decides declared requires in the contract; unresolved Rust sites do not block it.
+        assert frame["rules"]["LAYERS"][1] == "PASS", frame["rules"]
+        assert {key: frame["rules"][key][1] for key in readers} == dict.fromkeys(
+            readers, "UNKNOWN"
         ), frame["explained"]
         proved_sites = {
             (frame["locations"][site]["path"], frame["locations"][site]["line"])
