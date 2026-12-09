@@ -20,98 +20,6 @@
     "Counting, grouping or rendering verdicts: Report publishes the counts and the shell renders them.",
     "Writing a contract file other than through the Writer of the contract crate."
   ],
-  "requires": [
-    {
-      "component": "native-build-support",
-      "rationale": "core runs the build-time contract tree check and emits build metadata through build-support: check_tree, emit.",
-      "through": [
-        "public.check_tree",
-        "public.emit"
-      ]
-    },
-    {
-      "component": "native-collect",
-      "rationale": "core invokes the linked collectors, prepares rustc facts and tracks progress through collect: check, prepare_rustc_facts, steps.",
-      "through": [
-        "public.check",
-        "public.prepare_rustc_facts",
-        "public.steps"
-      ]
-    },
-    {
-      "component": "native-contract",
-      "rationale": "core reads and writes the architecture through the typed interface of the contract: assemble_directory_tree, declaration_forms, edit_contract, head_of, kind_of, provenance_paths, rule_components, rule_forms, tree_revision, uml_target_id.",
-      "through": [
-        "public.assemble_directory_tree",
-        "public.declaration_forms",
-        "public.edit_contract",
-        "public.head_of",
-        "public.kind_of",
-        "public.provenance_paths",
-        "public.rule_components",
-        "public.rule_forms",
-        "public.tree_revision",
-        "public.uml_target_id"
-      ],
-      "decided_by": "agent"
-    },
-    {
-      "component": "native-eval",
-      "rationale": "core delegates contract hygiene, reach decisions, verification evaluation, run verdicts and rule window metadata to eval: contract_hygiene, decide_reach, decide_run, evaluate_verification, rule_window_kinds, static_serving.",
-      "through": [
-        "public.contract_hygiene",
-        "public.decide_reach",
-        "public.decide_run",
-        "public.evaluate_verification",
-        "public.rule_window_kinds",
-        "public.static_serving"
-      ]
-    },
-    {
-      "component": "native-facts",
-      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex.",
-      "through": [
-        "public.evidence_id",
-        "public.library_family",
-        "public.sha256_hex"
-      ],
-      "decided_by": "agent"
-    },
-    {
-      "component": "native-model",
-      "rationale": "core reads gap classification, module scope and fact measures from the model: gap_kind, in_scope, measure_facts.",
-      "through": [
-        "public.gap_kind",
-        "public.in_scope",
-        "public.measure_facts"
-      ]
-    },
-    {
-      "component": "native-report",
-      "rationale": "core publishes the result only through the report crate: answer_sections, explorer_parts, project_topology, render_ruling, split_sections.",
-      "through": [
-        "public.answer_sections",
-        "public.explorer_parts",
-        "public.project_topology",
-        "public.render_ruling",
-        "public.split_sections"
-      ],
-      "decided_by": "agent"
-    },
-    {
-      "component": "native-store",
-      "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere.",
-      "through": [
-        "public.ingest_reply",
-        "public.sdk_libraries",
-        "public.standard_library",
-        "public.standard_library_at",
-        "public.standard_library_everywhere"
-      ],
-      "decided_by": "agent"
-    }
-  ],
-  "decided_by": "architect",
   "layer": "core",
   "provides": [
     {
@@ -161,6 +69,100 @@
       "kind": "opaque",
       "name": "ScanResult",
       "binding": "native.archkeel_core.scan:ScanResult"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "core runs the build-time contract tree check and emits build metadata through build-support: check_tree, emit.",
+      "through": [
+        "public.check_tree",
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-collect",
+      "rationale": "core invokes the linked collectors, prepares rustc facts and tracks progress through collect: check, prepare_rustc_facts, steps.",
+      "through": [
+        "public.check",
+        "public.prepare_rustc_facts",
+        "public.steps"
+      ]
+    },
+    {
+      "component": "native-contract",
+      "rationale": "core reads and writes the architecture through the typed interface of the contract: assemble_directory_tree, declaration_forms, edit_contract, head_of, kind_of, provenance_paths, rule_components, rule_forms, tree_revision, uml_target_id.",
+      "decided_by": "agent",
+      "through": [
+        "public.assemble_directory_tree",
+        "public.declaration_forms",
+        "public.edit_contract",
+        "public.head_of",
+        "public.kind_of",
+        "public.provenance_paths",
+        "public.rule_components",
+        "public.rule_forms",
+        "public.tree_revision",
+        "public.uml_target_id"
+      ]
+    },
+    {
+      "component": "native-eval",
+      "rationale": "core delegates verification, hygiene, premise decisions, and rule window metadata to eval.",
+      "through": [
+        "verification.decide_run",
+        "verification.evaluate_verification",
+        "hygiene.contract_hygiene",
+        "premises.decide_reach",
+        "premises.static_serving",
+        "metadata.rule_window_kinds"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "component": "native-facts",
+      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex.",
+      "decided_by": "agent",
+      "through": [
+        "public.evidence_id",
+        "public.library_family",
+        "public.sha256_hex"
+      ]
+    },
+    {
+      "component": "native-model",
+      "rationale": "core reads module scope, fact measures, and gap classification from model.",
+      "decided_by": "agent",
+      "through": [
+        "ownership.in_scope",
+        "topology.measure_facts",
+        "evidence.gap_kind"
+      ]
+    },
+    {
+      "component": "native-report",
+      "rationale": "core publishes the result only through the report crate: answer_sections, explorer_parts, project_topology, render_ruling, split_sections.",
+      "decided_by": "agent",
+      "through": [
+        "public.answer_sections",
+        "public.explorer_parts",
+        "public.project_topology",
+        "public.render_ruling",
+        "public.split_sections"
+      ]
+    },
+    {
+      "component": "native-store",
+      "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere.",
+      "decided_by": "agent",
+      "through": [
+        "public.ingest_reply",
+        "public.sdk_libraries",
+        "public.standard_library",
+        "public.standard_library_at",
+        "public.standard_library_everywhere"
+      ]
     }
   ]
 }

@@ -4,10 +4,21 @@
   "responsibilities": [
     "Hold the shell, the Rust core and Studio as one system."
   ],
+  "scan": {
+    "exclude": [
+      "fixtures",
+      ".venv",
+      "node_modules",
+      "native/target",
+      "studio/node_modules",
+      "tests/golden",
+      "tests/timing_reference"
+    ]
+  },
   "rules": [
     {
-      "id": "REQUIRES",
       "kind": "complete_requires",
+      "id": "REQUIRES",
       "rationale": "A part uses only what a requires grant names.",
       "provenance": [
         "docs/architecture/native.md"
@@ -15,8 +26,8 @@
       "decided_by": "architect"
     },
     {
-      "id": "CYCLES",
       "kind": "no_component_cycles",
+      "id": "CYCLES",
       "rationale": "No cycle between components.",
       "provenance": [
         "docs/architecture/native.md"
@@ -24,8 +35,24 @@
       "decided_by": "architect"
     },
     {
-      "id": "LAYERS",
       "kind": "layer_order",
+      "id": "LAYERS",
+      "rationale": "Native crates follow nine directed architecture layers (collector-entry consolidated into collector). A crate may depend only on crates in the same or a lower layer with an explicit grant and without introducing a cycle.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "layers": [
+        "foundation",
+        "transport",
+        "collector",
+        "collection",
+        "contract",
+        "model",
+        "evaluation",
+        "report",
+        "core"
+      ],
       "components": [
         "native-build-support",
         "native-collect",
@@ -44,132 +71,121 @@
         "native-store",
         "native-typescript",
         "native-wire"
-      ],
-      "layers": [
-        "foundation",
-        "transport",
-        "collector",
-        "collection",
-        "contract",
-        "model",
-        "evaluation",
-        "report",
-        "core"
-      ],
-      "rationale": "Native crates follow nine directed architecture layers (collector-entry consolidated into collector). A crate may depend only on crates in the same or a lower layer with an explicit grant and without introducing a cycle.",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "agent"
+      ]
     },
     {
-      "id": "EXTERNAL-CC",
       "kind": "external_dependency_scope",
-      "dependency": "cc",
-      "allowed_sources": [
-        "native.archkeel_dart_grammar"
-      ],
+      "id": "EXTERNAL-CC",
       "rationale": "Only native-dart-grammar owns compiling the bundled C Tree-sitter grammar during build.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "cc",
+      "allowed_sources": [
+        "native.archkeel_dart_grammar"
+      ]
     },
     {
-      "id": "EXTERNAL-FLATE2",
       "kind": "external_dependency_scope",
-      "dependency": "flate2",
-      "allowed_sources": [
-        "native.archkeel_store",
-        "native.archkeel_wire"
-      ],
+      "id": "EXTERNAL-FLATE2",
       "rationale": "Only native-wire and native-store own gzip framing and bounded decompression of collector replies.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "flate2",
+      "allowed_sources": [
+        "native.archkeel_store",
+        "native.archkeel_wire"
+      ]
     },
     {
-      "id": "EXTERNAL-PROC-MACRO2",
       "kind": "external_dependency_scope",
-      "dependency": "proc_macro2",
-      "allowed_sources": [
-        "native.archkeel_rust_collector"
-      ],
+      "id": "EXTERNAL-PROC-MACRO2",
       "rationale": "Only native-rust owns token-stream parsing for Rust macro and derive inspection.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "proc_macro2",
+      "allowed_sources": [
+        "native.archkeel_rust_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-RUFF-PYTHON-AST",
       "kind": "external_dependency_scope",
-      "dependency": "ruff_python_ast",
-      "allowed_sources": [
-        "native.archkeel_python_collector"
-      ],
+      "id": "EXTERNAL-RUFF-PYTHON-AST",
       "rationale": "Only native-python owns Python AST inspection for deterministic Python evidence.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
-    },
-    {
-      "id": "EXTERNAL-RUFF-PYTHON-PARSER",
-      "kind": "external_dependency_scope",
-      "dependency": "ruff_python_parser",
+      "decided_by": "agent",
+      "dependency": "ruff_python_ast",
       "allowed_sources": [
         "native.archkeel_python_collector"
-      ],
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RUFF-PYTHON-PARSER",
       "rationale": "Only native-python owns Python source parsing for deterministic Python evidence.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
-    },
-    {
-      "id": "EXTERNAL-RUFF-TEXT-SIZE",
-      "kind": "external_dependency_scope",
-      "dependency": "ruff_text_size",
+      "decided_by": "agent",
+      "dependency": "ruff_python_parser",
       "allowed_sources": [
         "native.archkeel_python_collector"
-      ],
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RUFF-TEXT-SIZE",
       "rationale": "Only native-python owns byte-offset span indexing paired with the Ruff Python parser.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "ruff_text_size",
+      "allowed_sources": [
+        "native.archkeel_python_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-RUSTIX",
       "kind": "external_dependency_scope",
-      "dependency": "rustix",
-      "allowed_sources": [
-        "native.archkeel_collect"
-      ],
+      "id": "EXTERNAL-RUSTIX",
       "rationale": "Only native-collect owns POSIX directory-handle operations (O_NOFOLLOW, flock, openat, renameat) for safe repository traversal and contract writes on Unix.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "rustix",
+      "allowed_sources": [
+        "native.archkeel_collect"
+      ]
     },
     {
-      "id": "EXTERNAL-SAPHYR",
       "kind": "external_dependency_scope",
-      "dependency": "saphyr",
-      "allowed_sources": [
-        "native.archkeel_dart_collector"
-      ],
+      "id": "EXTERNAL-SAPHYR",
       "rationale": "Only native-dart owns YAML parsing of Dart package and pubspec manifests.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "saphyr",
+      "allowed_sources": [
+        "native.archkeel_dart_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-SCHEMARS",
       "kind": "external_dependency_scope",
+      "id": "EXTERNAL-SCHEMARS",
+      "rationale": "Only the crates that define or publish authoritative contract, fact, evaluation, model, report, and core wire schemas derive JSON Schema.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
       "dependency": "schemars",
       "allowed_sources": [
         "native.archkeel_contract",
@@ -178,16 +194,16 @@
         "native.archkeel_facts",
         "native.archkeel_model",
         "native.archkeel_report"
-      ],
-      "rationale": "Only the crates that define or publish authoritative contract, fact, evaluation, model, report, and core wire schemas derive JSON Schema.",
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-SERDE",
+      "rationale": "Serialization derives belong on the crates that own authoritative wire, contract, fact, model, evaluation, collector, and report data types.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
-    },
-    {
-      "id": "EXTERNAL-SERDE",
-      "kind": "external_dependency_scope",
+      "decided_by": "agent",
       "dependency": "serde",
       "allowed_sources": [
         "native.archkeel_collect",
@@ -202,16 +218,16 @@
         "native.archkeel_store",
         "native.archkeel_typescript_collector",
         "native.archkeel_wire"
-      ],
-      "rationale": "Serialization derives belong on the crates that own authoritative wire, contract, fact, model, evaluation, collector, and report data types.",
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-SERDE-JSON",
+      "rationale": "JSON encoding and decoding stay bounded to the declared native crates that parse or publish JSON wire documents and fixtures.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
-    },
-    {
-      "id": "EXTERNAL-SERDE-JSON",
-      "kind": "external_dependency_scope",
+      "decided_by": "agent",
       "dependency": "serde_json",
       "allowed_sources": [
         "native.archkeel_collect",
@@ -225,348 +241,348 @@
         "native.archkeel_store",
         "native.archkeel_typescript_collector",
         "native.archkeel_wire"
-      ],
-      "rationale": "JSON encoding and decoding stay bounded to the declared native crates that parse or publish JSON wire documents and fixtures.",
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-SHA2",
+      "rationale": "Cryptographic SHA-256 digests are owned only by native-facts (evidence and source identity), native-contract (AD-359 isolated target digest), and native-build-support (build-tree digest).",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
-    },
-    {
-      "id": "EXTERNAL-SHA2",
-      "kind": "external_dependency_scope",
+      "decided_by": "agent",
       "dependency": "sha2",
       "allowed_sources": [
         "native.archkeel_build_support",
         "native.archkeel_contract",
         "native.archkeel_facts"
-      ],
-      "rationale": "Cryptographic SHA-256 digests are owned only by native-facts (evidence and source identity), native-contract (AD-359 isolated target digest), and native-build-support (build-tree digest).",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "agent"
+      ]
     },
     {
-      "id": "EXTERNAL-SYN",
       "kind": "external_dependency_scope",
-      "dependency": "syn",
-      "allowed_sources": [
-        "native.archkeel_rust_collector"
-      ],
+      "id": "EXTERNAL-SYN",
       "rationale": "Only native-rust owns Rust syntax-tree parsing for deterministic Rust evidence.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "syn",
+      "allowed_sources": [
+        "native.archkeel_rust_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-TOML",
       "kind": "external_dependency_scope",
-      "dependency": "toml",
-      "allowed_sources": [
-        "native.archkeel_collect",
-        "native.archkeel_python_collector"
-      ],
+      "id": "EXTERNAL-TOML",
       "rationale": "Only native-collect (scan configuration) and native-python (pyproject.toml discovery) own TOML parsing.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "toml",
+      "allowed_sources": [
+        "native.archkeel_collect",
+        "native.archkeel_python_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-TREE-SITTER",
       "kind": "external_dependency_scope",
-      "dependency": "tree_sitter",
-      "allowed_sources": [
-        "native.archkeel_dart_collector",
-        "native.archkeel_typescript_collector"
-      ],
+      "id": "EXTERNAL-TREE-SITTER",
       "rationale": "Only native-dart and native-typescript own Tree-sitter runtime parsing of source files.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "tree_sitter",
+      "allowed_sources": [
+        "native.archkeel_dart_collector",
+        "native.archkeel_typescript_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-TREE-SITTER-LANGUAGE",
       "kind": "external_dependency_scope",
-      "dependency": "tree_sitter_language",
-      "allowed_sources": [
-        "native.archkeel_dart_grammar"
-      ],
+      "id": "EXTERNAL-TREE-SITTER-LANGUAGE",
       "rationale": "Only native-dart-grammar owns the Tree-sitter language ABI binding for the bundled Dart grammar.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "tree_sitter_language",
+      "allowed_sources": [
+        "native.archkeel_dart_grammar"
+      ]
     },
     {
-      "id": "EXTERNAL-TREE-SITTER-TYPESCRIPT",
       "kind": "external_dependency_scope",
-      "dependency": "tree_sitter_typescript",
-      "allowed_sources": [
-        "native.archkeel_typescript_collector"
-      ],
+      "id": "EXTERNAL-TREE-SITTER-TYPESCRIPT",
       "rationale": "Only native-typescript owns the TypeScript and TSX Tree-sitter grammar.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "tree_sitter_typescript",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
     },
     {
-      "id": "EXTERNAL-UNICODE-IDENT",
       "kind": "external_dependency_scope",
-      "dependency": "unicode_ident",
-      "allowed_sources": [
-        "native.archkeel_contract"
-      ],
+      "id": "EXTERNAL-UNICODE-IDENT",
       "rationale": "Only native-contract owns Unicode identifier validation for contract grammar names.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "dependency": "unicode_ident",
+      "allowed_sources": [
+        "native.archkeel_contract"
+      ]
     },
     {
-      "id": "EXTERNAL-COMPLETE",
       "kind": "complete_external_scope",
-      "source": "native",
+      "id": "EXTERNAL-COMPLETE",
       "rationale": "Every external crate imported by the Native workspace must be governed by an explicit external dependency rule.",
       "provenance": [
         "docs/architecture/native.md"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "source": "native"
     },
     {
-      "id": "NATIVE-ASSIGNMENT-COMPLETE",
       "kind": "complete_assignment",
-      "source": "native",
+      "id": "NATIVE-ASSIGNMENT-COMPLETE",
       "rationale": "A module that no component owns escapes every rule below.",
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "native"
     },
     {
-      "id": "NATIVE-NO-MODULE-CYCLES",
       "kind": "no_component_cycles",
-      "level": "module",
+      "id": "NATIVE-NO-MODULE-CYCLES",
       "rationale": "Modules use each other in one direction, so a module is read, tested and moved after the modules it uses; the component rule cannot see a cycle inside one component.",
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "level": "module"
     },
     {
-      "id": "NATIVE-NEUTRAL-STORE-NO-PROFILE",
       "kind": "forbidden_dependency",
-      "source": "native.archkeel_store",
-      "target": "native",
-      "target_symbol": "Profile",
-      "source_symbol_only": true,
-      "include_type_checking": true,
+      "id": "NATIVE-NEUTRAL-STORE-NO-PROFILE",
       "rationale": "Cut A: `store` must not name `Profile` in source, either directly or through a name route. Inferred receiver types and execution alone do not count (AD-924).",
       "provenance": [
         "docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md",
         "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "native.archkeel_store",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true
     },
     {
-      "id": "NATIVE-NEUTRAL-MODEL-NO-PROFILE",
       "kind": "forbidden_dependency",
-      "source": "native.archkeel_model",
-      "target": "native",
-      "target_symbol": "Profile",
-      "source_symbol_only": true,
-      "include_type_checking": true,
+      "id": "NATIVE-NEUTRAL-MODEL-NO-PROFILE",
       "rationale": "Cut A: `model` must not name `Profile` in source, either directly or through a name route. Inferred receiver types and execution alone do not count (AD-924).",
       "provenance": [
         "docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md",
         "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true
     },
     {
-      "id": "NATIVE-NEUTRAL-EVAL-NO-PROFILE",
       "kind": "forbidden_dependency",
-      "source": "native.archkeel_eval",
-      "target": "native",
-      "target_symbol": "Profile",
-      "source_symbol_only": true,
-      "include_type_checking": true,
+      "id": "NATIVE-NEUTRAL-EVAL-NO-PROFILE",
       "rationale": "Cut A: `eval` must not name `Profile` in source, either directly or through a name route. Inferred receiver types and execution alone do not count (AD-924).",
       "provenance": [
         "docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md",
         "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true
     },
     {
-      "id": "NATIVE-NEUTRAL-REPORT-NO-PROFILE",
       "kind": "forbidden_dependency",
-      "source": "native.archkeel_report",
-      "target": "native",
-      "target_symbol": "Profile",
-      "source_symbol_only": true,
-      "include_type_checking": true,
+      "id": "NATIVE-NEUTRAL-REPORT-NO-PROFILE",
       "rationale": "Cut A: `report` must not name `Profile` in source, either directly or through a name route. Inferred receiver types and execution alone do not count (AD-924).",
       "provenance": [
         "docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md",
         "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "native.archkeel_report",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true
     },
     {
-      "id": "NATIVE-NEUTRAL-CORE-NO-PROFILE",
       "kind": "forbidden_dependency",
-      "source": "native.archkeel_core",
-      "target": "native",
-      "target_symbol": "Profile",
-      "source_symbol_only": true,
-      "include_type_checking": true,
+      "id": "NATIVE-NEUTRAL-CORE-NO-PROFILE",
       "rationale": "Cut A: `core` must not name `Profile` in source, either directly or through a name route. Inferred receiver types and execution alone do not count (AD-924).",
       "provenance": [
         "docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md",
         "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "native.archkeel_core",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true
     },
     {
-      "id": "NATIVE-PUBLIC-HAS-A-USER",
       "kind": "unused_public",
+      "id": "NATIVE-PUBLIC-HAS-A-USER",
+      "rationale": "A public function, constant or static of a crate that no other component uses is a public surface without a need: make it private to its crate or delete it (AD-670). A type waits for the signature facts of the Rust collector, because a used signature may need it.",
+      "provenance": [
+        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
+      ],
+      "decided_by": "architect",
       "source": "native",
       "item_kinds": [
         "function",
         "constant",
         "static_constant"
-      ],
-      "rationale": "A public function, constant or static of a crate that no other component uses is a public surface without a need: make it private to its crate or delete it (AD-670). A type waits for the signature facts of the Rust collector, because a used signature may need it.",
-      "provenance": [
-        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
-      ],
-      "decided_by": "architect"
+      ]
     },
     {
-      "id": "NATIVE-FILE-SIZE",
       "kind": "file_size",
+      "id": "NATIVE-FILE-SIZE",
+      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
+      "decided_by": "architect",
       "source": {
         "include": [
           "native/**/*.rs",
           "tools/rustc-facts/**/*.rs"
         ]
       },
-      "max_lines": 500,
-      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": [
-        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
-      ],
-      "decided_by": "architect"
+      "max_lines": 500
     },
     {
-      "id": "SHELL-ASSIGNMENT-COMPLETE",
       "kind": "complete_assignment",
-      "source": "archkeel",
+      "id": "SHELL-ASSIGNMENT-COMPLETE",
       "rationale": "A module that no component owns escapes every rule below.",
       "provenance": [
         "docs/architecture/shell.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "archkeel"
     },
     {
-      "id": "SHELL-EXTERNAL-COMPLETE",
       "kind": "complete_external_scope",
-      "source": "archkeel",
+      "id": "SHELL-EXTERNAL-COMPLETE",
       "rationale": "The shell uses the standard library. The optional MCP entry has an explicit dependency rule.",
       "provenance": [
         "docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "source": "archkeel"
     },
     {
-      "id": "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
       "kind": "external_dependency_scope",
-      "dependency": "subprocess",
-      "allowed_sources": [
-        "archkeel.cli.native_scan",
-        "archkeel.cli.story_model"
-      ],
+      "id": "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
       "rationale": "The launch component runs the native core, Git, and the signed-in model for a Studio story request.",
       "provenance": [
         "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "subprocess",
+      "allowed_sources": [
+        "archkeel.cli.native_scan",
+        "archkeel.cli.story_model"
+      ]
     },
     {
-      "id": "SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS",
       "kind": "external_dependency_scope",
-      "dependency": "argparse",
-      "allowed_sources": [
-        "archkeel.cli.core_arguments",
-        "archkeel.explorer_mcp"
-      ],
+      "id": "SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS",
       "rationale": "Only the command arguments and the optional MCP entry read command lines.",
       "provenance": [
         "docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "argparse",
+      "allowed_sources": [
+        "archkeel.cli.core_arguments",
+        "archkeel.explorer_mcp"
+      ]
     },
     {
-      "id": "SHELL-ONLY-BINDING-READS-CONFIGURATION",
       "kind": "external_dependency_scope",
-      "dependency": "tomllib",
-      "allowed_sources": [
-        "archkeel.cli.core_binding",
-        "archkeel.cli.init_binding"
-      ],
+      "id": "SHELL-ONLY-BINDING-READS-CONFIGURATION",
       "rationale": "The binding part reads the scan configuration. The draft reads the build manifest to identify Python import roots.",
       "provenance": [
         "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "tomllib",
+      "allowed_sources": [
+        "archkeel.cli.core_binding",
+        "archkeel.cli.init_binding"
+      ]
     },
     {
-      "id": "SHELL-ONLY-OUTPUT-MAKES-FILES",
       "kind": "external_dependency_scope",
-      "dependency": "secrets",
-      "allowed_sources": [
-        "archkeel.cli.core_output"
-      ],
+      "id": "SHELL-ONLY-OUTPUT-MAKES-FILES",
       "rationale": "Only the output part names a temporary file.",
       "provenance": [
         "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "secrets",
+      "allowed_sources": [
+        "archkeel.cli.core_output"
+      ]
     },
     {
-      "id": "SHELL-ONLY-LOCATE-READS-THE-INSTALL",
       "kind": "external_dependency_scope",
-      "dependency": "sysconfig",
-      "allowed_sources": [
-        "archkeel.cli.core_binary"
-      ],
+      "id": "SHELL-ONLY-LOCATE-READS-THE-INSTALL",
       "rationale": "Only the locate part reads the layout of the install.",
       "provenance": [
         "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "sysconfig",
+      "allowed_sources": [
+        "archkeel.cli.core_binary"
+      ]
     },
     {
-      "id": "SHELL-ONLY-COMMANDS-REPORT-ERRORS",
       "kind": "external_dependency_scope",
-      "dependency": "traceback",
-      "allowed_sources": [
-        "archkeel.cli.core_only"
-      ],
+      "id": "SHELL-ONLY-COMMANDS-REPORT-ERRORS",
       "rationale": "Only the commands print a trace.",
       "provenance": [
         "docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "traceback",
+      "allowed_sources": [
+        "archkeel.cli.core_only"
+      ]
     },
     {
-      "id": "SHELL-PUBLIC-HAS-A-USER",
       "kind": "unused_public",
+      "id": "SHELL-PUBLIC-HAS-A-USER",
+      "rationale": "A module-level name without a leading underscore that no other component imports is a public surface without a need: give it a leading underscore or delete it (PEP 8, AD-670, owner decision).",
+      "provenance": [
+        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
+      ],
+      "decided_by": "agent",
       "source": "archkeel",
       "external_users": [
         {
@@ -583,30 +599,65 @@
           "symbol": "archkeel.cli.core_binding:parse_scan_toml",
           "consumer": "the release runner (tools/release_system.py)",
           "rationale": "The release tools read the same scan configuration as the shell."
+        },
+        {
+          "symbol": "archkeel.explorer_queries:query",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/* (studio-http.query, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+        },
+        {
+          "symbol": "archkeel.cli.core_contract:read_tree",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/contract (studio-http.contract, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+        },
+        {
+          "symbol": "archkeel.cli.core_contract:read_revision",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/contract/revision (studio-http.contract_revision, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+        },
+        {
+          "symbol": "archkeel.cli.core_contract:run_edit",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/contract/edit (studio-http.contract_edit, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+        },
+        {
+          "symbol": "archkeel.cli.core_explorer_runs:attach_rescan",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/rescan (studio-http.rescan, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+        },
+        {
+          "symbol": "archkeel.explorer_stories:list_stories",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/stories (studio-http.stories, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+        },
+        {
+          "symbol": "archkeel.explorer_stories:read_story",
+          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/stories/<id> (studio-http.story, OD-5)",
+          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         }
-      ],
-      "rationale": "A module-level name without a leading underscore that no other component imports is a public surface without a need: give it a leading underscore or delete it (PEP 8, AD-670, owner decision).",
-      "provenance": [
-        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
-      ],
-      "decided_by": "architect"
+      ]
     },
     {
-      "id": "SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP",
       "kind": "external_dependency_scope",
-      "dependency": "fastmcp",
-      "exact_sources": [
-        "archkeel.explorer_mcp"
-      ],
+      "id": "SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP",
       "rationale": "Only the optional MCP entry uses the MCP transport library.",
       "provenance": [
         "docs/architecture/shell.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "dependency": "fastmcp",
+      "exact_sources": [
+        "archkeel.explorer_mcp"
+      ]
     },
     {
-      "id": "SHELL-FILE-SIZE",
       "kind": "file_size",
+      "id": "SHELL-FILE-SIZE",
+      "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
+      "decided_by": "architect",
       "source": {
         "include": [
           "src/**/*.py",
@@ -634,23 +685,308 @@
           "tools/rustc-facts/**"
         ]
       },
-      "max_lines": 500,
+      "max_lines": 500
+    },
+    {
+      "kind": "complete_assignment",
+      "id": "STUDIO-ASSIGNMENT-COMPLETE",
+      "rationale": "Each Studio module belongs to one component.",
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "decided_by": "agent",
+      "source": "studio"
+    },
+    {
+      "kind": "layer_order",
+      "id": "STUDIO-LAYER-ORDER",
+      "rationale": "Startup can use presentation and foundation components. No component can require a higher layer.",
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "decided_by": "agent",
+      "layers": [
+        "foundation",
+        "presentation",
+        "startup"
+      ],
+      "components": [
+        "api",
+        "application",
+        "design-inspector",
+        "design-interface",
+        "design-model",
+        "inspector",
+        "model",
+        "story",
+        "studio-shell",
+        "uml",
+        "whiteboard",
+        "workspace"
+      ]
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-UNPARSE-NO-SURVEY",
+      "rationale": "Expression text is below the survey (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.unparse",
+      "target": "native.archkeel_python_collector.survey",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-MODULE-NO-SURVEY",
+      "rationale": "Shared module data is below the survey (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.module",
+      "target": "native.archkeel_python_collector.survey",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-MODULE-NO-UNPARSE",
+      "rationale": "Shared module data does not write expression text (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.module",
+      "target": "native.archkeel_python_collector.unparse",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-TREE-NO-SURVEY",
+      "rationale": "The tree view is below the survey (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.pyast",
+      "target": "native.archkeel_python_collector.survey",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-TREE-NO-UNPARSE",
+      "rationale": "The tree view does not write expression text (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.pyast",
+      "target": "native.archkeel_python_collector.unparse",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-PARSE-NO-SURVEY",
+      "rationale": "The parse is below the survey (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.parse",
+      "target": "native.archkeel_python_collector.survey",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-PY-PARSE-NO-UNPARSE",
+      "rationale": "The parse does not write expression text (AD-389).",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent",
+      "source": "native.archkeel_python_collector.parse",
+      "target": "native.archkeel_python_collector.unparse",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-FRAME-TO-COMMANDS",
+      "rationale": "The frame reader does not know the command that calls it.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_frame",
+      "target": "archkeel.cli.core_only",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-DISPLAY-TO-FRAME",
+      "rationale": "A display decoder cannot reach the verdict reader.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_evidence",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-TOPOLOGY-TO-FRAME",
+      "rationale": "The topology decoder cannot supply a verdict or a scope proof.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_topology",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-BINDING-TO-FRAME",
+      "rationale": "The binding part reads no rules.",
+      "provenance": [
+        "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_binding",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-OUTPUT-TO-FRAME",
+      "rationale": "The output part writes bytes and reads no verdict.",
+      "provenance": [
+        "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_output",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-LOCATE-TO-FRAME",
+      "rationale": "The locate part finds a binary and reads no frame.",
+      "provenance": [
+        "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_binary",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-JSON-TO-FRAME",
+      "rationale": "The foundation knows no frame field.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_json",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-SKILL-TO-FRAME",
+      "rationale": "The skill installer reads no frame.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.skill",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-INIT-TO-FRAME",
+      "rationale": "The draft reads no frame.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.init_draft",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-INIT-AREAS-TO-FRAME",
+      "rationale": "The draft reads no frame.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.init_areas",
+      "target": "archkeel.cli.core_frame",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-LAUNCH-TO-COMMANDS",
+      "rationale": "The launch part does not know the command that calls it.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.native_scan",
+      "target": "archkeel.cli.core_only",
+      "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "SHELL-NO-UP-TO-ENTRY",
+      "rationale": "Nothing imports upward into the entry point.",
+      "provenance": [
+        "docs/architecture/shell.md"
+      ],
+      "decided_by": "agent",
+      "source": "archkeel.cli.core_only",
+      "target": "archkeel.cli.__main__",
+      "include_type_checking": true
+    },
+    {
+      "kind": "file_size",
+      "id": "STUDIO-FILE-SIZE",
       "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
       "provenance": [
         "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
       ],
-      "decided_by": "architect"
+      "decided_by": "agent",
+      "source": {
+        "include": [
+          "studio/src/**/*.py",
+          "studio/src/**/*.cjs",
+          "studio/src/**/*.mjs",
+          "studio/src/**/*.js",
+          "studio/src/**/*.ts",
+          "studio/src/**/*.tsx",
+          "studio/src/**/*.css"
+        ]
+      },
+      "max_lines": 500
+    },
+    {
+      "kind": "interface_boundary",
+      "id": "INTERFACE-BOUNDARY",
+      "rationale": "Cross-component imports and crate-root/module re-exports use only the declared public interface of each component (AD-428, AD-608; restores NATIVE-INTERFACE-BOUNDARY, SHELL-INTERFACE-BOUNDARY, and STUDIO-INTERFACE-BOUNDARY).",
+      "provenance": [
+        "docs/architecture/decisions/ad-608-a-crate-root-is-the-one-public-path-of-each-name-it-publishes.md",
+        "docs/architecture/decisions/ad-604-the-rust-collector-states-the-item-and-route-of-each-import.md",
+        "docs/architecture/native.md",
+        "docs/architecture/shell.md",
+        "studio/architecture.md"
+      ],
+      "decided_by": "agent",
+      "include_type_checking": true
     }
-  ],
-  "scan": {
-    "exclude": [
-      "fixtures",
-      ".venv",
-      "node_modules",
-      "native/target",
-      "studio/node_modules",
-      "tests/golden",
-      "tests/timing_reference"
-    ]
-  }
+  ]
 }

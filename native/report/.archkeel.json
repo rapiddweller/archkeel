@@ -15,42 +15,6 @@
     "Using the core or a collector runner, or linking a collector (AD-359, AD-406).",
     "Checking a collector payload: Store validates it once."
   ],
-  "requires": [
-    {
-      "component": "native-contract",
-      "rationale": "report reads and writes the architecture through the typed interface of the contract: head_of.",
-      "through": [
-        "public.head_of"
-      ],
-      "decided_by": "agent"
-    },
-    {
-      "component": "native-eval",
-      "rationale": "report reads rule shapes from eval to build explain sections: shape.",
-      "through": [
-        "public.shape"
-      ]
-    },
-    {
-      "component": "native-facts",
-      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id.",
-      "through": [
-        "public.stable_id"
-      ],
-      "decided_by": "agent"
-    },
-    {
-      "component": "native-model",
-      "rationale": "report reads ownership claims, gap classification, indirect anchors and premise words from the model: claims, gap_kind, indirect_anchor, kind_word.",
-      "through": [
-        "public.claims",
-        "public.gap_kind",
-        "public.indirect_anchor",
-        "public.kind_word"
-      ]
-    }
-  ],
-  "decided_by": "architect",
   "layer": "report",
   "provides": [
     {
@@ -229,6 +193,49 @@
       "kind": "opaque",
       "name": "WhyUnknown",
       "binding": "native.archkeel_report.why:WhyUnknown"
+    },
+    {
+      "kind": "opaque",
+      "name": "Verification",
+      "binding": "native.archkeel_report:Verification"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-contract",
+      "rationale": "report reads and writes the architecture through the typed interface of the contract: head_of.",
+      "decided_by": "agent",
+      "through": [
+        "public.head_of"
+      ]
+    },
+    {
+      "component": "native-eval",
+      "rationale": "report reads rule shapes from eval metadata to build explain sections.",
+      "decided_by": "agent",
+      "through": [
+        "metadata.shape"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id.",
+      "decided_by": "agent",
+      "through": [
+        "public.stable_id"
+      ]
+    },
+    {
+      "component": "native-model",
+      "rationale": "report reads ownership claims and evidence formatters from model.",
+      "decided_by": "agent",
+      "through": [
+        "ownership.claims",
+        "evidence.gap_kind",
+        "evidence.indirect_anchor",
+        "evidence.kind_word"
+      ]
     }
   ]
 }

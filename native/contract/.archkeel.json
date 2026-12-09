@@ -13,8 +13,6 @@
     "Reading a source file or a project file of the scanned repository.",
     "Writing contract bytes by any path other than the Writer."
   ],
-  "requires": [],
-  "decided_by": "architect",
   "layer": "contract",
   "provides": [
     {
@@ -316,11 +314,6 @@
     },
     {
       "kind": "opaque",
-      "name": "ParseError",
-      "binding": "native.archkeel_contract.error:ParseError"
-    },
-    {
-      "kind": "opaque",
       "name": "PremiseName",
       "binding": "native.archkeel_contract:PremiseName"
     },
@@ -513,23 +506,28 @@
       "kind": "opaque",
       "name": "WriteFailure",
       "binding": "native.archkeel_contract:WriteFailure"
+    },
+    {
+      "kind": "opaque",
+      "name": "SignatureConformity",
+      "binding": "native.archkeel_contract:SignatureConformity"
     }
   ],
   "constants": [
     {
       "name": "NODE6_SCHEMA",
-      "binding": "native.archkeel_contract:NODE6_SCHEMA",
-      "type": "text"
+      "type": "text",
+      "binding": "native.archkeel_contract:NODE6_SCHEMA"
     },
     {
       "name": "NODE_FILE",
-      "binding": "native.archkeel_contract.policy:NODE_FILE",
-      "type": "text"
+      "type": "text",
+      "binding": "native.archkeel_contract.policy:NODE_FILE"
     },
     {
       "name": "PREMISE_NAMES",
-      "binding": "native.archkeel_contract:PREMISE_NAMES",
-      "type": "text"
+      "type": "text",
+      "binding": "native.archkeel_contract:PREMISE_NAMES"
     },
     {
       "name": "SIGNATURE_CAPABILITY",
@@ -540,5 +538,7 @@
   "modules": [
     "native.archkeel_contract.fixed_runtime_load",
     "native.archkeel_contract.window_patterns"
-  ]
+  ],
+  "decided_by": "architect",
+  "requires": []
 }
