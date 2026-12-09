@@ -62,35 +62,223 @@
       "operations": [
         {
           "name": "contract_hygiene",
-          "binding": "native.archkeel_eval:contract_hygiene"
+          "binding": "native.archkeel_eval:contract_hygiene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "contract",
+                "type": "native-contract.Contract"
+              },
+              {
+                "name": "namespaces_and_sdk",
+                "type": {
+                  "tuple": [
+                    {
+                      "list": "text"
+                    },
+                    {
+                      "list": "text"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "tree",
+                "type": {
+                  "optional": "native-model.ModelTree"
+                }
+              },
+              {
+                "name": "owners",
+                "type": "Owners"
+              }
+            ],
+            "returns": "HygieneRows"
+          }
         },
         {
           "name": "decide_reach",
-          "binding": "native.archkeel_eval:decide_reach"
+          "binding": "native.archkeel_eval:decide_reach",
+          "signature": {
+            "parameters": [
+              {
+                "name": "contract",
+                "type": "native-contract.Contract"
+              },
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              },
+              {
+                "name": "settings",
+                "type": "native-model.Settings"
+              }
+            ],
+            "returns": "native-model.TrojanHorses"
+          }
         },
         {
           "name": "decide_run",
-          "binding": "native.archkeel_eval:decide_run"
+          "binding": "native.archkeel_eval:decide_run",
+          "signature": {
+            "parameters": [
+              {
+                "name": "rows",
+                "type": "RunRows"
+              },
+              {
+                "name": "models",
+                "type": {
+                  "result": [
+                    "native-model.ModelTree",
+                    "native-model.Reason"
+                  ]
+                }
+              },
+              {
+                "name": "contract_gap",
+                "type": "bool"
+              },
+              {
+                "name": "named_checks",
+                "type": {
+                  "map": [
+                    "text",
+                    "native-model.Reason"
+                  ]
+                }
+              },
+              {
+                "name": "test_scope",
+                "type": {
+                  "optional": "native-model.Reason"
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "Evaluated",
+                {
+                  "optional": "RunGap"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "evaluate",
-          "binding": "native.archkeel_eval:evaluate"
+          "binding": "native.archkeel_eval:evaluate",
+          "signature": {
+            "parameters": [
+              {
+                "name": "model",
+                "type": "native-model.Model"
+              },
+              {
+                "name": "hold",
+                "type": {
+                  "optional": "native-model.Reason"
+                }
+              }
+            ],
+            "returns": {
+              "list": "Outcome"
+            }
+          }
         },
         {
           "name": "evaluate_verification",
-          "binding": "native.archkeel_eval:evaluate_verification"
+          "binding": "native.archkeel_eval:evaluate_verification",
+          "signature": {
+            "parameters": [
+              {
+                "name": "models",
+                "type": {
+                  "result": [
+                    "native-model.ModelTree",
+                    "native-model.Reason"
+                  ]
+                }
+              },
+              {
+                "name": "tree_hold",
+                "type": {
+                  "optional": "native-model.Reason"
+                }
+              },
+              {
+                "name": "test_scope",
+                "type": {
+                  "optional": "native-model.Reason"
+                }
+              },
+              {
+                "name": "uml",
+                "type": {
+                  "optional": {
+                    "tuple": [
+                      "text",
+                      "native-model.UmlTarget"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "fixed",
+                "type": {
+                  "optional": "native-contract.FixedRuntimeLoadRule"
+                }
+              }
+            ],
+            "returns": "RunRows"
+          }
         },
         {
           "name": "rule_window_kinds",
-          "binding": "native.archkeel_eval:rule_window_kinds"
+          "binding": "native.archkeel_eval:rule_window_kinds",
+          "signature": {
+            "parameters": [
+              {
+                "name": "kind",
+                "type": "native-contract.RuleKind"
+              }
+            ],
+            "returns": {
+              "list": "WindowKind"
+            }
+          }
         },
         {
           "name": "shape",
-          "binding": "native.archkeel_eval:shape"
+          "binding": "native.archkeel_eval:shape",
+          "signature": {
+            "parameters": [
+              {
+                "name": "contract",
+                "type": "native-contract.Contract"
+              },
+              {
+                "name": "rule",
+                "type": "native-contract.Rule"
+              }
+            ],
+            "returns": "Shape"
+          }
         },
         {
           "name": "static_serving",
-          "binding": "native.archkeel_eval:static_serving"
+          "binding": "native.archkeel_eval:static_serving",
+          "signature": {
+            "parameters": [
+              {
+                "name": "contract",
+                "type": "native-contract.Contract"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
         }
       ]
     }
@@ -105,16 +293,6 @@
       "kind": "opaque",
       "name": "ApprovalRejection_archkeel_eval",
       "binding": "native.archkeel_eval:ApprovalRejection"
-    },
-    {
-      "kind": "opaque",
-      "name": "Assessment",
-      "binding": "native.archkeel_eval.construct_match:Assessment"
-    },
-    {
-      "kind": "opaque",
-      "name": "Check",
-      "binding": "native.archkeel_eval.violation:Check"
     },
     {
       "kind": "opaque",
@@ -145,11 +323,6 @@
       "kind": "opaque",
       "name": "ConstructViolation_archkeel_eval",
       "binding": "native.archkeel_eval:ConstructViolation"
-    },
-    {
-      "kind": "opaque",
-      "name": "Crossing",
-      "binding": "native.archkeel_eval.crossing:Crossing"
     },
     {
       "kind": "opaque",
@@ -273,11 +446,6 @@
     },
     {
       "kind": "opaque",
-      "name": "PublicUse",
-      "binding": "native.archkeel_eval.published:PublicUse"
-    },
-    {
-      "kind": "opaque",
       "name": "Published",
       "binding": "native.archkeel_eval.violation:Published"
     },
@@ -298,11 +466,6 @@
     },
     {
       "kind": "opaque",
-      "name": "RuleEvidence",
-      "binding": "native.archkeel_eval.decide:RuleEvidence"
-    },
-    {
-      "kind": "opaque",
       "name": "RulePremise",
       "binding": "native.archkeel_eval.decide:RulePremise"
     },
@@ -320,11 +483,6 @@
       "kind": "opaque",
       "name": "RuleResult_archkeel_eval",
       "binding": "native.archkeel_eval:RuleResult"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunCoverage",
-      "binding": "native.archkeel_eval.scope_order:RunCoverage"
     },
     {
       "kind": "opaque",
@@ -388,11 +546,6 @@
     },
     {
       "kind": "opaque",
-      "name": "Scope",
-      "binding": "native.archkeel_eval.proof:Scope"
-    },
-    {
-      "kind": "opaque",
       "name": "ScopeComplete",
       "binding": "native.archkeel_eval.verdict:ScopeComplete"
     },
@@ -403,11 +556,6 @@
     },
     {
       "kind": "opaque",
-      "name": "Selection",
-      "binding": "native.archkeel_eval.selection:Selection"
-    },
-    {
-      "kind": "opaque",
       "name": "Shape",
       "binding": "native.archkeel_eval.sides:Shape"
     },
@@ -415,16 +563,6 @@
       "kind": "opaque",
       "name": "Shape_archkeel_eval",
       "binding": "native.archkeel_eval:Shape"
-    },
-    {
-      "kind": "opaque",
-      "name": "SystemOutcome",
-      "binding": "native.archkeel_eval.run:SystemOutcome"
-    },
-    {
-      "kind": "opaque",
-      "name": "SystemOutcome_archkeel_eval",
-      "binding": "native.archkeel_eval:SystemOutcome"
     },
     {
       "kind": "opaque",
@@ -455,16 +593,6 @@
       "kind": "opaque",
       "name": "UmlResult_archkeel_eval",
       "binding": "native.archkeel_eval:UmlResult"
-    },
-    {
-      "kind": "opaque",
-      "name": "Unused",
-      "binding": "native.archkeel_eval.published:Unused"
-    },
-    {
-      "kind": "opaque",
-      "name": "UnusedAllowance",
-      "binding": "native.archkeel_eval.selection:UnusedAllowance"
     },
     {
       "kind": "opaque",
