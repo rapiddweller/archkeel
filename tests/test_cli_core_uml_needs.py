@@ -167,7 +167,12 @@ def _is_uml(path: str) -> bool:
 
 def _is_overall(path: str) -> bool:
     """The overall verdict and its counts move with the UML row (class 2)."""
-    return path in {"/status", "/verification/status"} or path.startswith("/verification/counts/")
+    return path in {
+        "/status",
+        "/verification/status",
+        "/verification/declared_rules_count",
+        "/verification/evaluated_rules_count",
+    } or path.startswith("/verification/counts/")
 
 
 def _is_identity(path: str, node: str) -> bool:
