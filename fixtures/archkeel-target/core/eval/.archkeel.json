@@ -13,9 +13,33 @@
       "operations": [
         {
           "name": "evaluate",
-          "binding": "archkeel_eval:evaluate"
+          "binding": "archkeel_eval:evaluate",
+          "signature": {
+            "parameters": [
+              {
+                "name": "model",
+                "type": "model.Model"
+              },
+              {
+                "name": "hold",
+                "type": {
+                  "optional": "model.Reason"
+                }
+              }
+            ],
+            "returns": {
+              "list": "Outcome"
+            }
+          }
         }
       ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Outcome",
+      "binding": "archkeel_eval:Outcome"
     }
   ],
   "requires": [

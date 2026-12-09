@@ -63,26 +63,32 @@ def test_provider_interface_shows_signature_types_and_consumers(
         _select(page, "component:eval")
         _show_interface(page)
         board = _text(page, ".ak-uml-stage")
-        assert "+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>" in board
+        signature = "+ evaluate(model: model.Model, hold: optional<model.Reason>): list<Outcome>"
+        assert signature in board
+        assert "signature not declared" not in board
         for name in ("Model", "Reason", "Outcome", "orchestration", "publisher"):
             assert name in board
-        assert "Planned interface (declared in the contract" in board
+        assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 3
         # A complete set carries no state note.
         assert page.evaluate("document.querySelector('[data-interface-state]') === null")
 
-        page.evaluate("document.querySelector('[aria-label=\"Evaluation, interface\"]').click()")
+        page.evaluate("document.querySelector('[aria-label=\"api, interface\"]').click()")
         page.wait("document.querySelector('.di-label')?.innerText === 'UML INTERFACE'")
         inspector = _text(page, "#selection-details")
-        assert "Planned" in inspector
-        assert "native.archkeel_model.model.Model" in inspector
+        assert signature in inspector
+        assert "component:model.Model" in inspector
+        assert "component:model.Reason" in inspector
+        assert "Outcome" in inspector
         assert "No signature published" not in inspector
+        assert "No data types published" not in inspector
         rows = page.evaluate(
             "[...document.querySelectorAll('.di-basis')]"
             ".map(b => b.closest('li').innerText.split('\\n')[0])"
         )
-        # v6 has no text `through`: a grant names `api.evaluate`, so the publisher is a consumer of
-        # the declared `api` interface of eval (checked below), not of the planned UML interface.
-        assert rows == ["orchestrationdeclared call"]
+        assert set(rows) == {
+            "orchestrationdeclared grant (provider, interface and operation exist)",
+            "publisherdeclared grant (provider, interface and operation exist)",
+        }
         # The interface selection does not replace the component selection.
         assert (
             page.evaluate(
@@ -90,13 +96,6 @@ def test_provider_interface_shows_signature_types_and_consumers(
             )
             == "true"
         )
-        page.evaluate("document.querySelector('[aria-label=\"api, interface\"]').click()")
-        page.wait("document.querySelector('.di-label')?.innerText === 'UML INTERFACE'")
-        consumers = _text(page, "#selection-details")
-        for consumer in ("publisher", "orchestration"):
-            assert (
-                f"{consumer}declared grant (provider, interface and operation exist)" in consumers
-            )
 
 
 def test_published_operations_show_as_the_declared_interface_without_invented_types(

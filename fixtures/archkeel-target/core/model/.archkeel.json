@@ -22,6 +22,18 @@
       ]
     }
   ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Model",
+      "binding": "archkeel_model:Model"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reason",
+      "binding": "archkeel_model:Reason"
+    }
+  ],
   "requires": [
     {
       "component": "facts",
