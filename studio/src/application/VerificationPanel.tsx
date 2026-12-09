@@ -71,9 +71,8 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
   const shownKind = head && (outdated || unknownIdentity) && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
+  const changedInputs = head?.changed_inputs ?? [];
   const freshnessNote = head && head.freshness !== "fresh" ? [
-    head.changed_inputs?.length
-      ? `changed: ${head.changed_inputs.join(", ")}${head.changed_inputs_cut ? " and more" : ""}` : null,
     head.freshness_reason ?? null,
     head.action ?? null,
   ].filter(Boolean).join(" · ") : "";
@@ -81,8 +80,15 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
     <summary>Verification</summary>
     <div className="verification-panel">
       {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={head.freshness}>
-        {KIND_TEXT[shownKind]}{freshnessNote ? ` · ${head.freshness} · ${freshnessNote}` : ""}
+        {KIND_TEXT[shownKind]}{head.freshness !== "fresh" ? ` · ${head.freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
       </p> : null}
+      {changedInputs.length > 0 ? <details className="verification-changed">
+        <summary>
+          {changedInputs.length} changed {changedInputs.length === 1 ? "file" : "files"} since snapshot
+          {head?.changed_inputs_cut ? "+" : ""}
+        </summary>
+        <ul>{changedInputs.map(path => <li key={path}><code>{path}</code></li>)}</ul>
+      </details> : null}
       {head && verification ? <p id="verification-draft" data-revision={evaluated ?? ""}>
         {unknownIdentity ? <>Identity unknown (older snapshot): the revision that this run evaluated is not recorded. </> : null}
         Draft verification of revision <code title={evaluated ?? ""}>{evaluated ?? "not established"}</code>: not authorized.

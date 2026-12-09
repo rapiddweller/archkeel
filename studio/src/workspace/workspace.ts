@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, VerificationRows, VerificationSummary, Workspace } from "./contracts.js";
 import { fetchPreviousVerification, fetchSearch, fetchVerification } from "../api/studio-api.js";
-import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
+import { loadArchitectureTree, publishedRoot, treeFromContract, type ArchitectureTree } from "./architecture-tree.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
@@ -18,7 +19,11 @@ const emptyVerificationRows: VerificationRows = {
 };
 type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
 
-export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspace {
+export function useWorkspace(
+  artifact: StudioArtifact,
+  active: boolean,
+  contractSnapshot: ContractDocumentSnapshot | null = null,
+): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const [state, setState] = useState(initialScope);
   const [chosenFacet, setChosenFacet] = useState<FacetId | null>(null);
@@ -148,10 +153,11 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     verificationError, loadMoreVerification, retryVerification,
   ]);
 
+  const systemName = artifact.identity?.system_name ?? null;
   useEffect(() => {
     if (!active || tree) return;
     let current = true;
-    void loadArchitectureTree(() => current).then(
+    void loadArchitectureTree(() => current, systemName).then(
       tree => { if (tree && current) setTree(tree); },
       (error: unknown) => {
         if (current) setTreeError(error instanceof Error ? error.message : "The architecture tree request failed.");
@@ -159,10 +165,40 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
       },
     );
     return () => { current = false; };
-  }, [active, tree, treeRequest]);
+  }, [active, tree, treeRequest, systemName]);
+
+  const designTree = useMemo(
+    () => (contractSnapshot ? treeFromContract(contractSnapshot, tree) : tree),
+    [contractSnapshot, tree],
+  );
+  const activeTree = mode === "design" ? (designTree ?? tree) : tree;
 
   useEffect(() => {
     if (!active || !loading) return;
+    // In Design mode on a Verification artifact, navigate the live ContractTree without querying `/api/v1/map`
+    // so newly added contract components work immediately without running a source scan.
+    if (mode === "design" && kind === "verification" && designTree) {
+      const owner = target.id === system.id ? designTree.root : (designTree.items.get(target.id) ?? designTree.root);
+      const chain = designTree.chain(owner.id);
+      setState(previous => previous.request !== request ? previous : {
+        ...previous,
+        target: owner,
+        scope: chain.length ? chain : [owner],
+        view: previous.requestedView,
+        status: "ready",
+        selection: previous.after,
+        interfaceId: null,
+        edge: null,
+        bundle: null,
+        entity: null,
+        error: null,
+        after: null,
+        reveal: null,
+        back: null,
+        revealError: null,
+      });
+      return;
+    }
     let current = true;
     async function readScope() {
       try {
@@ -184,7 +220,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     }
     void readScope();
     return () => { current = false; };
-  }, [active, loading, mode, request, target]);
+  }, [active, loading, mode, kind, designTree, request, target]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -206,18 +242,20 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     void run();
   }, [reveal]);
 
-  const design = useDesignData({ mode, response, scope, tree, treeError, view, revision });
+  const design = useDesignData({
+    artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
+  });
 
   return {
-    artifact: kind, revision, verificationSummary, verification, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
+    artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
     design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     facet: response ? visibleFacet(response, kind, chosenFacet) : "structure",
     open(item) {
-      if (mode === "design" && tree) {
-        if (item.id === tree.root.id) setState(state => beginScope(state, item, "system"));
-        else if (tree.children.get(item.id)?.length) {
+      if (mode === "design" && activeTree) {
+        if (item.id === activeTree.root.id) setState(state => beginScope(state, item, "system"));
+        else if (activeTree.children.get(item.id)?.length) {
           setState(state => beginScope(state, item, view === "system" ? "components" : "internal"));
         } else if (item.public?.length) setState(state => beginScope(state, item, "interface"));
         else setState(state => choose(state, item));
@@ -250,7 +288,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
         const ancestor = state.scope[index];
         if (!ancestor) return state;
         if (mode === "explore") return beginScope(state, ancestor);
-        const view = ancestor.id === tree?.root.id || ancestor.id === system.id ? "system" : "components";
+        const view = ancestor.id === activeTree?.root.id || ancestor.id === system.id ? "system" : "components";
         return beginScope(state, ancestor, view);
       });
     },
@@ -258,14 +296,22 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
       if (!facetRefusal(facet, kind, response?.coverage?.observed_only === true)) setChosenFacet(facet);
     },
     setView(view) {
-      if (mode !== "design" || !tree) return;
+      if (mode !== "design" || !activeTree) return;
       setState(state => {
-        const owner = viewOwner(view, tree, state.scope.at(-1) ?? tree.root, state.selection);
+        const owner = viewOwner(view, activeTree, state.scope.at(-1) ?? activeTree.root, state.selection);
         return owner ? beginScope(state, owner, view) : state;
       });
     },
     setMode(next) {
-      if (!modeRefusal(next, kind)) setMode(next);
+      if (modeRefusal(next, kind) || next === mode) return;
+      setMode(next);
+      if (next === "design") {
+        const root = (designTree ?? tree)?.root ?? system;
+        setState(state => beginScope(state, root, "system"));
+      } else if (next === "explore") {
+        // Switching back to Explore restores the measured snapshot root without running a source scan.
+        setState(state => beginScope(state, tree?.root ?? system, "system"));
+      }
     },
     select(item) {
       setState(state => choose(state, item));

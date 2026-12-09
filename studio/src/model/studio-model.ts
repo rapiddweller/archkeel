@@ -85,6 +85,8 @@ export interface StudioEdge {
   reason?: string | null;
   rationale?: string;
   through?: string[];
+  granted_operations?: string[];
+  type_bindings?: string[];
   schema?: string;
   aggregate?: boolean;
   aggregate_id?: string;
@@ -110,6 +112,8 @@ export interface StudioIdentity {
   parts: { part: string | null; git_head: string | null; dirty: boolean | null; source_digest: string | null }[];
   contract_digest: string | null;
   contract_revision: string | null;
+  system_id?: string | null;
+  system_name?: string | null;
 }
 
 export interface StudioArtifact {
@@ -131,6 +135,9 @@ export type MapResponse = Omit<GeneratedMapResponse, "items" | "groups" | "scope
 };
 export type StudioCoverage = MapCoverage;
 // The schema types `kind` and `resolution` as strings; the client check in `studio-api.ts` narrows them to the vocabulary.
-export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<StudioEdge, "kind" | "resolution" | "source_display_name" | "target_display_name">;
+export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<
+  StudioEdge,
+  "kind" | "resolution" | "source_display_name" | "target_display_name" | "granted_operations" | "type_bindings"
+>;
 export type DeclaredEntity = NonNullable<DeclaredUml["entities"]>[number];
 export type DeclaredRelationship = NonNullable<DeclaredUml["relationships"]>[number];

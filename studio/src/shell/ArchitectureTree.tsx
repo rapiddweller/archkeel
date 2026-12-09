@@ -3,9 +3,10 @@ import type { ArchitectureTree as PublishedTree } from "../workspace/architectur
 import type { Workspace } from "../workspace/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 
-export function itemLabel(item: StudioItem, design: boolean, root = false): string {
-  if (design && root) return "System";
-  return item.display_name ?? item.name;
+export function itemLabel(item: StudioItem, _design: boolean, root = false): string {
+  const name = item.display_name ?? item.name;
+  if (root && item.id === "system") return name || "System";
+  return name;
 }
 
 interface TreeRow {

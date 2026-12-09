@@ -1,14 +1,110 @@
 import { fetchChildren } from "../api/studio-api.js";
+import type { ContractDocumentSnapshot, ContractNodeView, JsonValue } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 import type { ArchitectureTree } from "./contracts.js";
 import { system } from "./workspace-state.js";
 
 export type { ArchitectureTree };
 
-export function publishedRoot(items: readonly StudioItem[]): StudioItem {
+type JsonObject = { readonly [key: string]: JsonValue };
+
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringList(value: JsonValue | undefined): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+}
+
+function directoryOf(filePath: string): string {
+  if (filePath === ".archkeel.json") return "";
+  return filePath.endsWith("/.archkeel.json") ? filePath.slice(0, -("/.archkeel.json".length)) : filePath;
+}
+
+function providedOperations(node: JsonObject): string[] {
+  if (!Array.isArray(node.provides)) return [];
+  const names: string[] = [];
+  for (const iface of node.provides) {
+    if (!isJsonObject(iface) || typeof iface.id !== "string" || !Array.isArray(iface.operations)) continue;
+    for (const op of iface.operations) {
+      if (isJsonObject(op) && typeof op.name === "string") names.push(`${iface.id}.${op.name}`);
+    }
+  }
+  return names;
+}
+
+export function contractsFromSnapshot(snapshot: ContractDocumentSnapshot): ReadonlyMap<string, ContractNodeView> {
+  const result = new Map<string, ContractNodeView>();
+  for (const [path, node] of Object.entries(snapshot.documents)) {
+    if (!isJsonObject(node) || typeof node.id !== "string") continue;
+    result.set(`component:${node.id}`, { path, node });
+  }
+  return result;
+}
+
+// Build an ArchitectureTree directly from the authoritative v6 ContractDocumentSnapshot on disk
+// so Design mode inside Verification reflects live contract edits without a source scan.
+export function treeFromContract(
+  snapshot: ContractDocumentSnapshot,
+  baseTree: ArchitectureTree | null,
+): ArchitectureTree | null {
+  const entries: { path: string; dir: string; id: string; node: JsonObject }[] = [];
+  const byDir = new Map<string, string>();
+  for (const [path, node] of Object.entries(snapshot.documents)) {
+    if (!isJsonObject(node) || typeof node.id !== "string") continue;
+    const dir = directoryOf(path);
+    entries.push({ path, dir, id: node.id, node });
+    byDir.set(dir, `component:${node.id}`);
+  }
+  if (entries.length === 0) return baseTree;
+  const parentOf = (dir: string): string => {
+    if (dir === "") return system.id;
+    let current = dir;
+    while (current.includes("/")) {
+      current = current.slice(0, current.lastIndexOf("/"));
+      const found = byDir.get(current);
+      if (found) return found;
+    }
+    return byDir.get("") ?? system.id;
+  };
+  const hasChild = new Set<string>();
+  const resolvedParents = new Map<string, string>();
+  for (const entry of entries) {
+    const parentId = parentOf(entry.dir);
+    resolvedParents.set(entry.id, parentId);
+    hasChild.add(parentId);
+  }
+  const items: StudioItem[] = entries
+    .sort((left, right) => left.dir.localeCompare(right.dir) || left.id.localeCompare(right.id))
+    .map(({ dir, id, node }) => {
+      const elementId = `component:${id}`;
+      const existing = baseTree?.items.get(elementId);
+      const declaredName = typeof node.name === "string" && node.name.trim() ? node.name.trim() : id;
+      const provided = providedOperations(node);
+      const publicNames = existing?.public?.length ? existing.public : provided;
+      return {
+        ...existing,
+        id: elementId,
+        name: declaredName,
+        display_name: declaredName,
+        kind: "component",
+        parent: resolvedParents.get(id) ?? system.id,
+        path: dir,
+        has_children: hasChild.has(elementId),
+        responsibilities: stringList(node.responsibilities),
+        forbidden_responsibilities: stringList(node.forbidden_responsibilities),
+        layer: typeof node.layer === "string" ? node.layer : null,
+        is_planned: node.lifecycle === "planned",
+        ...(publicNames.length ? { public: publicNames } : {}),
+      };
+    });
+  return buildTree(system, [items]);
+}
+
+export function publishedRoot(items: readonly StudioItem[], fallback: StudioItem = system): StudioItem {
   const top = items.filter(item => item.parent === system.id);
   const item = top[0];
-  return top.length === 1 && item.kind === "component" && item.path === "" ? item : system;
+  return top.length === 1 && item.kind === "component" && item.path === "" ? item : fallback;
 }
 
 export function buildTree(base: StudioItem, pages: readonly (readonly StudioItem[])[]): ArchitectureTree {
@@ -18,7 +114,7 @@ export function buildTree(base: StudioItem, pages: readonly (readonly StudioItem
     if (items.has(item.id)) throw new Error("The architecture tree repeats a component.");
     items.set(item.id, item);
   }
-  const root = publishedRoot(rows);
+  const root = publishedRoot(rows, base);
   const children = new Map<string, StudioItem[]>();
   const checked = new Set([base.id]);
   function chain(id: string, known: ReadonlySet<string> = new Set()): StudioItem[] {
@@ -49,10 +145,14 @@ function isComponent(item: StudioItem): boolean {
   return item.kind === "component" || item.kind === "part";
 }
 
-export async function loadArchitectureTree(active: () => boolean): Promise<ArchitectureTree | null> {
+export async function loadArchitectureTree(
+  active: () => boolean,
+  systemName?: string | null,
+): Promise<ArchitectureTree | null> {
+  const base = systemName ? { ...system, name: systemName, display_name: systemName } : system;
   const pages: StudioItem[][] = [];
-  let parents = [system];
-  const scheduled = new Set([system.id]);
+  let parents = [base];
+  const scheduled = new Set([base.id]);
   while (parents.length && active()) {
     const next: StudioItem[] = [];
     await forEachPublished(parents, active, async parent => {
@@ -76,7 +176,7 @@ export async function loadArchitectureTree(active: () => boolean): Promise<Archi
     });
     parents = next;
   }
-  return active() ? buildTree(system, pages) : null;
+  return active() ? buildTree(base, pages) : null;
 }
 
 export async function forEachPublished<T>(

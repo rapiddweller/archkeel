@@ -34,6 +34,8 @@ function nullableBoolean(value: unknown): value is boolean | null {
 export function isIdentity(value: unknown): value is StudioIdentity {
   return isRecord(value) && nullableString(value.git_head) && nullableBoolean(value.dirty) &&
     nullableString(value.contract_digest) && nullableString(value.contract_revision) &&
+    (value.system_id === undefined || nullableString(value.system_id)) &&
+    (value.system_name === undefined || nullableString(value.system_name)) &&
     Array.isArray(value.parts) && value.parts.every(part => isRecord(part) && nullableString(part.part) &&
       nullableString(part.git_head) && nullableBoolean(part.dirty) && nullableString(part.source_digest));
 }
@@ -70,7 +72,8 @@ export function isEdge(value: unknown): value is StudioEdge {
     (value.evidence_total === undefined || isCount(value.evidence_total)) &&
     (value.aggregate === undefined || typeof value.aggregate === "boolean") &&
     (value.candidates_truncated === undefined || typeof value.candidates_truncated === "boolean") &&
-    optionalStrings(value.through) && optionalStrings(value.evidence_ids) &&
+    optionalStrings(value.through) && optionalStrings(value.granted_operations) &&
+    optionalStrings(value.type_bindings) && optionalStrings(value.evidence_ids) &&
     (value.evidence === undefined || (Array.isArray(value.evidence) && value.evidence.every(isEdgeSite)));
 }
 

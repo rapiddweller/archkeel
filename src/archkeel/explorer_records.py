@@ -54,6 +54,27 @@ def _artifact(connection: sqlite3.Connection) -> Row:
     return {"kind": "verification" if verified else "discovery"}
 
 
+def _system_identity(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
+    """Read authoritative system id and name from the root contract, never the folder name."""
+    row = connection.execute(
+        "SELECT id,name,body FROM element WHERE parent='system' AND kind='component' "
+        "AND json_extract(body,'$.path')='' ORDER BY id LIMIT 1"
+    ).fetchone()
+    if row is not None:
+        body = json.loads(row[2])
+        raw_id = body.get("id")
+        contract_id = raw_id.removeprefix("component:") if isinstance(raw_id, str) else None
+        name = row[1] if isinstance(row[1], str) and row[1] else contract_id
+        return contract_id, name
+    if connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='system_identity'"
+    ).fetchone():
+        found = connection.execute("SELECT id,name FROM system_identity LIMIT 1").fetchone()
+        if found is not None:
+            return str(found[0]), str(found[1])
+    return None, None
+
+
 def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
     """Restate the identity that the core measured for this snapshot.
 
@@ -61,6 +82,12 @@ def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
     revision and the dirty state are the values of the core, and the Contract revision is the
     digest of the contract tree. A value that the frame does not state stays null.
     """
+    system_id, system_name = _system_identity(connection)
+    system_fields: Row = {}
+    if system_id is not None:
+        system_fields["system_id"] = system_id
+    if system_name is not None:
+        system_fields["system_name"] = system_name
     if artifact["kind"] == "target":
         return {
             "git_head": None,
@@ -68,6 +95,7 @@ def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
             "parts": [],
             "contract_digest": None,
             "contract_revision": artifact["contract_revision"],
+            **system_fields,
         }
     frame = connection.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
@@ -101,6 +129,7 @@ def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
         "parts": parts,
         "contract_digest": document.get("contract_digest"),
         "contract_revision": contract_revision,
+        **system_fields,
     }
 
 
@@ -342,6 +371,11 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
         k: topology.get(k)
         for k in ("complete", "truncated", "total", "gaps", "verdict", "observed_only")
     }
+    if isinstance(sys_ident := topology.get("system_identity"), dict):
+        sid, sname = sys_ident.get("id"), sys_ident.get("name")
+        if isinstance(sid, str) and isinstance(sname, str):
+            connection.execute("CREATE TABLE system_identity(id TEXT NOT NULL,name TEXT NOT NULL)")
+            connection.execute("INSERT INTO system_identity VALUES (?,?)", (sid, sname))
     coverage["parts"] = [_part_coverage(part) for part in _records(topology.get("explorer"))]
     packages = {
         _text(row, "target_module")

@@ -37,7 +37,7 @@ from .core_explorer_identity import _fingerprint, snapshot_identity
 from .core_explorer_runs import attach_rescan
 from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
-from .core_target import publish_target, read_contract
+from .core_target import enrich_topology_from_contract, publish_target, read_contract
 
 
 def _finding_subject(detail: ViolationDetail) -> str:
@@ -218,6 +218,7 @@ def _publish(
             if source in parts and target in parts:
                 interfaces.append(row)
         topology["interfaces"] = interfaces
+    enrich_topology_from_contract(topology, project.path, binary)
     collect = as_object(as_object(document["self_test"], "self_test")["collect"], "collect")
     contract_files = as_object(collect["contract_files"], "contract_files")
     paths = {module.path for module in frame.topology.modules}

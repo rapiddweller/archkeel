@@ -79,6 +79,12 @@ test("compact edge labels, shared card metrics, concise summaries, and scope-rel
   assert.equal(dependencyLabel(["http"], "dependency"), "http");
   assert.equal(dependencyLabel(["public.sha256_hex"], "dependency"), "1 op");
   assert.equal(dependencyLabel(["a", "b", "c"], "dependency"), "3 ops");
+  // Type bindings are never counted as operations.
+  assert.equal(dependencyLabel([], "dependency", ["Envelope", "Status", "Record"]), "types only (3)");
+  assert.equal(
+    dependencyLabel(["public.sha256_hex", "public.stable_id"], "dependency", ["Envelope", "Status", "Record"]),
+    "2 ops · 3 types",
+  );
 
   const ops = Array.from({ length: 16 }, (_, i) => `+ operation_${i} · signature not declared`);
   const box = classifierSize(ops);

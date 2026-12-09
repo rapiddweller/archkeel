@@ -49,14 +49,21 @@ const cardWidth = UML_CARD_METRICS.componentWidth;
 const cardHeight = UML_CARD_METRICS.componentHeight;
 const componentId = (id: string) => `component-card:${id}`;
 
-// Keep canvas edge labels compact so ELK does not stretch dense graphs; full `through` lists stay in Inspector.
-export function dependencyLabel(through: readonly string[], kind: "dependency" | "usage"): string {
-  if (through.length === 0) return kind === "usage" ? "no operation list published" : "";
-  if (through.length === 1) {
-    const [single] = through;
-    return single.length <= 18 && !single.includes(".") ? single : "1 op";
+// Keep canvas edge labels compact so ELK does not stretch dense graphs; full lists stay in Inspector.
+// Never count auto-granted type bindings as operations.
+export function dependencyLabel(
+  through: readonly string[],
+  kind: "dependency" | "usage",
+  typeBindings: readonly string[] = [],
+): string {
+  if (through.length === 0) {
+    if (typeBindings.length > 0) return `types only (${typeBindings.length})`;
+    return kind === "usage" ? "no operation list published" : "";
   }
-  return `${through.length} ops`;
+  const opPart = through.length === 1
+    ? (through[0].length <= 18 && !through[0].includes(".") ? through[0] : "1 op")
+    : `${through.length} ops`;
+  return typeBindings.length > 0 ? `${opPart} · ${typeBindings.length} types` : opPart;
 }
 
 export function cardName(card: UmlCard) {
@@ -89,7 +96,7 @@ export function buildUmlLayout(
   function addLine(dependency: DesignDependency, kind: "dependency" | "usage", target: string) {
     lines.push({
       id: `dependency:${dependency.edge.id}`, source: componentId(dependency.source.id), target, kind, dependency,
-      label: dependencyLabel(dependency.through, kind),
+      label: dependencyLabel(dependency.grantedOperations ?? dependency.through, kind, dependency.typeBindings ?? []),
     });
   }
 

@@ -5,7 +5,7 @@ import { Whiteboard } from "../whiteboard/index.js";
 import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
-import { DesignCanvas } from "../shell/DesignCanvas.js";
+import { DesignCanvas, type DesignAuthoringProps } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ChangesView } from "./ChangesView.js";
 import { ContractEditor } from "./ContractEditor.js";
@@ -14,8 +14,8 @@ import type { InspectorTab } from "../shell/InspectorPanel.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
 import { StoryScreen } from "../story/StoryScreen.js";
 import { useStory } from "../story/use-story.js";
-import type { Workspace } from "../workspace/contracts.js";
-import { modeRefusal, modes } from "../workspace/design-navigation.js";
+import type { StudioMode, Workspace } from "../workspace/contracts.js";
+import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { signatureEnforcement, violatingPairs } from "../model/verification-model.js";
@@ -28,19 +28,49 @@ type ArtifactRequest =
   | { status: "ready"; artifact: StudioArtifact }
   | { status: "error"; message: string };
 
+type ContractSnapshotArg = Parameters<typeof useWorkspace>[2];
+
 export function App() {
   const [request, setRequest] = useState<ArtifactRequest>({ status: "loading" });
   const [round, setRound] = useState(0);
   const [tab, setTab] = useState<InspectorTab>("inspector");
-  // Defer reading the contract tree until the Edit/Changes tabs or Target/Design mode need it.
+  const [activeMode, setActiveMode] = useState<StudioMode | null>(null);
+  const [manualRescanning, setManualRescanning] = useState(false);
+
+  const artifactKind = request.status === "ready" ? request.artifact.kind : null;
+  const resolvedMode = activeMode ?? (artifactKind ? modeFor(artifactKind) : null);
+  // Load the live contract tree whenever Design mode, Edit/Changes tabs, or Target mode need it.
   const contractNeeded =
-    tab === "edit" || tab === "changes" || (request.status === "ready" && request.artifact.kind === "target");
-  // After a save the server scans the saved revision again; the views are then fetched anew and Studio mounts again.
-  const draft = useContractDraft(useCallback(async () => {
+    tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
+
+  const runRescan = useCallback(async () => {
     await rescanViews();
     setRequest({ status: "ready", artifact: await fetchArtifact() });
     setRound(previous => previous + 1);
-  }, []), contractNeeded);
+  }, []);
+
+  // In Design mode on a Verification snapshot, saving updates the live ContractTree without running a source scan;
+  // Target mode re-projects instantly via `prepare_target`, and Explore mode rescans source to refresh verdicts.
+  const onPersisted = useMemo(
+    () => (artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan),
+    [artifactKind, resolvedMode, runRescan],
+  );
+  const draft = useContractDraft(onPersisted, contractNeeded);
+
+  const reloadContract = useCallback(async () => {
+    const reloaded = await draft.reload();
+    if (reloaded && artifactKind === "target") {
+      // Target rescan re-projects the contract tree without scanning source.
+      await runRescan();
+    }
+  }, [draft, artifactKind, runRescan]);
+
+  const rescanExplicit = useCallback(async () => {
+    if (manualRescanning) return;
+    setManualRescanning(true);
+    try { await runRescan(); }
+    finally { setManualRescanning(false); }
+  }, [manualRescanning, runRescan]);
 
   useEffect(() => {
     if (request.status !== "loading") return;
@@ -56,7 +86,11 @@ export function App() {
     return () => { active = false; };
   }, [request]);
 
-  if (request.status === "ready") return <Studio key={round} artifact={request.artifact} draft={draft} tab={tab} onTab={setTab} />;
+  if (request.status === "ready") {
+    return <Studio key={round} artifact={request.artifact} draft={draft} tab={tab} onTab={setTab}
+      onModeChange={setActiveMode} onReloadContract={reloadContract}
+      onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
+  }
   return <main>
     <h1>ArchKeel Studio</h1>
     {request.status === "loading" ? <p role="status">Loading artifact…</p>
@@ -88,8 +122,15 @@ function ExportButton({ text, refusal }: { text: string | null; refusal: string 
   </>;
 }
 
-function Studio({ artifact, draft: contractDraft, tab, onTab }: {
-  artifact: StudioArtifact; draft: ContractDraft; tab: InspectorTab; onTab(next: InspectorTab): void;
+function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onReloadContract, onRescanSource, rescanning }: {
+  artifact: StudioArtifact;
+  draft: ContractDraft;
+  tab: InspectorTab;
+  onTab(next: InspectorTab): void;
+  onModeChange(mode: StudioMode): void;
+  onReloadContract(): Promise<void>;
+  onRescanSource(): Promise<void>;
+  rescanning: boolean;
 }) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
   // The theme is state of this component and an attribute of the shell. Nothing writes to the document.
@@ -99,7 +140,16 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
   const [moreOpen, setMoreOpen] = useState(false);
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
-  const workspace = useWorkspace(artifact, !storyActive);
+
+  const contractSnapshot = useMemo<ContractSnapshotArg>(() => (
+    contractDraft.tree ? {
+      revision: contractDraft.tree.revision,
+      architectureRevision: contractDraft.tree.architecture_revision,
+      documents: contractDraft.tree.documents as unknown as NonNullable<ContractSnapshotArg>["documents"],
+    } : null
+  ), [contractDraft.tree]);
+
+  const workspace = useWorkspace(artifact, !storyActive, contractSnapshot);
   const verification = workspace.verification.head;
   const violations = useMemo(
     () => verification ? violatingPairs(verification, workspace.verification.rows.findings) : new Set<string>(),
@@ -115,18 +165,60 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
   const coverage = response?.coverage;
   const observedOnly = coverage?.observed_only === true;
   const verified = artifact.kind === "verification" && !observedOnly;
-  const revision = artifact.contract_revision?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
+
+  useEffect(() => { onModeChange(mode); }, [mode, onModeChange]);
+
+  const liveRevision = (contractDraft.tree?.revision ?? artifact.contract_revision)?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
   // What the scan measured, as the overview publishes it. A value that it does not state reads "not published".
   const identity = artifact.identity;
   const sourceCommit = identity?.git_head ? `${identity.git_head.slice(0, 8)}${identity.dirty ? " (dirty)" : ""}` : null;
   const contractDigest = identity?.contract_digest?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
+  const evaluatedRevision = workspace.verificationSummary?.contractRevision ?? null;
+  const liveArchRevision = contractDraft.tree?.architecture_revision ?? null;
+  const snapshotHistorical = verified && liveArchRevision !== null && evaluatedRevision !== null && liveArchRevision !== evaluatedRevision;
+  const externalChange = contractDraft.tree !== null && contractDraft.onDisk !== null && contractDraft.onDisk !== contractDraft.tree.revision;
+
   const incomplete = !target && response && (coverage?.complete !== true || coverage.truncated === true);
-  const activeError = target ? error ?? workspace.treeError ?? design.error : error;
+  const activeError = target ? error ?? workspace.treeError ?? design.error ?? (!design.scope ? contractDraft.loadError : null) : error;
   const loading = status === "loading" || (target && design.loading);
   const scopeState = activeError ? "partial" : loading ? "loading" : "complete";
   const designScope = design.scope;
   const selectedId = selection?.id ?? (edge ? null : designScope?.owner.id ?? null);
-  const targetLabel = `Target · ${revision ? `contract revision ${revision} · ` : ""}not verified`;
+  const targetLabel = artifact.kind === "verification"
+    ? `Design (declared intent) · ${liveRevision ? `contract rev ${liveRevision} · ` : ""}snapshot ${response ? response.snapshot.slice(0, 8) : "loaded"}${snapshotHistorical ? " (stale/historical)" : ""}`
+    : `Target · ${liveRevision ? `contract revision ${liveRevision} · ` : ""}not verified`;
+
+  const authoring = useMemo<DesignAuthoringProps>(() => {
+    const documents = Object.values(contractDraft.tree?.documents ?? {});
+    return {
+      available: contractDraft.tree !== null,
+      providerOperations(providerContractId) {
+        const doc = documents.find(candidate => candidate.id === providerContractId);
+        if (!doc?.provides) return [];
+        return doc.provides.flatMap(iface => iface.operations.map(op => `${iface.id}.${op.name}`));
+      },
+      existingGrant(consumerContractId, providerContractId) {
+        const doc = documents.find(candidate => candidate.id === consumerContractId);
+        const found = doc?.requires?.find(entry => entry.component === providerContractId);
+        if (!found) return null;
+        return { through: found.through ?? [], rationale: found.rationale ?? "" };
+      },
+      onAddComponent({ id, directory, responsibilities }) {
+        contractDraft.stage({ op: "add_component", directory, id, responsibilities });
+        onTab("changes");
+        setShowInspector(true);
+      },
+      onStageGrant({ consumerId, providerId, through, rationale, existing }) {
+        contractDraft.stage({
+          op: existing ? "set_grant" : "add_grant",
+          component: consumerId,
+          grant: { component: providerId, rationale, through },
+        });
+        onTab("changes");
+        setShowInspector(true);
+      },
+    };
+  }, [contractDraft, onTab]);
 
   function open(item: StudioItem) {
     workspace.open(item);
@@ -141,8 +233,9 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
   function showMode(next: Workspace["mode"]) {
     workspace.setMode(next);
     story.close();
-    if (next === "explore") {
-      workspace.up(0);
+    if (next === "design") {
+      if (contractDraft.tree !== null) void contractDraft.checkRevision();
+    } else if (next === "explore") {
       setShowInspector(false);
     }
     setMoreOpen(false);
@@ -173,7 +266,20 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
           source commit {sourceCommit ?? "not published"} · contract digest {contractDigest ?? "not published"}
         </span>
       </div>
-      {target ? <ExportButton text={design.exported} refusal={design.exportRefusal} /> : null}
+      {target ? <>
+        <button type="button" id="studio-check-revision" className="studio-control"
+          title="Check whether the contract changed on disk"
+          onClick={() => void contractDraft.checkRevision()}>Check revision</button>
+        <button type="button" id="studio-reload-design" className="studio-control"
+          disabled={contractDraft.busy}
+          title="Reload contract from disk without scanning source"
+          onClick={() => void onReloadContract()}>Reload</button>
+        {snapshotHistorical ? <button type="button" id="studio-rescan-source" className="studio-control"
+          disabled={rescanning} onClick={() => void onRescanSource()}>
+          {rescanning ? "Rescanning…" : "Rescan source"}
+        </button> : null}
+        <ExportButton text={design.exported} refusal={design.exportRefusal} />
+      </> : null}
       <details className="studio-more" id="studio-more" open={moreOpen}>
         <summary onClick={event => {
           // Synchronous controlled toggle avoids the native <details> async toggle race during re-renders.
@@ -184,7 +290,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
           <VerificationPanel available={verified} verification={workspace.verification}
-            loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={contractDraft.rescan.phase === "running"}
+            loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
             onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
             onDependency={(from, to) => {
               const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
@@ -200,6 +306,18 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
         </div>
       </details>
     </header>
+    {externalChange && contractDraft.tree && contractDraft.onDisk ? <div id="studio-revision-banner"
+      className="studio-revision-banner" role="alert">
+      <span>
+        Contract changed on disk: loaded <code title={contractDraft.tree.revision}>{contractDraft.tree.revision.slice(0, 12)}</code>
+        {" → "}on disk <code title={contractDraft.onDisk}>{contractDraft.onDisk.slice(0, 12)}</code>.
+        {contractDraft.draft.length > 0
+          ? ` Your ${contractDraft.draft.length} pending ${contractDraft.draft.length === 1 ? "edit is" : "edits are"} kept; saving against the old revision is refused.`
+          : " Reload to refresh Design views without a source scan."}
+      </span>
+      <button type="button" id="studio-reload-contract" disabled={contractDraft.busy}
+        onClick={() => void onReloadContract()}>Reload contract</button>
+    </div> : null}
     <main className="studio-main" hidden={storyActive}>
       <ScopeBar workspace={workspace} designScope={designScope}>
         {target ? null : <>
@@ -218,6 +336,9 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
         {design.error || design.contractError ? <>
           {design.error} {design.contractError} <button type="button" onClick={design.retry}>Retry design data</button>
         </> : null}
+        {target && contractDraft.loadError ? <>
+          {contractDraft.loadError} <button type="button" onClick={() => void onReloadContract()}>Retry contract</button>
+        </> : null}
         {incomplete ? " Snapshot coverage incomplete or unknown; connections may be missing." : null}
         {response?.scope_truncated && response.module_total != null
           ? ` ${response.module_total.toLocaleString()} indexed modules · Search this scope to find any module.` : null}
@@ -226,10 +347,10 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
           if (event.key === "Escape" && scope.length > 1) workspace.up(scope.length - 2);
       }}>
         <ArchitectureTree workspace={workspace} context={designScope?.context ?? []} kind={kind}
-          revision={revision} hiddenOnSmallScreen={!showTree} />
+          revision={liveRevision} hiddenOnSmallScreen={!showTree} />
         <section aria-label="Architecture diagram" className="studio-whiteboard" aria-busy={loading}>
           {target ? <DesignCanvas key={designScope ? `${designScope.owner.id}:${designScope.view}` : undefined}
-            dropped={design.dropped} board={designScope && {
+            dropped={design.dropped} authoring={authoring} board={designScope && {
               scope: designScope, selectedId, selectedInterfaceId: workspace.interfaceId,
               onSelectInterface: workspace.selectInterface,
               onSelect: id => workspace.select(id ? workspace.tree?.items.get(id) ?? null : null),
@@ -260,8 +381,8 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
       </div>
       <footer className="studio-footer">
         <span className="studio-status-kind">● {kind}</span>
-        {revision ? <span title={artifact.contract_revision}>Contract revision {revision}</span> : null}
-        {target ? <span>No verification</span> : null}
+        {liveRevision ? <span title={contractDraft.tree?.revision ?? artifact.contract_revision}>Contract revision {liveRevision}</span> : null}
+        {target ? <span>{artifact.kind === "verification" ? (snapshotHistorical ? "Verification snapshot stale (historical)" : "Declared intent · switch to Explore for measured snapshot") : "No verification"}</span> : null}
         <span className="studio-status-hint">Select a component · double-click to drill down</span>
       </footer>
     </main>
@@ -272,12 +393,18 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
 }
 
 function ExploreControls({ workspace, observedOnly }: { workspace: Workspace; observedOnly: boolean }) {
+  const edges = workspace.response?.edges ?? [];
   return <div id="map-facets" role="group" aria-label="Relations shown on the map">
-    {facets.map(({ id, label }) => {
+    {facets.map(({ id, label, kinds }) => {
       const refusal = facetRefusal(id, workspace.artifact, observedOnly);
+      const count = kinds.length
+        ? edges.filter(edge => edge.drawn === true && edge.target !== null && kinds.includes(edge.kind)).length
+        : null;
       return <button type="button" key={id} data-facet={id} aria-pressed={workspace.facet === id}
-        title={refusal ?? `Show ${label.toLowerCase()} relations`}
-        disabled={refusal !== null} onClick={() => workspace.setFacet(id)}>{label}</button>;
+        title={refusal ?? (count === null ? "Show containment and layout only" : `Show ${label.toLowerCase()} relations (${count} in this scope)`)}
+        disabled={refusal !== null} onClick={() => workspace.setFacet(id)}>
+        {label}{count !== null && workspace.response ? ` (${count})` : ""}
+      </button>;
     })}
   </div>;
 }

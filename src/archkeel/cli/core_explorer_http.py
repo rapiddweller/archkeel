@@ -206,14 +206,14 @@ class _Browse(BaseHTTPRequestHandler):
             result = run_edit(self.server.root, self.server.core(), revision, edit)
         self._json(200, result.as_json())
 
-    def _contract_read(self) -> None:
+    def _contract_read(self, *, revision_only: bool = False) -> None:
         """The node documents and the revision that the next edit must carry."""
         try:
             if self.server.core is None:
                 raise CoreError("this Studio has no Contract Writer")
             tree = read_tree(self.server.root, self.server.core())
-            if "revision_only" in parse_qs(urlsplit(self.path).query):
-                # The check on focus: the revision alone, so the page moves no tree for it.
+            if revision_only or "revision_only" in parse_qs(urlsplit(self.path).query):
+                # The check on focus or visibility poll: the revision alone, moving no tree.
                 tree = {"revision": tree["revision"]}
             self._json(200, tree | {"authorized": False})
         except (CoreError, OSError) as error:
@@ -309,6 +309,8 @@ class _Browse(BaseHTTPRequestHandler):
                 self._reply(200, *self.server.assets[url.path])
             elif url.path == "/api/v1/contract":
                 self._contract_read()
+            elif url.path == "/api/v1/contract/revision":
+                self._contract_read(revision_only=True)
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
             elif url.path.startswith("/api/") and operation in _OPERATIONS:

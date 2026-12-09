@@ -204,6 +204,7 @@ export function PlacedBoard({ drawing, layout, named, behavior, positions, onMov
       <Markers id={marker} />
       <CardActions.Provider value={actions}>
         <ReactFlow nodes={shownNodes} edges={edges} nodeTypes={boardNodeTypes} edgeTypes={boardEdgeTypes}
+          proOptions={{ hideAttribution: true }}
           onNodesChange={updatePositions} nodesConnectable={false} nodesFocusable={false} deleteKeyCode={null}
           zIndexMode="manual" fitView fitViewOptions={fitOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
           onNodeClick={(_, node) => {
@@ -229,7 +230,7 @@ function boardTitle({ view, owner, provider, interfaces }: DesignBoardProps["sco
   const name = owner.display_name ?? owner.name;
   const first = interfaceItems(interfaces)[0];
   switch (view) {
-    case "system": return "System · UML component diagram";
+    case "system": return `${owner.id === "system" ? "System" : name} · UML component diagram`;
     case "components": return `${name} · UML component diagram`;
     case "internal": return `${name} · UML package diagram`;
     case "interface": return `${first?.name ?? provider?.display_name ?? provider?.name ?? name} · UML interface detail`;

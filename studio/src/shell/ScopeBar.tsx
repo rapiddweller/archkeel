@@ -22,7 +22,8 @@ export function ScopeBar({ workspace, designScope, children }: {
     <div className="studio-sub">
       <nav id="scope-breadcrumbs" className="studio-crumb" aria-label="Current scope">
         {chain.map((item, index) => {
-          const name = itemLabel(item, design, index === 0);
+          const shown = index === 0 && item.id === "system" && tree?.root.id === "system" ? tree.root : item;
+          const name = itemLabel(shown, design, index === 0);
           const current = index === chain.length - 1 && !interfaceLabel;
           return <Fragment key={item.id}>
             {index ? <span aria-hidden="true">/</span> : null}

@@ -114,6 +114,9 @@ export function InterfacePanel({ model, onSelect }: SelectProps & { model: Inter
 }
 
 export function DependencyPanel({ dependency, onSelect }: SelectProps & { dependency: DesignDependency }) {
+  const grantedOps = dependency.grantedOperations ?? dependency.through;
+  const typeBindings = dependency.typeBindings ?? [];
+  const projected = dependency.projectedFrom ?? [];
   return <>
     <Section title="Consumer → provider">
       <ul className="di-rows">
@@ -121,10 +124,30 @@ export function DependencyPanel({ dependency, onSelect }: SelectProps & { depend
         <li className="di-row"><span className="di-sublabel">Provider</span><ItemButton item={dependency.target} onSelect={onSelect} /></li>
       </ul>
     </Section>
-    <Section title="Through"><Through names={dependency.through} label="Operations used" /></Section>
+    <Section title="Granted operations">
+      {grantedOps.length ? <Chips names={grantedOps} label="Granted operations" />
+        : typeBindings.length ? <Muted>No operations granted (types only).</Muted>
+        : <Through names={grantedOps} label="Granted operations" />}
+    </Section>
+    {typeBindings.length > 0 ? <Section title={`Type bindings (${typeBindings.length})`}>
+      <Chips names={typeBindings} label="Auto-granted type bindings" />
+      <Muted>Auto-granted provider types and constants. Not counted as granted operations.</Muted>
+    </Section> : null}
+    {projected.length > 0 ? <Section title="Underlying declared grants">
+      <ul className="di-rows">
+        {projected.map(grant => <li key={`${grant.sourceId}->${grant.targetId}`} className="di-row">
+          <span className="di-mono">{grant.sourceName} → {grant.targetName}</span>
+          {grant.grantedOperations.length ? <Chips names={grant.grantedOperations} label={`Operations for ${grant.sourceName} to ${grant.targetName}`} />
+            : <span className="di-muted">No operations listed</span>}
+          {grant.rationale ? <small className="di-note">{grant.rationale}</small> : null}
+        </li>)}
+      </ul>
+    </Section> : null}
     <Section title="Rationale">
       {dependency.rationale ? <p className="di-text">{dependency.rationale}</p> : <Muted>No rationale published.</Muted>}
     </Section>
-    <Muted>Declared design intent. No measured caller, runtime behavior or approval is claimed.</Muted>
+    <Section title="Observed usage / communication">
+      <Muted>Declared design intent only. Switch to Explore mode to inspect measured static imports and calls; cross-process declarations do not prove static imports or runtime callers.</Muted>
+    </Section>
   </>;
 }

@@ -53,7 +53,7 @@ function InitialView() {
 }
 
 function Diagram({
-  layout, response, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
+  layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
   positions, onMove, edge, bundle, onFitGroup,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
@@ -100,7 +100,10 @@ function Diagram({
         } }];
     });
   }, [internal, items, key, layers, layout, observed, positions, response.groups, response.items, response.stubs, vertical]);
-  const [nodes, , onNodesChange] = useNodesState<MapNode>(initial);
+  const [nodes, setNodes, onNodesChange] = useNodesState<MapNode>(initial);
+  useEffect(() => {
+    setNodes(initial);
+  }, [initial, setNodes]);
   const [hovered, setHovered] = useState<string | null>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
   // The Workspace owns the selected relation. A single-relation line has the id of its relation.
@@ -148,6 +151,7 @@ function Diagram({
   };
   return <NodeActions.Provider value={actions}>
     <ReactFlow nodes={shownNodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={mapNodeTypes} edgeTypes={mapEdgeTypes}
+      proOptions={{ hideAttribution: true }}
       onInit={(flow) => {
         setFitView(() => flow.fitView);
         onFitGroup((id: string) => {
@@ -165,8 +169,8 @@ function Diagram({
       onNodeDragStop={(_, node) => onMove(key, node.id, node.position)}
       onPaneClick={() => onSelect(null)}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
-      <InitialView key={key} />
-      <Background gap={20} color="#344557" />
+      <InitialView key={`${key}:${facet}:${layout.nodes.length}`} />
+      <Background gap={20} color="var(--wb-dot, #344557)" />
       <Controls showInteractive={false}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
           aria-label="Fit selection and connected items" title="Fit selection and connected items">◎</button>}
@@ -177,7 +181,8 @@ function Diagram({
             title={showMiniMap ? "Hide minimap" : "Show minimap"}>🗺</button>}
       </Controls>
       {showMiniMap && (nodes.length > 40 || relations.length > denseRelationLimit) &&
-        <MiniMap pannable zoomable nodeColor="#52718b" maskColor="#101923b3" style={{ width: 150, height: 100 }} />}
+        <MiniMap pannable zoomable nodeColor="var(--wb-minimap-node, #52718b)"
+          maskColor="var(--wb-minimap-mask, #101923b3)" style={{ width: 150, height: 100 }} />}
     </ReactFlow>
   </NodeActions.Provider>;
 }
@@ -199,13 +204,24 @@ export function MapDiagram(props: PageProps) {
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = (layers || lines.length > denseRelationLimit) && page.groups.length > 1;
   const facetLabel = facets.find(entry => entry.id === facet)?.label ?? facet;
+  const hasComponents = response.items.some(item => item.kind === "component" || item.kind === "part");
+  const zeroHint = drawn.length > 0 ? null
+    : facet === "structure" ? "containment and layout only (choose Declared, Imports, Calls or Interfaces for edges)"
+    : facet === "declared" ? (hasComponents
+      ? "no declared requires grants between visible components in this scope"
+      : "component-level grants (open System or a container to view declared grants)")
+    : facet === "imports" ? "no static import edges between visible items in this scope"
+    : facet === "calls" ? "no resolved call edges between visible items in this scope"
+    : "no declared inter-part interface edges in this scope";
   return <>
     <div className="ak-wb-page-count">
       <span>
-        {facetLabel} facet: {drawn.length.toLocaleString()} {grouped
-          ? facet === "declared" ? "permitted dependencies" : "in this facet"
-          : layout || empty ? "drawn" : "in this facet"}
-        {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
+        {facetLabel} facet: {zeroHint ?? <>
+          {drawn.length.toLocaleString()} {grouped
+            ? facet === "declared" ? "permitted dependencies" : "in this facet"
+            : layout || empty ? "drawn" : "in this facet"}
+          {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
+        </>}
         {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} with an endpoint off this page`}
       </span>

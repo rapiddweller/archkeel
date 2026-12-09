@@ -11,6 +11,8 @@ export interface Applied { edit: ContractEdit; from: string; to: string; files: 
 // first refusal. The Writer decides every edit; this hook writes nothing and keeps no copy of the Contract.
 export type Rescan = { phase: "idle" | "running" | "done" | "failed"; text: string };
 
+const REVISION_POLL_MS = 3000;
+
 export function useContractDraft(onPersisted?: () => Promise<void>, enabled = true) {
   const [tree, setTree] = useState<ContractTree | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -37,20 +39,41 @@ export function useContractDraft(onPersisted?: () => Promise<void>, enabled = tr
     return null;
   }, []);
 
+  const checkRevision = useCallback(async (): Promise<string | null> => {
+    try {
+      const value = await readContractRevision();
+      if (value !== null) setOnDisk(value);
+      return value;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!enabled || requested) return;
     void reload();
   }, [enabled, requested, reload]);
 
-  // No timer: the disk is looked at when the page gets the focus back, and by the Reload button. The loaded tree is
-  // never replaced by this, and a save from an old revision is refused by the Writer. Only attach once loaded.
+  // Detect external contract edits (e.g. MCP `contract_edit`) via the lightweight revision endpoint:
+  // on focus, on tab visibility return, and every ~3s while visible and idle. Never overwrites pending local edits.
   const hasTree = tree !== null;
   useEffect(() => {
-    if (!hasTree) return;
-    const check = () => { void readContractRevision().then(value => { if (value !== null) setOnDisk(value); }, () => undefined); };
+    if (!hasTree || busy) return;
+    const check = () => { void checkRevision(); };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") check();
+    }, REVISION_POLL_MS);
     window.addEventListener("focus", check);
-    return () => window.removeEventListener("focus", check);
-  }, [hasTree]);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hasTree, busy, checkRevision]);
 
   const save = useCallback(async () => {
     const start = tree;
@@ -82,7 +105,7 @@ export function useContractDraft(onPersisted?: () => Promise<void>, enabled = tr
     const now = await reload();
     setRefusal(sent === null ? failure : afterLostAnswer(sent, now?.revision ?? null));
     setDraft(previous => previous.slice(done));
-    // Every edit is saved and nothing is unknown: the views are scanned again from the revision on disk.
+    // Every edit is saved and nothing is unknown: notify caller to refresh views (or rescan when requested).
     const persisted = sent === null && failure === null && done === draft.length && now !== null;
     if (persisted && onPersisted) setRescan({ phase: "running", text: "Scanning the saved revision. The map and the verification are historical until the scan ends." });
     setBusy(false);
@@ -96,7 +119,7 @@ export function useContractDraft(onPersisted?: () => Promise<void>, enabled = tr
   }, [busy, draft, tree, reload, onPersisted]);
 
   return {
-    tree, loadError, draft, applied, refusal, busy, rescan, reload, save, chosen, setChosen, onDisk,
+    tree, loadError, draft, applied, refusal, busy, rescan, reload, checkRevision, save, chosen, setChosen, onDisk,
     stage: (edit: ContractEdit) => { setRefusal(null); setDraft(previous => [...previous, edit]); },
     unstage: (index: number) => setDraft(previous => previous.filter((_, at) => at !== index)),
     discard: () => { setDraft([]); setRefusal(null); },

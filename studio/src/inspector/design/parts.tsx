@@ -43,11 +43,15 @@ export function LinkRows({ links, onSelect, empty }: {
 }) {
   if (links.length === 0) return <Muted>{empty}</Muted>;
   return <ul className="di-rows">
-    {links.map(link => <li key={link.dependency.edge.id} className="di-row">
-      <ItemButton item={link.item} onSelect={onSelect} />
-      <Through names={link.through} label={`Operations for ${itemName(link.item)}`} />
-      {link.rationale ? <small className="di-note">{link.rationale}</small> : null}
-    </li>)}
+    {links.map(link => {
+      const types = link.dependency.typeBindings?.length ?? 0;
+      return <li key={link.dependency.edge.id} className="di-row">
+        <ItemButton item={link.item} onSelect={onSelect} />
+        <Through names={link.through} label={`Granted operations for ${itemName(link.item)}`} />
+        {types > 0 ? <small className="di-note">{types} auto-granted {types === 1 ? "type binding" : "type bindings"}</small> : null}
+        {link.rationale ? <small className="di-note">{link.rationale}</small> : null}
+      </li>;
+    })}
   </ul>;
 }
 

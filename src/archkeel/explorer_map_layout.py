@@ -59,10 +59,16 @@ def _map_layout(
         params = (owner, layer)
     else:
         if parent == "system":
-            base = (
-                "SELECT id,body FROM element WHERE parent=? "
-                "AND kind IN ('part','component','module')"
-            )
+            # Progressive disclosure: when architecture parts or components exist at system scope,
+            # show only top-level containers rather than leaking unassigned leaf modules.
+            if has_parts:
+                base = "SELECT id,body FROM element WHERE parent=? AND kind IN ('part','component')"
+            elif db.execute(
+                "SELECT 1 FROM element WHERE parent='system' AND kind='component' LIMIT 1"
+            ).fetchone():
+                base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            else:
+                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
         elif scope is not None and scope[0] == "part":
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
         elif view != "contents" and (scope is None or scope[0] == "component"):

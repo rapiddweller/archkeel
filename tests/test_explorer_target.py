@@ -360,9 +360,10 @@ def test_contract_decoder_covers_schema_properties() -> None:
             if property_name
             else name
         )
-        assert set(schema["$defs"][definition]["properties"]) == set(
-            get_type_hints(vars(core_target)[name])
-        )
+        schema_props = set(schema["$defs"][definition]["properties"])
+        hint_props = set(get_type_hints(vars(core_target)[name]))
+        extra = {"granted_operations", "type_bindings"} if name == "Require" else set()
+        assert schema_props <= hint_props and hint_props - schema_props <= extra
     assert set(schema["$defs"]["Revision"]["properties"]) == {
         field.name for field in fields(ContractRevision)
     }

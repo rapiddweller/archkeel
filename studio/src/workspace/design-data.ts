@@ -1,25 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
-import { forEachPublished, type ArchitectureTree } from "./architecture-tree.js";
+import { contractsFromSnapshot, forEachPublished, type ArchitectureTree } from "./architecture-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
 import type { DesignData, StudioMode } from "./contracts.js";
-import type { ContractNodeView, UmlView } from "../design-model/contracts.js";
+import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";
 import { fetchRelations } from "../api/studio-api.js";
-import type { MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
-import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "../design-interface/design-scope.js";
+import type { ArtifactKind, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
+import {
+  contractExport, interfacesForScope, projectSystemContainerDependencies, relationsFromContracts, scopeFromPublished,
+  type PublishedScope,
+} from "../design-interface/design-scope.js";
 
 type Contracts = ReadonlyMap<string, ContractNodeView>;
 const noContracts: Contracts = new Map();
 const noComponents: readonly StudioItem[] = [];
 
-// The Workspace owns these requests: the contract nodes and the `requires` relations of the Target scope.
+// The Workspace owns these requests: the contract nodes and the `requires` relations of the Design scope.
+// In Verification mode, Design reads live v6 contract documents directly so switching modes or reloading never triggers a source scan.
 export function useDesignData(input: {
+  artifact: ArtifactKind;
   mode: StudioMode; response: MapResponse | null; scope: readonly StudioItem[];
   tree: ArchitectureTree | null; treeError: string | null; view: UmlView; revision: string | undefined;
+  contractSnapshot?: ContractDocumentSnapshot | null;
 }): DesignData {
-  const { mode, response, scope, tree, treeError, view, revision } = input;
-  const owner = scope.at(-1);
+  const { artifact, mode, response, scope, tree, treeError, view, revision, contractSnapshot = null } = input;
+  const owner = scope.at(-1) ?? tree?.root;
   const snapshot = response?.snapshot;
-  const [contracts, setContracts] = useState<Contracts | null>(null);
+  const [fetchedContracts, setFetchedContracts] = useState<Contracts | null>(null);
   const [contractError, setContractError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     response: MapResponse; view: UmlView; projection: PublishedScope;
@@ -29,24 +35,31 @@ export function useDesignData(input: {
   const components = useMemo(() => tree
     ? [...tree.items.values()].filter(item => item.kind === "component") : noComponents, [tree]);
 
+  const liveContracts = useMemo(
+    () => contractSnapshot ? contractsFromSnapshot(contractSnapshot) : null,
+    [contractSnapshot],
+  );
+  const contracts = liveContracts ?? fetchedContracts;
+  const liveOnly = artifact === "verification";
+
   useEffect(() => {
-    if (mode !== "design" || !snapshot || !tree) return;
+    if (mode !== "design" || liveOnly || liveContracts !== null || !snapshot || !tree) return;
     let active = true;
     const records = new Map<string, ContractNodeView>();
     void forEachPublished(components, () => active, async item => {
       records.set(item.id, await fetchContractNode(item.id, snapshot, revision));
     }).then(
-      () => { if (active) setContracts(records); },
+      () => { if (active) setFetchedContracts(records); },
       (error: unknown) => {
         if (active) setContractError(error instanceof Error ? error.message : "The contract node request failed.");
         active = false;
       },
     );
     return () => { active = false; };
-  }, [mode, snapshot, tree, components, revision, request]);
+  }, [mode, liveOnly, liveContracts, snapshot, tree, components, revision, request]);
 
   useEffect(() => {
-    if (mode !== "design" || !response || !owner || !tree) return;
+    if (mode !== "design" || liveOnly || !response || !owner || !tree) return;
     const members = view === "interface" ? [owner]
       : response.items.filter(item => item.kind === "component" && item.parent === owner.id);
     const subjects = [owner, ...members.filter(item => item.id !== owner.id)].filter(item => item.kind === "component");
@@ -67,22 +80,48 @@ export function useDesignData(input: {
       },
     );
     return () => { active = false; };
-  }, [mode, response, owner, tree, view, request]);
+  }, [mode, liveOnly, response, owner, tree, view, request]);
 
-  const projection = result?.projection;
-  // Contract nodes name the components in the declared UML, so interfaces wait for them.
+  const liveProjection = useMemo<PublishedScope | null>(() => {
+    if (mode !== "design" || !liveOnly || !liveContracts || !tree || !owner) return null;
+    const resolvedOwner = owner.id === "system" ? tree.root : (tree.items.get(owner.id) ?? tree.root);
+    const members = view === "interface"
+      ? [resolvedOwner]
+      : [...(tree.children.get(resolvedOwner.id) ?? [])].filter(item => item.kind === "component");
+    const subjects = [resolvedOwner, ...members.filter(item => item.id !== resolvedOwner.id)]
+      .filter(item => item.kind === "component");
+    const relations = relationsFromContracts(subjects, tree.items, liveContracts);
+    return scopeFromPublished(view, resolvedOwner, members, tree.items, relations, liveContracts);
+  }, [mode, liveOnly, liveContracts, tree, owner, view]);
+
+  const projection = liveOnly ? liveProjection : result?.projection;
+  // Contract nodes name the components in the declared UML, so interfaces and cross-container projections wait for them.
   const published = useMemo(() => {
-    if (!projection || !result) return null;
+    if (!projection) return null;
     if (!contracts) return projection.scope;
-    const scope = { ...projection.scope, contracts, holds: result.response.declared_hold ?? [] };
+    const baseDeps = projection.scope.dependencies;
+    const crossDeps = projection.scope.view === "system" && tree && !liveOnly
+      ? projectSystemContainerDependencies(
+        projection.scope.owner, projection.scope.members, tree.items, contracts, baseDeps,
+      )
+      : [];
+    const scope = {
+      ...projection.scope,
+      dependencies: crossDeps.length ? [...baseDeps, ...crossDeps] : baseDeps,
+      contracts,
+      holds: liveOnly ? [] : (result?.response.declared_hold ?? []),
+    };
     return { ...scope, interfaces: interfacesForScope(scope) };
-  }, [projection, result, contracts]);
+  }, [projection, result, contracts, tree, liveOnly]);
   const exported = useMemo(() => contracts ? contractExport(contracts, components) : null, [contracts, components]);
   return {
     scope: published,
     dropped: projection?.dropped ?? 0,
-    loading: mode === "design" && !error && !treeError &&
-      (!result || result.response !== response || result.view !== view),
+    loading: mode === "design" && !error && !treeError && (
+      liveOnly
+        ? liveProjection === null
+        : (!result || result.response !== response || result.view !== view)
+    ),
     error, contractError,
     exported,
     exportRefusal: mode !== "design" || contractError || contracts !== null

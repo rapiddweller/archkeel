@@ -5,14 +5,37 @@ export type UmlView = "system" | "components" | "internal" | "interface";
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
+export interface ProjectedGrant {
+  readonly sourceId: string;
+  readonly targetId: string;
+  readonly sourceName: string;
+  readonly targetName: string;
+  readonly grantedOperations: readonly string[];
+  readonly typeBindings: readonly string[];
+  readonly rationale: string | null;
+}
+
 // A published `requires` edge, unchanged, with its two ends resolved to published items.
 export interface DesignDependency {
   edge: MapEdge;
   source: StudioItem;
   target: StudioItem;
-  /** The operations the consumer may use, as published (`through`). Empty means no restriction published. */
+  /** The explicitly granted operations (`granted_operations` or `through`). Never includes auto-granted types. */
   through: readonly string[];
+  /** Explicit granted operations when published separately from type bindings. */
+  grantedOperations?: readonly string[];
+  /** Auto-granted provider type/constant bindings (never counted as operations). */
+  typeBindings?: readonly string[];
+  /** Underlying child grants when projected onto top-level System containers. */
+  projectedFrom?: readonly ProjectedGrant[];
   rationale: string | null;
+}
+
+// Live contract documents read from `/api/v1/contract`, keyed by repo-relative contract file path.
+export interface ContractDocumentSnapshot {
+  readonly revision: string;
+  readonly architectureRevision: string | null;
+  readonly documents: Readonly<Record<string, JsonValue>>;
 }
 
 // The marker-6 document of one component and the path of its `.archkeel.json`, as the Shared Query publishes them.
