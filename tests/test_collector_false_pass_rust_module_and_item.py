@@ -63,7 +63,19 @@ def test_a_path_that_ends_at_a_module_never_hides_the_item_of_its_name(
         RULES,
     )
     _rustc_accepts(tmp_path)
-    found = statuses(validate(tmp_path))
+    result = validate(tmp_path)
+    found = statuses(result)
     # AD-1048: no function `reply` exists in `base`, so the symbol rule examined nothing.
     symbol = "UNKNOWN" if name.startswith("use of a module without") else status
+    if name == "path into the module":
+        # `app` calls only `base_crate::reply::inner()` (allowed), while `base/src/lib.rs` defines
+        # an undeclared crate-root `pub fn reply()` (AD-608 / CE1 crate-root publication).
+        assert found["NO-REPLY-FN"] == "PASS", name
+        assert found["BOUNDARY"] == "FAIL", name
+        boundary_rows = result["frame"]["details"]["BOUNDARY"]
+        assert all(row["source"] != "native.app" for row in boundary_rows), boundary_rows
+        assert {(row["target"], row["cause"]) for row in boundary_rows} == {
+            ("native.base_crate:reply", "publication outside the public interface")
+        }
+        return
     assert (found["NO-REPLY-FN"], found["BOUNDARY"]) == (symbol, status), name

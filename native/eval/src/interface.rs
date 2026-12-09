@@ -111,12 +111,15 @@ fn check_direct_item(
     holds: &mut Vec<Reason>,
 ) {
     let components = model.components();
-    let Some(component) = owner_of(components, &item.module).and_then(|cid| components.get(cid))
-    else {
+    let Some(cid) = owner_of(components, &item.module) else {
+        return;
+    };
+    let Some(component) = components.get(cid) else {
         return;
     };
     if publishes_nothing(component)
         || published_path(component, &item.module, Some(&item.name), false, true)
+        || reexports_published_item(model, cid, component, item)
     {
         return;
     }
@@ -145,23 +148,52 @@ fn check_direct_item(
     }
 }
 
-/// True when a top-level `visibility == "public"` symbol is externally reachable on `component`'s
-/// public surface: in Rust, a `pub` item in a library crate root (`lib.rs`) or a module with
-/// declared public names; in Python, an item listed in `__all__` or a non-underscore function or
-/// class in a declared public module without a literal `__all__`.
+/// True when an alias item (e.g., a Python `__all__` re-export in `__init__.py`) re-exports a
+/// symbol of the same component that is already declared on `component`'s public interface.
+fn reexports_published_item(
+    model: &Model,
+    cid: archkeel_model::ComponentId,
+    component: &Component,
+    item: &PublicItem,
+) -> bool {
+    if !matches!(item.kind, PublicItemKind::Alias | PublicItemKind::Binding) {
+        return false;
+    }
+    let components = model.components();
+    model.graph().imports().iter().any(|import| {
+        import.source_module() == item.module
+            && import.symbol() == Some(item.name.as_str())
+            && owner_of(components, import.target_module()) == Some(cid)
+            && published_path(
+                component,
+                import.target_module(),
+                import.symbol(),
+                false,
+                true,
+            )
+    })
+}
+
+/// True when a top-level `visibility == "public"` symbol sits on an explicit external publication
+/// boundary: in Rust, a `pub` item defined at a library crate root (`lib.rs`, closing AD-608); in
+/// Python, an item explicitly listed in `__all__` on the component's root package or a declared
+/// public module (internal subpackages and modules without `__all__` remain governed by
+/// cross-component import checks under AD-504).
 fn is_externally_public(component: &Component, module: &Module, item: &PublicItem) -> bool {
     let file = module.file();
-    let declared_module = published_names(component, &item.module).next().is_some();
     if file.ends_with(".rs") {
-        let crate_root_lib = file == "lib.rs" || file.ends_with("/lib.rs");
-        return crate_root_lib || declared_module;
+        return file == "lib.rs" || file.ends_with("/lib.rs");
     }
     if file.ends_with(".py") {
-        let in_all = module.exports().iter().any(|name| name == &item.name);
-        let public_def = !module.exports_literal()
-            && declared_module
-            && matches!(item.kind, PublicItemKind::Function | PublicItemKind::Class);
-        return in_all || public_def;
+        let root_init = component.path().as_deref().is_some_and(|dir| {
+            if dir.is_empty() {
+                file == "__init__.py"
+            } else {
+                file.strip_prefix(dir) == Some("/__init__.py")
+            }
+        });
+        let on_boundary = root_init || published_names(component, &item.module).next().is_some();
+        return on_boundary && module.exports().iter().any(|name| name == &item.name);
     }
     false
 }

@@ -175,13 +175,27 @@ HANDOVERS = {
 }
 
 
-def _handover_tree(root: Path, main: str, grant_service: bool) -> Path:
+def _handover_tree(
+    root: Path, main: str, grant_service: bool, *, opaque_store: bool = False
+) -> Path:
     grants = [{"component": "client", "rationale": "Run it.", "through": ["api.run"]}]
-    if grant_service:
-        grants.append({"component": "service", "rationale": "Hand it over.", "through": []})
-    store = {"kind": "opaque", "name": "Store", "binding": "app.service:Store"}
+    service_node = _node("service")
+    if opaque_store:
+        service_node["types"] = [
+            {"kind": "opaque", "name": "Store", "binding": "app.service:Store"}
+        ]
+        if grant_service:
+            grants.append({"component": "service", "rationale": "Hand it over.", "through": []})
+    else:
+        service_node["provides"] = [
+            {"id": "api", "operations": [{"name": "Store", "binding": "app.service:Store"}]}
+        ]
+        if grant_service:
+            grants.append(
+                {"component": "service", "rationale": "Hand it over.", "through": ["api.Store"]}
+            )
     nodes = {
-        "src/app/service": {**_node("service"), "types": [store]},
+        "src/app/service": service_node,
         "src/app/client": {
             **_node("client"),
             "provides": [
@@ -213,6 +227,11 @@ def test_the_module_that_hands_the_callable_over_is_judged_by_the_rules(
     assert _verdict(release_core, denied)["frame"]["rules"]["REQ"][1] == "FAIL"
     granted = _handover_tree(tmp_path / "granted", HANDOVERS["written-import"], True)
     assert _verdict(release_core, granted)["status"] == "PASS"
+    # CE3 / SM15: declaring Store `opaque` while a consumer holds a grant MUST NOT PASS.
+    opaque = _handover_tree(
+        tmp_path / "opaque", HANDOVERS["written-import"], True, opaque_store=True
+    )
+    assert _verdict(release_core, opaque)["status"] == "UNKNOWN"
 
 
 @pytest.mark.parametrize("name", sorted(set(HANDOVERS) - {"written-import"}))

@@ -410,9 +410,9 @@ fn ce3_python_opaque_type_with_consumer_grant_returns_unknown_never_pass() {
     );
 }
 
-/// CE4A & CE4B (Python): unimported `def secret_refund()` in a public module and `__all__` exports
-/// FAIL `BOUNDARY`, while `__all__` in `__init__.py` does NOT break `SIG`, and `SIG` findings carry
-/// owning component, `observed_binding`, and `contract_declaration`.
+/// CE4B (Python): an undeclared `__all__` export FAILS `BOUNDARY` while a declared re-export in
+/// `__all__` passes, `__all__` does NOT break `SIG`, and `SIG` findings carry owning component,
+/// `observed_binding`, and `contract_declaration`.
 #[test]
 fn ce4_python_undeclared_direct_public_def_and_all_reexports_preserve_sigs() {
     let rules = json!([
@@ -452,7 +452,7 @@ fn ce4_python_undeclared_direct_public_def_and_all_reexports_preserve_sigs() {
     let findings = res["verification"]["findings"].as_array().unwrap();
     assert!(
         findings.iter().any(|f| f["rule"] == "BOUNDARY"
-            && f["observed_binding"] == "app.lib.impl:secret_refund"
+            && f["observed_binding"] == "app.lib:secret_refund"
             && f["contract_declaration"] == "component:lib#provides"
             && f["source_component"] == "lib"),
         "{findings:?}"
@@ -460,10 +460,12 @@ fn ce4_python_undeclared_direct_public_def_and_all_reexports_preserve_sigs() {
     assert!(
         !findings
             .iter()
-            .any(|f| f["observed_binding"] == "app.lib.internal:internal_helper"),
+            .any(|f| f["observed_binding"] == "app.lib:decide"
+                || f["observed_binding"] == "app.lib.internal:internal_helper"),
         "{findings:?}"
     );
-    // SIG mismatch keeps owning component, `observed_binding`, and `contract_declaration`.
+    // SIG mismatch keeps owning component, `observed_binding`, and `contract_declaration`;
+    // re-exporting only the declared `decide` in `__all__` keeps `BOUNDARY` PASS.
     fs::write(
         root.join("src/app/lib/impl.py"),
         "def decide(amount: str, note: str | None = None) -> bool:\n    return True\n",
@@ -475,6 +477,7 @@ fn ce4_python_undeclared_direct_public_def_and_all_reexports_preserve_sigs() {
     )
     .unwrap();
     let bad = frame(&request(&root)).0;
+    assert_eq!(verdict(&bad, "BOUNDARY"), "PASS", "{}", summary(&bad));
     assert_eq!(verdict(&bad, "SIG"), "FAIL", "{}", summary(&bad));
     let sig: Vec<&Value> = bad["verification"]["findings"]
         .as_array()

@@ -59,6 +59,8 @@ def finding(rule: str, source: str, target: str | None, **more: Any) -> dict[str
         "target_component": None,
         "source": source,
         "target": target,
+        "observed_binding": None,
+        "contract_declaration": None,
         "cause": "forbidden dependency",
         "evidence": [],
         "locations": [],

@@ -98,15 +98,13 @@ def test_a_release_collector_panic_fails_the_whole_run(
     library.write_text(source.replace(body, plant + body), encoding="utf-8")
     scan = native / "core/src/scan_parts.rs"
     source = scan.read_text(encoding="utf-8")
-    join_part = "            Ok(scanned) => scans.push((id, scanned, contracts)),"
+    join_part = "                scans.push((id, scanned));"
     assert source.count(join_part) == 1
     witness = (
-        "            Ok(scanned) => {\n"
         "                if scans.is_empty() {\n"
         '                    eprintln!("first part collected");\n'
         "                }\n"
-        "                scans.push((id, scanned, contracts))\n"
-        "            }"
+        "                scans.push((id, scanned));"
     )
     scan.write_text(source.replace(join_part, witness), encoding="utf-8")
     subprocess.run(

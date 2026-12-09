@@ -115,9 +115,19 @@ def test_findings_and_verification_expose_identical_canonical_fields_on_real_sca
     """`findings()` and `verification().verification.findings` expose the same canonical fields."""
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
         findings_reply = scan.ask("findings", limit=100)
-        verif_reply = scan.ask("verification", limit=200)
         finding_items = findings_reply["items"]
-        verif_items = verif_reply["verification"]["findings"]
+        verif_items: list[dict[str, object]] = []
+        cursor: str | None = None
+        while True:
+            page = (
+                scan.ask("verification", limit=200)
+                if cursor is None
+                else scan.ask("verification", limit=200, cursor=cursor)
+            )
+            verif_items.extend(page["verification"]["findings"])
+            cursor = page["next_cursor"]
+            if cursor is None:
+                break
         assert isinstance(finding_items, list) and isinstance(verif_items, list)
         assert len(finding_items) == len(verif_items) == 4
 
@@ -133,8 +143,11 @@ def test_findings_and_verification_expose_identical_canonical_fields_on_real_sca
         for row in finding_items:
             assert row["locations"], row["rule"]
             assert "origin" in row and "evidence_origin" not in row
-            assert row["observed_binding"] is None
-            assert row["contract_declaration"] is None
+            assert "observed_binding" in row and "contract_declaration" in row
+            if row["rule"] == "WINDOWS-ACCEPTED":
+                assert row["contract_declaration"] is None
+            elif row["rule"] == "COMPONENT-NO-CYCLES":
+                assert row["contract_declaration"] == "rule:COMPONENT-NO-CYCLES"
             assert row["basis"] == "proven"
             assert isinstance(row["subject"], str) and row["subject"]
 
