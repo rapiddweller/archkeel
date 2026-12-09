@@ -255,11 +255,28 @@ fn preflight_explicit(
         .as_ref()
         .ok_or_else(|| Error::contract("verification requires a contract"))?;
     let (_, auth) = prepared_authoritative(contract, max_bytes, identity.config)?;
+    if let Some(scan) = part_scan_for(&auth, identity.config) {
+        collector
+            .reconcile_declared_scan(identity.config, scan_tuple(scan))
+            .map_err(Error::Refused)?;
+    }
     bind_part_capabilities(&mut collector, &auth.usable)?;
     Ok(Ok(PreparedScan {
         collector,
         contracts: (auth.usable, 0),
     }))
+}
+
+fn part_scan_for<'a>(auth: &'a AuthoritativeTree, config_path: &str) -> Option<&'a ScanScope> {
+    let config_dir = config_path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    if config_dir.is_empty() {
+        auth.root_scan.as_ref()
+    } else {
+        auth.parts
+            .iter()
+            .find(|part| part.dir == config_dir)
+            .and_then(|part| part.scan.as_ref())
+    }
 }
 
 /// When `.archkeel.json` declares `scan` and `archkeel.toml` only provides technical overrides
@@ -274,15 +291,7 @@ fn try_merge_contract_scan(
 ) -> Result<Preflight, Error> {
     let (directories, auth) = prepared_authoritative(files, max_bytes, identity.config)?;
     let config_dir = identity.config.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let part_scan = if config_dir.is_empty() {
-        auth.root_scan.as_ref()
-    } else {
-        auth.parts
-            .iter()
-            .find(|part| part.dir == config_dir)
-            .and_then(|part| part.scan.as_ref())
-    };
-    let Some(scan) = part_scan else {
+    let Some(scan) = part_scan_for(&auth, identity.config).cloned() else {
         return Err(Error::Refused(original_refusal));
     };
     let repo = match ContractFiles::prepare_repository(
@@ -297,7 +306,7 @@ fn try_merge_contract_scan(
         &repo,
         config_dir,
         Some((identity.config, false)),
-        Some(scan_tuple(scan)),
+        Some(scan_tuple(&scan)),
         true,
         clock,
     ) {

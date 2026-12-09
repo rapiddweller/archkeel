@@ -286,3 +286,111 @@ fn a_json_system_document_is_refused_as_a_retired_format() {
         assert!(message.contains("archkeel init"), "{message}");
     }
 }
+
+#[test]
+fn toml_cannot_override_contract_declared_scan_scope() {
+    use crate::config_scope::{parse_with_defaults, DeclaredScan};
+
+    let py_declared = DeclaredScan {
+        language: "python".to_owned(),
+        roots: vec!["src".to_owned(), "lib".to_owned()],
+        namespace: "app".to_owned(),
+        tsconfig: None,
+    };
+
+    // Narrowing roots, dropping a root, changing language, or changing namespace is refused.
+    for (toml, expected_field) in [
+        (
+            "[scan]\nlanguage = \"python\"\nroots = [\"src/clean\"]\nnamespace = \"app\"\n",
+            "scan.roots",
+        ),
+        (
+            "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\n",
+            "scan.roots",
+        ),
+        (
+            "[scan]\nlanguage = \"rust\"\nroots = [\"src\", \"lib\"]\nnamespace = \"app\"\n",
+            "scan.language",
+        ),
+        (
+            "[scan]\nlanguage = \"python\"\nroots = [\"src\", \"lib\"]\nnamespace = \"other\"\n",
+            "scan.namespace",
+        ),
+    ] {
+        let err = parse_with_defaults(toml.as_bytes(), "archkeel.toml", true, Some(&py_declared))
+            .unwrap_err();
+        assert!(
+            matches!(
+                &err.reason,
+                Refused::Invalid(message)
+                    if message.contains(expected_field)
+                        && message.contains("conflicts with .archkeel.json")
+            ),
+            "{toml}: {err:?}"
+        );
+    }
+
+    // TypeScript tsconfig conflict (both explicit and defaulted) is refused.
+    for declared_tsconfig in [Some("tsconfig.json".to_owned()), None] {
+        let ts_declared = DeclaredScan {
+            language: "typescript".to_owned(),
+            roots: vec!["src".to_owned()],
+            namespace: "shop".to_owned(),
+            tsconfig: declared_tsconfig,
+        };
+        let toml = "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.clean.json\"\n";
+        let err = parse_with_defaults(toml.as_bytes(), "archkeel.toml", true, Some(&ts_declared))
+            .unwrap_err();
+        assert!(
+            matches!(
+                &err.reason,
+                Refused::Invalid(message)
+                    if message.contains("scan.tsconfig")
+                        && message.contains("conflicts with .archkeel.json")
+            ),
+            "{err:?}"
+        );
+    }
+
+    // Positive controls: technical-only overrides and equivalent canonical scope succeed.
+    let tech_only = "[scan]\npython = \"3.11\"\nexclude_test_sources = true\n";
+    let merged = parse_with_defaults(
+        tech_only.as_bytes(),
+        "archkeel.toml",
+        true,
+        Some(&py_declared),
+    )
+    .unwrap();
+    assert_eq!(merged.roots, ["src", "lib"]);
+    assert_eq!(merged.namespace, "app");
+    assert_eq!(merged.python.as_deref(), Some("3.11"));
+    assert!(merged.exclude_test_sources);
+
+    let equivalent =
+        "[scan]\nlanguage = \"python\"\nroots = [\"./lib/\", \"src\"]\nnamespace = \"app\"\n";
+    let ok = parse_with_defaults(
+        equivalent.as_bytes(),
+        "archkeel.toml",
+        true,
+        Some(&py_declared),
+    )
+    .unwrap();
+    assert_eq!(ok.roots, ["lib", "src"]);
+}
+
+#[test]
+fn empty_scan_stub_distinguishes_bare_placeholder_from_configured_or_broken_toml() {
+    use crate::config_scope::is_empty_scan_stub;
+
+    assert!(is_empty_scan_stub(b"[scan]\n"));
+    assert!(is_empty_scan_stub(b"[scan]\nroot = \".\"\n"));
+    assert!(!is_empty_scan_stub(b""));
+    assert!(!is_empty_scan_stub(b"[scan\nbroken = ["));
+    assert!(!is_empty_scan_stub(b"[scan]\nroots_typo = []\n"));
+    assert!(!is_empty_scan_stub(
+        b"[scan]\nexclude_test_sources = true\n"
+    ));
+    assert!(!is_empty_scan_stub(
+        b"[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n"
+    ));
+}

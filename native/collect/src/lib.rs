@@ -21,6 +21,7 @@
 
 mod config;
 mod config_resolve;
+mod config_scope;
 mod dart;
 mod entry_points;
 mod facts_lock;
@@ -56,9 +57,9 @@ use archkeel_facts::request::Request;
 use archkeel_facts::request::{Resolver, Scope, Snapshot};
 use archkeel_store::Ingested;
 
-use crate::config::DeclaredScan;
 pub use crate::config::CONTRACT_FILE;
 use crate::config_resolve::{language, request, ResolveError, TomlSource};
+use crate::config_scope::DeclaredScan;
 pub use crate::identity::Identity;
 pub use crate::progress::steps;
 use crate::refusal::refused;
@@ -204,6 +205,39 @@ impl LanguagePrepared {
                 ),
             ));
         }
+        Ok(())
+    }
+
+    /// True when `payload` is a valid TOML file containing only an empty `[scan]` stub (or only
+    /// the shell's `root` locator) with no measurement settings.
+    pub fn is_empty_scan_stub(payload: &[u8]) -> bool {
+        config_scope::is_empty_scan_stub(payload)
+    }
+
+    /// Reconcile an explicitly prepared TOML configuration against the contract's declared `scan`
+    /// scope, refusing any conflicting scope override while inheriting omitted scope fields (OD-4).
+    pub fn reconcile_declared_scan(
+        &mut self,
+        config_path: &str,
+        contract_scan: (&str, &[String], &str, Option<&str>),
+    ) -> Result<(), Refusal> {
+        let declared = declared_of(Some(contract_scan));
+        let config = config_resolve::resolve(
+            &self.root,
+            "",
+            TomlSource::Explicit(config_path),
+            declared.as_ref(),
+            self.config.contract.is_some(),
+            None,
+        )
+        .map_err(|error| match error {
+            ResolveError::Input(refusal) | ResolveError::Configuration { refusal, .. } => refusal,
+        })?;
+        let snapshot = self.request.request.snapshot.clone();
+        self.language = language(config.profile);
+        self.producer = producer::Plan::new(&config);
+        self.request = Prepared::new(request(snapshot, &config));
+        self.config = config;
         Ok(())
     }
 

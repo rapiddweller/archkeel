@@ -246,6 +246,9 @@ mod parts_mixed_tests;
 #[path = "scan_parts_tests.rs"]
 mod parts_tests;
 #[cfg(test)]
+#[path = "scan_scope_soundness_tests.rs"]
+mod scope_soundness_tests;
+#[cfg(test)]
 #[path = "scan_signature_tests.rs"]
 mod signature_tests;
 

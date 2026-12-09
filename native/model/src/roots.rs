@@ -112,7 +112,7 @@ impl<'m> Roots<'m> {
             // `..` is a part like any other in `parts`: `src/../x` would match the root `src`. A directory
             // claim that climbs is never scanned evidence; it is not resolved (no filesystem, no links).
             Some(path) if path.contains(&"..") => false,
-            Some(path) if path.is_empty() => true,
+            Some(path) if path.is_empty() => !self.roots.is_empty(),
             Some(path) => self.holds(Some(&path)),
             None => false,
         }

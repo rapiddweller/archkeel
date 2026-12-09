@@ -15,7 +15,8 @@ use archkeel_facts::request::{
     TypeScriptSettings,
 };
 
-use crate::config::{self, Config, DeclaredScan};
+use crate::config::{self, Config};
+use crate::config_scope::{self, DeclaredScan};
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, ContractFiles, Over, Root};
 
@@ -127,7 +128,7 @@ fn parse_payload(
     verification: bool,
     contract_budget: Option<u64>,
 ) -> Result<Config, ResolveError> {
-    match config::parse_with_defaults(payload, path, verification, contract_scan) {
+    match config_scope::parse_with_defaults(payload, path, verification, contract_scan) {
         Ok(config) => Ok(config),
         Err(rejected) => Err(rejected_to_error(root, rejected, contract_budget)?),
     }
@@ -143,7 +144,7 @@ fn resolve_without_toml(
         Some(scan) => scan.clone(),
         None => detect_single_language(root, base_dir)?,
     };
-    match config::from_declared(&declared, verification) {
+    match config_scope::from_declared(&declared, verification) {
         Ok(config) => Ok(config),
         Err(rejected) => Err(rejected_to_error(root, rejected, None)?),
     }

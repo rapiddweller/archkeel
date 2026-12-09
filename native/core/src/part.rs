@@ -54,12 +54,92 @@ fn join_rel(dir: &str, file: &str) -> String {
     }
 }
 
-fn file_exists(reader: &impl TreeReader, path: &str) -> Result<bool, String> {
+fn read_file(reader: &impl TreeReader, path: &str) -> Result<Option<Vec<u8>>, String> {
     match reader.read(path) {
-        Ok(Some(_)) => Ok(true),
-        Ok(None) | Err(ReadFailure::Escape) => Ok(false),
+        Ok(bytes) => Ok(bytes),
+        Err(ReadFailure::Escape) => Ok(None),
         Err(failure) => Err(format!("{path} cannot be read: {failure:?}")),
     }
+}
+
+fn file_exists(reader: &impl TreeReader, path: &str) -> Result<bool, String> {
+    Ok(read_file(reader, path)?.is_some())
+}
+
+const IGNORED_PYTHON_DIRS: [&str; 10] = [
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    "target",
+    "build",
+    "dist",
+    "test",
+    "tests",
+    "__tests__",
+];
+
+fn is_python_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+fn is_python_package_dir(reader: &impl TreeReader, child: &str) -> Result<bool, String> {
+    let name = child.rsplit('/').next().unwrap_or(child);
+    if name.is_empty()
+        || name.starts_with('.')
+        || IGNORED_PYTHON_DIRS.contains(&name)
+        || !is_python_identifier(name)
+    {
+        return Ok(false);
+    }
+    file_exists(reader, &format!("{child}/__init__.py"))
+}
+
+fn any_python_package(reader: &impl TreeReader, children: &[String]) -> Result<bool, String> {
+    for child in children {
+        if is_python_package_dir(reader, child)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Match `config_resolve::detect_python`: a `pyproject.toml` or `setup.py` marks a Python part
+/// only when `dir/src` or `dir` contains at least one regular Python package (`<pkg>/__init__.py`).
+fn has_python_project(reader: &impl TreeReader, dir: &str) -> Result<bool, String> {
+    let has_manifest = file_exists(reader, &join_rel(dir, "pyproject.toml"))?
+        || file_exists(reader, &join_rel(dir, "setup.py"))?;
+    if !has_manifest {
+        return Ok(false);
+    }
+    let children = match reader.child_dirs(dir) {
+        Ok(children) => children,
+        Err(ReadFailure::Escape) => return Ok(false),
+        Err(failure) => return Err(format!("{dir} cannot be read: {failure:?}")),
+    };
+    let src = join_rel(dir, "src");
+    if children.iter().any(|child| child == &src) {
+        let src_children = match reader.child_dirs(&src) {
+            Ok(children) => children,
+            Err(ReadFailure::Escape) => Vec::new(),
+            Err(failure) => return Err(format!("{src} cannot be read: {failure:?}")),
+        };
+        if any_python_package(reader, &src_children)? {
+            return Ok(true);
+        }
+    }
+    any_python_package(reader, &children)
+}
+
+fn scan_covers_dir(scan: &ScanScope, dir: &str) -> bool {
+    scan.roots().iter().any(|root| {
+        let clean = root.trim_start_matches("./").trim_end_matches('/');
+        clean == "." || clean == dir || is_ancestor_dir(clean, dir)
+    })
 }
 
 /// Detect whether `dir` holds a single unambiguous project manifest without guessing across
@@ -75,9 +155,7 @@ fn has_standalone_manifest(reader: &impl TreeReader, dir: &str, id: &str) -> Res
     if file_exists(reader, &join_rel(dir, "pubspec.yaml"))? {
         languages.push("dart");
     }
-    if file_exists(reader, &join_rel(dir, "pyproject.toml"))?
-        || file_exists(reader, &join_rel(dir, "setup.py"))?
-    {
+    if has_python_project(reader, dir)? {
         languages.push("python");
     }
     match languages.len() {
@@ -101,11 +179,32 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
     PART_DISCOVERIES.with(|count| count.set(count.get() + 1));
 
     let mut parts: Vec<Part> = Vec::new();
-    let mut root_component = None;
+    let root_component = tree
+        .comparison()
+        .components()
+        .iter()
+        .find(|component| component.path().as_deref().unwrap_or("").is_empty());
+    let mut root_has_toml = false;
+    let mut root_scan: Option<ScanScope> = None;
+    if let Some(root) = root_component {
+        let toml_bytes = read_file(reader, CONFIG_FILE)?;
+        root_has_toml = toml_bytes.is_some();
+        let has_part_toml = toml_bytes
+            .as_deref()
+            .is_some_and(|bytes| !archkeel_collect::LanguagePrepared::is_empty_scan_stub(bytes));
+        root_scan = root.scan().clone();
+        if root_scan.is_some() || has_part_toml {
+            parts.push(Part {
+                id: root.id().as_text().to_owned(),
+                dir: String::new(),
+                config_path: root_has_toml.then(|| CONFIG_FILE.to_owned()),
+                scan: root_scan.clone(),
+            });
+        }
+    }
     for component in tree.comparison().components() {
         let dir = component.path().as_deref().unwrap_or("");
         if dir.is_empty() {
-            root_component = Some(component);
             continue;
         }
         let file = format!("{dir}/{CONFIG_FILE}");
@@ -120,7 +219,10 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
             });
             continue;
         }
-        let covered_by_ancestor = parts.iter().any(|part| is_ancestor_dir(&part.dir, dir));
+        let covered_by_ancestor = parts.iter().any(|part| is_ancestor_dir(&part.dir, dir))
+            || root_scan
+                .as_ref()
+                .is_some_and(|scope| scan_covers_dir(scope, dir));
         if !covered_by_ancestor && has_standalone_manifest(reader, dir, component.id().as_text())? {
             parts.push(Part {
                 id: component.id().as_text().to_owned(),
@@ -130,19 +232,14 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
             });
         }
     }
-    if parts.is_empty() {
+    if parts.is_empty() && !root_has_toml {
         if let Some(root) = root_component {
-            let has_toml = file_exists(reader, CONFIG_FILE)?;
-            let scan = root.scan().clone();
-            if scan.is_some()
-                || has_toml
-                || has_standalone_manifest(reader, "", root.id().as_text())?
-            {
+            if has_standalone_manifest(reader, "", root.id().as_text())? {
                 parts.push(Part {
                     id: root.id().as_text().to_owned(),
                     dir: String::new(),
-                    config_path: has_toml.then(|| CONFIG_FILE.to_owned()),
-                    scan,
+                    config_path: None,
+                    scan: None,
                 });
             }
         }

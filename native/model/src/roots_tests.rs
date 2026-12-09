@@ -94,6 +94,11 @@ fn a_directory_is_scanned_only_when_a_root_holds_it() {
         roots.covers_directory(""),
         "the repository root owns what the scan holds"
     );
+    let empty: [String; 0] = [];
+    assert!(
+        !Roots::new(&empty, Vec::new(), &[]).covers_directory(""),
+        "an empty root list covers no directory, not even the repository root"
+    );
     let narrow = ["src/domain".to_owned()];
     let narrow = Roots::new(&narrow, Vec::new(), &[]);
     assert!(
