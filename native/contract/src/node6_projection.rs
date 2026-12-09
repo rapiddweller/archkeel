@@ -53,8 +53,13 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("ChildNode.provides", Fate::Projected),
     ("ChildNode.requires", Fate::Projected),
     ("ChildNode.responsibilities", Fate::Projected),
+    ("ChildNode.scan", Fate::Projected),
     ("ChildNode.schema", Fate::Projected),
     ("ChildNode.types", Fate::Projected),
+    ("ChildScan.language", Fate::Projected),
+    ("ChildScan.namespace", Fate::Projected),
+    ("ChildScan.roots", Fate::Projected),
+    ("ChildScan.tsconfig", Fate::Projected),
     ("RootNode.constants", Fate::Projected),
     ("RootNode.decided_by", Fate::Projected),
     ("RootNode.declarations", Fate::Projected),
@@ -238,6 +243,21 @@ fn measuring_area(scan: &node6::Scan) -> Result<Option<ScanScope>, String> {
     }
 }
 
+/// The measuring area of a child `scan`: all three scope fields are required by `ChildScan`.
+fn child_measuring_area(scan: &node6::ChildScan) -> ScanScope {
+    ScanScope {
+        language: scan.language.as_str().to_owned(),
+        roots: scan
+            .roots
+            .0
+            .iter()
+            .map(|root| root.as_str().to_owned())
+            .collect(),
+        namespace: scan.namespace.clone(),
+        tsconfig: scan.tsconfig.as_ref().map(|path| path.as_str().to_owned()),
+    }
+}
+
 /// The component of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
 /// grants only after `grants` has rewritten them against the providers.
 pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
@@ -276,7 +296,7 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
                 Some(Err(message)) => return Err(invalid(message)),
                 None => None,
             },
-            Node6::Child(_) => None,
+            Node6::Child(child) => child.scan.as_ref().map(child_measuring_area),
         },
     };
     let (rules, declarations) = match node {

@@ -32,6 +32,7 @@ mod implicit_scope;
 mod outside_reach;
 mod producer;
 mod progress;
+mod project_detect;
 mod python;
 mod refusal;
 mod repository;
@@ -161,26 +162,6 @@ impl From<ResolveError> for PrepareError {
 }
 
 impl LanguagePrepared {
-    /// Number of `repository::survey` calls on the current thread.
-    pub fn survey_count() -> usize {
-        repository::survey_count()
-    }
-
-    /// Number of `git::head` calls on the current thread.
-    pub fn git_head_count() -> usize {
-        git::head_count()
-    }
-
-    /// Number of `git::dirty` calls on the current thread.
-    pub fn git_dirty_count() -> usize {
-        git::dirty_count()
-    }
-
-    /// Number of `repository::root_of` calls on the current thread.
-    pub fn root_resolution_count() -> usize {
-        repository::root_resolution_count()
-    }
-
     /// The namespace of the configuration: the part that this collector reads.
     pub fn namespace(&self) -> &str {
         &self.config.namespace
@@ -212,6 +193,17 @@ impl LanguagePrepared {
     /// the shell's `root` locator) with no measurement settings.
     pub fn is_empty_scan_stub(payload: &[u8]) -> bool {
         config_scope::is_empty_scan_stub(payload)
+    }
+
+    /// Whether `dir` holds a single unambiguous standalone project manifest, using the same
+    /// detector as optional-TOML configuration resolution (OD-4).
+    pub fn has_standalone_project(
+        dir: &str,
+        part_id: &str,
+        read_file: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
+        child_dirs: impl Fn(&str) -> Result<Vec<String>, String>,
+    ) -> Result<bool, String> {
+        config_resolve::has_standalone_project(dir, part_id, read_file, child_dirs)
     }
 
     /// Reconcile an explicitly prepared TOML configuration against the contract's declared `scan`

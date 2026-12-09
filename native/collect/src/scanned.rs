@@ -64,16 +64,6 @@ impl Scanned {
         file_sizes::measure_batch(&self.root, rules, max_bytes)
     }
 
-    /// Number of `git ls-files` calls executed by file-size measurement on this thread.
-    pub fn file_size_listing_count() -> usize {
-        file_sizes::listing_count()
-    }
-
-    /// Number of unique file reads executed by file-size measurement on this thread.
-    pub fn file_size_read_count() -> usize {
-        file_sizes::read_count()
-    }
-
     /// The entry points that the manifests and the files of the scan prove (#2040); `None` when no
     /// reader exists for the language of the scan.
     pub fn entry_points(&self) -> Option<EntryPoints> {

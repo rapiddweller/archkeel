@@ -257,9 +257,12 @@ fn excluded_node(reader: &impl TreeReader, directory: &str) -> Result<bool, Tree
     };
     let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
     let foreign = value.as_object().is_some_and(|object| {
-        ["rules", "declarations", "scan"]
-            .iter()
-            .any(|key| object.contains_key(*key))
+        object.contains_key("rules")
+            || object.contains_key("declarations")
+            || object
+                .get("scan")
+                .and_then(serde_json::Value::as_object)
+                .is_some_and(|scan| scan.contains_key("exclude"))
     });
     if foreign {
         return Ok(true);

@@ -18,19 +18,24 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use crate::identity::ThreadCounter;
+#[cfg(feature = "test-prep-count")]
+use std::sync::atomic::AtomicUsize;
 
-static SURVEY_COUNT: ThreadCounter = ThreadCounter::new();
-static ROOT_RESOLUTION_COUNT: ThreadCounter = ThreadCounter::new();
+#[cfg(feature = "test-prep-count")]
+static SURVEY_COUNT: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "test-prep-count")]
+static ROOT_RESOLUTION_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// Number of `repository::survey` calls on the current thread.
+/// Number of `repository::survey` calls recorded under `test-prep-count`.
+#[cfg(feature = "test-prep-count")]
 pub(crate) fn survey_count() -> usize {
-    SURVEY_COUNT.get()
+    crate::identity::prep_count::get(&SURVEY_COUNT)
 }
 
-/// Number of `repository::root_of` calls on the current thread.
+/// Number of `repository::root_of` calls recorded under `test-prep-count`.
+#[cfg(feature = "test-prep-count")]
 pub(crate) fn root_resolution_count() -> usize {
-    ROOT_RESOLUTION_COUNT.get()
+    crate::identity::prep_count::get(&ROOT_RESOLUTION_COUNT)
 }
 
 #[cfg_attr(unix, path = "repository_directory_unix.rs")]
@@ -70,7 +75,8 @@ pub struct ContractFiles {
 /// The repository root of `identity`: the supplied root, or its work tree when the shell supplied
 /// no explicit root.
 pub(crate) fn root_of(identity: &Identity<'_>) -> Result<Root, Refusal> {
-    ROOT_RESOLUTION_COUNT.bump();
+    #[cfg(feature = "test-prep-count")]
+    crate::identity::prep_count::bump(&ROOT_RESOLUTION_COUNT);
     let supplied = Root::of(identity.root).map_err(|why| refused("root", why))?;
     if !identity.discover_root {
         return Ok(supplied);
@@ -347,7 +353,8 @@ fn is_cache(directory: &Path) -> bool {
 /// snapshot charges each byte that a collector reads there (AD-420). The survey selects no
 /// source, so this rule cannot remove a file from a scan.
 pub(crate) fn survey(root: &Root) -> Result<(), String> {
-    SURVEY_COUNT.bump();
+    #[cfg(feature = "test-prep-count")]
+    crate::identity::prep_count::bump(&SURVEY_COUNT);
     survey_within(root, MAX_CACHE_ENTRIES)
 }
 

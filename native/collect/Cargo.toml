@@ -11,6 +11,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Test-only execution counters for `archkeel-core` tests (never enabled in default/release builds).
+test-prep-count = []
+
 # AD-406: this crate selects a linked collector. It reads
 # the configuration of the repository, derives the collection request, runs the collector
 # and gives the store its typed reply. Each other profile and a configured collector are refused by

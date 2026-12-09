@@ -29,6 +29,7 @@
     "from": "evidence/grammar-v6/src/main.rs",
     "tool": "schemars =1.2.3",
     "defs": [
+      "ChildScan",
       "Constant",
       "DataType",
       "DecidedBy",
@@ -675,6 +676,36 @@
         }
       },
       "additionalProperties": false
+    },
+    "ChildScan": {
+      "description": "The measuring area of a child node (OD-4). It is not ownership and carries no `exclude` (node-walk\nexclusions live on the root node only).",
+      "type": "object",
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/Text"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RootPath"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "namespace": {
+          "description": "Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346).",
+          "type": "string"
+        },
+        "tsconfig": {
+          "$ref": "#/$defs/SafePath"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "roots",
+        "namespace"
+      ]
     },
     "RootPath": {
       "type": "string",
@@ -2594,6 +2625,10 @@
           "items": {
             "$ref": "#/$defs/Grant"
           },
+          "x-tag": "today"
+        },
+        "scan": {
+          "$ref": "#/$defs/ChildScan",
           "x-tag": "today"
         }
       },

@@ -89,6 +89,7 @@ pub(crate) fn strip(text: &str) -> &str {
 }
 
 /// `str.lstrip()`.
+#[cfg(test)]
 pub(crate) fn lstrip(text: &str) -> &str {
     text.trim_start_matches(is_space)
 }

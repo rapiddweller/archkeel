@@ -15,11 +15,12 @@
   "requires": [
     {
       "component": "native-dart",
-      "rationale": "Run the Dart survey of a scan: its typed reply, its provenance and its claims check (AD-468). DRAFT by intent; the architect decides.",
+      "rationale": "Run the Dart survey of a scan (typed reply, provenance, claims check) and parse pubspec.yaml package names through Dart's authoritative YAML parser (AD-468, OD-4).",
       "through": [
         "public.typed_reply",
         "public.provenance",
-        "public.check"
+        "public.check",
+        "public.package_name"
       ]
     },
     {

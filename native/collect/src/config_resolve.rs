@@ -17,6 +17,7 @@ use archkeel_facts::request::{
 
 use crate::config::{self, Config};
 use crate::config_scope::{self, DeclaredScan};
+use crate::project_detect;
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, ContractFiles, Over, Root};
 
@@ -84,6 +85,16 @@ pub(crate) fn resolve(
     }
 }
 
+/// Single authoritative standalone-project detector shared with Core part discovery (OD-4).
+pub(crate) fn has_standalone_project(
+    base_dir: &str,
+    part_id: &str,
+    read_file: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
+    child_dirs: impl Fn(&str) -> Result<Vec<String>, String>,
+) -> Result<bool, String> {
+    project_detect::has_standalone_project(base_dir, part_id, read_file, child_dirs)
+}
+
 fn read_required_toml(
     root: &Root,
     path: &str,
@@ -142,7 +153,7 @@ fn resolve_without_toml(
 ) -> Result<Config, ResolveError> {
     let declared = match contract_scan {
         Some(scan) => scan.clone(),
-        None => detect_single_language(root, base_dir)?,
+        None => project_detect::detect_single_language(root, base_dir)?,
     };
     match config_scope::from_declared(&declared, verification) {
         Ok(config) => Ok(config),
@@ -165,257 +176,6 @@ fn rejected_to_error(
         .map(|(path, budget)| ContractFiles::read(root.clone(), path, budget))
         .transpose()?;
     Ok(ResolveError::Configuration { refusal, contract })
-}
-
-fn join_rel(base_dir: &str, child: &str) -> String {
-    if base_dir.is_empty() || base_dir == "." {
-        child.to_owned()
-    } else {
-        format!("{base_dir}/{child}")
-    }
-}
-
-fn dir_or_dot(base_dir: &str) -> String {
-    if base_dir.is_empty() {
-        ".".to_owned()
-    } else {
-        base_dir.to_owned()
-    }
-}
-
-fn fallback_namespace(root: &Root, base_dir: &str) -> String {
-    let raw = if base_dir.is_empty() || base_dir == "." {
-        root.path()
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("app")
-    } else {
-        base_dir.rsplit('/').next().unwrap_or("app")
-    };
-    sanitize_identifier(raw)
-}
-
-fn sanitize_identifier(raw: &str) -> String {
-    let trimmed = raw.rsplit('/').next().unwrap_or(raw);
-    let mut out = String::with_capacity(trimmed.len());
-    for ch in trimmed.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' {
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push('_');
-        }
-    }
-    let trimmed = out.trim_matches('_');
-    if trimmed.is_empty() {
-        return "app".to_owned();
-    }
-    if trimmed.as_bytes()[0].is_ascii_digit() {
-        format!("_{trimmed}")
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-/// Detect deterministic single-language project evidence in `base_dir`.
-/// Refuses when zero languages match or when more than one language matches (never guesses).
-fn detect_single_language(root: &Root, base_dir: &str) -> Result<DeclaredScan, Refusal> {
-    let mut found: Vec<DeclaredScan> = Vec::new();
-    if let Some(rust) = detect_rust(root, base_dir)? {
-        found.push(rust);
-    }
-    if let Some(ts) = detect_typescript(root, base_dir)? {
-        found.push(ts);
-    }
-    if let Some(dart) = detect_dart(root, base_dir)? {
-        found.push(dart);
-    }
-    if let Some(python) = detect_python(root, base_dir)? {
-        found.push(python);
-    }
-    match found.len() {
-        1 => Ok(found.remove(0)),
-        0 => Err(refused(
-            "config",
-            "cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found",
-        )),
-        _ => {
-            let languages: Vec<&str> = found.iter().map(|item| item.language.as_str()).collect();
-            Err(refused(
-                "config",
-                format!(
-                    "ambiguous project layout ({}): declare scan in .archkeel.json or provide archkeel.toml",
-                    languages.join(", ")
-                ),
-            ))
-        }
-    }
-}
-
-fn detect_rust(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
-    let manifest = join_rel(base_dir, "Cargo.toml");
-    let Ok(Some((_, bytes))) = root.read(&manifest, repository::MAX_CONFIG_BYTES) else {
-        return Ok(None);
-    };
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| refused("config", format!("invalid {manifest}: not UTF-8")))?;
-    let table: toml::Table = text
-        .parse()
-        .map_err(|error| refused("config", format!("invalid {manifest}: {error}")))?;
-    let namespace = table
-        .get("package")
-        .and_then(toml::Value::as_table)
-        .and_then(|pkg| pkg.get("name"))
-        .and_then(toml::Value::as_str)
-        .map(sanitize_identifier)
-        .or_else(|| {
-            table
-                .contains_key("workspace")
-                .then(|| fallback_namespace(root, base_dir))
-        });
-    let Some(namespace) = namespace else {
-        return Ok(None);
-    };
-    Ok(Some(DeclaredScan {
-        language: "rust".to_owned(),
-        roots: vec![dir_or_dot(base_dir)],
-        namespace,
-        tsconfig: None,
-    }))
-}
-
-fn detect_typescript(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
-    let tsconfig = join_rel(base_dir, "tsconfig.json");
-    if !root.is_file(&tsconfig) {
-        return Ok(None);
-    }
-    let package_name = root
-        .read(
-            &join_rel(base_dir, "package.json"),
-            repository::MAX_CONFIG_BYTES,
-        )
-        .ok()
-        .flatten()
-        .and_then(|(_, bytes)| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|doc| doc.get("name")?.as_str().map(sanitize_identifier));
-    let namespace = package_name.unwrap_or_else(|| fallback_namespace(root, base_dir));
-    let src = join_rel(base_dir, "src");
-    let scan_root = if root.is_dir_or_file(&src, false) {
-        src
-    } else {
-        dir_or_dot(base_dir)
-    };
-    Ok(Some(DeclaredScan {
-        language: "typescript".to_owned(),
-        roots: vec![scan_root],
-        namespace,
-        tsconfig: Some(tsconfig),
-    }))
-}
-
-fn detect_dart(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
-    let pubspec = join_rel(base_dir, "pubspec.yaml");
-    let Ok(Some((_, bytes))) = root.read(&pubspec, repository::MAX_CONFIG_BYTES) else {
-        return Ok(None);
-    };
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| refused("config", format!("invalid {pubspec}: not UTF-8")))?;
-    let name = text.lines().find_map(|line| {
-        let rest = line.strip_prefix("name:")?;
-        let trimmed = rest.trim().trim_matches(|c| c == '"' || c == '\'');
-        (!trimmed.is_empty()).then(|| sanitize_identifier(trimmed))
-    });
-    let Some(namespace) = name else {
-        return Ok(None);
-    };
-    let lib = join_rel(base_dir, "lib");
-    let scan_root = if root.is_dir_or_file(&lib, false) {
-        lib
-    } else {
-        dir_or_dot(base_dir)
-    };
-    Ok(Some(DeclaredScan {
-        language: "dart".to_owned(),
-        roots: vec![scan_root],
-        namespace,
-        tsconfig: None,
-    }))
-}
-
-fn detect_python(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
-    let has_manifest = root.is_file(&join_rel(base_dir, "pyproject.toml"))
-        || root.is_file(&join_rel(base_dir, "setup.py"));
-    if !has_manifest {
-        return Ok(None);
-    }
-    let src = join_rel(base_dir, "src");
-    let (scan_root, packages) = if root.is_dir_or_file(&src, false) {
-        let pkgs = regular_python_packages(root, &src);
-        if !pkgs.is_empty() {
-            (src, pkgs)
-        } else {
-            (
-                dir_or_dot(base_dir),
-                regular_python_packages(root, &dir_or_dot(base_dir)),
-            )
-        }
-    } else {
-        (
-            dir_or_dot(base_dir),
-            regular_python_packages(root, &dir_or_dot(base_dir)),
-        )
-    };
-    if packages.is_empty() {
-        return Ok(None);
-    }
-    let namespace = if packages.len() == 1 {
-        packages[0].clone()
-    } else {
-        String::new()
-    };
-    Ok(Some(DeclaredScan {
-        language: "python".to_owned(),
-        roots: vec![scan_root],
-        namespace,
-        tsconfig: None,
-    }))
-}
-
-const IGNORED_DIRS: [&str; 10] = [
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "target",
-    "build",
-    "dist",
-    "test",
-    "tests",
-    "__tests__",
-];
-
-fn regular_python_packages(root: &Root, dir: &str) -> Vec<String> {
-    let Some(listing) = root.names_of(dir) else {
-        return Vec::new();
-    };
-    listing
-        .lines()
-        .filter(|name| {
-            !name.is_empty()
-                && !name.starts_with('.')
-                && !IGNORED_DIRS.contains(name)
-                && is_python_identifier(name)
-                && root.is_file(&join_rel(dir, &format!("{name}/__init__.py")))
-        })
-        .map(str::to_owned)
-        .collect()
-}
-
-fn is_python_identifier(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 /// Map a collector profile to its language enum.

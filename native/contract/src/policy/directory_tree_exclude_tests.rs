@@ -126,6 +126,16 @@ fn an_exclude_never_hides_a_component_of_this_tree() {
         &[("shell", node("shell")), ("fixtures", fixture_root())],
     );
     assert_eq!(text, "exclude hides component shell at shell", "{text}");
+
+    // A child component declaring `scan` (without root-only `rules`/`declarations`/`scan.exclude`)
+    // is still a component of THIS tree and must never be hidden by root `scan.exclude`.
+    let mut part = node("shell");
+    part["scan"] = json!({"language": "python", "roots": ["shell"], "namespace": "shell"});
+    let part_refusal = refusal(with_exclude(json!(["shell"])), &[("shell", part)]);
+    assert_eq!(
+        part_refusal, "exclude hides component shell at shell",
+        "{part_refusal}"
+    );
 }
 
 #[test]

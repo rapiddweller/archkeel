@@ -405,29 +405,32 @@ fn three_part_size_repo(name: &str) -> super::tests::Scratch {
 #[test]
 fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
     let root = three_part_size_repo("system-three-parts-counters");
-    let before = (
-        archkeel_contract::parse_count(),
-        crate::part::part_discovery_count(),
-        crate::scan_contracts::root_contract_read_count(),
-        archkeel_collect::LanguagePrepared::root_resolution_count(),
-        archkeel_collect::LanguagePrepared::survey_count(),
-        archkeel_collect::LanguagePrepared::git_head_count(),
-        archkeel_collect::LanguagePrepared::git_dirty_count(),
-        archkeel_collect::Scanned::file_size_listing_count(),
-        archkeel_collect::Scanned::file_size_read_count(),
-    );
-    let frame = system(&root);
-    let deltas = (
-        archkeel_contract::parse_count() - before.0,
-        crate::part::part_discovery_count() - before.1,
-        crate::scan_contracts::root_contract_read_count() - before.2,
-        archkeel_collect::LanguagePrepared::root_resolution_count() - before.3,
-        archkeel_collect::LanguagePrepared::survey_count() - before.4,
-        archkeel_collect::LanguagePrepared::git_head_count() - before.5,
-        archkeel_collect::LanguagePrepared::git_dirty_count() - before.6,
-        archkeel_collect::Scanned::file_size_listing_count() - before.7,
-        archkeel_collect::Scanned::file_size_read_count() - before.8,
-    );
+    let (frame, deltas) = archkeel_collect::LanguagePrepared::with_prep_counts(|| {
+        let before = (
+            archkeel_contract::parse_count(),
+            crate::part::part_discovery_count(),
+            crate::scan_contracts::root_contract_read_count(),
+            archkeel_collect::LanguagePrepared::root_resolution_count(),
+            archkeel_collect::LanguagePrepared::survey_count(),
+            archkeel_collect::LanguagePrepared::git_head_count(),
+            archkeel_collect::LanguagePrepared::git_dirty_count(),
+            archkeel_collect::Scanned::file_size_listing_count(),
+            archkeel_collect::Scanned::file_size_read_count(),
+        );
+        let frame = system(&root);
+        let deltas = (
+            archkeel_contract::parse_count() - before.0,
+            crate::part::part_discovery_count() - before.1,
+            crate::scan_contracts::root_contract_read_count() - before.2,
+            archkeel_collect::LanguagePrepared::root_resolution_count() - before.3,
+            archkeel_collect::LanguagePrepared::survey_count() - before.4,
+            archkeel_collect::LanguagePrepared::git_head_count() - before.5,
+            archkeel_collect::LanguagePrepared::git_dirty_count() - before.6,
+            archkeel_collect::Scanned::file_size_listing_count() - before.7,
+            archkeel_collect::Scanned::file_size_read_count() - before.8,
+        );
+        (frame, deltas)
+    });
     // 1 tree assembly, 1 part discovery, 1 root read, 1 root_of, 1 survey, 1 git head, 1 git dirty,
     // 2 unique `(include, exclude)` scopes across 3 rules & 3 parts.
     assert_eq!(deltas.0..=deltas.6, 1..=1, "{deltas:?}");

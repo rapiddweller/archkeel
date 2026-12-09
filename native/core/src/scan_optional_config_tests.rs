@@ -294,3 +294,135 @@ fn explicit_missing_or_invalid_config_and_ambiguous_projects_are_refused() {
         .unwrap()
         .contains("ambiguous project layout"));
 }
+
+#[test]
+fn child_components_with_declared_scan_verify_in_system_without_toml() {
+    let root = empty_repo("child-scan-no-toml");
+    fs::create_dir_all(root.join("docs")).unwrap();
+    fs::write(root.join("docs/target.md"), "# Target\n").unwrap();
+    fs::write(
+        root.join(".archkeel.json"),
+        json!({
+            "schema": "archkeel-contract-6",
+            "id": "shop",
+            "responsibilities": ["Hold the two services."],
+            "rules": [
+                {"id": "REQUIRES", "kind": "complete_requires", "rationale": "Keep boundaries.", "provenance": ["docs/target.md"], "decided_by": "architect"},
+                {"id": "CYCLES", "kind": "no_component_cycles", "rationale": "No cycles.", "provenance": ["docs/target.md"], "decided_by": "architect"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // No `archkeel.toml` and no `pyproject.toml` anywhere: child `scan` owns measurement scope.
+    fs::create_dir_all(root.join("alpha/src/a")).unwrap();
+    fs::write(
+        root.join("alpha/src/a/.archkeel.json"),
+        json!({
+            "schema": "archkeel-contract-6",
+            "id": "alpha",
+            "responsibilities": ["Own alpha."],
+            "modules": ["a.x"],
+            "scan": {
+                "language": "python",
+                "roots": ["alpha/src"],
+                "namespace": "a"
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(root.join("alpha/src/a/__init__.py"), "").unwrap();
+    fs::write(root.join("alpha/src/a/x.py"), "def run():\n    return 1\n").unwrap();
+
+    fs::create_dir_all(root.join("beta/src/b")).unwrap();
+    fs::write(
+        root.join("beta/src/b/.archkeel.json"),
+        json!({
+            "schema": "archkeel-contract-6",
+            "id": "beta",
+            "responsibilities": ["Own beta."],
+            "requires": [{"component": "alpha", "rationale": "Call alpha.", "through": [], "modules": ["a.x"]}],
+            "scan": {
+                "language": "python",
+                "roots": ["beta/src"],
+                "namespace": "b"
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(root.join("beta/src/b/__init__.py"), "").unwrap();
+    fs::write(
+        root.join("beta/src/b/y.py"),
+        "import a.x\n\ndef go():\n    return a.x.run()\n",
+    )
+    .unwrap();
+
+    commit_all(&root);
+
+    let asked = json!({
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
+        "root": root.to_str().unwrap(),
+        "config_optional": true,
+        "system": true
+    });
+    let (result, _) = frame(&asked);
+    assert_eq!(result["status"], "PASS", "{result}");
+    let parts: Vec<&str> = result["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["part"].as_str().unwrap())
+        .collect();
+    assert_eq!(parts, ["alpha", "beta"]);
+}
+
+#[test]
+fn dart_pubspec_with_inline_comment_and_quoted_name_parses_via_saphyr() {
+    for (label, pubspec, expected_ns) in [
+        (
+            "inline-comment",
+            "name: my_app # inline comment\nenvironment:\n  sdk: ^3.4.0\n",
+            "my_app",
+        ),
+        (
+            "quoted",
+            "name: \"quoted_app\"\nenvironment:\n  sdk: ^3.4.0\n",
+            "quoted_app",
+        ),
+    ] {
+        let root = empty_repo(&format!("dart-pubspec-{label}"));
+        fs::create_dir_all(root.join("lib")).unwrap();
+        fs::write(root.join("pubspec.yaml"), pubspec).unwrap();
+        fs::write(root.join("lib/main.dart"), "int run() => 1;\n").unwrap();
+        commit_all(&root);
+
+        let asked = json!({
+            "protocol": "archkeel-core-scan-2",
+            "mode": "discovery",
+            "root": root.to_str().unwrap(),
+            "config_optional": true,
+            "explorer": true
+        });
+        let (result, names_gap) = frame(&asked);
+        assert!(!names_gap, "{label}: {result}");
+        assert_eq!(result["outcome"], "completed", "{label}: {result}");
+        assert_eq!(
+            result["explorer"][0]["language"], "dart",
+            "{label}: {result}"
+        );
+        assert_eq!(
+            result["explorer"][0]["files"][0]["module"],
+            format!("{expected_ns}.main"),
+            "{label}: {result}"
+        );
+        assert_eq!(
+            result["coverage"][0]["roots"],
+            json!(["lib/**"]),
+            "{label}: {result}"
+        );
+    }
+}

@@ -46,14 +46,6 @@ fn is_ancestor_dir(parent: &str, child: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn join_rel(dir: &str, file: &str) -> String {
-    if dir.is_empty() {
-        file.to_owned()
-    } else {
-        format!("{dir}/{file}")
-    }
-}
-
 fn read_file(reader: &impl TreeReader, path: &str) -> Result<Option<Vec<u8>>, String> {
     match reader.read(path) {
         Ok(bytes) => Ok(bytes),
@@ -62,77 +54,16 @@ fn read_file(reader: &impl TreeReader, path: &str) -> Result<Option<Vec<u8>>, St
     }
 }
 
+fn read_child_dirs(reader: &impl TreeReader, dir: &str) -> Result<Vec<String>, String> {
+    match reader.child_dirs(dir) {
+        Ok(children) => Ok(children),
+        Err(ReadFailure::Escape) => Ok(Vec::new()),
+        Err(failure) => Err(format!("{dir} cannot be read: {failure:?}")),
+    }
+}
+
 fn file_exists(reader: &impl TreeReader, path: &str) -> Result<bool, String> {
     Ok(read_file(reader, path)?.is_some())
-}
-
-const IGNORED_PYTHON_DIRS: [&str; 10] = [
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "target",
-    "build",
-    "dist",
-    "test",
-    "tests",
-    "__tests__",
-];
-
-fn is_python_identifier(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-}
-
-fn is_python_package_dir(reader: &impl TreeReader, child: &str) -> Result<bool, String> {
-    let name = child.rsplit('/').next().unwrap_or(child);
-    if name.is_empty()
-        || name.starts_with('.')
-        || IGNORED_PYTHON_DIRS.contains(&name)
-        || !is_python_identifier(name)
-    {
-        return Ok(false);
-    }
-    file_exists(reader, &format!("{child}/__init__.py"))
-}
-
-fn any_python_package(reader: &impl TreeReader, children: &[String]) -> Result<bool, String> {
-    for child in children {
-        if is_python_package_dir(reader, child)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Match `config_resolve::detect_python`: a `pyproject.toml` or `setup.py` marks a Python part
-/// only when `dir/src` or `dir` contains at least one regular Python package (`<pkg>/__init__.py`).
-fn has_python_project(reader: &impl TreeReader, dir: &str) -> Result<bool, String> {
-    let has_manifest = file_exists(reader, &join_rel(dir, "pyproject.toml"))?
-        || file_exists(reader, &join_rel(dir, "setup.py"))?;
-    if !has_manifest {
-        return Ok(false);
-    }
-    let children = match reader.child_dirs(dir) {
-        Ok(children) => children,
-        Err(ReadFailure::Escape) => return Ok(false),
-        Err(failure) => return Err(format!("{dir} cannot be read: {failure:?}")),
-    };
-    let src = join_rel(dir, "src");
-    if children.iter().any(|child| child == &src) {
-        let src_children = match reader.child_dirs(&src) {
-            Ok(children) => children,
-            Err(ReadFailure::Escape) => Vec::new(),
-            Err(failure) => return Err(format!("{src} cannot be read: {failure:?}")),
-        };
-        if any_python_package(reader, &src_children)? {
-            return Ok(true);
-        }
-    }
-    any_python_package(reader, &children)
 }
 
 fn scan_covers_dir(scan: &ScanScope, dir: &str) -> bool {
@@ -142,31 +73,15 @@ fn scan_covers_dir(scan: &ScanScope, dir: &str) -> bool {
     })
 }
 
-/// Detect whether `dir` holds a single unambiguous project manifest without guessing across
-/// multiple languages.
-fn has_standalone_manifest(reader: &impl TreeReader, dir: &str, id: &str) -> Result<bool, String> {
-    let mut languages: Vec<&str> = Vec::new();
-    if file_exists(reader, &join_rel(dir, "Cargo.toml"))? {
-        languages.push("rust");
-    }
-    if file_exists(reader, &join_rel(dir, "tsconfig.json"))? {
-        languages.push("typescript");
-    }
-    if file_exists(reader, &join_rel(dir, "pubspec.yaml"))? {
-        languages.push("dart");
-    }
-    if has_python_project(reader, dir)? {
-        languages.push("python");
-    }
-    match languages.len() {
-        0 => Ok(false),
-        1 => Ok(true),
-        _ => Err(format!(
-            "part {id} in {} has an ambiguous project layout ({}); declare scan in .archkeel.json or provide {CONFIG_FILE}",
-            if dir.is_empty() { "." } else { dir },
-            languages.join(", ")
-        )),
-    }
+/// Delegate standalone project-manifest detection to the single authoritative resolver in
+/// `archkeel-collect` so Core never hardcodes languages or duplicates manifest rules (OD-4).
+fn has_standalone_project(reader: &impl TreeReader, dir: &str, id: &str) -> Result<bool, String> {
+    archkeel_collect::LanguagePrepared::has_standalone_project(
+        dir,
+        id,
+        |path| read_file(reader, path),
+        |path| read_child_dirs(reader, path),
+    )
 }
 
 /// The parts of the tree: each component that declares `scan`, holds an `archkeel.toml`, or sits
@@ -223,7 +138,7 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
             || root_scan
                 .as_ref()
                 .is_some_and(|scope| scan_covers_dir(scope, dir));
-        if !covered_by_ancestor && has_standalone_manifest(reader, dir, component.id().as_text())? {
+        if !covered_by_ancestor && has_standalone_project(reader, dir, component.id().as_text())? {
             parts.push(Part {
                 id: component.id().as_text().to_owned(),
                 dir: dir.to_owned(),
@@ -234,7 +149,7 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
     }
     if parts.is_empty() && !root_has_toml {
         if let Some(root) = root_component {
-            if has_standalone_manifest(reader, "", root.id().as_text())? {
+            if has_standalone_project(reader, "", root.id().as_text())? {
                 parts.push(Part {
                     id: root.id().as_text().to_owned(),
                     dir: String::new(),

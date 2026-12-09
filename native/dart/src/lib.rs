@@ -34,6 +34,7 @@ pub mod dump;
 pub use import_survey::claims::check;
 pub use import_survey::reply::decode;
 pub use import_survey::reply::typed_reply;
+pub use pubspec::package_name;
 
 /// The test features of this build. A build with one of them is refused by `archkeel-collect`
 /// (AD-406). The release build has none.

@@ -7,8 +7,11 @@ the reader and the generated schema derive from the same types (`native/contract
 reviewed on the branch `review/contract-minimal` and is frozen at its commit `068c980f8d9cf98c5080ebbc77f97bfdc19ed563`.
 
 **What the grammar says.**
-1. A node holds identity, duties, an optional layer and lifecycle, the provided interfaces (`provides`, `types`,
-   `constants`, `modules`) and the grants (`requires`). The root also holds `scan`, `rules` and `declarations`.
+1. A node holds identity, duties, an optional layer and lifecycle, an optional measuring area (`scan`),
+   the provided interfaces (`provides`, `types`, `constants`, `modules`) and the grants (`requires`).
+   The root also holds `scan.exclude`, `rules` and `declarations`. Child nodes declare `scan` (`ChildScan`:
+   `language`, `roots`, `namespace`, optional `tsconfig`, no `exclude`) so a child part owns its scope
+   in `.archkeel.json` without requiring `archkeel.toml` (OD-4).
    The rules and declarations are the typed definitions that the contract crate already owns (13 rule kinds, window
    approvals, premises, budgets).
 2. Three statements stay apart (AD-3247 principle 3): **allowed access** is a grant; a **required use** is
@@ -28,10 +31,18 @@ reviewed on the branch `review/contract-minimal` and is frozen at its commit `06
 **Marker.** `archkeel-contract-6`; no other marker is read by this reader. Core refuses marker 6 until the slice that
 connects it. The flat contracts stay as bounded input until the differential test CT1 proves the replacement.
 
-**Freeze.** A change to a frozen file needs a demonstrated semantic defect and a recorded decision with its evidence.
-The grammar digest is the sha256 of the canonical JSON of `$defs` and `x-semantic` of the generated schema:
-`48dfee249c87c6867a28b39a3e8b239c32b21862b13bfe2d9041ffd08fa1f17d`. The test `node6_tests::the_generated_schema_is_the_frozen_grammar`
-holds it. The files and hashes of the review freeze (`068c980f8`):
+**Freeze.** A change to a frozen file needs a demonstrated semantic defect or an explicit owner decision
+with its evidence. The grammar digest is the sha256 of the canonical JSON of `$defs` and `x-semantic` of
+the generated schema. The test `node6_tests::the_generated_schema_is_the_frozen_grammar` enforces both
+hashes:
+
+- Current frozen schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,
+  AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and OD-4 `ChildScan` on `ChildNode`):
+  - `FROZEN_GRAMMAR_DIGEST`: `6da683da1e76a75ef4f7fa1cb247c697bd8f7f71449024feedd0c8fda9b23226`
+  - `FROZEN_FILE_SHA256`: `0f7013788da4c5b3921d3358f9568b8b005e05af22d93ce9bc6f2c34fc4a3875`
+- Initial review freeze (`068c980f8`): grammar digest `48dfee249c87c6867a28b39a3e8b239c32b21862b13bfe2d9041ffd08fa1f17d`.
+
+The files and hashes of the initial review freeze (`068c980f8`):
 
 | File (in `docs/review/contract-minimal/` of the review branch) | sha256 |
 |---|---|

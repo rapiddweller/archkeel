@@ -14,20 +14,26 @@ use std::collections::BTreeMap;
 use archkeel_facts::data::file_sizes::{FileSizeInventory, FileSizes};
 use archkeel_pytext::line_count;
 
-use crate::identity::ThreadCounter;
+#[cfg(feature = "test-prep-count")]
+use std::sync::atomic::AtomicUsize;
+
 use crate::{git, repository::Root};
 
-static LISTING_COUNT: ThreadCounter = ThreadCounter::new();
-static READ_COUNT: ThreadCounter = ThreadCounter::new();
+#[cfg(feature = "test-prep-count")]
+static LISTING_COUNT: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "test-prep-count")]
+static READ_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// Number of `git ls-files` invocations performed by file-size measurement on this thread.
+/// Number of `git ls-files` invocations performed by file-size measurement under `test-prep-count`.
+#[cfg(feature = "test-prep-count")]
 pub(crate) fn listing_count() -> usize {
-    LISTING_COUNT.get()
+    crate::identity::prep_count::get(&LISTING_COUNT)
 }
 
-/// Number of unique file reads performed by file-size measurement on this thread.
+/// Number of unique file reads performed by file-size measurement under `test-prep-count`.
+#[cfg(feature = "test-prep-count")]
 pub(crate) fn read_count() -> usize {
-    READ_COUNT.get()
+    crate::identity::prep_count::get(&READ_COUNT)
 }
 
 struct ListedPaths {
@@ -36,7 +42,8 @@ struct ListedPaths {
 }
 
 fn list_scope(root: &Root, include: &[String], exclude: &[String]) -> ListedPaths {
-    LISTING_COUNT.bump();
+    #[cfg(feature = "test-prep-count")]
+    crate::identity::prep_count::bump(&LISTING_COUNT);
     let listing = match git::files(root.path(), include, exclude) {
         Ok(listing) => listing,
         Err(error) => {
@@ -66,7 +73,8 @@ fn list_scope(root: &Root, include: &[String], exclude: &[String]) -> ListedPath
 }
 
 fn read_lines(root: &Root, path: &str, max_bytes: u64) -> Option<u64> {
-    READ_COUNT.bump();
+    #[cfg(feature = "test-prep-count")]
+    crate::identity::prep_count::bump(&READ_COUNT);
     match root.read(path, max_bytes) {
         Ok(Some((_, bytes))) => std::str::from_utf8(&bytes).ok().map(line_count),
         Ok(None) | Err(_) => None,

@@ -405,3 +405,82 @@ fn u_two_parts_without_parts_refuses_with_holds_no_part() {
         "{res_none}"
     );
 }
+
+/// Counter-example (OD-4): a child component declaring `scan` in its child `.archkeel.json` MUST
+/// refuse a conflicting child `archkeel.toml` (never silently narrow scope for a false PASS), while
+/// a technical-only child `archkeel.toml` inherits the child's declared `scan` and catches the cycle.
+#[test]
+fn child_declared_scan_refuses_conflicting_child_toml() {
+    let root = empty_repo("child-scan-conflict");
+    for dir in ["docs", "child/src/c/clean", "child/src/c/dirty"] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    let root_node = json!({
+        "schema": "archkeel-contract-6", "id": "workspace", "responsibilities": ["Hold child."],
+        "rules": [{"id": "MOD-CYCLES", "kind": "no_component_cycles", "level": "module",
+            "rationale": "No cycles.", "provenance": ["docs/target.md"], "decided_by": "architect"}]
+    });
+    let child_node = json!({
+        "schema": "archkeel-contract-6", "id": "child", "responsibilities": ["Own child."],
+        "scan": {"language": "python", "roots": ["child/src"], "namespace": "c"}
+    });
+    for (rel, body) in [
+        ("docs/target.md", "# Target\n"),
+        (".archkeel.json", &root_node.to_string()),
+        ("child/.archkeel.json", &child_node.to_string()),
+        ("child/src/c/__init__.py", ""),
+        ("child/src/c/clean/__init__.py", ""),
+        ("child/src/c/clean/ok.py", "def ok():\n    return 1\n"),
+        ("child/src/c/dirty/__init__.py", ""),
+        (
+            "child/src/c/dirty/a.py",
+            "import c.dirty.b\ndef fa(): return c.dirty.b.fb()\n",
+        ),
+        (
+            "child/src/c/dirty/b.py",
+            "import c.dirty.a\ndef fb(): return c.dirty.a.fa()\n",
+        ),
+        (
+            "child/archkeel.toml",
+            "[scan]\nlanguage = \"python\"\nroots = [\"child/src/c/clean\"]\nnamespace = \"c\"\n",
+        ),
+    ] {
+        fs::write(root.join(rel), body).unwrap();
+    }
+    commit_all(&root);
+
+    let root_str = root.to_str().unwrap();
+    for (label, asked) in [
+        (
+            "system",
+            json!({"protocol": "archkeel-core-scan-2", "mode": "verification", "root": root_str, "config_optional": true, "system": true}),
+        ),
+        (
+            "explicit-child",
+            json!({"protocol": "archkeel-core-scan-2", "mode": "verification", "root": root_str, "config": "child/archkeel.toml", "config_optional": false}),
+        ),
+    ] {
+        let (result, names_gap) = frame(&asked);
+        assert!(names_gap, "{label}: {result}");
+        assert_eq!(result["outcome"], "refused", "{label}: {result}");
+        let reason = result["reason"].as_str().unwrap();
+        assert!(
+            reason.contains("scan.roots") && reason.contains("conflicts with .archkeel.json"),
+            "{label}: {reason}"
+        );
+    }
+
+    // Positive control: technical-only child TOML inherits child `scan` and catches the real cycle.
+    fs::write(
+        root.join("child/archkeel.toml"),
+        "[scan]\npython = \"3.11\"\n",
+    )
+    .unwrap();
+    let asked_tech = json!({"protocol": "archkeel-core-scan-2", "mode": "verification", "root": root_str, "config_optional": true, "system": true});
+    let (tech_result, _) = frame(&asked_tech);
+    assert_eq!(tech_result["status"], "FAIL", "{tech_result}");
+    assert_eq!(
+        tech_result["rules"]["MOD-CYCLES"][1], "FAIL",
+        "{tech_result}"
+    );
+}

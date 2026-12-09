@@ -15,7 +15,7 @@ use crate::node6_schema::node6_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "dfa6d9b7db42f649c19dc0cc44549ea754fe6ee1393e7d1f23d9e6d3b2f4783c";
+    "6da683da1e76a75ef4f7fa1cb247c697bd8f7f71449024feedd0c8fda9b23226";
 
 fn rule() -> Value {
     json!({"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.", "provenance": ["README.md"], "decided_by": "architect"})
@@ -171,10 +171,42 @@ fn a_binding_names_an_item_and_never_a_module_path() {
 }
 
 #[test]
-fn only_the_root_holds_scan_rules_and_declarations() {
-    refused_child(|v| v["scan"] = json!({"language": "rust", "roots": ["x"], "namespace": "x"}));
+fn only_the_root_holds_rules_declarations_and_scan_exclude() {
     refused_child(|v| v["rules"] = json!([]));
     refused_child(|v| v["declarations"] = json!({}));
+    refused_child(|v| {
+        v["scan"] = json!({"language": "rust", "roots": ["x"], "namespace": "x", "exclude": ["y"]})
+    });
+}
+
+#[test]
+fn a_child_node_accepts_and_projects_valid_scan_and_refuses_invalid_scan() {
+    let mut valid = child();
+    valid["scan"] = json!({
+        "language": "typescript",
+        "roots": ["child/src"],
+        "namespace": "child",
+        "tsconfig": "child/tsconfig.json"
+    });
+    let parsed = read_child(&valid).expect("valid child scan is accepted");
+    let projected = crate::node6_projection::project(&parsed).expect("child scan projects");
+    let scope = projected
+        .component
+        .scan()
+        .as_ref()
+        .expect("Component::scan returns Some");
+    assert_eq!(scope.language(), "typescript");
+    assert_eq!(scope.roots(), &["child/src"]);
+    assert_eq!(scope.namespace(), "child");
+    assert_eq!(scope.tsconfig().as_deref(), Some("child/tsconfig.json"));
+
+    // Invalid child scan forms are refused: partial, empty, unsafe path, null, or root-only exclude.
+    refused_child(|v| v["scan"] = json!({}));
+    refused_child(|v| v["scan"] = json!({"language": "rust"}));
+    refused_child(|v| {
+        v["scan"] = json!({"language": "rust", "roots": ["child/"], "namespace": "x"})
+    });
+    refused_child(|v| v["scan"] = Value::Null);
 }
 
 #[test]
@@ -241,10 +273,11 @@ fn canonical(value: &Value) -> String {
     }
 }
 
-/// The frozen schema file of the review freeze `068c980f8` (`FREEZE-HASHES.txt`, `contract.schema.json`) with the three
-/// removals of AD-3423/AD-3426 (`door_reach`, `door`, the premise `rust_type_reach`); each is recorded in AD-3405.
+/// The frozen schema file of the review freeze `068c980f8` with the recorded updates in AD-3405
+/// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
+/// OD-4 `ChildScan` on `ChildNode`).
 const FROZEN_FILE: &str = include_str!("../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "8c26a3d637eefb52b4c14e4c1876d03c757aa1dc18853879fc3c5b96755aebd8";
+const FROZEN_FILE_SHA256: &str = "0f7013788da4c5b3921d3358f9568b8b005e05af22d93ce9bc6f2c34fc4a3875";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {

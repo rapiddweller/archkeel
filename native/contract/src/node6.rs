@@ -380,6 +380,24 @@ pub(crate) struct Scan {
     pub(crate) tsconfig: Option<SafePath>,
 }
 
+/// The measuring area of a child node (OD-4). It is not ownership and carries no `exclude` (node-walk
+/// exclusions live on the root node only).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChildScan {
+    pub(crate) language: Text,
+    pub(crate) roots: Seq<RootPath, 1, true>,
+    /// Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346).
+    pub(crate) namespace: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "SafePath")]
+    pub(crate) tsconfig: Option<SafePath>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) enum Marker {
     #[serde(rename = "archkeel-contract-6")]
@@ -425,7 +443,10 @@ macro_rules! node {
     };
 }
 node!(/// A `.archkeel.json` below the repository root.
-    ChildNode {});
+ChildNode {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ChildScan")]
+    pub(crate) scan: Option<ChildScan>,
+});
 node!(/// The `.archkeel.json` at the repository root: adds the measuring area and the rules.
 RootNode {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Scan")]

@@ -89,6 +89,10 @@
           "binding": "native.archkeel_dart_collector:typed_reply"
         },
         {
+          "name": "package_name",
+          "binding": "native.archkeel_dart_collector:package_name"
+        },
+        {
           "name": "provenance",
           "binding": "native.archkeel_dart_collector:provenance"
         }

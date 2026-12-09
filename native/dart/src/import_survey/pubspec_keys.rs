@@ -5,10 +5,11 @@
 //! The keys of a `pubspec.yaml` (AD-454, AD-500, AD-800): a bounded YAML parse, the package keys
 //! by word for a document that the parse does not read, and the origin of each dependency.
 
-use saphyr::{LoadableYamlNode, Yaml};
+use saphyr::Yaml;
 
 use super::package_map::{self, Origin};
 use crate::module::is_identifier;
+use crate::pubspec::parse_yaml;
 
 /// The origin of each dependency of a root `pubspec.yaml`; an override replaces the dependency.
 /// `None` for a document that the survey does not read key by key.
@@ -52,11 +53,7 @@ pub(super) fn yaml(text: &str) -> Option<Yaml<'_>> {
             .count()
             <= 128
     {
-        if let Ok(mut documents) = Yaml::load_from_str(text) {
-            if Vec::len(&documents) == 1 {
-                return documents.pop();
-            }
-        }
+        return parse_yaml(text).ok().flatten();
     }
     None
 }
