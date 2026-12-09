@@ -95,11 +95,21 @@
   display: grid;
   gap: 8px;
   min-width: 130px;
+  max-width: min(92vw, 860px);
+  max-height: calc(100vh - 80px);
+  overflow: auto;
   padding: 10px;
   white-space: nowrap;
   background: var(--studio-panel);
   border: 1px solid var(--studio-line);
   border-radius: 7px;
+}
+.studio-more-items .verification-panel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: min(86vw, 680px);
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .studio-more-items .rule-panel {
   z-index: 21;
