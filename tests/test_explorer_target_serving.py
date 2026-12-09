@@ -119,7 +119,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(core_target, "exchange", exchange)
-    monkeypatch.setattr(core_explorer, "_ExplorerServer", Server)
+    monkeypatch.setattr(core_explorer, "_open_server", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["command"] == command

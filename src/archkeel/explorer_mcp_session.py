@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from threading import Lock
+from typing import Protocol
 
 from .cli.core_explorer_identity import snapshot_identity
 from .cli.core_explorer_runs import Run, attach_rescan
@@ -26,6 +27,19 @@ _PINNED_REFUSAL = (
 _RESCAN_HINT = "Call rescan() to verify against the updated contract and refresh queries."
 
 
+class _Session(Protocol):
+    """Session boundary used by MCP tools without exposing mutable session internals."""
+
+    pinned: bool
+    rescan_lock: Lock
+
+    def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
+
+    def can_rescan(self) -> bool: ...
+
+    def run_rescan(self) -> tuple[Path, Path]: ...
+
+
 class _ActiveSession:
     """Mutable snapshot state for one MCP session, swapped atomically on rescan."""
 
@@ -37,14 +51,14 @@ class _ActiveSession:
         self.map_pages = MapScopePages()
         self.verification_cache = VerificationProjectionCache()
         self.runs: list[Run] = []
-        self._rescan: Callable[[], tuple[Path, Path]] | None = None
+        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
 
     def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]:
         with self._lock:
             return self.snapshot, self.map_pages, self.verification_cache
 
     def can_rescan(self) -> bool:
-        return self._rescan is not None
+        return self._publish is not None
 
     def set_rescan(
         self,
@@ -53,27 +67,24 @@ class _ActiveSession:
     ) -> None:
         with self._lock:
             self.runs = list(initial_runs)
-
-        def run_and_swap() -> tuple[Path, Path]:
-            previous = self.current()[0]
-            new_path, kept_runs = publish()
-            with self._lock:
-                self.runs = list(kept_runs)
-                self.snapshot = new_path
-                self.map_pages = MapScopePages()
-                self.verification_cache = VerificationProjectionCache()
-            return previous, new_path
-
-        self._rescan = run_and_swap
+            self._publish = publish
 
     def run_rescan(self) -> tuple[Path, Path]:
-        if self._rescan is None:
+        publish = self._publish
+        if publish is None:
             raise ValueError("rescan is not configured")
-        return self._rescan()
+        previous = self.current()[0]
+        new_path, kept_runs = publish()
+        with self._lock:
+            self.runs = list(kept_runs)
+            self.snapshot = new_path
+            self.map_pages = MapScopePages()
+            self.verification_cache = VerificationProjectionCache()
+        return previous, new_path
 
 
-def _session_of(source: Path | _ActiveSession) -> _ActiveSession:
-    return source if isinstance(source, _ActiveSession) else _ActiveSession(source, pinned=True)
+def _session_of(source: Path | _Session) -> _Session:
+    return _ActiveSession(source, pinned=True) if isinstance(source, Path) else source
 
 
 def _unpack_fingerprint(
@@ -150,7 +161,7 @@ def _rescan_summary(
 
 
 def _rescan_call(
-    active: _ActiveSession,
+    active: _Session,
     root: Path,
     fingerprint: Callable[[], _FingerprintResult] | None,
 ) -> Row:
@@ -293,12 +304,34 @@ def _contract_edit_call(root: Path, expected_revision: str, edit: Row) -> Row:
     return answer
 
 
+def _target_session(root: Path, lease: ExitStack) -> _Session:
+    from .cli.core_explorer import prepare_target
+
+    path, _ = prepare_target(root, lease)
+    active = _ActiveSession(path, pinned=False)
+    attach_rescan(active, lambda later: prepare_target(root, later), lease)
+    return active
+
+
+def _pinned_session(
+    snapshot: Path,
+    root: Path,
+    config: str | None,
+) -> tuple[_Session, Callable[[], _FingerprintResult]]:
+    active = _ActiveSession(snapshot, pinned=True)
+
+    def pinned_fingerprint() -> _FingerprintResult:
+        return snapshot_identity(active.current()[0], root, config=config)
+
+    return active, pinned_fingerprint
+
+
 def _live_session(
     root: Path,
     config: str | None,
     system: bool,
     lease: ExitStack,
-) -> tuple[_ActiveSession, Path, Callable[[], _FingerprintResult]]:
+) -> tuple[_Session, Path, Callable[[], _FingerprintResult]]:
     from .cli.core_arguments import Options
     from .cli.core_binary import locate_core
     from .cli.core_binding import ProjectRoot

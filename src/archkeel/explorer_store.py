@@ -16,7 +16,7 @@ from pathlib import Path
 _FORMAT = 20
 _READABLE_FORMATS = frozenset({18, 19, _FORMAT})
 _PAGE = 4096
-CACHE_BYTES = 1024**3
+_CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")
 _SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 
@@ -217,7 +217,7 @@ def publish_snapshot(
     populate: Callable[[sqlite3.Connection], None],
     coverage: str,
     *,
-    max_bytes: int = CACHE_BYTES,
+    max_bytes: int = _CACHE_BYTES,
     system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None = None,
     config: str | None = None,
     discovery: bool | None = None,

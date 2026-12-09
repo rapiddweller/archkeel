@@ -59,28 +59,5 @@
       ],
       "decided_by": "agent"
     }
-  ],
-  "modules": [
-    "archkeel",
-    "archkeel.explorer_agent",
-    "archkeel.explorer_elements",
-    "archkeel.explorer_hierarchy",
-    "archkeel.explorer_layers",
-    "archkeel.explorer_map",
-    "archkeel.explorer_map_layout",
-    "archkeel.explorer_map_nodes",
-    "archkeel.explorer_map_relations",
-    "archkeel.explorer_mcp",
-    "archkeel.explorer_proposals",
-    "archkeel.explorer_queries",
-    "archkeel.explorer_records",
-    "archkeel.explorer_source",
-    "archkeel.explorer_store",
-    "archkeel.explorer_stories",
-    "archkeel.explorer_story_evidence",
-    "archkeel.explorer_story_external",
-    "archkeel.explorer_story_spec",
-    "archkeel.explorer_symbols",
-    "archkeel.explorer_verdict"
   ]
 }

@@ -258,6 +258,7 @@ def test_the_revision_read_names_why_it_failed_and_holds_no_grammar_knowledge(
     with pytest.raises(RevisionUnavailable) as refused:
         read({"outcome": "refused", "issues": [{"kind": "missing_root"}]})
     assert refused.value.reason is RevisionReason.CORE_REFUSED_THE_CONTRACT
+    assert refused.value.issues == [{"kind": "missing_root"}]
     with pytest.raises(RevisionUnavailable) as none:
         read({"outcome": "completed", "contract_schema": "some-generation"})
     assert none.value.reason is RevisionReason.NO_DOCUMENT_REVISION

@@ -21,7 +21,7 @@ from corpus_support import REPOSITORY, Case, materialized
 from shop_system import SHOP_PART, shop_alone
 
 from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_only
+from archkeel.cli import core_explorer, core_explorer_http, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import populate, query
@@ -351,7 +351,7 @@ def test_repository_text_is_marked_untrusted_and_cut(tmp_path: Path, size: int) 
     assert registered["findings"]()["rationales"] == findings["rationales"]
     assert registered["unknowns"](kind="scope")["items"] == unknowns["items"]
 
-    with core_explorer._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
+    with core_explorer_http._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

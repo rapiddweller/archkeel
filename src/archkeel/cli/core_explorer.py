@@ -32,7 +32,7 @@ from .core_binary import locate_core
 from .core_binding import ProjectRoot
 from .core_evidence import ViolationDetail
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
-from .core_explorer_http import _ExplorerServer
+from .core_explorer_http import _open_server
 from .core_explorer_identity import _fingerprint, snapshot_identity
 from .core_explorer_runs import attach_rescan
 from .core_frame import CoreError, CoreFrame, RuleStatus
@@ -396,7 +396,7 @@ def _launch_snapshot(
     with (
         ExitStack() as later,
         open_snapshot(path, snapshot),
-        _ExplorerServer(
+        _open_server(
             path,
             project.path,
             options.port,
@@ -407,7 +407,7 @@ def _launch_snapshot(
     ):
         attach_rescan(server, rescan_tracked, later)
         # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
-        # `confirm_snapshot` remains wired on `_ExplorerServer` for mutation gates (story-chat).
+        # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:
             result = envelope(options.command, Outcome.COMPLETED, None, code) | {

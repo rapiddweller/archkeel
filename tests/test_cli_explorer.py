@@ -11,7 +11,7 @@ from threading import Barrier
 import pytest
 from corpus_support import commit_tree
 
-from archkeel.cli import core_explorer, core_explorer_http, core_only
+from archkeel.cli import core_explorer_http, core_only
 from archkeel.cli.core_arguments import Options, parse
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_identity import _fingerprint
@@ -212,7 +212,7 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
     monkeypatch.setattr(core_explorer_http, "query", query)
     with (
-        core_explorer._ExplorerServer(
+        core_explorer_http._ExplorerServer(
             tmp_path / "snapshot.sqlite3",
             tmp_path,
             0,
@@ -329,7 +329,7 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
     monkeypatch.setattr(
         core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)
     )
-    monkeypatch.setattr(core_explorer, "_ExplorerServer", Server)
+    monkeypatch.setattr(core_explorer, "_open_server", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["command"] == command

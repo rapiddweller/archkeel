@@ -23,7 +23,7 @@ import pytest
 from test_explorer_verdict import Scan, _scan
 
 from archkeel import explorer_mcp
-from archkeel.cli import core_explorer
+from archkeel.cli import core_explorer_http
 from archkeel.explorer_verdict import _ANSWER_BYTES
 
 MODULES = 300
@@ -104,7 +104,7 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
     large: Scan, tmp_path: Path
 ) -> None:
     published = _published(large)
-    with core_explorer._ExplorerServer(large.snapshot, large.root, 0) as server:
+    with core_explorer_http._ExplorerServer(large.snapshot, large.root, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

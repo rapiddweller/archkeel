@@ -114,8 +114,11 @@ class RevisionUnavailable(CoreError):
         *,
         issues: Sequence[object] = (),
     ) -> None:
-        Exception.__init__(self, f"{reason.value}: {detail}", reason)
-        self.issues = list(issues)
+        # Store typed fields on Exception.args so this error stays immutable without writes.
+        Exception.__init__(self, f"{reason.value}: {detail}", reason, tuple(issues))
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""
 
     @property
     def reason(self) -> RevisionReason:
@@ -123,6 +126,13 @@ class RevisionUnavailable(CoreError):
         if len(self.args) > 1 and isinstance(self.args[1], RevisionReason):
             return self.args[1]
         return RevisionReason.CORE_REFUSED_THE_CONTRACT
+
+    @property
+    def issues(self) -> list[object]:
+        """The structured contract issues reported by the Core, when present."""
+        if len(self.args) > 2 and isinstance(self.args[2], tuple):
+            return list(self.args[2])
+        return []
 
 
 class EditTooLarge(CoreError):

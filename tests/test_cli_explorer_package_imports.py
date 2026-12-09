@@ -14,7 +14,7 @@ import pytest
 from corpus_support import commit_tree
 
 from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_only
+from archkeel.cli import core_explorer_http, core_only
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_follow_package_import_from_map_to_source(
     monkeypatch.setattr(core_only, "locate_core", lambda: built / "archkeel-core")
 
     snapshots = []
-    serve = core_explorer._ExplorerServer.serve_forever
+    serve = core_explorer_http._ExplorerServer.serve_forever
 
     def probe(server):
         registered = {}
@@ -104,7 +104,7 @@ def test_follow_package_import_from_map_to_source(
                 server.shutdown()
                 live.result(timeout=3)
 
-    monkeypatch.setattr(core_explorer._ExplorerServer, "serve_forever", probe)
+    monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", probe)
     for _ in range(2):
         assert core_only.run(["explore", str(repo), "--discovery", "--no-open", "--json"]) == 0
     assert len(snapshots) == 2

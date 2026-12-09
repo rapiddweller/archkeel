@@ -15,18 +15,18 @@ from typing import TYPE_CHECKING
 
 from .cli.core_binary import installed_version
 from .cli.core_catalog import rule_catalog
-from .cli.core_explorer_identity import snapshot_identity
-from .cli.core_explorer_runs import attach_rescan
 from .cli.core_help import CONTRACT_OPERATIONS
 from .explorer_mcp_session import (
-    _ActiveSession,
     _contract_edit_call,
     _contract_read_call,
     _contract_revision_call,
     _FingerprintResult,
     _live_session,
+    _pinned_session,
     _rescan_call,
+    _Session,
     _session_of,
+    _target_session,
     _unpack_fingerprint,
 )
 from .explorer_queries import Row, query
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
 
-def _query_tools(server: FastMCP, source: Path | _ActiveSession, root: Path) -> None:
+def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
     active = _session_of(source)
 
     def overview(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
@@ -128,7 +128,7 @@ def _query_tools(server: FastMCP, source: Path | _ActiveSession, root: Path) -> 
 
 def _verdict_tools(
     server: FastMCP,
-    source: Path | _ActiveSession,
+    source: Path | _Session,
     root: Path,
     fingerprint: Callable[[], _FingerprintResult] | None = None,
 ) -> None:
@@ -241,7 +241,7 @@ def _verdict_tools(
     server.tool(rule_catalog)
 
 
-def _story_tools(server: FastMCP, source: Path | _ActiveSession, root: Path) -> None:
+def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
     active = _session_of(source)
 
     def stories() -> list[Row]:
@@ -321,25 +321,17 @@ def main() -> None:
     with ExitStack() as lease:
         fingerprint: Callable[[], _FingerprintResult] | None
         if session.target:
-            from .cli.core_explorer import prepare_target
             from .cli.core_target import TargetRefused
 
             try:
-                path, _ = prepare_target(root, lease)
+                active = _target_session(root, lease)
             except TargetRefused as error:
                 print(json.dumps({"issues": error.issues}), file=sys.stderr)
                 raise SystemExit(2) from error
-            active = _ActiveSession(path, pinned=False)
-            attach_rescan(active, lambda later: prepare_target(root, later), lease)
             fingerprint = None
         elif session.snapshot is not None:
             path = session.snapshot.resolve(strict=True)
-            active = _ActiveSession(path, pinned=True)
-
-            def pinned_fingerprint() -> _FingerprintResult:
-                return snapshot_identity(active.current()[0], root, config=session.config)
-
-            fingerprint = pinned_fingerprint
+            active, fingerprint = _pinned_session(path, root, session.config)
         else:
             from .cli.core_frame import CoreError
 

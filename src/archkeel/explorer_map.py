@@ -7,6 +7,7 @@ import json
 import sqlite3
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from hashlib import sha256
 from threading import Lock
 from typing import NamedTuple, TypeGuard
@@ -50,18 +51,19 @@ class _MapProjection(NamedTuple):
         )
 
 
+@dataclass(frozen=True, slots=True)
 class MapScopePages:
     """Keep unfinished map projections for one pinned Explorer session."""
 
-    def __init__(self) -> None:
-        self._pending: OrderedDict[str, _MapProjection] = OrderedDict()
-        self._orders: dict[str, list[str]] | None = None
-        self._lock = Lock()
+    _pending: OrderedDict[str, _MapProjection] = field(default_factory=OrderedDict)
+    _orders: list[dict[str, list[str]]] = field(default_factory=list)
+    _lock: Lock = field(default_factory=Lock)
 
     def _layers(self, db: sqlite3.Connection) -> dict[str, list[str]]:
-        if self._orders is None:
-            self._orders = _layer_orders(db)
-        return self._orders
+        # Called under `_read`'s lock; never re-acquire `_lock` here.
+        if not self._orders:
+            self._orders.append(_layer_orders(db))
+        return self._orders[0]
 
     def _read(
         self, scope: str, offset: int, end: int, project: Callable[[], _MapProjection]

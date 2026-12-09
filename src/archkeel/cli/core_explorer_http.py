@@ -106,7 +106,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         # The one Contract Writer: the binary that the command line and MCP use.
         self.core = core
         # Publish a new snapshot of the saved Contract: the one scan path, run again.
-        self.rescan: Callable[[], str] | None = None
+        self._publish: Callable[[], tuple[Path, Sequence[_RunEntry]]] | None = None
         # The snapshots that this server served, the last one current: updated by `set_rescan`.
         self.runs: list[_RunEntry] = []
         self.rescan_lock = Lock()
@@ -125,15 +125,35 @@ class _ExplorerServer(ThreadingHTTPServer):
     ) -> None:
         """Install initial run history and the rescan publisher; server owns its state updates."""
         self.runs = list(initial_runs)
+        self._publish = publish
 
-        def run_and_swap() -> str:
-            path, kept_runs = publish()
-            self.runs = list(kept_runs)
-            self.snapshot = path
-            self.map_pages = MapScopePages()
-            return path.stem
+    def can_rescan(self) -> bool:
+        """True when a rescan publisher is installed."""
+        return self._publish is not None
 
-        self.rescan = run_and_swap
+    def run_rescan(self) -> str:
+        """Publish a fresh snapshot and atomically swap active server state."""
+        publish = self._publish
+        if publish is None:
+            raise ValueError("rescan is not configured")
+        path, kept_runs = publish()
+        self.runs = list(kept_runs)
+        self.snapshot = path
+        self.map_pages = MapScopePages()
+        return path.stem
+
+
+def _open_server(
+    path: Path,
+    root: Path,
+    port: int,
+    confirm: Callable[[], None] | None = None,
+    fingerprint: Callable[[], _FingerprintResult] | None = None,
+    core: Callable[[], Path] | None = None,
+    assets_dir: Path | None = None,
+) -> _ExplorerServer:
+    """Create the local loopback HTTP server without exposing the private server class."""
+    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir)
 
 
 class _Browse(BaseHTTPRequestHandler):
@@ -225,14 +245,14 @@ class _Browse(BaseHTTPRequestHandler):
         if not self._local(write=True):
             self._json(403, {"error": "Open Studio from its local page to rescan."})
             return
-        if self.server.rescan is None:
+        if not self.server.can_rescan():
             self._json(409, {"error": "This Studio cannot scan again."})
             return
         if not self.server.rescan_lock.acquire(blocking=False):
             self._json(409, {"error": "A scan is running."})
             return
         try:
-            snapshot = self.server.rescan()
+            snapshot = self.server.run_rescan()
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             self._json(500, {"error": f"The scan failed: {error}"})
         else:

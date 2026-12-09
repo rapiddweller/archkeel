@@ -74,7 +74,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                 ready.put(server)
                 return server
 
-        monkeypatch.setattr(core_explorer, "_ExplorerServer", ReadyServer)
+        monkeypatch.setattr(core_explorer, "_open_server", ReadyServer)
 
         def scan(target: ProjectRoot):
             return core_only._exchange_scan(
