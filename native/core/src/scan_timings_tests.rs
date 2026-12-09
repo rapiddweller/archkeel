@@ -210,3 +210,25 @@ fn a_refused_system_run_has_no_phases_but_still_marks_timings_asked() {
     assert!(refused.timings_asked);
     assert!(refused.timings.is_none());
 }
+
+#[test]
+fn prepare_timings_distinguish_producer_prepare_from_repo_and_contract_prepare() {
+    let root = fixture_repository("timings-producer-split", "U-two-parts");
+    let timed_req = system_request(&root, true);
+    let ticks = Cell::new(0_u64);
+    let stepping = || {
+        let next = ticks.get() + 1;
+        ticks.set(next);
+        Duration::from_millis(next)
+    };
+    let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &stepping);
+    let phases = stepped.timings.expect("stepped system run was measured");
+    let (repo_prepare, producer_prepare) = Phases::last_prepare_breakdown();
+    // 2 parts => 2 ticks of producer preparation, separated from repo/contract preparation,
+    // summing cleanly to `phases.prepare` with zero double counting.
+    assert_eq!(producer_prepare, Duration::from_millis(2));
+    assert!(repo_prepare > Duration::ZERO);
+    assert_eq!(repo_prepare + producer_prepare, phases.prepare);
+    assert!(sum_phases(&phases) <= phases.wall);
+    assert_protocol_line(&phases);
+}

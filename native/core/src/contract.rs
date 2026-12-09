@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 #[cfg(any(test, feature = "harness"))]
 use std::collections::BTreeSet;
 
+use archkeel_contract::policy::ContractTree;
 #[cfg(any(test, feature = "harness"))]
-use archkeel_contract::policy::ReadFailure;
-use archkeel_contract::policy::{assemble_directory_tree, ContractTree, TreeReader};
+use archkeel_contract::policy::{assemble_directory_tree, ReadFailure, TreeReader};
 use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, Hold, RuleKind};
 use archkeel_model::{Need, Needs, UmlDeclared, UmlGap, UmlPart, UmlTarget};
 
@@ -194,6 +194,7 @@ pub(crate) fn is_flat(bytes: &[u8]) -> bool {
 /// Read a marker-6 directory contract through the bounded repository reader, as a scan does.
 ///
 /// A configuration reads the whole tree. One in a directory must belong to a part of the tree (`part`).
+#[cfg(any(test, feature = "harness"))]
 pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Result<Usable, String> {
     let tree =
         assemble_directory_tree(reader).map_err(|error| format!("directory contract: {error}"))?;

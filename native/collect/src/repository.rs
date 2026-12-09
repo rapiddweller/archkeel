@@ -9,11 +9,29 @@
 //! out of the root give no bytes. The root comes from the caller; nothing here reads an
 //! environment variable, `PATH` or a directory beside the binary.
 
+use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
+use archkeel_facts::request::Snapshot;
 use archkeel_snapshot::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use crate::identity::ThreadCounter;
+
+static SURVEY_COUNT: ThreadCounter = ThreadCounter::new();
+static ROOT_RESOLUTION_COUNT: ThreadCounter = ThreadCounter::new();
+
+/// Number of `repository::survey` calls on the current thread.
+pub(crate) fn survey_count() -> usize {
+    SURVEY_COUNT.get()
+}
+
+/// Number of `repository::root_of` calls on the current thread.
+pub(crate) fn root_resolution_count() -> usize {
+    ROOT_RESOLUTION_COUNT.get()
+}
 
 #[cfg_attr(unix, path = "repository_directory_unix.rs")]
 #[cfg_attr(not(unix), path = "repository_directory.rs")]
@@ -35,23 +53,60 @@ const MAX_TOTAL_BYTES: u64 = 1 << 30;
 #[derive(Clone, Debug)]
 pub(crate) struct Root(PathBuf);
 
+#[derive(Debug)]
+struct ContractState {
+    root: Root,
+    snapshot: Option<Snapshot>,
+}
+
 /// Root contract bytes and the repository boundary for its mounts.
 #[derive(Debug)]
 pub struct ContractFiles {
-    pub(crate) root: Root,
+    state: Arc<ContractState>,
     /// The repository path and bytes of the root contract.
     pub file: (String, Vec<u8>),
 }
 
+/// The repository root of `identity`: the supplied root, or its work tree when the shell supplied
+/// no explicit root.
+pub(crate) fn root_of(identity: &Identity<'_>) -> Result<Root, Refusal> {
+    ROOT_RESOLUTION_COUNT.bump();
+    let supplied = Root::of(identity.root).map_err(|why| refused("root", why))?;
+    if !identity.discover_root {
+        return Ok(supplied);
+    }
+    let repository = crate::git::root(supplied.path()).map_err(|why| refused("root", why))?;
+    let text = repository
+        .to_str()
+        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
+    Root::of(text).map_err(|why| refused("root", why))
+}
+
 impl ContractFiles {
     /// Open the repository boundary for a directory walk without reading a root contract first.
-    pub fn directory(
-        identity: &crate::Identity<'_>,
-        budget: u64,
-    ) -> Result<ContractDirectories, Refusal> {
-        let root = crate::root_of(identity)?;
+    pub fn directory(identity: &Identity<'_>, budget: u64) -> Result<ContractDirectories, Refusal> {
+        let root = root_of(identity)?;
         ContractDirectories::new(root, budget)
             .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
+    }
+
+    pub(crate) fn from_verified(
+        root: Root,
+        file: (String, Vec<u8>),
+        snapshot: Option<Snapshot>,
+    ) -> Self {
+        Self {
+            state: Arc::new(ContractState { root, snapshot }),
+            file,
+        }
+    }
+
+    pub(crate) fn root(&self) -> &Root {
+        &self.state.root
+    }
+
+    pub(crate) fn snapshot(&self) -> Option<&Snapshot> {
+        self.state.snapshot.as_ref()
     }
 
     pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {
@@ -68,21 +123,18 @@ impl ContractFiles {
                 )))
             }
         };
-        Ok(Self {
-            root,
-            file: (path, bytes),
-        })
+        Ok(Self::from_verified(root, (path, bytes), None))
     }
 
     /// The directory reader of the repository that holds this contract, for a directory contract.
     pub fn directories(&self, budget: u64) -> Result<ContractDirectories, Refusal> {
-        ContractDirectories::new(self.root.clone(), budget)
+        ContractDirectories::new(self.state.root.clone(), budget)
             .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
 
     /// Read a mount through the same bounded repository reader as the root contract.
     pub fn read_inside(&self, path: &str, budget: u64) -> Result<Option<(String, Vec<u8>)>, Over> {
-        self.root.read(path, budget)
+        self.state.root.read(path, budget)
     }
 }
 
@@ -295,6 +347,7 @@ fn is_cache(directory: &Path) -> bool {
 /// snapshot charges each byte that a collector reads there (AD-420). The survey selects no
 /// source, so this rule cannot remove a file from a scan.
 pub(crate) fn survey(root: &Root) -> Result<(), String> {
+    SURVEY_COUNT.bump();
     survey_within(root, MAX_CACHE_ENTRIES)
 }
 

@@ -153,7 +153,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
     let root = request.snapshot.root.clone();
     let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
-    crate::Prepared::new(request)
+    Prepared::new(request)
         .collect(
             None::<&fn() -> Duration>,
             move |request| crate::producer::Ready::default().language(profile, request, false),
@@ -279,7 +279,7 @@ mod source_port_tests {
     ) {
         let mut wrong_snapshot = reply.clone();
         wrong_snapshot.facts.source.git_head = "b".to_owned();
-        let refusal = crate::Prepared::new(request.clone())
+        let refusal = Prepared::new(request.clone())
             .collect(
                 None::<&fn() -> Duration>,
                 move |_| Ok(wrong_snapshot),
@@ -295,7 +295,7 @@ mod source_port_tests {
         alternate_scope.facts.coverage.selected_files[0] = "other/deployment.yaml".to_owned();
         alternate_scope.facts.evidence[0].file = "other/deployment.yaml".to_owned();
         alternate_scope.facts.sources[0].rel_path = "other/deployment.yaml".to_owned();
-        let refusal = crate::Prepared::new(request.clone())
+        let refusal = Prepared::new(request.clone())
             .collect(
                 None::<&fn() -> Duration>,
                 move |_| Ok(alternate_scope),
@@ -315,7 +315,7 @@ mod source_port_tests {
             outside.facts.coverage.selected_files[0] = path.to_owned();
             outside.facts.evidence[0].file = path.to_owned();
             outside.facts.sources[0].rel_path = path.to_owned();
-            let refusal = crate::Prepared::new(request.clone())
+            let refusal = Prepared::new(request.clone())
                 .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
                 .err()
                 .expect("a selected file outside the requested scope must be refused");
@@ -337,7 +337,7 @@ mod source_port_tests {
         site.file = "other/secret.yaml".to_owned();
         outside_evidence.facts.evidence.push(site);
         assert!(archkeel_store::ingest_typed(outside_evidence.clone()).is_ok());
-        let refusal = crate::Prepared::new(request.clone())
+        let refusal = Prepared::new(request.clone())
             .collect(
                 None::<&fn() -> Duration>,
                 move |_| Ok(outside_evidence),
@@ -355,7 +355,7 @@ mod source_port_tests {
         site.id = archkeel_facts::ids::EvidenceId::new("EVD-other");
         site.file = "ops/other.yaml".to_owned();
         inside_evidence.facts.evidence.push(site);
-        crate::Prepared::new(request.clone())
+        Prepared::new(request.clone())
             .collect(
                 None::<&fn() -> Duration>,
                 move |_| Ok(inside_evidence),
@@ -370,13 +370,13 @@ mod source_port_tests {
     ) {
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
-        let refusal = crate::Prepared::new(request.clone())
+        let refusal = Prepared::new(request.clone())
             .collect(None::<&fn() -> Duration>, move |_| Ok(forged), |_| Ok(()))
             .err()
             .unwrap();
         assert_eq!(refusal.part, "collector");
         assert!(refusal.reason.contains("entity needs an observed source"));
-        let (stored, _, _) = crate::Prepared::new(request.clone())
+        let (stored, _, _) = Prepared::new(request.clone())
             .collect(None::<&fn() -> Duration>, move |_| Ok(reply), |_| Ok(()))
             .unwrap();
         assert!(stored.linked());
@@ -403,13 +403,13 @@ mod source_port_tests {
             data.file = Some("ops/unread.yaml".to_owned());
         }
         partial.facts.coverage.gaps.push(gap);
-        let (stored_partial, _, _) = crate::Prepared::new(request.clone())
+        let (stored_partial, _, _) = Prepared::new(request.clone())
             .collect(None::<&fn() -> Duration>, move |_| Ok(partial), |_| Ok(()))
             .expect("a valid partial scope must remain usable");
         assert!(!stored_partial.reply().facts.coverage.full_scope);
         let mut invalid = request;
         invalid.scope.roots.clear();
-        let refusal = crate::Prepared::new(invalid)
+        let refusal = Prepared::new(invalid)
             .collect(
                 None::<&fn() -> Duration>,
                 |_| -> Result<Reply<EvidenceFacts>, String> {

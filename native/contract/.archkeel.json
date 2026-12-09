@@ -402,7 +402,7 @@
     {
       "kind": "opaque",
       "name": "ScanScope",
-      "binding": "native.archkeel_contract.scan_scope:ScanScope"
+      "binding": "native.archkeel_contract:ScanScope"
     },
     {
       "kind": "opaque",

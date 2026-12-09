@@ -22,7 +22,6 @@ use std::collections::{HashMap, HashSet};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprCall, Stmt};
 
-use super::super::uses_scan::Scan;
 use crate::module::Module;
 
 /// The classes of the scan whose own state is not proven, by module and class name.
@@ -131,7 +130,7 @@ fn is_all(target: &Expr) -> bool {
 /// The classes of the scan that are not proven, from one pass over each module.
 pub(super) fn unproven<'m>(
     modules: impl Iterator<Item = &'m Module>,
-    scan: &Scan<'_>,
+    imported_edges: impl Iterator<Item = (&'m str, &'m str)>,
     stars: &HashSet<String>,
 ) -> Unproven {
     let reads: Vec<(&str, Reads)> = modules
@@ -149,10 +148,8 @@ pub(super) fn unproven<'m>(
     }
     // The modules that import a module: a dynamic read there reaches its classes.
     let mut importers: HashMap<&str, Vec<&str>> = HashMap::new();
-    for ((importer, _), origins) in &scan.imports {
-        for (target, _) in origins {
-            importers.entry(target).or_default().push(importer);
-        }
+    for (importer, target) in imported_edges {
+        importers.entry(target).or_default().push(importer);
     }
     for (name, own) in &reads {
         let dynamic = own.dynamic

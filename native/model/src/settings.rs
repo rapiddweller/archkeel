@@ -105,6 +105,11 @@ impl Settings {
         }
     }
 
+    /// Share one measured file-size inventory across all parts of a system run.
+    pub fn with_shared_file_sizes(self, file_sizes: Arc<FileSizeInventory>) -> Self {
+        Self { file_sizes, ..self }
+    }
+
     /// The file counts supplied by the linked scan.
     pub fn file_sizes(&self) -> &FileSizeInventory {
         &self.file_sizes

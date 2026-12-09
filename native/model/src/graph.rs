@@ -30,6 +30,7 @@ use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
 pub(crate) mod join;
+pub(crate) mod pair_cycles;
 mod profiles;
 mod written;
 
@@ -172,7 +173,7 @@ impl Graph {
             Producer::Trusted | Producer::External => None,
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
-        crate::pair_gaps::measure_module_cycles(
+        pair_cycles::measure_module_cycles(
             &mut observed.pair_gaps,
             &names,
             &facts.files,

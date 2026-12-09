@@ -5,177 +5,41 @@
 //! The walk that finds the uses of a module binding that can change the module (AD-566, #2117):
 //! each use that escapes a module is kept with its kind and its place.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-
-use archkeel_facts::data::GapEffect;
-use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
-use archkeel_facts::{GapFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_python_ast::{Comprehension, Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
+use ruff_text_size::Ranged;
 
 use super::super::module_scopes::{
     definition, own_state_cause, own_state_receiver, resolve, unbounded_receiver, Resolved, Scope,
 };
-use super::super::{binders::Binders, statement, uses_scan::Scan};
-use crate::module::{import_bindings, EvidenceMap, Module};
-
-/// The attributes of a module that are its namespace.
-pub(super) const NAMESPACE: [&str; 4] = ["__dict__", "__all__", "__setattr__", "__delattr__"];
-
-/// What one imported name is in a module.
-pub(super) enum Binding<'a> {
-    /// `import a.b` (the name `a`), `import a.b as c`, `from a import b` where `a.b` is a module.
-    Module(&'a str),
-    /// `from a import x` where `a.x` is no module of the scan: the origin of the name.
-    Attribute(&'a str, &'a str),
-}
-
-/// The modules that escape and the written sites that expose their namespaces.
-#[derive(Default)]
-pub(crate) struct Escapes {
-    pub(in crate::survey) modules: HashSet<String>,
-    pub(in crate::survey) unmeasured: HashSet<String>,
-    sites: BTreeMap<(String, String, RouteWithheld), Affected>,
-    evidence: EvidenceMap,
-}
-
-pub(super) struct Site {
-    pub(super) id: String,
-    pub(super) span: Option<std::ops::Range<usize>>,
-    pub(super) operation: Option<statement::AnchoredStatement>,
-    /// What the site says about itself, when it is not a change of a module namespace.
-    pub(super) detail: Option<String>,
-}
-
-struct Affected {
-    span: Option<std::ops::Range<usize>>,
-    targets: BTreeSet<String>,
-    operation: Option<statement::AnchoredStatement>,
-    detail: Option<String>,
-}
-
-impl Escapes {
-    pub(super) fn record(
-        &mut self,
-        source: &str,
-        site: Site,
-        kind: RouteWithheld,
-        affected: Vec<String>,
-    ) {
-        self.modules.extend(affected.iter().cloned());
-        let found = self
-            .sites
-            .entry((source.to_owned(), site.id, kind))
-            .or_insert_with(|| Affected {
-                span: site.span,
-                targets: BTreeSet::new(),
-                operation: site.operation,
-                detail: site.detail,
-            });
-        found.targets.extend(affected);
-    }
-
-    pub(in crate::survey) fn gaps(
-        self,
-        covered: &HashMap<&str, Vec<std::ops::Range<usize>>>,
-        evidence: &mut EvidenceMap,
-        outside_caller: Option<&str>,
-    ) -> Vec<Record<GapFact>> {
-        let mut cited = self.evidence;
-        self.sites
-            .into_iter()
-            .filter_map(|((source, id, kind), affected)| {
-                let Affected {
-                    span,
-                    targets,
-                    operation,
-                    detail,
-                } = affected;
-                let enclosed = span.is_some_and(|span| {
-                    covered
-                        .get(source.as_str())
-                        .into_iter()
-                        .flatten()
-                        .any(|outer| outer.start <= span.start && outer.end >= span.end)
-                });
-                if enclosed && (kind != RouteWithheld::EscapedWrite || !targets.is_empty()) {
-                    return None;
-                }
-                if let Some(location) = cited.remove(&id) {
-                    evidence.insert(id.clone(), location);
-                }
-                let (_, mut gap) = super::super::targets::site_gap(
-                    kind.as_str(),
-                    detail.as_deref().unwrap_or("module namespace can change"),
-                    &source,
-                    &id,
-                );
-                let GapFact::SourceResolutionGap(data) = &mut gap.data else {
-                    return Some(gap);
-                };
-                if matches!(
-                    kind,
-                    RouteWithheld::EscapedName | RouteWithheld::EscapedValue
-                ) {
-                    gap.title
-                        .push_str("; the use hands on the module without locating a write");
-                    data.reason = Some(gap.title.clone());
-                }
-                if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
-                    data.file = Some(location.file.clone());
-                    data.line = Some(location.line);
-                    let (site_kind, site) = statement::namespace_site(
-                        kind == RouteWithheld::EscapedWrite && outside_caller.is_none(),
-                        &location.file,
-                        outside_caller.unwrap_or(&source),
-                        operation,
-                        &targets,
-                    );
-                    data.runtime_site_kind = site.as_ref().map(|_| site_kind);
-                    data.runtime_site = site;
-                }
-                data.runtime_hazard = data.runtime_site.is_some();
-                data.window_inventory_incomplete = data.runtime_site.is_none();
-                data.effect = Some(
-                    if kind == RouteWithheld::EscapedWrite && targets.is_empty() {
-                        GapEffect::EveryModule
-                    } else {
-                        GapEffect::Symbols {
-                            modules: targets.into_iter().map(ModuleName::new).collect(),
-                        }
-                    },
-                );
-                Some(gap)
-            })
-            .collect()
-    }
-}
-
-pub(super) struct Uses<'s, 'm> {
-    pub(super) module: &'m Module,
-    pub(super) scan: &'s Scan<'m>,
-    pub(super) names: &'s HashMap<&'m str, Vec<Binding<'m>>>,
-    pub(super) binders: &'s Binders,
-    pub(super) found: &'s mut Escapes,
-    pub(super) statement: Option<TextRange>,
-    pub(super) item: statement::ItemPath,
-    pub(super) digests: statement::ItemDigests,
-    pub(super) local: HashMap<String, Local>,
-    pub(super) in_class: bool,
-    pub(super) scopes: Vec<Scope>,
-    pub(super) assignment_target: Option<TextRange>,
-    /// The classes of the module level that satisfy `bounded_class`, in source order.
-    pub(super) bounded_classes: HashSet<String>,
-}
-
-#[derive(PartialEq, Eq)]
-pub(super) enum Local {
-    Import,
-}
+use super::super::statement;
+use super::state::{Binding, Local, Site, Uses, NAMESPACE};
+use crate::module::{import_bindings, Module};
 
 impl Uses<'_, '_> {
+    fn comprehension<'a>(
+        &mut self,
+        generators: &'a [Comprehension],
+        values: [Option<&'a Expr>; 2],
+    ) {
+        let Some((first, rest)) = generators.split_first() else {
+            return;
+        };
+        self.visit_expr(&first.iter);
+        self.scopes.push(Scope::comprehension(generators));
+        self.visit_expr(&first.target);
+        for test in &first.ifs {
+            self.visit_expr(test);
+        }
+        for generator in rest {
+            self.visit_comprehension(generator);
+        }
+        for value in values.into_iter().flatten() {
+            self.visit_expr(value);
+        }
+        self.scopes.pop();
+    }
     fn denotes(&self, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Name(node) => {

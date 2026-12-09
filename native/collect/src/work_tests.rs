@@ -86,7 +86,14 @@ fn measure_scan_input_from_public_corpus_roots() {
         serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
     for (name, path, config_path) in cases {
         let root = crate::repository::Root::of(&path).unwrap();
-        let Ok((_, config)) = read_config(root, &config_path, Some(1 << 26)) else {
+        let Ok(config) = crate::config_resolve::resolve(
+            &root,
+            "",
+            crate::config_resolve::TomlSource::Explicit(&config_path),
+            None,
+            true,
+            Some(1 << 26),
+        ) else {
             continue;
         };
         let identity = Identity {

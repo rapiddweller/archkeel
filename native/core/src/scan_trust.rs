@@ -4,6 +4,8 @@
 
 //! The trust of a collected reply: the core ran this collector itself.
 
+use std::sync::Arc;
+
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
@@ -15,9 +17,18 @@ pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 /// The trust of the scan request: the reply comes from the collector that this process ran.
 /// The reply must still name the collector of the profile that ran and the code digest of this
 /// build; anything else names the whole contract.
+#[cfg(test)]
 pub(crate) fn in_process(
     collector: &'static str,
     file_sizes: FileSizeInventory,
+) -> impl FnOnce(String, Option<&Ingested>) -> Trust {
+    in_process_shared(collector, Arc::new(file_sizes))
+}
+
+/// Same trust verification as `in_process`, sharing one `Arc<FileSizeInventory>` across parts.
+pub(crate) fn in_process_shared(
+    collector: &'static str,
+    file_sizes: Arc<FileSizeInventory>,
 ) -> impl FnOnce(String, Option<&Ingested>) -> Trust {
     move |namespace, reply: Option<&Ingested>| {
         let Some(reply) = reply else {
@@ -49,7 +60,7 @@ pub(crate) fn in_process(
             return Trust {
                 settings: settings
                     .with_producer(Producer::Trusted)
-                    .with_file_sizes(file_sizes),
+                    .with_shared_file_sizes(file_sizes),
                 gap: None,
             };
         }

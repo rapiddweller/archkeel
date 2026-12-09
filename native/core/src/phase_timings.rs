@@ -18,6 +18,12 @@ use std::time::Duration;
 /// The protocol word of the timings line.
 const PROTOCOL: &str = "archkeel-core-timings-1";
 
+#[cfg(test)]
+thread_local! {
+    static LAST_PREPARE_BREAKDOWN: std::cell::Cell<(Duration, Duration)> =
+        const { std::cell::Cell::new((Duration::ZERO, Duration::ZERO)) };
+}
+
 /// The time of each phase of one scan, or of the sum of the parts of a system run.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Phases {
@@ -34,6 +40,19 @@ pub(crate) struct Phases {
 }
 
 impl Phases {
+    /// Record the split between repository/contract preparation and compiler-facts preparation.
+    pub(crate) fn record_prepare_breakdown(repo: Duration, producer: Duration) {
+        #[cfg(test)]
+        LAST_PREPARE_BREAKDOWN.with(|slot| slot.set((repo, producer)));
+        #[cfg(not(test))]
+        let _ = (repo, producer);
+    }
+
+    /// Return `(repo_prepare, producer_prepare)` from the most recent timed scan on this thread.
+    #[cfg(test)]
+    pub(crate) fn last_prepare_breakdown() -> (Duration, Duration) {
+        LAST_PREPARE_BREAKDOWN.get()
+    }
     /// The evaluation and rendering phases between the supplied monotonic times.
     #[cfg_attr(
         not(test),

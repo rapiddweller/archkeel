@@ -24,7 +24,7 @@ from typing import Final
 
 from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, output_mode, parse
 from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
-from .core_binding import ProjectRoot, RootMode, request_started_ns, resolve_root
+from .core_binding import CONTRACT_FILE, ProjectRoot, RootMode, request_started_ns, resolve_root
 from .core_catalog import catalog_output
 from .core_delivery import _deliver, _Refusal
 from .core_exit import Outcome, envelope, exit_for, outcome_of
@@ -161,6 +161,8 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     if options.system:
         # The core reads the root tree and finds the other parts from the configuration of any part.
         request["system"] = True
+    if not options.config_given and not (project.path / options.config).exists():
+        request["config_optional"] = True
     return request
 
 
@@ -248,7 +250,8 @@ def _decide(options: Options, mode: OutputMode) -> int:
     """Verify with existing configuration only. Drafting belongs to `init`."""
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     binary = locate_core()
-    if not options.config_given and not (project.path / project.config).exists():
+    no_toml = not options.config_given and not (project.path / project.config).exists()
+    if no_toml and not (project.path / CONTRACT_FILE).is_file():
         return _refused(
             options.command,
             RefusalKind.INVALID_INPUT,
@@ -294,7 +297,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
     configured = (project.path / project.config).is_file()
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
-    if not configured:
+    if not configured and not (options.discovery and project.can_discover_without_config()):
         # Start in Target mode when no explicit mode/config is given and `.archkeel.json` exists.
         target_project = ProjectRoot.top(options.root)
         if not options.discovery and (target_project.path / ".archkeel.json").is_file():

@@ -1,7 +1,7 @@
 //! The typed edits of the Contract Writer: the one grammar of the edit requests, and how each edit
 //! changes the node document of its component. The typed reader checks the result afterwards.
 
-use super::WriteError;
+use super::types::WriteError;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

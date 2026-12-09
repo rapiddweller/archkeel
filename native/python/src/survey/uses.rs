@@ -26,49 +26,24 @@ use archkeel_facts::vocab::RouteWithheld;
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::Visitor;
-use ruff_python_ast::{Comprehension, Expr};
 
 use super::binders::Binders;
 use super::bound::Bound;
 use super::imports::Collected;
 use super::module_scopes::{Kind, Scope};
 use super::uses_scan::{Origin, Scan};
-pub(crate) use visit::Escapes;
-use visit::{Binding, Site, Uses, NAMESPACE};
+pub(crate) use state::Escapes;
+use state::{Binding, Site, Uses, NAMESPACE};
 
 #[path = "uses_own_state.rs"]
 mod own_state;
 #[path = "uses_proof.rs"]
-mod proof;
-pub(super) use proof::Unproven;
+pub(super) mod proof;
+#[path = "uses_state.rs"]
+mod state;
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
-
-impl Uses<'_, '_> {
-    fn comprehension<'a>(
-        &mut self,
-        generators: &'a [Comprehension],
-        values: [Option<&'a Expr>; 2],
-    ) {
-        let Some((first, rest)) = generators.split_first() else {
-            return;
-        };
-        self.visit_expr(&first.iter);
-        self.scopes.push(Scope::comprehension(generators));
-        self.visit_expr(&first.target);
-        for test in &first.ifs {
-            self.visit_expr(test);
-        }
-        for generator in rest {
-            self.visit_comprehension(generator);
-        }
-        for value in values.into_iter().flatten() {
-            self.visit_expr(value);
-        }
-        self.scopes.pop();
-    }
-}
 
 /// Read each source against the same scanned import and package facts.
 pub(super) fn escaped(
@@ -76,21 +51,25 @@ pub(super) fn escaped(
     (outside, outside_binders, outside_imports): Sources<'_>,
     bounds: &[Bound],
 ) -> (Escapes, Vec<Escapes>) {
-    let mut scan = Scan {
-        unproven: Unproven::default(),
+    let import_origins = origins(imports);
+    let stars = (imports.records.iter().chain(&outside_imports.records))
+        .filter(|record| record.data.data().binding.as_deref() == Some("*"))
+        .map(|record| record.data.data().target_module.as_str().to_owned())
+        .collect();
+    let imported_edges = import_origins.iter().flat_map(|((importer, _), targets)| {
+        targets.iter().map(|(target, _)| (*importer, *target))
+    });
+    let unproven = proof::unproven(modules.iter().chain(outside), imported_edges, &stars);
+    let scan = Scan {
+        unproven,
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         bounds: modules
             .iter()
             .zip(bounds)
             .map(|(module, bound)| (module.name.as_str(), bound))
             .collect(),
-        imports: origins(imports),
+        imports: import_origins,
     };
-    let stars = (imports.records.iter().chain(&outside_imports.records))
-        .filter(|record| record.data.data().binding.as_deref() == Some("*"))
-        .map(|record| record.data.data().target_module.as_str().to_owned())
-        .collect();
-    scan.unproven = proof::unproven(modules.iter().chain(outside), &scan, &stars);
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {

@@ -99,8 +99,29 @@ fn invalid(text: &str) -> Refused {
     Refused::Invalid(text.to_owned())
 }
 
+/// Scan settings declared in a contract node or derived from deterministic project evidence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DeclaredScan {
+    pub(crate) language: String,
+    pub(crate) roots: Vec<String>,
+    pub(crate) namespace: String,
+    pub(crate) tsconfig: Option<String>,
+}
+
 /// Parse and check the configuration bytes. `name` is the file in the messages.
+#[cfg(test)]
 pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Config, Rejected> {
+    parse_with_defaults(payload, name, verification, None)
+}
+
+/// Parse TOML configuration bytes, filling omitted `[scan]` scope fields from `defaults` when
+/// `.archkeel.json` declares `scan` and `archkeel.toml` provides technical overrides.
+pub(crate) fn parse_with_defaults(
+    payload: &[u8],
+    name: &str,
+    verification: bool,
+    defaults: Option<&DeclaredScan>,
+) -> Result<Config, Rejected> {
     let text = std::str::from_utf8(payload)
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
     if text.trim_start().starts_with('{') {
@@ -116,11 +137,52 @@ pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Co
     let Some(Value::Table(scan)) = raw.get("scan") else {
         return Err(invalid("configuration must contain only [scan]").into());
     };
+    let merged;
+    let effective = if let Some(base) = defaults {
+        merged = merge_defaults(scan, base);
+        &merged
+    } else {
+        scan
+    };
     let contract = verification.then(|| CONTRACT_FILE.to_owned());
-    settings(scan, raw.len() == 1, &contract).map_err(|reason| Rejected {
+    settings(effective, raw.len() == 1, &contract).map_err(|reason| Rejected {
         reason,
         contract: contract.clone(),
     })
+}
+
+/// Build and validate a configuration directly from declared or inferred scan settings without
+/// reading an `archkeel.toml` file.
+pub(crate) fn from_declared(
+    declared: &DeclaredScan,
+    verification: bool,
+) -> Result<Config, Rejected> {
+    let table = merge_defaults(&Table::new(), declared);
+    let contract = verification.then(|| CONTRACT_FILE.to_owned());
+    settings(&table, true, &contract).map_err(|reason| Rejected {
+        reason,
+        contract: contract.clone(),
+    })
+}
+
+fn merge_defaults(overrides: &Table, base: &DeclaredScan) -> Table {
+    let mut table = overrides.clone();
+    for (key, value) in [
+        ("language", Value::String(base.language.clone())),
+        (
+            "roots",
+            Value::Array(base.roots.iter().cloned().map(Value::String).collect()),
+        ),
+        ("namespace", Value::String(base.namespace.clone())),
+    ] {
+        table.entry(key).or_insert(value);
+    }
+    if let Some(tsconfig) = &base.tsconfig {
+        table
+            .entry("tsconfig")
+            .or_insert_with(|| Value::String(tsconfig.clone()));
+    }
+    table
 }
 
 fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<Config, Refused> {

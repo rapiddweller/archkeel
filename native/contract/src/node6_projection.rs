@@ -18,7 +18,7 @@ use crate::model::{
 use crate::model_declarations::Declarations;
 use crate::node6::{self, DataType, Grant, Interface};
 use crate::node6_parse::Node6;
-use crate::node6_semantic::{parts, Parts};
+use crate::node6_semantic::parts_view::{parts, Parts};
 use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 

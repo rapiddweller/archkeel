@@ -16,7 +16,7 @@
 use ruff_python_ast::{Expr, StmtClassDef};
 
 use super::super::module_scopes::{unbound, Scope};
-use super::visit::Uses;
+use super::state::Uses;
 
 impl Uses<'_, '_> {
     /// The class is bounded (`Ok`), or the first reason that its own state is not proven. See the

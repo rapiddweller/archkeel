@@ -92,6 +92,11 @@ impl ContractDirectories {
         self.root.path().file_name()?.to_str()
     }
 
+    /// The resolved canonical repository root owned by this directory handle.
+    pub(crate) fn root(&self) -> &Root {
+        &self.root
+    }
+
     /// The observed Git head and dirty state. They do not authorize any file.
     pub fn git_state(&self) -> (Option<String>, Option<bool>) {
         let path = self.root.path();

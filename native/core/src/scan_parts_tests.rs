@@ -356,3 +356,112 @@ fn an_external_end_in_a_system_frame_is_a_row_and_the_topology_stays() {
         .iter()
         .any(|edge| edge["target"] == "a.x" && edge["resolution"] == "resolved"));
 }
+
+fn three_part_size_repo(name: &str) -> super::tests::Scratch {
+    let root = repo(name);
+    fs::create_dir_all(root.join("gamma/src/g")).unwrap();
+    write(
+        &root,
+        "gamma/src/g/.archkeel.json",
+        &json!({
+            "schema": "archkeel-contract-6",
+            "id": "gamma",
+            "responsibilities": ["Own the gamma modules."],
+            "modules": ["g.z"]
+        }),
+    );
+    fs::write(
+        root.join("gamma/src/g/archkeel.toml"),
+        "[scan]\nlanguage = \"python\"\nroots = [\"gamma/src\"]\nnamespace = \"g\"\n",
+    )
+    .unwrap();
+    fs::write(root.join("gamma/src/g/__init__.py"), "").unwrap();
+    fs::write(root.join("gamma/src/g/z.py"), "def run():\n    return 3\n").unwrap();
+    fs::write(root.join("alpha/src/a/bad.py"), [0xff_u8, 0xfe_u8, 0x00_u8]).unwrap();
+
+    let mut shop = node(&root, ".archkeel.json");
+    let rules = shop["rules"].as_array_mut().unwrap();
+    for (id, include, max_lines) in [
+        ("SIZE-LENIENT", "**/*.py", 50),
+        ("SIZE-STRICT", "**/*.py", 1),
+        ("SIZE-ALPHA", "alpha/**/*.py", 50),
+    ] {
+        rules.push(json!({
+            "id": id,
+            "kind": "file_size",
+            "source": {"include": [include]},
+            "max_lines": max_lines,
+            "rationale": "Keep files short.",
+            "provenance": ["docs/target.md"],
+            "decided_by": "architect"
+        }));
+    }
+    write(&root, ".archkeel.json", &shop);
+    root
+}
+
+/// Deterministic counter proof on a 3-part system with 3 file-size rules (2 unique scopes) and
+/// an unreadable (invalid UTF-8) file.
+#[test]
+fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
+    let root = three_part_size_repo("system-three-parts-counters");
+    let before = (
+        archkeel_contract::parse_count(),
+        crate::part::part_discovery_count(),
+        crate::scan_contracts::root_contract_read_count(),
+        archkeel_collect::LanguagePrepared::root_resolution_count(),
+        archkeel_collect::LanguagePrepared::survey_count(),
+        archkeel_collect::LanguagePrepared::git_head_count(),
+        archkeel_collect::LanguagePrepared::git_dirty_count(),
+        archkeel_collect::Scanned::file_size_listing_count(),
+        archkeel_collect::Scanned::file_size_read_count(),
+    );
+    let frame = system(&root);
+    let deltas = (
+        archkeel_contract::parse_count() - before.0,
+        crate::part::part_discovery_count() - before.1,
+        crate::scan_contracts::root_contract_read_count() - before.2,
+        archkeel_collect::LanguagePrepared::root_resolution_count() - before.3,
+        archkeel_collect::LanguagePrepared::survey_count() - before.4,
+        archkeel_collect::LanguagePrepared::git_head_count() - before.5,
+        archkeel_collect::LanguagePrepared::git_dirty_count() - before.6,
+        archkeel_collect::Scanned::file_size_listing_count() - before.7,
+        archkeel_collect::Scanned::file_size_read_count() - before.8,
+    );
+    // 1 tree assembly, 1 part discovery, 1 root read, 1 root_of, 1 survey, 1 git head, 1 git dirty,
+    // 2 unique `(include, exclude)` scopes across 3 rules & 3 parts.
+    assert_eq!(deltas.0..=deltas.6, 1..=1, "{deltas:?}");
+    assert_eq!(
+        (deltas.0, deltas.1, deltas.2, deltas.3, deltas.4, deltas.5, deltas.6, deltas.7),
+        (1, 1, 1, 1, 1, 1, 1, 2)
+    );
+    let lenient = &frame["file_sizes"]["SIZE-LENIENT"];
+    let unique_files = lenient["lines"].as_object().unwrap().len()
+        + lenient["unreadable"].as_array().unwrap().len();
+    assert_eq!(deltas.8, unique_files);
+    assert_eq!(
+        (
+            &frame["file_sizes"]["SIZE-LENIENT"]["max_lines"],
+            &frame["file_sizes"]["SIZE-STRICT"]["max_lines"],
+            &frame["file_sizes"]["SIZE-ALPHA"]["max_lines"],
+        ),
+        (&json!(50), &json!(1), &json!(50))
+    );
+    for rule_id in ["SIZE-LENIENT", "SIZE-STRICT", "SIZE-ALPHA"] {
+        let unreadable = frame["file_sizes"][rule_id]["unreadable"]
+            .as_array()
+            .unwrap();
+        assert!(
+            unreadable.iter().any(|p| p == "alpha/src/a/bad.py"),
+            "{rule_id}: {unreadable:?}"
+        );
+    }
+    assert_eq!(
+        (
+            verdict(&frame, "SIZE-STRICT"),
+            verdict(&frame, "SIZE-LENIENT"),
+            verdict(&frame, "SIZE-ALPHA"),
+        ),
+        (&json!("FAIL"), &json!("UNKNOWN"), &json!("UNKNOWN"))
+    );
+}

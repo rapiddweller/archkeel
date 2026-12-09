@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 #[cfg(test)]
-use super::ContractStore;
-use super::{WriteError, LAYOUT_FILE};
+use super::types::ContractStore;
+use super::types::{WriteError, LAYOUT_FILE};
 use crate::model::ContractDigest;
 use crate::policy::{assemble_directory_tree, ContractTree, ReadFailure, TreeReader};
 

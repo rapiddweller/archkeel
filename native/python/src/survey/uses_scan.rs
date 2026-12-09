@@ -20,7 +20,7 @@ pub(super) struct Scan<'m> {
     /// The imports of each module by bound name: (target module, symbol).
     pub(super) imports: HashMap<(&'m str, &'m str), Vec<Origin<'m>>>,
     /// The classes whose own state the scan does not prove.
-    pub(super) unproven: super::uses::Unproven,
+    pub(super) unproven: super::uses::proof::Unproven,
 }
 
 impl Scan<'_> {

@@ -20,11 +20,13 @@
 #![deny(unreachable_pub)]
 
 mod config;
+mod config_resolve;
 mod dart;
 mod entry_points;
 mod facts_lock;
 mod file_sizes;
 mod git;
+mod identity;
 mod implicit_scope;
 mod outside_reach;
 mod producer;
@@ -42,14 +44,22 @@ mod rustc_facts_members;
 mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
+mod scanned;
 mod typescript_declarations;
 mod typescript_declarations_facts;
 
 use std::time::Duration;
 
+use archkeel_facts::envelope::{Dirty, Profile};
+#[cfg(test)]
+use archkeel_facts::request::Request;
+use archkeel_facts::request::{Resolver, Scope, Snapshot};
 use archkeel_store::Ingested;
 
+use crate::config::DeclaredScan;
 pub use crate::config::CONTRACT_FILE;
+use crate::config_resolve::{language, request, ResolveError, TomlSource};
+pub use crate::identity::Identity;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
@@ -61,92 +71,7 @@ pub(crate) use crate::run::Prepared;
 use crate::rustc_facts_preparation::facts_cache;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use archkeel_facts::envelope::{Dirty, Profile};
-use archkeel_facts::protocol::Version;
-use archkeel_facts::request::{
-    DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
-    TypeScriptSettings,
-};
-
-/// What the caller gives: the scan identity, never facts.
-pub struct Identity<'a> {
-    /// The canonical absolute repository root.
-    pub root: &'a str,
-    /// The repository-relative path of the configuration file.
-    pub config: &'a str,
-    /// Discover the work tree from `root` only when the caller supplied no explicit root.
-    pub discover_root: bool,
-    /// An optional claim about `HEAD`; the core reads it and refuses a difference.
-    pub git_head: Option<&'a str>,
-    /// An optional claim about the work tree; the core reads it and refuses a difference.
-    pub dirty: Option<bool>,
-}
-
-/// The result of one scan: what the core needs to decide the run.
-pub struct Scanned {
-    /// The profile whose collector made the reply; the core reads its name (`collector`).
-    profile: Profile,
-    /// The scan roots of the contract.
-    pub roots: Vec<String>,
-    /// The namespace of the scanned code.
-    pub namespace: String,
-    /// The repository path of the root contract and its bytes.
-    pub contract: Option<(String, Vec<u8>)>,
-    /// The typed collection request that ran.
-    pub request: Request,
-    /// The reply of the linked collector, validated once by the store.
-    pub reply: Ingested,
-    /// The time of the configuration, the Git state and the survey, before the collector (#659).
-    pub prepared: Duration,
-    /// The time of the linked collector, on its own thread.
-    pub collected: Duration,
-    /// The time of the one validation of the reply by the store, with the checks of its profile.
-    pub validated: Duration,
-    /// The Explorer default left test sources out because the config states no scope (AD-1119).
-    implicit_test_exclusion: bool,
-    root: repository::Root,
-}
-
-impl Scanned {
-    /// Read physical line counts in the selected paths of this repository.
-    pub fn file_sizes(
-        &self,
-        include: &[String],
-        exclude: &[String],
-        max_lines: u64,
-        max_bytes: u64,
-    ) -> archkeel_facts::data::file_sizes::FileSizes {
-        file_sizes::measure(&self.root, include, exclude, max_lines, max_bytes)
-    }
-    /// The entry points that the manifests and the files of the scan prove (#2040); `None` when no
-    /// reader exists for the language of the scan.
-    pub fn entry_points(&self) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
-        let files: Vec<(&str, &str)> = (self.reply.reply().facts.files.iter())
-            .map(|file| (file.module.as_str(), file.rel_path.as_str()))
-            .collect();
-        entry_points::read(&self.root, self.profile, &files)
-    }
-
-    /// The name of the collector that made the reply: the adapter name that its reply must have.
-    pub fn collector(&self) -> &'static str {
-        self.profile.as_str()
-    }
-
-    /// An inside contract: its identity and bytes, `None` when the path is missing, not a file
-    /// or outside the root, and `Over` above `budget` bytes (`read_inside` of the shell).
-    pub fn read_inside(
-        &self,
-        reference: &str,
-        budget: u64,
-    ) -> Result<Option<(String, Vec<u8>)>, Over> {
-        self.root.read(reference, budget)
-    }
-
-    /// True when the scan can verify the absence of an exact input.
-    pub fn absent_input(&self, path: &str) -> bool {
-        self.root.absent(path)
-    }
-}
+pub use crate::scanned::Scanned;
 
 /// The test features of the linked collectors. A build with one cannot give an accepted reply.
 pub(crate) fn test_features() -> &'static [&'static str] {
@@ -173,80 +98,19 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
     Ok(sha)
 }
 
-impl LanguagePrepared {
-    /// Run the collector for a prepared configuration.
-    pub fn collect(
-        self,
-        clock: Option<&impl Fn() -> Duration>,
-        explorer: bool,
-    ) -> Result<Scanned, Refusal> {
-        let preparing = clock.map(|now| now());
-        self.check_inputs()?;
-        let LanguagePrepared {
-            config,
-            root,
-            contract,
-            request,
-            implicit,
-            prepared,
-            producer,
-            ..
-        } = self;
-        let producer = producer.prepare(&root, &config);
-        let prepared = prepared + elapsed(clock, preparing);
-        let receipt = request.request.clone();
-        let profile = config.profile;
-        let collected_reply = request.collect(
-            clock,
-            move |request| producer.language(profile, request, explorer),
-            |facts| {
-                crate::producer::check_at(
-                    facts,
-                    Some((&receipt.snapshot.root, config.exclude_test_sources)),
-                )
-            },
-        );
-        let (reply, collected, validated) = collected_reply?;
-        // Time post-store binding only for profiles that run it (disjoint from `request.collect`).
-        let binding = matches!(config.profile, Profile::Python | Profile::Dart)
-            .then(|| clock.map(|now| now()))
-            .flatten();
-        match config.profile {
-            Profile::Python => python::bound(&root, reply.reply()),
-            Profile::Dart => dart::bound(&root, reply.reply()),
-            Profile::TypeScript | Profile::Rust => Ok(()),
-        }
-        .map_err(|why| refused("collector", why))?;
-        let validated = validated + elapsed(clock, binding);
-        Ok(Scanned {
-            profile: config.profile,
-            roots: config.roots,
-            namespace: config.namespace,
-            contract: contract.map(|files| files.file),
-            request: receipt,
-            reply,
-            prepared,
-            collected,
-            validated,
-            implicit_test_exclusion: implicit,
-            root,
-        })
-    }
-}
-
-fn elapsed(clock: Option<&impl Fn() -> Duration>, start: Option<Duration>) -> Duration {
-    clock
-        .zip(start)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start))
-}
-
-fn language(profile: Profile) -> archkeel_facts::language::Language {
-    use archkeel_facts::language::Language;
-    match profile {
-        Profile::Python => Language::Python,
-        Profile::Dart => Language::Dart,
-        Profile::TypeScript => Language::TypeScript,
-        Profile::Rust => Language::Rust,
+impl ContractFiles {
+    /// Prepare repository-level state (`git::head`, `repository::survey`, `git::dirty`) once on an
+    /// already-opened `ContractDirectories` handle so every part of a run shares one verified
+    /// `(Root, Snapshot)` and one root contract byte buffer.
+    pub fn prepare_repository(
+        directories: &ContractDirectories,
+        identity: &Identity<'_>,
+        root_contract: (String, Vec<u8>),
+    ) -> Result<Self, Refusal> {
+        built(test_features())?;
+        let root = directories.root().clone();
+        let snapshot = verify_snapshot(&root, identity)?;
+        Ok(Self::from_verified(root, root_contract, Some(snapshot)))
     }
 }
 
@@ -284,7 +148,38 @@ impl From<Refusal> for PrepareError {
     }
 }
 
+impl From<ResolveError> for PrepareError {
+    fn from(error: ResolveError) -> Self {
+        match error {
+            ResolveError::Input(refusal) => Self::Input(refusal),
+            ResolveError::Configuration { refusal, contract } => {
+                Self::Configuration { refusal, contract }
+            }
+        }
+    }
+}
+
 impl LanguagePrepared {
+    /// Number of `repository::survey` calls on the current thread.
+    pub fn survey_count() -> usize {
+        repository::survey_count()
+    }
+
+    /// Number of `git::head` calls on the current thread.
+    pub fn git_head_count() -> usize {
+        git::head_count()
+    }
+
+    /// Number of `git::dirty` calls on the current thread.
+    pub fn git_dirty_count() -> usize {
+        git::dirty_count()
+    }
+
+    /// Number of `repository::root_of` calls on the current thread.
+    pub fn root_resolution_count() -> usize {
+        repository::root_resolution_count()
+    }
+
     /// The namespace of the configuration: the part that this collector reads.
     pub fn namespace(&self) -> &str {
         &self.config.namespace
@@ -331,54 +226,214 @@ impl LanguagePrepared {
     ) -> Result<LanguagePrepared, PrepareError> {
         let started = clock.map(|now| now());
         built(test_features())?;
-        let root = root_of(identity)?;
-        let (root, config) = read_config(root, identity.config, contract_budget)?;
-        let root_text = root
-            .path()
-            .to_str()
-            .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-        // Explorer changes the projection, not the Verification collection scope.
-        let implicit = false;
-        let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
-        if let Some(claimed) = identity.git_head {
-            if head != claimed {
-                return Err(refused(
-                    "git head",
-                    format!("the shell names the commit {claimed}, and HEAD is {head}"),
-                )
-                .into());
-            }
-        }
-        repository::survey(&root).map_err(|why| refused("work budget", why))?;
-        let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
-        if identity.dirty.is_some_and(|claimed| claimed != dirty) {
-            return Err(refused("dirty", "the request differs from the repository").into());
-        }
-        let snapshot = Snapshot {
-            root: root_text.to_owned(),
-            git_head: head,
-            dirty: Dirty::Known(dirty),
-        };
-        let request = request(snapshot, &config);
+        let root = repository::root_of(identity)?;
+        let config = config_resolve::resolve(
+            &root,
+            "",
+            TomlSource::Explicit(identity.config),
+            None,
+            contract_budget.is_some(),
+            contract_budget,
+        )?;
+        let snapshot = verify_snapshot(&root, identity)?;
         let contract = config
             .contract
             .as_ref()
             .zip(contract_budget)
             .map(|(path, budget)| ContractFiles::read(root.clone(), path.clone(), budget))
             .transpose()?;
-        let producer = producer::Plan::new(&config);
-        let prepared = elapsed(clock, started);
-        Ok(LanguagePrepared {
-            contract,
-            language: language(config.profile),
-            producer,
+        Ok(finish_prepared(
             root,
+            snapshot,
             config,
-            request: Prepared::new(request),
+            contract,
+            elapsed(clock, started),
+        ))
+    }
+
+    /// Prepare a Discovery scan without requiring `archkeel.toml` when `config_optional` is true.
+    pub fn prepare_discovery(
+        identity: &Identity<'_>,
+        config_optional: bool,
+        contract_scan: Option<(&str, &[String], &str, Option<&str>)>,
+        clock: Option<&impl Fn() -> Duration>,
+    ) -> Result<LanguagePrepared, PrepareError> {
+        let started = clock.map(|now| now());
+        built(test_features())?;
+        let root = repository::root_of(identity)?;
+        let declared = declared_of(contract_scan);
+        let source = if config_optional {
+            TomlSource::Optional(identity.config)
+        } else {
+            TomlSource::Explicit(identity.config)
+        };
+        let config = config_resolve::resolve(&root, "", source, declared.as_ref(), false, None)?;
+        let snapshot = verify_snapshot(&root, identity)?;
+        Ok(finish_prepared(
+            root,
+            snapshot,
+            config,
+            None,
+            elapsed(clock, started),
+        ))
+    }
+
+    /// Prepare one part (or a single-part verification) against an already-verified repository
+    /// snapshot and root contract buffer without re-running `root_of`, `git`, or `survey`.
+    pub fn prepare_part(
+        repo: &ContractFiles,
+        part_dir: &str,
+        config_source: Option<(&str, bool)>,
+        contract_scan: Option<(&str, &[String], &str, Option<&str>)>,
+        include_contract: bool,
+        clock: Option<&impl Fn() -> Duration>,
+    ) -> Result<LanguagePrepared, PrepareError> {
+        let started = clock.map(|now| now());
+        let Some(snapshot) = repo.snapshot().cloned() else {
+            return Err(refused("root", "repository snapshot was not prepared").into());
+        };
+        let toml = match config_source {
+            None => TomlSource::Absent,
+            Some((path, false)) => TomlSource::Explicit(path),
+            Some((path, true)) => TomlSource::Optional(path),
+        };
+        let declared = declared_of(contract_scan);
+        let config =
+            config_resolve::resolve(repo.root(), part_dir, toml, declared.as_ref(), true, None)?;
+        let contract = include_contract
+            .then(|| ContractFiles::from_verified(repo.root().clone(), repo.file.clone(), None));
+        Ok(finish_prepared(
+            repo.root().clone(),
+            snapshot,
+            config,
+            contract,
+            elapsed(clock, started),
+        ))
+    }
+
+    /// Run the collector for a prepared configuration.
+    pub fn collect(
+        self,
+        clock: Option<&impl Fn() -> Duration>,
+        explorer: bool,
+    ) -> Result<Scanned, Refusal> {
+        self.check_inputs()?;
+        let LanguagePrepared {
+            config,
+            root,
+            contract,
+            request,
             implicit,
             prepared,
+            producer,
+            ..
+        } = self;
+        let producer_start = clock.map(|now| now());
+        let producer = producer.prepare(&root, &config);
+        let producer_prepared = elapsed(clock, producer_start);
+        let prepared = prepared + producer_prepared;
+        let receipt = request.request.clone();
+        let profile = config.profile;
+        let collected_reply = request.collect(
+            clock,
+            move |request| producer.language(profile, request, explorer),
+            |facts| {
+                crate::producer::check_at(
+                    facts,
+                    Some((&receipt.snapshot.root, config.exclude_test_sources)),
+                )
+            },
+        );
+        let (reply, collected, validated) = collected_reply?;
+        // Time post-store binding only for profiles that run it (disjoint from `request.collect`).
+        let binding = matches!(config.profile, Profile::Python | Profile::Dart)
+            .then(|| clock.map(|now| now()))
+            .flatten();
+        match config.profile {
+            Profile::Python => python::bound(&root, reply.reply()),
+            Profile::Dart => dart::bound(&root, reply.reply()),
+            Profile::TypeScript | Profile::Rust => Ok(()),
+        }
+        .map_err(|why| refused("collector", why))?;
+        let validated = validated + elapsed(clock, binding);
+        Ok(Scanned {
+            profile: config.profile,
+            roots: config.roots,
+            namespace: config.namespace,
+            contract: contract.map(|files| files.file),
+            request: receipt,
+            reply,
+            prepared,
+            producer_prepared,
+            collected,
+            validated,
+            implicit_test_exclusion: implicit,
+            root,
         })
     }
+}
+
+fn declared_of(scan: Option<(&str, &[String], &str, Option<&str>)>) -> Option<DeclaredScan> {
+    scan.map(|(language, roots, namespace, tsconfig)| DeclaredScan {
+        language: language.to_owned(),
+        roots: roots.to_vec(),
+        namespace: namespace.to_owned(),
+        tsconfig: tsconfig.map(str::to_owned),
+    })
+}
+
+fn finish_prepared(
+    root: repository::Root,
+    snapshot: Snapshot,
+    config: config::Config,
+    contract: Option<ContractFiles>,
+    prepared: Duration,
+) -> LanguagePrepared {
+    let request = request(snapshot, &config);
+    let producer = producer::Plan::new(&config);
+    LanguagePrepared {
+        contract,
+        language: language(config.profile),
+        producer,
+        root,
+        config,
+        request: Prepared::new(request),
+        // Explorer changes the projection, not the Verification collection scope.
+        implicit: false,
+        prepared,
+    }
+}
+
+fn verify_snapshot(root: &repository::Root, identity: &Identity<'_>) -> Result<Snapshot, Refusal> {
+    let root_text = root
+        .path()
+        .to_str()
+        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
+    let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
+    if let Some(claimed) = identity.git_head {
+        if head != claimed {
+            return Err(refused(
+                "git head",
+                format!("the shell names the commit {claimed}, and HEAD is {head}"),
+            ));
+        }
+    }
+    repository::survey(root).map_err(|why| refused("work budget", why))?;
+    let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
+    if identity.dirty.is_some_and(|claimed| claimed != dirty) {
+        return Err(refused("dirty", "the request differs from the repository"));
+    }
+    Ok(Snapshot {
+        root: root_text.to_owned(),
+        git_head: head,
+        dirty: Dirty::Known(dirty),
+    })
+}
+
+fn elapsed(clock: Option<&impl Fn() -> Duration>, start: Option<Duration>) -> Duration {
+    clock
+        .zip(start)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start))
 }
 
 /// A build of a collector with a test feature reads planted faults from the environment
@@ -390,101 +445,6 @@ fn built(features: &[&str]) -> Result<(), Refusal> {
             "build",
             format!("the linked collector has the test feature {feature}"),
         )),
-    }
-}
-
-/// The repository root of `identity`: the supplied root, or its work tree when the shell supplied
-/// no explicit root.
-fn root_of(identity: &Identity<'_>) -> Result<repository::Root, Refusal> {
-    let supplied = repository::Root::of(identity.root).map_err(|why| refused("root", why))?;
-    if !identity.discover_root {
-        return Ok(supplied);
-    }
-    let repository = git::root(supplied.path()).map_err(|why| refused("root", why))?;
-    let text = repository
-        .to_str()
-        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-    repository::Root::of(text).map_err(|why| refused("root", why))
-}
-
-/// Carry the named contract even if the configuration cannot run.
-fn read_config(
-    root: repository::Root,
-    path: &str,
-    contract_budget: Option<u64>,
-) -> Result<(repository::Root, config::Config), PrepareError> {
-    repository::safe_config(path).map_err(|refusal| PrepareError::Configuration {
-        refusal,
-        contract: None,
-    })?;
-    let payload = match root.read(path, repository::MAX_CONFIG_BYTES) {
-        Ok(Some((_, payload))) => payload,
-        Ok(None) => return Err(refused("config", format!("cannot read {path}")).into()),
-        Err(Over(_)) => {
-            return Err(PrepareError::Configuration {
-                refusal: refused("config", format!("{path} is too large")),
-                contract: None,
-            })
-        }
-    };
-    match config::parse(&payload, path, contract_budget.is_some()) {
-        Ok(config) => Ok((root, config)),
-        Err(config::Rejected { reason, contract }) => {
-            let refusal = match reason {
-                config::Refused::Invalid(why) => refused("config", why),
-                config::Refused::Unsupported(part, why) => refused(part, why),
-            };
-            let contract = contract
-                .zip(contract_budget)
-                .map(|(path, budget)| ContractFiles::read(root, path, budget))
-                .transpose()?;
-            Err(PrepareError::Configuration { refusal, contract })
-        }
-    }
-}
-
-/// Build the request and its scope from the verified snapshot and configuration.
-fn request(snapshot: Snapshot, config: &config::Config) -> Request {
-    let version = match (config.profile, config.exclude_test_sources) {
-        (Profile::Python, _) => Version::V10,
-        (_, true) => Version::V9,
-        (_, false) => Version::V8,
-    };
-    let resolver = match config.profile {
-        Profile::Rust => Resolver::Rust(RustSettings {}),
-        Profile::Python => Resolver::Python(PythonSettings {
-            phase: PythonPhase::Imports,
-            import_roots_ambiguous: config.import_roots_ambiguous,
-            python: config.python.clone(),
-            interpreter: None,
-        }),
-        Profile::Dart => Resolver::Dart(DartSettings {}),
-        Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
-            tsconfig: config.tsconfig.clone(),
-            bundler: config.bundler,
-            assembly: config
-                .assembly_manifest
-                .as_ref()
-                .zip(config.assembly_page.as_ref())
-                .map(
-                    |(manifest, page)| archkeel_facts::request::TypeScriptAssembly {
-                        manifest: manifest.clone(),
-                        page: page.clone(),
-                    },
-                ),
-        }),
-    };
-    Request {
-        protocol_version: version,
-        snapshot,
-        scope: Scope {
-            roots: config.roots.clone(),
-            namespace: config.namespace.clone(),
-            exclude_test_sources: version
-                .has_test_scope()
-                .then_some(config.exclude_test_sources),
-        },
-        resolver,
     }
 }
 

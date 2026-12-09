@@ -153,6 +153,11 @@ class ProjectRoot:
         value = scan.get("tsconfig") if isinstance(scan, dict) else None
         return value if isinstance(value, str) and value else _DEFAULT_TSCONFIG
 
+    def can_discover_without_config(self) -> bool:
+        """True when the project root holds a deterministic manifest without `archkeel.toml`."""
+        manifests = ("Cargo.toml", "pyproject.toml", "setup.py", "tsconfig.json", "pubspec.yaml")
+        return any((self.path / name).is_file() for name in manifests)
+
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:
     """Read the same single optional UTF-8 BOM as the core."""
@@ -224,26 +229,28 @@ def bind_request(
         raise RequestMismatch("the core frame answers another commit than the shell read")
     if not isinstance(dirty, bool) or snapshot.get("dirty") is not dirty:
         raise RequestMismatch("the core frame answers another work tree state than the shell read")
-    config = resolve_root(root / as_text(request["config"], "request.config"), strict=True)
-    if not config.is_relative_to(root):
-        raise RequestMismatch("the configuration leaves the requested root")
-    with config.open("rb") as stream:
-        raw = stream.read((1 << 20) + 1)
-    if len(raw) > 1 << 20:
-        raise RequestMismatch("the configuration exceeds the core byte limit")
-    if config.suffix == ".json":
-        # AD-616: a system document is the contract of a system run; the core names its digest.
-        reference, payload = config.relative_to(root).as_posix(), raw
+    config_name = request.get("config")
+    config_optional = request.get("config_optional") is True
+    config_path = (
+        root / as_text(config_name, "request.config")
+        if isinstance(config_name, str) and config_name
+        else None
+    )
+    if config_path is not None and (not config_optional or config_path.exists()):
+        config = resolve_root(config_path, strict=True)
+        if not config.is_relative_to(root):
+            raise RequestMismatch("the configuration leaves the requested root")
+        with config.open("rb") as stream:
+            raw = stream.read((1 << 20) + 1)
+        if len(raw) > 1 << 20:
+            raise RequestMismatch("the configuration exceeds the core byte limit")
+        if config.suffix == ".json":
+            # AD-616: a system document is the contract of a system run; the core names its digest.
+            reference, payload = config.relative_to(root).as_posix(), raw
+        else:
+            reference, payload = _read_root_contract(root)
     else:
-        # The contract tree is found from the root: the key `contract` was removed in 5.0.
-        reference = CONTRACT_FILE
-        contract = resolve_root(root / reference, strict=True)
-        if not contract.is_relative_to(root):
-            raise RequestMismatch("the contract leaves the requested root")
-        with contract.open("rb") as stream:
-            payload = stream.read(_BYTES + 1)
-        if len(payload) > _BYTES:
-            raise RequestMismatch("the contract exceeds the core byte limit")
+        reference, payload = _read_root_contract(root)
     if frame.get("contract_digest") != hashlib.sha256(payload).hexdigest():
         raise RequestMismatch("the core frame contract digest differs from the requested contract")
     test = as_object(frame["self_test"], "self_test")
@@ -259,6 +266,19 @@ def bind_request(
     for name, digest in files.items():
         if name != reference:
             total += _bind_inside(root, name, digest, _BYTES - total, started_ns)
+
+
+def _read_root_contract(root: Path) -> tuple[str, bytes]:
+    """Read and bound the root `.archkeel.json` file of `root`."""
+    reference = CONTRACT_FILE
+    contract = resolve_root(root / reference, strict=True)
+    if not contract.is_relative_to(root):
+        raise RequestMismatch("the contract leaves the requested root")
+    with contract.open("rb") as stream:
+        payload = stream.read(_BYTES + 1)
+    if len(payload) > _BYTES:
+        raise RequestMismatch("the contract exceeds the core byte limit")
+    return reference, payload
 
 
 def _bind_inside(root: Path, name: str, digest: str, budget: int, started_ns: int | None) -> int:

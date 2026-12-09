@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::node6::{DataType, EnumValue, Operation, TypeExpr};
 use crate::node6_names::is_builtin;
-use crate::node6_semantic::Parts;
+use crate::node6_semantic::parts_view::Parts;
 
 /// The member names of each declared type, for each component.
 pub(crate) type Declared<'a> = BTreeMap<&'a str, BTreeMap<&'a str, BTreeSet<&'a str>>>;
