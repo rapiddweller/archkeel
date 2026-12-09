@@ -111,6 +111,536 @@ Active 5.0 release condition on `main`: **[AD-2260]** (`0 FAIL`, `0 UNKNOWN`, ev
 
 ---
 
+## Historical 127-Rule Reconciliation (93 Native, 28 Shell, 6 Studio -> 42 Current)
+
+**Audit scope:** 100% evidence-backed forensic reconciliation of all **127** pre-cutover architecture rules against the **42** active rules in `.archkeel.json` at `origin/release/5.0` (`944b7c390`). Closes the accounting gap under `REG-DROP-RULES` and cross-links `AUTH-01` (20 root rules currently `decided_by: "agent"`, including new `EXTERNAL-RUSTIX`).
+
+### Authoritative Historical Baseline & Rule-Drop Timeline
+
+- **Pre-cutover 127-rule baseline:** `origin/main` at **`f98007a620a58df2fcba10aabdbb2be65130c408`** (`schema_version: 3.26.0`):
+  - `native/architecture-contract.json`: **93 rules**, 80 components
+  - `docs/architecture/target/shell-contract.json`: **28 rules**, 26 components
+  - `studio/architecture-contract.json`: **6 rules**, 8 components
+  - *(Footnote: `docs/architecture/target/browser-contract.json` held 1 legacy rule `BROWSER-COMPLETE-REQUIRES` over 5 legacy HTML-report components, retired with the legacy HTML renderer under AD-3237; outside the 93+28+6 = 127 baseline.)*
+- **Two-stage reduction (`127 -> 53 -> 42`):**
+  1. **`20203d4e5` / merged `d9e05a794` (`127 -> 53`, AD-2350, 2026-12-01):** Removed **74** `forbidden_dependency` rules (62 Native + 12 Shell) as duplicates of `complete_requires` — **valid at the time only because Native had 80 sub-components and Shell had 26 sub-components**, proved by `test_a_forbidden_survey_import_fails_complete_requires` (`native/python/src/module.rs -> survey`).
+  2. **`77f892a4a` (owner decision 2026-12-01):** Deleted `native/python/src/symbols/` (legitimately retiring 5 `NATIVE-PY-*-SYMBOLS` rules). **`1375ea8ba` (2026-12-02):** Deleted `native/model-barrier/` (retiring the `barrier` layer).
+  3. **`2d3782aee` + `ea1bca38a` + `b087bf396` (`53 -> 41`, 2026-12-08; pre-deletion snapshot `ea1bca38a~1` = `cd26ab4558d1b0603d68057917ac19213474729e`):** Migrated flat self-contracts into the v6 `.archkeel.json` tree, collapsing Native from 75 sub-components to 17 crate nodes and Shell from 25 sub-components to **1 flat `shell` node**, silently invalidating the AD-2350 equivalence assumption for **7 surviving `NATIVE-PY-*` rules** and **12 `SHELL-NO-*` rules**, dropping **4 Studio rules** (`STUDIO-ASSIGNMENT-COMPLETE`, `STUDIO-LAYER-ORDER`, `STUDIO-INTERFACE-BOUNDARY`, `STUDIO-FILE-SIZE`), dropping `INTERFACE-BOUNDARY` system-wide (AD-608), dropping `SHELL-LAYER-ORDER`, and widening 11 `NATIVE-EXTERNAL-*` rules (`decided_by: "agent"`). Commit `7ace46f72` later added 1 brand-new rule (`EXTERNAL-RUSTIX`, `decided_by: "agent"`), bringing current `.archkeel.json` (`944b7c390`) to **42 rules** (`22 architect` + `20 agent`).
+
+### Exact Reconciliation Summary (127 Historical -> 42 Current)
+
+| Part | Historical (`f98007a62`) | Preserved (exact ID) | Replaced (equivalent / stronger) | Retired with owner decision | Missing or weakened (restore / review) |
+|---|---:|---:|---:|---:|---:|
+| **Native** | **93** | 9 | 59 *(incl. 50 AD-2350 crate pairs + 7 `AUTH-01` external rules)* | 5 *(`77f892a4a`)* | **20** *(7 `NATIVE-PY-*`, 1 `INTERFACE-BOUNDARY`, 1 `LAYER-ORDER`, 2 crate-widened external, 9 submod->crate external)* |
+| **Shell** | **28** | 11 *(incl. `SHELL-PUBLIC-HAS-A-USER`)* | 1 *(`SHELL-NO-MODULE-CYCLES` -> `NATIVE-NO-MODULE-CYCLES`)* | 0 | **16** *(12 `SHELL-NO-*`, `SHELL-LAYER-ORDER`, `SHELL-INTERFACE-BOUNDARY`, `SHELL-REQUIRES-COMPLETE` [26->1], `SHELL-NO-COMPONENT-CYCLES` [26->1])* |
+| **Studio** | **6** | 0 | 2 *(`REQUIRES`, `CYCLES`)* | 0 | **4** *(`STUDIO-ASSIGNMENT-COMPLETE`, `STUDIO-LAYER-ORDER`, `STUDIO-INTERFACE-BOUNDARY`, `STUDIO-FILE-SIZE`)* |
+| **TOTAL** | **127** | **20** | **62** | **5** | **40** |
+
+**Bidirectional accounting of the 42 current rules in `.archkeel.json` (`944b7c390`):** `20` Preserved (9 Native + 11 Shell) + `2` system-wide consolidated (`REQUIRES`, `CYCLES`) + `1` `LAYERS` (weakened `NATIVE-LAYER-ORDER`, `agent`) + `1` `EXTERNAL-COMPLETE` (`agent`) + `6` equivalent/stronger `EXTERNAL-*` (`CC`, `FLATE2`, `UNICODE-IDENT`, `TREE-SITTER-LANGUAGE`, `SERDE-JSON`, `SHA2`; `agent`) + `11` weakened `EXTERNAL-*` (2 crate-widened + 9 submod->crate; `agent`) + `1` brand-new (`EXTERNAL-RUSTIX`, `7ace46f72`, `agent`) = **42 rules** (`22 decided_by: "architect"`, `20 decided_by: "agent"`).
+
+### Owner-Flagged Gap Highlights (Verified Live State on `944b7c390`)
+
+1. **Studio (4 of 6 historical rules missing):** `STUDIO-ASSIGNMENT-COMPLETE` (`source: "studio"`), `STUDIO-LAYER-ORDER` (all 12 `studio/src/*/.archkeel.json` nodes still declare `layer` and **0 violations** exist today), `STUDIO-INTERFACE-BOUNDARY`, and `STUDIO-FILE-SIZE` were all dropped. **Live regression already escaped:** `studio/src/application/app.css` is **631 lines** (> 500 lines).
+2. **Shell (16 of 28 missing/weakened + `SHELL-PUBLIC-HAS-A-USER` collapse side effect):** Collapsing 26 shell components into 1 flat `src/archkeel/.archkeel.json` hollowed out intra-shell `REQUIRES` and `CYCLES`, dropped `SHELL-LAYER-ORDER` and `SHELL-INTERFACE-BOUNDARY`, left all **12 `SHELL-NO-*` internal dependency restrictions** completely unenforced (all 13 target modules still exist in `src/archkeel/cli/`, with **0 live import violations** today), and caused `SHELL-PUBLIC-HAS-A-USER` to fail on 35 intra-shell public symbols because sibling shell modules are no longer in separate components. All 7 `SHELL-ONLY-*` external rules, `SHELL-EXTERNAL-COMPLETE`, `SHELL-ASSIGNMENT-COMPLETE`, and `SHELL-FILE-SIZE` are preserved (with `SHELL-ONLY-BINDING-READS-CONFIGURATION` stronger after SCIP removal under AD-2373); `SHELL-NO-MODULE-CYCLES` is covered system-wide by `NATIVE-NO-MODULE-CYCLES`.
+3. **Native (20 of 93 missing/weakened):**
+   - **7 surviving `NATIVE-PY-*` internal rules** lost when AD-2350 removed them and v6 later collapsed `native/python` from 6 sub-components to 1 crate (`0` live import violations in `native/python/src/` today; `test_a_forbidden_survey_import_fails_complete_requires` was deleted in `7a29f9d21`).
+   - **`NATIVE-INTERFACE-BOUNDARY`** missing (AD-608 crate-root `pub use` publication check is unique to `interface_boundary` in `native/eval/src/interface.rs:24-29` and is NOT covered by `REQUIRES`).
+   - **`NATIVE-LAYER-ORDER` -> `LAYERS`** weakened by collapsing `collector-entry` into `collector` + `decided_by: "agent"` (Owner Decision Table #2).
+   - **2 crate-widened external rules (`EXTERNAL-SCHEMARS` +2 crates, `EXTERNAL-SERDE` +3 crates + `rust` widened from SCIP-only)** and **9 submodule-to-crate widened external rules** (notably `EXTERNAL-TOML`, `EXTERNAL-RUFF-PYTHON-PARSER`, `EXTERNAL-TREE-SITTER-TYPESCRIPT`, `EXTERNAL-SAPHYR`), all `decided_by: "agent"` (`AUTH-01`).
+   - **50 crate-to-crate `NATIVE-NO-*` rules** (AD-2350) are verified 100% covered by `REQUIRES` (**0/50** have a grant in current `native/*/.archkeel.json`; `CompleteRequires` defaults to `include_type_checking: true`).
+
+### Recommended v6 Restoration Plan (Exact MCP `contract_edit` Declarations)
+
+Every payload below validates against `archkeel-contract-6` (`native/contract/src/{rules,dependency,structure,writer_edit}.rs`), cites only verified existing `provenance` paths on `944b7c390`, and sets `"decided_by": "agent"` (to be promoted to `"architect"` only via formal human Git review under AD-1810 / `AUTH-01`). Invoke via MCP `contract_edit(expected_revision=..., edit={"op": "add_rule", "rule": <object>})` (or `"op": "set_rule"` for existing rules).
+
+#### Batch A — Immediate Zero-Violation Restorations via MCP `add_rule` (21 rules: 2 Studio + 7 Native-Python + 12 Shell)
+
+All 21 rules below have **0 live violations** on `944b7c390` and can be restored immediately:
+
+```json
+[
+  {
+    "id": "STUDIO-ASSIGNMENT-COMPLETE",
+    "kind": "complete_assignment",
+    "source": "studio",
+    "rationale": "Each Studio module belongs to one component.",
+    "provenance": [
+      "studio/architecture.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "STUDIO-LAYER-ORDER",
+    "kind": "layer_order",
+    "components": [
+      "api",
+      "application",
+      "design-inspector",
+      "design-interface",
+      "design-model",
+      "inspector",
+      "model",
+      "story",
+      "studio-shell",
+      "uml",
+      "whiteboard",
+      "workspace"
+    ],
+    "layers": [
+      "foundation",
+      "presentation",
+      "startup"
+    ],
+    "rationale": "Startup can use presentation and foundation components. No component can require a higher layer.",
+    "provenance": [
+      "studio/architecture.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-UNPARSE-NO-SURVEY",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.unparse",
+    "target": "native.archkeel_python_collector.survey",
+    "include_type_checking": true,
+    "rationale": "Expression text is below the survey (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-MODULE-NO-SURVEY",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.module",
+    "target": "native.archkeel_python_collector.survey",
+    "include_type_checking": true,
+    "rationale": "Shared module data is below the survey (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-MODULE-NO-UNPARSE",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.module",
+    "target": "native.archkeel_python_collector.unparse",
+    "include_type_checking": true,
+    "rationale": "Shared module data does not write expression text (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-TREE-NO-SURVEY",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.pyast",
+    "target": "native.archkeel_python_collector.survey",
+    "include_type_checking": true,
+    "rationale": "The tree view is below the survey (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-TREE-NO-UNPARSE",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.pyast",
+    "target": "native.archkeel_python_collector.unparse",
+    "include_type_checking": true,
+    "rationale": "The tree view does not write expression text (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-PARSE-NO-SURVEY",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.parse",
+    "target": "native.archkeel_python_collector.survey",
+    "include_type_checking": true,
+    "rationale": "The parse is below the survey (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "NATIVE-PY-PARSE-NO-UNPARSE",
+    "kind": "forbidden_dependency",
+    "source": "native.archkeel_python_collector.parse",
+    "target": "native.archkeel_python_collector.unparse",
+    "include_type_checking": true,
+    "rationale": "The parse does not write expression text (AD-389).",
+    "provenance": [
+      "docs/architecture/native.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-FRAME-TO-COMMANDS",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_frame",
+    "target": "archkeel.cli.core_only",
+    "include_type_checking": true,
+    "rationale": "The frame reader does not know the command that calls it.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-DISPLAY-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_evidence",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "A display decoder cannot reach the verdict reader.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-TOPOLOGY-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_topology",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The topology decoder cannot supply a verdict or a scope proof.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-BINDING-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_binding",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The binding part reads no rules.",
+    "provenance": [
+      "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-OUTPUT-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_output",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The output part writes bytes and reads no verdict.",
+    "provenance": [
+      "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-LOCATE-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_binary",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The locate part finds a binary and reads no frame.",
+    "provenance": [
+      "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-JSON-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_json",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The foundation knows no frame field.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-SKILL-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.skill",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The skill installer reads no frame.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-INIT-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.init_draft",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The draft reads no frame.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-INIT-AREAS-TO-FRAME",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.init_areas",
+    "target": "archkeel.cli.core_frame",
+    "include_type_checking": true,
+    "rationale": "The draft reads no frame.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-LAUNCH-TO-COMMANDS",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.native_scan",
+    "target": "archkeel.cli.core_only",
+    "include_type_checking": true,
+    "rationale": "The launch part does not know the command that calls it.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "SHELL-NO-UP-TO-ENTRY",
+    "kind": "forbidden_dependency",
+    "source": "archkeel.cli.core_only",
+    "target": "archkeel.cli.__main__",
+    "include_type_checking": true,
+    "rationale": "Nothing imports upward into the entry point.",
+    "provenance": [
+      "docs/architecture/shell.md"
+    ],
+    "decided_by": "agent"
+  }
+]
+```
+
+#### Batch B — Immediate Restoration Surfacing Live Debt via MCP `add_rule` (2 rules restoring 4 historical rules)
+
+- `STUDIO-FILE-SIZE` immediately catches `studio/src/application/app.css` (631 lines > 500; split at a responsibility seam per AD-4 before/with activation).
+- `INTERFACE-BOUNDARY` (`kind: "interface_boundary"` has no `source`/`components` filter in v6, so ONE root rule restores `NATIVE-INTERFACE-BOUNDARY`, `SHELL-INTERFACE-BOUNDARY`, and `STUDIO-INTERFACE-BOUNDARY` together, reinstating AD-608 re-export publication checks; clean any newly surfaced unlisted `pub use`/re-exports).
+
+```json
+[
+  {
+    "id": "STUDIO-FILE-SIZE",
+    "kind": "file_size",
+    "source": {
+      "include": [
+        "studio/src/**/*.py",
+        "studio/src/**/*.cjs",
+        "studio/src/**/*.mjs",
+        "studio/src/**/*.js",
+        "studio/src/**/*.ts",
+        "studio/src/**/*.tsx",
+        "studio/src/**/*.css"
+      ]
+    },
+    "max_lines": 500,
+    "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
+    "provenance": [
+      "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+    ],
+    "decided_by": "agent"
+  },
+  {
+    "id": "INTERFACE-BOUNDARY",
+    "kind": "interface_boundary",
+    "include_type_checking": true,
+    "rationale": "Cross-component imports and crate-root/module re-exports use only the declared public interface of each component (AD-428, AD-608; restores NATIVE-INTERFACE-BOUNDARY, SHELL-INTERFACE-BOUNDARY, and STUDIO-INTERFACE-BOUNDARY).",
+    "provenance": [
+      "docs/architecture/decisions/ad-608-a-crate-root-is-the-one-public-path-of-each-name-it-publishes.md",
+      "docs/architecture/decisions/ad-604-the-rust-collector-states-the-item-and-route-of-each-import.md",
+      "docs/architecture/native.md",
+      "docs/architecture/shell.md",
+      "studio/architecture.md"
+    ],
+    "decided_by": "agent"
+  }
+]
+```
+
+#### Batch C — Shell Structural Decomposition + Layer Restoration (3 Shell rules)
+
+Decompose flat `src/archkeel/.archkeel.json` (`shell`) into bounded sub-component nodes (`add_component`, `set_layer`, `add_interface`, `add_grant`) — which simultaneously restores intra-shell `REQUIRES` (`SHELL-REQUIRES-COMPLETE`), intra-shell `CYCLES` (`SHELL-NO-COMPONENT-CYCLES`), and resolves the 35 `SHELL-PUBLIC-HAS-A-USER` intra-shell findings — then add `SHELL-LAYER-ORDER` via MCP `add_rule`:
+
+```json
+{
+  "id": "SHELL-LAYER-ORDER",
+  "kind": "layer_order",
+  "components": [
+    "<decomposed shell sub-component IDs>"
+  ],
+  "layers": [
+    "foundation",
+    "decoding",
+    "frame",
+    "process",
+    "present",
+    "commands",
+    "entry"
+  ],
+  "rationale": "The declared requirements of the shell sub-components point from entry down to foundation and never up.",
+  "provenance": [
+    "docs/architecture/shell.md"
+  ],
+  "decided_by": "agent"
+}
+```
+
+#### Batch D — Owner Tightening / `AUTH-01` Review via MCP `set_rule` (12 Native rules)
+
+- **`LAYERS` (`NATIVE-LAYER-ORDER`):** Owner decides whether consolidating `collector-entry` into `collector` is permanently accepted (`decided_by: "architect"`) or whether collector entrypoints return as sub-components.
+- **2 crate-widened external rules (`EXTERNAL-SCHEMARS`, `EXTERNAL-SERDE`):** Owner either narrows via MCP `set_rule` back toward the `origin/main` crate set (removing unauthorized `native.archkeel_contract`/`native.archkeel_eval` on `schemars`, or `native.archkeel_collect`/`native.archkeel_eval`/`native.archkeel_typescript_collector` on `serde` after refactoring) or explicitly authorizes each added crate in Git review (`AUTH-01`).
+- **9 submodule-to-crate external rules:** Owner either restores submodule `allowed_sources` via MCP `set_rule` (highest-value confinements: `EXTERNAL-TOML` -> `["native.archkeel_collect.config", "native.archkeel_collect.entry_points", "native.archkeel_python_collector.requirement"]`; `EXTERNAL-RUFF-PYTHON-PARSER` -> `["native.archkeel_python_collector.parse"]`; `EXTERNAL-TREE-SITTER-TYPESCRIPT` -> `["native.archkeel_typescript_collector.syntax"]`; `EXTERNAL-SAPHYR` -> `["native.archkeel_dart_collector.import_survey.pubspec_keys", "native.archkeel_dart_collector.import_survey.workspace"]`) or explicitly authorizes crate-level scope for all 9 under `AUTH-01` (alongside the 7 equivalent/stronger `EXTERNAL-*` / `EXTERNAL-COMPLETE` rules and `EXTERNAL-RUSTIX`).
+
+### Complete 127-Rule Forensic Ledger (`f98007a62` -> `944b7c390`)
+
+| # | Historical Rule ID | Part | Kind | Status | Current Rule / Replacement | Evidence, Scope Check & Control / Restoration Action |
+|---:|---|---|---|---|---|---|
+| 1 | `STUDIO-ASSIGNMENT-COMPLETE` | Studio | `complete_assignment` | **Missing (restore)** | — (none; `NATIVE-` and `SHELL-ASSIGNMENT-COMPLETE` exclude `source: "studio"`) | Dropped at `ea1bca38a`; `dropped-self-contract-rules.md` falsely claimed root coverage. Restore via MCP `add_rule` (`source: "studio"`; 0 current unassigned Studio modules). |
+| 2 | `STUDIO-COMPLETE-REQUIRES` | Studio | `complete_requires` | **Replaced (stronger)** | `REQUIRES` (`decided_by: architect`) | System-wide `complete_requires` evaluates all 12 Studio child nodes (up from 8) with default `include_type_checking: true` (`structure.rs:57`) and AD-3026 provider-door enforcement. Control: `scan_parts_mixed_tests.rs::default_deny_*` + AD-3026 private TS module FAIL/PASS controls. |
+| 3 | `STUDIO-NO-COMPONENT-CYCLES` | Studio | `no_component_cycles` | **Replaced (stronger)** | `CYCLES` + `NATIVE-NO-MODULE-CYCLES` (`decided_by: architect`) | System-wide `CYCLES` (`components: None`, `cycles.rs:28-42`) covers all 12 Studio components (up from 8) and `NATIVE-NO-MODULE-CYCLES` adds module-level cycle checks across Studio. Control: `cycle_receipt_tests.rs`. |
+| 4 | `STUDIO-LAYER-ORDER` | Studio | `layer_order` | **Missing (restore)** | — (`LAYERS` restricts `components` to 17 Native crates only) | Dropped at `ea1bca38a` even though all 12 `studio/src/*/.archkeel.json` nodes still declare `layer` (`foundation` / `presentation` / `startup`) and 12/12 satisfy the order today. Restore via MCP `add_rule` (0 current violations). |
+| 5 | `STUDIO-INTERFACE-BOUNDARY` | Studio | `interface_boundary` | **Missing (restore)** | — (no `interface_boundary` rule in `.archkeel.json`) | Dropped at `ea1bca38a`. `REQUIRES` covers cross-component crossings under AD-3026, but only `interface_boundary` enforces AD-608 unlisted re-export publications (`interface.rs:24-29`). Restore via single root `INTERFACE-BOUNDARY` (`include_type_checking: true`). |
+| 6 | `STUDIO-FILE-SIZE` | Studio | `file_size` | **Missing (restore)** | — (neither `NATIVE-` nor `SHELL-FILE-SIZE` includes `studio/src/**`) | Dropped at `ea1bca38a`. **Live regression escaped:** `studio/src/application/app.css` is currently 631 lines (>500). Split at a responsibility seam (AD-4) and restore `STUDIO-FILE-SIZE` via MCP `add_rule`. |
+| 7 | `SHELL-ASSIGNMENT-COMPLETE` | Shell | `complete_assignment` | **Preserved** | `SHELL-ASSIGNMENT-COMPLETE` (`decided_by: architect`) | Byte-for-byte identical (`source: "archkeel"`). |
+| 8 | `SHELL-REQUIRES-COMPLETE` | Shell | `complete_requires` | **Weakened (restore scope)** | `REQUIRES` (`decided_by: architect`) — cross-part only | Root `REQUIRES` exists, but collapsing 26 shell components (`shell-contract.json`) into 1 flat `src/archkeel/.archkeel.json` (`2d3782aee`/`ea1bca38a`) eliminated ALL intra-shell component dependency enforcement. Restore by splitting `shell` into bounded sub-component nodes. |
+| 9 | `SHELL-NO-COMPONENT-CYCLES` | Shell | `no_component_cycles` | **Weakened (restore scope)** | `CYCLES` (`decided_by: architect`) — cross-part only | Root `CYCLES` exists, and `NATIVE-NO-MODULE-CYCLES` guards intra-shell module cycles, but module acyclicity does not prevent intra-shell component cycles (`A.m1->B.m1`, `B.m2->A.m2`) while `shell` is 1 flat node. Regains full enforcement automatically once `shell` is split. |
+| 10 | `SHELL-NO-MODULE-CYCLES` | Shell | `no_component_cycles` | **Replaced (stronger)** | `NATIVE-NO-MODULE-CYCLES` (`decided_by: architect`) | Deduplicated in `b087bf396`: `NATIVE-NO-MODULE-CYCLES` omits `components`, so `cycles.rs:62-68` checks module cycles across Native + Shell + Studio (ID is `NATIVE-`-prefixed; consider renaming to `NO-MODULE-CYCLES` in a governance cleanup). Control: `cycle_receipt_tests.rs`. |
+| 11 | `SHELL-INTERFACE-BOUNDARY` | Shell | `interface_boundary` | **Missing (restore)** | — (no `interface_boundary` rule in `.archkeel.json`) | Dropped at `2d3782aee`/`ea1bca38a` with 26 shell components; logged `OPEN` in `dropped-self-contract-rules.md`. Restore via single root `INTERFACE-BOUNDARY` (`include_type_checking: true`) + explicit `provides` on decomposed shell sub-components. |
+| 12 | `SHELL-LAYER-ORDER` | Shell | `layer_order` | **Missing (restore)** | — (`LAYERS` covers Native crates only) | Dropped at `2d3782aee`/`ea1bca38a` when 26 layered shell components (`foundation` < `decoding` < `frame` < `process` < `present` < `commands` < `entry`) were collapsed into 1 flat `shell` node. Restore after decomposing `shell` into layered sub-component nodes. |
+| 13 | `SHELL-EXTERNAL-COMPLETE` | Shell | `complete_external_scope` | **Preserved** | `SHELL-EXTERNAL-COMPLETE` (`decided_by: architect`) | Byte-for-byte identical (`source: "archkeel"`). |
+| 14 | `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` | Shell | `external_dependency_scope` | **Preserved** | `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` (`decided_by: architect`) | Byte-for-byte identical (`subprocess` -> `native_scan`, `story_model`). |
+| 15 | `SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS` | Shell | `external_dependency_scope` | **Preserved** | `SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS` (`decided_by: architect`) | Byte-for-byte identical (`argparse` -> `core_arguments`, `explorer_mcp`). |
+| 16 | `SHELL-ONLY-BINDING-READS-CONFIGURATION` | Shell | `external_dependency_scope` | **Preserved (stronger)** | `SHELL-ONLY-BINDING-READS-CONFIGURATION` (`decided_by: architect`) | Narrowed `allowed_sources` by removing retired `archkeel.cli.core_explorer_scip` under AD-2373 (`46a4c4565`); `tomllib` restricted to `core_binding`, `init_binding`. |
+| 17 | `SHELL-ONLY-OUTPUT-MAKES-FILES` | Shell | `external_dependency_scope` | **Preserved** | `SHELL-ONLY-OUTPUT-MAKES-FILES` (`decided_by: architect`) | Byte-for-byte identical (`secrets` -> `core_output`). |
+| 18 | `SHELL-ONLY-LOCATE-READS-THE-INSTALL` | Shell | `external_dependency_scope` | **Preserved** | `SHELL-ONLY-LOCATE-READS-THE-INSTALL` (`decided_by: architect`) | Byte-for-byte identical (`sysconfig` -> `core_binary`). |
+| 19 | `SHELL-ONLY-COMMANDS-REPORT-ERRORS` | Shell | `external_dependency_scope` | **Preserved** | `SHELL-ONLY-COMMANDS-REPORT-ERRORS` (`decided_by: architect`) | Byte-for-byte identical (`traceback` -> `core_only`). |
+| 20 | `SHELL-PUBLIC-HAS-A-USER` | Shell | `unused_public` | **Preserved (strictness shift)** | `SHELL-PUBLIC-HAS-A-USER` (`decided_by: architect`) | Same rule ID, `source: "archkeel"`, and 3 `external_users` (consumer text updated after `release_compare.py` retirement under AD-2260). **Interaction:** collapsing 26 shell components into 1 `shell` node made intra-shell imports no longer count as external component users, driving the 35 current FAILs until `shell` is split. |
+| 21 | `SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP` | Shell | `external_dependency_scope` | **Preserved** | `SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP` (`decided_by: architect`) | Byte-for-byte identical (`fastmcp`, `exact_sources: ["archkeel.explorer_mcp"]`). |
+| 22 | `SHELL-FILE-SIZE` | Shell | `file_size` | **Preserved** | `SHELL-FILE-SIZE` (`decided_by: architect`) | Byte-for-byte identical (`max_lines: 500`, `src/`, `tools/`, `tests/`, `fixtures/`). |
+| 23 | `SHELL-NO-FRAME-TO-COMMANDS` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_frame` -> `archkeel.cli.core_only` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 24 | `SHELL-NO-DISPLAY-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_evidence` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 25 | `SHELL-NO-TOPOLOGY-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_topology` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 26 | `SHELL-NO-BINDING-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_binding` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 27 | `SHELL-NO-OUTPUT-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_output` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 28 | `SHELL-NO-LOCATE-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_binary` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 29 | `SHELL-NO-JSON-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_json` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 30 | `SHELL-NO-SKILL-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.skill` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 31 | `SHELL-NO-INIT-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.init_draft` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 32 | `SHELL-NO-INIT-AREAS-TO-FRAME` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.init_areas` -> `archkeel.cli.core_frame` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 33 | `SHELL-NO-LAUNCH-TO-COMMANDS` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.native_scan` -> `archkeel.cli.core_only` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 34 | `SHELL-NO-UP-TO-ENTRY` | Shell | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + 26->1 shell collapse) | `archkeel.cli.core_only` -> `archkeel.cli.__main__` (`include_type_checking: true`). Removed in `20203d4e5` (AD-2350) only because 26 shell components + `SHELL-REQUIRES-COMPLETE` enforced it; when `ea1bca38a` collapsed shell to 1 node, this prohibition vanished while both modules still exist (0 live violations). Restore immediately via MCP `add_rule` (or re-split shell into components). |
+| 35 | `NATIVE-LAYER-ORDER` | Native | `layer_order` | **Weakened (owner review)** | `LAYERS` (`decided_by: agent`, 9 layers) | Original had 11 layers (`decided_by: architect`). `barrier` legitimately removed with `native/model-barrier` (`1375ea8ba`), but `collector-entry` was merged into `collector` at `ea1bca38a` without an AD and `decided_by` downgraded to `agent` (`AUTH-01`; Owner Decision Table #2: stays proposal until justified). |
+| 36 | `NATIVE-INTERFACE-BOUNDARY` | Native | `interface_boundary` | **Missing (restore)** | — (no `interface_boundary` rule in `.archkeel.json`) | Omitted at `ea1bca38a` (Owner Decision Table #5). `REQUIRES` enforces cross-crate `provides` under AD-3026, but ONLY `interface_boundary` enforces AD-608 unlisted crate-root `pub use` publications (`interface.rs:24-29`) and `through_impl: true` same-crate routes (`interface_written.rs:34-36`). Restore via root `INTERFACE-BOUNDARY`. |
+| 37 | `NATIVE-ASSIGNMENT-COMPLETE` | Native | `complete_assignment` | **Preserved** | `NATIVE-ASSIGNMENT-COMPLETE` (`decided_by: architect`) | Byte-for-byte identical (`source: "native"`). |
+| 38 | `NATIVE-REQUIRES-COMPLETE` | Native | `complete_requires` | **Replaced (stronger)** | `REQUIRES` (`decided_by: architect`) | System-wide `complete_requires` (`include_type_checking: true` default, `structure.rs:57`) with AD-3026 provider-door + written compiler sites (`requires_written.rs`). Controls: `scan_parts_mixed_tests.rs::default_deny_*`, `written_doors_soundness_tests.rs`. |
+| 39 | `NATIVE-NO-COMPONENT-CYCLES` | Native | `no_component_cycles` | **Replaced (equivalent)** | `CYCLES` (`decided_by: architect`) | System-wide `no_component_cycles` covering all 17 Native crates (`cycles.rs:28-42`). Control: `cycle_receipt_tests.rs`. |
+| 40 | `NATIVE-NO-MODULE-CYCLES` | Native | `no_component_cycles` | **Preserved (broader)** | `NATIVE-NO-MODULE-CYCLES` (`decided_by: architect`) | Byte-for-byte identical (`level: "module"`, `components: None`); now also checks Shell and Studio modules. |
+| 41 | `NATIVE-EXTERNAL-COMPLETE` | Native | `complete_external_scope` | **Replaced (equiv; `AUTH-01`)** | `EXTERNAL-COMPLETE` (`decided_by: agent`) | Identical scope (`source: "native"`), renamed ID. **Governance gap (`AUTH-01`):** `decided_by` downgraded `architect -> agent`; requires human Git review. Control: `external_tests.rs`. |
+| 42 | `NATIVE-EXTERNAL-CC` | Native | `external_dependency_scope` | **Replaced (equiv; `AUTH-01`)** | `EXTERNAL-CC` (`decided_by: agent`) | Identical scope (`cc` -> `["native.archkeel_dart_grammar"]`). Pending `AUTH-01` owner re-authorization. Control: `external_tests.rs`. |
+| 43 | `NATIVE-EXTERNAL-FLATE2` | Native | `external_dependency_scope` | **Replaced (equiv; `AUTH-01`)** | `EXTERNAL-FLATE2` (`decided_by: agent`) | Identical scope (`flate2` -> `["native.archkeel_store", "native.archkeel_wire"]`). Pending `AUTH-01`. Control: `external_tests.rs`. |
+| 44 | `NATIVE-EXTERNAL-UNICODE-IDENT` | Native | `external_dependency_scope` | **Replaced (equiv; `AUTH-01`)** | `EXTERNAL-UNICODE-IDENT` (`decided_by: agent`) | Identical scope (`unicode_ident` -> `["native.archkeel_contract"]`). Pending `AUTH-01`. Control: `external_tests.rs`. |
+| 45 | `NATIVE-EXTERNAL-TREE-SITTER-LANGUAGE` | Native | `external_dependency_scope` | **Replaced (equiv; `AUTH-01`)** | `EXTERNAL-TREE-SITTER-LANGUAGE` (`decided_by: agent`) | Equivalent prefix scope (`native.archkeel_dart_grammar` already covered `.cargo_toml`, `external.rs:56`). Pending `AUTH-01`. Control: `external_tests.rs`. |
+| 46 | `NATIVE-EXTERNAL-SERDE-JSON` | Native | `external_dependency_scope` | **Replaced (stronger; `AUTH-01`)** | `EXTERNAL-SERDE-JSON` (`decided_by: agent`) | Narrowed from 12 crates to 11 (removed `native.archkeel_model`). Pending `AUTH-01` owner re-authorization. Control: `external_tests.rs`. |
+| 47 | `NATIVE-EXTERNAL-SHA2` | Native | `external_dependency_scope` | **Replaced (stronger; `AUTH-01`)** | `EXTERNAL-SHA2` (`decided_by: agent`) | Narrowed from 8 crates (11 entries) to 3 whole crates (`build_support`, `contract`, `facts`; removed `python`, `report`, `rust`, `snapshot`, `store`). Pending `AUTH-01`. Control: `external_tests.rs`. |
+| 48 | `NATIVE-EXTERNAL-SCHEMARS` | Native | `external_dependency_scope` | **Weakened (crate-widened)** | `EXTERNAL-SCHEMARS` (`decided_by: agent`) | **Widened 4 -> 6 crates** without owner authorization: added `native.archkeel_contract` and `native.archkeel_eval` (`28c2b0bb6`). Requires owner review/narrowing via MCP `set_rule` or explicit `AUTH-01` approval. |
+| 49 | `NATIVE-EXTERNAL-SERDE` | Native | `external_dependency_scope` | **Weakened (crate-widened)** | `EXTERNAL-SERDE` (`decided_by: agent`) | **Widened 8 whole + 1 SCIP-only -> 12 whole crates** without owner authorization: added `native.archkeel_collect`, `native.archkeel_eval`, `native.archkeel_typescript_collector` and widened `native.archkeel_rust_collector` from 4 SCIP submodules to whole crate (`28c2b0bb6`). Requires owner review/narrowing via MCP `set_rule` or `AUTH-01` approval. |
+| 50 | `NATIVE-EXTERNAL-TREE-SITTER` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-TREE-SITTER` (`decided_by: agent`) | Same 2 owning crates (`dart`, `typescript`), widened from 75 explicit submodule entries to 2 whole-crate prefixes + `decided_by: agent`. Owner narrows via `set_rule` or approves crate scope (`AUTH-01`). |
+| 51 | `NATIVE-EXTERNAL-TREE-SITTER-TYPESCRIPT` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-TREE-SITTER-TYPESCRIPT` (`decided_by: agent`) | Same crate (`typescript`), widened from 2 submodules (`.syntax`, `.cargo_toml`) to whole crate + `decided_by: agent`. High-value confinement candidate for `set_rule`. |
+| 52 | `NATIVE-EXTERNAL-SYN` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-SYN` (`decided_by: agent`) | Same crate (`rust`), widened from 10 submodules to whole crate + `decided_by: agent`. |
+| 53 | `NATIVE-EXTERNAL-RUFF-PYTHON-PARSER` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-RUFF-PYTHON-PARSER` (`decided_by: agent`) | Same crate (`python`), widened from 4 submodules (`.parse`, `.parse.expressioncheck`, `.parse.limits`, `.cargo_toml`) to whole crate + `decided_by: agent`. High-value confinement candidate for `set_rule`. |
+| 54 | `NATIVE-EXTERNAL-RUFF-PYTHON-AST` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-RUFF-PYTHON-AST` (`decided_by: agent`) | Same crate (`python`), widened from 72 submodules to whole crate + `decided_by: agent`. |
+| 55 | `NATIVE-EXTERNAL-TOML` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-TOML` (`decided_by: agent`) | Same 2 crates (`collect`, `python`), widened from 5 submodules (`collect.{config,entry_points,cargo_toml}`, `python.{requirement,cargo_toml}`) to whole crates + `decided_by: agent`. High-value confinement candidate for `set_rule`. |
+| 56 | `NATIVE-EXTERNAL-PROC-MACRO2` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-PROC-MACRO2` (`decided_by: agent`) | Same crate (`rust`), widened from 9 submodules to whole crate + `decided_by: agent`. |
+| 57 | `NATIVE-EXTERNAL-RUFF-TEXT-SIZE` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-RUFF-TEXT-SIZE` (`decided_by: agent`) | Same crate (`python`), widened from 33 submodules to whole crate + `decided_by: agent`. |
+| 58 | `NATIVE-EXTERNAL-SAPHYR` | Native | `external_dependency_scope` | **Weakened (submod->crate)** | `EXTERNAL-SAPHYR` (`decided_by: agent`) | Same crate (`dart`), widened from 3 submodules (`.import_survey.{pubspec_keys,workspace}`, `.cargo_toml`) to whole crate + `decided_by: agent`. High-value confinement candidate for `set_rule`. |
+| 59 | `NATIVE-NEUTRAL-STORE-NO-PROFILE` | Native | `forbidden_dependency` | **Preserved** | `NATIVE-NEUTRAL-STORE-NO-PROFILE` (`decided_by: architect`) | Byte-for-byte identical (Cut A, AD-668, AD-924). |
+| 60 | `NATIVE-NEUTRAL-MODEL-NO-PROFILE` | Native | `forbidden_dependency` | **Preserved** | `NATIVE-NEUTRAL-MODEL-NO-PROFILE` (`decided_by: architect`) | Byte-for-byte identical (Cut A, AD-668, AD-924). |
+| 61 | `NATIVE-NEUTRAL-EVAL-NO-PROFILE` | Native | `forbidden_dependency` | **Preserved** | `NATIVE-NEUTRAL-EVAL-NO-PROFILE` (`decided_by: architect`) | Byte-for-byte identical (Cut A, AD-668, AD-924). |
+| 62 | `NATIVE-NEUTRAL-REPORT-NO-PROFILE` | Native | `forbidden_dependency` | **Preserved** | `NATIVE-NEUTRAL-REPORT-NO-PROFILE` (`decided_by: architect`) | Byte-for-byte identical (Cut A, AD-668, AD-924). |
+| 63 | `NATIVE-NEUTRAL-CORE-NO-PROFILE` | Native | `forbidden_dependency` | **Preserved** | `NATIVE-NEUTRAL-CORE-NO-PROFILE` (`decided_by: architect`) | Byte-for-byte identical (Cut A, AD-668, AD-924). |
+| 64 | `NATIVE-PUBLIC-HAS-A-USER` | Native | `unused_public` | **Preserved** | `NATIVE-PUBLIC-HAS-A-USER` (`decided_by: architect`) | Byte-for-byte identical (`source: "native"`, `item_kinds: [function, constant, static_constant]`). |
+| 65 | `NATIVE-FILE-SIZE` | Native | `file_size` | **Preserved** | `NATIVE-FILE-SIZE` (`decided_by: architect`) | `max_lines: 500`. Dropped dead globs `crates/**/*.rs` and `native/report/assets/**/*` because both directories no longer exist (legacy HTML report assets retired under AD-3237); zero live Native files excluded. |
+| 66 | `NATIVE-PY-SYMBOLS-NO-SURVEY` | Native | `forbidden_dependency` | **Retired (owner decision)** | — (module deleted) | `native.archkeel_python_collector.symbols` -> `native.archkeel_python_collector.survey`. `native/python/src/symbols/` was deleted by explicit owner decision of 2026-12-01 (`77f892a4a`, updating AD-377/AD-396/`docs/architecture/native.md`); previously deduplicated under AD-2350 (`20203d4e5`). |
+| 67 | `NATIVE-PY-UNPARSE-NO-SYMBOLS` | Native | `forbidden_dependency` | **Retired (owner decision)** | — (module deleted) | `native.archkeel_python_collector.unparse` -> `native.archkeel_python_collector.symbols`. `native/python/src/symbols/` was deleted by explicit owner decision of 2026-12-01 (`77f892a4a`, updating AD-377/AD-396/`docs/architecture/native.md`); previously deduplicated under AD-2350 (`20203d4e5`). |
+| 68 | `NATIVE-PY-MODULE-NO-SYMBOLS` | Native | `forbidden_dependency` | **Retired (owner decision)** | — (module deleted) | `native.archkeel_python_collector.module` -> `native.archkeel_python_collector.symbols`. `native/python/src/symbols/` was deleted by explicit owner decision of 2026-12-01 (`77f892a4a`, updating AD-377/AD-396/`docs/architecture/native.md`); previously deduplicated under AD-2350 (`20203d4e5`). |
+| 69 | `NATIVE-PY-TREE-NO-SYMBOLS` | Native | `forbidden_dependency` | **Retired (owner decision)** | — (module deleted) | `native.archkeel_python_collector.pyast` -> `native.archkeel_python_collector.symbols`. `native/python/src/symbols/` was deleted by explicit owner decision of 2026-12-01 (`77f892a4a`, updating AD-377/AD-396/`docs/architecture/native.md`); previously deduplicated under AD-2350 (`20203d4e5`). |
+| 70 | `NATIVE-PY-PARSE-NO-SYMBOLS` | Native | `forbidden_dependency` | **Retired (owner decision)** | — (module deleted) | `native.archkeel_python_collector.parse` -> `native.archkeel_python_collector.symbols`. `native/python/src/symbols/` was deleted by explicit owner decision of 2026-12-01 (`77f892a4a`, updating AD-377/AD-396/`docs/architecture/native.md`); previously deduplicated under AD-2350 (`20203d4e5`). |
+| 71 | `NATIVE-PY-UNPARSE-NO-SURVEY` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.unparse` -> `native.archkeel_python_collector.survey` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 72 | `NATIVE-PY-MODULE-NO-SURVEY` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.module` -> `native.archkeel_python_collector.survey` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 73 | `NATIVE-PY-MODULE-NO-UNPARSE` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.module` -> `native.archkeel_python_collector.unparse` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 74 | `NATIVE-PY-TREE-NO-SURVEY` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.pyast` -> `native.archkeel_python_collector.survey` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 75 | `NATIVE-PY-TREE-NO-UNPARSE` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.pyast` -> `native.archkeel_python_collector.unparse` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 76 | `NATIVE-PY-PARSE-NO-SURVEY` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.parse` -> `native.archkeel_python_collector.survey` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 77 | `NATIVE-PY-PARSE-NO-UNPARSE` | Native | `forbidden_dependency` | **Missing (restore)** | — (lost in 2-step regression: AD-2350 + python 6->1 collapse) | `native.archkeel_python_collector.parse` -> `native.archkeel_python_collector.unparse` (`include_type_checking: true`). Removed under AD-2350 (`20203d4e5`, proven by deleted `test_a_forbidden_survey_import_fails_complete_requires` in `7a29f9d21`) only while `native/python` had 6 sub-components; collapsing `native/python` into 1 crate node (`ea1bca38a`) left this edge completely unguarded while both modules still exist (0 live violations). Restore via MCP `add_rule`. |
+| 78 | `NATIVE-NO-EVAL-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_eval` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 79 | `NATIVE-NO-MODEL-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_model` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 80 | `NATIVE-NO-MODEL-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_model` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 81 | `NATIVE-NO-CONTRACT-TO-MODEL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_contract` -> `native.archkeel_model`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 82 | `NATIVE-NO-CONTRACT-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_contract` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 83 | `NATIVE-NO-CONTRACT-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_contract` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 84 | `NATIVE-NO-CONTRACT-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_contract` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 85 | `NATIVE-NO-MODEL-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_model` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 86 | `NATIVE-NO-EVAL-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_eval` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 87 | `NATIVE-NO-REPORT-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_report` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 88 | `NATIVE-NO-CORE-TO-TYPESCRIPT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_core` -> `native.archkeel_typescript_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 89 | `NATIVE-NO-EVAL-TO-TYPESCRIPT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_eval` -> `native.archkeel_typescript_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 90 | `NATIVE-NO-MODEL-TO-TYPESCRIPT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_model` -> `native.archkeel_typescript_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 91 | `NATIVE-NO-REPORT-TO-TYPESCRIPT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_report` -> `native.archkeel_typescript_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 92 | `NATIVE-NO-CORE-TO-RUST` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_core` -> `native.archkeel_rust_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 93 | `NATIVE-NO-EVAL-TO-RUST` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_eval` -> `native.archkeel_rust_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 94 | `NATIVE-NO-MODEL-TO-RUST` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_model` -> `native.archkeel_rust_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 95 | `NATIVE-NO-REPORT-TO-RUST` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_report` -> `native.archkeel_rust_collector`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 96 | `NATIVE-NO-EVAL-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_eval` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 97 | `NATIVE-NO-MODEL-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_model` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 98 | `NATIVE-NO-REPORT-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_report` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 99 | `NATIVE-NO-COLLECT-TO-CONTRACT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_collect` -> `native.archkeel_contract`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 100 | `NATIVE-NO-COLLECT-TO-MODEL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_collect` -> `native.archkeel_model`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 101 | `NATIVE-NO-COLLECT-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_collect` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 102 | `NATIVE-NO-COLLECT-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_collect` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 103 | `NATIVE-NO-COLLECT-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_collect` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 104 | `NATIVE-NO-TYPESCRIPT-TO-STORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_typescript_collector` -> `native.archkeel_store`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 105 | `NATIVE-NO-TYPESCRIPT-TO-MODEL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_typescript_collector` -> `native.archkeel_model`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 106 | `NATIVE-NO-TYPESCRIPT-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_typescript_collector` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 107 | `NATIVE-NO-TYPESCRIPT-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_typescript_collector` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 108 | `NATIVE-NO-TYPESCRIPT-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_typescript_collector` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 109 | `NATIVE-NO-TYPESCRIPT-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_typescript_collector` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 110 | `NATIVE-NO-RUST-TO-STORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_rust_collector` -> `native.archkeel_store`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 111 | `NATIVE-NO-RUST-TO-MODEL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_rust_collector` -> `native.archkeel_model`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 112 | `NATIVE-NO-RUST-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_rust_collector` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 113 | `NATIVE-NO-RUST-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_rust_collector` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 114 | `NATIVE-NO-RUST-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_rust_collector` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 115 | `NATIVE-NO-RUST-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_rust_collector` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 116 | `NATIVE-NO-PYTHON-TO-STORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_python_collector` -> `native.archkeel_store`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 117 | `NATIVE-NO-PYTHON-TO-MODEL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_python_collector` -> `native.archkeel_model`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 118 | `NATIVE-NO-PYTHON-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_python_collector` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 119 | `NATIVE-NO-PYTHON-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_python_collector` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 120 | `NATIVE-NO-PYTHON-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_python_collector` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 121 | `NATIVE-NO-PYTHON-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_python_collector` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 122 | `NATIVE-NO-DART-TO-STORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_dart_collector` -> `native.archkeel_store`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 123 | `NATIVE-NO-DART-TO-MODEL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_dart_collector` -> `native.archkeel_model`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 124 | `NATIVE-NO-DART-TO-EVAL` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_dart_collector` -> `native.archkeel_eval`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 125 | `NATIVE-NO-DART-TO-REPORT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_dart_collector` -> `native.archkeel_report`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 126 | `NATIVE-NO-DART-TO-CORE` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_dart_collector` -> `native.archkeel_core`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+| 127 | `NATIVE-NO-DART-TO-COLLECT` | Native | `forbidden_dependency` | **Replaced (equiv; AD-2350)** | `REQUIRES` (`decided_by: architect`) | `native.archkeel_dart_collector` -> `native.archkeel_collect`. Deduplicated under **AD-2350** (`20203d4e5`, accepted 2026-12-01). Both endpoints remain distinct crate components with **no** `requires` grant between them in `944b7c390`, and `REQUIRES` defaults to `include_type_checking: true` (`structure.rs:57`). Control: `scan_parts_mixed_tests.rs::default_deny_*` + `written_doors_soundness_tests.rs`. |
+
+---
+
 ## Historical verified snapshot (2026-12-08, `222a9a35a` — preserved for traceability)
 
 Evidence checked on the source branch heads and against `cutover/v6` at `222a9a35a`.
