@@ -64,7 +64,7 @@ pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
 pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
     let contract = model.contract();
     let mut limits = Vec::new();
-    for evidence in rule_evidence(model, rule) {
+    for evidence in non_written_evidence(model, rule) {
         let mut found = own_limit(rule, evidence);
         found.extend(
             symbol_readers(contract, rule)
@@ -78,6 +78,29 @@ pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
         }
     }
     limits
+}
+
+/// True when `rule` reads written doors across every profile in its scope (single-profile Rust).
+pub(crate) fn all_written_doors(model: &Model, rule: &Rule) -> bool {
+    let ev = rule_evidence(model, rule);
+    !ev.is_empty() && ev.iter().all(|g| g.written_doors().is_some())
+}
+
+/// The profiles of `rule_evidence` whose coverage comes from syntax/observation sources rather
+/// than compiler `written_doors`. For `CompleteRequires` and `InterfaceBoundary`, profiles with
+/// `written_doors` are evaluated via `Source::WrittenDoors` + `Source::PairGaps`, while any other
+/// profile in a mixed system still requires its own observation, limit, gap, and dynamic-import
+/// proofs.
+pub(crate) fn non_written_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph> {
+    let evidence = rule_evidence(model, rule);
+    if matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_)) {
+        evidence
+            .into_iter()
+            .filter(|graph| graph.written_doors().is_none())
+            .collect()
+    } else {
+        evidence
+    }
 }
 
 /// The graph of each profile that the rule reads: the profiles of the modules in the rule's
@@ -102,12 +125,62 @@ pub(crate) fn rule_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph>
             graph.evidence_under(rule.source().as_text())
         }
         Rule::NoComponentCycles(rule) => cycle_evidence(model, rule),
+        Rule::SignatureConformity(_) => signature_evidence(model),
         Rule::ForbiddenDependency(_)
         | Rule::ExternalDependencyScope(_)
         | Rule::CompleteRequires(_)
-        | Rule::InterfaceBoundary(_)
-        | Rule::SignatureConformity(_) => graph.evidence_all(),
+        | Rule::InterfaceBoundary(_) => graph.evidence_all(),
     }
+}
+
+fn signature_evidence(model: &Model) -> Vec<&Graph> {
+    let graph = model.graph();
+    if !graph.is_mixed() {
+        return vec![graph];
+    }
+    let declared = model.declared_signatures();
+    if declared.is_empty() || declared.iter().any(|sig| sig.binding.is_none()) {
+        return graph.evidence_all();
+    }
+    let prefixes = declared.iter().filter_map(|sig| {
+        sig.binding
+            .as_deref()
+            .map(|binding| binding.split(':').next().unwrap_or(binding))
+    });
+    evidence_under_all(graph, prefixes)
+}
+
+fn push_graph<'g>(found: &mut Vec<&'g Graph>, evidence: &'g Graph) {
+    if found.iter().all(|known| !std::ptr::eq(*known, evidence)) {
+        found.push(evidence);
+    }
+}
+
+fn component_evidence<'g>(
+    model: &'g Model,
+    cid: archkeel_model::ComponentId,
+    component: &Component,
+    found: &mut Vec<&'g Graph>,
+) -> bool {
+    let graph = model.graph();
+    let mut any = false;
+    let owned_modules = graph
+        .module_rows()
+        .filter(|(mid, module)| {
+            model.owner(*mid) == Some(cid) || archkeel_model::claims(component, module.name())
+        })
+        .filter_map(|(_, module)| graph.evidence_of(module.name()));
+    for evidence in owned_modules {
+        any = true;
+        push_graph(found, evidence);
+    }
+    for exact in component.exact_modules() {
+        any = true;
+        for evidence in graph.evidence_under(exact.as_text()) {
+            push_graph(found, evidence);
+        }
+    }
+    any
 }
 
 fn cycle_evidence<'g>(
@@ -121,18 +194,24 @@ fn cycle_evidence<'g>(
     if !graph.is_mixed() {
         return vec![graph];
     }
-    let mut prefixes = Vec::new();
-    for (_, component) in model.components().iter() {
+    let mut found: Vec<&'g Graph> = Vec::new();
+    let mut matched = false;
+    for (cid, component) in model.components().iter() {
         if !labels.contains(component.label()) {
             continue;
         }
-        let exact = component.exact_modules();
-        if exact.is_empty() {
+        matched = true;
+        if component.lifecycle() == &Some(archkeel_contract::Lifecycle::Planned)
+            || !component_evidence(model, cid, component, &mut found)
+        {
             return graph.evidence_all();
         }
-        prefixes.extend(exact.iter().map(|entry| entry.as_text()));
     }
-    evidence_under_all(graph, prefixes)
+    if !matched || found.is_empty() {
+        graph.evidence_all()
+    } else {
+        found
+    }
 }
 
 fn evidence_under_all<'g, 'p>(
@@ -275,7 +354,7 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
 pub(crate) fn stated_holds(model: &Model, rule: &Rule) -> Vec<String> {
     let contract = model.contract();
     let mut held: Vec<String> = Vec::new();
-    for evidence in rule_evidence(model, rule) {
+    for evidence in non_written_evidence(model, rule) {
         let stated = evidence
             .observed()
             .profile_limits()

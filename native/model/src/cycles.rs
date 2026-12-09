@@ -75,9 +75,13 @@ pub(crate) fn compiled<'a>(
     settings: &crate::settings::Settings,
     configurations: impl Iterator<Item = &'a [Import]>,
 ) -> Vec<Cycle> {
+    let module_packages: HashMap<&str, &str> = files
+        .iter()
+        .map(|file| (file.module.as_str(), file.package.as_str()))
+        .collect();
     let mut found = Vec::new();
     for imports in configurations {
-        let (me, pe) = crate::edges::both(files, imports, settings);
+        let (me, pe) = crate::edges::for_cycles(&module_packages, imports, settings);
         let mm = crate::topology::modules(modules, &me, &[]);
         let pm = crate::topology::packages(packages, &pe);
         found.extend(cycles(modules, packages, (&mm, &me), (&pm, &pe)));
@@ -85,6 +89,24 @@ pub(crate) fn compiled<'a>(
     found.sort_by(|a, b| a.id.cmp(&b.id));
     found.dedup_by(|a, b| a.id == b.id);
     found
+}
+
+/// Derive module and package cycles directly from `imports`, resolving facade re-exports via
+/// `edges::for_cycles` while keeping the graph's reported topology edges untouched.
+pub(crate) fn from_imports(
+    modules: &Table<ModuleId, Module>,
+    packages: &Table<PackageId, Package>,
+    imports: &[Import],
+    settings: &crate::settings::Settings,
+) -> Vec<Cycle> {
+    let module_packages: HashMap<&str, &str> = modules
+        .iter()
+        .filter_map(|(_, row)| Some((row.name(), packages.get(row.package())?.name())))
+        .collect();
+    let (me, pe) = crate::edges::for_cycles(&module_packages, imports, settings);
+    let mm = crate::topology::modules(modules, &me, &[]);
+    let pm = crate::topology::packages(packages, &pe);
+    cycles(modules, packages, (&mm, &me), (&pm, &pe))
 }
 
 /// The module cycles and the package cycles, sorted by id.
@@ -173,3 +195,7 @@ fn backed(mut cycle: Cycle, module_cycles: &[Cycle], package_of: &HashMap<&str, 
 #[cfg(test)]
 #[path = "cycles_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "facade_cycle_tests.rs"]
+mod facade_cycle_tests;

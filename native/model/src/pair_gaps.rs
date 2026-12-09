@@ -54,10 +54,14 @@ impl PairGap {
 fn endpoints<'g>(
     gaps: &'g [ObservedPairGap],
     imports: &'g [Import],
+    modules: &'g HashSet<&'g str>,
 ) -> impl Iterator<Item = (&'g str, &'g str)> {
     imports
         .iter()
-        .map(|import| (import.source_module(), import.target_module()))
+        .filter_map(move |import| {
+            let target = crate::edges::semantic_target(import, |name| modules.contains(name))?;
+            Some((import.source_module(), target))
+        })
         .chain(
             gaps.iter()
                 .map(|gap| (gap.source.as_str(), gap.target.as_str())),
@@ -73,7 +77,7 @@ pub(crate) fn measure_module_cycles(
     if gaps.is_empty() {
         return;
     }
-    let edges = endpoints(gaps, imports).collect();
+    let edges = endpoints(gaps, imports, modules).collect();
     let cycles = cycles(&edges, |name| {
         modules.contains(name).then(|| name.to_owned())
     });
@@ -105,7 +109,7 @@ pub(crate) fn pairs(components: &Table<ComponentId, Component>, graph: &Graph) -
             .entry(name)
             .or_insert_with(|| owner_of(components, name))
     };
-    let component_edges = endpoints(gaps, graph.imports())
+    let component_edges = endpoints(gaps, graph.imports(), &modules)
         .filter_map(|(from, to)| Some((owner(from)?, owner(to)?)))
         .filter(|(from, to)| from != to)
         .collect();

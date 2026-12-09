@@ -120,6 +120,11 @@ impl Observed {
             .is_some_and(|inventory| !inventory.complete)
     }
 
+    /// Whether this profile reports page-load observations.
+    pub fn has_page_loads(&self) -> bool {
+        self.page_loads.is_some()
+    }
+
     /// The gap IDs of unresolved loader sites.
     pub fn runtime_load_gaps(&self) -> &[String] {
         &self.runtime_load_gaps

@@ -11,7 +11,9 @@ use crate::dropped_gaps;
 use crate::pair_reads::reads;
 use crate::proof::{self, Scope};
 use crate::receipts;
-use crate::scope_receipt::{dynamic_imports, identity, pair_holds, receipt, rescued, scan_roots};
+use crate::scope_receipt::{
+    dynamic_imports, identity, pair_holds, receipt, rescued, scan_roots_for,
+};
 use archkeel_model::{Cause, Held, Model, Part, Reason};
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
@@ -94,8 +96,8 @@ struct Carry {
 /// The sources of a subject, in order.
 fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
     match subject {
-        Subject::Rule(Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
-            if model.graph().written_door_sets().next().is_some() =>
+        Subject::Rule(rule @ (Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_)))
+            if crate::limits::all_written_doors(model, rule) =>
         {
             &[Source::Foreign, Source::WrittenDoors, Source::PairGaps]
         }
@@ -227,7 +229,9 @@ fn read(
         }
         Source::ScopedGaps => scoped_gaps(model, subject),
         Source::PageLoads => match subject {
-            Subject::Rule(rule) if !crate::gap_effects::reads_page_loads(model, rule) => Ok(()),
+            Subject::Rule(rule) if !crate::gap_effects::reads_profile_page_loads(model, rule) => {
+                Ok(())
+            }
             Subject::Run(RunCoverage::Written) => Ok(()),
             _ => crate::gap_effects::page_load_hold(model).map_or(Ok(()), Err),
         },
@@ -251,17 +255,20 @@ fn foreign(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
 }
 
 fn interface_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
-    let Subject::Rule(Rule::InterfaceBoundary(rule)) = subject else {
+    let Subject::Rule(full_rule @ Rule::InterfaceBoundary(rule)) = subject else {
         return;
     };
     use archkeel_facts::envelope::LimitSupport;
     use archkeel_model::{InterfaceGap, InterfaceHold};
-    if !model.graph().every_profile(|graph| {
-        graph
-            .observed()
-            .profile_limits()
-            .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
-    }) {
+    if !crate::limits::non_written_evidence(model, full_rule)
+        .iter()
+        .all(|graph| {
+            graph
+                .observed()
+                .profile_limits()
+                .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
+        })
+    {
         carry.holds.push(Reason::Interface(InterfaceHold::bare(
             InterfaceGap::PublicationSurface,
         )));
@@ -405,18 +412,17 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
             .then(|| Cause::Receipt(archkeel_model::Authority::TrojanHorseReach.hold()).into()),
         )
         .collect();
+    let roots = || scan_roots_for(model, &evidence);
     let outside = crate::needed::needed(rule)
-        .map(|needed| receipts::coverage(model, scan_roots(model), needed))
+        .map(|needed| receipts::coverage(model, roots(), needed))
         .unwrap_or_default();
     match rule {
         Rule::NoComponentCycles(cycle) => {
             carry
                 .holds
-                .extend(receipts::cycle(model, cycle, scan_roots(model)))
+                .extend(receipts::cycle(model, cycle, &evidence, roots()))
         }
-        Rule::InterfaceBoundary(_) => carry
-            .holds
-            .extend(receipts::interface(model, scan_roots(model))),
+        Rule::InterfaceBoundary(_) => carry.holds.extend(receipts::interface(model, roots())),
         Rule::FileSize(rule) => carry
             .holds
             .extend(crate::scope_receipt::file_size_receipt(model, rule)),
@@ -427,9 +433,10 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 }),
             );
             if matches!(rule, Rule::CompleteRequires(_)) {
+                let non_written = crate::limits::non_written_evidence(model, rule);
                 carry
                     .holds
-                    .extend(receipts::requires(model, scan_roots(model)));
+                    .extend(receipts::requires(model, &non_written, roots()));
             }
         }
         _ => carry.holds.extend(receipt(model, rule)),

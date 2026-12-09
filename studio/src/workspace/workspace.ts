@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, VerificationSummary, Workspace } from "./contracts.js";
-import { fetchSearch, fetchVerification } from "../api/studio-api.js";
+import type { FacetId, VerificationRows, VerificationSummary, Workspace } from "./contracts.js";
+import { fetchPreviousVerification, fetchSearch, fetchVerification } from "../api/studio-api.js";
 import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
@@ -13,6 +13,10 @@ import {
 
 const searchLimit = 50;
 const definitionFailed = "Could not open the published type definition.";
+const emptyVerificationRows: VerificationRows = {
+  findings: [], gaps: [], unknown: [], premises: [], rules: [],
+};
+type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
 
 export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspace {
   const { kind, contract_revision: revision } = artifact;
@@ -23,7 +27,14 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeRequest, setTreeRequest] = useState(0);
   const [positions, setPositions] = useState<CardPositions>(new Map());
-  const [verificationSummary, setVerificationSummary] = useState<VerificationSummary | null>(null);
+  const [verificationHead, setVerificationHead] = useState<VerificationPage | null>(null);
+  const [verificationRows, setVerificationRows] = useState<VerificationRows>(emptyVerificationRows);
+  const [verificationNext, setVerificationNext] = useState<string | null>(null);
+  const [verificationPrevious, setVerificationPrevious] = useState<VerificationPage | null>(null);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [verificationRequest, setVerificationRequest] = useState<{
+    snapshot: string; cursor: string; attempt: number;
+  } | null>(null);
   const {
     request, lookup, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, entity, reveal, back,
     revealError,
@@ -32,43 +43,110 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
 
+  // One verification fetch per snapshot id; toggling Story <-> Explore keeps the loaded result.
   useEffect(() => {
-    if (!active || kind !== "verification" || !snapshotId || observedOnly) {
-      setVerificationSummary(null);
+    setVerificationHead(null);
+    setVerificationRows(emptyVerificationRows);
+    setVerificationNext(null);
+    setVerificationPrevious(null);
+    setVerificationError(null);
+    if (kind !== "verification" || !snapshotId || observedOnly) {
+      setVerificationRequest(null);
+      return;
+    }
+    setVerificationRequest({ snapshot: snapshotId, cursor: "", attempt: 0 });
+  }, [kind, observedOnly, snapshotId]);
+
+  useEffect(() => {
+    if (!verificationRequest) return;
+    let current = true;
+    const { cursor } = verificationRequest;
+    setVerificationError(null);
+    void fetchVerification(cursor || undefined).then(
+      page => {
+        if (!current) return;
+        if (!cursor) setVerificationHead(page);
+        const more = page.verification;
+        setVerificationRows(previous => ({
+          findings: [...(cursor ? previous.findings : []), ...(more?.findings ?? [])],
+          gaps: [...(cursor ? previous.gaps : []), ...(more?.gaps ?? [])],
+          unknown: [...(cursor ? previous.unknown : []), ...(more?.unknown ?? [])],
+          premises: [...(cursor ? previous.premises : []), ...(more?.premises ?? [])],
+          rules: [...(cursor ? previous.rules : []), ...(more?.rules ?? [])],
+        }));
+        setVerificationNext(page.next_cursor);
+      },
+      (reason: unknown) => {
+        if (current) setVerificationError(reason instanceof Error ? reason.message : "The verification request failed.");
+      },
+    );
+    return () => { current = false; };
+  }, [verificationRequest]);
+
+  // The run before this one stays inspectable as history only when the server reports a previous run.
+  useEffect(() => {
+    if (!verificationHead?.has_previous) {
+      setVerificationPrevious(null);
       return;
     }
     let current = true;
+    void fetchPreviousVerification().then(
+      page => { if (current) setVerificationPrevious(page); },
+      () => { if (current) setVerificationPrevious(null); },
+    );
+    return () => { current = false; };
+  }, [verificationHead]);
+
+  const verificationSummary = useMemo<VerificationSummary | null>(() => {
+    if (kind !== "verification" || !snapshotId || observedOnly || !verificationHead) return null;
+    const v = verificationHead.verification;
+    if (verificationHead.kind === "discovery" || v === null) return null;
+    const evaluated = v.revision.contract_revision ?? null;
+    const unknownIdentity = !verificationHead.identity_known || !evaluated;
+    const shownKind = unknownIdentity && verificationHead.kind === "current" ? "historical" : verificationHead.kind;
     const parts = (artifact.identity?.parts ?? [])
       .map(entry => entry.part)
       .filter((part): part is string => typeof part === "string" && part.length > 0);
-    void fetchVerification().then(
-      page => {
-        if (!current) return;
-        const v = page.verification;
-        if (page.kind === "discovery" || v === null) {
-          setVerificationSummary(null);
-          return;
-        }
-        const evaluated = v.revision.contract_revision ?? null;
-        const unknownIdentity = !page.identity_known || !evaluated;
-        const shownKind = unknownIdentity && page.kind === "current" ? "historical" : page.kind;
-        setVerificationSummary({
-          status: v.status,
-          kind: shownKind,
-          freshness: page.freshness,
-          scope: v.scope,
-          parts,
-          contractRevision: evaluated,
-          snapshot: snapshotId,
-          counts: v.counts,
-          findingsCount: v.findings_count,
-          gapsCount: v.gaps_count,
-        });
-      },
-      () => { if (current) setVerificationSummary(null); },
-    );
-    return () => { current = false; };
-  }, [active, artifact.identity, kind, observedOnly, snapshotId]);
+    return {
+      status: v.status,
+      kind: shownKind,
+      freshness: verificationHead.freshness,
+      scope: v.scope,
+      parts,
+      contractRevision: evaluated,
+      snapshot: snapshotId,
+      counts: v.counts,
+      findingsCount: v.findings_count,
+      gapsCount: v.gaps_count,
+    };
+  }, [artifact.identity, kind, observedOnly, snapshotId, verificationHead]);
+
+  const loadMoreVerification = useCallback(() => {
+    if (!snapshotId || !verificationNext) return;
+    setVerificationRequest(previous => ({
+      snapshot: snapshotId, cursor: verificationNext, attempt: (previous?.attempt ?? 0) + 1,
+    }));
+  }, [snapshotId, verificationNext]);
+
+  const retryVerification = useCallback(() => {
+    if (!snapshotId || kind !== "verification" || observedOnly) return;
+    setVerificationRequest(previous => ({
+      snapshot: snapshotId, cursor: "", attempt: (previous?.attempt ?? 0) + 1,
+    }));
+  }, [kind, observedOnly, snapshotId]);
+
+  const verification = useMemo(() => ({
+    head: verificationHead,
+    rows: verificationRows,
+    nextCursor: verificationNext,
+    previous: verificationPrevious,
+    error: verificationError,
+    loadMore: loadMoreVerification,
+    retry: retryVerification,
+  }), [
+    verificationHead, verificationRows, verificationNext, verificationPrevious,
+    verificationError, loadMoreVerification, retryVerification,
+  ]);
 
   useEffect(() => {
     if (!active || tree) return;
@@ -131,7 +209,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const design = useDesignData({ mode, response, scope, tree, treeError, view, revision });
 
   return {
-    artifact: kind, revision, verificationSummary, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
+    artifact: kind, revision, verificationSummary, verification, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
     design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,

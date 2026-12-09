@@ -35,6 +35,10 @@ pub(crate) struct Phases {
 
 impl Phases {
     /// The evaluation and rendering phases between the supplied monotonic times.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "exercised directly by phase timing unit tests")
+    )]
     pub(crate) fn evaluation(
         start: Option<Duration>,
         render: Option<Duration>,
@@ -43,10 +47,29 @@ impl Phases {
         Phases {
             evaluate: render
                 .zip(start)
-                .map_or(Duration::ZERO, |(end, start)| end - start),
+                .map_or(Duration::ZERO, |(end, start)| end.saturating_sub(start)),
             render: end
                 .zip(render)
-                .map_or(Duration::ZERO, |(end, start)| end - start),
+                .map_or(Duration::ZERO, |(end, start)| end.saturating_sub(start)),
+            ..Phases::default()
+        }
+    }
+
+    /// Evaluation and join phases between `start` and `render`.
+    ///
+    /// `join` ran strictly inside `[start, render]`, so subtracting it from `evaluate` preserves
+    /// disjoint phase boundaries and avoids double counting.
+    pub(crate) fn evaluated_with_join(
+        start: Option<Duration>,
+        render: Option<Duration>,
+        join: Duration,
+    ) -> Phases {
+        let total = render
+            .zip(start)
+            .map_or(Duration::ZERO, |(end, start)| end.saturating_sub(start));
+        Phases {
+            evaluate: total.saturating_sub(join),
+            join,
             ..Phases::default()
         }
     }

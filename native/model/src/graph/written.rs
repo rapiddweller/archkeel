@@ -4,12 +4,13 @@
 
 //! Bind compiler sites to the evidence used by a direction violation.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use archkeel_facts::door::{Binding, Site, Use, WrittenSites};
-use archkeel_facts::envelope::FileFact;
+use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::{ImportFact, Section};
 
 use crate::imports::{Import, Published, Resolved};
 
@@ -95,32 +96,43 @@ impl DoorInventory {
         self.configurations().flat_map(|(_, sites)| sites)
     }
 
-    pub(super) fn project(
-        &self,
-        files: &[FileFact],
-        output: &mut Vec<Import>,
-    ) -> Vec<Range<usize>> {
-        let packages: HashMap<&str, &str> = files
+    pub(crate) fn project(&self, facts: &Facts, output: &mut Vec<Import>) -> Vec<Range<usize>> {
+        let packages: HashMap<&str, &str> = facts
+            .files
             .iter()
             .map(|file| (file.module.as_str(), file.package.as_str()))
             .collect();
-        let for_graph = |mut import: Import| {
-            if let Some(package) = packages.get(import.source_module()) {
-                import.source_package = (*package).to_owned();
-            }
-            if let Some(package) = packages.get(import.target_module()) {
-                import.target_package = (*package).to_owned();
-            }
-            import
-        };
-        self.configurations()
-            .map(|(_, sites)| {
+        let reexports = ReexportIndex::of(facts);
+        let for_graph =
+            |mut import: Import, is_entry: bool, publications: &HashSet<(&str, &str)>| {
+                if let Some(package) = packages.get(import.source_module()) {
+                    import.source_package = (*package).to_owned();
+                }
+                if let Some(package) = packages.get(import.target_module()) {
+                    import.target_package = (*package).to_owned();
+                }
+                if is_entry && reexports.marks_reexport(&import, publications) {
+                    import.reexport = true;
+                }
+                import
+            };
+        self.configurations
+            .iter()
+            .map(|config| {
+                let publications = publication_sites(config);
                 let start = output.len();
                 output.extend(
-                    sites
+                    config
+                        .sites()
                         .filter(|(used, _)| is_door(used))
-                        .flat_map(|(_, imports)| imports.iter().cloned())
-                        .map(for_graph),
+                        .flat_map(|(used, imports)| {
+                            let is_entry = matches!(used, Use::Entry { .. });
+                            imports
+                                .iter()
+                                .cloned()
+                                .map(move |import| (import, is_entry))
+                        })
+                        .map(|(import, is_entry)| for_graph(import, is_entry, &publications)),
                 );
                 start..output.len()
             })
@@ -168,7 +180,7 @@ impl DoorInventory {
             .collect()
     }
 
-    pub(super) fn read(facts: &WrittenSites) -> Self {
+    pub(crate) fn read(facts: &WrittenSites) -> Self {
         let configurations = facts
             .configurations
             .iter()
@@ -197,6 +209,98 @@ fn is_door(used: &Use) -> bool {
         used,
         Use::Entry { .. } | Use::Operation { .. } | Use::External { .. }
     )
+}
+
+/// Deterministic lookup of re-export sites from `Section::Imports` (`ImportFact::Reexport`) and
+/// `facts.evidence`. When a line or span also contains a non-reexport import for the same pair,
+/// the match fails closed so a semantic dependency is never mistaken for a facade re-export.
+struct ReexportIndex<'a> {
+    evidence_loc: HashMap<&'a str, (&'a str, i64)>,
+    reexport_evds: HashSet<(&'a str, &'a str)>,
+    non_reexport_evds: HashSet<(&'a str, &'a str)>,
+    reexport_lines: HashSet<(&'a str, &'a str, &'a str, i64)>,
+    non_reexport_lines: HashSet<(&'a str, &'a str, &'a str, i64)>,
+}
+
+impl<'a> ReexportIndex<'a> {
+    fn of(facts: &'a Facts) -> Self {
+        let mut evidence_span: HashMap<&'a str, (&'a str, i64, i64)> = HashMap::new();
+        let mut evidence_loc: HashMap<&'a str, (&'a str, i64)> = HashMap::new();
+        for evd in &facts.evidence {
+            evidence_span.insert(
+                evd.id.as_str(),
+                (evd.file.as_str(), evd.line, evd.end_line.max(evd.line)),
+            );
+            evidence_loc.insert(evd.id.as_str(), (evd.file.as_str(), evd.line));
+        }
+        let mut index = Self {
+            evidence_loc,
+            reexport_evds: HashSet::new(),
+            non_reexport_evds: HashSet::new(),
+            reexport_lines: HashSet::new(),
+            non_reexport_lines: HashSet::new(),
+        };
+        let records = facts.sections.iter().flat_map(|section| match section {
+            Section::Imports(records) => records.as_slice(),
+            _ => &[],
+        });
+        for record in records {
+            index.record(record, &evidence_span);
+        }
+        index
+    }
+
+    fn record(
+        &mut self,
+        record: &'a archkeel_facts::Record<ImportFact>,
+        evidence_span: &HashMap<&'a str, (&'a str, i64, i64)>,
+    ) {
+        let data = record.data.data();
+        let is_reexport = matches!(record.data, ImportFact::Reexport(_)) || data.reexport;
+        let source = data.source_module.as_str();
+        let target = data.target_module.as_str();
+        let (evds, lines) = if is_reexport {
+            (&mut self.reexport_evds, &mut self.reexport_lines)
+        } else {
+            (&mut self.non_reexport_evds, &mut self.non_reexport_lines)
+        };
+        for evd_id in &record.evidence_ids {
+            let id = evd_id.as_str();
+            evds.insert((source, id));
+            if let Some(&(file, start, end)) = evidence_span.get(id) {
+                lines.extend((start..=end).map(|line| (source, target, file, line)));
+            }
+        }
+    }
+
+    fn marks_reexport(&self, import: &Import, publications: &HashSet<(&str, &str)>) -> bool {
+        let Some(evd_id) = import.evidence.first().map(String::as_str) else {
+            return false;
+        };
+        let source = import.source_module();
+        let target = import.target_module();
+        if publications.contains(&(source, evd_id)) {
+            return true;
+        }
+        if self.reexport_evds.contains(&(source, evd_id))
+            && !self.non_reexport_evds.contains(&(source, evd_id))
+        {
+            return true;
+        }
+        self.evidence_loc.get(evd_id).is_some_and(|&(file, line)| {
+            let key = (source, target, file, line);
+            self.reexport_lines.contains(&key) && !self.non_reexport_lines.contains(&key)
+        })
+    }
+}
+
+fn publication_sites(config: &Configuration) -> HashSet<(&str, &str)> {
+    config
+        .sites()
+        .filter(|(used, _)| matches!(used, Use::Publication { .. }))
+        .flat_map(|(_, imports)| imports.iter())
+        .filter_map(|import| Some((import.source_module(), import.evidence.first()?.as_str())))
+        .collect()
 }
 
 type Bound<'a> = BTreeMap<(&'a str, &'a str), Option<&'a str>>;

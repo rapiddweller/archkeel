@@ -6,7 +6,7 @@
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
 from .cli.core_words import readable
@@ -53,7 +53,7 @@ from .explorer_source import (
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
-from .explorer_verification import _verification
+from .explorer_verification import VerificationProjectionCache, _verification
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -69,12 +69,20 @@ _SCHEMA = (
 Row = dict[str, object]
 
 
+_HEX = frozenset("0123456789abcdef")
+
+
+def _is_sha256(value: str | None) -> bool:
+    return value is not None and len(value) == 64 and all(ch in _HEX for ch in value)
+
+
 def populate(
     connection: sqlite3.Connection,
     topology: Row,
     root: Path,
     verdict: VerdictRows | None = None,
     *,
+    file_digests: Mapping[str, str] | None = None,
     contract_revision: ContractRevision | None = None,
     target_layers: tuple[Row, ...] = (),
     target_rules: tuple[Row, ...] = (),
@@ -100,11 +108,16 @@ def populate(
 
     def reference(name: str, line: int) -> str:
         if name not in digests:
-            try:
-                with _source_path(root, name).open("rb") as stream:
-                    digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
-            except (OSError, ValueError):
-                digests[name] = None
+            cached = file_digests.get(name) if file_digests is not None else None
+            if _is_sha256(cached):
+                # Reuse the SHA-256 already computed by `_fingerprint` instead of re-reading disk.
+                digests[name] = cached
+            else:
+                try:
+                    with _source_path(root, name).open("rb") as stream:
+                        digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+                except (OSError, ValueError):
+                    digests[name] = None
         key = hashlib.sha256(json.dumps([name, line]).encode()).hexdigest()
         connection.execute(
             "INSERT OR IGNORE INTO location VALUES (?,?,?,?)", (key, name, line, digests[name])
@@ -240,7 +253,9 @@ def query(
     args: Row,
     *,
     current: SnapshotIdentity | None = None,
+    digests: Mapping[str, str] | None = None,
     map_pages: MapScopePages | None = None,
+    verification_cache: VerificationProjectionCache | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published database.
 
@@ -254,9 +269,11 @@ def query(
         if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if operation == "verification":
-            return _verification(db, root, args, path.stem, current)
+            return _verification(
+                db, root, args, path.stem, current, digests, path=path, cache=verification_cache
+            )
         if operation in _ANSWERS:
-            return _ANSWERS[operation](db, root, args, path.stem, current)
+            return _ANSWERS[operation](db, root, args, path.stem, current, digests)
         if operation == "proposals":
             return dict(proposals(db, root, path.stem, current))
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
@@ -318,7 +335,7 @@ def query(
                     "rust_indirect_calls": document.get("rust_indirect_calls"),
                     "next_cursor": matches[limit - 1][0] if len(matches) > limit else None,
                 }
-                | _freshness(db, root, current)
+                | _freshness(db, root, current, digests)
             )
         if operation == "map":
             parent = _text(args, "parent", "system")

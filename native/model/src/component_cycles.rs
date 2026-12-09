@@ -71,10 +71,8 @@ fn cycles_in(
     let owned: Vec<Option<(ComponentId, ComponentId)>> = imports
         .iter()
         .map(|import| {
-            let pair = (
-                *owners.get(import.source_module())?,
-                *owners.get(import.target_module())?,
-            );
+            let target = crate::edges::semantic_target(import, |name| owners.contains_key(name))?;
+            let pair = (*owners.get(import.source_module())?, *owners.get(target)?);
             (pair.0 != pair.1).then_some(pair)
         })
         .collect();

@@ -205,7 +205,7 @@ pub(crate) fn for_rule(
 }
 
 fn declared(model: &Model, rule: &Rule) -> impl Iterator<Item = UsedPremise> {
-    let page = crate::gap_effects::reads_page_loads(model, rule)
+    let page = crate::gap_effects::reads_profile_page_loads(model, rule)
         .then(|| page_load(model))
         .flatten();
     page.into_iter()

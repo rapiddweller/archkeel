@@ -32,7 +32,7 @@ from .core_binary import locate_core
 from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
-from .core_explorer_identity import _fingerprint, current_identity
+from .core_explorer_identity import _fingerprint, snapshot_identity
 from .core_explorer_runs import attach_rescan
 from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
@@ -160,13 +160,22 @@ def _publish(
         }
 
         def build_discovery(connection: sqlite3.Connection) -> None:
-            populate(connection, topology, project.path)
+            populate(connection, topology, project.path, file_digests=digests)
             connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
             connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
-            if _fingerprint(project, binary, discovery=True)[0] != snapshot:
+            if _fingerprint(project, binary, discovery=True, system=system)[0] != snapshot:
                 raise CoreError("the project changed during Discovery")
 
-        publish_snapshot(path, snapshot, build_discovery, "UNKNOWN", system_edges=system_map_edges)
+        publish_snapshot(
+            path,
+            snapshot,
+            build_discovery,
+            "UNKNOWN",
+            system_edges=system_map_edges,
+            config=project.config,
+            discovery=True,
+            system=system,
+        )
         return
     if not isinstance(frame, CoreFrame):
         raise CoreError("the core did not give a Verification frame")
@@ -214,13 +223,22 @@ def _publish(
             "verdict": frame.status.value,
             "observed_only": False,
         }
-        populate(connection, display, project.path, rows)
+        populate(connection, display, project.path, rows, file_digests=digests)
         connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
         if _fingerprint(project, binary, system=system)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
-    publish_snapshot(path, snapshot, build, coverage, system_edges=system_map_edges)
+    publish_snapshot(
+        path,
+        snapshot,
+        build,
+        coverage,
+        system_edges=system_map_edges,
+        config=project.config,
+        discovery=False,
+        system=system,
+    )
 
 
 def _cache_location(root: Path, snapshot: SnapshotIdentity) -> Path:
@@ -306,7 +324,6 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
             binary,
             snapshot,
             path,
-            False,
             lambda later: prepare_target(project.path, later, binary),
         )
 
@@ -331,7 +348,6 @@ def launch(
             binary,
             snapshot,
             path,
-            verified,
             lambda later: _prepare_snapshot(
                 project, binary, scan, observed=not verified, system=options.system, lease=later
             ),
@@ -345,19 +361,23 @@ def _launch_snapshot(
     binary: Path,
     snapshot: SnapshotIdentity,
     path: Path,
-    verified: bool,
     rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
 ) -> int:
     """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
     pinned = [snapshot]
+    active = [path]
+
+    def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
+        new_path, new_snapshot = rescan(stack)
+        active[0] = new_path
+        pinned[0] = new_snapshot
+        return new_path, new_snapshot
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        if (
-            _fingerprint(project, binary, discovery=not verified, system=options.system)[0]
-            != pinned[0]
-        ):
+        probed = snapshot_identity(active[0], project.path, binary)
+        if probed is None or probed[0] != pinned[0]:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     code = exit_for(Outcome.COMPLETED, None)
@@ -369,16 +389,13 @@ def _launch_snapshot(
             project.path,
             options.port,
             confirm_snapshot,
-            None
-            if options.target
-            else lambda: current_identity(
-                project, binary, discovery=not verified, system=options.system
-            ),
+            None if options.target else lambda: snapshot_identity(active[0], project.path, binary),
             lambda: binary,
         ) as server,
     ):
-        attach_rescan(server, rescan, later, lambda new: pinned.__setitem__(0, new))
-        confirm_snapshot()
+        attach_rescan(server, rescan_tracked, later)
+        # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
+        # `confirm_snapshot` remains wired on `_ExplorerServer` for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:
             result = envelope("explore", Outcome.COMPLETED, None, code) | {

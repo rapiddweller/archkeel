@@ -6,7 +6,7 @@
 
 use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule, RuleKind};
 
-use archkeel_model::{claims, in_scope, Cause, Model, Part, Reason, Roots};
+use archkeel_model::{claims, in_scope, Cause, Graph, Model, Part, Reason, Roots};
 
 /// True when the contract has a planned component.
 /// The one hold of a planned component, for every receipt: a planned component claims nothing, so no scan
@@ -25,6 +25,7 @@ fn planned_hold(model: &Model) -> Option<Reason> {
 pub(crate) fn cycle(
     model: &Model,
     rule: &NoComponentCycles,
+    evidence: &[&Graph],
     scan: Result<Roots<'_>, Vec<Reason>>,
 ) -> Vec<Reason> {
     let selected = |label: &str| {
@@ -35,10 +36,16 @@ pub(crate) fn cycle(
     // AD-500: without a proof that the reply sees each local package, a cycle can close through
     // a package that it does not see.
     let mut holds = Vec::new();
-    if !model
-        .graph()
-        .every_profile(|graph| graph.observed().analysis().cycle_scope)
-    {
+    let cycle_scope = if evidence.is_empty() {
+        model
+            .graph()
+            .every_profile(|graph| graph.observed().analysis().cycle_scope)
+    } else {
+        evidence
+            .iter()
+            .all(|graph| graph.observed().analysis().cycle_scope)
+    };
+    if !cycle_scope {
         holds.push(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );
@@ -110,7 +117,11 @@ pub(crate) fn cycle(
 
 /// The receipt of a `complete_requires` rule: the scan roots hold each component domain, the
 /// collector read each selected file, and one component owns each module of the reply.
-pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
+pub(crate) fn requires(
+    model: &Model,
+    evidence: &[&Graph],
+    scan: Result<Roots<'_>, Vec<Reason>>,
+) -> Vec<Reason> {
     let (roots, mut holds) = match scan {
         Ok(roots) => (Some(roots), Vec::new()),
         Err(holds) => (None, holds),
@@ -119,7 +130,14 @@ pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> V
     if contract.rules().iter().any(selector_source) {
         holds.push(Part::ReceiptSources.into());
     }
-    if !model.graph().observed().inventory_complete() {
+    let inventory_complete = if evidence.is_empty() {
+        model.graph().observed().inventory_complete()
+    } else {
+        evidence
+            .iter()
+            .all(|graph| graph.observed().inventory_complete())
+    };
+    if !inventory_complete {
         holds
             .push(Cause::Receipt("the collector did not read and parse each selected file").into());
     }

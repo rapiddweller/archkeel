@@ -163,7 +163,7 @@ fn measure(
     answered.timings = answered.timings.map(|phases| Phases {
         wall: clock
             .zip(started)
-            .map_or(Duration::ZERO, |(now, start)| now() - start),
+            .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start)),
         ..phases
     });
     Ok(answered)
@@ -212,16 +212,27 @@ fn one(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let part = scan_contracts::preflight(identity, MAX_BYTES, request.explorer, clock)?;
+    let preparing = clock.map(|now| now());
+    // Pass no clock into `preflight` so this single span covers `LanguagePrepared::prepare`,
+    // `prepared_tree`, capability checks, and `check_inputs` without double counting.
+    let part = scan_contracts::preflight(
+        identity,
+        MAX_BYTES,
+        request.explorer,
+        None::<&fn() -> Duration>,
+    )?;
     if let Ok(ready) = &part {
         ready
             .collector
             .check_inputs()
             .map_err(crate::refusal::Error::Refused)?;
     }
-    collect_scan(request, part, clock)?
-        .publish(clock, true)
-        .map_err(Into::into)
+    let preflight_time = clock
+        .zip(preparing)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let mut evaluated = collect_scan(request, part, clock)?;
+    evaluated.timings.prepare += preflight_time;
+    evaluated.publish(clock, true).map_err(Into::into)
 }
 
 #[cfg(test)]
@@ -281,9 +292,6 @@ fn decide(
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
     let documents = crate::provenance::read(&scanned, &tree, inside_bytes, MAX_BYTES)?;
-    let read = clock
-        .zip(reading)
-        .map_or(Duration::ZERO, |(now, start)| now() - start);
     let (path, _) = scanned
         .contract
         .as_ref()
@@ -314,6 +322,15 @@ fn decide(
         .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
     let target = reply.reply().facts.runtime.target_description.clone();
     let library_key = reply.reply().facts.validation.standard_library.clone();
+    let sdk_libraries = archkeel_store::sdk_libraries(&library_key)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    // End `read` right before `dual_run::evaluate` so provenance, file sizes, and entry points are
+    // accounted for in `prepare` with zero overlap against `evaluate`.
+    let read = clock
+        .zip(reading)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
     let mut evaluated = dual_run::evaluate(
         Run {
             case: "scan".to_owned(),
@@ -340,10 +357,7 @@ fn decide(
             entry_points,
             part_id,
             others,
-            sdk_libraries: archkeel_store::sdk_libraries(&library_key)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            sdk_libraries,
         },
         clock,
     )?;

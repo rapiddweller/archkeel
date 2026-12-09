@@ -156,12 +156,7 @@ impl Graph {
                     .map(|range| &split.imports[range.clone()]),
             )
         } else {
-            cycles::cycles(
-                &modules,
-                &packages,
-                (&module_measured, &module_edges),
-                (&package_measured, &package_edges),
-            )
+            cycles::from_imports(&modules, &packages, &split.imports, &settings)
         };
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
@@ -448,7 +443,7 @@ fn import_inputs(
     let (mut split, ranges) = if analysis.written_sites_required {
         let mut split = imports::Split::default();
         let ranges = doors
-            .map(|doors| doors.project(&facts.files, &mut split.imports))
+            .map(|doors| doors.project(facts, &mut split.imports))
             .unwrap_or_default();
         (split, Some(ranges))
     } else {

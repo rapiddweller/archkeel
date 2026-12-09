@@ -280,12 +280,7 @@ impl Graph {
         let (module_edges, package_edges) = edges::of_names(&module_names, &imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::cycles(
-            &modules,
-            &packages,
-            (&module_measured, &module_edges),
-            (&package_measured, &package_edges),
-        );
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings);
         let module_profiles = module_profiles_of(&groups);
         let (named, builtins) = names_and_builtins(&groups);
         Ok(Graph {
@@ -370,12 +365,7 @@ impl Graph {
         let (module_edges, package_edges) = edges::of_names(&names, &imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::cycles(
-            &modules,
-            &packages,
-            (&module_measured, &module_edges),
-            (&package_measured, &package_edges),
-        );
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings);
         let observed = joined_observed(&parts);
         // The system is linked only when every part is: one saved reply cannot lend its coverage to the others.
         let linked = parts.iter().all(Graph::linked);

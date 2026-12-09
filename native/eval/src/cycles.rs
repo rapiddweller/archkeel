@@ -49,6 +49,11 @@ pub(crate) fn check(
                 .collect();
             let imports = model.graph().imports();
             let owners = model.module_owners();
+            let known: BTreeSet<&str> = model
+                .graph()
+                .module_rows()
+                .map(|(_, module)| module.name())
+                .collect();
             model
                 .graph()
                 .cycles()
@@ -67,32 +72,36 @@ pub(crate) fn check(
                     let mut cited: BTreeSet<&str> = BTreeSet::new();
                     let proof: BTreeSet<&str> =
                         cycle.imports().iter().map(String::as_str).collect();
-                    let inside: Vec<(usize, &Import)> = imports
+                    let is_known = |name: &str| known.contains(name);
+                    let inside: Vec<(usize, &Import, &str)> = imports
                         .iter()
                         .enumerate()
-                        .filter(|(_, import)| {
-                            let ends = [import.source_module(), import.target_module()];
-                            ends.iter().all(|end| members.contains(end))
+                        .filter_map(|(index, import)| {
+                            let target = model.semantic_target(import, is_known)?;
+                            let ends = [import.source_module(), target];
+                            (ends.iter().all(|end| members.contains(end))
                                 && ends[0] != ends[1]
                                 && proof.contains(import.id())
-                                && cited.insert(import.id())
+                                && cited.insert(import.id()))
+                            .then_some((index, import, target))
                         })
                         .collect();
-                    let closing: Vec<&Import> = inside.iter().map(|(_, import)| *import).collect();
+                    let closing: Vec<&Import> =
+                        inside.iter().map(|(_, import, _)| *import).collect();
                     let links: Vec<Link> = inside
                         .iter()
-                        .map(|(index, import)| {
+                        .map(|(index, import, target)| {
                             (
                                 *index,
                                 import.source_module().to_owned(),
-                                import.target_module().to_owned(),
+                                (*target).to_owned(),
                             )
                         })
                         .collect();
-                    let edges: BTreeSet<[String; 2]> = closing
+                    let edges: BTreeSet<[String; 2]> = inside
                         .iter()
-                        .map(|import| {
-                            [import.source_module(), import.target_module()].map(str::to_owned)
+                        .map(|(_, import, target)| {
+                            [import.source_module(), *target].map(str::to_owned)
                         })
                         .collect();
                     cyclic(

@@ -34,8 +34,9 @@ export function InspectorPanel({ design, tab, onTab, inspector, contract, edit, 
     </div>
     <div className="studio-inspector-content" id="studio-inspector-content" role="tabpanel"
       tabIndex={0} aria-labelledby={`studio-tab-${panel}`}>
-      {panel === "contract" ? contract : panel === "edit" || panel === "changes" ? null : inspector}
-      {/* The editor and the Changes view stay mounted: a tab switch keeps the fields and the draft. */}
+      {/* Keep Inspector, Edit and Changes mounted so tab switches preserve loaded relations and drafts. */}
+      <div hidden={panel !== "inspector"}>{inspector}</div>
+      {panel === "contract" ? contract : null}
       <div hidden={panel !== "edit"}>{edit}</div>
       <div hidden={panel !== "changes"}>{changes}</div>
     </div>

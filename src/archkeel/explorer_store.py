@@ -105,6 +105,27 @@ def open_snapshot(
             yield connection
 
 
+def read_snapshot_context(db: sqlite3.Connection) -> tuple[str, bool, bool] | None:
+    """Read the persisted (config, discovery, system) scan context, or None if absent or invalid."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(snapshot)")}
+    if not {"config", "discovery", "system"} <= columns:
+        return None
+    row = db.execute("SELECT config, discovery, system FROM snapshot WHERE complete=1").fetchone()
+    if row is None:
+        return None
+    config, discovery, system = row["config"], row["discovery"], row["system"]
+    if (
+        not isinstance(config, str)
+        or not config
+        or type(discovery) is not int
+        or discovery not in (0, 1)
+        or type(system) is not int
+        or system not in (0, 1)
+    ):
+        return None
+    return config, bool(discovery), bool(system)
+
+
 def read_system_map(db: sqlite3.Connection) -> list[str] | None:
     """Read the published system edge rows, if the snapshot has the optional table."""
     if not db.execute(
@@ -151,9 +172,11 @@ def _build(
     coverage: str,
     available: int,
     system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None,
+    context: tuple[str | None, bool | None, bool | None] = (None, None, None),
 ) -> None:
     if available < _PAGE:
         raise ValueError("Explorer snapshot cache budget exhausted")
+    config, discovery, system = context
     with closing(sqlite3.connect(temp)) as connection:
         connection.execute(f"PRAGMA page_size={_PAGE}")
         connection.execute(f"PRAGMA max_page_count={available // _PAGE}")
@@ -170,11 +193,19 @@ def _build(
             )
         connection.execute(
             "CREATE TABLE snapshot(revision TEXT,contract TEXT,source TEXT,coverage TEXT,"
-            "complete INTEGER)"
+            "complete INTEGER,config TEXT,discovery INTEGER,system INTEGER)"
         )
         connection.execute(
-            "INSERT INTO snapshot VALUES (?,?,?,?,1)",
-            (identity.revision, identity.contract, identity.source, coverage),
+            "INSERT INTO snapshot VALUES (?,?,?,?,1,?,?,?)",
+            (
+                identity.revision,
+                identity.contract,
+                identity.source,
+                coverage,
+                config,
+                None if discovery is None else int(discovery),
+                None if system is None else int(system),
+            ),
         )
         connection.execute(f"PRAGMA user_version={_FORMAT}")
         connection.commit()
@@ -188,6 +219,9 @@ def publish_snapshot(
     *,
     max_bytes: int = CACHE_BYTES,
     system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None = None,
+    config: str | None = None,
+    discovery: bool | None = None,
+    system: bool | None = None,
 ) -> None:
     """Publish a completed private build within the global cap."""
     if not coverage or max_bytes < _PAGE:
@@ -205,7 +239,15 @@ def publish_snapshot(
         try:
             while True:
                 try:
-                    _build(temp, identity, populate, coverage, available, system_edges)
+                    _build(
+                        temp,
+                        identity,
+                        populate,
+                        coverage,
+                        available,
+                        system_edges,
+                        (config, discovery, system),
+                    )
                     break
                 except (ValueError, sqlite3.OperationalError) as exc:
                     full = available < _PAGE or (

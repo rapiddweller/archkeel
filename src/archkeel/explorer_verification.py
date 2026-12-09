@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import OrderedDict
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 from typing import Any, cast
 
 from .explorer_source import Row, _number, _text
@@ -65,19 +69,77 @@ def _located_finding(db: sqlite3.Connection, finding: object) -> object:
     }
 
 
+_Projection = tuple[dict[str, Any] | None, dict[str, Any] | None]
+
+
+def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
+    """Read the authoritative `verification` and `rule_rationales` sections of the stored frame."""
+    row = db.execute("SELECT document FROM frame").fetchone()
+    document = json.loads(row[0]) if row is not None else {}
+    if not isinstance(document, dict):
+        return None, None
+    published = document.get("verification")
+    stated = document.get("rule_rationales")
+    return (
+        published if isinstance(published, dict) else None,
+        stated if isinstance(stated, dict) else None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationProjectionCache:
+    """Cache the read-only verification projection of immutable snapshots.
+
+    The published `frame` in SQLite remains the authoritative semantic result; this cache avoids
+    re-parsing the full frame JSON across pagination and repeated reads of the same immutable path.
+    """
+
+    max_entries: int = 4
+    _entries: OrderedDict[tuple[Path, int, int], _Projection] = field(default_factory=OrderedDict)
+    _lock: Lock = field(default_factory=Lock)
+
+    def get_or_load(self, path: Path, db: sqlite3.Connection) -> _Projection:
+        """Return the cached verification projection for `path`, loading from `frame` on miss."""
+        resolved = path.resolve()
+        stat = resolved.stat()
+        key = (resolved, stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            cached = self._entries.get(key)
+            if cached is not None:
+                self._entries.move_to_end(key)
+                return cached
+        loaded = _load_verification_projection(db)
+        with self._lock:
+            self._entries[key] = loaded
+            self._entries.move_to_end(key)
+            while len(self._entries) > self.max_entries:
+                self._entries.popitem(last=False)
+        return loaded
+
+
 def _verification(
-    db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
+    db: sqlite3.Connection,
+    root: Path,
+    args: Row,
+    snapshot: str,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None = None,
+    *,
+    path: Path | None = None,
+    cache: VerificationProjectionCache | None = None,
 ) -> Row:
     """The `verification` key of the stored frame, paged by row. Nothing is counted or decided here.
 
     `kind` is `current` only when the inputs of the snapshot match the tree now; any other
     snapshot is `historical`. A snapshot without the key (a Discovery) says `discovery`, no verdict.
     """
-    row = db.execute("SELECT document FROM frame").fetchone()
-    document = json.loads(row[0]) if row is not None else {}
-    freshness = _freshness(db, root, current)
-    published = document.get("verification") if isinstance(document, dict) else None
-    if not isinstance(published, dict):
+    published, stated = (
+        cache.get_or_load(path, db)
+        if cache is not None and path is not None
+        else _load_verification_projection(db)
+    )
+    freshness = _freshness(db, root, current, digests)
+    if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
     row_text, _, part_text = (_text(args, "cursor", "0") or "0").partition(":")
     start, offset = int(row_text), int(part_text or 0)
@@ -90,7 +152,6 @@ def _verification(
     identity_known = isinstance(named, str) and bool(named.strip())
     fresh = freshness["freshness"] == _Freshness.FRESH
     kind = "current" if fresh and identity_known else "historical"
-    stated = document.get("rule_rationales")
 
     def rows_of(slot: tuple[str, str | None], count: int) -> list[Any]:
         found = _rows(published, slot)[start : start + count]

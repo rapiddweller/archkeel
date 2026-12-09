@@ -180,6 +180,7 @@ impl LanguagePrepared {
         clock: Option<&impl Fn() -> Duration>,
         explorer: bool,
     ) -> Result<Scanned, Refusal> {
+        let preparing = clock.map(|now| now());
         self.check_inputs()?;
         let LanguagePrepared {
             config,
@@ -191,12 +192,8 @@ impl LanguagePrepared {
             producer,
             ..
         } = self;
-        let preparing = clock.map(|now| now());
         let producer = producer.prepare(&root, &config);
-        let prepared = prepared
-            + clock
-                .zip(preparing)
-                .map_or(Duration::ZERO, |(now, start)| now() - start);
+        let prepared = prepared + elapsed(clock, preparing);
         let receipt = request.request.clone();
         let profile = config.profile;
         let collected_reply = request.collect(
@@ -210,12 +207,17 @@ impl LanguagePrepared {
             },
         );
         let (reply, collected, validated) = collected_reply?;
-        let bound = match config.profile {
+        // Time post-store binding only for profiles that run it (disjoint from `request.collect`).
+        let binding = matches!(config.profile, Profile::Python | Profile::Dart)
+            .then(|| clock.map(|now| now()))
+            .flatten();
+        match config.profile {
             Profile::Python => python::bound(&root, reply.reply()),
             Profile::Dart => dart::bound(&root, reply.reply()),
             Profile::TypeScript | Profile::Rust => Ok(()),
-        };
-        bound.map_err(|why| refused("collector", why))?;
+        }
+        .map_err(|why| refused("collector", why))?;
+        let validated = validated + elapsed(clock, binding);
         Ok(Scanned {
             profile: config.profile,
             roots: config.roots,
@@ -230,6 +232,12 @@ impl LanguagePrepared {
             root,
         })
     }
+}
+
+fn elapsed(clock: Option<&impl Fn() -> Duration>, start: Option<Duration>) -> Duration {
+    clock
+        .zip(start)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start))
 }
 
 fn language(profile: Profile) -> archkeel_facts::language::Language {
@@ -256,13 +264,6 @@ pub struct LanguagePrepared {
     prepared: Duration,
 }
 
-impl LanguagePrepared {
-    /// The namespace of the configuration: the part that this collector reads.
-    pub fn namespace(&self) -> &str {
-        &self.config.namespace
-    }
-}
-
 /// An input failure or a rejected configuration that can still name a contract.
 #[derive(Debug)]
 pub enum PrepareError {
@@ -284,6 +285,11 @@ impl From<Refusal> for PrepareError {
 }
 
 impl LanguagePrepared {
+    /// The namespace of the configuration: the part that this collector reads.
+    pub fn namespace(&self) -> &str {
+        &self.config.namespace
+    }
+
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
         for relative in &self.config.roots {
@@ -315,9 +321,7 @@ impl LanguagePrepared {
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
         language(reply.reply().facts.profile)
     }
-}
 
-impl LanguagePrepared {
     /// Read the configuration and contract without running a collector.
     pub fn prepare(
         identity: &Identity<'_>,
@@ -356,19 +360,18 @@ impl LanguagePrepared {
             dirty: Dirty::Known(dirty),
         };
         let request = request(snapshot, &config);
-        let prepared = clock
-            .zip(started)
-            .map_or(Duration::ZERO, |(now, start)| now() - start);
         let contract = config
             .contract
             .as_ref()
             .zip(contract_budget)
             .map(|(path, budget)| ContractFiles::read(root.clone(), path.clone(), budget))
             .transpose()?;
+        let producer = producer::Plan::new(&config);
+        let prepared = elapsed(clock, started);
         Ok(LanguagePrepared {
             contract,
             language: language(config.profile),
-            producer: producer::Plan::new(&config),
+            producer,
             root,
             config,
             request: Prepared::new(request),

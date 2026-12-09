@@ -6,6 +6,8 @@
 //! module that answers it. Each request has a file of its own (`contract`, `ingest`, `rules`,
 //! `sections`, `report`), so that the slices change different files.
 
+use std::time::Duration;
+
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Input, JoinRefusal, ModelTree, Needs, Reason, Settings};
@@ -223,9 +225,12 @@ impl Engine {
         self.contract.as_ref()
     }
 
-    /// The contract and the derivation of the inputs. The derivation is made one time and kept
-    /// until an input changes.
-    fn derived(&mut self) -> (Option<&Contract>, &Derived) {
+    /// Populate the cached derivation if empty and return `(contract, derived, graph_join_time)`.
+    fn derived_timed(
+        &mut self,
+        clock: Option<&impl Fn() -> Duration>,
+    ) -> (Option<&Contract>, &Derived, Duration) {
+        let mut join_time = Duration::ZERO;
         let contract = self.contract.as_ref().map(|usable| &usable.root);
         let needs = self
             .contract
@@ -245,8 +250,23 @@ impl Engine {
                 };
             }
             let inputs = (reply.as_ref(), settings.as_ref());
-            derive_model(contract, (inputs, others), &needs)
+            let (derived, joined) = derive_model(contract, (inputs, others), &needs, clock);
+            join_time = joined;
+            derived
         });
+        (contract, derived, join_time)
+    }
+
+    /// Derive the model once with an optional monotonic clock and return the time spent in
+    /// `Graph::join` (zero for single-part runs or when no clock is supplied).
+    pub(crate) fn derive_timed(&mut self, clock: Option<&impl Fn() -> Duration>) -> Duration {
+        self.derived_timed(clock).2
+    }
+
+    /// The contract and the derivation of the inputs. The derivation is made one time and kept
+    /// until an input changes.
+    fn derived(&mut self) -> (Option<&Contract>, &Derived) {
+        let (contract, derived, _) = self.derived_timed(None::<&fn() -> Duration>);
         (contract, derived)
     }
 
@@ -301,12 +321,15 @@ type Inputs<'a> = (
 );
 
 /// Derive the reply part, then the models when the run has a contract: one model for each
-/// contract of a tree (AD-385).
+/// contract of a tree (AD-385). Returns the derived state and the duration of `Graph::join`
+/// (zero when `others` is empty or `clock` is `None`).
 fn derive_model(
     contract: Option<&Contract>,
     ((reply, settings), others): Inputs<'_>,
     needs: &Needs,
-) -> Derived {
+    clock: Option<&impl Fn() -> Duration>,
+) -> (Derived, Duration) {
+    let mut join_time = Duration::ZERO;
     let part = |reply: &Ingested, settings: &Settings| {
         let reach = contract.map_or_else(Default::default, |contract| {
             archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
@@ -322,7 +345,12 @@ fn derive_model(
             for (reply, settings) in others {
                 graphs.push(part(reply, settings)?);
             }
-            Graph::join(graphs).map_err(|refusal| {
+            let joining = clock.map(|now| now());
+            let joined = Graph::join(graphs);
+            join_time = clock
+                .zip(joining)
+                .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+            joined.map_err(|refusal| {
                 let text = join_refusal_text(&refusal, (reply, settings), others, &part);
                 Reason::from(Cause::InputHold(
                     GapKind::TreeScope,
@@ -335,15 +363,16 @@ fn derive_model(
     };
     let Some(contract) = contract else {
         let model = Reason::MissingInput(Input::Contract);
-        return match graph {
+        let derived = match graph {
             Ok(graph) => Derived::Graph(Box::new(graph), model),
             Err(graph) => Derived::Neither { graph, model },
         };
+        return (derived, join_time);
     };
     let models = |graph: Graph| {
         ModelTree::of_directories(contract, graph, archkeel_eval::static_serving(contract))
     };
-    match graph.map(models) {
+    let derived = match graph.map(models) {
         Ok(Ok(models)) => Derived::Model(Box::new(models)),
         Ok(Err(refused)) => {
             let (graph, model) = *refused;
@@ -353,7 +382,8 @@ fn derive_model(
             model: graph.clone(),
             graph,
         },
-    }
+    };
+    (derived, join_time)
 }
 
 fn join_refusal_text<'a>(

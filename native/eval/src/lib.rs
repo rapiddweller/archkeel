@@ -464,3 +464,7 @@ mod scoped_requires_tests;
 #[cfg(test)]
 #[path = "evidence_scope_tests.rs"]
 mod evidence_scope_tests;
+
+#[cfg(test)]
+#[path = "evidence_scope_controls_tests.rs"]
+mod evidence_scope_controls_tests;

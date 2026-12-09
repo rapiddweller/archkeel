@@ -23,23 +23,27 @@ use serde_json::{json, Value};
 use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
 
-const CONTRACT_PATH: &str = ".archkeel.json";
+pub(super) const CONTRACT_PATH: &str = ".archkeel.json";
 
 #[derive(Default)]
-struct PythonOpts {
-    violation: bool,
-    ext_from_b: bool,
-    coverage_gap: bool,
+pub(super) struct PythonOpts {
+    pub(super) violation: bool,
+    pub(super) ext_from_b: bool,
+    pub(super) coverage_gap: bool,
 }
 
 #[derive(Default)]
-struct RustOpts {
-    unresolved_written: bool,
-    coverage_gap: bool,
-    ext_from_rust: bool,
+pub(super) struct RustOpts {
+    pub(super) unresolved_written: bool,
+    pub(super) coverage_gap: bool,
+    pub(super) ext_from_rust: bool,
 }
 
-fn base_reply(profile: Profile, root_scope: &str, specs: &[(&str, &str, &str, &str)]) -> Reply {
+pub(super) fn base_reply(
+    profile: Profile,
+    root_scope: &str,
+    specs: &[(&str, &str, &str, &str)],
+) -> Reply {
     let mut reply = crate::tests::reply(|_| {})
         .expect("base reply")
         .reply()
@@ -103,7 +107,7 @@ fn base_reply(profile: Profile, root_scope: &str, specs: &[(&str, &str, &str, &s
     reply
 }
 
-fn evidence_for(id: &str, path: &str) -> Evidence {
+pub(super) fn evidence_for(id: &str, path: &str) -> Evidence {
     Evidence {
         id: EvidenceId::new(id),
         file: path.to_owned(),
@@ -115,7 +119,7 @@ fn evidence_for(id: &str, path: &str) -> Evidence {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn add_import(
+pub(super) fn add_import(
     reply: &mut Reply,
     id: &str,
     evd: &str,
@@ -169,7 +173,7 @@ fn add_import(
     }
 }
 
-fn add_whole_scope_gap(reply: &mut Reply, evd: &str, path: &str, module: &str) {
+pub(super) fn add_whole_scope_gap(reply: &mut Reply, evd: &str, path: &str, module: &str) {
     reply.facts.coverage.full_scope = false;
     reply.facts.evidence.push(evidence_for(evd, path));
     let (_, record) = Record::<GapFact>::unknown_gap(
@@ -244,7 +248,7 @@ fn python_graph(opts: &PythonOpts, canonical: &[u8]) -> Graph {
     Graph::derive(&ingested, settings).expect("python graph derives")
 }
 
-fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
+pub(super) fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
     let mut reply = base_reply(
         Profile::Rust,
         "rs",
@@ -301,7 +305,7 @@ fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
     Graph::derive(&ingested, settings).expect("rust graph derives")
 }
 
-fn evaluate_mixed(
+pub(super) fn evaluate_mixed(
     py_opts: &PythonOpts,
     rs_opts: &RustOpts,
     rules: Vec<Value>,

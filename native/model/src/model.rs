@@ -325,6 +325,16 @@ impl Model {
     pub fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources
     }
+
+    /// Resolve an import's semantic target module for cycle analysis, omitting pure parent-to-child
+    /// facade re-exports whose complete route proves containment.
+    pub fn semantic_target<'a>(
+        &self,
+        import: &'a crate::imports::Import,
+        known_modules: impl Fn(&str) -> bool,
+    ) -> Option<&'a str> {
+        crate::edges::semantic_target(import, known_modules)
+    }
 }
 
 #[cfg(test)]

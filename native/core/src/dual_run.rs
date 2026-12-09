@@ -204,12 +204,20 @@ pub(crate) fn evaluate(
         locations: &mut locations,
         gaps: &mut collection_gaps,
     };
+    // Measure part-join work only when there are further parts so single-part scans keep
+    // `join == Duration::ZERO` with zero extra clock reads.
+    let joining_parts = (!run.others.is_empty())
+        .then(|| clock.map(|now| now()))
+        .flatten();
     let joined = join_parts(
         &mut engine,
         run.others,
         &mut rows,
         (&input, run.explorer, run.fixed_runtime_load.is_some()),
     )?;
+    let mut join_time = clock
+        .zip(joining_parts)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
     // The measures of one part do not state the system: they are not measured.
     if !joined.ids.is_empty() {
         measures = None;
@@ -218,6 +226,8 @@ pub(crate) fn evaluate(
     let contract_revision = engine.contract_revision().unwrap_or_default();
     engine.hold_unverified_reply(trust.gap.or(joined.gap.clone()));
     engine.answer(Request::Settings(settings.clone()));
+    // Trigger the one cached model derivation here so `Graph::join` time is captured into `join`.
+    join_time += engine.derive_timed(clock);
     let path = input.path;
     let report = frame_parts::report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
@@ -336,7 +346,7 @@ pub(crate) fn evaluate(
         verification,
         case: run.case,
         names_a_gap,
-        timings: Phases::evaluation(evaluating, rendering, rendering),
+        timings: Phases::evaluated_with_join(evaluating, rendering, join_time),
     })
 }
 

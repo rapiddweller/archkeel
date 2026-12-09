@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -19,6 +19,7 @@ from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
+from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_frame import CoreError
@@ -63,6 +64,18 @@ _CSP = (
 )
 
 
+_FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
+
+
+def _unpack_fingerprint(
+    value: _FingerprintResult,
+) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
+    return value if isinstance(value, tuple) else (value, None)
+
+
+_VERIFICATION_CACHE = VerificationProjectionCache()
+
+
 class _ExplorerServer(ThreadingHTTPServer):
     # A browser loads the Studio module graph in parallel.
     request_queue_size = 64
@@ -73,7 +86,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         root: Path,
         port: int,
         confirm: Callable[[], None] | None = None,
-        fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
+        fingerprint: Callable[[], _FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
     ) -> None:
@@ -312,19 +325,38 @@ class _Browse(BaseHTTPRequestHandler):
                     self._reply(404, b"There is no previous run.")
                     return
                 run = runs[-2] if previous else runs[-1] if runs else None
-                current = (
-                    None if previous or not self.server.fingerprint else self.server.fingerprint()
+                current, digests = (
+                    (None, None)
+                    if previous or not self.server.fingerprint
+                    else _unpack_fingerprint(self.server.fingerprint())
                 )
                 path = run.path if run else self.server.snapshot
-                result = query(path, self.server.root, operation, arguments, current=current)
+                result = query(
+                    path,
+                    self.server.root,
+                    operation,
+                    arguments,
+                    current=current,
+                    digests=digests,
+                    verification_cache=_VERIFICATION_CACHE,
+                )
                 result = result | {
                     "run_at": run.at if run else None,
                     "has_previous": len(runs) >= 2,
                 }
             elif operation in _FINGERPRINTED:
-                current = self.server.fingerprint() if self.server.fingerprint else None
+                current, digests = (
+                    _unpack_fingerprint(self.server.fingerprint())
+                    if self.server.fingerprint
+                    else (None, None)
+                )
                 result = query(
-                    self.server.snapshot, self.server.root, operation, arguments, current=current
+                    self.server.snapshot,
+                    self.server.root,
+                    operation,
+                    arguments,
+                    current=current,
+                    digests=digests,
                 )
             elif operation == "map":
                 result = query(

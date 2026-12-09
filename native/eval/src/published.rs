@@ -63,7 +63,10 @@ pub(crate) fn reads_pair<'m>(
     let mut selected = HashSet::new();
     let users_proven = match rule {
         Rule::UnusedPublic(_) if graph.published().is_some() => {
-            for doors in graph.written_door_sets() {
+            for doors in crate::limits::rule_evidence(model, rule)
+                .into_iter()
+                .filter_map(archkeel_model::Graph::written_doors)
+            {
                 selected.extend(doors.selected_pairs());
             }
             (!selected.is_empty() || has_observed_dispatch) && no_unproved_user
@@ -81,10 +84,6 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         return PublicUse::default();
     };
     let users = Users::of(model);
-    let unresolved = model
-        .graph()
-        .written_door_sets()
-        .any(|doors| doors.unresolved().next().is_some());
     let exempt: HashSet<&str> = rule
         .external_users()
         .iter()
@@ -92,7 +91,23 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         .collect();
     let mut result = PublicUse::default();
     for item in items.iter().filter(|item| selects(model, rule, item)) {
-        let Some(unused) = users.judge(item, model.graph().renamed(&item.name), unresolved) else {
+        // Scope profile-specific signature and written-site uncertainty to the item's own profile
+        // so Rust written-site gaps or signature-type requirements do not hold Python items.
+        let signatures = model
+            .graph()
+            .analysis_of(&item.module)
+            .is_some_and(|analysis| analysis.signatures_need_public_types);
+        let unresolved = model
+            .graph()
+            .evidence_of(&item.module)
+            .and_then(archkeel_model::Graph::written_doors)
+            .is_some_and(|doors| doors.unresolved().next().is_some());
+        let Some(unused) = users.judge(
+            item,
+            model.graph().renamed(&item.name),
+            signatures,
+            unresolved,
+        ) else {
             continue;
         };
         if exempt.contains(format!("{}:{}", item.module, item.name).as_str()) {
@@ -190,9 +205,6 @@ struct Users<'a> {
     unproven: HashSet<String>,
     /// A Rust route without an end can reach an item under its original name.
     unproven_rename: Option<&'a Import>,
-    /// A public signature of the language needs public types, so a used signature may need a type
-    /// that no other component names (AD-670).
-    signatures: bool,
 }
 
 impl<'a> Users<'a> {
@@ -208,11 +220,7 @@ impl<'a> Users<'a> {
             let from = owner(source);
             from.is_none() || from != owner(target)
         };
-        let mut users = Users::default_sets(
-            model
-                .graph()
-                .any_profile(|graph| graph.observed().analysis().signatures_need_public_types),
-        );
+        let mut users = Users::default_sets();
         // AD-604: a profile that writes each use through a whole-module import as a record of
         // its own binds no name with that import.
         let imports = model.graph().imports();
@@ -299,14 +307,13 @@ impl<'a> Users<'a> {
         }
     }
 
-    fn default_sets(signatures: bool) -> Self {
+    fn default_sets() -> Self {
         Users {
             named: HashSet::new(),
             open: HashSet::new(),
             reached: HashSet::new(),
             unproven: HashSet::new(),
             unproven_rename: None,
-            signatures,
         }
     }
 
@@ -328,7 +335,13 @@ impl<'a> Users<'a> {
         }
     }
 
-    fn judge(&self, item: &PublicItem, renamed: bool, unresolved: bool) -> Option<Unused<'a>> {
+    fn judge(
+        &self,
+        item: &PublicItem,
+        renamed: bool,
+        signatures: bool,
+        unresolved: bool,
+    ) -> Option<Unused<'a>> {
         if !item.named {
             return Some(Unused::Undecided(
                 "a macro call gives its name, which the collector does not read",
@@ -350,7 +363,7 @@ impl<'a> Users<'a> {
                 Unused::Undecided(
                     "another component imports its name through a route that is not proven",
                 )
-            } else if self.signatures
+            } else if signatures
                 && matches!(
                     item.kind,
                     PublicItemKind::Class

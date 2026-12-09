@@ -121,15 +121,26 @@ fn open_sites<'m>(
         })
 }
 
-/// The scan proof of the model: the bound roots and the module files of the reply.
-pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
+/// The scan proof of the model, checking `Layout::ProjectFiles` only on `evidence` (or every
+/// profile when `evidence` is empty, e.g. `LayerOrder`).
+pub(crate) fn scan_roots_for<'m>(
+    model: &'m Model,
+    evidence: &[&Graph],
+) -> Result<Roots<'m>, Vec<Reason>> {
     let graph = model.graph();
     let roots = graph.settings().roots();
     let mut holds = Vec::new();
     if roots.is_none() {
         holds.push(Part::ScanRoots.into());
     }
-    if !graph.every_profile(|graph| graph.observed().analysis().layout == Layout::ProjectFiles) {
+    let project_files = if evidence.is_empty() {
+        graph.every_profile(|graph| graph.observed().analysis().layout == Layout::ProjectFiles)
+    } else {
+        evidence
+            .iter()
+            .all(|graph| graph.observed().analysis().layout == Layout::ProjectFiles)
+    };
+    if !project_files {
         holds.push(Part::ScanLayout.into());
     }
     let Some(roots) = roots.filter(|_| holds.is_empty()) else {
@@ -235,6 +246,7 @@ pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
             | RuleKind::RootLayout
             | RuleKind::LayerOrder
             | RuleKind::ForbiddenConstruct
+            | RuleKind::SignatureConformity
     )
 }
 
@@ -288,7 +300,7 @@ pub(crate) fn dynamic_imports<'m, 'r>(
         }
         other => reads_dynamic_imports(kind_of(other)),
     };
-    crate::limits::rule_evidence(model, rule)
+    crate::limits::non_written_evidence(model, rule)
         .into_iter()
         .flat_map(|graph| graph.observed().dynamic_imports())
         .filter(move |limit| {

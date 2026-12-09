@@ -113,6 +113,42 @@ impl Edge {
     }
 }
 
+/// Resolve the authoritative target module of an import for semantic dependency / cycle analysis.
+///
+/// - Resolves a complete, unambiguous re-export chain (`reexport_chain`) to its authoritative
+///   defining module when that module is a descendant of the written facade (`in_scope`) and is
+///   present in `known_modules`.
+/// - Returns `None` for a parent-to-child module-containment facade re-export (`pub use child::X;`
+///   with a complete route where the resolved target lies strictly under `source_module`), because
+///   re-exporting a submodule's symbol is module containment rather than a semantic dependency.
+/// - Otherwise returns `Some(resolved_target)`.
+pub(crate) fn semantic_target(
+    import: &Import,
+    known_modules: impl Fn(&str) -> bool,
+) -> Option<&str> {
+    let resolved_target = if import.route_complete() {
+        import
+            .reexport_chain()
+            .last()
+            .and_then(|hop| hop.rsplit_once('.'))
+            .map(|(module, _)| module)
+            .filter(|module| {
+                known_modules(module) && crate::ownership::in_scope(module, import.target_module())
+            })
+            .unwrap_or(import.target_module())
+    } else {
+        import.target_module()
+    };
+    if import.is_reexport()
+        && import.route_complete()
+        && resolved_target != import.source_module()
+        && crate::ownership::in_scope(resolved_target, import.source_module())
+    {
+        return None;
+    }
+    Some(resolved_target)
+}
+
 /// The module edges and the package edges of the files and resolved imports of a reply.
 pub(crate) fn both(
     files: &[FileFact],
@@ -130,8 +166,34 @@ pub(crate) fn of_names(
     settings: &crate::settings::Settings,
 ) -> (Vec<Edge>, Vec<Edge>) {
     (
-        edges(imports, Level::Module, names, settings),
-        edges(imports, Level::Package, names, settings),
+        edges(imports, Level::Module, names, settings, None),
+        edges(imports, Level::Package, names, settings, None),
+    )
+}
+
+/// The module and package edges for cycle analysis, resolving facade re-exports deterministically
+/// via `semantic_target` without introducing a second graph engine.
+pub(crate) fn for_cycles(
+    module_packages: &HashMap<&str, &str>,
+    imports: &[Import],
+    settings: &crate::settings::Settings,
+) -> (Vec<Edge>, Vec<Edge>) {
+    let names: HashSet<&str> = module_packages.keys().copied().collect();
+    (
+        edges(
+            imports,
+            Level::Module,
+            &names,
+            settings,
+            Some(module_packages),
+        ),
+        edges(
+            imports,
+            Level::Package,
+            &names,
+            settings,
+            Some(module_packages),
+        ),
     )
 }
 
@@ -141,12 +203,29 @@ fn edges(
     level: Level,
     modules: &HashSet<&str>,
     settings: &crate::settings::Settings,
+    cycle_packages: Option<&HashMap<&str, &str>>,
 ) -> Vec<Edge> {
     let mut buckets: BTreeMap<(&str, &str), (Vec<&str>, usize)> = BTreeMap::new();
     for import in imports {
-        let (source, target) = match level {
-            Level::Module => (import.source_module(), import.target_module()),
-            Level::Package => (import.source_package(), import.target_package()),
+        let (source, target) = if let Some(module_packages) = cycle_packages {
+            let Some(target_module) = semantic_target(import, |m| modules.contains(m)) else {
+                continue;
+            };
+            match level {
+                Level::Module => (import.source_module(), target_module),
+                Level::Package => {
+                    let target_package = module_packages
+                        .get(target_module)
+                        .copied()
+                        .unwrap_or(import.target_package());
+                    (import.source_package(), target_package)
+                }
+            }
+        } else {
+            match level {
+                Level::Module => (import.source_module(), import.target_module()),
+                Level::Package => (import.source_package(), import.target_package()),
+            }
         };
         let inside = match level {
             _ if settings.namespace_is_open() => {

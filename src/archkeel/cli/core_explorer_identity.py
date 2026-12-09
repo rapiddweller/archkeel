@@ -6,11 +6,12 @@
 import hashlib
 import json
 import os
+import sqlite3
 import stat
 import sys
 from pathlib import Path
 
-from archkeel.explorer_store import SnapshotIdentity
+from archkeel.explorer_store import SnapshotIdentity, open_snapshot, read_snapshot_context
 
 from .core_binary import locate_core
 from .core_binding import ProjectRoot
@@ -116,9 +117,28 @@ def current_identity(
         return None
 
 
-def configured_identity(root: Path, config: str | None) -> SnapshotIdentity | None:
-    """Recompute the identity for an MCP session bound to a configuration."""
+def snapshot_identity(
+    snapshot: Path,
+    root: Path,
+    binary: Path | None = None,
+    *,
+    config: str | None = None,
+) -> tuple[SnapshotIdentity, dict[str, str]] | None:
+    """Recompute the identity and file digests from the scan context recorded in `snapshot`.
+
+    Shared by Studio HTTP and MCP so both check freshness with the exact same formula. Fails closed
+    (`None`) when recorded context is missing or invalid, or when an explicit `config` conflicts
+    with the snapshot's recorded config.
+    """
     try:
-        return current_identity(ProjectRoot.of(root, config), locate_core())
-    except (CoreError, OSError, ValueError):
+        with open_snapshot(snapshot) as db:
+            context = read_snapshot_context(db)
+        if context is None:
+            return None
+        recorded_config, discovery, system = context
+        if config is not None and config != recorded_config:
+            return None
+        project = ProjectRoot.of(root, recorded_config)
+        return _fingerprint(project, binary or locate_core(), discovery=discovery, system=system)
+    except (CoreError, OSError, ValueError, sqlite3.Error):
         return None

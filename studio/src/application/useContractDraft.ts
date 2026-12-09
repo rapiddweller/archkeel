@@ -11,7 +11,7 @@ export interface Applied { edit: ContractEdit; from: string; to: string; files: 
 // first refusal. The Writer decides every edit; this hook writes nothing and keeps no copy of the Contract.
 export type Rescan = { phase: "idle" | "running" | "done" | "failed"; text: string };
 
-export function useContractDraft(onPersisted?: () => Promise<void>) {
+export function useContractDraft(onPersisted?: () => Promise<void>, enabled = true) {
   const [tree, setTree] = useState<ContractTree | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<readonly ContractEdit[]>([]);
@@ -24,8 +24,10 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
   // The revision that the disk holds now, read in the background: it differs when another writer saved.
   const [onDisk, setOnDisk] = useState<string | null>(null);
   const loaded = useRef<ContractTree | null>(null);
+  const [requested, setRequested] = useState(false);
 
   const reload = useCallback(async (): Promise<ContractTree | null> => {
+    setRequested(true);
     try {
       const value = await readContract();
       if ("documents" in value) { loaded.current = value; setTree(value); setOnDisk(null); setLoadError(null); return value; }
@@ -36,15 +38,20 @@ export function useContractDraft(onPersisted?: () => Promise<void>) {
     return null;
   }, []);
 
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    if (!enabled || requested) return;
+    void reload();
+  }, [enabled, requested, reload]);
 
   // No timer: the disk is looked at when the page gets the focus back, and by the Reload button. The loaded tree is
-  // never replaced by this, and a save from an old revision is refused by the Writer.
+  // never replaced by this, and a save from an old revision is refused by the Writer. Only attach once loaded.
+  const hasTree = tree !== null;
   useEffect(() => {
+    if (!hasTree) return;
     const check = () => { void readContractRevision().then(value => { if (value !== null) setOnDisk(value); }, () => undefined); };
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
-  }, []);
+  }, [hasTree]);
 
   const save = useCallback(async () => {
     const start = loaded.current;

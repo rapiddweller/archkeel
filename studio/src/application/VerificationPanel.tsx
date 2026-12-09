@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { fetchPreviousVerification, fetchSearch, fetchVerification } from "../api/studio-api.js";
+import { useMemo, useState } from "react";
+import { fetchSearch } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
-import {
-  selectFindings, shownStatus, type Verification, type VerificationPage, type VerdictWord,
-} from "../model/verification-model.js";
+import { selectFindings, shownStatus, type VerdictWord } from "../model/verification-model.js";
+import type { VerificationState } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 
 const WORDS: readonly VerdictWord[] = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"];
@@ -25,66 +24,22 @@ const SECTIONS = {
   findings: ["FAIL"], unknown: ["UNKNOWN"], gaps: ["UNKNOWN"], premises: ["PASS", "CONDITIONAL_PASS"],
 } as const;
 
-type Rows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules">;
-const NONE: Rows = { findings: [], gaps: [], unknown: [], premises: [], rules: [] };
-
 // The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
-// are the ones of the core. `onResult` gives the first page to the diagram, which marks the proven violations.
-export function VerificationPanel({ available, loadedRevision, rescanning, onResult, onSelect, onOpen, onDependency }: {
+// are the ones of the core. `useWorkspace` owns the single verification fetch for the active snapshot.
+export function VerificationPanel({ available, verification: state, loadedRevision, rescanning, onSelect, onOpen, onDependency }: {
   // The revision of the Contract on disk, and whether the scan of a saved edit runs: the result is then historical.
   loadedRevision: string | null; rescanning: boolean;
-  available: boolean; onResult(page: VerificationPage | null): void;
+  available: boolean; verification: VerificationState;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
   // Select the drawn dependency between two snapshot elements; false when this scope does not draw it.
   onDependency(source: string, target: string): boolean;
 }) {
+  const { head, rows, nextCursor, previous, error, loadMore, retry } = state;
   const [open, setOpen] = useState(false);
-  const [head, setHead] = useState<VerificationPage | null>(null);
-  const [rows, setRows] = useState<Rows>(NONE);
-  const [next, setNext] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [request, setRequest] = useState<{ cursor: string } | null>(null);
   const [verdict, setVerdict] = useState<VerdictWord | "">("");
   const [rule, setRule] = useState("");
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
-  const [previous, setPrevious] = useState<VerificationPage | null>(null);
-  // The run before this one stays inspectable as history only when the server reports a previous run.
-  useEffect(() => {
-    if (!available || !head?.has_previous) {
-      setPrevious(null);
-      return;
-    }
-    let active = true;
-    void fetchPreviousVerification().then(page => { if (active) setPrevious(page); }, () => { if (active) setPrevious(null); });
-    return () => { active = false; };
-  }, [available, head]);
-
-  // The diagram needs the result without the panel being open.
-  useEffect(() => { if (available) setRequest({ cursor: "" }); }, [available]);
-
-  useEffect(() => {
-    if (!request) return;
-    let active = true;
-    const { cursor } = request;
-    setError(null);
-    fetchVerification(cursor || undefined).then(page => {
-      if (!active) return;
-      if (!cursor) { setHead(page); onResult(page); }
-      const more = page.verification;
-      setRows(previous => ({
-        findings: [...(cursor ? previous.findings : []), ...(more?.findings ?? [])],
-        gaps: [...(cursor ? previous.gaps : []), ...(more?.gaps ?? [])],
-        unknown: [...(cursor ? previous.unknown : []), ...(more?.unknown ?? [])],
-        premises: [...(cursor ? previous.premises : []), ...(more?.premises ?? [])],
-        rules: [...(cursor ? previous.rules : []), ...(more?.rules ?? [])],
-      }));
-      setNext(page.next_cursor);
-    }, (reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : "The verification request failed.");
-    });
-    return () => { active = false; };
-  }, [request, onResult]);
 
   const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
   const findings = useMemo(() => shown("findings")
@@ -216,8 +171,8 @@ export function VerificationPanel({ available, loadedRevision, rescanning, onRes
         </section>
       </> : head ? <p id="verification-none">No verdict: this snapshot is a Discovery.</p> : null}
       {error ? <><p role="alert">{error}</p>
-        <button type="button" onClick={() => setRequest({ cursor: "" })}>Retry</button></> : null}
-      {next ? <button type="button" id="verification-more" onClick={() => setRequest({ cursor: next })}>More rows</button> : null}
+        <button type="button" onClick={retry}>Retry</button></> : null}
+      {nextCursor ? <button type="button" id="verification-more" onClick={loadMore}>More rows</button> : null}
     </div>
   </details>;
 }

@@ -19,7 +19,7 @@ import { modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { RulesPanel } from "./RulesPanel.js";
 import { VerificationPanel } from "./VerificationPanel.js";
-import { signatureEnforcement, violatingPairs, type VerificationPage } from "../model/verification-model.js";
+import { signatureEnforcement, violatingPairs } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
 import { useWorkspace } from "../workspace/workspace.js";
@@ -33,12 +33,15 @@ export function App() {
   const [request, setRequest] = useState<ArtifactRequest>({ status: "loading" });
   const [round, setRound] = useState(0);
   const [tab, setTab] = useState<InspectorTab>("inspector");
+  // Defer reading the contract tree until the Edit/Changes tabs or Target/Design mode need it.
+  const contractNeeded =
+    tab === "edit" || tab === "changes" || (request.status === "ready" && request.artifact.kind === "target");
   // After a save the server scans the saved revision again; the views are then fetched anew and Studio mounts again.
   const draft = useContractDraft(useCallback(async () => {
     await rescanViews();
     setRequest({ status: "ready", artifact: await fetchArtifact() });
     setRound(previous => previous + 1);
-  }, []));
+  }, []), contractNeeded);
 
   useEffect(() => {
     if (request.status !== "loading") return;
@@ -96,11 +99,11 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
   const [showInspector, setShowInspector] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [verification, setVerification] = useState<VerificationPage | null>(null);
-  const violations = useMemo(() => verification ? violatingPairs(verification) : new Set<string>(), [verification]);
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
+  const verification = workspace.verification.head;
+  const violations = useMemo(() => verification ? violatingPairs(verification) : new Set<string>(), [verification]);
   const { mode, response, scope, status, error, facet, selection, edge, bundle, design } = workspace;
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
@@ -179,8 +182,8 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
-          <VerificationPanel key={`v:${response?.snapshot ?? ""}`} available={verified}
-            loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={contractDraft.rescan.phase === "running"} onResult={setVerification}
+          <VerificationPanel available={verified} verification={workspace.verification}
+            loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={contractDraft.rescan.phase === "running"}
             onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
             onDependency={(from, to) => {
               const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);

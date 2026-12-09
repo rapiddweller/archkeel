@@ -6,17 +6,18 @@
 import argparse
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .cli.core_catalog import rule_catalog
-from .cli.core_explorer_identity import configured_identity
+from .cli.core_explorer_identity import snapshot_identity
 from .explorer_map import MapScopePages
 from .explorer_queries import Row, query
 from .explorer_store import SnapshotIdentity, open_snapshot
 from .explorer_stories import list_stories, read_story, save_story
+from .explorer_verification import VerificationProjectionCache
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -101,68 +102,90 @@ def _query_tools(server: "FastMCP", path: Path, root: Path) -> None:
         server.tool(operation)
 
 
+_FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
+
+
 def _verdict_tools(
     server: "FastMCP",
     path: Path,
     root: Path,
-    fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
+    fingerprint: Callable[[], _FingerprintResult] | None = None,
 ) -> None:
+    verification_cache = VerificationProjectionCache()
+
+    def probe() -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
+        value = fingerprint() if fingerprint else None
+        return value if isinstance(value, tuple) else (value, None)
+
     def verdict() -> Row:
         """Read the historical contract verdict and its freshness."""
-        return query(path, root, "verdict", {}, current=fingerprint() if fingerprint else None)
+        current, digests = probe()
+        return query(path, root, "verdict", {}, current=current, digests=digests)
 
     def verify() -> Row:
         """Inspect the saved verdict. Run validate for a current verification."""
-        return query(path, root, "verify", {}, current=fingerprint() if fingerprint else None)
+        current, digests = probe()
+        return query(path, root, "verify", {}, current=current, digests=digests)
 
     def findings(rule: str = "", component: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List one page of violations. Each row has a rule, a subject, a place and a basis."""
+        current, digests = probe()
         return query(
             path,
             root,
             "findings",
             {"rule": rule, "component": component, "cursor": cursor, "limit": limit},
-            current=fingerprint() if fingerprint else None,
+            current=current,
+            digests=digests,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List one page of parts that ArchKeel did not decide. Each row has a reason."""
+        current, digests = probe()
         return query(
             path,
             root,
             "unknowns",
             {"kind": kind, "cursor": cursor, "limit": limit},
-            current=fingerprint() if fingerprint else None,
+            current=current,
+            digests=digests,
         )
 
     def windows(component: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List published windows, optionally filtered by component."""
+        current, digests = probe()
         return query(
             path,
             root,
             "windows",
             {"component": component, "cursor": cursor, "limit": limit},
-            current=fingerprint() if fingerprint else None,
+            current=current,
+            digests=digests,
         )
 
     def verification(cursor: str = "", limit: int = 25) -> Row:
         """The published verification result: verdict, counts, findings, gaps, premises."""
+        current, digests = probe()
         return query(
             path,
             root,
             "verification",
             {"cursor": cursor, "limit": limit},
-            current=fingerprint() if fingerprint else None,
+            current=current,
+            digests=digests,
+            verification_cache=verification_cache,
         )
 
     def rules(cursor: str = "", limit: int = 25) -> Row:
         """List rule verdicts, their premise IDs and their open window counts."""
+        current, digests = probe()
         return query(
             path,
             root,
             "rules",
             {"cursor": cursor, "limit": limit},
-            current=fingerprint() if fingerprint else None,
+            current=current,
+            digests=digests,
         )
 
     def proposals() -> Row:
@@ -171,7 +194,8 @@ def _verdict_tools(
         proposal belongs to this snapshot. It proves no authorization and no authentic measurement.
         A refusal has a named reason: identity_mismatch, tree_changed, tree_unknown, invalid or
         unreadable."""
-        return query(path, root, "proposals", {}, current=fingerprint() if fingerprint else None)
+        current, _ = probe()
+        return query(path, root, "proposals", {}, current=current)
 
     for operation in (verdict, verify, findings, unknowns, windows, rules, proposals, verification):
         server.tool(operation)
@@ -277,7 +301,9 @@ def main() -> None:
         query(path, root, "overview", {"limit": 1})
         server = FastMCP("ArchKeel Explorer")
         _query_tools(server, path, root)
-        fingerprint = None if session.target else lambda: configured_identity(root, session.config)
+        fingerprint = (
+            None if session.target else lambda: snapshot_identity(path, root, config=session.config)
+        )
         _verdict_tools(server, path, root, fingerprint)
         _story_tools(server, path, root)
         _contract_tools(server, root)

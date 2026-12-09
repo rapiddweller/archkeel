@@ -1,8 +1,23 @@
+import type { fetchVerification } from "../api/studio-api.js";
 import type { DesignScope, UmlView } from "../design-model/contracts.js";
 import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import type {
   ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationOrigin, StudioItem,
 } from "../model/studio-model.js";
+
+type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
+type Verification = NonNullable<VerificationPage["verification"]>;
+export type VerificationRows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules">;
+
+export interface VerificationState {
+  head: VerificationPage | null;
+  rows: VerificationRows;
+  nextCursor: string | null;
+  previous: VerificationPage | null;
+  error: string | null;
+  loadMore(): void;
+  retry(): void;
+}
 
 export interface ArchitectureTree {
   root: StudioItem;
@@ -61,6 +76,7 @@ export interface Workspace {
   artifact: ArtifactKind;
   revision: string | undefined;
   verificationSummary: VerificationSummary | null;
+  verification: VerificationState;
   mode: StudioMode;
   view: UmlView;
   tree: ArchitectureTree | null;

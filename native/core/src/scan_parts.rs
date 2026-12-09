@@ -56,6 +56,7 @@ pub(super) fn parts_run(
     identity: &Identity<'_>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
+    let preparing = clock.map(|now| now());
     let parts = match parts_of_tree(identity) {
         Ok(parts) => parts,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
@@ -67,7 +68,14 @@ pub(super) fn parts_run(
             config: &config,
             ..*identity
         };
-        match scan_contracts::preflight(&part_identity, MAX_BYTES, request.explorer, clock) {
+        // Pass no clock into `preflight` so this single outer span covers `parts_of_tree`, every
+        // part's `preflight`, and `check_inputs` without overlapping `scanned.prepared`.
+        match scan_contracts::preflight(
+            &part_identity,
+            MAX_BYTES,
+            request.explorer,
+            None::<&fn() -> Duration>,
+        ) {
             Ok(Ok(ready)) => prepared.push((part.id.clone(), ready)),
             Ok(Err(refusal)) => {
                 return stopped(request, &format!("system: part {}: {refusal}", part.id))
@@ -80,6 +88,11 @@ pub(super) fn parts_run(
             return stopped(request, &format!("system: part {id}: {error}"));
         }
     }
+    let mut prepare_total = clock
+        .zip(preparing)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let mut collect_total = Duration::ZERO;
+    let mut validate_total = Duration::ZERO;
     let mut scans = Vec::with_capacity(prepared.len());
     for (id, ready) in prepared {
         let PreparedScan {
@@ -89,7 +102,14 @@ pub(super) fn parts_run(
         #[cfg(test)]
         super::COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
         match collector.collect(clock, request.explorer) {
-            Ok(scanned) => scans.push((id, scanned, contracts)),
+            Ok(scanned) => {
+                // Accumulate every part's disjoint collect-time phases before splitting primary and
+                // extra parts so no part's timings are dropped.
+                prepare_total += scanned.prepared;
+                collect_total += scanned.collected;
+                validate_total += scanned.validated;
+                scans.push((id, scanned, contracts));
+            }
             Err(refusal) => return stopped(request, &format!("system: part {id}: {refusal}")),
         }
     }
@@ -97,16 +117,23 @@ pub(super) fn parts_run(
     let Some((primary_id, primary, contracts)) = scans.next() else {
         return stopped(request, "system: the contract tree holds no part");
     };
+    let preparing_others = clock.map(|now| now());
     let others: Vec<ExtraPart> = scans
         .map(|(id, scanned, (tree, _))| extra_part(request, id, scanned, &tree))
         .collect();
-    let evaluated = decide(
+    prepare_total += clock
+        .zip(preparing_others)
+        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let mut evaluated = decide(
         primary,
         contracts,
         request,
         Some((primary_id, others)),
         clock,
     )?;
+    evaluated.timings.prepare += prepare_total;
+    evaluated.timings.collect += collect_total;
+    evaluated.timings.validate += validate_total;
     evaluated.publish(clock, true).map_err(Into::into)
 }
 
