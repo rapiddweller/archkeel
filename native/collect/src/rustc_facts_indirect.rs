@@ -8,7 +8,7 @@ use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
-use crate::rustc_facts_records::{check_header, load, sources_match, ReceiptIdentity};
+use crate::rustc_facts_records::{check_header, load, ReceiptIdentity};
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
@@ -20,6 +20,7 @@ use archkeel_facts::type_reach::{
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -118,7 +119,7 @@ fn build_receipt(
     }
     let complete = output.status.success() && matched;
     let sealed = complete
-        .then(|| analysis_cache::receipt_hashes(&raw, job, &config.cfg_name()))
+        .then(|| analysis_cache::receipt_hashes_with_bytes(&raw, job, &config.cfg_name()))
         .flatten();
     if sealed.is_none() && (hit || complete) {
         eprintln!(
@@ -131,26 +132,13 @@ fn build_receipt(
             build_receipt(job, config, wants_written, true)
         };
     }
-    analysis_cache::publish(
-        &raw,
-        &published,
-        &units,
-        sealed.as_ref().map(|held| &held.hashes),
-    )?;
-    if let Some(held) = &sealed {
-        if analysis_cache::seal(&raw, job, &config.cfg_name(), held).is_none() {
+    if let Some((held, files)) = &sealed {
+        if analysis_cache::publish_and_seal(&raw, &published, &units, job, held, files).is_none() {
             eprintln!("rustc facts: {} receipt seal failed", config.cfg_name());
             return None;
         }
-        if std::fs::copy(
-            raw.with_extension("index"),
-            published.with_extension("index"),
-        )
-        .is_err()
-        {
-            let _ = std::fs::remove_file(raw.with_extension("index"));
-            return None;
-        }
+    } else {
+        analysis_cache::publish(&raw, &published, &units)?;
     }
     Some((published, units, complete))
 }
@@ -205,8 +193,12 @@ fn units(raw: &Path, job: &Job<'_>, stdout: &str) -> Option<(Vec<String>, bool)>
 }
 
 fn unit_target(path: &Path) -> Option<(String, String)> {
-    let source = std::fs::read_to_string(path).ok()?;
-    let build: Value = serde_json::from_str(source.lines().next()?).ok()?;
+    // Only the header line carries `crate` and `artifact_sources`; avoid reading the full receipt.
+    let mut first = String::new();
+    std::io::BufReader::new(std::fs::File::open(path).ok()?)
+        .read_line(&mut first)
+        .ok()?;
+    let build: Value = serde_json::from_str(&first).ok()?;
     let name = build.get("crate")?.as_str()?.to_owned();
     let root = build.pointer("/artifact_sources/0")?.as_str()?.to_owned();
     Some((name, root))
@@ -242,6 +234,7 @@ fn verified(
         .collect();
     let mut names = BTreeSet::new();
     let mut configurations = BTreeSet::new();
+    let mut source_cache = analysis_cache::SourceDigestCache::default();
     for AnalysisRun {
         run,
         complete: run_complete,
@@ -261,9 +254,17 @@ fn verified(
                 complete = false;
                 continue;
             }
-            let Some((files, observed, finished)) = snapshot
-                .and_then(|item| item.1.get(unit))
-                .and_then(|text| read_unit(text, (unit, &name), receipts, &inputs, root))
+            let Some((files, observed, finished)) =
+                snapshot.and_then(|item| item.1.get(unit)).and_then(|text| {
+                    read_unit(
+                        text,
+                        (unit, &name),
+                        receipts,
+                        &inputs,
+                        root,
+                        &mut source_cache,
+                    )
+                })
             else {
                 complete = false;
                 continue;
@@ -375,6 +376,7 @@ fn read_unit(
     receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
     root: &Path,
+    source_cache: &mut analysis_cache::SourceDigestCache,
 ) -> Option<UnitObservation> {
     let (header, rows, decoded) = load(text)?;
     let files = check_header(
@@ -388,7 +390,7 @@ fn read_unit(
         },
         inputs,
     )?;
-    if !sources_match(&header, root) {
+    if !source_cache.sources_match(&header, root) {
         return None;
     }
     let mut observed = BTreeMap::new();

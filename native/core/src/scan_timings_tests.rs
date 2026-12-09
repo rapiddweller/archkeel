@@ -94,7 +94,7 @@ fn assert_protocol_line(phases: &Phases) {
     let line = phases.line();
     let doc: Value = serde_json::from_str(&line).expect("timings line must be valid JSON");
     let top = doc.as_object().expect("timings line must be a JSON object");
-    assert_eq!(top.len(), 5, "{line}");
+    assert_eq!(top.len(), 6, "{line}");
     assert_eq!(doc["protocol"], "archkeel-core-timings-1");
     assert_eq!(doc["clock"], "monotonic");
     assert_eq!(doc["unit"], "seconds");
@@ -116,6 +116,25 @@ fn assert_protocol_line(phases: &Phases) {
         assert!(value.is_finite() && value >= 0.0, "{key}: {line}");
         total += value;
     }
+    let breakdown = doc["prepare_breakdown"]
+        .as_object()
+        .expect("prepare_breakdown must be a JSON object");
+    let breakdown_keys: Vec<&str> = breakdown.keys().map(String::as_str).collect();
+    assert_eq!(breakdown_keys, ["repository", "producer"]);
+    let repo = breakdown["repository"]
+        .as_f64()
+        .expect("prepare_breakdown.repository must be a number");
+    let producer = breakdown["producer"]
+        .as_f64()
+        .expect("prepare_breakdown.producer must be a number");
+    assert!(repo.is_finite() && repo >= 0.0, "{line}");
+    assert!(producer.is_finite() && producer >= 0.0, "{line}");
+    let prepare = map["prepare"].as_f64().expect("prepare must be a number");
+    assert!(
+        repo + producer <= prepare + 1e-5,
+        "prepare_breakdown sum {} exceeded prepare {prepare}: {line}",
+        repo + producer
+    );
     assert!(
         total <= core_seconds + 1e-5,
         "phases sum {total} exceeded core_seconds {core_seconds}: {line}"
@@ -231,4 +250,10 @@ fn prepare_timings_distinguish_producer_prepare_from_repo_and_contract_prepare()
     assert_eq!(repo_prepare + producer_prepare, phases.prepare);
     assert!(sum_phases(&phases) <= phases.wall);
     assert_protocol_line(&phases);
+    let doc: Value = serde_json::from_str(&phases.line()).unwrap();
+    assert_eq!(doc["prepare_breakdown"]["producer"], 0.002);
+    assert_eq!(
+        doc["prepare_breakdown"]["repository"].as_f64().unwrap(),
+        repo_prepare.as_secs_f64()
+    );
 }

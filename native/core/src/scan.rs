@@ -97,6 +97,7 @@ fn measure(
     mode: dual_run::RunMode,
     now: &impl Fn() -> Duration,
 ) -> Result<Answered, crate::refusal::Error> {
+    Phases::clear_prepare_breakdown();
     let clock = request.timings.then_some(now);
     let started = clock.map(|now| now());
     let mut answered = match of_request(request, identity, mode, clock) {
@@ -160,6 +161,10 @@ fn discover(
     let scanned = prepared
         .collect(clock, request.explorer)
         .map_err(crate::refusal::Error::Refused)?;
+    Phases::record_prepare_breakdown(
+        scanned.prepared.saturating_sub(scanned.producer_prepared),
+        scanned.producer_prepared,
+    );
     dual_run::discovered(&scanned).map_err(Into::into)
 }
 

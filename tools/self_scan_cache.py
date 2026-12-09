@@ -68,6 +68,19 @@ OUTPUT_DIRS = {
     "_native",
     ".digests",
 }
+# `studio-ui-generate` writes ignored JS/CSS/license build outputs under this prefix.
+OUTPUT_PREFIXES = ("src/archkeel/cli/assets/",)
+
+
+def _is_build_output(path: str) -> bool:
+    parts = path.split("/")
+    return (
+        bool(OUTPUT_DIRS.intersection(parts))
+        or parts[0].endswith(".egg-info")
+        or path.startswith(OUTPUT_PREFIXES)
+    )
+
+
 # The names that the TypeScript collector reads as a preload configuration (`preloads.rs`), whatever
 # their last suffix is. A test compares this tuple with that file.
 PRELOAD_PREFIXES = (
@@ -111,8 +124,7 @@ def tracked(root: Path) -> list[tuple[str, str]]:
         if path:
             rows.setdefault(path, "120000" if (root / path).is_symlink() else "100644")
     for path in ignored.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
-        parts = path.split("/")
-        if path and not OUTPUT_DIRS.intersection(parts) and not parts[0].endswith(".egg-info"):
+        if path and not _is_build_output(path):
             raise Uncovered(f"an ignored path is not build output: {path}")
     if len(rows) > MAX_FILES:
         raise Uncovered("the tree is larger than the limit")

@@ -25,6 +25,10 @@ PHASES = {
     "render": 0.1,
     "join": 0.0,
 }
+PREPARE_BREAKDOWN = {
+    "repository": 0.06,
+    "producer": 0.04,
+}
 
 
 def _line(**change: Any) -> bytes:
@@ -33,6 +37,7 @@ def _line(**change: Any) -> bytes:
         "clock": "monotonic",
         "unit": "seconds",
         "phases": dict(PHASES),
+        "prepare_breakdown": dict(PREPARE_BREAKDOWN),
         "core_seconds": 1.5,
     }
     document.update(change)
@@ -78,6 +83,16 @@ def test_a_line_that_disagrees_with_its_frame_is_an_error(stderr: bytes, refused
         _line(phases={**PHASES, "collect": "1.0"}),
         _line(phases={**PHASES, "collect": True}),
         _line(phases={**PHASES, "collect": 5.0}),
+        _line(prepare_breakdown={"producer": 0.04, "repository": 0.06}),
+        _line(prepare_breakdown={"repository": 0.06}),
+        _line(prepare_breakdown={"repository": -0.01, "producer": 0.04}),
+        _line(prepare_breakdown={"repository": 0.08, "producer": 0.08}),
+        _line(prepare_breakdown={"repository": "0.06", "producer": 0.04}),
+        _line(prepare_breakdown={"repository": True, "producer": 0.04}),
+        _line(prepare_breakdown=None),
+        b'{"protocol":"archkeel-core-timings-1","clock":"monotonic","unit":"seconds",'
+        b'"phases":{"prepare":0.1,"collect":1,"validate":0,"evaluate":0,"render":0,"join":0},'
+        b'"core_seconds":2}\n',
         _line(core_seconds=-1),
         _line(core_seconds=None),
         _line(phases={**PHASES, "prepare": 10**400}, core_seconds=10**400),
@@ -85,10 +100,10 @@ def test_a_line_that_disagrees_with_its_frame_is_an_error(stderr: bytes, refused
         b"[" * 100000 + b"\n",
         b'{"protocol":"archkeel-core-timings-1","clock":"monotonic","unit":"seconds",'
         b'"phases":{"prepare":NaN,"collect":1,"validate":0,"evaluate":0,"render":0,"join":0},'
-        b'"core_seconds":2}\n',
+        b'"prepare_breakdown":{"repository":0,"producer":0},"core_seconds":2}\n',
         b'{"protocol":"archkeel-core-timings-1","clock":"monotonic","unit":"seconds",'
         b'"phases":{"prepare":0,"collect":Infinity,"validate":0,"evaluate":0,"render":0,"join":0},'
-        b'"core_seconds":Infinity}\n',
+        b'"prepare_breakdown":{"repository":0,"producer":0},"core_seconds":Infinity}\n',
     ],
 )
 def test_a_line_that_breaks_the_protocol_is_an_error(stderr: bytes) -> None:

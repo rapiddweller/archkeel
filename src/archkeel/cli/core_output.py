@@ -18,6 +18,10 @@ from .core_json import CoreError
 
 _TIMINGS_PROTOCOL: Final = "archkeel-core-timings-1"
 _PHASES: Final = ("prepare", "collect", "validate", "evaluate", "render", "join")
+_PREPARE_BREAKDOWN: Final = ("repository", "producer")
+_TIMINGS_FIELDS: Final = frozenset(
+    {"protocol", "clock", "unit", "phases", "prepare_breakdown", "core_seconds"}
+)
 # The core writes each phase with six decimals, so the rounded phases can exceed the rounded total
 # by a few millionths of a second.
 _ROUNDING: Final = 1e-5
@@ -70,14 +74,26 @@ def read_timings(stderr: bytes, *, refused: bool) -> bytes | None:
         )
     if marker:
         return None
-    if set(document) != {"protocol", "clock", "unit", "phases", "core_seconds"}:
+    if set(document) != _TIMINGS_FIELDS:
         raise CoreError("the core timings line has other fields than the protocol names")
     if (document["clock"], document["unit"]) != ("monotonic", "seconds"):
         raise CoreError("the core timings are not monotonic seconds")
     phases = document["phases"]
     if not isinstance(phases, dict) or list(phases) != list(_PHASES):
         raise CoreError("the core timings do not hold the phases in order: " + ", ".join(_PHASES))
-    total = sum(_seconds(phases[name], name) for name in _PHASES)
+    phase_seconds = {name: _seconds(phases[name], name) for name in _PHASES}
+    breakdown = document["prepare_breakdown"]
+    if not isinstance(breakdown, dict) or list(breakdown) != list(_PREPARE_BREAKDOWN):
+        raise CoreError(
+            "the core timings do not hold prepare_breakdown in order: "
+            + ", ".join(_PREPARE_BREAKDOWN)
+        )
+    breakdown_total = sum(
+        _seconds(breakdown[name], f"prepare_breakdown.{name}") for name in _PREPARE_BREAKDOWN
+    )
+    if breakdown_total > phase_seconds["prepare"] + _ROUNDING:
+        raise CoreError("the core timings prepare_breakdown sums to more than prepare")
+    total = sum(phase_seconds.values())
     if total > _seconds(document["core_seconds"], "core_seconds") + _ROUNDING:
         raise CoreError("the core timings phases sum to more than the time of the core")
     return lines[0] + b"\n"

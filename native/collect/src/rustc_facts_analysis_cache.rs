@@ -6,6 +6,7 @@
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::inventory_written;
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -16,19 +17,85 @@ use crate::rustc_facts_records::{
 };
 use archkeel_facts::type_reach::{CompilerReceipts, Config};
 
-pub(super) fn publish(
-    raw: &Path,
-    published: &Path,
-    units: &[String],
-    sealed: Option<&BTreeMap<String, String>>,
-) -> Option<()> {
+/// Cache SHA-256 digests of repository source files within one synchronous verification pass.
+#[derive(Default)]
+pub(super) struct SourceDigestCache {
+    digests: BTreeMap<String, String>,
+}
+
+impl SourceDigestCache {
+    fn ensure(&mut self, build: &Value, root: &Path) -> Option<Vec<(String, String)>> {
+        let files = build.get("files")?.as_array()?;
+        if files.is_empty() {
+            return None;
+        }
+        let mut entries = Vec::with_capacity(files.len());
+        let mut missing = Vec::new();
+        for file in files {
+            let [path, digest] = file.as_array()?.as_slice() else {
+                return None;
+            };
+            let (path, digest) = (path.as_str()?, digest.as_str()?);
+            if !self.digests.contains_key(path) {
+                missing.push(serde_json::json!([path, digest]));
+            }
+            entries.push((path.to_owned(), digest.to_owned()));
+        }
+        if !missing.is_empty() {
+            let subset = serde_json::json!({ "files": missing });
+            let loaded = source_digests(&subset, root)?;
+            self.digests.extend(loaded);
+        }
+        Some(entries)
+    }
+
+    pub(super) fn source_digests(
+        &mut self,
+        build: &Value,
+        root: &Path,
+    ) -> Option<BTreeMap<String, String>> {
+        let entries = self.ensure(build, root)?;
+        entries
+            .into_iter()
+            .map(|(path, _)| {
+                let digest = self.digests.get(&path)?.clone();
+                Some((path, digest))
+            })
+            .collect()
+    }
+
+    pub(super) fn sources_match(&mut self, build: &Value, root: &Path) -> bool {
+        let Some(entries) = self.ensure(build, root) else {
+            return false;
+        };
+        entries.iter().all(|(path, expected)| {
+            self.digests
+                .get(path)
+                .is_some_and(|actual| actual == expected)
+        })
+    }
+}
+
+pub(super) fn publish(raw: &Path, published: &Path, units: &[String]) -> Option<()> {
     std::fs::create_dir_all(published).ok()?;
     for unit in units {
         let name = format!("{unit}.jsonl");
         let bytes = std::fs::read(raw.join(&name)).ok()?;
-        if sealed.is_some_and(|hashes| hashes.get(&name) != Some(&sha256_hex(&bytes))) {
-            return None;
-        }
+        std::fs::write(published.join(name), bytes).ok()?;
+    }
+    Some(())
+}
+
+/// Publish already-validated receipt bytes without re-reading or re-hashing `raw`.
+pub(super) fn publish_verified(
+    published: &Path,
+    units: &[String],
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Option<()> {
+    std::fs::create_dir_all(published).ok()?;
+    for unit in units {
+        let name = format!("{unit}.jsonl");
+        let bytes = files.get(&name)?;
         std::fs::write(published.join(name), bytes).ok()?;
     }
     Some(())
@@ -44,6 +111,7 @@ pub(super) fn recheck_published(
     root: &Path,
 ) -> Vec<CheckedAnalysis> {
     let mut verified = Vec::new();
+    let mut source_cache = SourceDigestCache::default();
     for entry in &mut receipts.analysis.runs {
         let was_complete = entry.complete;
         let index = std::fs::read(entry.run.dir.with_extension("index"))
@@ -61,7 +129,13 @@ pub(super) fn recheck_published(
                 .units
                 .iter()
                 .map(|unit| {
-                    let (text, stamp) = checked_unit(&entry.run.dir, unit, index.as_ref()?, root)?;
+                    let (text, stamp) = checked_unit(
+                        &entry.run.dir,
+                        unit,
+                        index.as_ref()?,
+                        root,
+                        &mut source_cache,
+                    )?;
                     stamps.push(stamp);
                     Some((unit.clone(), text))
                 })
@@ -91,6 +165,7 @@ fn checked_unit(
     unit: &str,
     index: &Index,
     root: &Path,
+    source_cache: &mut SourceDigestCache,
 ) -> Option<(String, (PathBuf, u64, SystemTime))> {
     let name = format!("{unit}.jsonl");
     let path = dir.join(&name);
@@ -105,7 +180,8 @@ fn checked_unit(
     }
     let text = String::from_utf8(bytes).ok()?;
     let (header, _, decoded) = load(&text)?;
-    (decoded && sources_match(&header, root)).then_some((text, (path, stamp.0, stamp.1)))
+    (decoded && source_cache.sources_match(&header, root))
+        .then_some((text, (path, stamp.0, stamp.1)))
 }
 
 pub(super) fn accept_published(
@@ -147,10 +223,11 @@ struct Index {
     receipts: BTreeMap<String, String>,
 }
 
-/// The receipt files of one run: their hashes, and whether every unit wrote the written inventory.
+/// The receipt files of one run: their hashes, written-inventory state, and deduplicated source digests.
 pub(super) struct Held {
     pub(super) hashes: BTreeMap<String, String>,
     pub(super) written: bool,
+    pub(super) sources: BTreeMap<String, String>,
 }
 
 /// The compiler operation that made the receipts. An index of another operation does not parse, so its
@@ -160,15 +237,22 @@ enum Operation {
     CheckRelease,
 }
 
-fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<(String, bool)> {
+type ValidatedFile = (String, bool, Vec<u8>, BTreeMap<String, String>);
+
+fn valid_file(
+    path: &Path,
+    job: &Job<'_>,
+    config: &str,
+    source_cache: &mut SourceDigestCache,
+) -> Option<ValidatedFile> {
     let bytes = std::fs::read(path).ok()?;
     let text = std::str::from_utf8(&bytes).ok()?;
     let (header, _, decoded) = load(text)?;
     if !decoded || header["exclude_test_registrations"] != false {
         return None;
     }
-    let source_digests = source_digests(&header, Path::new(job.root))?;
-    let inputs = source_digests
+    let unit_sources = source_cache.source_digests(&header, Path::new(job.root))?;
+    let inputs = unit_sources
         .iter()
         .map(|(path, digest)| (path.as_str(), digest.as_str()))
         .collect();
@@ -186,55 +270,118 @@ fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<(String, bool)
     // Each unit states in its inventory row whether it wrote the written inventory. A receipt without the
     // statement is not current: no unit can be counted as covered by a guess.
     let written = inventory_written(text)?;
-    Some((sha256_hex(&bytes), written))
+    Some((sha256_hex(&bytes), written, bytes, unit_sources))
 }
 
-pub(super) fn receipt_hashes(raw: &Path, job: &Job<'_>, config: &str) -> Option<Held> {
+pub(super) fn receipt_hashes_with_bytes(
+    raw: &Path,
+    job: &Job<'_>,
+    config: &str,
+) -> Option<(Held, BTreeMap<String, Vec<u8>>)> {
     let mut hashes = BTreeMap::new();
+    let mut files = BTreeMap::new();
+    let mut sources = BTreeMap::new();
     let mut written: Option<bool> = None;
+    let mut source_cache = SourceDigestCache::default();
     for entry in std::fs::read_dir(raw).ok()? {
         let entry = entry.ok()?;
         let path = entry.path();
         if path.extension()?.to_str()? != "jsonl" {
             return None;
         }
-        let (hash, unit_written) = valid_file(&path, job, config)?;
+        let (hash, unit_written, bytes, unit_sources) =
+            valid_file(&path, job, config, &mut source_cache)?;
         // All units of one run agree. A set that is written for one unit and not for another is partial:
         // it is never sealed and never reused.
         if *written.get_or_insert(unit_written) != unit_written {
             return None;
         }
-        hashes.insert(entry.file_name().into_string().ok()?, hash);
+        let name = entry.file_name().into_string().ok()?;
+        hashes.insert(name.clone(), hash);
+        files.insert(name, bytes);
+        sources.extend(unit_sources);
     }
     let written = written?;
-    (!hashes.is_empty()).then_some(Held { hashes, written })
+    (!hashes.is_empty()).then_some((
+        Held {
+            hashes,
+            written,
+            sources,
+        },
+        files,
+    ))
 }
 
 /// The sealed receipts are current and cover the request: the index equals what the files show, and a
 /// request for written facts needs receipts that hold them. A request for less is also met by more
 /// (the window reader skips the written rows). Gives the written property of the evidence.
 pub(super) fn valid(raw: &Path, job: &Job<'_>, config: &str, wants_written: bool) -> Option<bool> {
-    let held = receipt_hashes(raw, job, config)?;
+    // Check the small index file before reading and hashing every receipt and source file.
     let bytes = std::fs::read(raw.with_extension("index")).ok()?;
     let index = serde_json::from_slice::<Index>(&bytes).ok()?;
+    if index.operation != Operation::CheckRelease
+        || index.receipts.is_empty()
+        || (!index.written && wants_written)
+    {
+        return None;
+    }
+    let (held, _) = receipt_hashes_with_bytes(raw, job, config)?;
     let current = index
         == Index {
             operation: Operation::CheckRelease,
             written: held.written,
             receipts: held.hashes,
         };
-    (current && (held.written || !wants_written)).then_some(held.written)
+    current.then_some(held.written)
 }
 
-pub(super) fn seal(raw: &Path, job: &Job<'_>, config: &str, expected: &Held) -> Option<()> {
-    let held = receipt_hashes(raw, job, config)?;
-    if held.hashes != expected.hashes || held.written != expected.written {
+/// Publish verified receipt bytes, seal `raw.index`, and copy the sealed index beside `published`.
+pub(super) fn publish_and_seal(
+    raw: &Path,
+    published: &Path,
+    units: &[String],
+    job: &Job<'_>,
+    held: &Held,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Option<()> {
+    publish_verified(published, units, files)?;
+    seal(raw, job, held)?;
+    let index = raw.with_extension("index");
+    if std::fs::copy(&index, published.with_extension("index")).is_err() {
+        let _ = std::fs::remove_file(index);
+        return None;
+    }
+    Some(())
+}
+
+pub(super) fn seal(raw: &Path, job: &Job<'_>, expected: &Held) -> Option<()> {
+    // Verify raw receipts are byte-for-byte identical to the just-validated set without re-parsing
+    // JSON lines, and verify the deduplicated source files still match disk.
+    let mut hashes = BTreeMap::new();
+    for entry in std::fs::read_dir(raw).ok()? {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        if path.extension()?.to_str()? != "jsonl" {
+            return None;
+        }
+        let bytes = std::fs::read(&path).ok()?;
+        hashes.insert(entry.file_name().into_string().ok()?, sha256_hex(&bytes));
+    }
+    if hashes != expected.hashes {
+        return None;
+    }
+    let files: Vec<[&str; 2]> = expected
+        .sources
+        .iter()
+        .map(|(path, digest)| [path.as_str(), digest.as_str()])
+        .collect();
+    if !sources_match(&serde_json::json!({ "files": files }), Path::new(job.root)) {
         return None;
     }
     let data = serde_json::to_vec(&Index {
         operation: Operation::CheckRelease,
-        written: held.written,
-        receipts: held.hashes,
+        written: expected.written,
+        receipts: hashes,
     })
     .ok()?;
     if std::fs::write(raw.with_extension("index"), data).is_err() {

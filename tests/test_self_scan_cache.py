@@ -265,13 +265,35 @@ def commit(repo: Path, text: str) -> None:
 
 
 def test_build_output_keeps_the_key_and_any_other_ignored_path_refuses(repo: Path) -> None:
-    commit(repo, "target/\ntest-artifacts/\n__pycache__/\nlocal/\n")
+    (repo / "src/archkeel/cli/assets").mkdir(parents=True, exist_ok=True)
+    (repo / "src/archkeel/cli/assets/index.html").write_text("<html></html>\n")
+    commit(
+        repo,
+        "target/\ntest-artifacts/\n__pycache__/\nlocal/\nother/\n"
+        "/src/archkeel/cli/assets/**/*.js\n"
+        "/src/archkeel/cli/assets/explorer-app.css\n"
+        "/src/archkeel/cli/assets/explorer-react-flow-licenses.txt\n",
+    )
     before = tool(repo, "key").stdout
-    for name in ("native/target/release/core", "test-artifacts/r.json", "src/__pycache__/a.pyc"):
+    for name in (
+        "native/target/release/core",
+        "test-artifacts/r.json",
+        "src/__pycache__/a.pyc",
+        "src/archkeel/cli/assets/api/client.js",
+        "src/archkeel/cli/assets/explorer-app.js",
+        "src/archkeel/cli/assets/explorer-app.css",
+        "src/archkeel/cli/assets/explorer-react-flow-licenses.txt",
+    ):
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text("built\n")
     assert tool(repo, "key").stdout == before
     directory = saved(repo)
+    assert reuse(repo, directory).returncode == 0
+    (repo / "other/assets").mkdir(parents=True)
+    (repo / "other/assets/probe.py").write_text("import archkeel.cli\n")
+    assert tool(repo, "key").returncode == 1
+    assert reuse(repo, directory).returncode == 1
+    (repo / "other/assets/probe.py").unlink()
     (repo / "local").mkdir()
     (repo / "local/probe.py").write_text("import archkeel.cli\n")
     assert tool(repo, "key").returncode == 1

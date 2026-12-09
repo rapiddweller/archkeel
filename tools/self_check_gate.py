@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import io
 import json
+import secrets
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from archkeel.cli.core_binary import locate_core
 from archkeel.cli.core_binding import ProjectRoot
@@ -33,11 +35,6 @@ from archkeel.cli.core_explorer_identity import _fingerprint
 from archkeel.cli.core_frame import CoreError, Status
 from archkeel.cli.core_only import run
 from archkeel.explorer_verdict import _same_input
-
-if TYPE_CHECKING or __package__:
-    from tools.self_scan_cache import Uncovered, static_hash
-else:
-    from self_scan_cache import Uncovered, static_hash
 
 SHOWN = 10
 NODE = ".archkeel.json"
@@ -55,12 +52,7 @@ def one(text: object) -> str:
     return " ".join(str(text).splitlines())
 
 
-def read(path: str) -> dict[str, Any]:
-    """The result object of a file; raise `ValueError` with the reason when it is none."""
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except OSError as error:
-        raise ValueError(f"{path} is missing or unreadable ({error.strerror})") from error
+def _parse_object(path: str, text: str) -> dict[str, Any]:
     try:
         found = json.loads(text)
     except ValueError as error:
@@ -68,6 +60,15 @@ def read(path: str) -> dict[str, Any]:
     if not isinstance(found, dict):
         raise ValueError(f"{path} is not a result object")
     return found
+
+
+def read(path: str) -> dict[str, Any]:
+    """The result object of a file; raise `ValueError` with the reason when it is none."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"{path} is missing or unreadable ({error.strerror})") from error
+    return _parse_object(path, text)
 
 
 def rule_findings(frame: dict[str, Any], rules: list[str]) -> list[str]:
@@ -178,7 +179,9 @@ def counts(result: dict[str, Any]) -> str:
     )
 
 
-def current_inputs(frame: dict[str, Any], root: Path) -> bool:
+def current_inputs(
+    frame: dict[str, Any], root: Path, *, digests: Mapping[str, str] | None = None
+) -> bool:
     """Check each published collection input against the current tree."""
     coverage = frame.get("coverage")
     if not isinstance(coverage, list) or not coverage:
@@ -192,6 +195,7 @@ def current_inputs(frame: dict[str, Any], root: Path) -> bool:
         source_root = Path(snapshot["root"]).resolve()
         if not source_root.is_relative_to(root):
             return False
+        rel_root = source_root.relative_to(root)
         inputs = row.get("inputs")
         if not isinstance(inputs, list) or not inputs:
             return False
@@ -201,9 +205,48 @@ def current_inputs(frame: dict[str, Any], root: Path) -> bool:
             name, digest = item.get("path"), item.get("digest")
             if not isinstance(name, str) or not isinstance(digest, str):
                 return False
+            if (
+                digests is not None
+                and name
+                and not name.startswith("/")
+                and "\\" not in name
+                and ".." not in name.split("/")
+            ):
+                key = (rel_root / name).as_posix() if rel_root != Path(".") else name
+                if key in digests:
+                    if digests[key] != digest:
+                        return False
+                    continue
             if not _same_input(source_root, name, digest):
                 return False
     return True
+
+
+def _matched_envelope(stdout_text: str, output: str) -> tuple[dict[str, Any], str] | None:
+    """Match delivered frame bytes inside the CLI JSON envelope without parsing the frame twice."""
+    try:
+        saved_text = Path(output).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    stripped = saved_text.strip()
+    if not (stripped.startswith("{") and stripped.endswith("}")):
+        return None
+    position = stdout_text.find(stripped)
+    if position < 0:
+        return None
+    sentinel = f"__archkeel_frame_{secrets.token_hex(16)}__"
+    if sentinel in stdout_text:
+        return None
+    envelope_text = (
+        stdout_text[:position] + json.dumps(sentinel) + stdout_text[position + len(stripped) :]
+    )
+    try:
+        envelope = json.loads(envelope_text)
+    except ValueError:
+        return None
+    if isinstance(envelope, dict) and envelope.get("frame") == sentinel:
+        return envelope, stripped
+    return None
 
 
 def main(argv: list[str]) -> int:
@@ -218,7 +261,8 @@ def main(argv: list[str]) -> int:
             output = argv[1]
             project = ProjectRoot.of(Path.cwd(), SELF_CONFIG)
             binary = locate_core()
-            before = (_fingerprint(project, binary)[0], static_hash(project.path))
+            # One full-repo fingerprint before and after checks Git state, binary, and every file.
+            before = _fingerprint(project, binary, system=True)[0]
             command = [
                 "report",
                 "--json",
@@ -238,25 +282,34 @@ def main(argv: list[str]) -> int:
             stream = io.StringIO()
             with redirect_stdout(stream):
                 code = run(command)
-            after = (_fingerprint(project, binary)[0], static_hash(project.path))
-            try:
-                result = json.loads(stream.getvalue())
-            except ValueError:
-                result = None
+            after, after_digests = _fingerprint(project, binary, system=True)
+            stdout_text = stream.getvalue()
+            matched = _matched_envelope(stdout_text, output)
+            if matched is not None:
+                result: Any = matched[0]
+            else:
+                try:
+                    result = json.loads(stdout_text)
+                except ValueError:
+                    result = None
             # A FAIL or UNKNOWN verdict exits 1 or 2 and the gate reads it; else no verdict.
             if code != 0 and not (isinstance(result, dict) and result.get("outcome") == "verdict"):
                 raise ValueError(f"the verification command failed with exit {code}")
             if before != after:
                 raise ValueError("the verification inputs changed during the run")
-            frame_status = str(((result or {}).get("frame") or {}).get("status"))
-            if code != EXIT_OF.get(frame_status):
-                raise ValueError(f"the command exit {code} differs from the frame status")
             if not isinstance(result, dict) or result.get("outcome") != "verdict":
                 raise ValueError("the command did not complete verification and delivery")
-            saved = read(output)
-            if result.get("frame") != saved:
-                raise ValueError("the delivered frame differs from the verification response")
-            if not current_inputs(saved, project.path):
+            if matched is not None:
+                saved = _parse_object(output, matched[1])
+                result["frame"] = saved
+            else:
+                saved = read(output)
+                if result.get("frame") != saved:
+                    raise ValueError("the delivered frame differs from the verification response")
+            frame_status = str(saved.get("status"))
+            if code != EXIT_OF.get(frame_status):
+                raise ValueError(f"the command exit {code} differs from the frame status")
+            if not current_inputs(saved, project.path, digests=after_digests):
                 raise ValueError("the verification inputs do not match the published evidence")
         else:
             if len(argv) != 1:
@@ -265,7 +318,7 @@ def main(argv: list[str]) -> int:
         found = problems(result)
         if not found:
             print(counts(result))
-    except (ValueError, TypeError, AttributeError, OSError, Uncovered, CoreError) as error:
+    except (ValueError, TypeError, AttributeError, OSError, CoreError) as error:
         found = [f"the self-check result is unusable: {one(error)}"]
     for line in found:
         print(f"FAIL {one(line)}")

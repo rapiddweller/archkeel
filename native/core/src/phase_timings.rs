@@ -18,10 +18,9 @@ use std::time::Duration;
 /// The protocol word of the timings line.
 const PROTOCOL: &str = "archkeel-core-timings-1";
 
-#[cfg(test)]
 thread_local! {
-    static LAST_PREPARE_BREAKDOWN: std::cell::Cell<(Duration, Duration)> =
-        const { std::cell::Cell::new((Duration::ZERO, Duration::ZERO)) };
+    static LAST_PREPARE_BREAKDOWN: std::cell::Cell<Option<(Duration, Duration)>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// The time of each phase of one scan, or of the sum of the parts of a system run.
@@ -42,16 +41,30 @@ pub(crate) struct Phases {
 impl Phases {
     /// Record the split between repository/contract preparation and compiler-facts preparation.
     pub(crate) fn record_prepare_breakdown(repo: Duration, producer: Duration) {
-        #[cfg(test)]
-        LAST_PREPARE_BREAKDOWN.with(|slot| slot.set((repo, producer)));
-        #[cfg(not(test))]
-        let _ = (repo, producer);
+        LAST_PREPARE_BREAKDOWN.with(|slot| slot.set(Some((repo, producer))));
+    }
+
+    /// Clear any recorded preparation breakdown before a new scan starts on this thread.
+    pub(crate) fn clear_prepare_breakdown() {
+        LAST_PREPARE_BREAKDOWN.with(|slot| slot.set(None));
+    }
+
+    /// Return `(repository, producer)` preparation times matching `self.prepare`.
+    pub(crate) fn prepare_breakdown(&self) -> (Duration, Duration) {
+        match LAST_PREPARE_BREAKDOWN.get() {
+            Some((repo, producer)) if repo.saturating_add(producer) == self.prepare => {
+                (repo, producer)
+            }
+            _ => (self.prepare, Duration::ZERO),
+        }
     }
 
     /// Return `(repo_prepare, producer_prepare)` from the most recent timed scan on this thread.
     #[cfg(test)]
     pub(crate) fn last_prepare_breakdown() -> (Duration, Duration) {
-        LAST_PREPARE_BREAKDOWN.get()
+        LAST_PREPARE_BREAKDOWN
+            .get()
+            .unwrap_or((Duration::ZERO, Duration::ZERO))
     }
     /// The evaluation and rendering phases between the supplied monotonic times.
     #[cfg_attr(
@@ -96,9 +109,11 @@ impl Phases {
     /// The timings line: the phases in the order of the run, in seconds.
     pub(crate) fn line(&self) -> String {
         let seconds = |time: Duration| format!("{:.6}", time.as_secs_f64());
+        let (repo_prepare, producer_prepare) = self.prepare_breakdown();
         format!(
             "{{\"protocol\":\"{PROTOCOL}\",\"clock\":\"monotonic\",\"unit\":\"seconds\",\
 \"phases\":{{\"prepare\":{},\"collect\":{},\"validate\":{},\"evaluate\":{},\"render\":{},\"join\":{}}},\
+\"prepare_breakdown\":{{\"repository\":{},\"producer\":{}}},\
 \"core_seconds\":{}}}",
             seconds(self.prepare),
             seconds(self.collect),
@@ -106,6 +121,8 @@ impl Phases {
             seconds(self.evaluate),
             seconds(self.render),
             seconds(self.join),
+            seconds(repo_prepare),
+            seconds(producer_prepare),
             seconds(self.wall),
         )
     }

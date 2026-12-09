@@ -59,6 +59,10 @@ impl TargetRole {
 /// The members of a workspace, from the JSON that `cargo metadata --no-deps` printed.
 pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unavailable> {
     let meta: Value = serde_json::from_slice(metadata).map_err(|_| Unavailable::MetadataFailed)?;
+    members_from_value(&meta, scan_root)
+}
+
+fn members_from_value(meta: &Value, scan_root: &Path) -> Result<Members, Unavailable> {
     let ids: BTreeSet<&str> = meta
         .get("workspace_members")
         .and_then(Value::as_array)
@@ -254,6 +258,7 @@ pub(crate) fn for_scan(
     let (mut roots, mut found, mut names) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let mut held = BTreeSet::new();
     let mut workspaces = BTreeSet::new();
+    let mut by_manifest: BTreeMap<PathBuf, (Members, BTreeSet<String>)> = BTreeMap::new();
     // A member below no scan root is not read: the scan treats it as code outside.
     let scanned: Vec<String> = (scan_roots.iter())
         .filter_map(|r| real.join(r).canonicalize().ok())
@@ -266,20 +271,33 @@ pub(crate) fn for_scan(
         let manifest = manifest
             .canonicalize()
             .map_err(|why| format!("cannot read {}: {why}", manifest.display()))?;
-        let answer = metadata.read(&manifest)?;
-        let all = members(answer, &real).map_err(|_| {
-            format!(
-                "cargo metadata of {} names no workspace member",
-                manifest.display()
-            )
-        })?;
+        let (all, outside) = match by_manifest.entry(manifest.clone()) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                // Parse `cargo metadata` once per unique manifest and share across `members` and `outside_of`.
+                let answer = metadata.read(&manifest)?;
+                let meta: Value = serde_json::from_slice(answer).map_err(|_| {
+                    format!(
+                        "cargo metadata of {} names no workspace member",
+                        manifest.display()
+                    )
+                })?;
+                let all = members_from_value(&meta, &real).map_err(|_| {
+                    format!(
+                        "cargo metadata of {} names no workspace member",
+                        manifest.display()
+                    )
+                })?;
+                let outside = outside_of(&meta, &all, (&scanned, build));
+                slot.insert((all, outside))
+            }
+        };
         let root = root.trim_end_matches('/');
         roots.push(root.to_owned());
         names.extend(all.names.iter().cloned());
         // The walk lists a file under the path of its scan root. A scan root that is a symlink has another real path
         // than the member directory has, so each member below the real root is also listed under the root path.
         found.extend(listed_under_root(&real, root, all.roots.keys()));
-        let outside = outside_of(answer, &all, (&scanned, build));
         held.extend(listed_under_root(&real, root, outside.iter()));
         held.extend(outside.iter().filter_map(|dir| {
             let relative = Path::new(dir).strip_prefix(&real).ok()?;
@@ -297,7 +315,7 @@ pub(crate) fn for_scan(
                 .iter()
                 .map(|d| d.replace('\\', "/").trim_end_matches('/').to_owned()),
         );
-        workspaces.insert(all.manifests);
+        workspaces.insert(all.manifests.clone());
     }
     let single_workspace = workspaces.len() == 1 && roots.len() == scan_roots.len();
     Ok((
@@ -349,13 +367,10 @@ fn listed_under_root<'a>(
 
 /// The members whose edges pass through code that the scan does not read (`outside_reach`).
 fn outside_of(
-    metadata: &[u8],
+    meta: &Value,
     all: &Members,
     (scanned, build): (&[String], bool),
 ) -> BTreeSet<String> {
-    let Ok(meta) = serde_json::from_slice::<Value>(metadata) else {
-        return all.roots.keys().cloned().collect();
-    };
     let ids: BTreeSet<&str> = (meta
         .get("workspace_members")
         .and_then(Value::as_array)
@@ -377,7 +392,7 @@ fn outside_of(
         check: check_json,
         build,
     };
-    dependents(&meta, &ids, &dirs, &all.names, runs)
+    dependents(meta, &ids, &dirs, &all.names, runs)
 }
 
 /// A Cargo command with a clean environment. The `--config` flags beat a config file for a string key, so a config of the
