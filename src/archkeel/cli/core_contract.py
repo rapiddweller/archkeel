@@ -107,8 +107,15 @@ class RevisionReason(StrEnum):
 class RevisionUnavailable(CoreError):
     """The revision could not be read, for a typed reason. Nothing was written."""
 
-    def __init__(self, reason: RevisionReason, detail: str) -> None:
+    def __init__(
+        self,
+        reason: RevisionReason,
+        detail: str,
+        *,
+        issues: Sequence[object] = (),
+    ) -> None:
         Exception.__init__(self, f"{reason.value}: {detail}", reason)
+        self.issues = list(issues)
 
     @property
     def reason(self) -> RevisionReason:
@@ -195,8 +202,12 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
                 "architecture_revision": _architecture_revision(document),
             }
         if as_text(document["outcome"], "outcome") != "completed":
-            detail = json.dumps(document.get("issues"))[:300]
-            raise RevisionUnavailable(RevisionReason.CORE_REFUSED_THE_CONTRACT, detail)
+            raw_issues = document.get("issues")
+            issues = raw_issues if isinstance(raw_issues, list) else []
+            detail = json.dumps(raw_issues)[:300]
+            raise RevisionUnavailable(
+                RevisionReason.CORE_REFUSED_THE_CONTRACT, detail, issues=issues
+            )
         generation = document.get("contract_schema")
         cause = document.get("document_revision_error")
         raise RevisionUnavailable(

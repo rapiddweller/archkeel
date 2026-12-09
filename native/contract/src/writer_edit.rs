@@ -50,6 +50,11 @@ pub(super) enum Edit {
         component: String,
         data_type: Value,
     },
+    /// Replace the type of the component that has the name of `data_type`.
+    SetType {
+        component: String,
+        data_type: Value,
+    },
     AddGrant {
         component: String,
         grant: Value,
@@ -101,6 +106,18 @@ pub(super) enum Edit {
         component: String,
         name: String,
     },
+    /// Append one rule to the root contract's `rules` list; refuses a duplicate id or invalid rule.
+    AddRule {
+        rule: Value,
+    },
+    /// Replace the root contract rule whose `id` matches `rule.id`.
+    SetRule {
+        rule: Value,
+    },
+    /// Remove the root contract rule with this `id`.
+    RemoveRule {
+        id: String,
+    },
     SetLayout {
         positions: Vec<Place>,
     },
@@ -120,11 +137,12 @@ pub(super) fn list<'a>(
         .ok_or_else(|| WriteError::Invalid(format!("{key} is not a list")))
 }
 
-const OPTIONAL_LISTS: [&str; 4] = [
+const OPTIONAL_LISTS: [&str; 5] = [
     "provides",
     "types",
     "requires",
     "forbidden_responsibilities",
+    "rules",
 ];
 
 /// The interface of the component with this id.
@@ -173,6 +191,32 @@ fn set_or_remove(document: &mut Value, key: &str, value: Option<String>) {
     }
 }
 
+/// Replace the one item of `key` whose string `field` equals `replacement[field]`.
+fn replace_by(
+    document: &mut Value,
+    key: &str,
+    field: &str,
+    owner: &str,
+    replacement: Value,
+) -> Result<(), WriteError> {
+    let Some(expected) = replacement.get(field).and_then(Value::as_str) else {
+        return Err(WriteError::Invalid(format!(
+            "{key} entry must have a string {field}"
+        )));
+    };
+    let items = list(document, key)?;
+    let Some(at) = items
+        .iter()
+        .position(|item| item.get(field).and_then(Value::as_str) == Some(expected))
+    else {
+        return Err(WriteError::Invalid(format!(
+            "{owner:?} has no {key} entry with {field} {expected:?}"
+        )));
+    };
+    items[at] = replacement;
+    Ok(())
+}
+
 impl Edit {
     /// The component that this edit changes inside its own file; `None` for an edit of another kind.
     pub(super) fn component(&self) -> Option<&str> {
@@ -182,6 +226,7 @@ impl Edit {
             | Edit::AddInterface { component, .. }
             | Edit::AddOperation { component, .. }
             | Edit::AddType { component, .. }
+            | Edit::SetType { component, .. }
             | Edit::AddGrant { component, .. }
             | Edit::AddForbiddenResponsibility { component, .. }
             | Edit::RemoveForbiddenResponsibility { component, .. }
@@ -193,8 +238,48 @@ impl Edit {
             | Edit::RemoveOperation { component, .. }
             | Edit::SetOperation { component, .. }
             | Edit::RemoveType { component, .. } => Some(component),
-            Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => None,
+            Edit::InitContract { .. }
+            | Edit::AddComponent { .. }
+            | Edit::AddRule { .. }
+            | Edit::SetRule { .. }
+            | Edit::RemoveRule { .. }
+            | Edit::SetLayout { .. } => None,
         }
+    }
+
+    /// True when this edit updates the root `.archkeel.json` document directly.
+    pub(super) fn targets_root(&self) -> bool {
+        matches!(
+            self,
+            Edit::AddRule { .. } | Edit::SetRule { .. } | Edit::RemoveRule { .. }
+        )
+    }
+
+    /// Change the root document. The typed reader checks the whole tree afterwards.
+    pub(super) fn apply_root(self, document: &mut Value) -> Result<(), WriteError> {
+        match self {
+            Edit::AddRule { rule } => {
+                let Some(id) = rule.get("id").and_then(Value::as_str) else {
+                    return Err(WriteError::Invalid("rule must have a string id".to_owned()));
+                };
+                let items = list(document, "rules")?;
+                if items
+                    .iter()
+                    .any(|item| item.get("id").and_then(Value::as_str) == Some(id))
+                {
+                    return Err(WriteError::Invalid(format!(
+                        "root contract already has rule {id:?}"
+                    )));
+                }
+                items.push(rule);
+            }
+            Edit::SetRule { rule } => replace_by(document, "rules", "id", ".archkeel.json", rule)?,
+            Edit::RemoveRule { id } => remove_from(document, "rules", ".archkeel.json", |item| {
+                item.get("id").and_then(Value::as_str) == Some(id.as_str())
+            })?,
+            _ => return Err(WriteError::Invalid("an edit changes one file".to_owned())),
+        }
+        Ok(())
     }
 
     /// Change the document of the component. The typed reader checks the result afterwards.
@@ -219,6 +304,10 @@ impl Edit {
                 list(found, "operations")?.push(operation);
             }
             Edit::AddType { data_type, .. } => list(document, "types")?.push(data_type),
+            Edit::SetType {
+                component,
+                data_type,
+            } => replace_by(document, "types", "name", &component, data_type)?,
             Edit::AddGrant { grant, .. } => list(document, "requires")?.push(grant),
             Edit::AddForbiddenResponsibility { text, .. } => {
                 list(document, "forbidden_responsibilities")?.push(json!(text))
@@ -232,14 +321,7 @@ impl Edit {
             Edit::SetLayer { layer, .. } => set_or_remove(document, "layer", layer),
             Edit::SetLifecycle { lifecycle, .. } => set_or_remove(document, "lifecycle", lifecycle),
             Edit::SetGrant { component, grant } => {
-                let provider = grant["component"].clone();
-                let items = list(document, "requires")?;
-                let Some(at) = items.iter().position(|item| item["component"] == provider) else {
-                    return Err(WriteError::Invalid(format!(
-                        "{component:?} has no dependency on {provider}"
-                    )));
-                };
-                items[at] = grant;
+                replace_by(document, "requires", "component", &component, grant)?;
             }
             Edit::RemoveGrant {
                 component,
@@ -256,14 +338,7 @@ impl Edit {
                 operation,
             } => {
                 let found = interface_of(document, &component, &interface)?;
-                let name = operation["name"].clone();
-                let items = list(found, "operations")?;
-                let Some(at) = items.iter().position(|item| item["name"] == name) else {
-                    return Err(WriteError::Invalid(format!(
-                        "{interface:?} has no operation {name}"
-                    )));
-                };
-                items[at] = operation;
+                replace_by(found, "operations", "name", &interface, operation)?;
             }
             Edit::RemoveOperation {
                 component,
@@ -276,7 +351,12 @@ impl Edit {
             Edit::RemoveType { component, name } => {
                 remove_from(document, "types", &component, |i| i["name"] == name)?
             }
-            Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => {}
+            Edit::InitContract { .. }
+            | Edit::AddComponent { .. }
+            | Edit::AddRule { .. }
+            | Edit::SetRule { .. }
+            | Edit::RemoveRule { .. }
+            | Edit::SetLayout { .. } => {}
         }
         Ok(())
     }

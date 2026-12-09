@@ -128,7 +128,11 @@ fn every_operation_has_a_valid_case() {
         json!({"op": "add_interface", "component": "eval", "id": "reports", "operation": {"name": "report"}}),
         json!({"op": "add_operation", "component": "eval", "interface": "reports", "operation": {"name": "explain"}}),
         json!({"op": "add_type", "component": "eval", "data_type": {"kind": "opaque", "name": "Outcome"}}),
+        json!({"op": "set_type", "component": "eval", "data_type": {"kind": "record", "name": "Outcome", "fields": [{"name": "ok", "type": "bool"}]}}),
         json!({"op": "add_grant", "component": "core", "grant": {"component": "eval", "rationale": "Ask.", "through": ["verdicts.decide"]}}),
+        json!({"op": "add_rule", "rule": {"id": "NO-CYCLES", "kind": "no_component_cycles", "rationale": "Stay acyclic.", "decided_by": "agent", "provenance": ["AD-1"]}}),
+        json!({"op": "set_rule", "rule": {"id": "NO-CYCLES", "kind": "no_component_cycles", "rationale": "Keep components acyclic.", "decided_by": "agent", "provenance": ["AD-1"]}}),
+        json!({"op": "remove_rule", "id": "NO-CYCLES"}),
         json!({"op": "remove_responsibility", "component": "eval", "text": "Decide."}),
         json!({"op": "add_forbidden_responsibility", "component": "eval", "text": "Read files."}),
         json!({"op": "remove_forbidden_responsibility", "component": "eval", "text": "Read files."}),
@@ -416,4 +420,59 @@ fn init_contract_never_overwrites_a_contract_and_never_writes_an_invalid_one() {
     let wrong = edit_contract(&store, "abc", init.as_bytes());
     assert!(matches!(wrong, Err(WriteError::Invalid(_))), "{wrong:?}");
     assert!(snapshot(&store).is_empty());
+}
+
+#[test]
+fn set_type_and_rule_edits_preserve_decided_by_and_refuse_invalid_inputs() {
+    let store = repository(None);
+    apply(
+        &store,
+        json!({"op": "add_type", "component": "eval", "data_type": {"kind": "opaque", "name": "Outcome"}}),
+    )
+    .unwrap();
+    let updated =
+        json!({"kind": "record", "name": "Outcome", "fields": [{"name": "ok", "type": "bool"}]});
+    apply(
+        &store,
+        json!({"op": "set_type", "component": "eval", "data_type": updated}),
+    )
+    .unwrap();
+    let eval_doc: Value =
+        serde_json::from_slice(&snapshot(&store)[&format!("native/eval/{NODE_FILE}")]).unwrap();
+    assert_eq!(eval_doc["types"][0]["kind"], "record");
+
+    let rule = json!({"id": "NO-CYCLES", "kind": "no_component_cycles", "rationale": "Stay acyclic.", "decided_by": "agent", "provenance": ["AD-1"]});
+    let receipt = apply(&store, json!({"op": "add_rule", "rule": rule})).unwrap();
+    assert_eq!(receipt.files, [NODE_FILE.to_owned()]);
+    let root_doc: Value = serde_json::from_slice(&snapshot(&store)[NODE_FILE]).unwrap();
+    assert_eq!(root_doc["rules"][0]["decided_by"], "agent");
+
+    let before = snapshot(&store);
+    let refused = [
+        json!({"op": "set_type", "component": "eval", "data_type": {"kind": "opaque", "name": "Ghost"}}),
+        json!({"op": "set_type", "component": "eval", "data_type": {"kind": "bogus", "name": "Outcome"}}),
+        json!({"op": "set_type", "component": "eval", "data_type": {"kind": "opaque"}}),
+        json!({"op": "add_rule", "rule": {"id": "NO-CYCLES", "kind": "no_component_cycles", "rationale": "Dup.", "decided_by": "agent", "provenance": ["AD-1"]}}),
+        json!({"op": "add_rule", "rule": {"id": "NO-PROV", "kind": "no_component_cycles", "rationale": "Missing provenance.", "decided_by": "agent"}}),
+        json!({"op": "add_rule", "rule": {"id": "BAD", "kind": "not_a_rule", "rationale": "Bad.", "provenance": ["AD-1"]}}),
+        json!({"op": "add_rule", "rule": {"kind": "no_component_cycles", "rationale": "No id.", "provenance": ["AD-1"]}}),
+        json!({"op": "set_rule", "rule": {"id": "GHOST", "kind": "no_component_cycles", "rationale": "Missing.", "decided_by": "agent", "provenance": ["AD-1"]}}),
+        json!({"op": "set_rule", "rule": {"id": "NO-CYCLES", "kind": "not_a_rule", "rationale": "Bad.", "provenance": ["AD-1"]}}),
+        json!({"op": "remove_rule", "id": "GHOST"}),
+    ];
+    for edit in refused {
+        let error = apply(&store, edit.clone()).unwrap_err();
+        assert!(matches!(error, WriteError::Invalid(_)), "{edit}: {error:?}");
+        assert_eq!(snapshot(&store), before, "{edit}");
+    }
+
+    let replaced = json!({"id": "NO-CYCLES", "kind": "no_component_cycles", "rationale": "Updated.", "decided_by": "agent", "provenance": ["AD-1"]});
+    apply(&store, json!({"op": "set_rule", "rule": replaced})).unwrap();
+    let root_doc: Value = serde_json::from_slice(&snapshot(&store)[NODE_FILE]).unwrap();
+    assert_eq!(root_doc["rules"][0]["rationale"], "Updated.");
+    assert_eq!(root_doc["rules"][0]["decided_by"], "agent");
+
+    apply(&store, json!({"op": "remove_rule", "id": "NO-CYCLES"})).unwrap();
+    let root_doc: Value = serde_json::from_slice(&snapshot(&store)[NODE_FILE]).unwrap();
+    assert!(root_doc.get("rules").is_none());
 }

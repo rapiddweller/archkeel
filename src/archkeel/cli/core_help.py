@@ -174,8 +174,8 @@ project and starts no scan. It prints short text by default. Use --json for the 
 window kinds, built-in rules and declaration forms.
 """
 CONTRACT_OPERATIONS: Final = """\
-typed edit operations (`--edit` JSON object; unknown fields are refused):
-  init_contract                 {op, id, responsibilities: [str, ...]}  (--expected-revision none)
+typed edit operations (`edit` JSON object; unknown fields are refused):
+  init_contract                 {op, id, responsibilities: [str, ...]}  (expected_revision: "none")
   add_component                 {op, directory, id, responsibilities: [str, ...]}
   add_responsibility            {op, component, text}
   remove_responsibility         {op, component, text}
@@ -187,10 +187,14 @@ typed edit operations (`--edit` JSON object; unknown fields are refused):
   set_operation                 {op, component, interface, operation: {name, binding?, ...}}
   remove_operation              {op, component, interface, name}
   add_type                      {op, component, data_type: {kind, name, ...}}
+  set_type                      {op, component, data_type: {kind, name, ...}}
   remove_type                   {op, component, name}
   add_grant                     {op, component, grant: {component, rationale, through: [...], ...}}
   set_grant                     {op, component, grant: {component, rationale, through: [...], ...}}
   remove_grant                  {op, component, provider}
+  add_rule                      {op, rule: {id, kind, rationale, provenance, ...}}
+  set_rule                      {op, rule: {id, kind, rationale, provenance, ...}}
+  remove_rule                   {op, id}
   set_layer                     {op, component, layer: str | null}
   set_lifecycle                 {op, component, lifecycle: "planned" | null}
   set_layout                    {op, positions: [{id, x, y}, ...]}

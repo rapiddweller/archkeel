@@ -75,6 +75,45 @@ def _system_identity(connection: sqlite3.Connection) -> tuple[str | None, str | 
     return None, None
 
 
+def _extract_frame_revision(document: Mapping[str, object]) -> tuple[str | None, str | None]:
+    """Read `(contract_revision, git_head)` from a frame document without inventing an identity."""
+    verification = document.get("verification")
+    revision = verification.get("revision") if isinstance(verification, dict) else None
+    raw_rev = (
+        revision.get("contract_revision")
+        if isinstance(revision, dict) and isinstance(revision.get("contract_revision"), str)
+        else document.get("contract_revision")
+    )
+    contract_revision = raw_rev if isinstance(raw_rev, str) else None
+    raw_head = revision.get("git_head") if isinstance(revision, dict) else None
+    git_head = raw_head if isinstance(raw_head, str) else None
+    if git_head is None:
+        coverage = document.get("coverage")
+        heads = {
+            snapshot.get("git_head")
+            for entry in (coverage if isinstance(coverage, list) else ())
+            if isinstance(entry, dict) and isinstance(snapshot := entry.get("snapshot"), dict)
+        }
+        if len(heads) == 1:
+            sole = next(iter(heads))
+            git_head = sole if isinstance(sole, str) else None
+    return contract_revision, git_head
+
+
+def _frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
+    """Read `(contract_revision, git_head)` from the stored frame table, or `(None, None)`."""
+    has_frame = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
+    ).fetchone()
+    if not has_frame:
+        return None, None
+    stored = connection.execute("SELECT document FROM frame").fetchone()
+    if stored is None:
+        return None, None
+    document = json.loads(stored[0])
+    return _extract_frame_revision(document) if isinstance(document, dict) else (None, None)
+
+
 def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
     """Restate the identity that the core measured for this snapshot.
 
@@ -116,13 +155,7 @@ def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
         )
     heads = {part["git_head"] for part in parts}
     dirty = {part["dirty"] for part in parts}
-    verification = document.get("verification")
-    revision = verification.get("revision") if isinstance(verification, dict) else None
-    contract_revision = (
-        revision.get("contract_revision")
-        if isinstance(revision, dict) and isinstance(revision.get("contract_revision"), str)
-        else None
-    )
+    contract_revision, _ = _extract_frame_revision(document)
     return {
         "git_head": heads.pop() if len(heads) == 1 else None,
         "dirty": dirty.pop() if len(dirty) == 1 else None,

@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, cast
 
+from .explorer_records import _object, _records
 from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
 from .explorer_verdict import _ANSWER_BYTES, _bounded, _Freshness, _freshness
@@ -235,3 +236,144 @@ def _verification(
         size //= 2
         candidate = answer(1, size)
     return _bounded(candidate)
+
+
+def _window_location_ids(value: object, valid: Mapping[str, object], found: set[str]) -> None:
+    """Collect every location id referenced by evidence or locations fields inside one window."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"evidence", "evidence_ids", "locations"}:
+                if isinstance(item, str) and item in valid:
+                    found.add(item)
+                elif isinstance(item, list):
+                    for entry in item:
+                        if isinstance(entry, str) and entry in valid:
+                            found.add(entry)
+            elif isinstance(item, (dict, list)):
+                _window_location_ids(item, valid, found)
+    elif isinstance(value, list):
+        for item in value:
+            _window_location_ids(item, valid, found)
+
+
+def _compact_scoped_coverage(raw: object, page_ids: set[str]) -> list[Row]:
+    """Summarize scoped coverage without unbounded file lists or source observations."""
+    entries: list[Row] = []
+    for item in _records(raw):
+        raw_gaps = item.get("gap_ids")
+        gap_ids = (
+            [gid for gid in raw_gaps if isinstance(gid, str)] if isinstance(raw_gaps, list) else []
+        )
+        kept_gaps = [gid for gid in gap_ids if gid in page_ids] if page_ids else gap_ids[:25]
+        summary: Row = {
+            key: item[key]
+            for key in (
+                "part",
+                "producer",
+                "snapshot",
+                "source_digest",
+                "roots",
+                "states",
+                "linked",
+            )
+            if key in item
+        }
+        if isinstance(selected := item.get("selected_files"), list):
+            summary["selected_files_count"] = len(selected)
+        if isinstance(inputs := item.get("inputs"), list):
+            summary["inputs_count"] = len(inputs)
+        summary["gap_ids"] = kept_gaps
+        summary["gap_count"] = len(gap_ids)
+        entries.append(summary)
+    return entries
+
+
+def _bound_aux(value: object, page_ids: set[str], budget: int) -> object:
+    """Keep auxiliary window metadata compact when a frame holds thousands of entries."""
+    if value is None or len(json.dumps(value).encode()) <= budget:
+        return value
+    if isinstance(value, dict):
+        compact: Row = {"truncated": True}
+        for key, item in value.items():
+            if isinstance(item, list):
+                filtered = [
+                    row for row in item if isinstance(row, dict) and row.get("id") in page_ids
+                ]
+                compact[key] = filtered
+                compact[f"{key}_total"] = len(item)
+            elif len(json.dumps(item).encode()) <= budget // 4:
+                compact[key] = item
+        return compact
+    return {"truncated": True}
+
+
+def _windows(
+    db: sqlite3.Connection,
+    root: Path,
+    args: Row,
+    result: Row,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None = None,
+) -> Row:
+    """Serve one byte-bounded page of published windows with only page-referenced locations."""
+    document = _object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
+    component = _text(args, "component", "")
+    cursor = _text(args, "cursor", "")
+    limit = _number(args, "limit", 50, 200)
+    matches: list[tuple[str, Row]] = []
+    for rule, windows in _object(document.get("windows", {})).items():
+        for window in _records(windows):
+            assignment = _object(window["component"])
+            if not component or (
+                assignment.get("kind") == "assigned" and assignment.get("component_id") == component
+            ):
+                key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
+                if key > cursor:
+                    matches.append((key, {"rule": rule, "window": window}))
+    matches.sort(key=lambda item: item[0])
+    all_locations = _object(document.get("locations", {}))
+    all_gaps = list(_records(document.get("collection_gaps")))
+    freshness = _freshness(db, root, current, digests)
+
+    def build_page(shown: int) -> Row:
+        page_items = [item for _, item in matches[:shown]]
+        page_ids = {
+            win_id
+            for item in page_items
+            if isinstance(win := item.get("window"), dict)
+            and isinstance(win_id := win.get("id"), str)
+        }
+        loc_ids: set[str] = set()
+        for item in page_items:
+            _window_location_ids(item, all_locations, loc_ids)
+        page_locations = {key: all_locations[key] for key in sorted(loc_ids)}
+        page_gaps = [gap for gap in all_gaps if gap.get("id") in page_ids]
+        cut = shown < len(matches)
+        return (
+            result
+            | {
+                "items": page_items,
+                "locations": page_locations,
+                "scoped_coverage": _compact_scoped_coverage(document.get("coverage"), page_ids),
+                "collection_gaps": page_gaps,
+                "collection_gaps_total": len(all_gaps),
+                "premises": _bound_aux(document.get("premises"), page_ids, _ANSWER_BYTES // 4),
+                "rust_indirect_calls": _bound_aux(
+                    document.get("rust_indirect_calls"), page_ids, _ANSWER_BYTES // 4
+                ),
+                "total": len(matches),
+                "truncated": cut,
+                "next_cursor": matches[shown - 1][0] if cut and shown else None,
+            }
+            | freshness
+        )
+
+    shown = min(limit, len(matches))
+    candidate = build_page(shown)
+    while shown > 1 and len(json.dumps(candidate).encode()) > _ANSWER_BYTES:
+        shown //= 2
+        candidate = build_page(shown)
+    while shown > 1 and len(json.dumps(candidate).encode()) > _ANSWER_BYTES:
+        shown -= 1
+        candidate = build_page(shown)
+    return candidate

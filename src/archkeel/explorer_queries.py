@@ -52,8 +52,8 @@ from .explorer_source import (
     _text,
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
-from .explorer_verification import VerificationProjectionCache, _verification
+from .explorer_verdict import _ANSWERS, VerdictRows, _store
+from .explorer_verification import VerificationProjectionCache, _verification, _windows
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -307,36 +307,7 @@ def query(
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
-            document = _object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
-            component = _text(args, "component", "")
-            cursor = _text(args, "cursor", "")
-            limit = _number(args, "limit", 50, 200)
-            matches = []
-            for rule, windows in _object(document.get("windows", {})).items():
-                for window in _records(windows):
-                    assignment = _object(window["component"])
-                    if not component or (
-                        assignment.get("kind") == "assigned"
-                        and assignment.get("component_id") == component
-                    ):
-                        key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
-                        if key > cursor:
-                            matches.append((key, {"rule": rule, "window": window}))
-            matches.sort(key=lambda item: item[0])
-            locations = _object(document["locations"])
-            return (
-                result
-                | {
-                    "items": [item for _, item in matches[:limit]],
-                    "locations": locations,
-                    "scoped_coverage": document["coverage"],
-                    "collection_gaps": document["collection_gaps"],
-                    "premises": document.get("premises"),
-                    "rust_indirect_calls": document.get("rust_indirect_calls"),
-                    "next_cursor": matches[limit - 1][0] if len(matches) > limit else None,
-                }
-                | _freshness(db, root, current, digests)
-            )
+            return _windows(db, root, args, result, current, digests)
         if operation == "map":
             parent = _text(args, "parent", "system")
             view = _text(args, "view", "components")

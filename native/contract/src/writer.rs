@@ -89,6 +89,14 @@ fn change(
         edit.apply(&mut document)?;
         return Ok((file, pretty(&document)?));
     }
+    if edit.targets_root() {
+        let mut document = documents
+            .get(NODE_FILE)
+            .ok_or_else(|| WriteError::Invalid(format!("no root document {NODE_FILE}")))?
+            .clone();
+        edit.apply_root(&mut document)?;
+        return Ok((NODE_FILE.to_owned(), pretty(&document)?));
+    }
     match edit {
         Edit::AddComponent {
             directory,

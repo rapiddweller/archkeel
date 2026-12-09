@@ -10,16 +10,27 @@ calculates a revision.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from archkeel.explorer_store import SnapshotIdentity
 
-from .core_explorer_http import _ExplorerServer
-
 KEPT = 2  # the before and after workflow needs the current run and the one before it
+
+
+class _RescanTarget(Protocol):
+    """Minimal server/session surface that `attach_rescan` wires."""
+
+    snapshot: Path
+
+    def set_rescan(
+        self,
+        publish: Callable[[], tuple[Path, Sequence[Run]]],
+        initial_runs: Sequence[Run],
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -38,7 +49,7 @@ def _run(path: Path, lease: ExitStack | None = None) -> Run:
 
 
 def attach_rescan(
-    server: _ExplorerServer,
+    server: _RescanTarget,
     rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
     later: ExitStack,
     on_published: Callable[[SnapshotIdentity], None] = lambda _: None,
@@ -57,8 +68,12 @@ def attach_rescan(
 
     def publish_again() -> tuple[Path, tuple[Run, ...]]:
         lease = ExitStack()
-        path, identity = rescan(lease)
-        on_published(identity)
+        try:
+            path, identity = rescan(lease)
+            on_published(identity)
+        except BaseException:
+            lease.close()
+            raise
         history.append(_run(path, lease))
         for dropped in history[:-KEPT]:
             if dropped.lease:
