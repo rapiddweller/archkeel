@@ -261,14 +261,15 @@ def output_mode(argv: Sequence[str]) -> OutputMode:
     return OutputMode.JSON
 
 
+_EXPLORE_COMMANDS: Final = frozenset({Command.EXPLORE, Command.STUDIO})
+
+
 def command_of(argv: Sequence[str]) -> Command:
     """The registered command, or the refusal of a command that this line does not serve."""
     try:
         command = Command(argv[0])
     except ValueError as error:
         raise ValueError(f"unknown command {argv[0]!r}; run archkeel --help") from error
-    if command is Command.STUDIO:
-        return Command.EXPLORE
     if command is Command.CHECK:
         names = "; ".join(_active_checks())
         raise NotOnThisLine(
@@ -312,7 +313,7 @@ def parse(argv: Sequence[str]) -> Options:
     form = parser.add_mutually_exclusive_group()
     for flag in (
         ("json", "text")
-        if command in {Command.SKILL, Command.EXPLORE, Command.RULES}
+        if command in {Command.SKILL, Command.RULES, *_EXPLORE_COMMANDS}
         else ("json", "text", "summary")
     ):
         form.add_argument(f"--{flag}", action="store_true")
@@ -320,7 +321,7 @@ def parse(argv: Sequence[str]) -> Options:
         parsed_rules = parser.parse_args(argv[1:], _blank_namespace())
         return _freeze_options(command, parsed_rules)
     parser.add_argument("--root", type=Path)
-    if command not in {Command.SKILL, Command.EXPLORE}:
+    if command not in {Command.SKILL, *_EXPLORE_COMMANDS}:
         parser.add_argument("--all", action="store_true")
         parser.add_argument("--no-color", action="store_true")
         parser.add_argument("--verbose", action="store_true")
@@ -335,7 +336,7 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("--area")
         else:
             parser.add_argument("--config", default="archkeel.toml")
-        if command is Command.EXPLORE:
+        if command in _EXPLORE_COMMANDS:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
@@ -365,7 +366,7 @@ def parse(argv: Sequence[str]) -> Options:
     if extra:
         raise ValueError(f"unknown arguments: {' '.join(extra)}; run archkeel --help")
     root = parsed.root
-    if command is Command.EXPLORE and parsed.project is not None:
+    if command in _EXPLORE_COMMANDS and parsed.project is not None:
         if parsed.root is not None:
             raise ValueError("use either a project path or --root, not both")
         root = parsed.project
@@ -410,22 +411,32 @@ class _ContractNamespace(argparse.Namespace):
 
 
 def parse_contract(
-    argv: Sequence[str], *, authorization: str, outcome_table: str
+    argv: Sequence[str], *, authorization: str, outcome_table: str, operations: str = ""
 ) -> ContractOptions:
     """Parse `archkeel contract ...` arguments inside the command-arguments boundary."""
     # Command-line argument parsing stays in core_arguments (SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS).
+    base_epilog = (
+        f"{outcome_table}. A new Contract starts with the edit init_contract and the revision none."
+    )
+    epilog = f"{base_epilog}\n\n{operations}" if operations else base_epilog
     parser = argparse.ArgumentParser(
         prog="archkeel contract",
         description=f"Edit the marker-6 contract through the Core. An edit {authorization}.",
-        epilog=outcome_table
-        + ". A new Contract starts with the edit init_contract and the revision none.",
+        epilog=epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="action", required=True)
     for name, text in (
         ("revision", "Print the revision that the next edit must carry."),
         ("edit", f"Send one typed edit. It {authorization}."),
     ):
-        action = sub.add_parser(name, help=text, description=text)
+        action = sub.add_parser(
+            name,
+            help=text,
+            description=text,
+            epilog=epilog if name == "edit" else None,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
         action.add_argument("--root", type=Path, default=Path.cwd())
     edit = sub.choices["edit"]
     edit.add_argument("--expected-revision", required=True)

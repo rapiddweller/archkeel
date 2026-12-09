@@ -233,3 +233,35 @@ def test_explicit_missing_invalid_or_ambiguous_config_is_strictly_refused(
     )
     assert code_ambig == 2, doc_ambig
     assert "ambiguous project layout" in str(doc_ambig["refusal"])
+
+
+def test_zero_toml_run_omits_phantom_config_path_while_present_toml_reports_it(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write_python_project(tmp_path, with_toml=True, with_scan=True)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+
+    # Positive control: existing archkeel.toml is reported in both JSON and text.
+    code_json, doc_with = _run_cli(
+        ["validate", "--root", str(tmp_path), "--json"], release_core, monkeypatch, capsys
+    )
+    assert code_json == 0, doc_with
+    assert doc_with["config"] == str((tmp_path / "archkeel.toml").resolve())
+    assert core_only.run(["validate", "--root", str(tmp_path), "--text"]) == 0
+    text_with = capsys.readouterr().out
+    assert "archkeel.toml" in text_with.splitlines()[0], text_with
+
+    # Negative control: without archkeel.toml, no phantom archkeel.toml path appears anywhere.
+    (tmp_path / "archkeel.toml").unlink()
+    code_no_toml, doc_without = _run_cli(
+        ["validate", "--root", str(tmp_path), "--json"], release_core, monkeypatch, capsys
+    )
+    assert code_no_toml == 0, doc_without
+    assert doc_without["config"] is None
+    assert core_only.run(["validate", "--root", str(tmp_path), "--text"]) == 0
+    text_without = capsys.readouterr().out
+    assert " · root " in text_without.splitlines()[0], text_without
+    assert "archkeel.toml" not in text_without, text_without

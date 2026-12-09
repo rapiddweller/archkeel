@@ -9,6 +9,7 @@ internal code, an issue or decision number, or a path that the user did not type
 
 from __future__ import annotations
 
+import json
 import re
 from enum import StrEnum
 from pathlib import Path
@@ -128,7 +129,11 @@ def _config_fix(message: str) -> str:
     """The fix of a refused configuration: a missing file that it names is not a missing
     configuration."""
     found = (fix for words, fix in _CONFIG_FIXES if words in message)
-    return next(found, "correct that key of [scan]; schema/archkeel.schema.json lists the keys.")
+    return next(
+        found,
+        "correct that key of [scan]; run `archkeel validate --help` or `archkeel init` for the "
+        "configuration format.",
+    )
 
 
 #: What to do for a refusal whose message names a cause of the file system (first match wins).
@@ -201,7 +206,7 @@ _PREFIXES: Final = ("collect: unsupported: ", "unsupported: ")
 _REQUIRES: Final = (
     '{"component": "model", "rationale": "why this part uses the other", "through": []}'
 )
-_SCHEMA: Final = "schema/archkeel-contract-6.schema.json"
+_CONTRACT_GUIDE: Final = "run `archkeel contract edit --help` or `archkeel rules`"
 _JSON_AT: Final = re.compile(r"line (\d+) column (\d+)")
 _SHAPES: Final = re.compile(r"^(?P<path>\S+) must be (?P<what>.+)$")
 
@@ -216,21 +221,19 @@ def contract_fix(message: str) -> str:
     if shape and re.search(r"requires\[\d+\]$", shape["path"]):
         return f"write {shape['what']} there, for example {_REQUIRES}."
     if shape:
-        return f"write {shape['what']} at {shape['path']}; the fields are in {_SCHEMA}."
+        return f"write {shape['what']} at {shape['path']}; {_CONTRACT_GUIDE}."
     wrong = re.match(r"invalid type: (?P<found>.+?), expected (?P<what>.+?)(?: at line|$)", message)
     if wrong and "struct Grant" in wrong["what"]:
         return f"write a grant object there, for example {_REQUIRES}."
     if wrong:
-        return (
-            f"write {wrong['what']} there instead of {wrong['found']}; the fields are in {_SCHEMA}."
-        )
+        return f"write {wrong['what']} there instead of {wrong['found']}; {_CONTRACT_GUIDE}."
     if message.startswith("SM") and "which no node declares" in message:
         return "name the id of a component that a node declares, or add the node of that component."
     if message.startswith("SM"):
-        return f"change the node so that rule {message.split()[0]} of {_SCHEMA} holds."
+        return f"change the node so that rule {message.split()[0]} holds; {_CONTRACT_GUIDE}."
     if message.endswith("fields mismatch") or message.endswith("is missing"):
-        return f"give that object exactly the fields that {_SCHEMA} lists, no other."
-    return f"correct that part of the contract; its form is in {_SCHEMA}."
+        return f"give that object only its valid fields; {_CONTRACT_GUIDE}."
+    return f"correct that part of the contract; {_CONTRACT_GUIDE}."
 
 
 _ESCAPE: Final = re.compile(r"_x([0-9a-f]{1,6})_")
@@ -254,13 +257,56 @@ def kind_label(kind: str) -> str:
     return GAP_KINDS.get(kind) or UNKNOWN_CAUSES.get(kind) or re.sub(r"[_.]+", " ", kind)
 
 
+_REFUSAL_PROTOCOL: Final = "archkeel-core-refusal-1"
+_PROVENANCE_PATHS: Final = re.compile(
+    r"(?P<head>the core cannot read the provenance files )(?P<paths>[^:]+)(?P<tail>: each must be)"
+    r"|(?P<doc_head>the provenance document )(?P<doc_path>.+?)(?P<doc_tail> is not UTF-8 text)"
+)
+
+
+def _unwrap_refusal_envelope(text: str) -> str:
+    """Unwrap an embedded `archkeel-core-refusal-1` JSON envelope (e.g. `--system` refusals)."""
+    marker = f'{{"protocol":"{_REFUSAL_PROTOCOL}"'
+    decoder = json.JSONDecoder()
+    while (start := text.find(marker)) != -1:
+        try:
+            payload, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            break
+        if not isinstance(payload, dict) or not isinstance(payload.get("reason"), str):
+            break
+        subject = payload.get("subject")
+        reason = payload["reason"]
+        replacement = (
+            f"{subject}: {reason}"
+            if isinstance(subject, str) and subject and not reason.startswith(f"{subject}:")
+            else reason
+        )
+        text = text[:start] + replacement + text[end:]
+    return text
+
+
+def _strip_internal_numbers(text: str) -> str:
+    """Strip internal issue/AD references without erasing user-supplied provenance paths."""
+    found = _PROVENANCE_PATHS.search(text)
+    if found is None:
+        return _NUMBERS.sub("", text)
+    head = found["head"] or found["doc_head"]
+    kept = found["paths"] or found["doc_path"]
+    tail = found["tail"] or found["doc_tail"]
+    before = _NUMBERS.sub("", text[: found.start()])
+    after = _NUMBERS.sub("", text[found.end() :])
+    return f"{before}{head}{kept}{tail}{after}"
+
+
 def plain(text: str, typed_root: Path | None = None, resolved_root: Path | None = None) -> str:
     """A message for a user: no issue or decision number, no machine prefix, the path as typed."""
+    text = _unwrap_refusal_envelope(text)
     for prefix in _PREFIXES:
         text = text.replace(prefix, "")
     for pattern, words in _OS_ERRORS:
         text = pattern.sub(words, text)
-    text = _HYGIENE.sub("", _NUMBERS.sub("", text)).strip()
+    text = _HYGIENE.sub("", _strip_internal_numbers(text)).strip()
     text = _NOT_FOUND.sub(r"imported module \1 has no file in the scan", text)
     for word, words in REASON_WORDS.items():
         text = re.sub(rf"\b{word}\b", words, text)

@@ -42,6 +42,22 @@ run `make core` to build the core binary first.
   carry. `archkeel contract edit --expected-revision REV (--edit JSON | --edit-file FILE)` sends
   one typed edit to the Core's Contract Writer. Edits write draft intent and authorize nothing.
   The MCP server exposes the same tools as `contract_revision` and `contract_edit`.
+  Run `archkeel contract edit --help` for the full schema. Supported `op` values (unknown fields are
+  refused):
+  - `init_contract` (`id`, `responsibilities`, use `--expected-revision none`),
+    `add_component` (`directory`, `id`, `responsibilities`)
+  - `add_responsibility` / `remove_responsibility` / `add_forbidden_responsibility` /
+    `remove_forbidden_responsibility` (`component`, `text`)
+  - `add_interface` (`component`, `id`, `operation`), `remove_interface` (`component`, `id`)
+  - `add_operation` / `set_operation` (`component`, `interface`, `operation`),
+    `remove_operation` (`component`, `interface`, `name`)
+  - `add_type` (`component`, `data_type`), `remove_type` (`component`, `name`)
+  - `add_grant` / `set_grant` (`component`, `grant`: `{component, rationale, through, ...}`),
+    `remove_grant` (`component`, `provider`)
+  - `set_layer` (`component`, `layer`), `set_lifecycle` (`component`, `lifecycle`: `"planned"` or
+    `null`), `set_layout` (`positions`: `[{id, x, y}]`)
+  - Identifier formats: `ItemBinding` (`binding`) uses `module.path:Symbol` (never a bare module);
+    `OperationRef` (`grant.through[]`) uses `interface.operation` (`[]` for no operations).
 - `archkeel rules --json` lists rule forms and language support without a project.
   The Explorer MCP tool `rule_catalog` returns the same catalog.
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file.

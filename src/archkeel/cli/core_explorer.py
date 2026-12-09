@@ -30,6 +30,7 @@ from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 from .core_arguments import Options, OutputMode
 from .core_binary import locate_core
 from .core_binding import ProjectRoot
+from .core_evidence import ViolationDetail
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _fingerprint, snapshot_identity
@@ -37,6 +38,16 @@ from .core_explorer_runs import attach_rescan
 from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .core_target import publish_target, read_contract
+
+
+def _finding_subject(detail: ViolationDetail) -> str:
+    """Display subject of one finding: directed closed path for a cycle, else source -> target."""
+    if detail.members is not None:
+        if detail.path:
+            chain = " -> ".join(step.source for step in detail.path)
+            return f"{chain} -> {detail.path[-1].target}"
+        return f"cycle among {', '.join(detail.members)}"
+    return detail.source if detail.target is None else f"{detail.source} -> {detail.target}"
 
 
 def _verdict_rows(
@@ -59,7 +70,7 @@ def _verdict_rows(
     findings = tuple(
         Finding(
             rule,
-            detail.source if detail.target is None else f"{detail.source} -> {detail.target}",
+            _finding_subject(detail),
             place(detail.evidence),
             {
                 "observed": Basis.PROVEN,
@@ -398,7 +409,7 @@ def _launch_snapshot(
         # `confirm_snapshot` remains wired on `_ExplorerServer` for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:
-            result = envelope("explore", Outcome.COMPLETED, None, code) | {
+            result = envelope(options.command, Outcome.COMPLETED, None, code) | {
                 "url": url,
                 "snapshot": str(path),
                 "root": str(project.path),

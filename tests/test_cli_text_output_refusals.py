@@ -306,3 +306,48 @@ def test_a_rule_without_a_row_is_named_and_the_run_is_not_a_pass(
     assert done == 2 and "all 1 rules pass" not in text.splitlines()[0]
     assert "ArchKeel verification: [UNKNOWN]" in text
     assert "PROTOCOLS-IN-SERVICE" in text and "rule kind that the core does not decide yet" in text
+
+
+def test_system_invalid_contract_refusal_unwraps_core_envelope_and_provenance_keeps_ad_name(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = v6_project(
+        tmp_path / "sys",
+        "python",
+        {"src/app/__init__.py": "", "src/app/a/__init__.py": ""},
+        nodes={"src/app/a": node("a")},
+    )
+    monkeypatch.undo()
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+
+    # 1. Invalid provenance path named `AD-001` must stay visible in --text, never stripped to `:`.
+    doc = json.loads((root / ".archkeel.json").read_text(encoding="utf-8"))
+    doc["rules"] = [
+        {
+            "id": "CYCLES",
+            "kind": "no_component_cycles",
+            "rationale": "No cycles.",
+            "provenance": ["AD-001"],
+            "decided_by": "architect",
+        }
+    ]
+    (root / ".archkeel.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert core_only.run(["validate", "--root", str(root), "--text"]) == 2
+    prov_text = capsys.readouterr().out
+    assert "provenance files AD-001:" in prov_text, prov_text
+    assert "provenance files :" not in prov_text, prov_text
+
+    # 2. `--system` refusal on invalid contract unwraps the embedded JSON envelope cleanly.
+    (root / ".archkeel.json").write_text("{ broken", encoding="utf-8")
+    assert core_only.run(["validate", "--root", str(root), "--system", "--json"]) == 2
+    refused_json = json.loads(capsys.readouterr().out)
+    message = refused_json["refusal"]["message"]
+    assert "archkeel-core-refusal-1" not in message, message
+    assert "system: contract:" in message and "invalid JSON" in message, message
+    assert core_only.run(["validate", "--root", str(root), "--system", "--text"]) == 2
+    refused_text = capsys.readouterr().out
+    assert "archkeel-core-refusal-1" not in refused_text, refused_text
+    assert "invalid JSON" in refused_text, refused_text

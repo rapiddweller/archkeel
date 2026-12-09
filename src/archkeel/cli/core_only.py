@@ -75,7 +75,7 @@ def run(argv: Sequence[str]) -> int:
             return _install_skill(options, mode)
         if options.command is Command.INIT:
             return _run_init(mode is OutputMode.JSON, options)
-        if options.command is Command.EXPLORE:
+        if options.command in {Command.EXPLORE, Command.STUDIO}:
             return _explore(options, mode)
         return _decide(options, mode)
     except (CoreError, OSError, ValueError) as error:
@@ -183,7 +183,8 @@ def _print_text(
     """Print one run as text: the problems first, then the summary, or one line for a report."""
     code, outcome, failures = ending
     binary, project = where
-    root, scanned = project.path, _scanned(project)
+    root = project.path
+    scanned = project.scanned_header(Path.cwd(), config_optional=not options.config_given)
     typed = (options.root, root)
     problems = [
         f"Problem: {plain(message, *typed)}" for message in (message for _, message in failures)
@@ -261,6 +262,7 @@ def _decide(options: Options, mode: OutputMode) -> int:
             fix="Run `archkeel init` to draft a contract, or `archkeel explore --discovery` "
             "to inspect the repository without a contract.",
             project=project,
+            optional=True,
         )
     return _scan(replace(options, config=project.config), project, binary, mode)
 
@@ -387,7 +389,10 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
         if _NO_CONFIG in message:
             # The core names the cause; the way forward is the shell's to name (#1314).
             message = _config_reason(options, project, message)
-        return _refused(options.command, _refusal_kind(error), message, mode, project=project)
+        optional = not options.config_given
+        return _refused(
+            options.command, _refusal_kind(error), message, mode, project=project, optional=optional
+        )
     document = dict(frame.document)
     if not options.topology:
         document.pop("topology", None)
@@ -401,7 +406,7 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
     code = exit_for(outcome, frame)
     result = (
         envelope(options.command, outcome, frame.status, code, frame)
-        | project.as_json()
+        | project.as_json(config_optional=not options.config_given)
         | {
             "frame": document,
             "core": {"path": str(binary), "engine": frame.engine, "code_digest": frame.code_digest},
@@ -419,12 +424,6 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
     ending = (code, outcome, failures)
     _print_text(options, frame, document, ending, (binary, project))
     return code
-
-
-def _scanned(project: ProjectRoot) -> str:
-    """The root and the configuration of a run for its header, from the current folder."""
-    root, config = project.named(Path.cwd())
-    return f" · root {root} · config {config}"
 
 
 def _refusal_fields(refusals: Sequence[_Refusal]) -> dict[str, object]:
@@ -482,16 +481,17 @@ def _refused(
     *,
     fix: str | None = None,
     project: ProjectRoot | None = None,
+    optional: bool = False,
 ) -> int:
     """Report a refused command without a verdict."""
     code = exit_for(Outcome.COMMAND_REFUSED, None)
     if mode is OutputMode.JSON:
         document = envelope(command, Outcome.COMMAND_REFUSED, None, code)
-        document |= project.as_json() if project is not None else {}
+        document |= project.as_json(config_optional=optional) if project is not None else {}
         document["refusal"] = {"kind": kind, "message": message}
         print(json.dumps(document))
         return code
     words = plain(message)
-    scanned = _scanned(project) if project is not None else ""
+    scanned = project.scanned_header(Path.cwd(), config_optional=optional) if project else ""
     print("\n".join(refusal(command, code, words, fix or fix_for(kind, words), scanned)))
     return code

@@ -309,7 +309,17 @@ def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
         "writes DRAFT intent; authorization is the protected Git review of the revision"
         in description
     )
-    for word in ("failed_after_write", "unknown_outcome", "could_not_run", "not refreshed"):
+    for word in (
+        "failed_after_write",
+        "unknown_outcome",
+        "could_not_run",
+        "not refreshed",
+        "add_component",
+        "add_interface",
+        "add_grant",
+        "module.path:Symbol",
+        "interface.operation",
+    ):
         assert word in description
     edit_tool: Callable[..., dict[str, object]] = server.tools["contract_edit"]  # type: ignore[assignment]
     revision = server.tools["contract_revision"]()["revision"]  # type: ignore[index, operator]

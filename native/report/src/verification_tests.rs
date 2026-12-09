@@ -178,3 +178,71 @@ fn malformed_verification_parts_return_explicit_error_and_non_verification_retur
         Err(crate::engine_frame::FrameError::Encode(_))
     ));
 }
+
+#[test]
+fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
+    use crate::violation_detail::ViolationDetail;
+    use archkeel_eval::{CycleStep, Cyclic, Violation};
+
+    let hop = |from: &str, to: &str, ev: &str| CycleStep {
+        possible: false,
+        from: from.to_owned(),
+        to: to.to_owned(),
+        from_component: None,
+        to_component: None,
+        imports: vec![format!("IMP-{ev}")],
+        evidence: vec![ev.to_owned()],
+    };
+    let cycle = Cyclic {
+        id: "VIO-C1".to_owned(),
+        rule: "CYCLES".to_owned(),
+        members: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+        facts: vec![
+            "IMP-E1".to_owned(),
+            "IMP-E2".to_owned(),
+            "IMP-E3".to_owned(),
+        ],
+        evidence: vec!["E1".to_owned(), "E2".to_owned(), "E3".to_owned()],
+        edges: None,
+        path: vec![
+            hop("a", "c", "E1"),
+            hop("c", "b", "E2"),
+            hop("b", "a", "E3"),
+        ],
+    };
+    let empty_path_cycle = Cyclic {
+        id: "VIO-C2".to_owned(),
+        path: Vec::new(),
+        ..cycle.clone()
+    };
+    let mut publication = RulePublication::default();
+    publication.rules.insert(
+        "CYCLES".to_owned(),
+        ("no_component_cycles".to_owned(), Conformity::Fail),
+    );
+    publication.details.insert(
+        "CYCLES".to_owned(),
+        vec![
+            ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), |_| None),
+            ViolationDetail::of(&Violation::Cycle(Box::new(empty_path_cycle)), |_| None),
+        ],
+    );
+    let parts = json!({"mode": "verification"})
+        .as_object()
+        .cloned()
+        .unwrap();
+    let run = Run {
+        status: Conformity::Fail,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let result = serde_json::to_value(Verification::of(&run, &parts).unwrap()).unwrap();
+    let findings = result["findings"].as_array().unwrap();
+    assert_eq!(findings[0]["source"], "a -> c -> b");
+    assert_eq!(findings[0]["target"], "a");
+    assert_eq!(findings[0]["members"], json!(["a", "b", "c"]));
+    assert_eq!(findings[1]["source"], "cycle among a, b, c");
+    assert_eq!(findings[1]["target"], Value::Null);
+}

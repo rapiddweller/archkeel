@@ -70,6 +70,34 @@ def test_the_text_of_a_cycle_shows_the_closed_path_with_one_site_for_each_step(
     done = command(release_core, plant(tmp_path), "--text")
     expected = f"path: {' -> '.join(PATH)} ({', '.join(SITES)})"
     assert expected in done.stdout, done.stdout
-    violation = next(line for line in done.stdout.splitlines() if line.strip().startswith("path:"))
-    # The identity of the cycle is the sorted set (AD-546); the path is the closed walk.
-    assert "argument_markers -> build_tools" not in violation
+    # Neither the summary line nor the path line may print the false sorted edge.
+    assert "argument_markers -> build_tools" not in done.stdout, done.stdout
+
+
+def test_asymmetric_three_node_cycle_preserves_directed_order_in_text_and_json(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Directed cycle a -> c -> b -> a must never print as alphabetical a -> b -> c -> a."""
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/a/__init__.py": "import app.c\n",
+        "src/app/b/__init__.py": "import app.a\n",
+        "src/app/c/__init__.py": "import app.b\n",
+    }
+    nodes = {f"src/app/{name}": node(name) for name in ("a", "b", "c")}
+    root = v6_project(
+        tmp_path, "python", files, rules=[rule("CYCLES", "no_component_cycles")], nodes=nodes
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["CYCLES"] == "FAIL"
+    [finding] = result["frame"]["verification"]["findings"]
+    assert finding["source"] == "a -> c -> b"
+    assert finding["target"] == "a"
+    assert finding["members"] == ["a", "b", "c"]
+    path = finding["path"]
+    assert [step["from"] for step in path] + [path[-1]["to"]] == ["a", "c", "b", "a"]
+
+    done = command(release_core, root, "--text")
+    assert "a -> c -> b -> a" in done.stdout, done.stdout
+    assert "path: a -> c -> b -> a (" in done.stdout, done.stdout
+    assert "a -> b" not in done.stdout, done.stdout

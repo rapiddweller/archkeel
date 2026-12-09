@@ -37,6 +37,7 @@ from typing import Final
 
 from .core_arguments import ContractOptions, parse_contract
 from .core_binary import confirm, locate_core
+from .core_help import CONTRACT_OPERATIONS
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
 from .core_schema import schema_file
 from .native_scan import SCAN_PROTOCOL, exchange
@@ -325,7 +326,12 @@ def _read_edit(options: ContractOptions) -> dict[str, object]:
 
 def run(argv: Sequence[str]) -> int:
     """Run `archkeel contract ...`; the exit codes are in the module text."""
-    options = parse_contract(argv, authorization=AUTHORIZATION, outcome_table=OUTCOME_TABLE)
+    options = parse_contract(
+        argv,
+        authorization=AUTHORIZATION,
+        outcome_table=OUTCOME_TABLE,
+        operations=CONTRACT_OPERATIONS,
+    )
     root = options.root.resolve()
     try:
         binary = locate_core()

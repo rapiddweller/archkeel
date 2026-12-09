@@ -85,3 +85,28 @@ def test_skill_install_without_an_agent_names_the_fix(capsys: pytest.CaptureFixt
     assert "archkeel skill install claude" in text and "argument" in text
     assert "usage:" not in text and "Traceback" not in text
     assert json.dumps(text)  # plain text, not a machine line
+
+
+@pytest.mark.parametrize("argv", [["contract", "--help"], ["contract", "edit", "--help"]])
+def test_contract_help_lists_typed_edit_operations_and_identifier_formats(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        core_only.run(argv)
+    assert exited.value.code == 0
+    text = capsys.readouterr().out
+    for expected in (
+        "init_contract",
+        "add_component",
+        "add_interface",
+        "add_operation",
+        "set_operation",
+        "add_grant",
+        "set_grant",
+        "set_layer",
+        "set_lifecycle",
+        "set_layout",
+        "module.path:Symbol",
+        "interface.operation",
+    ):
+        assert expected in text, (argv, expected, text)

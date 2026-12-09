@@ -116,7 +116,7 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
     registered = {}
 
     class Server:
-        def __init__(self, name: str) -> None:
+        def __init__(self, name: str, *, version: str | None = None) -> None:
             pass
 
         def tool(self, operation: object) -> None:

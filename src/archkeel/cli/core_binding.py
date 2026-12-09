@@ -132,9 +132,15 @@ class ProjectRoot:
         configuration file named."""
         return self.mode in {RootMode.WORK_TREE, RootMode.CURRENT}
 
-    def as_json(self) -> dict[str, object]:
-        """The root and the configuration for a JSON result, as absolute paths."""
-        return {"root": str(self.path), "config": str(self.path / self.config)}
+    def as_json(self, *, config_optional: bool = False) -> dict[str, object]:
+        """The root and the configuration for a JSON result, as absolute paths.
+
+        When `config_optional` is true and the configuration file does not exist on disk, `config`
+        is `None` instead of a phantom path.
+        """
+        config_path = self.path / self.config
+        config = None if config_optional and not config_path.exists() else str(config_path)
+        return {"root": str(self.path), "config": config}
 
     def named(self, here: Path) -> tuple[str, str]:
         """Use a relative path inside `here`, or the absolute spelling given for display."""
@@ -142,6 +148,13 @@ class ProjectRoot:
         if self.path.is_relative_to(here):
             root = self.path.relative_to(here)
         return str(root), str(root / self.config)
+
+    def scanned_header(self, here: Path, *, config_optional: bool = False) -> str:
+        """The root and optional configuration of a run for its text header."""
+        root, config = self.named(here)
+        if config_optional and not (self.path / self.config).exists():
+            return f" · root {root}"
+        return f" · root {root} · config {config}"
 
     def root_contract_scan(self) -> Mapping[str, object] | None:
         """The declared root `scan` measuring area from `.archkeel.json`, or `None`."""

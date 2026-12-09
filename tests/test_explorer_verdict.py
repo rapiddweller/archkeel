@@ -330,7 +330,7 @@ def test_repository_text_is_marked_untrusted_and_cut(tmp_path: Path, size: int) 
     registered: dict[str, object] = {}
 
     class Server:
-        def __init__(self, name: str) -> None:
+        def __init__(self, name: str, *, version: str | None = None) -> None:
             pass
 
         def tool(self, operation: object) -> None:

@@ -232,6 +232,24 @@ struct Lookups<'a> {
     cycles: &'a BTreeMap<String, CyclesPart>,
 }
 
+fn finding_ends(row: &ViolationDetail) -> (String, Option<String>) {
+    // A cycle's published summary follows its directed closed path, not the sorted member set.
+    if let Some(members) = row.members() {
+        let steps = row.steps();
+        if let Some(last) = steps.last() {
+            let chain = steps
+                .iter()
+                .map(|step| step.parts().0)
+                .collect::<Vec<_>>()
+                .join(" -> ");
+            return (chain, Some(last.parts().1.to_owned()));
+        }
+        return (format!("cycle among {}", members.join(", ")), None);
+    }
+    let (source, target) = row.ends();
+    (source.to_owned(), target.map(str::to_owned))
+}
+
 fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
     let Lookups {
         rationales,
@@ -241,15 +259,15 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         cycles,
     } = lookups;
     let (source_component, target_component) = row.components();
-    let (source, target) = row.ends();
+    let (source, target) = finding_ends(row);
     Finding {
         id: row.id().map(str::to_owned),
         rule: rule.to_owned(),
         status: Conformity::Fail,
         source_component: source_component.map(str::to_owned),
         target_component: target_component.map(str::to_owned),
-        source: source.to_owned(),
-        target: target.map(str::to_owned),
+        source,
+        target,
         cause: row.cause().to_owned(),
         evidence: row.evidence().to_vec(),
         locations: row

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_only, core_target
+from archkeel.cli import core_binary, core_explorer, core_only, core_target
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 
@@ -43,7 +43,8 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
         return json.dumps(response).encode(), 0
 
     class Server:
-        def __init__(self, _name):
+        def __init__(self, _name, *, version=None):
+            assert version == core_binary.installed_version()
             self.tools = {}
 
         def tool(self, function):
@@ -116,6 +117,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     monkeypatch.setattr(core_explorer, "_ExplorerServer", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
+    assert result["command"] == command
     assert result["root"] == str(root)
     assert [request["mode"] for _, request in requests] == ["contract_v2"]
 

@@ -11,8 +11,10 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .cli.core_binary import installed_version
 from .cli.core_catalog import rule_catalog
 from .cli.core_explorer_identity import snapshot_identity
+from .cli.core_help import CONTRACT_OPERATIONS
 from .explorer_map import MapScopePages
 from .explorer_queries import Row, query
 from .explorer_store import SnapshotIdentity, open_snapshot
@@ -258,7 +260,9 @@ def _contract_tools(server: "FastMCP", root: Path) -> None:
             result = run_edit(root, binary, expected_revision, dict(edit))
         return result.as_json() | {"pinned_snapshot_refreshed": False}
 
-    contract_edit.__doc__ = (contract_edit.__doc__ or "") + f"\n({AUTHORIZATION}.) {OUTCOME_TABLE}."
+    contract_edit.__doc__ = (
+        contract_edit.__doc__ or ""
+    ) + f"\n({AUTHORIZATION}.) {OUTCOME_TABLE}.\n\n{CONTRACT_OPERATIONS}"
     for operation in (contract_revision, contract_edit):
         server.tool(operation)
 
@@ -299,7 +303,7 @@ def main() -> None:
             path = session.snapshot.resolve(strict=True)
         lease.enter_context(open_snapshot(path))
         query(path, root, "overview", {"limit": 1})
-        server = FastMCP("ArchKeel Explorer")
+        server = FastMCP("ArchKeel Explorer", version=installed_version())
         _query_tools(server, path, root)
         fingerprint = (
             None if session.target else lambda: snapshot_identity(path, root, config=session.config)

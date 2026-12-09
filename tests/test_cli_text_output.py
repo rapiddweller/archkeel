@@ -227,10 +227,23 @@ def test_a_path_is_shown_as_typed(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 
 def test_a_reason_of_the_core_is_put_in_plain_words() -> None:
-    from archkeel.cli.core_words import plain
+    from archkeel.cli.core_words import contract_fix, plain
 
     reason = "contract hygiene boundary_type_position: c.json/rules/39 a.b: unresolved_name: Order"
     assert plain(reason) == "c.json/rules/39 a.b: name not resolved: Order"
     assert plain("collect: unsupported: config: cannot read x (#880) AD-522") == (
         "config: cannot read x"
     )
+    wrapped = (
+        'system: {"protocol":"archkeel-core-refusal-1","kind":"unsupported",'
+        '"subject":"contract","reason":"directory contract: missing root"}'
+    )
+    assert plain(wrapped) == "system: contract: directory contract: missing root"
+    provenance = (
+        "the core cannot read the provenance files AD-001: each must be a regular file "
+        "inside the repository, not a link"
+    )
+    assert plain(provenance) == provenance
+    fix = contract_fix("SM2 invalid node")
+    assert "schema/archkeel-contract-6.schema.json" not in fix
+    assert "archkeel contract edit --help" in fix

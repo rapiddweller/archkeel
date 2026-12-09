@@ -272,3 +272,123 @@ def test_studio_system_flag_parsing_and_snapshot_isolation(tmp_path: Path) -> No
     part_id = _fingerprint(project, binary, system=False)[0]
     system_id = _fingerprint(project, binary, system=True)[0]
     assert part_id != system_id
+
+
+@pytest.mark.parametrize("command", ["studio", "explore"])
+def test_studio_and_explore_target_json_report_invoked_command_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    import json
+
+    from archkeel.cli import core_explorer, core_target
+
+    root = tmp_path / "empty"
+    root.mkdir()
+    binary = tmp_path / "core"
+    binary.write_bytes(b"core")
+    response = {
+        "schema_version": "archkeel-core-contract-2",
+        "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
+        "revision": {"digest": "a" * 64, "files": {}},
+        "git_head": None,
+        "dirty": None,
+        "issues": [],
+        "components": [],
+        "requires": [],
+        "layers": [],
+        "rules": [],
+        "declarations": None,
+    }
+
+    class Server:
+        server_port = 1234
+
+        def __init__(self, path: Path, *_args: object) -> None:
+            self.snapshot = path
+
+        def __enter__(self) -> "Server":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def set_rescan(self, *_args: object) -> None:
+            pass
+
+        def serve_forever(self) -> None:
+            pass
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
+    monkeypatch.setattr(core_target, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)
+    )
+    monkeypatch.setattr(core_explorer, "_ExplorerServer", Server)
+    assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["command"] == command
+    assert result["root"] == str(root)
+
+
+def test_mcp_main_passes_archkeel_version_to_fastmcp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    from archkeel import explorer_mcp
+    from archkeel.cli import core_binary, core_explorer, core_target
+
+    root = tmp_path / "empty"
+    root.mkdir()
+    binary = tmp_path / "core"
+    binary.write_bytes(b"core")
+    response = {
+        "schema_version": "archkeel-core-contract-2",
+        "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
+        "revision": {"digest": "a" * 64, "files": {}},
+        "git_head": None,
+        "dirty": None,
+        "issues": [],
+        "components": [],
+        "requires": [],
+        "layers": [],
+        "rules": [],
+        "declarations": None,
+    }
+    seen: dict[str, object] = {}
+
+    class Server:
+        def __init__(self, name: str, *, version: str | None = None) -> None:
+            seen["name"] = name
+            seen["version"] = version
+
+        def tool(self, _operation: object) -> None:
+            pass
+
+        def run(self, transport: str) -> None:
+            seen["transport"] = transport
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setitem(sys.modules, "fastmcp", SimpleNamespace(FastMCP=Server))
+    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
+    monkeypatch.setattr(core_explorer, "locate_core", lambda: binary)
+    monkeypatch.setattr(core_target, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)
+    )
+    explorer_mcp.main()
+    assert seen == {
+        "name": "ArchKeel Explorer",
+        "version": core_binary.installed_version(),
+        "transport": "stdio",
+    }
