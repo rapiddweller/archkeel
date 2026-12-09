@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fetchSearch } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { selectFindings, shownStatus, type VerdictWord } from "../model/verification-model.js";
@@ -76,6 +76,22 @@ export function VerificationPanel({
   }
 
   const verification = head?.verification ?? null;
+  // Drain paginated verification rows while the panel is open until all evaluated rules are loaded,
+  // so clicking a verdict filter (e.g. FAIL) never shows an empty rule list when page 0 only held 1 rule.
+  const expectedRules = verification
+    ? verification.evaluated_rules_count
+      ?? (verification.counts.PASS + verification.counts.CONDITIONAL_PASS + verification.counts.UNKNOWN + verification.counts.FAIL)
+    : 0;
+  const [requestedCursor, setRequestedCursor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !nextCursor || error || rows.rules.length >= expectedRules) {
+      if (requestedCursor !== null) setRequestedCursor(null);
+      return;
+    }
+    if (requestedCursor === nextCursor) return;
+    setRequestedCursor(nextCursor);
+    loadMore();
+  }, [open, nextCursor, error, rows.rules.length, expectedRules, requestedCursor, loadMore]);
   // The revision that this run evaluated, as its own frame names it (`revision.contract_revision`). No revision is calculated here. A result of an older
   // revision, or one that waits for the scan of a saved edit, is historical at once: nothing is evaluated here.
   const evaluated = verification?.revision.contract_revision ?? null;

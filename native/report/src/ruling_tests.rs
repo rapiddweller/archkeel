@@ -390,7 +390,14 @@ fn render_ruling_counts_declared_rule_gaps_in_declared_rules_count() {
     let reply = reply_with(undeclared_import);
     let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
     let named = Named {
-        rules: [("DECLARED-WITH-GAP".to_owned(), Reason::Uml(UmlGap::Empty))].into(),
+        rules: [
+            ("DECLARED-WITH-GAP".to_owned(), Reason::Uml(UmlGap::Empty)),
+            (
+                "hygiene:S8 constant type:.archkeel.json".to_owned(),
+                Reason::Uml(UmlGap::Empty),
+            ),
+        ]
+        .into(),
         ..Named::default()
     };
     let ruling = rule(Ok(&model), named).unwrap();
