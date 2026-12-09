@@ -35,6 +35,10 @@ mod signature_tests;
 #[cfg(unix)]
 mod shared_target_tests;
 
+#[path = "rustc_facts_enum_alias_tests.rs"]
+#[cfg(unix)]
+mod enum_alias_tests;
+
 /// The real runs use one test at a time to limit disk and CPU use.
 static REAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
