@@ -260,8 +260,19 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
     assert_eq!(verdict(&clean, "REQUIRES"), ("PASS".to_owned(), None));
     assert_eq!(verdict(&clean, "INTERFACE"), ("PASS".to_owned(), None));
 
-    // Counter-example 3B-2: clean Python + Rust whole-scope coverage/macro gap holds UNKNOWN.
-    let rs_gap = evaluate_mixed(
+    // Counter-example 3B-2: clean Python + Rust incomplete written_doors holds UNKNOWN.
+    let rs_gap = evaluate_mixed_custom_rust(
+        |reply| {
+            reply.facts.written_sites = None;
+        },
+        Producer::Trusted,
+    );
+    assert_eq!(verdict(&rs_gap, "REQUIRES").0, "UNKNOWN");
+    assert_eq!(verdict(&rs_gap, "INTERFACE").0, "UNKNOWN");
+
+    // AD-2406 positive control: legacy syn-only coverage gap beside complete written_doors
+    // does NOT override authoritative written_doors on REQUIRES/INTERFACE.
+    let syn_only = evaluate_mixed(
         &PythonOpts::default(),
         &RustOpts {
             coverage_gap: true,
@@ -270,8 +281,8 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
         rules.clone(),
         false,
     );
-    assert_eq!(verdict(&rs_gap, "REQUIRES").0, "UNKNOWN");
-    assert_eq!(verdict(&rs_gap, "INTERFACE").0, "UNKNOWN");
+    assert_eq!(verdict(&syn_only, "REQUIRES").0, "PASS");
+    assert_eq!(verdict(&syn_only, "INTERFACE").0, "PASS");
 
     // FAIL > UNKNOWN: proven Python violation stays FAIL even with Rust coverage gap.
     let mut root = node("sys");
@@ -336,36 +347,18 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
 
 #[test]
 fn mixed_python_and_rust_scoped_inventory_and_state_gaps_hold_unknown() {
-    // (a) Rust scoped GapEffect::Edges on owned module `native.crate_a`.
-    let o_scoped = evaluate_mixed_custom_rust(
-        |reply| {
-            reply.facts.coverage.full_scope = false;
-            reply
-                .facts
-                .evidence
-                .push(evidence_for("EVD-rs-edge-gap", "rs/lib.rs"));
-            let mut data = GapData::at("unread path dependency", "native.crate_a");
-            data.effect = Some(GapEffect::Edges {
-                sources: vec![ModuleName::new("native.crate_a")],
-            });
-            let (_, record) = Record::<GapFact>::unknown_gap(
-                "unread path dependency",
-                Some("EVD-rs-edge-gap"),
-                "native.crate_a",
-                GapFact::CollectionGap(data),
-            );
-            reply.facts.coverage.gaps.push(record.clone());
-            for section in &mut reply.facts.sections {
-                if let Section::Unknowns(records) = section {
-                    records.push(record);
-                    break;
-                }
-            }
+    // (a) Python scoped gap still holds REQUIRES/INTERFACE UNKNOWN in mixed Python+Rust systems.
+    let py_gap = evaluate_mixed(
+        &PythonOpts {
+            coverage_gap: true,
+            ..PythonOpts::default()
         },
-        Producer::Trusted,
+        &RustOpts::default(),
+        door_rules(),
+        false,
     );
-    assert_eq!(verdict(&o_scoped, "REQUIRES").0, "UNKNOWN");
-    assert_eq!(verdict(&o_scoped, "INTERFACE").0, "UNKNOWN");
+    assert_eq!(verdict(&py_gap, "REQUIRES").0, "UNKNOWN");
+    assert_eq!(verdict(&py_gap, "INTERFACE").0, "UNKNOWN");
 
     // (b) Rust incomplete inventory (unparsed selected file -> files_parsed < selected_files).
     let o_inv = evaluate_mixed_custom_rust(

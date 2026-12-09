@@ -60,7 +60,11 @@ impl Scope {
         rule: &Rule,
         reads_edges_or_code: bool,
     ) -> (Vec<Reason>, Vec<Part>) {
-        if !model.graph().is_mixed() && !matches!(rule, Rule::LayerOrder(_)) {
+        let written_doors_rule =
+            matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
+                && model.graph().written_doors().is_some();
+        if !model.graph().is_mixed() && !matches!(rule, Rule::LayerOrder(_)) && !written_doors_rule
+        {
             return (
                 self.rule_holds(!reads_edges_or_code).cloned().collect(),
                 self.unread.clone(),
@@ -85,14 +89,26 @@ fn collect_rule_state(
     let contract = model.contract();
     let mut holds = Vec::new();
     let mut unread = Vec::new();
+    let is_door_rule = matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_));
     for evidence in limits::rule_evidence(model, rule) {
         let (ev_holds, ev_unread) = profile_state(contract, evidence);
+        // AD-2406 / AD-2260 rule 5: when compiler `written_doors` are authoritative for
+        // `CompleteRequires`/`InterfaceBoundary`, syntax-level `CoverageGaps` from the legacy
+        // `syn` scan do not override `Source::WrittenDoors`, while non-gap state holds
+        // (`Incomplete::Files`, `WorkTree`, `Runtime`, `Producer`, `split_owner`) still apply.
+        let written_doors_authoritative = is_door_rule && evidence.written_doors().is_some();
         for reason in ev_holds {
             let unknown_imports = matches!(
                 reason,
                 Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
             );
-            if reads_edges_or_code || !unknown_imports {
+            let syntax_coverage_gaps = matches!(
+                reason,
+                Reason::Incomplete(archkeel_model::Incomplete::CoverageGaps { .. })
+            );
+            if (reads_edges_or_code || !unknown_imports)
+                && !(written_doors_authoritative && syntax_coverage_gaps)
+            {
                 push_unique(&mut holds, reason);
             }
         }
