@@ -147,7 +147,7 @@ def _verdict_tools(
         return query(path, root, "verify", {}, current=current, digests=digests)
 
     def findings(rule: str = "", component: str = "", cursor: str = "", limit: int = 25) -> Row:
-        """List one page of violations. Each row has a rule, a subject, a place and a basis."""
+        """List one page of canonical violations (limit 1..100, default 25)."""
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(
@@ -160,7 +160,7 @@ def _verdict_tools(
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:
-        """List one page of parts that ArchKeel did not decide. Each row has a reason."""
+        """List undecided rules and coverage or contract gaps (limit 1..100, default 25)."""
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(
@@ -173,7 +173,7 @@ def _verdict_tools(
         )
 
     def windows(component: str = "", cursor: str = "", limit: int = 25) -> Row:
-        """List published windows, optionally filtered by component."""
+        """List published windows, optionally filtered by component (limit 1..200, default 25)."""
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(
@@ -186,7 +186,7 @@ def _verdict_tools(
         )
 
     def verification(cursor: str = "", limit: int = 25) -> Row:
-        """The published verification result: verdict, counts, findings, gaps, premises."""
+        """The published verification result: counts, findings, gaps, premises (limit 1..200)."""
         path, _, verification_cache = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(
@@ -200,7 +200,7 @@ def _verdict_tools(
         )
 
     def rules(cursor: str = "", limit: int = 25) -> Row:
-        """List rule verdicts, their premise IDs and their open window counts."""
+        """List rule verdicts, premise IDs and open window counts (limit 1..100, default 25)."""
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(

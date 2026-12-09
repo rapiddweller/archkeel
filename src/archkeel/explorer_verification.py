@@ -14,6 +14,9 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, cast
 
+from .explorer_finding import _element as _element
+from .explorer_finding import _located_finding as _located_finding
+from .explorer_finding import _module_element as _module_element
 from .explorer_records import _object, _records
 from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
@@ -43,36 +46,6 @@ def _rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:
     return cast(
         "list[Any]", published[name] if member is None else cast("Row", published[name])[member]
     )
-
-
-def _element(db: sqlite3.Connection, kind: str, name: object) -> str | None:
-    """The id of the one element of this kind and name; `None` when none or several match."""
-    if not isinstance(name, str):
-        return None
-    rows = db.execute("SELECT id FROM element WHERE kind=? AND name=?", (kind, name)).fetchall()
-    return rows[0][0] if len(rows) == 1 else None
-
-
-def _module_element(db: sqlite3.Connection, name: object) -> str | None:
-    """The snapshot id of one module by direct single-part id or unique part-qualified name."""
-    if not isinstance(name, str) or not name:
-        return None
-    direct = f"module:{name}"
-    if db.execute("SELECT 1 FROM element WHERE id=?", (direct,)).fetchone() is not None:
-        return direct
-    return _element(db, "module", name)
-
-
-def _located_finding(db: sqlite3.Connection, finding: object) -> object:
-    """A finding with the snapshot ids of its components and source module: the key of the core is a
-    component id, the key of the snapshot is an element id, and the two differ."""
-    if not isinstance(finding, dict):
-        return finding
-    return finding | {
-        "source_element": _element(db, "component", finding.get("source_component")),
-        "target_element": _element(db, "component", finding.get("target_component")),
-        "source_module_element": _module_element(db, finding.get("source")),
-    }
 
 
 _Projection = tuple[dict[str, Any] | None, dict[str, Any] | None]

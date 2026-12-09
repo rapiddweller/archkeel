@@ -12,7 +12,7 @@ import sqlite3
 import sys
 import uuid
 import webbrowser
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -25,122 +25,18 @@ from archkeel.explorer_store import (
     repository_writer,
     snapshot_lease,
 )
-from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 from .core_arguments import Options, OutputMode
 from .core_binary import locate_core
 from .core_binding import ProjectRoot
-from .core_evidence import ViolationDetail
-from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
+from .core_exit import Outcome, envelope, exit_for
 from .core_explorer_http import _open_server
 from .core_explorer_identity import _fingerprint, snapshot_identity
 from .core_explorer_runs import attach_rescan
-from .core_frame import CoreError, CoreFrame, RuleStatus
-from .core_json import as_object, as_text, as_texts
+from .core_explorer_verdict import _verdict_rows as _verdict_rows
+from .core_frame import CoreError, CoreFrame
+from .core_json import as_object, as_text
 from .core_target import enrich_topology_from_contract, publish_target, read_contract
-
-
-def _finding_subject(detail: ViolationDetail) -> str:
-    """Display subject of one finding: directed closed path for a cycle, else source -> target."""
-    if detail.members is not None:
-        if detail.path:
-            chain = " -> ".join(step.source for step in detail.path)
-            return f"{chain} -> {detail.path[-1].target}"
-        return f"cycle among {', '.join(detail.members)}"
-    return detail.source if detail.target is None else f"{detail.source} -> {detail.target}"
-
-
-def _verdict_rows(
-    frame: CoreFrame,
-    document: Mapping[str, object],
-    digests: Mapping[str, str],
-    assessed: Iterable[str],
-) -> VerdictRows:
-    """Copy the verdict rows of the frame. The core decided them; nothing is decided again."""
-    topology = frame.topology
-    if topology is None:
-        raise CoreError("the core did not give Explorer topology")
-
-    def place(keys: tuple[str, ...]) -> str | None:
-        return next(
-            (f"{found.path}:{found.line}" for key in keys if (found := frame.locations.get(key))),
-            None,
-        )
-
-    findings = tuple(
-        Finding(
-            rule,
-            _finding_subject(detail),
-            place(detail.evidence),
-            {
-                "observed": Basis.PROVEN,
-                "declared": Basis.DECLARED,
-                "unspecified": Basis.UNKNOWN,
-            }[as_text(detail.published["evidence_origin"], "detail.evidence_origin")]
-            if detail.published is not None
-            else Basis.UNKNOWN,
-            tuple(
-                sorted(
-                    {
-                        as_text(component, "detail.component")
-                        for component in (
-                            detail.published.get("source_component"),
-                            detail.published.get("target_component"),
-                            *(
-                                part
-                                for step in detail.path or ()
-                                for part in (step.source_component, step.target_component)
-                            ),
-                        )
-                        if component is not None
-                    }
-                )
-            )
-            if detail.published is not None
-            else (),
-            detail.published,
-        )
-        for rule, details in frame.details.items()
-        for detail in details
-    )
-    unknowns = (
-        *(Unknown(gap.kind, gap.subject, gap.reason, None, part=gap.part) for gap in frame.gaps),
-        *(
-            Unknown(
-                gap.kind,
-                ", ".join(gap.subjects),
-                gap.reason,
-                place(gap.evidence),
-                fact_id=gap.id,
-                evidence=gap.evidence,
-                part=gap.part,
-                subjects=gap.subjects,
-                detail=gap.detail,
-            )
-            for gap in frame.collection_gaps
-        ),
-    )
-    digest = document.get("contract_digest")
-    # Approved windows can bind launch files outside the scanned module roots.
-    freshness_inputs = digests if frame.premises.approvals else assessed
-    return VerdictRows(
-        frame.status.value,
-        exit_for(Outcome.VERDICT, frame),
-        sum(1 for count in frame.violations.values() if count),
-        sum(1 for verdict in frame.rules.values() if verdict.status is RuleStatus.UNKNOWN),
-        None if digest is None else as_text(digest, "contract_digest"),
-        as_texts(document.get("rule_rationales", {}), "rule_rationales"),
-        findings,
-        unknowns,
-        {
-            name: digests[name]
-            for name in sorted(set(freshness_inputs))
-            if len(digests.get(name, "")) == 64
-        },
-        frame.excluded_sources,
-        tuple(rule_views(frame)),
-        verdict_view(frame),
-    )
 
 
 def _publish(

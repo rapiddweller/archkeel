@@ -11,11 +11,28 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
+from .explorer_finding import (
+    Basis as Basis,
+)
+from .explorer_finding import (
+    Finding as Finding,
+)
+from .explorer_finding import (
+    Unknown as Unknown,
+)
+from .explorer_finding import (
+    VerdictRows as VerdictRows,
+)
+from .explorer_finding import (
+    finding_row_body,
+    finding_sort_key,
+    present_finding,
+    unknown_row_body,
+)
 from .explorer_records import _frame_revision
 from .explorer_source import Row, _number, _source_path, _text
 from .explorer_store import SnapshotIdentity
@@ -41,15 +58,6 @@ _SCHEMA = (
 )
 
 
-class Basis(StrEnum):
-    """How sure ArchKeel is about one row. Nothing is inferred."""
-
-    PROVEN = "proven"
-    # The row rests on a possible import that the contract declares, not on an observed one.
-    DECLARED = "declared"
-    UNKNOWN = "unknown"
-
-
 class _Freshness(StrEnum):
     """Whether the inputs that the snapshot binds still match."""
 
@@ -62,58 +70,6 @@ _Db = sqlite3.Connection
 _Shape = Callable[[list[Row]], Row]
 _Current = SnapshotIdentity | None
 _Digests = Mapping[str, str] | None
-
-
-@dataclass(frozen=True, slots=True)
-class Finding:
-    """One violation of a rule, as the core reported it."""
-
-    rule: str
-    subject: str
-    at: str | None
-    basis: Basis
-    components: tuple[str, ...]
-    detail: Mapping[str, object] | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Unknown:
-    """One part that the core did not decide. A gap is never proven."""
-
-    kind: str
-    subject: str
-    reason: str
-    at: str | None
-    action: str | None = None
-    fact_id: str | None = None
-    evidence: tuple[str, ...] = ()
-    part: str | None = None
-    subjects: tuple[str, ...] | None = None
-    detail: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class VerdictRows:
-    """The verdict of one scan, ready to store."""
-
-    status: str
-    exit_code: int
-    rules_violated: int
-    unknown_rules: int
-    contract_digest: str | None
-    rationales: Mapping[str, str]
-    findings: tuple[Finding, ...]
-    unknowns: tuple[Unknown, ...]
-    # Digest of each file that the scan assessed, to tell later whether the verdict is stale.
-    sources: Mapping[str, str]
-    # The paths that the scan left out as test sources (AD-1119).
-    excluded: tuple[str, ...] = ()
-    rules: tuple[Mapping[str, object], ...] = ()
-    presentation: Mapping[str, object] | None = None
-
-
-def _located(at: str | None) -> Row:
-    return {} if at is None else {"at": at}
 
 
 def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
@@ -143,42 +99,18 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         "INSERT INTO excluded VALUES (?)", [(p,) for p in sorted(set(rows.excluded))]
     )
     # Numbered after sorting, so the id order is the row order and equal input gives equal bytes.
-    ordered_findings = sorted(rows.findings, key=lambda r: (r.rule, r.subject, r.at or ""))
-    for number, finding in enumerate(ordered_findings):
-        body = {
-            "rule": finding.rule,
-            "basis": finding.basis,
-            "subject": finding.subject,
-            **_located(finding.at),
-            "components": finding.components,
-            **({} if finding.detail is None else {"detail": finding.detail}),
-        }
+    for number, finding in enumerate(sorted(rows.findings, key=finding_sort_key)):
         connection.execute(
             "INSERT INTO violation VALUES (?,?,?)",
-            (f"{number:08d}", finding.rule, json.dumps(body)),
+            (f"{number:08d}", finding.rule, json.dumps(finding_row_body(finding))),
         )
     ordered_unknowns = sorted(
         rows.unknowns, key=lambda r: (r.kind, r.subject, r.at or "", r.reason)
     )
     for number, unknown in enumerate(ordered_unknowns):
-        optional = (
-            ("action", unknown.action),
-            ("part", unknown.part),
-            ("subjects", unknown.subjects),
-            ("detail", unknown.detail),
-        )
-        body = {
-            "kind": unknown.kind,
-            "basis": Basis.UNKNOWN,
-            "subject": unknown.subject,
-            "reason": unknown.reason,
-            **_located(unknown.at),
-            **{field: value for field, value in optional if value is not None},
-        }
-        if unknown.fact_id is not None:
-            body |= {"fact_id": unknown.fact_id, "evidence_ids": unknown.evidence}
         connection.execute(
-            "INSERT INTO gap VALUES (?,?,?)", (f"{number:08d}", unknown.kind, json.dumps(body))
+            "INSERT INTO gap VALUES (?,?,?)",
+            (f"{number:08d}", unknown.kind, json.dumps(unknown_row_body(unknown))),
         )
 
 
@@ -435,7 +367,7 @@ def _findings(
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
         return {
-            "items": [{key: item[key] for key in item if key != "components"} for item in items],
+            "items": [present_finding(db, item) for item in items],
             "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
         }
 

@@ -37,7 +37,7 @@ def _number(args: Row, name: str, default: int, maximum: int) -> int:
     if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 10:
         value = int(value)
     if type(value) is not int or not 1 <= value <= maximum:
-        raise ValueError(f"invalid {name}")
+        raise ValueError(f"invalid {name}: expected 1..{maximum}")
     return value
 
 
