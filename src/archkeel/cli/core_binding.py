@@ -143,20 +143,45 @@ class ProjectRoot:
             root = self.path.relative_to(here)
         return str(root), str(root / self.config)
 
-    def tsconfig(self) -> str:
-        """The `[scan] tsconfig` of the configuration (`config.rs`), or its default."""
-        # Binding owns TOML configuration reads (SHELL-ONLY-BINDING-READS-CONFIGURATION).
+    def root_contract_scan(self) -> Mapping[str, object] | None:
+        """The declared root `scan` measuring area from `.archkeel.json`, or `None`."""
         try:
-            scan = parse_scan_toml((self.path / self.config).read_bytes()).get("scan")
-        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
-            return _DEFAULT_TSCONFIG
-        value = scan.get("tsconfig") if isinstance(scan, dict) else None
-        return value if isinstance(value, str) and value else _DEFAULT_TSCONFIG
+            document = json.loads((self.path / CONTRACT_FILE).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return None
+        if not isinstance(document, dict):
+            return None
+        scan = document.get("scan")
+        if not isinstance(scan, dict):
+            return None
+        # A root `scan` that only lists `exclude` declares no measuring area (archkeel-contract-6).
+        if (
+            isinstance(scan.get("language"), str)
+            and scan["language"]
+            and isinstance(scan.get("roots"), list)
+            and scan["roots"]
+            and isinstance(scan.get("namespace"), str)
+        ):
+            return scan
+        return None
 
-    def can_discover_without_config(self) -> bool:
-        """True when the project root holds a deterministic manifest without `archkeel.toml`."""
-        manifests = ("Cargo.toml", "pyproject.toml", "setup.py", "tsconfig.json", "pubspec.yaml")
-        return any((self.path / name).is_file() for name in manifests)
+    def tsconfig(self) -> str:
+        """The `[scan] tsconfig` of the configuration or root contract, else its default."""
+        # Binding owns TOML configuration reads (SHELL-ONLY-BINDING-READS-CONFIGURATION).
+        config = self.path / self.config
+        if config.is_file():
+            try:
+                scan = parse_scan_toml(config.read_bytes()).get("scan")
+            except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+                return _DEFAULT_TSCONFIG
+            value = scan.get("tsconfig") if isinstance(scan, dict) else None
+            if isinstance(value, str) and value:
+                return value
+        if (contract_scan := self.root_contract_scan()) is not None:
+            value = contract_scan.get("tsconfig")
+            if isinstance(value, str) and value:
+                return value
+        return _DEFAULT_TSCONFIG
 
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:

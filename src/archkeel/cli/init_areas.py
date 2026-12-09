@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from .init_binding import _python_import_settings, _table, _value
+from .init_binding import _python_import_settings, _table, _toml_document, _value
 
 DOCUMENT: Final = "https://github.com/rapiddweller/archkeel/blob/main/docs/onboarding.md"
 _IGNORED: Final = frozenset({".git", ".venv", "venv", "node_modules", "target", "build", "dist"})
@@ -278,25 +279,28 @@ def _rust_layout(repo: Path, root: Path) -> Layout | None:
     manifest = root / "Cargo.toml"
     if not manifest.is_file():
         return None
-    text = manifest.read_text(encoding="utf-8")
-    if not re.search(r"^\[workspace\]", text, re.M):
-        return _rust_crate(repo, root, text)
-    listed = re.search(r"^members\s*=\s*\[(.*?)\]", text, re.M | re.S)
-    patterns = re.findall(r'"([^"]+)"', listed[1]) if listed else []
+    document = _toml_document(manifest)
+    if document is None:
+        raise _refuse(f"{manifest.relative_to(repo).as_posix()} is not valid TOML")
+    workspace = _table(document, "workspace")
+    if workspace is None:
+        return _rust_crate(repo, root, document)
+    raw_members = workspace.get("members")
+    patterns = (
+        [item for item in raw_members if isinstance(item, str)]
+        if isinstance(raw_members, list)
+        else []
+    )
     parts: list[Part] = []
     crates: list[str] = []
     # The scan reads every crate below the root, also one that `members` does not name (a fuzz
     # workspace, an excluded test crate): each needs an owner, after the members.
     named = _members(root, patterns, "Cargo.toml")
     for crate in [*named, *(path for path in _crates_below(root) if path not in named)]:
-        found = re.search(
-            r'^\[package\].*?^name\s*=\s*"([^"]+)"',
-            (crate / "Cargo.toml").read_text(encoding="utf-8"),
-            re.M | re.S,
-        )
-        if found:
-            name = found[1].replace("-", "_")
-            parts.append(Part(_name(found[1]), (f"{_name(root.name or repo.name)}.{name}",)))
+        crate_name = _value(_table(_toml_document(crate / "Cargo.toml"), "package"), "name")
+        if crate_name:
+            name = crate_name.replace("-", "_")
+            parts.append(Part(_name(crate_name), (f"{_name(root.name or repo.name)}.{name}",)))
             crates.append(crate.relative_to(repo).as_posix())
     if len(parts) < 2:
         raise _refuse("the Cargo workspace names fewer than two crates with a [package] name")
@@ -323,23 +327,21 @@ def _in_workspace(repo: Path, folder: Path) -> bool:
         if not above.is_relative_to(repo):
             return False
         manifest = above / "Cargo.toml"
-        if manifest.is_file() and re.search(
-            r"^\[workspace\]", manifest.read_text(encoding="utf-8"), re.M
-        ):
+        if manifest.is_file() and _table(_toml_document(manifest), "workspace") is not None:
             return True
     return False
 
 
-def _rust_crate(repo: Path, root: Path, text: str) -> Layout | None:
+def _rust_crate(repo: Path, root: Path, document: Mapping[str, object]) -> Layout | None:
     """The scan of one crate that no workspace holds (#1612): a component for each top module
     beside the crate root file (a `.rs` file or a folder that holds Rust), and `root` for the crate
     root and its build script. The collector names the crate `<namespace>.<package>` with `_` for
     `-`. Test, bench and example targets stay out of the scan, as for a TypeScript draft."""
-    package = _table(text, "package")
+    package = _table(document, "package")
     name = _value(package, "name")
-    if name is None or _in_workspace(repo, root):
+    if not name or _in_workspace(repo, root):
         return None
-    stated = _value(_table(text, "lib"), "path")
+    stated = _value(_table(document, "lib"), "path")
     files = [stated] if stated else ["src/lib.rs", "src/main.rs"]
     top = next((root / file for file in files if (root / file).is_file()), None)
     if top is None:
@@ -356,8 +358,11 @@ def _rust_crate(repo: Path, root: Path, text: str) -> Layout | None:
     )
     parts = [Part(_name(n), (f"{module}.{n}",)) for n in names if re.fullmatch(r"[A-Za-z_]\w*", n)]
     # Cargo builds `build.rs` unless `build = false`, and a stated `build = "path"` instead.
-    off = re.search(r"^build\s*=\s*false", package or "", re.M)
-    build = _value(package, "build") or (not off and (root / "build.rs").is_file())
+    raw_build = package.get("build") if package is not None else None
+    off = raw_build is False
+    build = (isinstance(raw_build, str) and bool(raw_build)) or (
+        not off and (root / "build.rs").is_file()
+    )
     script = (f"{module}.build_script",) if build else ()
     # The collector reads the manifest as a module `cargo_toml`, with `_` until the name is free.
     manifest = "cargo_toml"
@@ -407,16 +412,23 @@ def _folders(repo: Path) -> list[Path]:
     return found
 
 
+_PUBSPEC_NAME: Final = re.compile(
+    r'^name:[ \t]*(?:(?P<plain>[A-Za-z0-9_]+)|"(?P<double>[A-Za-z0-9_]+)"|'
+    r"'(?P<single>[A-Za-z0-9_]+)')(?:[ \t]+#[^\r\n]*)?[ \t]*\r?$",
+    re.M,
+)
+
+
 def _dart_layout(repo: Path, folder: Path) -> Layout:
     """One component for each folder of `lib`; the files beside them are the component `root`.
     The namespace is the package name of pubspec.yaml; a module is the namespace and the path
     below `lib` without `.dart`."""
-    text = (folder / "pubspec.yaml").read_text(encoding="utf-8")
-    found = re.search(r"^name:\s*([A-Za-z0-9_]+)", text, re.M)
+    text = (folder / "pubspec.yaml").read_text(encoding="utf-8-sig")
+    found = _PUBSPEC_NAME.search(text)
+    namespace = (found["plain"] or found["double"] or found["single"]) if found else None
     lib = folder / "lib"
-    if not found or not lib.is_dir():
+    if not namespace or not lib.is_dir():
         raise _refuse(f"{folder.relative_to(repo).as_posix()} has no pubspec name or no lib folder")
-    namespace = found[1]
     parts = [
         Part(_name(path.name), (f"{namespace}.{path.name}",))
         for path in sorted(lib.iterdir())

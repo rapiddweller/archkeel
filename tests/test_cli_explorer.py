@@ -61,7 +61,7 @@ def test_explorer_does_not_draft_a_contract(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "unused")
     assert core_only.run(["explore", "--root", str(tmp_path), "--json"]) == 2
-    assert "Discovery needs a scan configuration" in capsys.readouterr().out
+    assert "archkeel explore --discovery" in capsys.readouterr().out
     assert not list(tmp_path.iterdir())
 
 

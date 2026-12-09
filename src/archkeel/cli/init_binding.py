@@ -1,15 +1,13 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The setuptools import settings of a Python project, read from its manifest.
+"""TOML manifest readers for project onboarding drafts.
 
-The draft reads each key in its plain form on the lines of its table. An unsupported form leaves the
-import root unknown.
+`init_binding` is the single TOML reader for `init` (`SHELL-ONLY-BINDING-READS-CONFIGURATION`).
 """
 
 from __future__ import annotations
 
-import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
@@ -66,23 +64,25 @@ def _python_import_settings(file: Path) -> tuple[tuple[str, ...] | None, frozens
     return roots, frozenset(package.split(".")[0] for package in package_data), ambiguous
 
 
-def _text(path: Path) -> str:
+def _toml_document(path: Path) -> Mapping[str, object] | None:
+    """Read and parse a TOML manifest with `tomllib`; return `None` when absent or invalid."""
     try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return ""
-
-
-def _table(text: str, name: str) -> str | None:
-    """The lines of the table `[name]`, up to the next table header; `None` without the header."""
-    header = re.search(rf"^\[{re.escape(name)}\][ \t]*(#.*)?$", text, re.M)
-    if header is None:
+        return tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
         return None
-    end = re.compile(r"^\[", re.M).search(text, header.end())
-    return text[header.end() : end.start() if end else len(text)]
 
 
-def _value(table: str | None, key: str) -> str | None:
-    """The text of `key = "text"` (or `'text'`) in the lines of a table."""
-    found = re.search(rf"^{re.escape(key)}\s*=\s*([\"'])([^\"'\n]*)\1", table or "", re.M)
-    return found[2] if found else None
+def _table(document: Mapping[str, object] | None, name: str) -> Mapping[str, object] | None:
+    """The `[name]` table of a parsed TOML document, or `None` when absent or not a table."""
+    if document is None:
+        return None
+    item = document.get(name)
+    return item if isinstance(item, Mapping) else None
+
+
+def _value(table: Mapping[str, object] | None, key: str) -> str | None:
+    """The string value of `key` in a parsed TOML table, or `None` when absent or not a string."""
+    if table is None:
+        return None
+    item = table.get(key)
+    return item if isinstance(item, str) else None

@@ -250,15 +250,16 @@ def _decide(options: Options, mode: OutputMode) -> int:
     """Verify with existing configuration only. Drafting belongs to `init`."""
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     binary = locate_core()
+    contract = project.path / CONTRACT_FILE
     no_toml = not options.config_given and not (project.path / project.config).exists()
-    if no_toml and not (project.path / CONTRACT_FILE).is_file():
+    if no_toml and not contract.exists() and not contract.is_symlink():
         return _refused(
             options.command,
             RefusalKind.INVALID_INPUT,
             _config_reason(options, project, f"No {project.config}"),
             mode,
-            fix="Discovery needs a scan configuration. Choose or create one, then run "
-            "`archkeel explore --discovery --config PATH`.",
+            fix="Run `archkeel init` to draft a contract, or `archkeel explore --discovery` "
+            "to inspect the repository without a contract.",
             project=project,
         )
     return _scan(replace(options, config=project.config), project, binary, mode)
@@ -297,34 +298,33 @@ def _explore(options: Options, mode: OutputMode) -> int:
     configured = (project.path / project.config).is_file()
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
-    if not configured and not (options.discovery and project.can_discover_without_config()):
-        # Start in Target mode when no explicit mode/config is given and `.archkeel.json` exists.
+    if not configured and not options.discovery and not options.system:
+        # Without `archkeel.toml` or an explicit mode, root `scan` runs Verification;
+        # a contract root without root `scan` (such as a multi-part root) opens Target mode.
         target_project = ProjectRoot.top(options.root)
-        if not options.discovery and (target_project.path / ".archkeel.json").is_file():
-            target_options = Options(
-                command=options.command,
-                root=options.root,
-                project=options.project,
-                config=options.config,
-                config_given=options.config_given,
-                json=options.json,
-                text=options.text,
-                port=options.port,
-                no_open=options.no_open,
-                target=True,
+        if (target_project.path / CONTRACT_FILE).is_file():
+            if target_project.root_contract_scan() is not None:
+                project = target_project
+            else:
+                target_options = replace(options, target=True)
+                print(
+                    f"No {project.config} or root scan found; "
+                    f"starting Studio in Target mode from {CONTRACT_FILE}.",
+                    file=sys.stderr,
+                )
+                return _launch_target_mode(target_options, mode, target_project)
+        else:
+            raise ValueError(
+                f"No {CONTRACT_FILE} or {project.config} found; run `archkeel explore --discovery` "
+                "to inspect without a contract, or `archkeel init` to draft one."
             )
-            print(
-                f"No {project.config} found; starting Studio in Target mode from .archkeel.json.",
-                file=sys.stderr,
-            )
-            return _launch_target_mode(target_options, mode, target_project)
-        raise ValueError("Discovery needs a scan configuration; use --config")
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         report = Options(
             command=Command.REPORT,
             config=target.config,
+            config_given=options.config_given,
             topology=True,
             explorer=True,
             system=options.system,
