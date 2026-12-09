@@ -168,7 +168,9 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
 
   useEffect(() => { onModeChange(mode); }, [mode, onModeChange]);
 
-  const liveRevision = (contractDraft.tree?.revision ?? artifact.contract_revision)?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
+  const liveRevision = (
+    contractDraft.tree?.architecture_revision ?? contractDraft.tree?.revision ?? artifact.contract_revision
+  )?.replace(/^sha256:/, "").slice(0, 8) ?? null;
   // What the scan measured, as the overview publishes it. A value that it does not state reads "not published".
   const identity = artifact.identity;
   const sourceCommit = identity?.git_head ? `${identity.git_head.slice(0, 8)}${identity.dirty ? " (dirty)" : ""}` : null;

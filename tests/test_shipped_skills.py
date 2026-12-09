@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_arguments import NotOnThisLine, parse
+from archkeel.cli.core_arguments import NotOnThisLine, parse, parse_contract
 
 ROOT = Path(__file__).parents[1]
 SKILLS = sorted(ROOT.glob("skills/*/SKILL.md"))
@@ -24,14 +24,22 @@ def _name(path: Path) -> str:
 def _problems(text: str) -> list[str]:
     """Each `archkeel ...` line of the text that the real parser of the shell does not accept.
 
-    Optional parts in brackets are dropped and a placeholder gets the value `x`. A served command
-    with an unknown option, a missing value or a refusal is a problem.
+    Optional parts in brackets are dropped, parenthesized alternatives pick their first branch, and
+    a placeholder gets the value `x`. A served command with an unknown option, a missing value or a
+    refusal is a problem.
     """
     found = []
     for line in re.findall(r"`archkeel ([^`]+)`", text):
-        argv = shlex.split(re.sub(r"<[^>]+>", "x", re.sub(r"\[[^\]]*\]", "", line)))
+        cleaned = re.sub(r"\(([^()|]+)\|[^()]+\)", r"\1", line)
+        argv = shlex.split(re.sub(r"<[^>]+>", "x", re.sub(r"\[[^\]]*\]", "", cleaned)))
         try:
-            parse(argv)
+            if argv and argv[0] == "contract":
+                parse_contract(argv[1:], authorization="", outcome_table="")
+            else:
+                parse(argv)
+        except SystemExit as exit_err:
+            if exit_err.code != 0:
+                found.append(f"`archkeel {line}`: exited {exit_err.code}")
         except (NotOnThisLine, ValueError) as error:
             found.append(f"`archkeel {line}`: {error}")
     return found

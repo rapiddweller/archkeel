@@ -128,7 +128,7 @@ impl Root {
     }
 
     /// The real path of `relative` when it resolves inside the root, else `None`.
-    fn contained(&self, relative: &str) -> Option<PathBuf> {
+    pub(crate) fn contained(&self, relative: &str) -> Option<PathBuf> {
         let target = local_path(&fs::canonicalize(self.0.join(relative)).ok()?)?;
         target.starts_with(&self.0).then_some(target)
     }

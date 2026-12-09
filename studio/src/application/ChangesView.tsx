@@ -9,7 +9,10 @@ export function ChangesView({ draft }: { draft: ContractDraft }) {
     {draft.draft.length === 0 ? <p>No pending edit.</p> : <ol id="changes-pending">{draft.draft.map((edit, index) =>
       <li key={`${index}:${describeEdit(edit)}`}>{describeEdit(edit)}{" "}
         <button type="button" onClick={() => draft.unstage(index)}>Discard this edit</button></li>)}</ol>}
-    <button type="button" id="changes-discard" disabled={draft.draft.length === 0} onClick={draft.discard}>Discard all</button>
+    <p className="ce-actions">
+      <button type="button" id="changes-save" disabled={draft.busy || draft.draft.length === 0} onClick={() => void draft.save()}>Save</button>{" "}
+      <button type="button" id="changes-discard" disabled={draft.busy || draft.draft.length === 0} onClick={draft.discard}>Discard all</button>
+    </p>
     <h3>Saved in this session ({draft.applied.length})</h3>
     {draft.applied.length === 0 ? <p>Nothing saved yet.</p> : <ol id="changes-applied">{draft.applied.map(entry =>
       <li key={entry.to}>{describeEdit(entry.edit)} · <code title={entry.from}>{entry.from.slice(0, 8)}</code> → <code title={entry.to}>{entry.to.slice(0, 8)}</code> ·

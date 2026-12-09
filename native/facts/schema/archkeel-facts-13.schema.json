@@ -1,0 +1,6909 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "archkeel-facts protocol 13",
+  "description": "The source records of a collector reply. Generated from the Rust types.",
+  "$defs": {
+    "Section": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "imports"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_ImportFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The import records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "symbols"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_SymbolFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The symbol records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "calls"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_CallFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The call records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "references"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_ReferenceFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The reference records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "bindings"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_BindingFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The binding records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "constructs"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_ConstructFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The construct records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "typing_signals"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_SignalFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The typing signal records."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "const": "unknowns"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Record_GapFact"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "records"
+          ],
+          "description": "The gap records."
+        }
+      ],
+      "description": "One section of a reply: its name and its records."
+    },
+    "Record_ImportFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "import"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "reexport"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "import_type"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "import_equals"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "require"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dynamic_import"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "script_global"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "macro_body"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "selected_impl"
+            },
+            "data": {
+              "$ref": "#/$defs/ImportData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "ImportData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds the source."
+        },
+        "source_package": {
+          "$ref": "#/$defs/PackageName",
+          "description": "The package that holds the source module."
+        },
+        "target_module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that the import reaches."
+        },
+        "target_package": {
+          "$ref": "#/$defs/PackageName",
+          "description": "The package that the import reaches."
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The imported name."
+        },
+        "binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name that the import binds."
+        },
+        "symbols_known": {
+          "type": "boolean",
+          "description": "True when the collector reads the imported names."
+        },
+        "specifier": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The text of the import as written."
+        },
+        "type_only": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True for an import that only types use."
+        },
+        "relative_level": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The number of leading dots of a relative import."
+        },
+        "under_type_checking": {
+          "type": "boolean",
+          "description": "True when the import sits under `TYPE_CHECKING`."
+        },
+        "reexport": {
+          "type": "boolean",
+          "description": "True when the import publishes the name again."
+        },
+        "module_level_import": {
+          "type": "boolean",
+          "description": "True when the import sits at module level."
+        },
+        "reexport_chain": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The names whose route the collector records."
+        },
+        "route_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "`false` when the collector proves only the first hops of `reexport_chain`: a later\nhop may follow (AD-604). Absent: the route is complete, or there is none."
+        },
+        "published_as": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name that a re-export publishes outside the package of its module, as a `pub use`\nat the root of a library crate does (`*` for a glob; AD-608)."
+        },
+        "other_crate": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the import names a module of another crate of the workspace by that crate's\nname, as a binary target names its library (AD-622). Absent: the same crate, or a\ncollector without crates."
+        },
+        "declared_in_all": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when `__all__` lists the name."
+        },
+        "ordinary_module": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the target is an ordinary module."
+        },
+        "origin_binding_unique": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when one statement binds the name in the origin."
+        },
+        "origin_definition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The id of the definition at the origin."
+        },
+        "origin_member_binding_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when no statement rebinds the member at the origin."
+        },
+        "reexport_candidate": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the import can publish the name again."
+        },
+        "script_global": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The global that a script import binds."
+        },
+        "script_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The member of the global that a script import reads."
+        },
+        "source_binding_unique": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when one statement binds the name in the source."
+        },
+        "source_member_binding_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when no statement rebinds the member."
+        },
+        "symbol_visibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Visibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The visibility of the imported symbol."
+        }
+      },
+      "required": [
+        "source_module",
+        "source_package",
+        "target_module",
+        "target_package",
+        "symbol",
+        "binding",
+        "symbols_known",
+        "relative_level",
+        "under_type_checking",
+        "reexport",
+        "module_level_import"
+      ],
+      "description": "An import: one record for each statement or bound name (TypeScript, Rust), or for each\nimported name (Python, Dart). `script_global` and `script_member` belong to `script_global`."
+    },
+    "ModuleName": {
+      "type": "string",
+      "description": "A module identity: a dotted name (Python, Dart) or `identity::module_identity` (TypeScript)."
+    },
+    "PackageName": {
+      "type": "string",
+      "description": "The package of a module, or the package of an external dependency."
+    },
+    "Visibility": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "private",
+          "description": "The name is private."
+        },
+        {
+          "type": "string",
+          "const": "public_name",
+          "description": "The name is public."
+        }
+      ],
+      "description": "Whether a name is public or private."
+    },
+    "FactId": {
+      "type": "string",
+      "description": "The id of a source record (`PREFIX-` and 16 hex digits, `identity::stable_id`)."
+    },
+    "EvidenceClass": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "FACT",
+          "description": "A record that the collector proves."
+        },
+        {
+          "type": "string",
+          "const": "UNKNOWN",
+          "description": "A gap that the collector names."
+        }
+      ],
+      "description": "The evidence class of a source record. A source record is a fact or an UNKNOWN gap."
+    },
+    "Area": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "source",
+          "description": "Source facts such as imports."
+        },
+        {
+          "type": "string",
+          "const": "dependencies",
+          "description": "Dependency facts of the language."
+        },
+        {
+          "type": "string",
+          "const": "repository_topology",
+          "description": "The layout of the repository."
+        },
+        {
+          "type": "string",
+          "const": "call_hierarchy",
+          "description": "Calls and references."
+        },
+        {
+          "type": "string",
+          "const": "constructs",
+          "description": "Written constructs that a rule can forbid."
+        },
+        {
+          "type": "string",
+          "const": "type_architecture",
+          "description": "Types and their relations."
+        },
+        {
+          "type": "string",
+          "const": "analysis_coverage",
+          "description": "What the analysis does not cover."
+        }
+      ],
+      "description": "The area of a record. One concept can have two areas: an import is `source` in TypeScript\nand Rust, and `dependencies` in Python and Dart."
+    },
+    "EvidenceId": {
+      "type": "string",
+      "description": "The id of one cited source location (`EVD-…`, `identity::evidence_id`)."
+    },
+    "Record_SymbolFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "class"
+            },
+            "data": {
+              "$ref": "#/$defs/ClassData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "function"
+            },
+            "data": {
+              "$ref": "#/$defs/CallableData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "method"
+            },
+            "data": {
+              "$ref": "#/$defs/CallableData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "constant"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "type_alias"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "binding"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "alias"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dynamic_binding"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "static_constant"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "macro"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "attribute"
+            },
+            "data": {
+              "$ref": "#/$defs/ValueData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "ClassData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attribute_declarations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AttributeDeclaration"
+          },
+          "description": "The attributes that the class declares."
+        },
+        "base_declarations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BaseDeclaration"
+          },
+          "description": "The bases that the class names."
+        },
+        "base_roots": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The root names of the bases."
+        },
+        "bases": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The bases as written."
+        },
+        "class_body_control_flow": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the body of the class has control flow."
+        },
+        "class_header_static": {
+          "type": "boolean",
+          "description": "True when the header of the class is read in full."
+        },
+        "class_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClassKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kind of the class."
+        },
+        "declared_in_all": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "The names of the members of the class.\nTrue when `__all__` lists the name."
+        },
+        "decorator_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the decorators."
+        },
+        "decorators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The decorators as written."
+        },
+        "default_instance_result": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when a call of the class returns an instance."
+        },
+        "definition_contexts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/DefinitionContext"
+          },
+          "description": "The places where the definition is made."
+        },
+        "enum_members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The members of an enum class."
+        },
+        "fields": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Field"
+          },
+          "description": "The fields of the class."
+        },
+        "frozen_object": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the instances cannot change."
+        },
+        "generic_bases": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/GenericBase"
+          },
+          "description": "The generic bases with their arguments."
+        },
+        "generic_parameters": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The type parameters of the class."
+        },
+        "guard_boolean_members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/GuardBooleanMember"
+          },
+          "description": "The boolean members that a guard reads."
+        },
+        "instance_member_scope_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The evidence of the scope of the instance members."
+        },
+        "instance_member_writes": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The instance members that the class writes."
+        },
+        "lexical_parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the symbol that holds it in the source text."
+        },
+        "member_inventories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemberInventory"
+          },
+          "description": "The inventories of the members, by kind."
+        },
+        "mixin_capable": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the class can serve as a mixin."
+        },
+        "modifiers": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The modifiers as written."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds it."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "namespace_bound": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the namespace binds the name."
+        },
+        "overload_signature": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the definition is an overload signature."
+        },
+        "package": {
+          "$ref": "#/$defs/PackageName",
+          "description": "The package that holds the module."
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified name of the parent symbol."
+        },
+        "property_members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the properties."
+        },
+        "qualified_name": {
+          "type": "string",
+          "description": "The name with the names of its parents."
+        },
+        "signature_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the collector reads the whole signature."
+        },
+        "source_binding_unique": {
+          "type": "boolean",
+          "description": "True when one statement binds the name in the source."
+        },
+        "source_class_header_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the header of the class in the source is read in full."
+        },
+        "source_file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file that holds the source."
+        },
+        "source_member_binding_static": {
+          "type": "boolean",
+          "description": "True when no statement rebinds the member."
+        },
+        "source_member_owner_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when no statement rebinds the owner of the members."
+        },
+        "symbol_category": {
+          "$ref": "#/$defs/SymbolCategory",
+          "description": "The category of the symbol."
+        },
+        "typed_dict_header_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the header of the typed dict is read in full."
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Visibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The visibility of the symbol."
+        },
+        "visibility_detail": {
+          "$ref": "#/$defs/VisibilityDetail",
+          "description": "How the visibility is written and why it holds."
+        }
+      },
+      "required": [
+        "attribute_declarations",
+        "base_declarations",
+        "class_header_static",
+        "decorators",
+        "lexical_parent_id",
+        "member_inventories",
+        "module",
+        "name",
+        "package",
+        "parent",
+        "qualified_name",
+        "source_binding_unique",
+        "source_member_binding_static",
+        "symbol_category",
+        "visibility_detail"
+      ],
+      "description": "A class, an interface, an enum or a mixin declaration."
+    },
+    "AttributeDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation as written."
+        },
+        "constant": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The value of a constant attribute, when it is one."
+        },
+        "decorator_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the decorators."
+        },
+        "decorators": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The decorators as written."
+        },
+        "definition_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The id of the symbol that defines the attribute."
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "literal_value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The literal value of the attribute, as written."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the attribute belongs to the class and not to an instance."
+        },
+        "visibility": {
+          "$ref": "#/$defs/VisibilityDetail",
+          "description": "How the visibility is written and why it holds."
+        }
+      },
+      "required": [
+        "annotation",
+        "definition_id",
+        "evidence_ids",
+        "name",
+        "visibility"
+      ],
+      "description": "One attribute of a class as the collector declares it."
+    },
+    "VisibilityDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "type": "string",
+          "description": "The rule that decides the visibility."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "spelling": {
+          "type": "string",
+          "description": "The name as written, which can decide the visibility."
+        }
+      },
+      "required": [
+        "basis",
+        "kind",
+        "spelling"
+      ],
+      "description": "How the visibility of a name is written and why it holds."
+    },
+    "BaseDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidate_count": {
+          "type": "integer",
+          "format": "int64",
+          "description": "How many targets the base can resolve to."
+        },
+        "candidates_truncated": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the list of targets is cut."
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "expression": {
+          "type": "string",
+          "description": "The base as written."
+        },
+        "id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The id of the record."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the collector does not prove it."
+        },
+        "relationship_kind": {
+          "$ref": "#/$defs/RelationshipKind",
+          "description": "The kind of the relationship with the base."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The proof state of the value."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The qualified names that the value can resolve to."
+        }
+      },
+      "required": [
+        "candidate_count",
+        "evidence_ids",
+        "expression",
+        "id",
+        "relationship_kind",
+        "status",
+        "targets"
+      ],
+      "description": "One base that a class names, with the targets that it resolves to."
+    },
+    "RelationshipKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "inherits",
+          "description": "The class inherits from the base."
+        },
+        {
+          "type": "string",
+          "const": "realizes",
+          "description": "The class realizes the base."
+        },
+        {
+          "type": "string",
+          "const": "mixes_in",
+          "description": "The class mixes the base in (Dart `with`, AD-796)."
+        }
+      ],
+      "description": "How a class relates to a base declaration."
+    },
+    "Status": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "resolved",
+          "description": "The target is proven."
+        },
+        {
+          "type": "string",
+          "const": "partially_resolved",
+          "description": "Some targets are proven and some are not."
+        },
+        {
+          "type": "string",
+          "const": "unresolved",
+          "description": "No target is proven."
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "The collector does not decide."
+        },
+        {
+          "type": "string",
+          "const": "decided",
+          "description": "The collector decides by its own rule."
+        }
+      ],
+      "description": "How far a call, a reference or a selector is resolved."
+    },
+    "ClassKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "class",
+          "description": "A plain class."
+        },
+        {
+          "type": "string",
+          "const": "dataclass",
+          "description": "A dataclass."
+        },
+        {
+          "type": "string",
+          "const": "enum",
+          "description": "An enum."
+        },
+        {
+          "type": "string",
+          "const": "protocol",
+          "description": "A protocol."
+        },
+        {
+          "type": "string",
+          "const": "pydantic_model",
+          "description": "A pydantic model."
+        },
+        {
+          "type": "string",
+          "const": "mixin",
+          "description": "A Dart mixin (AD-796)."
+        }
+      ],
+      "description": "The kind of a class."
+    },
+    "DefinitionContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "type": "string",
+          "description": "The branch of the condition that holds the definition."
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        }
+      },
+      "required": [
+        "branch",
+        "evidence_ids",
+        "kind"
+      ],
+      "description": "The place where a definition is made, such as a branch of a condition."
+    },
+    "Field": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotation": {
+          "type": "string",
+          "description": "The type of the field as written."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        }
+      },
+      "required": [
+        "annotation",
+        "name"
+      ],
+      "description": "One field of a class: its name and written type."
+    },
+    "GenericBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The arguments of the generic as written."
+        },
+        "arguments_are_names": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          },
+          "description": "For each argument, true when it is a plain name."
+        },
+        "base": {
+          "type": "string",
+          "description": "The generic that the arguments apply to."
+        }
+      },
+      "required": [
+        "arguments",
+        "arguments_are_names",
+        "base"
+      ],
+      "description": "A generic base with the arguments that it is applied to."
+    },
+    "GuardBooleanMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        }
+      },
+      "required": [
+        "evidence_ids",
+        "name"
+      ],
+      "description": "A boolean member that a guard reads."
+    },
+    "MemberInventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "definition_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          },
+          "description": "The ids of the symbols that define the members."
+        },
+        "kind": {
+          "$ref": "#/$defs/MemberKind",
+          "description": "The kind of the members."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the collector does not prove it."
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "The version of the inventory format."
+        },
+        "status": {
+          "$ref": "#/$defs/InventoryStatus",
+          "description": "Whether the inventory is complete."
+        }
+      },
+      "required": [
+        "definition_ids",
+        "kind",
+        "reason",
+        "schema_version",
+        "status"
+      ],
+      "description": "The inventory of the members of one kind that a class has, and whether it is complete."
+    },
+    "MemberKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "attribute",
+          "description": "The members are attributes."
+        },
+        {
+          "type": "string",
+          "const": "method",
+          "description": "The members are methods."
+        }
+      ],
+      "description": "The members that a member inventory lists (`facts.MemberKind`)."
+    },
+    "InventoryStatus": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "complete",
+          "description": "The inventory lists every member."
+        },
+        {
+          "type": "string",
+          "const": "partial",
+          "description": "The inventory may miss members."
+        }
+      ],
+      "description": "Whether a member inventory lists every member (`facts.InventoryStatus`)."
+    },
+    "SymbolCategory": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "attribute",
+          "description": "A module-level variable that is not constant (Dart, AD-796)."
+        },
+        {
+          "type": "string",
+          "const": "class",
+          "description": "A class."
+        },
+        {
+          "type": "string",
+          "const": "constant",
+          "description": "A constant."
+        },
+        {
+          "type": "string",
+          "const": "dynamic_binding",
+          "description": "A binding that is set at run time."
+        },
+        {
+          "type": "string",
+          "const": "function",
+          "description": "A function."
+        },
+        {
+          "type": "string",
+          "const": "macro",
+          "description": "A macro."
+        },
+        {
+          "type": "string",
+          "const": "method",
+          "description": "A method."
+        },
+        {
+          "type": "string",
+          "const": "type_alias",
+          "description": "A type alias."
+        }
+      ],
+      "description": "The category of a symbol."
+    },
+    "CallableData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accessor_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The kind of accessor, for a property method."
+        },
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation as written."
+        },
+        "async": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True for an `async` function."
+        },
+        "class_header_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the header of the class is read in full."
+        },
+        "contextmanager_signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextmanagerSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The signature facts of a context manager factory."
+        },
+        "declared_in_all": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when `__all__` lists the name."
+        },
+        "decorator_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the decorators."
+        },
+        "decorators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The decorators as written."
+        },
+        "definition_contexts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/DefinitionContext"
+          },
+          "description": "The places where the definition is made."
+        },
+        "lexical_parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the symbol that holds it in the source text."
+        },
+        "method_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MethodKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kind of the method."
+        },
+        "modifiers": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The modifiers as written."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds it."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "namespace_bound": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the namespace binds the name."
+        },
+        "overload_signature": {
+          "type": "boolean",
+          "description": "True when the definition is an overload signature."
+        },
+        "overloaded": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when overloads exist."
+        },
+        "package": {
+          "$ref": "#/$defs/PackageName",
+          "description": "The package that holds the module."
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Parameter"
+          },
+          "description": "The parameters in order."
+        },
+        "parameter_list_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the text between the parameter parentheses."
+        },
+        "parameters_contained": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the collector reads each parameter."
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified name of the parent symbol."
+        },
+        "property_binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PropertyBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The binding that a property method makes."
+        },
+        "qualified_name": {
+          "type": "string",
+          "description": "The name with the names of its parents."
+        },
+        "receiver_parameter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The parameter that holds the receiver."
+        },
+        "returns": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The return annotation as written."
+        },
+        "returns_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the written return type tokens."
+        },
+        "returns_shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shape of the written return type."
+        },
+        "shape": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The shape of the function body, as a digest text."
+        },
+        "shape_nodes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The number of nodes in the shape."
+        },
+        "signature_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the collector reads the whole signature."
+        },
+        "signature_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the whole written signature."
+        },
+        "signature_decorators_proven": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the decorators of the signature are proven."
+        },
+        "source_binding_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when no statement rebinds the name."
+        },
+        "source_binding_unique": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when one statement binds the name in the source."
+        },
+        "source_file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file that holds the source."
+        },
+        "source_final_method_binding": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the method binding is final."
+        },
+        "source_member_binding_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when no statement rebinds the member."
+        },
+        "stored_field_writes": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/StoredFieldWrite"
+          },
+          "description": "The writes of parameters into fields."
+        },
+        "symbol_category": {
+          "$ref": "#/$defs/SymbolCategory",
+          "description": "The category of the symbol."
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Visibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The visibility of the symbol."
+        },
+        "visibility_detail": {
+          "$ref": "#/$defs/VisibilityDetail",
+          "description": "How the visibility is written and why it holds."
+        }
+      },
+      "required": [
+        "decorators",
+        "lexical_parent_id",
+        "module",
+        "name",
+        "overload_signature",
+        "package",
+        "parameters",
+        "parent",
+        "qualified_name",
+        "returns",
+        "symbol_category",
+        "visibility_detail"
+      ],
+      "description": "A function or a method and its signature."
+    },
+    "ContextmanagerSignature": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "abc": {
+          "$ref": "#/$defs/ContextmanagerAbc",
+          "description": "The abstract base that proves the context manager."
+        },
+        "effective_return": {
+          "$ref": "#/$defs/EffectiveReturn",
+          "description": "The type that the factory returns after its wrapper."
+        },
+        "factory": {
+          "type": "string",
+          "description": "The name of the factory."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "partial": {
+          "$ref": "#/$defs/ContextmanagerPartial",
+          "description": "The partial application that proves the context manager."
+        },
+        "support_evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the signature."
+        }
+      },
+      "required": [
+        "abc",
+        "effective_return",
+        "factory",
+        "kind",
+        "partial",
+        "support_evidence_ids"
+      ],
+      "description": "The signature facts of a context manager factory."
+    },
+    "ContextmanagerAbc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The members of the abstract base."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module of the abstract base."
+        },
+        "origin": {
+          "type": "string",
+          "description": "Where the value comes from."
+        }
+      },
+      "required": [
+        "kind",
+        "members",
+        "module",
+        "origin"
+      ],
+      "description": "The abstract base that proves a context manager."
+    },
+    "EffectiveReturn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "type": "string",
+          "description": "The type that the factory yields."
+        },
+        "wrapper": {
+          "type": "string",
+          "description": "The wrapper type that the factory returns."
+        }
+      },
+      "required": [
+        "payload",
+        "wrapper"
+      ],
+      "description": "The type that a context manager factory returns after its wrapper."
+    },
+    "ContextmanagerPartial": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cache_tag": {
+          "type": "string",
+          "description": "The cache tag of the runtime."
+        },
+        "implementation": {
+          "type": "string",
+          "description": "The implementation of the runtime."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "origin": {
+          "type": "string",
+          "description": "Where the value comes from."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the runtime."
+        }
+      },
+      "required": [
+        "cache_tag",
+        "implementation",
+        "kind",
+        "origin",
+        "version"
+      ],
+      "description": "The partial application that proves a context manager."
+    },
+    "MethodKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "instance",
+          "description": "A method of an instance."
+        },
+        {
+          "type": "string",
+          "const": "static",
+          "description": "A static method."
+        },
+        {
+          "type": "string",
+          "const": "class",
+          "description": "A class method."
+        },
+        {
+          "type": "string",
+          "const": "constructor",
+          "description": "A constructor."
+        },
+        {
+          "type": "string",
+          "const": "factory",
+          "description": "A factory."
+        }
+      ],
+      "description": "The kind of a method."
+    },
+    "Parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation as written."
+        },
+        "annotation_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the written type tokens."
+        },
+        "position_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the whole parameter."
+        },
+        "default": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The default value as written."
+        },
+        "default_known": {
+          "type": "boolean",
+          "description": "True when the collector reads the default."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The written type as a tree (AD-550). Absent when the collector does not write shapes."
+        }
+      },
+      "required": [
+        "annotation",
+        "default",
+        "default_known",
+        "kind",
+        "name"
+      ],
+      "description": "One parameter of a function: its name, kind, annotation and default."
+    },
+    "TypeShape": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "unannotated"
+            }
+          },
+          "required": [
+            "shape"
+          ],
+          "description": "No type is written."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "nothing"
+            }
+          },
+          "required": [
+            "shape"
+          ],
+          "description": "The type of the one value that means \"nothing\"."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "primitive"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name of the type."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "name"
+          ],
+          "description": "A scalar of the language that holds no named data and is not hidden: `int`, `str`."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "dynamic"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name of the type."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "name"
+          ],
+          "description": "A type that holds anything: `object`, `Any`. The binding is proven."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "collection"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "family": {
+              "$ref": "#/$defs/Family",
+              "description": "The family of the collection."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name as written."
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TypeShape"
+              },
+              "description": "The type arguments, in order."
+            },
+            "open_end": {
+              "type": "boolean",
+              "description": "True for a tuple of any length of one element type."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "family",
+            "name",
+            "args",
+            "open_end"
+          ],
+          "description": "A collection of the language or its standard library, by proven binding. `args` empty is\nthe bare name. `open_end` is a tuple of any length of one element type (`tuple[X, ...]`)."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "union"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "arms": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TypeShape"
+              },
+              "description": "The types that the union joins, flattened."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "arms"
+          ],
+          "description": "One of several types, flattened: `X | Y`, `Union[X, Y]`, `Optional[X]` (`X` and nothing)."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "literal"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "plain": {
+              "type": "boolean",
+              "description": "True when each value is a string, a number, a boolean, bytes or nothing."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "plain"
+          ],
+          "description": "Constant values as a type. `plain`: each value is a string, a number, a boolean, bytes or\nthe nothing value."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "annotated"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "inner": {
+              "$ref": "#/$defs/TypeShape",
+              "description": "The type that decides."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "inner"
+          ],
+          "description": "A type with metadata that does not change it: the inner type decides."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "named"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "binding": {
+              "$ref": "#/$defs/Binding",
+              "description": "What the name is bound to."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "binding"
+          ],
+          "description": "A name, with its binding."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "applied"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "head": {
+              "$ref": "#/$defs/TypeShape",
+              "description": "The generic name that the arguments apply to."
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TypeShape"
+              },
+              "description": "The type arguments, in order."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "head",
+            "args"
+          ],
+          "description": "A name applied to arguments that the collector does not model: a user generic."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "forward"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            }
+          },
+          "required": [
+            "shape",
+            "text"
+          ],
+          "description": "A type written as a string: the collector does not resolve it."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "unreadable"
+            },
+            "text": {
+              "type": "string",
+              "description": "The text of the node, as the reference collector writes it."
+            },
+            "cause": {
+              "$ref": "#/$defs/Unreadable",
+              "description": "Why the collector does not prove it."
+            }
+          },
+          "required": [
+            "shape",
+            "text",
+            "cause"
+          ],
+          "description": "A form that the collector does not read."
+        }
+      ],
+      "description": "The written type of one position.\n\n`text` is the text of the node in the form that the reference collector writes for it, the text\nthat an exact exception of a rule matches."
+    },
+    "Family": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "sequence",
+          "description": "Elements in order or in a set: `list`, `tuple`, `Sequence`, `Iterable`."
+        },
+        {
+          "type": "string",
+          "const": "mapping",
+          "description": "Keys and values: `dict`, `Mapping`."
+        }
+      ],
+      "description": "How a collection type reads its element types."
+    },
+    "Binding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "binding": {
+              "type": "string",
+              "const": "builtin"
+            },
+            "target": {
+              "type": "string",
+              "description": "The qualified name that the binding reads."
+            }
+          },
+          "required": [
+            "binding",
+            "target"
+          ],
+          "description": "A builtin of the language that no statement of the module hides. `target` is the name in\nthe namespace of the builtins."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "binding": {
+              "type": "string",
+              "const": "defined"
+            },
+            "target": {
+              "type": "string",
+              "description": "The qualified name that the binding reads."
+            }
+          },
+          "required": [
+            "binding",
+            "target"
+          ],
+          "description": "One plain statement of the module body binds the name: a class, a function or a value.\n`target` is the qualified name in this module."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "binding": {
+              "type": "string",
+              "const": "imported"
+            },
+            "target": {
+              "type": "string",
+              "description": "The qualified name that the binding reads."
+            }
+          },
+          "required": [
+            "binding",
+            "target"
+          ],
+          "description": "One plain import binds the name. `target` is the qualified name that the import reads: a\nname of another module, or an attribute of one module object."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "binding": {
+              "type": "string",
+              "const": "unproven"
+            },
+            "cause": {
+              "$ref": "#/$defs/Unproven",
+              "description": "Why the collector does not prove it."
+            }
+          },
+          "required": [
+            "binding",
+            "cause"
+          ],
+          "description": "The collector does not prove the binding."
+        }
+      ],
+      "description": "What a name is bound to when the module runs."
+    },
+    "Unproven": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "star_import",
+          "description": "A star import in the module can bind any name."
+        },
+        {
+          "type": "string",
+          "const": "hidden",
+          "description": "A name of the enclosing class body or a type parameter hides the name."
+        },
+        {
+          "type": "string",
+          "const": "not_sole",
+          "description": "Another statement binds the name too, or the statement is not directly in the module\nbody (`if`, `try`, `for`, `with`)."
+        },
+        {
+          "type": "string",
+          "const": "unread_import",
+          "description": "The one plain binder is an import that the collector does not follow: a name under\n`TYPE_CHECKING`, a module of the scan that it cannot name."
+        },
+        {
+          "type": "string",
+          "const": "unbound",
+          "description": "No statement of the module binds the name and it is no builtin."
+        },
+        {
+          "type": "string",
+          "const": "dotted",
+          "description": "A chain of attributes that is not one name of one plain module import."
+        },
+        {
+          "type": "string",
+          "const": "lazy_class_namespace",
+          "description": "On Python 3.14 a method annotation reads the class namespace when it is evaluated\n(PEP 649), and that namespace can hold the name: a `__slots__` entry, an attribute\nwrite, or a `setattr` with a computed name (#1523)."
+        }
+      ],
+      "description": "Why the collector does not prove the binding of a name."
+    },
+    "Unreadable": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "not_a_type_form",
+          "description": "A call, a number, a lambda or another form that is no type expression."
+        },
+        {
+          "type": "string",
+          "const": "text_unwritable",
+          "description": "The collector cannot write the text of the form."
+        },
+        {
+          "type": "string",
+          "const": "too_deep",
+          "description": "The expression is nested deeper than the collector reads."
+        }
+      ],
+      "description": "Why a form of a type expression is not read."
+    },
+    "PropertyBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The line of the place, counted from 1."
+        },
+        "operation": {
+          "type": "string",
+          "description": "The operation that the property performs."
+        },
+        "source": {
+          "type": "string",
+          "description": "The member that the property reads or writes."
+        },
+        "source_line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The line of that member."
+        }
+      },
+      "required": [
+        "line",
+        "operation",
+        "source",
+        "source_line"
+      ],
+      "description": "The binding that a property operation makes."
+    },
+    "StoredFieldWrite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotation_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "The evidence of the annotation of the field."
+        },
+        "evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "The evidence of the write."
+        },
+        "field": {
+          "type": "string",
+          "description": "The field that is written."
+        },
+        "parameter": {
+          "type": "string",
+          "description": "The parameter that is stored."
+        },
+        "receiver": {
+          "type": "string",
+          "description": "The receiver that holds the field."
+        }
+      },
+      "required": [
+        "annotation_evidence_id",
+        "evidence_id",
+        "field",
+        "parameter",
+        "receiver"
+      ],
+      "description": "A write of a parameter into a field of the receiver."
+    },
+    "ValueData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alias": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The type that the alias names."
+        },
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation as written."
+        },
+        "class_header_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the header of the class is read in full."
+        },
+        "constant": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Literal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The constant value, when it is one."
+        },
+        "decorator_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the decorators."
+        },
+        "decorators": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The decorators as written."
+        },
+        "definition_contexts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/DefinitionContext"
+          },
+          "description": "The places where the definition is made."
+        },
+        "initializer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The expression that sets the value."
+        },
+        "lexical_parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the symbol that holds it in the source text."
+        },
+        "modifiers": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The modifiers as written."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds it."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "overload_signature": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the definition is an overload signature."
+        },
+        "package": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PackageName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The package that holds the module."
+        },
+        "parameters": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Parameter"
+          },
+          "description": "The parameters, when the value is a callable type."
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified name of the parent symbol."
+        },
+        "qualified_name": {
+          "type": "string",
+          "description": "The name with the names of its parents."
+        },
+        "record_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The kind of the record."
+        },
+        "returns": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The return annotation as written."
+        },
+        "signature_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the collector reads the whole signature."
+        },
+        "source_binding_unique": {
+          "type": "boolean",
+          "description": "True when one statement binds the name in the source."
+        },
+        "source_file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file that holds the source."
+        },
+        "source_member_binding_static": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when no statement rebinds the member."
+        },
+        "symbol_category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SymbolCategory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The category of the symbol."
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Visibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The visibility of the symbol."
+        },
+        "visibility_detail": {
+          "$ref": "#/$defs/VisibilityDetail",
+          "description": "How the visibility is written and why it holds."
+        }
+      },
+      "required": [
+        "module",
+        "name",
+        "parent",
+        "qualified_name",
+        "source_binding_unique",
+        "visibility_detail"
+      ],
+      "description": "A constant, a type alias or another named binding of a value."
+    },
+    "Literal": {
+      "anyOf": [
+        {
+          "type": "boolean",
+          "description": "A boolean constant."
+        },
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number constant."
+        },
+        {
+          "type": "number",
+          "format": "double",
+          "description": "A decimal number constant."
+        },
+        {
+          "type": "string",
+          "description": "A text constant."
+        }
+      ],
+      "description": "A written constant: a Python or Dart literal of one of the JSON scalar types."
+    },
+    "Record_CallFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "calls"
+            },
+            "data": {
+              "$ref": "#/$defs/CallData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "data": {
+              "$ref": "#/$defs/CallData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "resolved_call"
+            },
+            "data": {
+              "$ref": "#/$defs/CallData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "partially_resolved_call"
+            },
+            "data": {
+              "$ref": "#/$defs/CallData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unresolved_call"
+            },
+            "data": {
+              "$ref": "#/$defs/CallData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "CallData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "call_arguments": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/CallArgument"
+          },
+          "description": "The arguments of the call."
+        },
+        "call_binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the call binds to."
+        },
+        "candidate_count": {
+          "type": "integer",
+          "format": "int64",
+          "description": "How many targets the site can resolve to."
+        },
+        "candidates_truncated": {
+          "type": "boolean",
+          "description": "True when the list of targets is cut."
+        },
+        "construction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Construction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a construction call builds."
+        },
+        "expression": {
+          "type": "string",
+          "description": "The expression as written."
+        },
+        "guarded_effect": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/GuardedEffect"
+          },
+          "description": "The effects that only run under a guard."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the collector does not prove it."
+        },
+        "result_bindings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ResultBinding"
+          },
+          "description": "The bindings of the result."
+        },
+        "source_definition_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the definition that holds the source."
+        },
+        "source_file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file that holds the source."
+        },
+        "source_module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds the source."
+        },
+        "source_scope": {
+          "type": "string",
+          "description": "The scope that holds the source."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The proof state of the record."
+        },
+        "target_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the targets."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The qualified names that it resolves to."
+        },
+        "written_target": {
+          "$ref": "#/$defs/WrittenCallTarget",
+          "description": "The exact target of the written operation when the producer proves it."
+        }
+      },
+      "required": [
+        "candidate_count",
+        "candidates_truncated",
+        "expression",
+        "source_module",
+        "source_scope",
+        "status",
+        "targets"
+      ],
+      "description": "A call site and the targets that it resolves to."
+    },
+    "CallArgument": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "keyword": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The keyword of the argument, when it has one."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The argument as written."
+        },
+        "value_kind": {
+          "type": "string",
+          "description": "The kind of the value of the argument."
+        }
+      },
+      "required": [
+        "evidence_ids",
+        "keyword",
+        "kind",
+        "value",
+        "value_kind"
+      ],
+      "description": "One argument of a call."
+    },
+    "CallBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "origin": {
+          "type": "string",
+          "description": "Where the value comes from."
+        },
+        "proof": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallBindingProof"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The proof of the binding."
+        },
+        "target": {
+          "type": "string",
+          "description": "The qualified name that it resolves to."
+        }
+      },
+      "required": [
+        "evidence_ids",
+        "origin",
+        "target"
+      ],
+      "description": "What a call binds to, with its origin and proof."
+    },
+    "CallBindingProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "constructor_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The evidence of the constructor."
+        },
+        "descriptor_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The kind of the descriptor."
+        },
+        "descriptor_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The member that the descriptor binds."
+        },
+        "descriptor_owner_module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The module of the owner of the descriptor."
+        },
+        "descriptor_owner_qualname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified name of the owner of the descriptor."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "provider_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The evidence of the provider."
+        },
+        "runtime_implementation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The implementation of the runtime that proves the binding."
+        },
+        "runtime_name": {
+          "type": "string",
+          "description": "The name of the runtime that proves the binding."
+        },
+        "runtime_version": {
+          "type": "string",
+          "description": "The version of the runtime that proves the binding."
+        },
+        "stdlib_source_digest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The digest of the standard library source that proves the binding."
+        },
+        "target": {
+          "type": "string",
+          "description": "The qualified name that it resolves to."
+        },
+        "witness_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence that witnesses the binding."
+        }
+      },
+      "required": [
+        "kind",
+        "runtime_name",
+        "runtime_version",
+        "target"
+      ],
+      "description": "The proof that supports a call binding."
+    },
+    "Construction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidates_truncated": {
+          "type": "boolean",
+          "description": "True when the list of targets is cut."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the collector does not prove it."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The proof state of the value."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The qualified names that the value can resolve to."
+        }
+      },
+      "required": [
+        "candidates_truncated",
+        "reason",
+        "status",
+        "targets"
+      ],
+      "description": "What a construction expression builds: the status and the candidate targets."
+    },
+    "GuardedEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "type": "boolean",
+          "description": "True when the collector reads the whole effect."
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition",
+          "description": "The condition of the guard."
+        },
+        "condition_evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the condition."
+        },
+        "condition_value": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "The value of the condition, when the collector proves it."
+        },
+        "effect_binding_evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the bindings that the effect makes."
+        },
+        "helper_bindings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The helpers that the effect binds."
+        },
+        "path_evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the path to the effect."
+        },
+        "unknown_reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the condition is not proven."
+        }
+      },
+      "required": [
+        "complete",
+        "condition",
+        "condition_evidence_ids",
+        "condition_value",
+        "effect_binding_evidence_ids",
+        "helper_bindings",
+        "path_evidence_ids",
+        "unknown_reason"
+      ],
+      "description": "An effect that only runs under a guard, with the proof of the guard."
+    },
+    "Condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The symbol that the condition belongs to."
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "owner"
+      ],
+      "description": "The condition of a guard."
+    },
+    "ResultBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation as written."
+        },
+        "definition_contexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DefinitionContext"
+          },
+          "description": "The places where the binding is defined."
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The ids of the evidence records that back the value."
+        },
+        "id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The id of the record."
+        },
+        "initializer": {
+          "type": "string",
+          "description": "The expression that sets the value."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "target_kind": {
+          "type": "string",
+          "description": "The kind of the target of the binding."
+        }
+      },
+      "required": [
+        "annotation",
+        "definition_contexts",
+        "evidence_ids",
+        "id",
+        "initializer",
+        "name",
+        "target_kind"
+      ],
+      "description": "The binding of a result to a name, with its initializer."
+    },
+    "WrittenCallTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "definition_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The declaration chosen for this operation."
+        },
+        "expression_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "The exact callee text, including the receiver for a method call."
+        },
+        "source_root": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The measured root of the source target used to qualify the written path."
+        },
+        "operation": {
+          "$ref": "#/$defs/CallOperation",
+          "description": "The kind of source proof that identifies the callee."
+        }
+      },
+      "required": [
+        "definition_id",
+        "expression_evidence_id",
+        "source_root",
+        "operation"
+      ],
+      "description": "A producer's direct target bound to a written operation."
+    },
+    "CallOperation": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "function_path",
+          "description": "A written path to a function."
+        },
+        {
+          "type": "string",
+          "const": "self_receiver",
+          "description": "A call on a written `self` with a proven inherent method."
+        }
+      ],
+      "description": "The written operation that supports a direct target."
+    },
+    "Record_ReferenceFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "references"
+            },
+            "data": {
+              "$ref": "#/$defs/ReferenceData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "reference"
+            },
+            "data": {
+              "$ref": "#/$defs/ReferenceData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "script_namespace_effect"
+            },
+            "data": {
+              "$ref": "#/$defs/ReferenceData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "value_reference"
+            },
+            "data": {
+              "$ref": "#/$defs/ReferenceData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "attribute_reference"
+            },
+            "data": {
+              "$ref": "#/$defs/ReferenceData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "source_role"
+            },
+            "data": {
+              "$ref": "#/$defs/SourceRoleData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "ReferenceData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidate_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "How many targets the site can resolve to."
+        },
+        "candidates_truncated": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the list of targets is cut."
+        },
+        "declaration_definition_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the definition of the declaration."
+        },
+        "declaration_evidence_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "description": "The evidence of the declaration."
+        },
+        "declaration_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the declaration."
+        },
+        "declaration_owner_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the owner of the declaration."
+        },
+        "declaration_owner_scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scope of the owner of the declaration."
+        },
+        "declaration_role": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The role of the declaration."
+        },
+        "declaration_scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scope of the declaration."
+        },
+        "declaration_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The proof state of the declaration."
+        },
+        "expression": {
+          "type": "string",
+          "description": "The expression as written."
+        },
+        "local_source_binding": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when a local statement binds the source name."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the collector does not prove it."
+        },
+        "reference_context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The context of the reference."
+        },
+        "result_bindings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ResultBinding"
+          },
+          "description": "The bindings of the result."
+        },
+        "source_definition_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the definition that holds the source."
+        },
+        "source_file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file that holds the source."
+        },
+        "source_module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds the source."
+        },
+        "source_scope": {
+          "type": "string",
+          "description": "The scope that holds the source."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The proof state of the record."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The qualified names that it resolves to."
+        },
+        "use": {
+          "$ref": "#/$defs/Use",
+          "description": "How the value is used."
+        }
+      },
+      "required": [
+        "expression",
+        "source_module",
+        "source_scope",
+        "status",
+        "targets",
+        "use"
+      ],
+      "description": "A reference to a name and the targets that it resolves to."
+    },
+    "ReferenceContext": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "annotation",
+          "description": "The reference sits in an annotation."
+        },
+        {
+          "type": "string",
+          "const": "value",
+          "description": "The reference sits in a value."
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "The context is not known."
+        }
+      ],
+      "description": "The context of a reference."
+    },
+    "Use": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "value",
+          "description": "The target is read as a value."
+        },
+        {
+          "type": "string",
+          "const": "attribute",
+          "description": "An attribute of the target is read."
+        },
+        {
+          "type": "string",
+          "const": "member",
+          "description": "A member of the target is read."
+        },
+        {
+          "type": "string",
+          "const": "read",
+          "description": "The target is read."
+        },
+        {
+          "type": "string",
+          "const": "write",
+          "description": "The target is written."
+        },
+        {
+          "type": "string",
+          "const": "type",
+          "description": "The target is used as a type."
+        },
+        {
+          "type": "string",
+          "const": "source_role",
+          "description": "The target is used in a source role."
+        }
+      ],
+      "description": "How a reference uses its target."
+    },
+    "SourceRoleData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canonical_name": {
+          "type": "string",
+          "description": "The canonical name of the value."
+        },
+        "column": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The first column of the place."
+        },
+        "constant": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Literal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The constant value of the source, when it is one."
+        },
+        "declaration_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The id of the declaration."
+        },
+        "declaration_owner_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The id of the owner of the declaration."
+        },
+        "declaration_owner_scope": {
+          "type": "string",
+          "description": "The scope of the owner of the declaration."
+        },
+        "end_column": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The last column of the place."
+        },
+        "end_line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The last line of the place."
+        },
+        "expression": {
+          "type": "string",
+          "description": "The expression as written."
+        },
+        "expression_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpressionKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kind of the expression."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The first line of the place, counted from 1."
+        },
+        "parameter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The parameter that the site names."
+        },
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role that the source plays."
+        },
+        "source_module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds the source."
+        },
+        "source_scope": {
+          "type": "string",
+          "description": "The scope that holds the source."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The proof state of the record."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The qualified names that it resolves to."
+        },
+        "transfer_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TransferKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the value passes to the target."
+        },
+        "use": {
+          "$ref": "#/$defs/Use",
+          "description": "How the value is used."
+        }
+      },
+      "required": [
+        "canonical_name",
+        "column",
+        "declaration_id",
+        "declaration_owner_id",
+        "declaration_owner_scope",
+        "end_column",
+        "end_line",
+        "expression",
+        "line",
+        "role",
+        "source_module",
+        "source_scope",
+        "status",
+        "targets",
+        "use"
+      ],
+      "description": "The role of a source binding at one location (Python)."
+    },
+    "ExpressionKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "literal",
+          "description": "A literal."
+        },
+        {
+          "type": "string",
+          "const": "reference",
+          "description": "A reference."
+        },
+        {
+          "type": "string",
+          "const": "unsupported",
+          "description": "A form that the collector does not read."
+        }
+      ],
+      "description": "The kind of an expression that a source role holds."
+    },
+    "Role": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "definition",
+          "description": "The value defines the name."
+        },
+        {
+          "type": "string",
+          "const": "delete",
+          "description": "The value deletes the name."
+        },
+        {
+          "type": "string",
+          "const": "fallback",
+          "description": "The value is a fallback."
+        },
+        {
+          "type": "string",
+          "const": "parameter_default",
+          "description": "The value is the default of a parameter."
+        },
+        {
+          "type": "string",
+          "const": "value_transfer",
+          "description": "The value passes to another name."
+        },
+        {
+          "type": "string",
+          "const": "write",
+          "description": "The value is written."
+        }
+      ],
+      "description": "The role that a source value plays."
+    },
+    "TransferKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "dictionary_value",
+          "description": "A value of a dictionary."
+        },
+        {
+          "type": "string",
+          "const": "unsupported_dictionary_value",
+          "description": "A value of a dictionary that the collector does not read."
+        }
+      ],
+      "description": "How a value passes from a source to a target."
+    },
+    "Record_BindingFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "bindings"
+            },
+            "data": {
+              "$ref": "#/$defs/BindingData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unused_parameter"
+            },
+            "data": {
+              "$ref": "#/$defs/UnusedBindingData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unused_local"
+            },
+            "data": {
+              "$ref": "#/$defs/UnusedBindingData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "BindingData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name that the import binds."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds it."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The bound name."
+        },
+        "script_global": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The global that a script import binds."
+        },
+        "script_namespace": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The namespace of a script binding."
+        },
+        "source_module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds the source."
+        },
+        "source_scope": {
+          "type": "string",
+          "description": "The scope that holds the source."
+        }
+      },
+      "required": [
+        "module",
+        "source_module",
+        "source_scope"
+      ],
+      "description": "A binding that a module exports (TypeScript)."
+    },
+    "UnusedBindingData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "type": "string",
+          "description": "The binding that nothing uses."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds it."
+        },
+        "name": {
+          "type": "string",
+          "description": "The bound name."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The scope that holds the binding."
+        }
+      },
+      "required": [
+        "binding",
+        "module",
+        "name",
+        "owner"
+      ],
+      "description": "A parameter or a local name that is never read (Python)."
+    },
+    "Record_ConstructFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "string_literal_compare"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "broad_except"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "getattr_call"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "hasattr_call"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "setattr_call"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "delattr_call"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "vars_call"
+            },
+            "data": {
+              "$ref": "#/$defs/ConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "construct_selector"
+            },
+            "data": {
+              "$ref": "#/$defs/SelectorData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "numeric_operand"
+            },
+            "data": {
+              "$ref": "#/$defs/NumericOperandData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "assert_statement"
+            },
+            "data": {
+              "$ref": "#/$defs/PlainConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "placeholder_body"
+            },
+            "data": {
+              "$ref": "#/$defs/PlaceholderData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dunder_dict"
+            },
+            "data": {
+              "$ref": "#/$defs/PlainConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unseen_form"
+            },
+            "data": {
+              "$ref": "#/$defs/PlainConstructData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "ConstructData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "construct": {
+          "type": "string",
+          "description": "The name of the construct."
+        },
+        "form": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConstructForm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The form in which the construct is written."
+        },
+        "handled": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The cases that the construct handles."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The qualified name of the symbol that owns it."
+        }
+      },
+      "required": [
+        "construct",
+        "owner"
+      ],
+      "description": "A written construct that a rule can forbid."
+    },
+    "ConstructForm": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "binary",
+          "description": "A binary operation."
+        },
+        {
+          "type": "string",
+          "const": "compare",
+          "description": "A comparison."
+        },
+        {
+          "type": "string",
+          "const": "endswith",
+          "description": "An `endswith` call."
+        },
+        {
+          "type": "string",
+          "const": "membership",
+          "description": "A membership test."
+        },
+        {
+          "type": "string",
+          "const": "startswith",
+          "description": "A `startswith` call."
+        },
+        {
+          "type": "string",
+          "const": "match",
+          "description": "A pattern match."
+        }
+      ],
+      "description": "The written form of a construct or of a numeric operand (Python)."
+    },
+    "SelectorData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "construct": {
+          "type": "string",
+          "description": "The name of the construct that the selector observes."
+        },
+        "literal": {
+          "type": "string",
+          "description": "The literal that the selector reads."
+        },
+        "member": {
+          "type": "string",
+          "description": "The member that the selector reads."
+        },
+        "operation": {
+          "$ref": "#/$defs/Operation",
+          "description": "The operation that the site performs."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The qualified name of the symbol that owns it."
+        },
+        "receiver_binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              },
+              "description": "The ids of the evidence records that back the value."
+            },
+            "origin": {
+              "type": "string",
+              "description": "Where the value comes from."
+            },
+            "target": {
+              "type": "string",
+              "description": "The qualified name that it resolves to."
+            }
+          },
+          "required": [
+            "evidence_ids",
+            "origin",
+            "target"
+          ],
+          "description": "What the receiver binds to."
+        },
+        "receiver_parameter": {
+          "type": "string",
+          "description": "The parameter that holds the receiver."
+        },
+        "receiver_parameter_owner": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The owner of that parameter."
+        },
+        "receiver_parameter_scopes": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/BindingScope"
+          },
+          "description": "The scopes that bind that parameter."
+        },
+        "receiver_type": {
+          "type": "string",
+          "description": "The type of the receiver as written."
+        },
+        "selector_role": {
+          "$ref": "#/$defs/SelectorRole",
+          "description": "The role of the selector."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The proof state of the record."
+        }
+      },
+      "required": [
+        "construct",
+        "literal",
+        "member",
+        "operation",
+        "owner",
+        "receiver_binding",
+        "receiver_parameter",
+        "receiver_type",
+        "selector_role",
+        "status"
+      ],
+      "description": "A selector on a receiver (Python)."
+    },
+    "Operation": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "call",
+          "description": "A call."
+        },
+        {
+          "type": "string",
+          "const": "compare",
+          "description": "A comparison."
+        },
+        {
+          "type": "string",
+          "const": "construct",
+          "description": "A construction."
+        },
+        {
+          "type": "string",
+          "const": "modulo",
+          "description": "A modulo operation."
+        },
+        {
+          "type": "string",
+          "const": "probe",
+          "description": "A probe of a member."
+        },
+        {
+          "type": "string",
+          "const": "read",
+          "description": "A read."
+        },
+        {
+          "type": "string",
+          "const": "write",
+          "description": "A write."
+        }
+      ],
+      "description": "What a site does with its receiver."
+    },
+    "BindingScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "The evidence of the scope."
+        },
+        "scope_owner": {
+          "type": "string",
+          "description": "The qualified name of the owner of the scope."
+        },
+        "scope_symbol_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The id of the symbol of the scope."
+        }
+      },
+      "required": [
+        "scope_evidence_id",
+        "scope_owner",
+        "scope_symbol_id"
+      ],
+      "description": "The scope that a binding is made in."
+    },
+    "SelectorRole": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "call",
+          "description": "The selector is a call."
+        },
+        {
+          "type": "string",
+          "const": "constructor",
+          "description": "The selector is a constructor call."
+        },
+        {
+          "type": "string",
+          "const": "endswith",
+          "description": "The selector is an `endswith` test."
+        },
+        {
+          "type": "string",
+          "const": "equality",
+          "description": "The selector is an equality test."
+        },
+        {
+          "type": "string",
+          "const": "membership",
+          "description": "The selector is a membership test."
+        },
+        {
+          "type": "string",
+          "const": "read",
+          "description": "The selector is a read."
+        },
+        {
+          "type": "string",
+          "const": "startswith",
+          "description": "The selector is a `startswith` test."
+        },
+        {
+          "type": "string",
+          "const": "type_probe",
+          "description": "The selector is a type test."
+        },
+        {
+          "type": "string",
+          "const": "write",
+          "description": "The selector is a write."
+        },
+        {
+          "type": "string",
+          "const": "match",
+          "description": "The selector is a pattern match."
+        },
+        {
+          "type": "string",
+          "const": "reflect",
+          "description": "The selector is a reflection call."
+        }
+      ],
+      "description": "The role that a selector plays at its site."
+    },
+    "NumericOperandData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "binding_scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BindingScope"
+          },
+          "description": "The scopes that bind the operand."
+        },
+        "column": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The first column of the place."
+        },
+        "derivation": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The steps that derive the value."
+        },
+        "end_column": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The last column of the place."
+        },
+        "end_line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The last line of the place."
+        },
+        "form": {
+          "$ref": "#/$defs/ConstructForm",
+          "description": "The form in which the construct is written."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The first line of the place, counted from 1."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module that holds it."
+        },
+        "operation": {
+          "$ref": "#/$defs/Operation",
+          "description": "The operation that the site performs."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The qualified name of the symbol that owns it."
+        },
+        "proof": {
+          "$ref": "#/$defs/Proof",
+          "description": "The proof of the value."
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The subject of the operand."
+        },
+        "value": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The value as written."
+        }
+      },
+      "required": [
+        "binding_scopes",
+        "column",
+        "derivation",
+        "end_column",
+        "end_line",
+        "form",
+        "line",
+        "module",
+        "operation",
+        "owner",
+        "proof",
+        "subject",
+        "value"
+      ],
+      "description": "A numeric operand and its proof (Python)."
+    },
+    "Proof": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "known",
+          "description": "The operand is proven."
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "The operand is not proven."
+        }
+      ],
+      "description": "Whether a numeric operand is proven."
+    },
+    "PlainConstructData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "construct": {
+          "type": "string",
+          "description": "The name of the construct."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The qualified name of the symbol that owns it."
+        }
+      },
+      "required": [
+        "construct",
+        "owner"
+      ],
+      "description": "A written construct with no additional fields."
+    },
+    "PlaceholderData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "construct": {
+          "type": "string",
+          "description": "The name of the construct."
+        },
+        "form": {
+          "$ref": "#/$defs/PlaceholderForm",
+          "description": "The form in which the construct is written."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The qualified name of the symbol that owns it."
+        }
+      },
+      "required": [
+        "construct",
+        "form",
+        "owner"
+      ],
+      "description": "A function body that declares no implementation."
+    },
+    "PlaceholderForm": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "empty",
+          "description": "A body with no statement."
+        },
+        {
+          "type": "string",
+          "const": "not_implemented",
+          "description": "A body that raises `NotImplementedError`."
+        }
+      ],
+      "description": "The two function bodies that the collector identifies as placeholders."
+    },
+    "Record_SignalFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "any_annotation"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dict_any_annotation"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "callable_any_annotation"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "object_annotation"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "cast_call"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "getattr_call"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "hasattr_call"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "eval_call"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "exec_call"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dynamic_import"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "type_ignore"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "missing_cross_package_annotation"
+            },
+            "data": {
+              "$ref": "#/$defs/SignalData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "SignalData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation as written."
+        },
+        "expression": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The expression as written."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The first line of the place, counted from 1."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The qualified name of the symbol that owns it."
+        },
+        "positions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The positions that the signal covers."
+        },
+        "qualified_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name with the names of its parents."
+        },
+        "signal": {
+          "$ref": "#/$defs/Signal",
+          "description": "The kind of the typing signal."
+        },
+        "statement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The statement of the signal."
+        },
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The tag of the signal."
+        }
+      },
+      "required": [
+        "owner",
+        "signal"
+      ],
+      "description": "A typing signal (Python)."
+    },
+    "Signal": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "any_annotation",
+          "description": "An `Any` annotation."
+        },
+        {
+          "type": "string",
+          "const": "dict_any_annotation",
+          "description": "A dict annotation with `Any` values."
+        },
+        {
+          "type": "string",
+          "const": "callable_any_annotation",
+          "description": "A callable annotation with `Any`."
+        },
+        {
+          "type": "string",
+          "const": "object_annotation",
+          "description": "An `object` annotation."
+        },
+        {
+          "type": "string",
+          "const": "cast_call",
+          "description": "A call of `cast`."
+        },
+        {
+          "type": "string",
+          "const": "getattr_call",
+          "description": "A call of `getattr`."
+        },
+        {
+          "type": "string",
+          "const": "hasattr_call",
+          "description": "A call of `hasattr`."
+        },
+        {
+          "type": "string",
+          "const": "eval_call",
+          "description": "A call of `eval`."
+        },
+        {
+          "type": "string",
+          "const": "exec_call",
+          "description": "A call of `exec`."
+        },
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "An import that is computed at run time."
+        },
+        {
+          "type": "string",
+          "const": "type_ignore",
+          "description": "A `type: ignore` comment."
+        },
+        {
+          "type": "string",
+          "const": "missing_cross_package_annotation",
+          "description": "A position that crosses a package with no annotation."
+        }
+      ],
+      "description": "The typing signal of a record of `typing_signals`; the text equals the kind of the record."
+    },
+    "Record_GapFact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "area": {
+          "$ref": "#/$defs/Area"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_class",
+        "area",
+        "kind",
+        "title",
+        "subjects",
+        "evidence_ids",
+        "rule_ids",
+        "fact_ids",
+        "provenance",
+        "data"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "collection_gap"
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "source_resolution_gap"
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dynamic_import_limit"
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "private_attribute_access_limit"
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "SyntaxError",
+                "IndentationError",
+                "TabError",
+                "UnicodeDecodeError",
+                "ValueError",
+                "TooDeepError",
+                "OSError",
+                "FileNotFoundError",
+                "PermissionError",
+                "IsADirectoryError",
+                "NotADirectoryError",
+                "TimeoutError",
+                "InterruptedError",
+                "DirectiveError",
+                "UnsupportedDeclaration",
+                "UnsupportedMember",
+                "UnsupportedParameter",
+                "LanguageVersionError",
+                "SdkConstraintError",
+                "DuplicateDeclaration",
+                "PartError",
+                "PartOwnershipConflict",
+                "DartSourceLink",
+                "SnapshotError",
+                "DartModuleError",
+                "DartModuleCollision",
+                "SelectedRootError",
+                "ContainmentError",
+                "ExcludedTreeError",
+                "PubspecMissing",
+                "syntax_error",
+                "invalid_encoding"
+              ]
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "kind",
+            "data"
+          ]
+        }
+      ]
+    },
+    "GapData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The exact runtime site, when the collector can identify it."
+        },
+        "runtime_site_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSiteKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The typed runtime window kind of the site."
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasonCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The closed code of the reason."
+        },
+        "runtime_hazard": {
+          "type": "boolean",
+          "description": "A linked collector observed a runtime hazard at this site."
+        },
+        "window_inventory_incomplete": {
+          "type": "boolean",
+          "description": "The gap can hide a runtime window."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reason as written."
+        },
+        "module": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModuleName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The module that the gap is about."
+        },
+        "resolution_dimension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResolutionDimension"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The dimension of the resolution that the collector does not prove."
+        },
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation that the collector does not read."
+        },
+        "attribute": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The attribute that the gap is about."
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path of the file, relative to the root."
+        },
+        "function": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The function that the gap is about."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The line of the place, counted from 1."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The message of the failure."
+        },
+        "parameter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The parameter that the gap is about."
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path that the gap is about."
+        },
+        "source_module": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModuleName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The module whose import the gap is about."
+        },
+        "under_type_checking": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the import sits under `TYPE_CHECKING`."
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GapEffect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The facts that the gap leaves unknown (AD-564). A gap without an effect leaves the whole\nscope unknown."
+        },
+        "trojan_horse": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrojanHorseSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The trojan horse of the site, when the gap is a trojan horse whose reach a contract can declare\n(AD-664). A stored facts 11 file spells the key `door`; it reads as an alias (AD-1054)."
+        }
+      },
+      "description": "An UNKNOWN gap of the coverage or of the `unknowns` section."
+    },
+    "RuntimeSite": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The repository-relative path."
+        },
+        "caller": {
+          "type": "string",
+          "description": "The enclosing callable or source module that owns the site."
+        },
+        "witness": {
+          "$ref": "#/$defs/RuntimeWitness",
+          "description": "The measured effect of the site."
+        },
+        "ambiguous": {
+          "type": "boolean",
+          "description": "More than one observed source site has this operation anchor."
+        }
+      },
+      "required": [
+        "path",
+        "caller",
+        "witness"
+      ],
+      "description": "Identity and source witness for a runtime site."
+    },
+    "RuntimeWitness": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "exact_operation": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor of the observed operation.",
+                  "type": "string"
+                },
+                "digest": {
+                  "description": "The digest of the normalized operation.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "anchor",
+                "digest"
+              ]
+            }
+          },
+          "required": [
+            "exact_operation"
+          ],
+          "additionalProperties": false,
+          "description": "One observed operation. Its witness says nothing about a run-time target."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "python_writer": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor of the writer.",
+                  "type": "string"
+                },
+                "statement": {
+                  "description": "The token-normalized statement at the writer.",
+                  "type": "string"
+                },
+                "modules": {
+                  "description": "The sorted unique modules whose symbols the writer can change.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "anchor",
+                "statement",
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "python_writer"
+          ],
+          "additionalProperties": false,
+          "description": "One observed Python writer and the modules it names, if known."
+        }
+      ],
+      "description": "A typed fact that identifies a runtime effect."
+    },
+    "RuntimeSiteKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "A run-time loader with no proved fixed target."
+        },
+        {
+          "type": "string",
+          "const": "python_runtime",
+          "description": "A Python run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "typescript_runtime",
+          "description": "A TypeScript run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "dart_mirror",
+          "description": "A Dart mirror operation."
+        },
+        {
+          "type": "string",
+          "const": "dart_isolate",
+          "description": "A Dart isolate operation."
+        },
+        {
+          "type": "string",
+          "const": "rust_dispatch",
+          "description": "A compiler-observed Rust indirect call or callback handover."
+        },
+        {
+          "type": "string",
+          "const": "python_import_system",
+          "description": "A Python runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "python_writer",
+          "description": "A written Python module namespace change."
+        },
+        {
+          "type": "string",
+          "const": "typescript_outside_script",
+          "description": "A TypeScript outside-script global write."
+        }
+      ],
+      "description": "The runtime window kind stated by the collector."
+    },
+    "ReasonCode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "syntax_error",
+          "description": "The parser cannot read a construct of the file."
+        },
+        {
+          "type": "string",
+          "const": "analyzer_exception",
+          "description": "The analyzer stopped on the file with an exception (`ExceptionGap`)."
+        },
+        {
+          "type": "string",
+          "const": "unreadable_source",
+          "description": "The file cannot be read, or it is over the size limit."
+        },
+        {
+          "type": "string",
+          "const": "no_module_identity",
+          "description": "The path of the file gives no module identity."
+        },
+        {
+          "type": "string",
+          "const": "unresolved_module",
+          "description": "The specifier resolves to no file and no package."
+        },
+        {
+          "type": "string",
+          "const": "computed_specifier",
+          "description": "The specifier is computed, so it cannot be resolved."
+        },
+        {
+          "type": "string",
+          "const": "unobserved_setting",
+          "description": "A setting that decides resolution is not observed."
+        },
+        {
+          "type": "string",
+          "const": "unobserved_package_metadata",
+          "description": "Package metadata that decides resolution is not observed."
+        },
+        {
+          "type": "string",
+          "const": "unproven_runtime_target",
+          "description": "The file that the runtime loads is not proven."
+        },
+        {
+          "type": "string",
+          "const": "unproven_require",
+          "description": "A `require` call is shadowed or not proven."
+        },
+        {
+          "type": "string",
+          "const": "outside_scope",
+          "description": "The target is outside the selected source scope, or it is an excluded test source."
+        },
+        {
+          "type": "string",
+          "const": "not_examined",
+          "description": "The collector does not examine this kind of dependency, for example script globals."
+        }
+      ],
+      "description": "Why a fact is UNKNOWN. One code covers one cause; the message names the file or the value."
+    },
+    "ResolutionDimension": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "imports",
+          "description": "The imports are not resolved."
+        },
+        {
+          "type": "string",
+          "const": "runtime_effects",
+          "description": "The effects at run time are not known."
+        },
+        {
+          "type": "string",
+          "const": "signature",
+          "description": "The signature is not read."
+        }
+      ],
+      "description": "What a source resolution gap leaves unknown."
+    },
+    "GapEffect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "edges": {
+              "type": "object",
+              "properties": {
+                "sources": {
+                  "description": "The modules whose outgoing edges are not complete.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "sources"
+              ]
+            }
+          },
+          "required": [
+            "edges"
+          ],
+          "additionalProperties": false,
+          "description": "The import edges that leave each module of `sources` are not complete: an edge to any\nmodule or package can be absent. The code of each module is known."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "modules": {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "description": "The modules whose code is not known.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "modules"
+          ],
+          "additionalProperties": false,
+          "description": "The code of each module of `modules` is not known: its import edges, its members, its\npositions and its constructs."
+        },
+        {
+          "type": "string",
+          "const": "every_module",
+          "description": "The code of every module is not known: an import of any module can give another module\nthan the one that it names."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "symbols": {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "description": "The modules whose symbol records are withheld.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "symbols"
+          ],
+          "additionalProperties": false,
+          "description": "The symbol records of each module of `modules` are withheld: its routes, its names and its\ndeclarations. Its files, its import edges and its layout are known, so only a rule that\nreads symbols is held."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "layout": {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "description": "The modules whose file and place in the layout are not proven.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "layout"
+          ],
+          "additionalProperties": false,
+          "description": "The file and the place in the layout of each module of `modules` are not proven: a rule\non the files of the scan cannot judge them. Their code is read and known."
+        }
+      ],
+      "description": "The facts that one gap leaves unknown. Each variant leaves the files of the scan and the\nnames of their modules known."
+    },
+    "TrojanHorseSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrojanHorseForm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The form of the trojan horse. A site of no form has none and a contract names it by `name`."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified name that the gap of the site prints (`pickle.load`, `__self__`). A\ncontract names a site by it (AD-1052)."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The line of the site in the file of the module, counted from 1; 0 when the collector has\nno line for it."
+        },
+        "line_only": {
+          "type": "boolean",
+          "description": "True when the collector can identify the site by line but cannot state its scope."
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The dotted names of the classes and functions that hold the site, outermost first. The\nmodule level has none."
+        },
+        "statement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A short hash of the statement that holds the site, whitespace- and comment-insensitive\n(AD-1480). A contract that states it applies only while the code of the site is the same."
+        },
+        "binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name that an import statement binds to the trojan horse in its module, when the site is such\na statement. Another module can import that name, so the model checks that none does."
+        },
+        "exposed_to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The modules that can reach the bound name of the module of the site: an import of the\nname, a star import, or a use of an attribute or a text of that name (AD-1052)."
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "description": "The trojan horse of a gap: its form or its name, the line of the site and the scope that holds it."
+    },
+    "TrojanHorseForm": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "eval",
+          "description": "A reference to the builtin that evaluates a text as an expression."
+        },
+        {
+          "type": "string",
+          "const": "exec",
+          "description": "A reference to the builtin that runs a text as statements."
+        },
+        {
+          "type": "string",
+          "const": "compile",
+          "description": "A reference to the builtin that compiles a text to code."
+        },
+        {
+          "type": "string",
+          "const": "unpickle",
+          "description": "A function that loads objects from bytes and imports the module that the bytes name."
+        },
+        {
+          "type": "string",
+          "const": "loader",
+          "description": "A loader function that imports the module of a name that the scan does not know."
+        },
+        {
+          "type": "string",
+          "const": "dunder_import",
+          "description": "A reference to the builtin import function."
+        },
+        {
+          "type": "string",
+          "const": "computed_key",
+          "description": "A call through a key that the scan does not know and that can name the constructor."
+        }
+      ],
+      "description": "The form of a trojan horse whose reach a contract can declare. A site of another form has no trojan horse\nrecord: its gap stays as it is."
+    },
+    "Kind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "import",
+          "description": "An import statement or imported name."
+        },
+        {
+          "type": "string",
+          "const": "reexport",
+          "description": "An import that publishes the name again."
+        },
+        {
+          "type": "string",
+          "const": "import_type",
+          "description": "A type-only import."
+        },
+        {
+          "type": "string",
+          "const": "import_equals",
+          "description": "An `import x = require()` form."
+        },
+        {
+          "type": "string",
+          "const": "require",
+          "description": "A `require` call."
+        },
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "An import whose target is computed at run time."
+        },
+        {
+          "type": "string",
+          "const": "script_global",
+          "description": "A global that a script file binds."
+        },
+        {
+          "type": "string",
+          "const": "macro_body",
+          "description": "An import inside a macro body."
+        },
+        {
+          "type": "string",
+          "const": "selected_impl",
+          "description": "A call whose impl the compiler selected in another module (AD-1136)."
+        },
+        {
+          "type": "string",
+          "const": "class",
+          "description": "A class symbol."
+        },
+        {
+          "type": "string",
+          "const": "function",
+          "description": "A function symbol."
+        },
+        {
+          "type": "string",
+          "const": "method",
+          "description": "A method symbol."
+        },
+        {
+          "type": "string",
+          "const": "constant",
+          "description": "A constant symbol."
+        },
+        {
+          "type": "string",
+          "const": "type_alias",
+          "description": "A type alias symbol."
+        },
+        {
+          "type": "string",
+          "const": "binding",
+          "description": "A name binding."
+        },
+        {
+          "type": "string",
+          "const": "alias",
+          "description": "An alias symbol."
+        },
+        {
+          "type": "string",
+          "const": "dynamic_binding",
+          "description": "A binding that is set at run time."
+        },
+        {
+          "type": "string",
+          "const": "static_constant",
+          "description": "A constant with a value that is known statically."
+        },
+        {
+          "type": "string",
+          "const": "macro",
+          "description": "A macro symbol."
+        },
+        {
+          "type": "string",
+          "const": "attribute",
+          "description": "A module-level variable that is not constant (Dart, AD-796)."
+        },
+        {
+          "type": "string",
+          "const": "calls",
+          "description": "The calls of one scope."
+        },
+        {
+          "type": "string",
+          "const": "call",
+          "description": "A call."
+        },
+        {
+          "type": "string",
+          "const": "resolved_call",
+          "description": "A call with one proven target."
+        },
+        {
+          "type": "string",
+          "const": "partially_resolved_call",
+          "description": "A call with a target that is only partly proven."
+        },
+        {
+          "type": "string",
+          "const": "unresolved_call",
+          "description": "A call with no proven target."
+        },
+        {
+          "type": "string",
+          "const": "references",
+          "description": "The references of one scope."
+        },
+        {
+          "type": "string",
+          "const": "reference",
+          "description": "A reference to a name."
+        },
+        {
+          "type": "string",
+          "const": "script_namespace_effect",
+          "description": "A write into the namespace of a script."
+        },
+        {
+          "type": "string",
+          "const": "value_reference",
+          "description": "A reference that reads a value."
+        },
+        {
+          "type": "string",
+          "const": "attribute_reference",
+          "description": "A reference to an attribute."
+        },
+        {
+          "type": "string",
+          "const": "source_role",
+          "description": "The role that a source value plays."
+        },
+        {
+          "type": "string",
+          "const": "bindings",
+          "description": "The bindings of one scope."
+        },
+        {
+          "type": "string",
+          "const": "unused_parameter",
+          "description": "A parameter that nothing reads."
+        },
+        {
+          "type": "string",
+          "const": "unused_local",
+          "description": "A local name that nothing reads."
+        },
+        {
+          "type": "string",
+          "const": "string_literal_compare",
+          "description": "A comparison with a string literal."
+        },
+        {
+          "type": "string",
+          "const": "broad_except",
+          "description": "A broad exception handler."
+        },
+        {
+          "type": "string",
+          "const": "getattr_call",
+          "description": "A call of `getattr`."
+        },
+        {
+          "type": "string",
+          "const": "hasattr_call",
+          "description": "A call of `hasattr`."
+        },
+        {
+          "type": "string",
+          "const": "setattr_call",
+          "description": "A call of `setattr`."
+        },
+        {
+          "type": "string",
+          "const": "delattr_call",
+          "description": "A call of `delattr`."
+        },
+        {
+          "type": "string",
+          "const": "vars_call",
+          "description": "A call of `vars`."
+        },
+        {
+          "type": "string",
+          "const": "construct_selector",
+          "description": "A selector on a receiver."
+        },
+        {
+          "type": "string",
+          "const": "numeric_operand",
+          "description": "A numeric operand with its proof."
+        },
+        {
+          "type": "string",
+          "const": "any_annotation",
+          "description": "An `Any` annotation."
+        },
+        {
+          "type": "string",
+          "const": "dict_any_annotation",
+          "description": "A dict annotation with `Any` values."
+        },
+        {
+          "type": "string",
+          "const": "callable_any_annotation",
+          "description": "A callable annotation with `Any`."
+        },
+        {
+          "type": "string",
+          "const": "object_annotation",
+          "description": "An `object` annotation."
+        },
+        {
+          "type": "string",
+          "const": "cast_call",
+          "description": "A call of `cast`."
+        },
+        {
+          "type": "string",
+          "const": "eval_call",
+          "description": "A call of `eval`."
+        },
+        {
+          "type": "string",
+          "const": "exec_call",
+          "description": "A call of `exec`."
+        },
+        {
+          "type": "string",
+          "const": "type_ignore",
+          "description": "A `type: ignore` comment."
+        },
+        {
+          "type": "string",
+          "const": "missing_cross_package_annotation",
+          "description": "A position that crosses a package with no annotation."
+        },
+        {
+          "type": "string",
+          "const": "collection_gap",
+          "description": "A gap of the collection."
+        },
+        {
+          "type": "string",
+          "const": "source_resolution_gap",
+          "description": "A gap of the resolution of a source name."
+        },
+        {
+          "type": "string",
+          "const": "dynamic_import_limit",
+          "description": "A dynamic import that the collector cannot follow."
+        },
+        {
+          "type": "string",
+          "const": "private_attribute_access_limit",
+          "description": "An access to a private attribute that the collector cannot type."
+        },
+        {
+          "type": "string",
+          "const": "exception_gap",
+          "description": "An analyzer failure; the data holds the class name."
+        },
+        {
+          "type": "string",
+          "const": "assert_statement",
+          "description": "An `assert` statement."
+        },
+        {
+          "type": "string",
+          "const": "placeholder_body",
+          "description": "A function body that declares no implementation."
+        },
+        {
+          "type": "string",
+          "const": "dunder_dict",
+          "description": "A use of `__dict__`."
+        },
+        {
+          "type": "string",
+          "const": "unseen_form",
+          "description": "A written form that can hide a site of a construct in its module (#1537)."
+        }
+      ],
+      "description": "The kind of a record. The section of the record decides its data type (`sections`).\n`ExceptionGap` replaces the open kind of protocol 9: there, the kind of an analyzer failure\nis the name of the exception class (`SyntaxError`). The name is a field of the record."
+    },
+    "Runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "required": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The version requirement that the project declares for the runtime."
+        },
+        "requirement_state": {
+          "$ref": "#/$defs/RequirementState",
+          "description": "Whether the requirement is declared and valid."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the runtime that ran."
+        },
+        "target_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the collector selected its target, when this runtime is a target."
+        },
+        "target_description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The collector's display text for the selected target."
+        }
+      },
+      "required": [
+        "name",
+        "requirement_state",
+        "version"
+      ],
+      "description": "The runtime that made the reply: its name, version and requirement."
+    },
+    "RequirementState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "declared",
+          "description": "The project declares a valid requirement."
+        },
+        {
+          "type": "string",
+          "const": "metadata_missing",
+          "description": "The project has no metadata file."
+        },
+        {
+          "type": "string",
+          "const": "metadata_invalid",
+          "description": "The metadata file is not valid."
+        },
+        {
+          "type": "string",
+          "const": "requirement_missing",
+          "description": "The metadata declares no requirement."
+        },
+        {
+          "type": "string",
+          "const": "requirement_invalid",
+          "description": "The requirement is not valid."
+        }
+      ],
+      "description": "The state of the runtime requirement of the collector."
+    },
+    "TargetSource": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "config",
+          "description": "The scan configuration selects the target."
+        },
+        {
+          "type": "string",
+          "const": "requirement",
+          "description": "The project requirement selects the target."
+        },
+        {
+          "type": "string",
+          "const": "default",
+          "description": "The collector uses its default target."
+        },
+        {
+          "type": "string",
+          "const": "legacy",
+          "description": "A legacy request supplies an interpreter description."
+        }
+      ],
+      "description": "The source of a collector's selected target version."
+    },
+    "Validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registered": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Registered"
+          },
+          "description": "The capability sets that the collector registers. The sections, the resolution features\nand the construct capabilities of the reply are exactly one of them."
+        },
+        "interface": {
+          "$ref": "#/$defs/InterfaceNeed",
+          "description": "What an interface statement of the collector needs (`profile_limits`)."
+        },
+        "standard_library": {
+          "type": "string",
+          "description": "The owner key of the pinned standard library of the reply (`STANDARD_LIBRARY`): the\nprofile, or the profile and the minor version of its target after `@`. The part before `@`\nis also the owner of the SDK libraries (`SDK_LIBRARIES`)."
+        }
+      },
+      "required": [
+        "registered",
+        "interface",
+        "standard_library"
+      ],
+      "description": "What the store checks of one reply beyond its language-free minimum."
+    },
+    "Registered": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SectionName"
+          },
+          "description": "The sections that the reply must hold."
+        },
+        "optional_sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SectionName"
+          },
+          "description": "The sections that the reply may hold in addition."
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The resolution features that the reply must state."
+        },
+        "optional_features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The resolution features that the reply may state in addition."
+        },
+        "constructs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RegisteredConstruct"
+          },
+          "description": "The construct capabilities of the reply, in order: each name with the statuses it may have."
+        }
+      },
+      "required": [
+        "sections",
+        "optional_sections",
+        "features",
+        "optional_features",
+        "constructs"
+      ],
+      "description": "One registered capability set: the sections and the features that a reply must state, the\nones that it may state in addition, and its construct capabilities in order."
+    },
+    "SectionName": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "symbols",
+          "description": "The symbols section."
+        },
+        {
+          "type": "string",
+          "const": "imports",
+          "description": "The imports section."
+        },
+        {
+          "type": "string",
+          "const": "calls",
+          "description": "The calls section."
+        },
+        {
+          "type": "string",
+          "const": "references",
+          "description": "The references section."
+        },
+        {
+          "type": "string",
+          "const": "bindings",
+          "description": "The bindings section."
+        },
+        {
+          "type": "string",
+          "const": "typing_signals",
+          "description": "The typing signals section."
+        },
+        {
+          "type": "string",
+          "const": "constructs",
+          "description": "The constructs section."
+        },
+        {
+          "type": "string",
+          "const": "unknowns",
+          "description": "The gaps section."
+        }
+      ],
+      "description": "The name of a source section."
+    },
+    "RegisteredConstruct": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the construct kind."
+        },
+        "statuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConstructSupport"
+          },
+          "description": "The statuses that the reply may state for it."
+        }
+      },
+      "required": [
+        "name",
+        "statuses"
+      ],
+      "description": "One construct capability of a registered set: its name and the statuses that it may state."
+    },
+    "ConstructSupport": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "supported",
+          "description": "The collector reads the construct in full."
+        },
+        {
+          "type": "string",
+          "const": "partial",
+          "description": "The collector reads the construct in part."
+        },
+        {
+          "type": "string",
+          "const": "unsupported",
+          "description": "The collector does not read the construct."
+        },
+        {
+          "type": "string",
+          "const": "decided",
+          "description": "The collector decides the construct by its own rule."
+        }
+      ],
+      "description": "How completely the collector examines one construct kind."
+    },
+    "InterfaceNeed": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "nothing",
+          "description": "The statement needs nothing of the reply."
+        },
+        {
+          "type": "string",
+          "const": "unsupported",
+          "description": "The collector makes no interface statement."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "feature": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "feature"
+          ],
+          "additionalProperties": false,
+          "description": "The statement holds exactly when the reply states this resolution feature."
+        }
+      ],
+      "description": "What an interface statement of a collector needs. Each value but `Nothing` adds a check."
+    }
+  }
+}

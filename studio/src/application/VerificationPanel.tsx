@@ -72,7 +72,11 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
   const shownKind = head && (outdated || unknownIdentity) && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
   const changedInputs = head?.changed_inputs ?? [];
+  const inlineChanged = changedInputs.length > 0 && changedInputs.length <= 2
+    ? `changed: ${changedInputs.join(", ")}${head?.changed_inputs_cut ? " and more" : ""}`
+    : null;
   const freshnessNote = head && head.freshness !== "fresh" ? [
+    inlineChanged,
     head.freshness_reason ?? null,
     head.action ?? null,
   ].filter(Boolean).join(" · ") : "";
@@ -82,7 +86,7 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
       {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={head.freshness}>
         {KIND_TEXT[shownKind]}{head.freshness !== "fresh" ? ` · ${head.freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
       </p> : null}
-      {changedInputs.length > 0 ? <details className="verification-changed">
+      {changedInputs.length > 2 ? <details className="verification-changed">
         <summary>
           {changedInputs.length} changed {changedInputs.length === 1 ? "file" : "files"} since snapshot
           {head?.changed_inputs_cut ? "+" : ""}

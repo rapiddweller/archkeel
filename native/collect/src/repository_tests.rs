@@ -98,7 +98,7 @@ fn windows_disk_roots_and_contained_reads_share_the_real_canonical_form() {
     let base = scratch("disk-root");
     let verbatim = fs::canonicalize(&base).unwrap();
     assert!(
-        matches!(verbatim.components().next(), Some(Component::Prefix(prefix))
+        matches!(verbatim.components().next(), Some(std::path::Component::Prefix(prefix))
         if matches!(prefix.kind(), std::path::Prefix::VerbatimDisk(_)))
     );
     for path in [base.as_ref(), verbatim.as_path()] {
