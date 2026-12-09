@@ -228,7 +228,7 @@ def _check_routes(output: Path) -> None:
         if Path(filename).parent == Path("archkeel/cli/assets"):
             shutil.copyfile(ROOT / original, output / Path(filename).name)
     # Pass the staged asset directory directly rather than monkey-patching module state.
-    server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, 0, assets_dir=output)
+    server = core_explorer_http._open_server(output / "unused.db", ROOT, 0, assets_dir=output)
     with server:
         page = _PageAssets()
         page.feed(server.assets["/"][0].decode("utf-8"))
