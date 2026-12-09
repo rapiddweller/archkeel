@@ -60,7 +60,9 @@ impl Scope {
         rule: &Rule,
         reads_edges_or_code: bool,
     ) -> (Vec<Reason>, Vec<Part>) {
-        let written_doors_rule = limits::written_doors_supersede_syntax(rule, model.graph());
+        let written_doors_rule =
+            matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
+                && model.graph().written_doors().is_some();
         if !model.graph().is_mixed() && !matches!(rule, Rule::LayerOrder(_)) && !written_doors_rule
         {
             return (
@@ -70,60 +72,6 @@ impl Scope {
         }
         collect_rule_state(model, rule, reads_edges_or_code, &self.contract_holds)
     }
-
-    /// Layout-level observation holds for built-in rules (`fixed_runtime_load`, `windows_accepted`),
-    /// honoring AD-2406 precedence when a profile has a complete compiler `written_doors` inventory.
-    pub(crate) fn builtin_layout_holds(&self, model: &Model) -> Vec<Reason> {
-        collect_builtin_layout_holds(model, &self.contract_holds)
-    }
-}
-
-fn doors_layout_clean(graph: &Graph) -> bool {
-    let Some(doors) = graph.written_doors() else {
-        return false;
-    };
-    doors.complete()
-        && doors.unavailable().is_none()
-        && !doors.unresolved().any(|(cause, _)| {
-            matches!(
-                cause,
-                archkeel_facts::door::UnresolvedCause::OutsideConfiguration
-                    | archkeel_facts::door::UnresolvedCause::OutsideModuleTree
-            )
-        })
-}
-
-fn collect_builtin_layout_holds(model: &Model, contract_holds: &[Reason]) -> Vec<Reason> {
-    let contract = model.contract();
-    let mut holds = Vec::new();
-    let mut unread = Vec::new();
-    for evidence in model.graph().evidence_all() {
-        let (ev_holds, ev_unread) = profile_state(contract, evidence);
-        let doors_clean = doors_layout_clean(evidence);
-        for reason in ev_holds {
-            let unknown_imports = matches!(
-                reason,
-                Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
-            );
-            let syntax_coverage_gaps = matches!(
-                reason,
-                Reason::Incomplete(archkeel_model::Incomplete::CoverageGaps { .. })
-            );
-            if !unknown_imports && !(doors_clean && syntax_coverage_gaps) {
-                push_unique(&mut holds, reason);
-            }
-        }
-        for part in ev_unread {
-            push_unique(&mut unread, part);
-        }
-    }
-    for reason in contract_holds {
-        push_unique(&mut holds, reason.clone());
-    }
-    for part in unread {
-        push_unique(&mut holds, Reason::from(part));
-    }
-    holds
 }
 
 fn push_unique<T: PartialEq>(items: &mut Vec<T>, item: T) {
@@ -141,13 +89,14 @@ fn collect_rule_state(
     let contract = model.contract();
     let mut holds = Vec::new();
     let mut unread = Vec::new();
+    let is_door_rule = matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_));
     for evidence in limits::rule_evidence(model, rule) {
         let (ev_holds, ev_unread) = profile_state(contract, evidence);
-        // AD-2406 / AD-2260 rule 5: when compiler `written_doors` are authoritative for this rule,
-        // syntax-level `CoverageGaps` from the legacy `syn` scan do not override `Source::WrittenDoors`,
-        // while non-gap state holds (`NoSourceFiles`, `WorkTree`, `Runtime`, `Producer`, `split_owner`)
-        // still apply.
-        let written_doors_authoritative = limits::written_doors_supersede_syntax(rule, evidence);
+        // AD-2406 / AD-2260 rule 5: when compiler `written_doors` are authoritative for
+        // `CompleteRequires`/`InterfaceBoundary`, syntax-level `CoverageGaps` from the legacy
+        // `syn` scan do not override `Source::WrittenDoors`, while non-gap state holds
+        // (`Incomplete::Files`, `WorkTree`, `Runtime`, `Producer`, `split_owner`) still apply.
+        let written_doors_authoritative = is_door_rule && evidence.written_doors().is_some();
         for reason in ev_holds {
             let unknown_imports = matches!(
                 reason,

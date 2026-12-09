@@ -54,7 +54,7 @@ pub(crate) fn fixed_runtime_load<'m>(
         .partition(|id| graph.windows().contains_key(id));
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
-    let layout_holds = scope.builtin_layout_holds(model);
+    let layout_holds = layout_holds(scope);
     let decision = if !loads.is_empty() {
         Decision::fail()
     } else if let Some(reason) = load_hold.as_ref().or(layout_holds.first()).or(test_scope) {
@@ -155,6 +155,14 @@ pub(crate) fn windows_accepted(
     }
 }
 
+fn layout_holds(scope: &Scope) -> Vec<Reason> {
+    scope
+        .rule_holds(true)
+        .cloned()
+        .chain(scope.unread.iter().cloned().map(Reason::from))
+        .collect()
+}
+
 fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
     let graph = model.graph();
     let gaps = graph
@@ -180,7 +188,7 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
     crate::gap_effects::page_load_hold(model)
         .into_iter()
         .chain(scoped)
-        .chain(scope.builtin_layout_holds(model))
+        .chain(layout_holds(scope))
         .chain((!graph.observed().inventory_complete()).then(|| {
             Cause::Receipt("the collector did not read and parse each selected file").into()
         }))

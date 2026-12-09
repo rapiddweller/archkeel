@@ -461,7 +461,3 @@ mod evidence_scope_controls_tests;
 #[cfg(test)]
 #[path = "written_doors_soundness_tests.rs"]
 mod written_doors_soundness_tests;
-
-#[cfg(test)]
-#[path = "written_doors_precedence_tests.rs"]
-mod written_doors_precedence_tests;

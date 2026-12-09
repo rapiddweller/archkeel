@@ -127,12 +127,13 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
+    let is_door_rule = matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_));
     let evidence = crate::limits::rule_evidence(model, rule);
-    // AD-2406: compiler `written_doors` supersede syntax-collector `effects` on rules backed by
-    // written doors, while non-written profiles (e.g. Python/TS) keep all scoped gap effects.
+    // AD-2406: compiler `written_doors` supersede syntax-collector `effects` on door rules,
+    // while non-written profiles (e.g. Python/TS) keep all scoped gap effects.
     let effects = evidence
         .into_iter()
-        .filter(|graph| !crate::limits::written_doors_supersede_syntax(rule, graph))
+        .filter(|graph| !(is_door_rule && graph.written_doors().is_some()))
         .flat_map(|graph| graph.observed().effects());
     scoped_iter(
         effects,

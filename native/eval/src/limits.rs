@@ -79,38 +79,6 @@ pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
     limits
 }
 
-/// True when compiler `written_doors` supersede legacy syntax-collector gaps (`CoverageGaps`,
-/// `ScopedGaps`, and `PairGaps`) for `rule` on `graph` (AD-2406, AD-2260 rule 5).
-///
-/// Layout rules (`CompleteAssignment`, `RootLayout`) do not require compiler facts when
-/// `allow_build=false` (`Unavailability::NotConfigured`), so compiler facts supersede legacy
-/// syntax gaps on them only when the compiler inventory actually ran and completed.
-///
-/// The match has no wildcard so every new rule kind must state whether `written_doors` replaces
-/// syntax-level coverage for it.
-pub(crate) fn written_doors_supersede_syntax(rule: &Rule, graph: &Graph) -> bool {
-    let Some(doors) = graph.written_doors() else {
-        return false;
-    };
-    match rule {
-        Rule::CompleteRequires(_)
-        | Rule::InterfaceBoundary(_)
-        | Rule::ForbiddenDependency(_)
-        | Rule::SiblingIsolation(_)
-        | Rule::CompleteExternalScope(_)
-        | Rule::ExternalDependencyScope(_)
-        | Rule::NoComponentCycles(_) => true,
-        Rule::CompleteAssignment(_) | Rule::RootLayout(_) => {
-            doors.unavailable().is_none() && doors.complete()
-        }
-        Rule::UnusedPublic(_)
-        | Rule::ForbiddenConstruct(_)
-        | Rule::SignatureConformity(_)
-        | Rule::FileSize(_)
-        | Rule::LayerOrder(_) => false,
-    }
-}
-
 /// The profiles of `rule_evidence` that rely on syntax-import `ProfileLimits` rather than
 /// compiler `written_doors`. Used only for `ProfileLimits` capability checks (`rule_limit`,
 /// `stated_holds`, and `interface_receipt`); observation state, scoped gaps, dynamic imports, and
