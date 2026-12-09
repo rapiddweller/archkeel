@@ -15,6 +15,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Final
@@ -62,13 +63,11 @@ def _reject(_value: object) -> _Problem | None:
     return ("", "is forbidden by schema")
 
 
+@dataclass(frozen=True, slots=True)
 class _Context:
-    __slots__ = ("active", "defs", "root")
-
-    def __init__(self, root: Mapping[str, object]) -> None:
-        self.root = root
-        self.defs: dict[str, _Check] = {}
-        self.active: set[str] = set()
+    root: Mapping[str, object]
+    defs: dict[str, _Check] = field(default_factory=dict)
+    active: set[str] = field(default_factory=set)
 
 
 def schema_file(name: str) -> Path:

@@ -256,7 +256,7 @@ pub struct Parameter {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::envelope::present"
+        deserialize_with = "crate::nullable::present"
     )]
     #[schemars(with = "EvidenceId")]
     pub annotation_evidence_id: Option<EvidenceId>,
@@ -264,7 +264,7 @@ pub struct Parameter {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::envelope::present"
+        deserialize_with = "crate::nullable::present"
     )]
     #[schemars(with = "EvidenceId")]
     pub position_evidence_id: Option<EvidenceId>,

@@ -106,10 +106,11 @@ def _removed(command: str, name: str) -> NotOnThisLine:
     return NotOnThisLine(f"{command} {name} is {_LINE}; {_remedy(name not in UNRELEASED_OPTIONS)}")
 
 
-class Options(argparse.Namespace):
-    """The options of one command line, as read by the parser."""
+@dataclass(frozen=True, slots=True)
+class Options:
+    """The immutable options of one command line, as read by the parser."""
 
-    command: Command
+    command: Command = Command.VALIDATE
     root: Path | None = None
     project: Path | None = None
     config: str = "archkeel.toml"
@@ -138,6 +139,77 @@ class Options(argparse.Namespace):
     from_snapshot: Path | None = None
     out: Path | None = None
     area: str | None = None
+
+
+def _blank_namespace() -> argparse.Namespace:
+    return argparse.Namespace(
+        root=None,
+        project=None,
+        config="archkeel.toml",
+        json=False,
+        text=False,
+        core_only=False,
+        topology=False,
+        all=False,
+        verbose=False,
+        summary=False,
+        no_color=False,
+        action="",
+        agent="",
+        output=None,
+        timings=None,
+        format="json",
+        no_init=False,
+        system=False,
+        port=0,
+        no_open=False,
+        explorer=False,
+        discovery=False,
+        target=False,
+        from_snapshot=None,
+        out=None,
+        area=None,
+    )
+
+
+def _freeze_options(
+    command: Command,
+    parsed: argparse.Namespace,
+    *,
+    root: Path | None = None,
+    topology: bool | None = None,
+    config_given: bool = False,
+) -> Options:
+    return Options(
+        command=command,
+        root=parsed.root if root is None else root,
+        project=parsed.project,
+        config=parsed.config,
+        config_given=config_given,
+        json=parsed.json,
+        text=parsed.text,
+        core_only=parsed.core_only,
+        topology=parsed.topology if topology is None else topology,
+        all=parsed.all,
+        verbose=parsed.verbose,
+        summary=parsed.summary,
+        no_color=parsed.no_color,
+        action=parsed.action,
+        agent=parsed.agent,
+        output=parsed.output,
+        timings=parsed.timings,
+        format=parsed.format,
+        no_init=parsed.no_init,
+        system=parsed.system,
+        port=parsed.port,
+        no_open=parsed.no_open,
+        explorer=parsed.explorer,
+        discovery=parsed.discovery,
+        target=parsed.target,
+        from_snapshot=parsed.from_snapshot,
+        out=parsed.out,
+        area=parsed.area,
+    )
 
 
 class _Parser(argparse.ArgumentParser):
@@ -241,7 +313,8 @@ def parse(argv: Sequence[str]) -> Options:
     ):
         form.add_argument(f"--{flag}", action="store_true")
     if command is Command.RULES:
-        return parser.parse_args(argv[1:], Options(command=command))
+        parsed_rules = parser.parse_args(argv[1:], _blank_namespace())
+        return _freeze_options(command, parsed_rules)
     parser.add_argument("--root", type=Path)
     if command not in {Command.SKILL, Command.EXPLORE}:
         parser.add_argument("--all", action="store_true")
@@ -275,7 +348,7 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("--output", type=partial(_file_path, "--output"))
             parser.add_argument("--format", choices=["json", "markdown"], default="json")
     try:
-        options, extra = parser.parse_known_args(argv[1:], Options(command=command))
+        parsed, extra = parser.parse_known_args(argv[1:], _blank_namespace())
     except ValueError as error:
         if command is Command.SKILL:
             raise ValueError(
@@ -287,18 +360,21 @@ def parse(argv: Sequence[str]) -> Options:
             raise _removed(command, name)
     if extra:
         raise ValueError(f"unknown arguments: {' '.join(extra)}; run archkeel --help")
-    if command is Command.EXPLORE and options.project is not None:
-        if options.root is not None:
+    root = parsed.root
+    if command is Command.EXPLORE and parsed.project is not None:
+        if parsed.root is not None:
             raise ValueError("use either a project path or --root, not both")
-        options.root = options.project
-    if any(arg == "--format" or arg.startswith("--format=") for arg in argv) and not options.output:
+        root = parsed.project
+    if any(arg == "--format" or arg.startswith("--format=") for arg in argv) and not parsed.output:
         raise ValueError("--format needs --output; no report file was written")
-    if options.timings is not None and options.output is not None:
-        if options.timings.resolve() == options.output.resolve():
+    if parsed.timings is not None and parsed.output is not None:
+        if parsed.timings.resolve() == parsed.output.resolve():
             raise ValueError("--output and --timings name the same file; use two names")
-    if options.format == "markdown":
-        options.topology = True  # the guide is the topology section of the core frame
-    options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    topology = True if parsed.format == "markdown" else parsed.topology
+    config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    options = _freeze_options(
+        command, parsed, root=root, topology=topology, config_given=config_given
+    )
     if options.target and options.config_given:
         raise ValueError("--target reads the contract tree; omit --config")
     if options.system and (options.target or options.discovery):

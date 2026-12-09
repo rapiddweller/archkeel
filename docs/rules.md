@@ -76,6 +76,7 @@ Limits on contract declarations:
 | `interface_boundary` | Require imports to use the declared public interface. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
 | `sibling_isolation` | Prevent peers from importing each other. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
 | `unused_public` | Require each selected public name to have a user outside its component. | decided | refused | refused | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
+| `signature_conformity` | Require the declared signature of an operation to agree with the measured signature. | decided | decided | decided | decided | yes | `dynamic_import` | — | — |
 | `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | decided | decided | decided | decided | yes | `runtime_load` | — | — |
 | `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | decided | decided | decided | decided | no | `all` | — | — |
 

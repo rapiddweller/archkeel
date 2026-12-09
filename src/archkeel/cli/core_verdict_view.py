@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, TextIO
 
@@ -119,9 +120,11 @@ def render(
     return _Writer(result, style, LISTED if not show_all else None).text()
 
 
+@dataclass(frozen=True, slots=True)
 class _Writer:
-    def __init__(self, result: Mapping[str, object], style: Style, limit: int | None) -> None:
-        self.result, self.style, self.limit = result, style, limit
+    result: Mapping[str, object]
+    style: Style
+    limit: int | None
 
     def tag(self, status: str) -> str:
         label = f"[{_label(status)}]"

@@ -34,7 +34,7 @@ import json
 import re
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from archkeel.explorer_queries import query
@@ -86,7 +86,7 @@ class Operation:
     consumers: tuple[str, ...]
 
 
-@dataclass
+@dataclass(frozen=True)
 class Derived:
     """The proposals of the sidecar and what the facts left open."""
 
@@ -230,18 +230,19 @@ def derive(snapshot: Path, repo: Path) -> Derived:
         if isinstance(error, SnapshotRefused):
             raise
         raise SnapshotRefused(f"{snapshot}: {error}") from error
-    result.snapshot = {
-        "id": snapshot.stem,
-        "revision": identity.revision,
-        "contract": identity.contract,
-        "source": identity.source,
-        "measured": measured,
-    }
-    return result
+    return replace(
+        result,
+        snapshot={
+            "id": snapshot.stem,
+            "revision": identity.revision,
+            "contract": identity.contract,
+            "source": identity.source,
+            "measured": measured,
+        },
+    )
 
 
 def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
-    result = Derived()
     # The Core attributed each module to a component in the run that made the snapshot: the
     # parent of the module row is its owner. A module under `system` has none.
     names = {
@@ -258,11 +259,12 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
         for row in db.execute("SELECT name,parent,body FROM element WHERE kind='module'")
     }
     _stale(db, repo, {path for _, path in modules.values()}, head)
-    result.components = sorted(names.values())
+    components = sorted(names.values())
+    gaps: list[Gap] = []
     owned = {owner for owner, _ in modules.values()}
-    for name in result.components:
+    for name in components:
         if name not in owned:
-            result.gaps.append(Gap(name, "no_source_evidence", name))
+            gaps.append(Gap(name, "no_source_evidence", name))
     functions: dict[str, tuple[str | None, str]] = {}
     for row in db.execute("SELECT name,body FROM element WHERE kind='function'"):
         body = _body(row["body"])
@@ -281,13 +283,13 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
         source, target = str(body.get("source_module")), str(body.get("target_module"))
         consumer, provider = modules.get(source, (None, ""))[0], modules.get(target, (None, ""))[0]
         if consumer is None:
-            result.gaps.append(Gap("(no owner)", "unowned_module", source))
+            gaps.append(Gap("(no owner)", "unowned_module", source))
             continue
         if resolution != "local":
-            result.gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
+            gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
             continue
         if provider is None:
-            result.gaps.append(Gap(consumer, "unowned_module", target))
+            gaps.append(Gap(consumer, "unowned_module", target))
             continue
         if provider == consumer:
             continue
@@ -302,17 +304,19 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
         if body.get("route_complete") is True and found is not None and found[0] == provider:
             consumers[(provider, found[1])].add(consumer)
         else:
-            result.gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{symbol}"))
-    result.edges = [
-        Edge(consumer, provider, tuple(sorted(places)))
-        for (consumer, provider), places in sorted(edges.items())
-    ]
-    result.operations = [
-        Operation(provider, binding, tuple(sorted(users)))
-        for (provider, binding), users in sorted(consumers.items())
-    ]
-    result.gaps = sorted(set(result.gaps), key=lambda gap: (gap.component, gap.cause, gap.subject))
-    return result
+            gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{symbol}"))
+    return Derived(
+        edges=[
+            Edge(consumer, provider, tuple(sorted(places)))
+            for (consumer, provider), places in sorted(edges.items())
+        ],
+        operations=[
+            Operation(provider, binding, tuple(sorted(users)))
+            for (provider, binding), users in sorted(consumers.items())
+        ],
+        gaps=sorted(set(gaps), key=lambda gap: (gap.component, gap.cause, gap.subject)),
+        components=components,
+    )
 
 
 def sidecar(derived: Derived) -> dict[str, object]:

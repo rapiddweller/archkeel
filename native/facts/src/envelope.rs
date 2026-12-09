@@ -49,14 +49,6 @@ pub use source::{
     SourceFileFact, UnknownDirty,
 };
 
-pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
-
 object! {
     /// The facts of a reply.
     #[derive(schemars::JsonSchema)]
@@ -75,7 +67,7 @@ object! {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub source_call_candidates: Vec<SourceCallCandidate>,
         /// The producer's scope statement. A saved statement is not live authority.
-        #[serde(default, skip_serializing, deserialize_with = "present")]
+        #[serde(default, skip_serializing, deserialize_with = "crate::nullable::present")]
         pub scope_premise: Option<String>,
         /// Paths intentionally excluded from the linked collector's source scope.
         #[serde(skip)]
@@ -90,7 +82,7 @@ object! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub page_loads: Option<Vec<PageLoad>>,
         /// Compiler-resolved written sites. A saved inventory is an untrusted observation.
-        #[serde(default, skip_serializing, deserialize_with = "present")]
+        #[serde(default, skip_serializing, deserialize_with = "crate::nullable::present")]
         pub written_sites: Option<WrittenSites>,
         /// Compiler-observed indirect calls. An archive carries a claim about these calls.
         #[serde(default, skip_serializing_if = "Option::is_none")]

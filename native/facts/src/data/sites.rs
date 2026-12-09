@@ -47,7 +47,7 @@ facts_data! {
         /// The qualified names that it resolves to.
         [read] targets: Vec<String>,
         /// The exact target of the written operation when the producer proves it.
-        #[serde(deserialize_with = "crate::envelope::present")]
+        #[serde(deserialize_with = "crate::nullable::present")]
         #[schemars(with = "WrittenCallTarget")]
         [read skip] written_target: Option<WrittenCallTarget>,
     }

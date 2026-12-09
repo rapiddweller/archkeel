@@ -13,7 +13,6 @@ with exit 2; it never falls back and never reports success. Each exit code comes
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 import sys
@@ -248,7 +247,6 @@ def _write_github_summary(options: Options, document: Mapping[str, object]) -> N
 def _decide(options: Options, mode: OutputMode) -> int:
     """Verify with existing configuration only. Drafting belongs to `init`."""
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
-    options = copy.copy(options)
     binary = locate_core()
     if not options.config_given and not (project.path / project.config).exists():
         return _refused(
@@ -260,8 +258,7 @@ def _decide(options: Options, mode: OutputMode) -> int:
             "`archkeel explore --discovery --config PATH`.",
             project=project,
         )
-    options.config = project.config
-    return _scan(options, project, binary, mode)
+    return _scan(replace(options, config=project.config), project, binary, mode)
 
 
 def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot) -> int:

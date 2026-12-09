@@ -7,7 +7,9 @@
 use super::*;
 use crate::edges::tests::golden;
 use crate::gaps::Window;
+use crate::graph::Authority;
 use crate::ids::Table;
+use crate::settings::Settings;
 
 /// The golden graph: the first part.
 fn first() -> Graph {

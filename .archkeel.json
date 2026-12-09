@@ -56,7 +56,7 @@
         "report",
         "core"
       ],
-      "rationale": "A crate may use only crates of a lower layer. DRAFT: needs an architect decision: the old layer collector-entry is merged into collector, because one crate holds one layer now.",
+      "rationale": "Native crates follow nine directed architecture layers (collector-entry consolidated into collector). A crate may depend only on crates in the same or a lower layer with an explicit grant and without introducing a cycle.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -69,7 +69,7 @@
       "allowed_sources": [
         "native.archkeel_dart_grammar"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-dart-grammar owns compiling the bundled C Tree-sitter grammar during build.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -83,7 +83,7 @@
         "native.archkeel_store",
         "native.archkeel_wire"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-wire and native-store own gzip framing and bounded decompression of collector replies.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -96,7 +96,7 @@
       "allowed_sources": [
         "native.archkeel_rust_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-rust owns token-stream parsing for Rust macro and derive inspection.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -109,7 +109,7 @@
       "allowed_sources": [
         "native.archkeel_python_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-python owns Python AST inspection for deterministic Python evidence.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -122,7 +122,7 @@
       "allowed_sources": [
         "native.archkeel_python_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-python owns Python source parsing for deterministic Python evidence.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -135,7 +135,7 @@
       "allowed_sources": [
         "native.archkeel_python_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-python owns byte-offset span indexing paired with the Ruff Python parser.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -148,7 +148,7 @@
       "allowed_sources": [
         "native.archkeel_dart_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-dart owns YAML parsing of Dart package and pubspec manifests.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -166,7 +166,7 @@
         "native.archkeel_model",
         "native.archkeel_report"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only the crates that define or publish authoritative contract, fact, evaluation, model, report, and core wire schemas derive JSON Schema.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -190,7 +190,7 @@
         "native.archkeel_typescript_collector",
         "native.archkeel_wire"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Serialization derives belong on the crates that own authoritative wire, contract, fact, model, evaluation, collector, and report data types.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -214,7 +214,7 @@
         "native.archkeel_typescript_collector",
         "native.archkeel_wire"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "JSON encoding and decoding stay bounded to the declared native crates that parse or publish JSON wire documents and fixtures.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -229,7 +229,7 @@
         "native.archkeel_contract",
         "native.archkeel_facts"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Cryptographic SHA-256 digests are owned only by native-facts (evidence and source identity), native-contract (AD-359 isolated target digest), and native-build-support (build-tree digest).",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -242,7 +242,7 @@
       "allowed_sources": [
         "native.archkeel_rust_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-rust owns Rust syntax-tree parsing for deterministic Rust evidence.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -256,7 +256,7 @@
         "native.archkeel_collect",
         "native.archkeel_python_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-collect (scan configuration) and native-python (pyproject.toml discovery) own TOML parsing.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -270,7 +270,7 @@
         "native.archkeel_dart_collector",
         "native.archkeel_typescript_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-dart and native-typescript own Tree-sitter runtime parsing of source files.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -283,7 +283,7 @@
       "allowed_sources": [
         "native.archkeel_dart_grammar"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-dart-grammar owns the Tree-sitter language ABI binding for the bundled Dart grammar.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -296,7 +296,7 @@
       "allowed_sources": [
         "native.archkeel_typescript_collector"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-typescript owns the TypeScript and TSX Tree-sitter grammar.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -309,7 +309,7 @@
       "allowed_sources": [
         "native.archkeel_contract"
       ],
-      "rationale": "DRAFT: needs an architect decision. The allowed crates are the crates whose Cargo.toml declares this dependency. The old contract allowed named modules only; this rule allows each whole crate.",
+      "rationale": "Only native-contract owns Unicode identifier validation for contract grammar names.",
       "provenance": [
         "docs/architecture/native.md"
       ],
@@ -319,7 +319,7 @@
       "id": "EXTERNAL-COMPLETE",
       "kind": "complete_external_scope",
       "source": "native",
-      "rationale": "DRAFT: needs an architect decision. Each external import of the Rust workspace is named by one external rule.",
+      "rationale": "Every external crate imported by the Native workspace must be governed by an explicit external dependency rule.",
       "provenance": [
         "docs/architecture/native.md"
       ],

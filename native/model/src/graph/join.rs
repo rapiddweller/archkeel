@@ -21,11 +21,20 @@
 
 use std::collections::HashSet;
 
-use super::*;
-use crate::graph_join::{distinct_modules, JoinRefusal};
-use crate::imports::MacroBody;
-use crate::observed::Runtime;
 use archkeel_facts::envelope::{CollectionState, ScopeStates};
+
+use super::Graph;
+use crate::constructs::Constructs;
+use crate::cycles;
+use crate::door_reach::TrojanHorses;
+use crate::edges;
+use crate::graph_join::{distinct_modules, JoinRefusal};
+use crate::imports::{self, Import, MacroBody};
+use crate::modules;
+use crate::observed::{Observed, Runtime};
+use crate::reason::Reason;
+use crate::settings::Settings;
+use crate::topology;
 
 /// The worse of two collection states of one stream: a stream is complete only when every part covered it, and a
 /// stream that one part does not support is not supported for the system.

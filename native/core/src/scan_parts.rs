@@ -7,12 +7,15 @@
 //! This file collects the parts; the join is `Graph::join`, and every conformance decision is Eval's.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use archkeel_collect::ContractFiles;
+use archkeel_collect::{ContractFiles, Identity, Scanned};
 
-use super::*;
+use super::{decide, in_process, refused, ScanRequest, MAX_BYTES};
+use crate::contract::Usable;
 use crate::contract_operation::RepositoryReader;
-use crate::dual_run::{Collect, ExtraPart};
+use crate::dual_run::{Answered, Collect, ExtraPart};
+use crate::scan_contracts::{self, PreparedScan};
 
 /// Refuse the whole run by name: a missing or failed part is never a reduced scope.
 fn stopped(request: &ScanRequest, reason: &str) -> Result<Answered, crate::refusal::Error> {
