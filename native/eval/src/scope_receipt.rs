@@ -24,12 +24,12 @@ pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
 /// True when `gap` belongs to a profile in `evidence` (or has an unobserved source module that
 /// cannot be attributed to any excluded profile).
 pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap) -> bool {
+    if evidence.is_empty() {
+        return false;
+    }
     let graph = model.graph();
     if !graph.is_mixed() {
         return true;
-    }
-    if evidence.is_empty() {
-        return false;
     }
     let in_ev = |profile: &str| {
         evidence
@@ -42,6 +42,18 @@ pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap
         }
         None => true,
     }
+}
+
+/// True when `gap` is a legacy syntax-only target-less macro/derive gap (`source -> ""`) whose
+/// profile already supplies authoritative compiler `written_doors` for `rule` (AD-2406).
+fn superseded_syntax_gap(model: &Model, rule: &Rule, gap: &PairGap) -> bool {
+    if !gap.target.is_empty() {
+        return false;
+    }
+    model
+        .graph()
+        .evidence_of(&gap.source)
+        .is_some_and(|graph| crate::limits::written_doors_supersede_syntax(rule, graph))
 }
 
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
@@ -57,6 +69,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let held = pairs
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
+        .filter(|gap| !superseded_syntax_gap(model, rule, gap))
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
             if gap.execution {
@@ -69,14 +82,20 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
                 && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
                 && intersects(gap, &reading)
         });
+    let named_evidence: Vec<&Graph> = evidence
+        .iter()
+        .copied()
+        .filter(|graph| !crate::limits::written_doors_supersede_syntax(rule, graph))
+        .collect();
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
-        .then(|| open_sites(model, &reading))
+        .then(|| open_sites(model, &named_evidence, &reading))
         .into_iter()
         .flatten();
     let kept = hold(&reading, held, named);
     let dropped = pairs
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
+        .filter(|gap| !superseded_syntax_gap(model, rule, gap))
         .filter(|gap| pair_dropped(model, gap))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
@@ -91,15 +110,32 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
 /// An observed module edge does not prove the publication of a separate name.
 fn open_sites<'m>(
     model: &'m Model,
+    evidence: &[&'m Graph],
     reading: &'m Reads<'_>,
 ) -> impl Iterator<Item = (&'m str, &'m str)> {
     let components = model.components();
-    model
-        .graph()
-        .observed()
-        .named_sites()
+    let profiles: Vec<&str> = evidence
         .iter()
-        .filter_map(|((source, target), name_free)| {
+        .map(|graph| graph.settings().profile_name())
+        .collect();
+    let is_mixed = model.graph().is_mixed();
+    let empty = evidence.is_empty();
+    model.graph().observed().named_sites().iter().filter_map(
+        move |((source, target), name_free)| {
+            if empty {
+                return None;
+            }
+            if is_mixed {
+                let in_ev = |module: &str| {
+                    model
+                        .graph()
+                        .profile_of(module)
+                        .is_none_or(|p| profiles.contains(&p))
+                };
+                if !in_ev(source) && !in_ev(target) {
+                    return None;
+                }
+            }
             let owners = [owner_of(components, source), owner_of(components, target)];
             let relevant = match reading {
                 Reads::Interface => {
@@ -118,7 +154,8 @@ fn open_sites<'m>(
                 return None;
             }
             Some((source.as_str(), target.as_str()))
-        })
+        },
+    )
 }
 
 /// The scan proof of the model, checking `Layout::ProjectFiles` only on `evidence` (or every

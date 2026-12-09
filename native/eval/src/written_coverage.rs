@@ -46,22 +46,43 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
     let missing = || Cause::Receipt("Missing Rust written site coverage").into();
     if matches!(
         rule,
-        Rule::CompleteAssignment(_)
-            | Rule::RootLayout(_)
-            | Rule::FileSize(_)
+        Rule::FileSize(_)
             | Rule::ForbiddenConstruct(_)
             | Rule::LayerOrder(_)
             | Rule::SignatureConformity(_)
     ) {
         return Vec::new();
     }
+    let layout_scope = match rule {
+        Rule::CompleteAssignment(rule) => Some(rule.source().as_text()),
+        Rule::RootLayout(rule) => Some(rule.root().as_text()),
+        _ => None,
+    };
     let Some(doors) = graph.written_doors() else {
+        if layout_scope.is_some() {
+            return Vec::new();
+        }
         return (graph.observed().analysis().written_sites_required
             && graph.settings().producer() == Producer::Trusted)
             .then(missing)
             .into_iter()
             .collect();
     };
+    if let Some(scope) = layout_scope {
+        // Layout rules do not require compiler facts when not configured (`allow_build=false`);
+        // when compiler facts are present and complete (AD-2406), unbuilt non-platform cfg items
+        // and orphan files outside the module tree still hold.
+        if doors.unavailable().is_some() || !doors.complete() {
+            return Vec::new();
+        }
+        let unresolved = doors.unresolved().filter(|(cause, import)| {
+            matches!(
+                cause,
+                UnresolvedCause::OutsideConfiguration | UnresolvedCause::OutsideModuleTree
+            ) && in_scope(import.source_module(), scope)
+        });
+        return unresolved_reason(unresolved).into_iter().collect();
+    }
     let mut holds = Vec::new();
     match doors.unavailable() {
         Some(Unavailability::Failed { cause }) => holds.push(Cause::FactsFailed(cause).into()),
@@ -72,11 +93,18 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
         Rule::CompleteRequires(rule) => crate::requires::crossings(model, rule),
         Rule::InterfaceBoundary(rule) => crate::provider_door::interface_crossings(model, rule),
         _ => {
-            let unresolved = doors.unresolved().filter(|(_, import)| {
+            let unresolved = doors.unresolved().filter(|(cause, import)| {
                 let source = import.source_module();
                 match rule {
                     Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                        dependency_sides(rule)[0].matches(source)
+                        // AD-924: `source_symbol_only` checks written source names, not runtime
+                        // callback or generic execution dispatch.
+                        let execution_only = *rule.source_symbol_only()
+                            && matches!(
+                                cause,
+                                UnresolvedCause::GenericOrVirtual | UnresolvedCause::ClosureCall
+                            );
+                        !execution_only && dependency_sides(rule)[0].matches(source)
                     }
                     Rule::SiblingIsolation(rule) => rule
                         .members()

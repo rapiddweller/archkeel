@@ -71,6 +71,20 @@ pub(crate) fn write(
         analysis_pass,
         handovers: Vec::new(),
     };
+    for id in tcx.hir_crate_items(()).free_items() {
+        let item = tcx.hir_item(id);
+        if let ItemKind::Use(path, rustc_hir::UseKind::Single(ident)) = item.kind {
+            if !path.span.is_dummy() && !path.span.from_expansion() {
+                let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
+                walk.record_enum_route_direct(
+                    id.owner_id.def_id.to_def_id(),
+                    path,
+                    ident.name,
+                    &resolutions,
+                );
+            }
+        }
+    }
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);
     walk.bindings(
         CRATE_DEF_ID.to_def_id(),
@@ -233,7 +247,12 @@ impl<'tcx> Written<'_, 'tcx> {
                     }
                     enum_route = provider
                         .map(|module| (module, name, def))
-                        .or_else(|| self.enum_route(source, name, def).map(|(m, n)| (m, n, def)));
+                        .or_else(|| self.enum_route(source, name, def).map(|(m, n)| (m, n, def)))
+                        .or_else(|| {
+                            // A same-module enum (`use LocalEnum::{A, B}`) crosses no module boundary.
+                            let def_mod = module_of(self.tcx, def);
+                            (def_mod == module_of(self.tcx, source)).then_some((def_mod, name, def))
+                        });
                 }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
