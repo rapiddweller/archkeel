@@ -287,7 +287,9 @@ fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
         Some(SymbolCategory::TypeAlias) => EntityKind::TypeAlias,
         None => match &record.data {
             SymbolFact::StaticConstant(_) => EntityKind::Constant,
-            SymbolFact::DynamicBinding(_) => EntityKind::Binding,
+            // Re-export aliases (Python `__all__` / `as X`, TypeScript `export { X }`) are module bindings,
+            // not unknown kinds that invalidate the whole symbol table.
+            SymbolFact::DynamicBinding(_) | SymbolFact::Alias(_) => EntityKind::Binding,
             SymbolFact::Macro(_) => return None,
             other => parse(other.kind().as_str())?,
         },

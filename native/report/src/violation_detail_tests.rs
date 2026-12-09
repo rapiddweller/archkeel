@@ -20,6 +20,7 @@ fn private_import(symbol: Option<&str>) -> Violation {
         symbol: symbol.map(str::to_owned),
         source_component: "COMP-CLIENT".to_owned(),
         target_component: "COMP-SERVICE".to_owned(),
+        target_has_public: true,
     }
 }
 

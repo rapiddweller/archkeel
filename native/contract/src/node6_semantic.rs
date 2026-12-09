@@ -174,7 +174,7 @@ impl Holds<'_> {
     }
 }
 
-fn holds_of(parts: &Parts<'_>) -> Vec<Hold> {
+fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
     let mut holds = Holds {
         component: parts.id,
         list: Vec::new(),
@@ -189,6 +189,12 @@ fn holds_of(parts: &Parts<'_>) -> Vec<Hold> {
     }
     for data in parts.types {
         let name = data.name();
+        // SM15 forbids all member access on an opaque type; hold until member conformity checks it.
+        holds.field(
+            "DataType.kind",
+            matches!(data, DataType::Opaque { .. }) && has_consumer,
+            name,
+        );
         holds.field(
             "DataType.fields",
             matches!(data, DataType::Record { .. }),
@@ -235,9 +241,13 @@ fn holds_of(parts: &Parts<'_>) -> Vec<Hold> {
 
 /// The holds of every node of the tree.
 pub(crate) fn holds(entries: &[Entry<'_>]) -> Vec<Hold> {
-    entries
+    let all: Vec<Parts<'_>> = entries.iter().map(|entry| parts(entry.node)).collect();
+    let consumed: BTreeSet<&str> = all
         .iter()
-        .flat_map(|entry| holds_of(&parts(entry.node)))
+        .flat_map(|node| node.requires.iter().map(|grant| grant.component.as_str()))
+        .collect();
+    all.iter()
+        .flat_map(|node| holds_of(node, consumed.contains(node.id)))
         .collect()
 }
 

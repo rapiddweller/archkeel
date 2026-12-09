@@ -16704,6 +16704,18 @@
             "null"
           ]
         },
+        "observed_binding": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contract_declaration": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "cause": {
           "type": "string"
         },
@@ -16765,6 +16777,8 @@
         "target_component",
         "source",
         "target",
+        "observed_binding",
+        "contract_declaration",
         "cause",
         "evidence",
         "locations",

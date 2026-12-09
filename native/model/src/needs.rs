@@ -18,6 +18,8 @@ pub enum Need {
     UmlTarget,
     /// The contract has an `unused_public` rule: the core reads the public items (AD-670).
     UnusedPublic,
+    /// The contract has an `interface_boundary` rule: the core reads public items for undeclared definitions.
+    InterfaceBoundary,
     /// The contract has a `signature_conformity` rule: the core reads the signatures of the symbols.
     SignatureConformity,
 }
@@ -27,7 +29,7 @@ impl Need {
     fn symbols(self) -> bool {
         match self {
             Need::UmlTarget | Need::SignatureConformity => true,
-            Need::UnusedPublic => false,
+            Need::UnusedPublic | Need::InterfaceBoundary => false,
         }
     }
 }
@@ -54,5 +56,6 @@ impl Needs {
     /// True when the run reads the public module-level items (AD-670).
     pub fn published(&self) -> bool {
         self.reasons.contains(&Need::UnusedPublic)
+            || self.reasons.contains(&Need::InterfaceBoundary)
     }
 }

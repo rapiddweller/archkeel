@@ -216,6 +216,7 @@ fn direction_record(violation: &Violation) -> Value {
             symbol,
             source_component,
             target_component,
+            ..
         } => interface_record(
             [id, rule],
             cited,

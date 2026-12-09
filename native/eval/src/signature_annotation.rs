@@ -20,6 +20,8 @@ pub struct MismatchedSignature {
     pub component: String,
     /// The declared operation.
     pub operation: String,
+    /// The declared binding of the operation, e.g. `billing.api:charge`, when present.
+    pub binding: Option<String>,
     /// The place of the difference: a parameter, `parameters`, `return` or `async`.
     pub place: String,
     /// The declared form, as text.

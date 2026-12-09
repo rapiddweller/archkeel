@@ -138,12 +138,14 @@ impl Usable {
             .map(archkeel_contract::kind_of)
             .collect();
         let published = kinds.contains(&RuleKind::UnusedPublic);
+        let interface = kinds.contains(&RuleKind::InterfaceBoundary);
         let signatures = kinds.contains(&RuleKind::SignatureConformity);
         Needs::from_reasons(
             target
                 .then_some(Need::UmlTarget)
                 .into_iter()
                 .chain(published.then_some(Need::UnusedPublic))
+                .chain(interface.then_some(Need::InterfaceBoundary))
                 .chain(signatures.then_some(Need::SignatureConformity)),
         )
     }

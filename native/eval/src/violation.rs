@@ -152,6 +152,8 @@ pub enum Violation {
         source_component: String,
         /// The component of the imported module.
         target_component: String,
+        /// True when the target component declares a public interface (`public` / `provides`).
+        target_has_public: bool,
     },
     /// A re-export that publishes a name outside its package which the component of its module
     /// does not list in `public` (AD-608).
@@ -440,18 +442,6 @@ impl Violation {
         }
     }
 
-    pub(crate) fn private_import(rule: &str, components: [&str; 2], import: &Import) -> Self {
-        let (id, rule, cited) = Cited::of(rule, import);
-        let [source_component, target_component] = components.map(str::to_owned);
-        Self::PrivateImport {
-            id,
-            rule,
-            cited,
-            source_component,
-            target_component,
-            symbol: import.symbol().map(str::to_owned),
-        }
-    }
     pub(crate) fn publication(rule: &str, component: &str, name: &str, import: &Import) -> Self {
         let (_, rule, cited) = Cited::of(rule, import);
         let id = stable_id(

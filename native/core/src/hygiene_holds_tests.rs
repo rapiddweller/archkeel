@@ -188,3 +188,27 @@ fn signature_conformity_keeps_s8_hold_for_errors_and_uncovered_async_operations(
         ["hygiene:S8 signature conformity:.archkeel.json"]
     );
 }
+
+/// CE2/CE3: an `opaque` type on a consumed provider holds `S8 member conformity` (UNKNOWN, never PASS).
+/// Negative control: an `opaque` type with no consumer grant adds no member-conformity hold.
+#[test]
+fn opaque_type_with_consumer_grant_emits_s8_member_conformity_hold() {
+    let mut eval = node("eval");
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
+    eval["types"] =
+        json!([{"kind": "opaque", "name": "Receipt", "binding": "archkeel_eval:Receipt"}]);
+
+    let consumed = usable(core_requiring_eval(false), eval.clone());
+    assert_eq!(
+        hold_rows(&consumed),
+        ["hygiene:S8 member conformity:.archkeel.json"]
+    );
+    let reason = &found(&consumed).rules["hygiene:S8 member conformity:.archkeel.json"];
+    assert!(
+        matches!(reason, Reason::Unsupported(Unsupported::Hygiene(codes)) if *codes == "S8 member conformity"),
+        "{reason:?}"
+    );
+
+    let unconsumed = usable(node("core"), eval);
+    assert!(hold_rows(&unconsumed).is_empty(), "{:?}", unconsumed.holds);
+}

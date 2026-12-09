@@ -6,6 +6,7 @@
 //! the collector measured. Eval compares the written text. It does not prove run-time types.
 
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
+use archkeel_facts::envelope::Profile;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
@@ -57,6 +58,7 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
                     rule: id.to_owned(),
                     component: related.declared.component.clone(),
                     operation: operation.clone(),
+                    binding: related.declared.binding.clone(),
                     place,
                     declared,
                     observed,
@@ -65,8 +67,9 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
             )));
         }
         if !found.unmeasured.is_empty() {
+            let prefix = unmeasured_prefix(model, related.declared.binding.as_deref());
             let detail = format!(
-                "Python signature text not compared for {}.{operation}: {} (errors are not compared)",
+                "{prefix} for {}.{operation}: {} (errors are not compared)",
                 related.declared.component,
                 found.unmeasured.join("; ")
             );
@@ -79,6 +82,27 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
         }
     }
     check
+}
+
+fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
+    let profile_name = binding
+        .and_then(|value| value.split(':').next())
+        .and_then(|module| model.graph().profile_of(module))
+        .or_else(|| {
+            let names = model.graph().profile_names();
+            let first = *names.first()?;
+            names.iter().all(|name| *name == first).then_some(first)
+        });
+    let language = profile_name.and_then(|name| {
+        Profile::ALL
+            .iter()
+            .find(|profile| profile.as_str() == name)
+            .map(|profile| profile.display_name())
+    });
+    match language {
+        Some(name) => format!("{name} signature text not compared"),
+        None => "Signature text not compared".to_owned(),
+    }
 }
 
 fn of(related: &RelatedSignature<'_>) -> Found {
@@ -321,5 +345,58 @@ mod tests {
                 GapKind::SignatureUnmeasured
             );
         }
+    }
+
+    #[test]
+    fn rust_unmeasured_signature_hold_uses_rust_wording_not_python() {
+        use archkeel_contract::testing::{node, tree};
+        use archkeel_facts::envelope::Profile;
+        use archkeel_model::{Graph, Model, Producer, Settings};
+        use serde_json::json;
+
+        use crate::evidence_scope_tests::{base_reply, CONTRACT_PATH};
+        use crate::rule_kind_tests::rule;
+
+        let mut root = node("sys");
+        root["rules"] = json!([rule("SIG", "signature_conformity", json!({}))]);
+        let mut provider = node("provider");
+        provider["provides"] = json!([{
+            "id": "api",
+            "operations": [{
+                "name": "charge",
+                "binding": "native.provider:charge",
+                "signature": {"parameters": [], "returns": "bool"}
+            }]
+        }]);
+        let root_bytes = root.to_string().into_bytes();
+        let built = tree(&[("", root), ("crates/provider", provider)]).expect("tree");
+        let reply = base_reply(
+            Profile::Rust,
+            "crates",
+            &[(
+                "FILE-lib",
+                "crates/provider/src/lib.rs",
+                "native.provider",
+                "native",
+            )],
+        );
+        let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+        let settings = Settings::new(
+            "native".to_owned(),
+            Profile::Rust.as_str().to_owned(),
+            Vec::new(),
+        )
+        .with_roots(vec!["crates".to_owned()])
+        .with_producer(Producer::Trusted)
+        .with_contract_source(CONTRACT_PATH, &root_bytes);
+        let graph = Graph::derive(&ingested, settings).expect("graph");
+        let model = Model::of_directories(built.comparison(), graph, None)
+            .map_err(|r| r.1)
+            .expect("model");
+        let checked = super::check("SIG", &model);
+        assert_eq!(checked.holds.len(), 1);
+        let text = checked.holds[0].to_string();
+        assert!(text.contains("Rust signature text not compared"), "{text}");
+        assert!(!text.contains("Python"), "{text}");
     }
 }

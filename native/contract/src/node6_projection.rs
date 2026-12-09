@@ -94,7 +94,8 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("ResultOf.result", SIGNATURE),
     ("Tuple.tuple", SIGNATURE),
     ("DataType.binding", Fate::Projected),
-    ("DataType.kind", Fate::Projected),
+    // `DataType.kind` carries the normative `opaque` member-access rule (SM15), which Eval does not check yet.
+    ("DataType.kind", MEMBER),
     ("DataType.lifecycle", Fate::Projected),
     ("DataType.name", Fate::Projected),
     ("DataType.fields", MEMBER),

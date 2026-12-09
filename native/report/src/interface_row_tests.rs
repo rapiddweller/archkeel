@@ -22,6 +22,7 @@ fn an_interface_failure_keeps_its_import_evidence_and_components() {
         symbol: Some("_hidden".into()),
         source_component: "client".into(),
         target_component: "service".into(),
+        target_has_public: true,
     };
     let row = super::row(&violation);
     assert_eq!(row["area"], "api_surface");

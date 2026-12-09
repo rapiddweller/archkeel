@@ -7,6 +7,9 @@
 use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, Violation};
 use serde::Serialize;
 
+#[path = "violation_refs.rs"]
+mod refs;
+
 /// One violation row. `source` and `target` are the baseline key (AD-546):
 /// for a cycle the sorted members joined by ` -> ` and the first member, as before #1657. That
 /// text is no path; `members` and `path` (AD-786) name the set and the closed path of a cycle.
@@ -43,6 +46,12 @@ pub(crate) struct ViolationDetail {
     /// last step ends at the first member. Empty only when the members have no closed path.
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<Vec<PathStep>>,
+    /// The exact observed symbol or module binding, carried to `verification.findings`.
+    #[serde(skip)]
+    observed_binding: Option<String>,
+    /// The authoritative contract declaration reference, carried to `verification.findings`.
+    #[serde(skip)]
+    contract_declaration: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -89,6 +98,9 @@ impl ViolationDetail {
             self.target_component.as_deref(),
         )
     }
+    pub(super) fn target_component(&self) -> Option<&str> {
+        self.target_component.as_deref()
+    }
     pub(crate) fn ends(&self) -> (&str, Option<&str>) {
         (&self.source, self.target.as_deref())
     }
@@ -100,6 +112,12 @@ impl ViolationDetail {
     }
     pub(crate) fn origin(&self) -> serde_json::Value {
         serde_json::to_value(&self.evidence_origin).unwrap_or(serde_json::Value::Null)
+    }
+    pub(crate) fn observed_binding(&self) -> Option<&str> {
+        self.observed_binding.as_deref()
+    }
+    pub(crate) fn contract_declaration(&self) -> Option<&str> {
+        self.contract_declaration.as_deref()
     }
 }
 
@@ -147,28 +165,28 @@ fn detail(
 
 impl ViolationDetail {
     pub(crate) fn unapproved_window(window: &archkeel_model::Window) -> Self {
-        let mut row = detail(
+        let mut row = Self::observed_fact(
+            vec![],
             window.id.clone(),
             None,
             "runtime window is not approved",
             &window.evidence,
         );
         row.window_id = Some(window.id.clone());
-        row.evidence_origin = FindingOrigin::Observed;
-        match &window.origin {
-            archkeel_model::WindowOrigin::Gap { id }
-            | archkeel_model::WindowOrigin::DynamicImport { id }
-            | archkeel_model::WindowOrigin::PageWrite { id } => row.fact_ids.push(id.clone()),
-            archkeel_model::WindowOrigin::IndirectCall { .. } => {}
+        if let archkeel_model::WindowOrigin::Gap { id }
+        | archkeel_model::WindowOrigin::DynamicImport { id }
+        | archkeel_model::WindowOrigin::PageWrite { id } = &window.origin
+        {
+            row.fact_ids.push(id.clone());
         }
         row
     }
 
     pub(crate) fn fixed_runtime_load(load: &archkeel_model::FixedRuntimeLoad) -> Self {
         Self {
-            fact_ids: vec![load.import_fact_id.as_str().to_owned()],
-            evidence_origin: FindingOrigin::Observed,
-            ..detail(
+            observed_binding: Some(load.target.clone()),
+            ..Self::observed_fact(
+                vec![load.import_fact_id.as_str().to_owned()],
                 load.source.clone(),
                 Some(load.target.clone()),
                 "write a plain import",
@@ -206,12 +224,15 @@ impl ViolationDetail {
 
     /// The evidence of one differing assessment of a UML target row (AD-494).
     pub(crate) fn uml(diff: &archkeel_eval::UmlDiff) -> Self {
-        detail(
-            diff.subject.clone(),
-            Some(diff.fact.clone()),
-            diff.cause,
-            &diff.evidence,
-        )
+        Self {
+            observed_binding: Some(diff.subject.clone()),
+            ..detail(
+                diff.subject.clone(),
+                Some(diff.fact.clone()),
+                diff.cause,
+                &diff.evidence,
+            )
+        }
     }
 
     /// A direct import, or an indirect chain (AD-1085): `cited` holds its two ends, which the
@@ -249,17 +270,14 @@ impl ViolationDetail {
         }
     }
 
-    fn outside_root(root: &str, child: &str, evidence: &String) -> Self {
-        detail(
-            root.to_owned(),
-            Some(child.to_owned()),
-            "child outside root layout",
-            std::slice::from_ref(evidence),
-        )
-    }
-
-    fn signature(row: &archkeel_eval::MismatchedSignature) -> Self {
+    fn signature(
+        row: &archkeel_eval::MismatchedSignature,
+        component_id: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let owner = component_id(&row.component).unwrap_or_else(|| row.component.clone());
         Self {
+            source_component: Some(owner.clone()),
+            target_component: Some(owner),
             evidence_origin: FindingOrigin::Observed,
             ..detail(
                 format!("{}.{}", row.component, row.operation),
@@ -270,14 +288,6 @@ impl ViolationDetail {
                 "Python signature text compared (errors are not compared): it differs from the declared signature",
                 &row.evidence,
             )
-        }
-    }
-
-    fn file_size(path: &str, lines: u64) -> Self {
-        Self {
-            line_count: Some(lines),
-            evidence_origin: FindingOrigin::Observed,
-            ..detail(path.to_owned(), None, "file exceeds its line limit", &[])
         }
     }
 
@@ -299,10 +309,49 @@ impl ViolationDetail {
         }
     }
 
+    fn component_cited(
+        cause: &'static str,
+        cited: &Cited,
+        symbol: Option<&str>,
+        [src, dst]: [&str; 2],
+        component_id: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let mut row = Self::cited(cause, cited);
+        row.source_component = component_id(src);
+        row.target_component = component_id(dst);
+        if let Some(name) = symbol {
+            row.target = Some(format!("{}:{name}", cited.target_module));
+        }
+        row
+    }
+
+    fn observed_fact(
+        fact_ids: Vec<String>,
+        source: String,
+        target: Option<String>,
+        cause: &'static str,
+        evidence: &[String],
+    ) -> Self {
+        Self {
+            fact_ids,
+            evidence_origin: FindingOrigin::Observed,
+            ..detail(source, target, cause, evidence)
+        }
+    }
+
     pub(crate) fn of(violation: &Violation, component_id: impl Fn(&str) -> Option<String>) -> Self {
         let mut row = match violation {
-            Violation::FileSize(row) => Self::file_size(&row.path, row.lines),
-            Violation::SignatureMismatch(row) => Self::signature(row),
+            Violation::FileSize(row) => Self {
+                line_count: Some(row.lines),
+                ..Self::observed_fact(
+                    vec![],
+                    row.path.clone(),
+                    None,
+                    "file exceeds its line limit",
+                    &[],
+                )
+            },
+            Violation::SignatureMismatch(row) => Self::signature(row, &component_id),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
             Violation::Undeclared { cited, .. } => {
@@ -316,48 +365,44 @@ impl ViolationDetail {
                 source_component,
                 target_component,
                 ..
-            } => {
-                let mut row = Self::cited(Violation::requires_cause(*has_grant), cited);
-                row.source_component = component_id(source_component);
-                row.target_component = component_id(target_component);
-                if let (true, Some(name)) = (*has_grant, symbol) {
-                    row.target = Some(format!("{}:{name}", cited.target_module));
-                }
-                row
-            }
+            } => Self::component_cited(
+                Violation::requires_cause(*has_grant),
+                cited,
+                (*has_grant).then_some(symbol.as_deref()).flatten(),
+                [source_component, target_component],
+                &component_id,
+            ),
             Violation::Unassigned {
                 name,
                 evidence,
                 fact_id,
                 ..
-            } => Self {
-                fact_ids: vec![fact_id.clone()],
-                evidence_origin: FindingOrigin::Observed,
-                ..detail(
-                    name.clone(),
-                    None,
-                    "module has no unique owner",
-                    std::slice::from_ref(evidence),
-                )
-            },
+            } => Self::observed_fact(
+                vec![fact_id.clone()],
+                name.clone(),
+                None,
+                "module has no unique owner",
+                std::slice::from_ref(evidence),
+            ),
             Violation::NotAllowedChild {
                 root,
                 child,
                 evidence,
                 fact_id,
                 ..
-            } => Self {
-                fact_ids: vec![fact_id.clone()],
-                evidence_origin: FindingOrigin::Observed,
-                ..Self::outside_root(root, child, evidence)
-            },
-            Violation::OuterLayer(layer) => Self::layer(layer, component_id),
+            } => Self::observed_fact(
+                vec![fact_id.clone()],
+                root.clone(),
+                Some(child.clone()),
+                "child outside root layout",
+                std::slice::from_ref(evidence),
+            ),
+            Violation::OuterLayer(layer) => Self::layer(layer, &component_id),
             Violation::Cycle(cycle) => Self::cycle(cycle),
             Violation::Construct(row) => Self {
-                fact_ids: row.facts.clone(),
                 provenance: row.provenance.clone(),
-                evidence_origin: FindingOrigin::Observed,
-                ..detail(
+                ..Self::observed_fact(
+                    row.facts.clone(),
                     format!("{} ({})", row.owner, row.construct),
                     None,
                     "forbidden construct",
@@ -365,16 +410,13 @@ impl ViolationDetail {
                 )
             },
             // AD-670: the source is the module, the target the item in the form `module:name`.
-            Violation::UnusedPublic(row) => Self {
-                fact_ids: vec![row.fact_id.as_str().to_owned()],
-                evidence_origin: FindingOrigin::Observed,
-                ..detail(
-                    row.module.clone(),
-                    Some(format!("{}:{}", row.module, row.name)),
-                    "public name that no other component uses",
-                    &row.evidence,
-                )
-            },
+            Violation::UnusedPublic(row) => Self::observed_fact(
+                vec![row.fact_id.as_str().to_owned()],
+                row.module.clone(),
+                Some(format!("{}:{}", row.module, row.name)),
+                "public name that no other component uses",
+                &row.evidence,
+            ),
             // AD-428: the target names the imported symbol in the selector form `module:name`.
             Violation::PrivateImport {
                 cited,
@@ -382,15 +424,13 @@ impl ViolationDetail {
                 source_component,
                 target_component,
                 ..
-            } => {
-                let mut row = Self::cited("missing provider publication", cited);
-                row.source_component = component_id(source_component);
-                row.target_component = component_id(target_component);
-                if let Some(name) = symbol {
-                    row.target = Some(format!("{}:{name}", cited.target_module));
-                }
-                row
-            }
+            } => Self::component_cited(
+                "missing provider publication",
+                cited,
+                symbol.as_deref(),
+                [source_component, target_component],
+                &component_id,
+            ),
             // AD-608: the target is the published name in the selector form `module:name`.
             Violation::Publication(found) => Self {
                 target: Some(format!("{}:{}", found.cited.source_module, found.name)),
@@ -399,6 +439,7 @@ impl ViolationDetail {
             },
         };
         row.id = Some(violation.id().to_owned());
+        (row.observed_binding, row.contract_declaration) = refs::of(violation, &row);
         row
     }
 

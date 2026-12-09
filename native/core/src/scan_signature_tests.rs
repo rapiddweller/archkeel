@@ -33,10 +33,20 @@ fn put(root: &std::path::Path, path: &str, value: &Value) {
 
 /// `lib` declares `api.decide` bound to `app.lib.impl:decide`; `cli` may call it. `code` is `impl.py`.
 fn plant(name: &str, code: &str, signature: &Value, rule: bool) -> Value {
-    plant_at(name, code, signature, (rule, "app.lib.impl:decide"))
+    plant_with(name, code, signature, (rule, "app.lib.impl:decide"), false)
 }
 
 fn plant_at(name: &str, code: &str, signature: &Value, (rule, binding): (bool, &str)) -> Value {
+    plant_with(name, code, signature, (rule, binding), false)
+}
+
+fn plant_with(
+    name: &str,
+    code: &str,
+    signature: &Value,
+    (rule, binding): (bool, &str),
+    with_order_type: bool,
+) -> Value {
     let root = fixture_repository(name, "e2e-v6-python");
     fs::write(
         root.join("archkeel.toml"),
@@ -56,7 +66,9 @@ fn plant_at(name: &str, code: &str, signature: &Value, (rule, binding): (bool, &
     shop["rules"] = json!(rules);
     put(&root, ".archkeel.json", &shop);
     let mut lib = node("lib");
-    lib["types"] = json!([{"kind": "opaque", "name": "Order"}]);
+    if with_order_type {
+        lib["types"] = json!([{"kind": "opaque", "name": "Order"}]);
+    }
     lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": binding, "signature": signature}]}]);
     put(&root, "src/app/lib/.archkeel.json", &lib);
     let mut cli = node("cli");
@@ -82,7 +94,13 @@ fn declared() -> Value {
 fn a_declared_named_type_is_unknown_even_when_the_annotation_has_its_name() {
     let signature = json!({"parameters": [{"name": "amount", "type": "Order"}], "returns": "bool"});
     let code = "class Order:\n    pass\n\n\ndef decide(amount: Order) -> bool:\n    return True\n";
-    let frame = plant("sig-named", code, &signature, true);
+    let frame = plant_with(
+        "sig-named",
+        code,
+        &signature,
+        (true, "app.lib.impl:decide"),
+        true,
+    );
     assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
     assert!(frame["rule_holds"]["SIG"]
         .to_string()
@@ -338,5 +356,138 @@ fn an_instance_method_without_positional_receiver_reports_receiver_not_measured(
     assert!(
         hold.contains("receiver not measured") && hold.contains("signature.unmeasured"),
         "{hold}"
+    );
+}
+
+fn python_repo(name: &str, rules: Value, lib: Value, cli_code: &str) -> super::tests::Scratch {
+    let root = fixture_repository(name, "e2e-v6-python");
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
+    let mut shop = node("app");
+    shop["rules"] = rules;
+    put(&root, ".archkeel.json", &shop);
+    put(&root, "src/app/lib/.archkeel.json", &lib);
+    let mut cli = node("cli");
+    cli["requires"] =
+        json!([{"component": "lib", "rationale": "Call decide.", "through": ["api.decide"]}]);
+    put(&root, "src/app/cli/.archkeel.json", &cli);
+    fs::write(root.join("src/app/cli/main.py"), cli_code).unwrap();
+    root
+}
+
+/// CE3 (Python): an `opaque` type on a provider with a consumer grant MUST hold `S8 member conformity`
+/// (UNKNOWN, never PASS), even when the consumer accesses members without `grant.uses`.
+#[test]
+fn ce3_python_opaque_type_with_consumer_grant_returns_unknown_never_pass() {
+    let rules = json!([{"id": "REQUIRES", "kind": "complete_requires",
+        "rationale": "Use only what is granted.", "provenance": ["docs/architecture.md"], "decided_by": "architect"}]);
+    let mut lib = node("lib");
+    lib["types"] =
+        json!([{"kind": "opaque", "name": "Receipt", "binding": "app.lib.impl:Receipt"}]);
+    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide"}]}]);
+    let root = python_repo(
+        "ce3-opaque",
+        rules,
+        lib,
+        "from app.lib.impl import decide\n\n\ndef run() -> str:\n    r = decide()\n    return r.secret_token + r.audit_dump()\n",
+    );
+    fs::write(
+        root.join("src/app/lib/impl.py"),
+        "class Receipt:\n    secret_token: str = 's'\n    def audit_dump(self) -> str:\n        return self.secret_token\n\n\ndef decide() -> Receipt:\n    return Receipt()\n",
+    )
+    .unwrap();
+    let res = frame(&request(&root)).0;
+    assert_eq!(res["status"], "UNKNOWN", "{}", summary(&res));
+    assert!(
+        res["unsupported"]["rules"]
+            .get("hygiene:S8 member conformity:.archkeel.json")
+            .is_some(),
+        "{}",
+        summary(&res)
+    );
+}
+
+/// CE4A & CE4B (Python): unimported `def secret_refund()` in a public module and `__all__` exports
+/// FAIL `BOUNDARY`, while `__all__` in `__init__.py` does NOT break `SIG`, and `SIG` findings carry
+/// owning component, `observed_binding`, and `contract_declaration`.
+#[test]
+fn ce4_python_undeclared_direct_public_def_and_all_reexports_preserve_sigs() {
+    let rules = json!([
+        {"id": "REQUIRES", "kind": "complete_requires", "rationale": "Use only what is granted.",
+         "provenance": ["docs/architecture.md"], "decided_by": "architect"},
+        {"id": "BOUNDARY", "kind": "interface_boundary", "rationale": "Only declared public API.",
+         "provenance": ["docs/architecture.md"], "decided_by": "architect"},
+        {"id": "SIG", "kind": "signature_conformity", "rationale": "Signatures match.",
+         "provenance": ["docs/architecture.md"], "decided_by": "architect"}
+    ]);
+    let mut lib = node("lib");
+    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide", "signature": declared()}]}]);
+    let root = python_repo(
+        "ce4-py-boundary-sigs",
+        rules,
+        lib,
+        "from app.lib.impl import decide\n\n\ndef run(amount: int) -> bool:\n    return decide(amount)\n",
+    );
+    fs::write(
+        root.join("src/app/lib/__init__.py"),
+        "from app.lib.impl import decide, secret_refund\n__all__ = ['decide', 'secret_refund']\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app/lib/impl.py"),
+        format!("{VALID}\n\ndef secret_refund() -> int:\n    return 42\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app/lib/internal.py"),
+        "def internal_helper() -> int:\n    return 1\n",
+    )
+    .unwrap();
+    let res = frame(&request(&root)).0;
+    assert_eq!(verdict(&res, "SIG"), "PASS", "{}", summary(&res));
+    assert_eq!(verdict(&res, "BOUNDARY"), "FAIL", "{}", summary(&res));
+    let findings = res["verification"]["findings"].as_array().unwrap();
+    assert!(
+        findings.iter().any(|f| f["rule"] == "BOUNDARY"
+            && f["observed_binding"] == "app.lib.impl:secret_refund"
+            && f["contract_declaration"] == "component:lib#provides"
+            && f["source_component"] == "lib"),
+        "{findings:?}"
+    );
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["observed_binding"] == "app.lib.internal:internal_helper"),
+        "{findings:?}"
+    );
+    // SIG mismatch keeps owning component, `observed_binding`, and `contract_declaration`.
+    fs::write(
+        root.join("src/app/lib/impl.py"),
+        "def decide(amount: str, note: str | None = None) -> bool:\n    return True\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app/lib/__init__.py"),
+        "from app.lib.impl import decide\n__all__ = ['decide']\n",
+    )
+    .unwrap();
+    let bad = frame(&request(&root)).0;
+    assert_eq!(verdict(&bad, "SIG"), "FAIL", "{}", summary(&bad));
+    let sig: Vec<&Value> = bad["verification"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"] == "SIG")
+        .collect();
+    assert_eq!(sig.len(), 1, "{sig:?}");
+    assert_eq!(sig[0]["source_component"], "lib");
+    assert_eq!(sig[0]["target_component"], "lib");
+    assert_eq!(sig[0]["observed_binding"], "app.lib.impl:decide");
+    assert_eq!(
+        sig[0]["contract_declaration"],
+        "component:lib#provides.api.decide"
     );
 }

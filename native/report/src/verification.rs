@@ -38,7 +38,9 @@
 //!
 //! Finding: `id` (string, the violation id), `rule` (string), `status` (`"FAIL"`),
 //! `source_component` and `target_component` (string or null), `source` (string, the module),
-//! `target` (string or null), `cause` (string), `evidence` (array of evidence ids),
+//! `target` (string or null), `observed_binding` (string or null, the exact observed symbol or
+//! module binding), `contract_declaration` (string or null, the authoritative relevant contract
+//! declaration reference), `cause` (string), `evidence` (array of evidence ids),
 //! `locations` (array of `{path: string, line: integer, column: integer, end_line: integer}`,
 //! resolved from the frame key `locations`), `origin` (the evidence origin word),
 //! `rationale` (string or null, as in `rules`), `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean), `declared_by` (array of declaration ids, from `fail_from_declared_reach`), `members` (array of string or null, the sorted members of a cycle), `path` (array of Step; empty without a cycle or a chain).
@@ -299,6 +301,8 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         target_component: target_component.map(str::to_owned),
         source,
         target,
+        observed_binding: row.observed_binding().map(str::to_owned),
+        contract_declaration: row.contract_declaration().map(str::to_owned),
         cause: row.cause().to_owned(),
         evidence: row.evidence().to_vec(),
         locations: row

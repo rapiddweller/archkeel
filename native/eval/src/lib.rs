@@ -294,7 +294,7 @@ fn outcome(
             assignment::check(id, source, model).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
-        Rule::InterfaceBoundary(rule) => interface::check(id, rule, model).into(),
+        Rule::InterfaceBoundary(rule) => interface::check(id, rule, model),
         Rule::ExternalDependencyScope(rule) => {
             let (violations, unused) = external::dependency_scope(id, rule, model);
             unused_allowances = unused;

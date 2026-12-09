@@ -168,6 +168,8 @@ pub(super) struct Finding {
     pub(super) target_component: Option<String>,
     pub(super) source: String,
     pub(super) target: Option<String>,
+    pub(super) observed_binding: Option<String>,
+    pub(super) contract_declaration: Option<String>,
     pub(super) cause: String,
     pub(super) evidence: Vec<String>,
     pub(super) locations: Vec<Located>,
