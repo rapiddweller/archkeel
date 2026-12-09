@@ -49,7 +49,7 @@ fn flat(
     let settings = shop_settings()
         .with_roots(roots.split(',').map(str::to_owned).collect())
         .with_contract_source(".archkeel.json", source.as_bytes());
-    let Ok(model) = archkeel_model::Model::derive(&contract, &reply, settings) else {
+    let Ok(model) = crate::tests::derive_model(&contract, &reply, settings) else {
         return ("MODEL".to_owned(), Vec::new());
     };
     let outcomes = crate::evaluate(&model, None);

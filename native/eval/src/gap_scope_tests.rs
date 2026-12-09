@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::Verdict;
-use archkeel_model::{Cause, Model, Reason, Settings};
+use archkeel_model::{Cause, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::direction_tests::{both, point, unchanged, MAIN, PAGE_IMPORT};
@@ -41,7 +41,7 @@ pub(crate) fn run(
     } else {
         reply
     };
-    let model = Model::derive(&contract, &reply, settings).ok()?;
+    let model = crate::tests::derive_model(&contract, &reply, settings).ok()?;
     let rules = evaluate(&model, None)
         .iter()
         .map(|outcome| {

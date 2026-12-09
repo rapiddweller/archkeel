@@ -52,7 +52,7 @@ fn rust_single_graph(
     .with_roots(roots)
     .with_producer(producer)
     .with_contract_source(CONTRACT_PATH, canonical);
-    Graph::derive(&ingested, settings).expect("rust graph derives")
+    crate::tests::derive_graph(&ingested, settings).expect("rust graph derives")
 }
 
 #[test]
@@ -231,7 +231,7 @@ fn evaluate_mixed_custom_rust(
     .with_roots(vec!["py".to_owned()])
     .with_producer(Producer::Trusted)
     .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let py_g = Graph::derive(&py_ingested, py_settings).expect("py graph");
+    let py_g = crate::tests::derive_graph(&py_ingested, py_settings).expect("py graph");
     let rs_g = rust_single_graph(
         &[("FILE-rs-a", "rs/lib.rs", "native.crate_a", "native")],
         vec!["rs".to_owned()],
@@ -328,7 +328,7 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
     .with_roots(vec!["py".to_owned()])
     .with_producer(Producer::Trusted)
     .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let py_g = Graph::derive(&py_ingested, py_settings).expect("py graph");
+    let py_g = crate::tests::derive_graph(&py_ingested, py_settings).expect("py graph");
     let rs_g = rust_graph(
         &RustOpts {
             coverage_gap: true,

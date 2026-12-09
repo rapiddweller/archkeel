@@ -83,14 +83,26 @@ fn anchor_is(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
             .is_none_or(|hash| horse.statement == Some(hash))
 }
 
+/// Inputs for matching a trojan horse reach declaration against observed sites.
+#[derive(Clone, Copy)]
+pub struct ReachQuery<'a, 'd, 'f> {
+    /// The observed trojan horse sites.
+    pub horses: &'a [TrojanHorse<'f>],
+    /// The reach declaration being matched.
+    pub declaration: &'d Declaration,
+    /// The parsed trojan horse form, when the declaration names one.
+    pub form: Option<TrojanHorseForm>,
+}
+
 /// The legacy reach candidates (AD-664, AD-1052, AD-1480). With a `scope`, use the line hint only
 /// to select a unique candidate when the anchor matches multiple sites. Without a `scope`,
 /// the line must match exactly.
-pub fn sites_of<'a, 'f>(
-    horses: &'a [TrojanHorse<'f>],
-    declaration: &Declaration,
-    form: Option<TrojanHorseForm>,
-) -> Vec<&'a TrojanHorse<'f>> {
+pub fn sites_of<'a, 'f>(query: ReachQuery<'a, '_, 'f>) -> Vec<&'a TrojanHorse<'f>> {
+    let ReachQuery {
+        horses,
+        declaration,
+        form,
+    } = query;
     let line_is = |horse: &&TrojanHorse<'_>| {
         declaration
             .line()
@@ -117,11 +129,12 @@ pub fn sites_of<'a, 'f>(
 /// The sites of the module with the name or the form of the declaration, as `line L scope S
 /// statement H`, for
 /// the row of a declaration that matches nothing.
-pub fn near(
-    horses: &[TrojanHorse<'_>],
-    declaration: &Declaration,
-    form: Option<TrojanHorseForm>,
-) -> String {
+pub fn near(query: ReachQuery<'_, '_, '_>) -> String {
+    let ReachQuery {
+        horses,
+        declaration,
+        form,
+    } = query;
     let mut sites: Vec<(u32, &str, &str)> = horses
         .iter()
         .filter(|horse| same_site(horse, declaration, form))

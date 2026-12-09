@@ -7,17 +7,15 @@
 
 use archkeel_eval::Violation;
 
-use crate::violation_detail::ViolationDetail;
-
-/// Return `(observed_binding, contract_declaration)` derived strictly from `violation` and `row`.
-pub(super) fn of(violation: &Violation, row: &ViolationDetail) -> (Option<String>, Option<String>) {
-    let src_id = |fallback: &str| {
-        row.source_component
-            .as_deref()
-            .unwrap_or(fallback)
-            .to_owned()
-    };
-    let dst_id = |fallback: &str| row.target_component().unwrap_or(fallback).to_owned();
+/// Return `(observed_binding, contract_declaration)` derived strictly from `violation` and resolved
+/// component IDs, keeping `refs` acyclic with `violation_detail`.
+pub(super) fn of(
+    violation: &Violation,
+    source_component: Option<&str>,
+    target_component: Option<&str>,
+) -> (Option<String>, Option<String>) {
+    let src_id = |fallback: &str| source_component.unwrap_or(fallback).to_owned();
+    let dst_id = |fallback: &str| target_component.unwrap_or(fallback).to_owned();
     let rule_ref = || Some(format!("rule:{}", violation.rule()));
     match violation {
         Violation::SignatureMismatch(sig) => (

@@ -42,8 +42,7 @@ pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
             *rule.level(),
             rule.components().as_ref().map(|labels| {
                 model
-                    .components()
-                    .iter()
+                    .component_entries()
                     .filter(|(_, component)| labels.contains(component.label()))
                     .collect()
             }),

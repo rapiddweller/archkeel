@@ -38,11 +38,11 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
     fs::write(path, contract.to_string()).unwrap();
     fs::write(root.join("src/app/client.py"), "assert True\nf = setattr\n").unwrap();
 
-    let before = archkeel_eval::construct_assessment_count();
+    let before = archkeel_eval::testing::construct_assessment_count();
     let scan = crate::scan_answer(request(&root).to_string().as_bytes()).unwrap();
     let frame = Value::Object(scan.frame);
     assert_eq!(
-        archkeel_eval::construct_assessment_count() - before,
+        archkeel_eval::testing::construct_assessment_count() - before,
         2,
         "{frame}"
     );

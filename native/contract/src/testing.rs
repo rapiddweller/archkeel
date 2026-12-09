@@ -11,6 +11,12 @@ use serde_json::{json, Value};
 
 use crate::policy::{assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader};
 
+/// The number of contract tree assemblies on this test thread.
+#[cfg(feature = "test-parse-count")]
+pub fn parse_count() -> usize {
+    crate::contract::parse_count()
+}
+
 /// A repository of node files held in memory, by repository-relative path.
 #[derive(Default)]
 pub struct Repo(pub BTreeMap<String, Vec<u8>>);

@@ -13,7 +13,7 @@ use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
 use crate::imports::{Import, OwnedImport};
 use crate::model::Model;
-use crate::ownership::owner_of;
+use crate::ownership::owner_of_table;
 
 /// An owned compiler site with the binding evidence for its route.
 pub struct WrittenCrossing<'m> {
@@ -76,7 +76,7 @@ impl DoorInventory {
         let mut owner = move |module: &'m str| {
             *owners
                 .entry(module)
-                .or_insert_with(|| owner_of(components, module))
+                .or_insert_with(|| owner_of_table(components, module))
         };
         self.configurations()
             .flat_map(|(bound, sites)| {
@@ -107,8 +107,8 @@ impl DoorInventory {
             .filter(|(used, _)| !matches!(used, Use::External { .. }))
             .flat_map(|(_, imports)| imports);
         imports.any(|import| {
-            owner_of(components, import.source_module()).is_none()
-                || owner_of(components, import.target_module()).is_none()
+            owner_of_table(components, import.source_module()).is_none()
+                || owner_of_table(components, import.target_module()).is_none()
         })
     }
 
@@ -130,7 +130,7 @@ impl DoorInventory {
             if !seen.insert(import.id()) {
                 return None;
             }
-            let component = components.get(owner_of(components, module)?)?;
+            let component = components.get(owner_of_table(components, module)?)?;
             Some((import, component, name.as_str()))
         })
     }

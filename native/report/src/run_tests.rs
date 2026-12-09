@@ -95,7 +95,13 @@ pub(crate) fn model_of(
     };
     ModelTree::of_directories(
         contract,
-        Graph::derive(reply, settings).unwrap(),
+        Graph::derive_for(
+            reply,
+            settings,
+            &archkeel_model::Needs::default(),
+            archkeel_model::TrojanHorses::default(),
+        )
+        .unwrap(),
         archkeel_eval::static_serving(contract),
     )
     .unwrap()
@@ -133,15 +139,20 @@ pub(crate) fn rule(
     models: Result<&ModelTree, &Reason>,
     named: Named,
 ) -> Result<Ruling, BuildError> {
-    let rows = archkeel_eval::evaluate_verification(
+    let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
         models,
-        named.hold.as_ref(),
-        None,
-        named.uml.as_ref().map(|(id, target)| (id.clone(), target)),
-        named.fixed_runtime_load.as_ref(),
-    );
-    let evaluated =
-        archkeel_eval::decide_run(rows, models, named.contract.is_some(), &named.rules, None)
-            .expect("passing fixtures have a run proof");
+        tree_hold: named.hold.as_ref(),
+        test_scope: None,
+        uml: named.uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        fixed: named.fixed_runtime_load.as_ref(),
+    });
+    let evaluated = archkeel_eval::decide_run(archkeel_eval::RunDecisionRequest {
+        rows,
+        models,
+        contract_gap: named.contract.is_some(),
+        named_checks: &named.rules,
+        test_scope: None,
+    })
+    .expect("passing fixtures have a run proof");
     render_ruling(models.ok(), named, evaluated, false).map(|(ruling, _)| ruling)
 }

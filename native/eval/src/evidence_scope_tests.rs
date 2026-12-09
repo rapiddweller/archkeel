@@ -245,7 +245,7 @@ fn python_graph(opts: &PythonOpts, canonical: &[u8]) -> Graph {
     .with_roots(vec!["py".to_owned()])
     .with_producer(Producer::Trusted)
     .with_contract_source(CONTRACT_PATH, canonical);
-    Graph::derive(&ingested, settings).expect("python graph derives")
+    crate::tests::derive_graph(&ingested, settings).expect("python graph derives")
 }
 
 pub(super) fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
@@ -302,7 +302,7 @@ pub(super) fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
     .with_roots(vec!["rs".to_owned()])
     .with_producer(Producer::Trusted)
     .with_contract_source(CONTRACT_PATH, canonical);
-    Graph::derive(&ingested, settings).expect("rust graph derives")
+    crate::tests::derive_graph(&ingested, settings).expect("rust graph derives")
 }
 
 pub(super) fn evaluate_mixed(

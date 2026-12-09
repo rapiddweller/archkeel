@@ -51,7 +51,7 @@ fn symbol_port_above(source: &Component, module: &str) -> bool {
 
 fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], module: &str) -> bool {
     let covers = |facade: &str| {
-        let owner = owner_of(model.components(), facade).and_then(|id| model.component_by_id(id));
+        let owner = owner_of(model, facade).and_then(|id| model.component_by_id(id));
         owner.map_or_else(
             || has_grants(source),
             |provider| {
@@ -93,7 +93,6 @@ fn profile_crossings<'m>(
     if evidence.observed().analysis().written_sites_required {
         return Vec::new();
     }
-    let components = model.components();
     let all = model.graph().imports().iter().filter(|i| i.is_reexport());
     let reexports: Vec<_> = all
         .map(|i| (i.source_module(), i.target_module()))
@@ -109,7 +108,7 @@ fn profile_crossings<'m>(
     let mut owner = |module: &'m str| {
         *owners
             .entry(module)
-            .or_insert_with(|| owner_of(components, module))
+            .or_insert_with(|| owner_of(model, module))
     };
     let mut found = Vec::new();
     for OwnedImport {
@@ -137,7 +136,7 @@ fn profile_crossings<'m>(
         let public = import_publication(model, target, import, false).ok();
         let mut permission = both(grant, public);
         let assess = |publisher, module, symbol| {
-            let publisher = components.get(publisher)?;
+            let publisher = model.component_by_id(publisher)?;
             let grant = grant_covers(source, publisher, |port| {
                 port_matches(port, module, Some(symbol), symbols)
             });

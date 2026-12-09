@@ -422,7 +422,7 @@ fn evaluate_mixed_ts_rust_symbol_ports(ts_has_symbol_port: bool) -> Vec<crate::O
             .with_roots(vec![dir.to_owned()])
             .with_producer(Producer::Trusted)
             .with_contract_source(CONTRACT_PATH, &root_bytes);
-        Graph::derive(&ingested, settings).expect("graph")
+        crate::tests::derive_graph(&ingested, settings).expect("graph")
     };
     let rs_reply = base_reply(
         Profile::Rust,

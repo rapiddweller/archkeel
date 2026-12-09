@@ -273,9 +273,8 @@ fn read_set(
     let read = ReadSet::of_kind(kind_of(rule));
     let claimed = |name: &str| {
         model
-            .components()
-            .iter()
-            .any(|(_, component)| claims(component, name))
+            .component_rows()
+            .any(|component| claims(component, name))
     };
     // A crossing and a component cycle read an edge only when one component owns each end
     // (`direction::crossings`, `interface.rs`, `component_cycles.rs`). A module that more than
@@ -312,7 +311,7 @@ fn read_set(
         },
         Rule::ForbiddenDependency(rule) => {
             let [sources, _] = dependency_sides(rule);
-            let unowned = |name: &str| owner_of(model.components(), name).is_none();
+            let unowned = |name: &str| owner_of(model, name).is_none();
             let exempt = |name: &str| rule.allowed_sources().iter().any(|a| a.as_text() == name);
             ReadSet {
                 edges: module.is_none_or(|name| {

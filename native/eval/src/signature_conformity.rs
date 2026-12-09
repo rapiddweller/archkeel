@@ -6,7 +6,6 @@
 //! the collector measured. Eval compares the written text. It does not prove run-time types.
 
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
-use archkeel_facts::envelope::Profile;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
@@ -85,20 +84,18 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
 }
 
 fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    let profile_name = binding
+    let language = binding
         .and_then(|value| value.split(':').next())
-        .and_then(|module| model.graph().profile_of(module))
+        .and_then(|module| model.graph().analysis_of(module))
+        .map(|analysis| analysis.display_name)
         .or_else(|| {
-            let names = model.graph().profile_names();
-            let first = *names.first()?;
-            names.iter().all(|name| *name == first).then_some(first)
+            let parts = model.graph().evidence_all();
+            let first = parts.first()?.observed().analysis().display_name;
+            parts
+                .iter()
+                .all(|graph| graph.observed().analysis().display_name == first)
+                .then_some(first)
         });
-    let language = profile_name.and_then(|name| {
-        Profile::ALL
-            .iter()
-            .find(|profile| profile.as_str() == name)
-            .map(|profile| profile.display_name())
-    });
     match language {
         Some(name) => format!("{name} signature text not compared"),
         None => "Signature text not compared".to_owned(),
@@ -351,7 +348,7 @@ mod tests {
     fn rust_unmeasured_signature_hold_uses_rust_wording_not_python() {
         use archkeel_contract::testing::{node, tree};
         use archkeel_facts::envelope::Profile;
-        use archkeel_model::{Graph, Model, Producer, Settings};
+        use archkeel_model::{Model, Producer, Settings};
         use serde_json::json;
 
         use crate::evidence_scope_tests::{base_reply, CONTRACT_PATH};
@@ -389,7 +386,7 @@ mod tests {
         .with_roots(vec!["crates".to_owned()])
         .with_producer(Producer::Trusted)
         .with_contract_source(CONTRACT_PATH, &root_bytes);
-        let graph = Graph::derive(&ingested, settings).expect("graph");
+        let graph = crate::tests::derive_graph(&ingested, settings).expect("graph");
         let model = Model::of_directories(built.comparison(), graph, None)
             .map_err(|r| r.1)
             .expect("model");

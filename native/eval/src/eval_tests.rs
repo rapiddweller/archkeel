@@ -94,6 +94,29 @@ pub(crate) fn reply_or_refusal(
     archkeel_store::ingest_reply(&bytes, 1 << 30)
 }
 
+/// Derive a graph with default needs and no trojan horse reach for unit tests.
+pub(crate) fn derive_graph(
+    reply: &archkeel_store::Ingested,
+    settings: Settings,
+) -> Result<archkeel_model::Graph, archkeel_model::Reason> {
+    archkeel_model::Graph::derive_for(
+        reply,
+        settings,
+        &archkeel_model::Needs::default(),
+        archkeel_model::TrojanHorses::default(),
+    )
+}
+
+/// Derive a model with directory ownership for unit tests.
+pub(crate) fn derive_model(
+    contract: &Contract,
+    reply: &archkeel_store::Ingested,
+    settings: Settings,
+) -> Result<Model, archkeel_model::Reason> {
+    let graph = derive_graph(reply, settings)?;
+    Model::of_directories(contract, graph, None).map_err(|refused| refused.1)
+}
+
 /// The outcomes of the rules `ASSIGNMENT` and `LAYOUT`.
 pub(crate) fn run(
     contract_change: impl FnOnce(&mut Vec<(&'static str, Value)>),
@@ -102,7 +125,7 @@ pub(crate) fn run(
     let (Some(contract), Some(reply)) = (contract(contract_change), reply(reply_change)) else {
         return Vec::new();
     };
-    let Ok(model) = Model::derive(&contract, &reply, shop_settings()) else {
+    let Ok(model) = derive_model(&contract, &reply, shop_settings()) else {
         return Vec::new();
     };
     evaluate(&model, None)
@@ -370,7 +393,7 @@ fn a_cycle_rule_without_the_scan_roots_names_them() {
         fail("the H-typescript contract and reply load");
         return;
     };
-    let Ok(model) = Model::derive(&contract, &reply, crate::tests::unrooted_settings()) else {
+    let Ok(model) = derive_model(&contract, &reply, crate::tests::unrooted_settings()) else {
         fail("the model derives");
         return;
     };

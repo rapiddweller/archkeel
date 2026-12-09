@@ -46,7 +46,7 @@ const REMOVED: [(&str, &str); 2] = [
 ];
 /// The root node of the contract tree. A scan that verifies reads the tree from the repository root; the
 /// contract crate names the same file (`NODE_FILE`, held equal by a test of the core).
-pub const CONTRACT_FILE: &str = ".archkeel.json";
+pub(crate) const CONTRACT_FILE: &str = ".archkeel.json";
 /// The characters that `_path` refuses: NUL, backslash, colon and the glob tokens.
 const UNSAFE: [char; 10] = ['\0', '\\', ':', '*', '?', '[', ']', '{', '}', '!'];
 /// `threading.TIMEOUT_MAX` on the 64-bit platforms of the wheel.

@@ -21,12 +21,12 @@
 //! }
 //! ```
 //!
-//! R5. A ruling from a bare verdict: `render_ruling` takes the results of eval (E0308).
+//! R5. A ruling from a bare decision: `render_ruling` takes the results of eval (E0308).
 //!
 //! ```compile_fail,E0308
-//! use archkeel_eval::Verdict;
+//! use archkeel_eval::Decision;
 //! use archkeel_report::{render_ruling, Named, Ruling};
-//! fn ruling(pass: Verdict) -> Option<Ruling> {
+//! fn ruling(pass: Decision) -> Option<Ruling> {
 //!     render_ruling(None, Named::default(), pass, false).ok().map(|(ruling, _)| ruling)
 //! }
 //! ```
@@ -34,7 +34,8 @@
 //! R7. A hand-made status: the fields of a ruling are private (E0451).
 //!
 //! ```compile_fail,E0451
-//! use archkeel_report::{Ruling, Status};
+//! use archkeel_eval::Conformity as Status;
+//! use archkeel_report::Ruling;
 //! fn ruling(previous: Ruling) -> Ruling {
 //!     Ruling { status: Status::Pass, ..previous }
 //! }
@@ -51,14 +52,16 @@
 //! R9. A gap of the core that holds a verdict: `Named` has no verdict field (E0560).
 //!
 //! ```compile_fail,E0560
-//! use archkeel_report::{Named, Status};
+//! use archkeel_eval::Conformity as Status;
+//! use archkeel_report::Named;
 //! fn named() -> Named { Named { status: Status::Pass, ..Named::default() } }
 //! ```
 //!
 //! R10. A status changed after rendering: a ruling has no setter (E0599).
 //!
 //! ```compile_fail,E0599
-//! use archkeel_report::{Ruling, Status};
+//! use archkeel_eval::Conformity as Status;
+//! use archkeel_report::Ruling;
 //! fn pass(ruling: Ruling) -> Ruling { ruling.with_status(Status::Pass) }
 //! ```
 //!
@@ -109,7 +112,8 @@ pub(crate) use engine_frame::FrameError;
 pub use explorer::{explorer_parts, ExplorerPart, ObservedFile};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
-pub use head::Status;
+#[cfg(test)]
+pub(crate) use head::Status;
 pub use requested_sections::Section;
 pub use ruling::{
     render_ruling, Explain, IndirectReport, Named, RulePublication, RuleReasons, Ruling,

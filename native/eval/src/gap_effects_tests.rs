@@ -15,7 +15,7 @@ use archkeel_facts::{GapFact, Record, Section};
 use serde_json::json;
 
 use super::{reads, ReadSet};
-use archkeel_model::{Graph, Model, Producer, Settings};
+use archkeel_model::{Model, Producer, Settings};
 
 const NONE: ReadSet = ReadSet {
     edges: false,
@@ -99,7 +99,8 @@ pub(crate) fn model_of(
     let mut reply = crate::tests::reply_or_refusal(|_| {})?.reply().clone();
     reply.facts = facts.clone();
     let ingested = archkeel_store::ingest_typed(reply)?;
-    let graph = Graph::derive(&ingested, settings).map_err(|reason| reason.to_string())?;
+    let graph =
+        crate::tests::derive_graph(&ingested, settings).map_err(|reason| reason.to_string())?;
     Model::of_directories(contract, graph, None).map_err(|refused| refused.1.to_string().into())
 }
 
@@ -317,7 +318,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
             }
         }
         let ingested = archkeel_store::ingest_typed(reply)?;
-        let model = Model::derive(
+        let model = crate::tests::derive_model(
             &contract,
             &ingested,
             crate::tests::shop_settings().with_door_rules(true),
@@ -419,7 +420,7 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             }
         }
         let ingested = archkeel_store::ingest_typed(reply.clone())?;
-        let graph = Graph::derive(
+        let graph = crate::tests::derive_graph(
             &ingested,
             crate::tests::shop_settings().with_door_rules(true),
         )
@@ -430,7 +431,13 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
         let held = archkeel_model::Reason::from(archkeel_model::Cause::Receipt(
             "a separate input was excluded",
         ));
-        let rows = crate::evaluate_verification(Ok(&tree), None, Some(&held), None, Some(&rule));
+        let rows = crate::evaluate_verification(crate::VerificationRequest {
+            models: Ok(&tree),
+            tree_hold: None,
+            test_scope: Some(&held),
+            uml: None,
+            fixed: Some(&rule),
+        });
         let approval = rows
             .approvals
             .get(&tree.root().serial())

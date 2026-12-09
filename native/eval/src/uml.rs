@@ -479,8 +479,9 @@ mod tests {
                     module: excluded.map(archkeel_facts::ids::ModuleName::new),
                 });
             let reply = archkeel_store::ingest_typed(observed)?;
-            let model = Model::derive(&contract, &reply, crate::tests::shop_settings())
-                .map_err(|why| why.to_string())?;
+            let model =
+                crate::tests::derive_model(&contract, &reply, crate::tests::shop_settings())
+                    .map_err(|why| why.to_string())?;
             assert_eq!(reads_excluded(&model, target), affected);
             assert!(!reads_imports(target, subject));
             let scope = crate::proof::Scope::of(&model, None);

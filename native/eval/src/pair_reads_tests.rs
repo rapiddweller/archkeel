@@ -12,8 +12,8 @@ fn known_owner() -> archkeel_model::ComponentId {
     *OWNER.get_or_init(|| {
         let contract = crate::tests::contract(|_| {}).unwrap();
         let reply = crate::tests::reply(|_| {}).unwrap();
-        let model = archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings())
-            .unwrap();
+        let model =
+            crate::tests::derive_model(&contract, &reply, crate::tests::shop_settings()).unwrap();
         model.component("shop").unwrap()
     })
 }

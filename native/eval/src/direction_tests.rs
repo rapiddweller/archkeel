@@ -9,7 +9,7 @@
 //! doubt turns PASS into UNKNOWN.
 
 use crate::Verdict;
-use archkeel_model::{Cause, Model, Part, Reason, Settings, Unsupported};
+use archkeel_model::{Cause, Part, Reason, Settings, Unsupported};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply, shop_settings};
@@ -65,7 +65,7 @@ fn seen_with(
 ) -> Option<Seen> {
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
-    let model = Model::derive(&contract, &reply, settings).ok()?;
+    let model = crate::tests::derive_model(&contract, &reply, settings).ok()?;
     let outcomes = evaluate(&model, None);
     let outcome = outcomes.iter().find(|o| o.rule() == rule)?;
     Some(word_of(outcome))
@@ -303,7 +303,7 @@ fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
         let (Some(own), Some(reply)) = (contract(symbol(target)), reply(unchanged)) else {
             return assert_eq!("the inputs load", "");
         };
-        let Ok(model) = Model::derive(&own, &reply, shop_settings()) else {
+        let Ok(model) = crate::tests::derive_model(&own, &reply, shop_settings()) else {
             return assert_eq!("the model derives", "");
         };
         let Some(archkeel_contract::Rule::ForbiddenDependency(rule)) = own.rules().last() else {
@@ -348,7 +348,7 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check() {
             publication_surface: LimitSupport::Unsupported,
         });
         let reply = archkeel_store::ingest_typed(reply).unwrap();
-        let model = Model::derive(&own, &reply, shop_settings()).unwrap();
+        let model = crate::tests::derive_model(&own, &reply, shop_settings()).unwrap();
         let imports: Vec<_> = crate::dependency_match::named_imports(&model, rule).collect();
         let matches = crate::dependency_match::forbidden(&model, rule, &imports);
         assert_eq!(
@@ -387,7 +387,7 @@ fn incomplete_routes_and_unread_names_both_hold_a_forbidden_symbol_rule() {
                 .retain(|target| ids.contains(&target["import_id"]));
         })
         .expect("validated bound imports");
-        let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let model = crate::tests::derive_model(&contract, &reply, shop_settings()).unwrap();
         let outcomes = evaluate(&model, None);
         let outcome = &outcomes[0];
         let holds = outcome.result().holds();

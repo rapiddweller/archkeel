@@ -439,8 +439,16 @@ impl ViolationDetail {
             },
         };
         row.id = Some(violation.id().to_owned());
-        (row.observed_binding, row.contract_declaration) = refs::of(violation, &row);
+        row.attach_refs(violation);
         row
+    }
+
+    fn attach_refs(&mut self, violation: &Violation) {
+        (self.observed_binding, self.contract_declaration) = refs::of(
+            violation,
+            self.source_component.as_deref(),
+            self.target_component(),
+        );
     }
 
     pub(crate) fn cited_facts(&self) -> impl Iterator<Item = &str> {

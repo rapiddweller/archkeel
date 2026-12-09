@@ -134,7 +134,7 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
     let cost = 1usize
-        .saturating_add(model.graph().modules().len())
+        .saturating_add(model.graph().module_count())
         .saturating_add(rule.allowed_sources().len())
         .saturating_add(rule.exact_sources().len())
         .saturating_add(rule.constructs().len())
@@ -218,23 +218,19 @@ fn receipt(
     let inventory = model.graph().constructs_under(rule.source().as_text());
     holds.extend(inventory.limit.iter().cloned());
     let mut work = Work(4_000_000);
-    let modules = model.graph().modules().len();
+    let modules = model.graph().module_count();
     work.charge(
         inventory
             .symbols()
             .len()
             .saturating_mul(modules.saturating_add(1)),
     )?;
-    work.charge(modules.saturating_mul(model.components().len().saturating_add(1)))?;
+    work.charge(modules.saturating_mul(model.component_count().saturating_add(1)))?;
     if inventory.limit.is_none()
         && !source_has_modules(model, rule.source().as_text())
         && !inventory.symbols().iter().any(|(module, name)| {
             in_scope(name, module)
-                && model
-                    .graph()
-                    .modules()
-                    .iter()
-                    .any(|(_, m)| m.name() == module)
+                && model.graph().module_rows().any(|(_, m)| m.name() == module)
                 && in_scope(name, rule.source().as_text())
         })
     {
@@ -343,8 +339,7 @@ fn selector_receipt(
     }
     let cost = model
         .graph()
-        .modules()
-        .len()
+        .module_count()
         .saturating_add(rule.allowed_sources().len())
         .saturating_add(rule.exact_sources().len())
         .saturating_add(1);
@@ -364,8 +359,7 @@ fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -
     let owner = full_owner.split(':').next().unwrap_or_default();
     model
         .graph()
-        .modules()
-        .iter()
+        .module_rows()
         .any(|(_, module)| in_scope(full_owner, module.name()))
         && in_scope(owner, rule.source().as_text())
 }
@@ -378,8 +372,7 @@ fn judges_unseen(model: &Model, rule: &ForbiddenConstruct, module: &str) -> bool
     overlaps
         && model
             .graph()
-            .modules()
-            .iter()
+            .module_rows()
             .any(|(_, scanned)| in_scope(module, scanned.name()))
         && !rule
             .allowed_sources()

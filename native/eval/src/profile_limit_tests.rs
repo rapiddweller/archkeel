@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use crate::{Decision, RunGap, Verdict};
-use archkeel_model::{Cause, Model, Part, Reason};
+use archkeel_model::{Cause, Part, Reason};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -34,7 +34,7 @@ fn found(
 ) -> Option<Found> {
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
-    let model = Model::derive(&contract, &reply, shop_settings()).ok()?;
+    let model = crate::tests::derive_model(&contract, &reply, shop_settings()).ok()?;
     let outcomes = evaluate(&model, None);
     let rules = outcomes
         .iter()
@@ -196,7 +196,7 @@ fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
             }
         })
         .unwrap();
-        let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let model = crate::tests::derive_model(&contract, &reply, shop_settings()).unwrap();
         let outcomes = evaluate(&model, None);
         for id in ["REQUIRES", "BOUNDARY"] {
             let holds = outcomes

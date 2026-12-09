@@ -93,14 +93,13 @@ fn open_sites<'m>(
     model: &'m Model,
     reading: &'m Reads<'_>,
 ) -> impl Iterator<Item = (&'m str, &'m str)> {
-    let components = model.components();
     model
         .graph()
         .observed()
         .named_sites()
         .iter()
         .filter_map(|((source, target), name_free)| {
-            let owners = [owner_of(components, source), owner_of(components, target)];
+            let owners = [owner_of(model, source), owner_of(model, target)];
             let relevant = match reading {
                 Reads::Interface => {
                     let [Some(from), Some(to)] = owners else {
@@ -147,8 +146,7 @@ pub(crate) fn scan_roots_for<'m>(
         return Err(holds);
     };
     let files = graph
-        .modules()
-        .iter()
+        .module_rows()
         .map(|(_, module)| (module.name(), module.file()))
         .collect();
     Ok(Roots::new(
@@ -160,8 +158,7 @@ pub(crate) fn scan_roots_for<'m>(
 
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).
 pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
-    let modules = model.graph().modules();
-    let observed = || modules.iter();
+    let observed = || model.graph().module_rows();
     let mut holds = Vec::new();
     let selected = match rule {
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
@@ -285,18 +282,17 @@ pub(crate) fn dynamic_imports<'m, 'r>(
                 && !(source.type_only && !rule.include_type_checking())
         }
         Rule::CompleteRequires(rule) => {
-            owner_of(model.components(), source.module).is_some()
+            owner_of(model, source.module).is_some()
                 && !(source.type_only && !rule.include_type_checking())
         }
         Rule::InterfaceBoundary(rule) => {
-            owner_of(model.components(), source.module).is_some()
+            owner_of(model, source.module).is_some()
                 && !(source.type_only && !rule.include_type_checking())
         }
         // Slice S7: a module cycle can close through any module; a component cycle through an
         // owned module. The type-only flag does not narrow a cycle rule.
         Rule::NoComponentCycles(rule) => {
-            *rule.level() == CycleLevel::Module
-                || owner_of(model.components(), source.module).is_some()
+            *rule.level() == CycleLevel::Module || owner_of(model, source.module).is_some()
         }
         other => reads_dynamic_imports(kind_of(other)),
     };

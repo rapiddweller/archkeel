@@ -86,14 +86,8 @@ pub struct Graph {
 }
 
 impl Graph {
-    /// Derive the reply part of a model from a validated reply and the settings of the shell.
-    pub fn derive(reply: &Ingested, settings: Settings) -> Result<Graph, Reason> {
-        Self::derive_for(reply, settings, &Needs::default(), TrojanHorses::default())
-    }
-
     /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
-    /// symbol table (AD-512), when the collector of the profile states symbol facts. Without a need,
-    /// the reply part is the same as `derive` gives.
+    /// symbol table (AD-512), when the collector of the profile states symbol facts.
     pub fn derive_for(
         reply: &Ingested,
         settings: Settings,
@@ -258,8 +252,13 @@ impl Graph {
     }
 
     /// The modules of the reply, in the order of the reply.
-    pub fn modules(&self) -> &Table<ModuleId, Module> {
+    pub(crate) fn modules(&self) -> &Table<ModuleId, Module> {
         &self.modules
+    }
+
+    /// The number of observed modules in the reply.
+    pub fn module_count(&self) -> usize {
+        self.modules.len()
     }
 
     /// The module IDs and rows, in the order of the reply.
@@ -275,11 +274,6 @@ impl Graph {
     /// The recorded module with this ID.
     pub fn module(&self, id: ModuleId) -> Option<&Module> {
         self.modules.get(id)
-    }
-
-    /// The packages of the reply, in name order.
-    pub fn packages(&self) -> &Table<PackageId, Package> {
-        &self.packages
     }
 
     /// The package names of the reply, in name order.
@@ -394,7 +388,7 @@ impl Graph {
     }
 
     /// The fan-in, fan-out and rank of a package.
-    pub fn package_measure(&self, package: PackageId) -> (usize, usize, usize) {
+    pub(crate) fn package_measure(&self, package: PackageId) -> (usize, usize, usize) {
         topology::of(&self.package_measures, package)
     }
 

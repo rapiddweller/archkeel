@@ -72,14 +72,17 @@ fn a_valid_system_passes_and_every_part_is_named_in_the_frame() {
 #[test]
 fn each_rule_of_the_contract_runs_once_in_a_system_run() {
     let root = repo("system-once");
-    let before = archkeel_eval::rule_execution_count();
+    let before = archkeel_eval::testing::rule_execution_count();
     let frame = system(&root);
     let declared = frame["self_test"]["contract"]["rules"]
         .as_object()
         .unwrap()
         .len();
     assert!(declared >= 2, "{}", summary(&frame));
-    assert_eq!(archkeel_eval::rule_execution_count() - before, declared);
+    assert_eq!(
+        archkeel_eval::testing::rule_execution_count() - before,
+        declared
+    );
 }
 
 /// (c) A dependency across the parts that no `requires` grants: FAIL at the import site of the other part.
@@ -407,7 +410,7 @@ fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
     let root = three_part_size_repo("system-three-parts-counters");
     let (frame, deltas) = archkeel_collect::LanguagePrepared::with_prep_counts(|| {
         let before = (
-            archkeel_contract::parse_count(),
+            archkeel_contract::testing::parse_count(),
             crate::part::part_discovery_count(),
             crate::scan_contracts::root_contract_read_count(),
             archkeel_collect::LanguagePrepared::root_resolution_count(),
@@ -419,7 +422,7 @@ fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
         );
         let frame = system(&root);
         let deltas = (
-            archkeel_contract::parse_count() - before.0,
+            archkeel_contract::testing::parse_count() - before.0,
             crate::part::part_discovery_count() - before.1,
             crate::scan_contracts::root_contract_read_count() - before.2,
             archkeel_collect::LanguagePrepared::root_resolution_count() - before.3,

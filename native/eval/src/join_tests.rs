@@ -64,7 +64,7 @@ pub(crate) fn part(root: &str, cross: Cross) -> Graph {
         }
     })
     .expect("the part loads");
-    Graph::derive(&reply, shop_settings().with_roots(vec![root.to_owned()]))
+    crate::tests::derive_graph(&reply, shop_settings().with_roots(vec![root.to_owned()]))
         .expect("the part derives")
 }
 
@@ -117,7 +117,7 @@ fn a_module_held_by_two_parts_is_refused_by_name() {
 fn one_part_joins_to_itself_and_no_part_is_refused() {
     assert!(matches!(Graph::join(Vec::new()), Err(JoinRefusal::NoParts)));
     let alone = part("src/domain", Cross::Holds);
-    let count = alone.modules().iter().count();
+    let count = alone.module_count();
     let joined = Graph::join(vec![alone]).expect("one part");
-    assert_eq!(joined.modules().iter().count(), count);
+    assert_eq!(joined.module_count(), count);
 }

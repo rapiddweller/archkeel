@@ -6,7 +6,7 @@
 //! rule of the contract of the model, of a kind whose receipt the model knows.
 
 use crate::{Decision, Verdict};
-use archkeel_model::{Model, Part, Reason, Unsupported};
+use archkeel_model::{Part, Reason, Unsupported};
 use serde_json::json;
 
 use crate::tests::{contract, decision, reply, set_component, set_rule, shop_settings};
@@ -43,7 +43,7 @@ fn a_partial_file_listing_keeps_every_unread_file_and_a_measured_violation() {
             unreadable: unreadable.clone(),
         },
     )]));
-    let model = Model::derive(&contract, &reply, settings).unwrap();
+    let model = crate::tests::derive_model(&contract, &reply, settings).unwrap();
     let outcomes = crate::evaluate(&model, None);
     let result = outcomes[0].result();
     assert_eq!(result.conformity(), crate::Conformity::Fail);
@@ -85,7 +85,7 @@ fn a_rule_of_another_contract_gets_no_proof() {
     ) else {
         return assert_eq!("the inputs load", "");
     };
-    let Ok(model) = Model::derive(&own, &reply, shop_settings()) else {
+    let Ok(model) = crate::tests::derive_model(&own, &reply, shop_settings()) else {
         return assert_eq!("the model derives", "");
     };
     let rule = &other.rules()[1];
@@ -102,7 +102,8 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
     let (Some(own), Some(reply)) = (contract(unchanged), reply(unchanged)) else {
         return assert_eq!("the inputs load", "");
     };
-    let Ok(model) = Model::derive(&own, &reply, crate::tests::unrooted_settings()) else {
+    let Ok(model) = crate::tests::derive_model(&own, &reply, crate::tests::unrooted_settings())
+    else {
         return assert_eq!("the model derives", "");
     };
     for rule in own.rules() {
@@ -155,8 +156,8 @@ fn a_pass_names_its_rule_and_its_model() {
         return assert_eq!("the inputs load", "");
     };
     let (Ok(a), Ok(b)) = (
-        Model::derive(&own, &first, shop_settings()),
-        Model::derive(&own, &second, shop_settings()),
+        crate::tests::derive_model(&own, &first, shop_settings()),
+        crate::tests::derive_model(&own, &second, shop_settings()),
     ) else {
         return assert_eq!("the models derive", "");
     };

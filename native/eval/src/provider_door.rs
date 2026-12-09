@@ -115,7 +115,6 @@ fn profile_publications<'m>(
     if evidence.observed().analysis().written_sites_required {
         return Vec::new();
     }
-    let components = model.components();
     model
         .graph()
         .imports()
@@ -127,7 +126,7 @@ fn profile_publications<'m>(
             {
                 return None;
             }
-            let component = components.get(owner_of(components, import.source_module())?)?;
+            let component = model.component_by_id(owner_of(model, import.source_module())?)?;
             publication(import, component, name, name != "*")
         })
         .collect()
@@ -340,8 +339,7 @@ pub(super) fn covers_port(
     }
     let file = model
         .graph()
-        .modules()
-        .iter()
+        .module_rows()
         .find(|(_, m)| m.name() == module)
         .map(|(_, m)| m);
     file.map(|m| {

@@ -177,16 +177,19 @@ pub(crate) fn frame(request: &serde_json::Value) -> (Value, bool) {
 fn the_core_runs_the_collector_and_derives_the_request() {
     let root = repository("decide");
     import_only(&root);
-    let before = archkeel_eval::rule_execution_count();
-    let before_by_rule = archkeel_eval::rule_execution_counts();
+    let before = archkeel_eval::testing::rule_execution_count();
+    let before_by_rule = archkeel_eval::testing::rule_execution_counts();
     let (frame, _) = frame(&request(&root));
     assert_eq!(frame["mode"], "verification");
     assert_eq!(frame["outcome"], "completed");
     assert!(frame["contract_digest"].is_string());
     assert!(frame["status"].is_string());
     let rules = frame["self_test"]["contract"]["rules"].as_object().unwrap();
-    assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
-    let after_by_rule = archkeel_eval::rule_execution_counts();
+    assert_eq!(
+        archkeel_eval::testing::rule_execution_count() - before,
+        rules.len()
+    );
+    let after_by_rule = archkeel_eval::testing::rule_execution_counts();
     for rule in rules.keys() {
         assert_eq!(
             after_by_rule.get(rule).copied().unwrap_or_default()

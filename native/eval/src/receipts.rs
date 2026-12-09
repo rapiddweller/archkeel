@@ -50,32 +50,26 @@ pub(crate) fn cycle(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );
     }
-    let modules = model.graph().modules();
     match rule.level() {
         CycleLevel::Component => {
-            let any = modules.iter().any(|(id, _)| {
+            let any = model.graph().module_rows().any(|(id, _)| {
                 model
                     .owner(id)
-                    .and_then(|owner| model.components().get(owner))
+                    .and_then(|owner| model.component_by_id(owner))
                     .is_some_and(|component| selected(component.label().as_text()))
             });
             if !any {
                 holds.push(Reason::NoSubjects);
             }
             holds.extend(check_scan(scan, |roots| {
-                if model
-                    .components()
-                    .iter()
-                    .map(|(_, row)| row)
-                    .any(|component| {
-                        let exact: Vec<&str> = component
-                            .exact_modules()
-                            .iter()
-                            .map(|e| e.as_text())
-                            .collect();
-                        !roots.covers(&exact) || !directory_scanned(roots, component)
-                    })
-                {
+                if model.component_rows().any(|component| {
+                    let exact: Vec<&str> = component
+                        .exact_modules()
+                        .iter()
+                        .map(|e| e.as_text())
+                        .collect();
+                    !roots.covers(&exact) || !directory_scanned(roots, component)
+                }) {
                     return Err(Cause::Receipt("a component lies outside the scan roots").into());
                 }
                 Ok(())
@@ -84,12 +78,10 @@ pub(crate) fn cycle(
         CycleLevel::Module => {
             // The model's components carry the claims of a directory contract; the contract's own do not.
             let scope: Vec<_> = model
-                .components()
-                .iter()
-                .map(|(_, component)| component)
+                .component_rows()
                 .filter(|component| selected(component.label().as_text()))
                 .collect();
-            let any = modules.iter().any(|(_, module)| {
+            let any = model.graph().module_rows().any(|(_, module)| {
                 rule.components().is_none() || scope.iter().any(|c| claims(c, module.name()))
             });
             if !any {
@@ -206,7 +198,7 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
 /// directory the same way (`<prefix>.<directory with dots>.<file>`); `None` when the evidence does not prove one rule.
 fn directory_name(model: &Model, directory: &str) -> Option<String> {
     let mut prefix: Option<&str> = None;
-    for (_, module) in model.graph().modules().iter() {
+    for (_, module) in model.graph().module_rows() {
         let Some((folder, _)) = module.file().rsplit_once('/') else {
             continue;
         };
@@ -232,11 +224,7 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
             .any(|name| under.is_some_and(|prefixes| prefixes.iter().any(|p| overlaps(name, p))))
     };
     // A prefix that no component claims is judged against every domain.
-    let narrowed = under.is_some()
-        && model
-            .components()
-            .iter()
-            .any(|(_, component)| claims_under(component));
+    let narrowed = under.is_some() && model.component_rows().any(claims_under);
     // A component with no exact module is a directory mount: it holds a module under the prefix only when its
     // directory can carry the names that the prefix selects. The names of the directories come from the scanned
     // modules; when they do not follow the one rule `<prefix>.<directory with dots>`, the mount is relevant.
@@ -259,18 +247,16 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
             || (by_directory(component) && directory_may_hold(component))
     };
     let exact: Vec<&str> = model
-        .components()
-        .iter()
-        .filter(|(_, component)| relevant(component))
-        .flat_map(|(_, component)| component.exact_modules())
+        .component_rows()
+        .filter(|component| relevant(component))
+        .flat_map(|component| component.exact_modules())
         .map(|exact| exact.as_text())
         .collect();
     if !roots.covers(&exact)
         || !model
-            .components()
-            .iter()
-            .filter(|(_, component)| relevant(component))
-            .all(|(_, component)| directory_scanned(roots, component))
+            .component_rows()
+            .filter(|component| relevant(component))
+            .all(|component| directory_scanned(roots, component))
     {
         return Err(Cause::Receipt("a component domain lies outside the scan roots").into());
     }
@@ -281,7 +267,7 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
 /// the modules of the source domain of the model: every module for a root, and the modules of
 /// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
 pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
-    let modules: Vec<_> = model.graph().modules().iter().collect();
+    let modules: Vec<_> = model.graph().module_rows().collect();
     let mut holds = Vec::new();
     if modules.is_empty() {
         holds.push(Reason::NoSubjects);

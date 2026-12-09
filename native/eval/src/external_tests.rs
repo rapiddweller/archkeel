@@ -5,7 +5,7 @@
 //! The external rule kinds of S2 over the frozen H-typescript reply with retargeted imports.
 
 use crate::{Decision, RunGap, Verdict};
-use archkeel_model::{Incomplete, Model, Reason, Settings};
+use archkeel_model::{Incomplete, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply, shop_profile, shop_settings};
@@ -64,7 +64,7 @@ fn run(
     let (Some(contract), Some(reply)) = (contract(contract_change), reply(reply_change)) else {
         return Vec::new();
     };
-    let Ok(model) = Model::derive(&contract, &reply, settings) else {
+    let Ok(model) = crate::tests::derive_model(&contract, &reply, settings) else {
         return Vec::new();
     };
     evaluate(&model, None)
@@ -336,7 +336,7 @@ fn settings_that_do_not_hold_for_the_reply_give_no_model() {
     let (Some(contract), Some(reply)) = (contract(|_| {}), reply(|_| {})) else {
         return assert_eq!("the golden inputs", "");
     };
-    let derive = |settings: Settings| Model::derive(&contract, &reply, settings).err();
+    let derive = |settings: Settings| crate::tests::derive_model(&contract, &reply, settings).err();
     assert_eq!(derive(shop_settings()), None);
     let other = Settings::new("shop".to_owned(), "other".to_owned(), Vec::new());
     assert!(matches!(derive(other), Some(Reason::Refused(refusal))
@@ -366,10 +366,10 @@ fn a_sibling_rule_comes_only_from_the_contract_of_the_model() {
     let own = contract(|_| {}).unwrap();
     let forged = contract(forge).unwrap();
     let reply = reply(external(DOMAIN, "transport.client")).unwrap();
-    let model = Model::derive(&own, &reply, shop_settings()).unwrap();
+    let model = crate::tests::derive_model(&own, &reply, shop_settings()).unwrap();
     let complete = |outcomes: &[Outcome]| decision(outcomes, "EXTERNAL-COMPLETE").cloned();
     assert_eq!(complete(&evaluate(&model, None)), Some(Decision::fail()));
-    let other = Model::derive(&forged, &reply, shop_settings()).unwrap();
+    let other = crate::tests::derive_model(&forged, &reply, shop_settings()).unwrap();
     let pass = complete(&evaluate(&other, None)).unwrap();
     assert!(pass.passes(&other, "EXTERNAL-COMPLETE"));
     assert!(!pass.passes(&model, "EXTERNAL-COMPLETE"));

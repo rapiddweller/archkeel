@@ -42,15 +42,6 @@ impl ComponentRelationship<'_> {
 }
 
 impl ModelTree {
-    /// The models of a contract without mounts: the root model alone.
-    pub fn of(
-        contract: &Contract,
-        graph: Graph,
-        static_serving: Option<&str>,
-    ) -> Result<ModelTree, Box<(Graph, Reason)>> {
-        Model::of(contract, graph, static_serving).map(|root| ModelTree { root })
-    }
-
     /// The models of a marker-6 directory contract (`ContractTree::comparison`): the root model alone,
     /// with the directory ownership of slice S5a.
     pub fn of_directories(

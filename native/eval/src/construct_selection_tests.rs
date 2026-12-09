@@ -47,7 +47,7 @@ fn model(
     let profile = reply.reply().facts.profile.as_str().to_owned();
     let settings =
         Settings::new("shop".to_owned(), profile, vec![]).with_producer(Producer::Trusted);
-    Model::derive(&contract, &reply, settings).map_err(|r| r.to_string().into())
+    crate::tests::derive_model(&contract, &reply, settings).map_err(|r| r.to_string().into())
 }
 
 #[derive(Debug)]

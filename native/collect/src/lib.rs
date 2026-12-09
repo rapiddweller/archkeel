@@ -67,7 +67,6 @@ use archkeel_facts::request::Request;
 use archkeel_facts::request::{Resolver, Scope, Snapshot};
 use archkeel_store::Ingested;
 
-pub use crate::config::CONTRACT_FILE;
 use crate::config_resolve::{language, request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
 pub use crate::identity::Identity;
@@ -435,6 +434,12 @@ impl LanguagePrepared {
     #[cfg(feature = "test-prep-count")]
     pub fn root_resolution_count() -> usize {
         repository::root_resolution_count()
+    }
+
+    /// Root contract filename read by the collector (exposed only for cross-crate consistency tests).
+    #[cfg(feature = "test-prep-count")]
+    pub fn contract_file() -> &'static str {
+        config::CONTRACT_FILE
     }
 }
 

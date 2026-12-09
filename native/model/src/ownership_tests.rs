@@ -67,7 +67,7 @@ fn a_module_without_a_file_has_no_directory_owner() {
         .find(|(_, row)| row.file().is_empty())
         .expect("a module without a file");
     assert_eq!(
-        owner_of(&claimed, missing.name()),
+        owner_of_table(&claimed, missing.name()),
         None,
         "the root does not claim a module that has no file"
     );
@@ -85,7 +85,7 @@ fn a_deeper_component_with_its_own_claim_keeps_its_directory_out_of_the_parent()
     )
     .expect("no tie");
     let owner = |name: &str| {
-        owner_of(&claimed, name)
+        owner_of_table(&claimed, name)
             .and_then(|id| claimed.get(id))
             .map(|row| row.path().clone())
     };

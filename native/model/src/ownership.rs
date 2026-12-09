@@ -44,12 +44,17 @@ pub(crate) fn owners<'m>(
     components: &Table<ComponentId, Component>,
     held: impl Iterator<Item = (ModuleId, &'m Module)>,
 ) -> HashMap<ModuleId, ComponentId> {
-    held.filter_map(|(id, module)| owner_of(components, module.name()).map(|owner| (id, owner)))
-        .collect()
+    held.filter_map(|(id, module)| {
+        owner_of_table(components, module.name()).map(|owner| (id, owner))
+    })
+    .collect()
 }
 
-/// The one component that claims a module name, or `None` when zero or many claim it.
-pub fn owner_of(components: &Table<ComponentId, Component>, module: &str) -> Option<ComponentId> {
+/// The one component in `components` that claims a module name, or `None` when zero or many claim it.
+pub(crate) fn owner_of_table(
+    components: &Table<ComponentId, Component>,
+    module: &str,
+) -> Option<ComponentId> {
     sole(
         components
             .iter()

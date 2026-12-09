@@ -114,8 +114,7 @@ fn operation(
     bindings: &[Binding],
 ) -> Option<bool> {
     let allowed = |binding: &Binding| {
-        let publisher =
-            owner_of(model.components(), &binding.module).and_then(|id| model.component_by_id(id));
+        let publisher = owner_of(model, &binding.module).and_then(|id| model.component_by_id(id));
         publisher.is_some_and(|publisher| {
             permits_written(
                 caller,
@@ -128,7 +127,7 @@ fn operation(
         })
     };
     if let Some(facade) = facade {
-        owner_of(model.components(), facade)?;
+        owner_of(model, facade)?;
         let at_facade = |binding: &&Binding| binding.module == facade;
         // A facade that binds none of the owner's names did not publish the owner (a returned `impl
         // Trait`, or a type that the facade does not re-export): the route is known, and the owner's

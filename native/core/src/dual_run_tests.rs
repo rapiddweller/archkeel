@@ -307,9 +307,9 @@ fn layered_contract(layers: &[&str]) -> Nodes {
 fn a_layer_row_cites_the_contract_file() {
     let reply = golden_reply();
     let contract = layered_contract(&["app", "presentation", "data", "domain"]);
-    let before = archkeel_eval::rule_execution_count();
+    let before = archkeel_eval::testing::rule_execution_count();
     let got = frame(&request_with(&contract, Some(&reply), &["violations"]));
-    assert_eq!(archkeel_eval::rule_execution_count() - before, 1);
+    assert_eq!(archkeel_eval::testing::rule_execution_count() - before, 1);
     assert_eq!(got["rules"]["LAYERS"], json!(["layer_order", "FAIL"]));
     assert_eq!(got["status"], "FAIL");
     assert_eq!(got["violations"]["LAYERS"], 4);
@@ -365,7 +365,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
             crate::scan_contracts::file_sizes(&scanned, &prepared.contracts.0, 1 << 30);
         let collector = scanned.collector();
         let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
-        let before = archkeel_eval::rule_execution_count();
+        let before = archkeel_eval::testing::rule_execution_count();
         // A v6 tree is read from the directories: each run prepares its own tree.
         let (tree, _) =
             crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
@@ -402,7 +402,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
         let got = Value::Object(answered.frame);
         let rules = got["self_test"]["contract"]["rules"].as_object().unwrap();
         assert_eq!(
-            archkeel_eval::rule_execution_count() - before,
+            archkeel_eval::testing::rule_execution_count() - before,
             rules.len(),
             "{got}"
         );

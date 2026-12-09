@@ -79,7 +79,7 @@ fn discovery_succeeds_without_archkeel_toml_on_deterministic_project() {
     asked.as_object_mut().unwrap().remove("git_head");
     asked.as_object_mut().unwrap().remove("dirty");
 
-    let parses_before = archkeel_contract::parse_count();
+    let parses_before = archkeel_contract::testing::parse_count();
     let (frame, names_a_gap) = frame(&asked);
     assert!(!names_a_gap, "{frame}");
     assert_eq!(frame["mode"], "discovery");
@@ -87,7 +87,7 @@ fn discovery_succeeds_without_archkeel_toml_on_deterministic_project() {
     assert!(frame["explorer"][0]["files"]
         .as_array()
         .is_some_and(|files| !files.is_empty()));
-    assert_eq!(archkeel_contract::parse_count(), parses_before);
+    assert_eq!(archkeel_contract::testing::parse_count(), parses_before);
 }
 
 #[test]

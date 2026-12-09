@@ -10,8 +10,7 @@ use archkeel_contract::Lifecycle;
 use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::Section;
-use archkeel_model::tree::ComponentRelationship;
-use archkeel_model::{claims, Graph, Model, ModelTree, Reason};
+use archkeel_model::{claims, ComponentRelationship, Graph, Model, ModelTree, Reason};
 
 use crate::topology_declared as declared;
 use edge_rows::{finish, observed_target, Bucket, Edge, Key, Location, Resolution, MAX_EVIDENCE};

@@ -142,8 +142,8 @@ fn interface_by_contract(model: &Model, module: &str) -> bool {
 
 /// The `public` list of the component that owns the item names the item or its module.
 fn listed(model: &Model, item: &PublicItem) -> bool {
-    owner_of(model.components(), &item.module)
-        .and_then(|owner| model.components().get(owner))
+    owner_of(model, &item.module)
+        .and_then(|owner| model.component_by_id(owner))
         .is_some_and(|component| {
             crate::crossing::published_path(component, &item.module, Some(&item.name), false, true)
         })
@@ -209,12 +209,11 @@ struct Users<'a> {
 
 impl<'a> Users<'a> {
     fn of(model: &'a Model) -> Self {
-        let components = model.components();
         let mut owners = HashMap::new();
         let mut owner = |module: &str| {
             *owners
                 .entry(module.to_owned())
-                .or_insert_with(|| owner_of(components, module))
+                .or_insert_with(|| owner_of(model, module))
         };
         let mut crossing = |source: &str, target: &str| {
             let from = owner(source);

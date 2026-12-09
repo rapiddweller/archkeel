@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use archkeel_contract::Rule;
-use archkeel_model::{Model, Producer, Settings};
+use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
@@ -41,7 +41,8 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
             vec![],
         )
         .with_producer(Producer::Trusted);
-        let model = Model::derive(&contract, &reply, settings).map_err(|r| r.to_string())?;
+        let model =
+            crate::tests::derive_model(&contract, &reply, settings).map_err(|r| r.to_string())?;
         let rule = contract.rules().first().ok_or("no replay rule")?;
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());

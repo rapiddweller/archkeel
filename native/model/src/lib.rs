@@ -43,7 +43,9 @@ mod coverage;
 mod cycles;
 mod door_match;
 mod door_reach;
-pub use door_match::{near as nearby_reach_sites, sites_of as reach_sites, TrojanHorse};
+pub use door_match::{
+    near as nearby_reach_sites, sites_of as reach_sites, ReachQuery, TrojanHorse,
+};
 pub use door_reach::{Applied, ReachEvidence, TrojanHorseProblem, TrojanHorses};
 mod edges;
 mod gap_class;
@@ -90,15 +92,16 @@ pub use edges::{Edge, Level};
 pub use graph::{DoorInventory, Graph};
 pub use ids::{ComponentId, ModuleId};
 pub use imports::{FixedRuntimeLoad, Import, OwnedImport, Resolved, UnresolvedImport};
-pub use model::Model;
+pub use model::{owner_of, Model};
 pub use modules::Module;
-pub use ownership::{claims, in_scope, owner_of};
+pub use ownership::{claims, in_scope};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
 pub use settings::{Producer, Settings};
 pub use signature_relation::{RelatedSignature, SignatureRelation};
 pub use symbols::{
-    module_id as symbol_module_id, Entity as SymbolEntity, Param as SymbolParam,
-    Receiver as SymbolReceiver, Signature as SymbolSignature, Symbols,
+    module_id as symbol_module_id, Edge as SymbolEdge, Entity as SymbolEntity,
+    Param as SymbolParam, Receiver as SymbolReceiver, Signature as SymbolSignature, Symbols,
+    Visibility as SymbolVisibility,
 };
 pub use uml::UmlTarget;
 pub use uml_declared::{UmlDeclared, UmlPart};
@@ -131,7 +134,7 @@ mod component_cycles;
 mod pair_gaps;
 mod roots;
 
-pub use closed_path::{cycle_path, Link};
+pub use closed_path::{cycle_path, Link, Step as CycleStep};
 pub use component_cycles::{cycles_of_components, ComponentCycle};
 
 pub use gaps::{
@@ -139,7 +142,6 @@ pub use gaps::{
 };
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.
-/// Models for a contract tree and their observed component relationships.
-pub mod tree;
+mod tree;
 
-pub use tree::ModelTree;
+pub use tree::{ComponentRelationship, ModelTree};

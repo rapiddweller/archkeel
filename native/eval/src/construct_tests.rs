@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 use crate::Verdict;
-use archkeel_model::Model;
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply_or_refusal, shop_settings};
@@ -56,7 +55,8 @@ fn run_fixture(options: Value, records: usize, gap: bool) -> Result<crate::Outco
             v["facts"]["sections"][1]["records"] = json!([gap]);
         }
     })?;
-    let model = Model::derive(&contract, &reply, shop_settings()).map_err(|r| r.to_string())?;
+    let model = crate::tests::derive_model(&contract, &reply, shop_settings())
+        .map_err(|r| r.to_string())?;
     crate::evaluate(&model, None)
         .into_iter()
         .next()

@@ -61,8 +61,7 @@ fn direct_publications(
 ) {
     let modules: BTreeMap<&str, (ModuleId, &Module)> = model
         .graph()
-        .modules()
-        .iter()
+        .module_rows()
         .map(|(module_id, module)| (module.name(), (module_id, module)))
         .collect();
     if missing_symbol_evidence(model, &modules) {
@@ -80,9 +79,8 @@ fn direct_publications(
 }
 
 fn missing_symbol_evidence(model: &Model, modules: &BTreeMap<&str, (ModuleId, &Module)>) -> bool {
-    let components = model.components();
     for (&name, &(module_id, _)) in modules {
-        let Some(component) = owner_of(components, name).and_then(|id| components.get(id)) else {
+        let Some(component) = owner_of(model, name).and_then(|id| model.component_by_id(id)) else {
             continue;
         };
         if publishes_nothing(component) {
@@ -110,11 +108,10 @@ fn check_direct_item(
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
 ) {
-    let components = model.components();
-    let Some(cid) = owner_of(components, &item.module) else {
+    let Some(cid) = owner_of(model, &item.module) else {
         return;
     };
-    let Some(component) = components.get(cid) else {
+    let Some(component) = model.component_by_id(cid) else {
         return;
     };
     if publishes_nothing(component)
@@ -159,11 +156,10 @@ fn reexports_published_item(
     if !matches!(item.kind, PublicItemKind::Alias | PublicItemKind::Binding) {
         return false;
     }
-    let components = model.components();
     model.graph().imports().iter().any(|import| {
         import.source_module() == item.module
             && import.symbol() == Some(item.name.as_str())
-            && owner_of(components, import.target_module()) == Some(cid)
+            && owner_of(model, import.target_module()) == Some(cid)
             && published_path(
                 component,
                 import.target_module(),

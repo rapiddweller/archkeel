@@ -12,40 +12,23 @@ use self::sealed::Sealed;
 /// The seal of `Id`: its module is private, so no other crate can implement `Id` or call
 /// `from_index`.
 pub(crate) mod sealed {
-    pub trait Sealed {
+    pub(crate) trait Sealed {
         /// The id of an index. Only a table of this crate calls it.
         fn from_index(index: u32) -> Self;
     }
 }
 
 /// An id of one table. Only a `Table` of this crate gives out an id (`Table::iter`).
-///
-/// Another crate cannot make an id from a number:
-///
-/// ```compile_fail,E0599
-/// use archkeel_model::ComponentId;
-/// let forged = ComponentId::from_index(7);
-/// ```
-///
-/// and cannot add an id type of its own:
-///
-/// ```compile_fail,E0603
-/// #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// struct Forged;
-/// impl archkeel_model::ids::Id for Forged {
-///     fn index(self) -> usize { 0 }
-/// }
-/// ```
-pub trait Id: Sealed + Copy + Eq + Ord + std::hash::Hash + std::fmt::Debug {
+pub(crate) trait Id: Sealed + Copy + Eq + Ord + std::hash::Hash + std::fmt::Debug {
     /// The index of the row in its table.
     fn index(self) -> usize;
 }
 
 macro_rules! id_type {
-    ($(#[$meta:meta])* $name:ident) => {
+    ($(#[$meta:meta])* $vis:vis $name:ident) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub struct $name(u32);
+        $vis struct $name(u32);
 
         impl Id for $name {
             fn index(self) -> usize {
@@ -63,15 +46,32 @@ macro_rules! id_type {
 
 id_type!(
     /// The id of a module of the reply (slice S1 fills the table).
-    ModuleId
+    pub ModuleId
 );
 id_type!(
     /// The id of a package of the reply (slice S1 fills the table).
-    PackageId
+    pub(crate) PackageId
 );
 id_type!(
     /// The id of a component of the contract.
-    ComponentId
+    ///
+    /// Another crate cannot make an id from a number:
+    ///
+    /// ```compile_fail,E0599
+    /// use archkeel_model::ComponentId;
+    /// let forged = ComponentId::from_index(7);
+    /// ```
+    ///
+    /// and cannot add an id type of its own:
+    ///
+    /// ```compile_fail,E0603
+    /// #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    /// struct Forged;
+    /// impl archkeel_model::ids::Id for Forged {
+    ///     fn index(self) -> usize { 0 }
+    /// }
+    /// ```
+    pub ComponentId
 );
 
 /// The rows of one kind, indexed by their id.
@@ -83,7 +83,7 @@ pub(crate) fn id_of<I: Id>(index: usize) -> I {
 
 /// A list of rows that is indexed by a typed id, so an id of one table cannot index another.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Table<I, T> {
+pub(crate) struct Table<I, T> {
     rows: Vec<T>,
     id: PhantomData<fn() -> I>,
 }
@@ -99,7 +99,7 @@ impl<I: Id, T> Table<I, T> {
     }
 
     /// The row of an id.
-    pub fn get(&self, id: I) -> Option<&T> {
+    pub(crate) fn get(&self, id: I) -> Option<&T> {
         self.rows.get(id.index())
     }
 
@@ -109,17 +109,12 @@ impl<I: Id, T> Table<I, T> {
     }
 
     /// The number of rows.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.rows.len()
     }
 
-    /// True when the table has no row.
-    pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
-    }
-
     /// Each id with its row, in the order of `push`.
-    pub fn iter(&self) -> impl Iterator<Item = (I, &T)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (I, &T)> {
         self.rows
             .iter()
             .zip(0u32..)

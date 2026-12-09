@@ -28,19 +28,19 @@
 //! The twin that compiles:
 //!
 //! ```
-//! fn outcomes(model: &archkeel_model::Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(model, None)
+//! fn rows<'m>(tree: &'m archkeel_model::ModelTree) -> archkeel_eval::RunRows<'m> {
+//!     archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest::for_tree(tree))
 //! }
 //! ```
 //!
-//! E1. The rules of another contract next to a model: `evaluate` reads only the contract of
-//!     the model, so a sibling rule of the caller cannot change a verdict (E0061).
+//! E1. The rules of another contract next to a model: `evaluate_verification` reads only the
+//!     contract of the model tree, so a sibling rule of the caller cannot change a verdict (E0061).
 //!
 //! ```compile_fail,E0061
 //! use archkeel_contract::Contract;
-//! use archkeel_model::Model;
-//! fn forge(other: &Contract, model: &Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(other, model, None)
+//! use archkeel_model::ModelTree;
+//! fn forge<'m>(other: &Contract, tree: &'m ModelTree) -> archkeel_eval::RunRows<'m> {
+//!     archkeel_eval::evaluate_verification(other, archkeel_eval::VerificationRequest::for_tree(tree))
 //! }
 //! ```
 //!
@@ -108,6 +108,8 @@ mod sides;
 mod signature_annotation;
 mod signature_conformity;
 mod subjects;
+#[cfg(feature = "test-rule-count")]
+pub mod testing;
 mod uml;
 mod uml_assessment;
 mod uml_details;
@@ -136,25 +138,30 @@ use std::collections::BTreeMap;
 
 use std::cell::OnceCell;
 
-use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, head_of, FileSize, Rule};
+use archkeel_contract::{head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{ComponentCycle, Model, ModelTree, Reason, UmlTarget};
+use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
-pub use hygiene::{contract_hygiene, Owners};
+pub use hygiene::{contract_hygiene, HygieneRows, HygieneScope, Owners};
 pub use premises::{decide_reach, static_serving};
-pub use run::{decide_run, Evaluated, RunOutcome, RunRows, RunScope};
+pub use run::{
+    decide_run, Evaluated, RunDecisionRequest, RunOutcome, RunRows, RunScope, VerificationRequest,
+};
 pub use run_proof::{RunGap, RunPass};
 pub use sides::{shape, Direction, Shape};
 pub use signature_annotation::MismatchedSignature;
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
-pub use verdict::{Decision, ScopeComplete, Verdict};
+pub use verdict::Decision;
+#[cfg(test)]
+pub(crate) use verdict::Verdict;
 pub use violation::{
-    Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, Violation,
+    Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
+    Violation,
 };
 pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
 pub use window_effects::rule_window_kinds;
@@ -163,7 +170,8 @@ pub use window_effects::rule_window_kinds;
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
 /// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
 /// with a named gap.
-pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
+#[cfg(test)]
+pub(crate) fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
     evaluate_scanned(
         model,
         hold,
@@ -199,13 +207,14 @@ fn evaluate_scanned(
 }
 
 /// Evaluate the checks requested for verification and retain their findings and holds.
-pub fn evaluate_verification<'m>(
-    models: Result<&'m ModelTree, &Reason>,
-    tree_hold: Option<&Reason>,
-    test_scope: Option<&Reason>,
-    uml: Option<(String, &UmlTarget)>,
-    fixed: Option<&FixedRuntimeLoadRule>,
-) -> RunRows<'m> {
+pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRows<'m> {
+    let VerificationRequest {
+        models,
+        tree_hold,
+        test_scope,
+        uml,
+        fixed,
+    } = request;
     let mut approvals = BTreeMap::new();
     let mut coverage = BTreeMap::new();
     let derived = models.map(|tree| (tree, proof::Scope::of(tree.root(), Some(tree))));
@@ -248,24 +257,6 @@ pub fn evaluate_verification<'m>(
         approvals,
         coverage,
     }
-}
-
-/// Count the declared rules executed on the current thread.
-#[cfg(feature = "test-rule-count")]
-pub fn rule_execution_count() -> usize {
-    construct_match::rule_execution_count()
-}
-
-/// Count the declared executions of each rule on the current thread in test builds.
-#[cfg(feature = "test-rule-count")]
-pub fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
-    construct_match::rule_execution_counts()
-}
-
-/// Count construct assessments on the current thread in test builds.
-#[cfg(feature = "test-rule-count")]
-pub fn construct_assessment_count() -> usize {
-    construct_match::assessment_count()
 }
 
 fn outcome(

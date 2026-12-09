@@ -231,7 +231,7 @@ fn a_layer_row_cites_the_receipt_and_the_first_line_of_the_contract() {
         return assert_eq!("the inputs load", "");
     };
     let settings = crate::direction_tests::sourced(order);
-    let Ok(model) = archkeel_model::Model::derive(&contract, &reply, settings) else {
+    let Ok(model) = crate::tests::derive_model(&contract, &reply, settings) else {
         return assert_eq!("the model derives", "");
     };
     let outcomes = crate::evaluate(&model, None);
@@ -260,7 +260,7 @@ fn a_contract_source_of_other_bytes_is_no_source() {
         return assert_eq!("the inputs load", "");
     };
     let other = crate::tests::shop_settings().with_contract_source(CONTRACT_PATH, b"{}");
-    let Ok(model) = archkeel_model::Model::derive(&contract, &reply, other) else {
+    let Ok(model) = crate::tests::derive_model(&contract, &reply, other) else {
         return assert_eq!("the model derives", "");
     };
     let outcomes = crate::evaluate(&model, None);

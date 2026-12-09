@@ -47,8 +47,8 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     let mut discovery = request;
     discovery["mode"] = json!("discovery");
     discovery["explorer"] = json!(true);
-    let parses = archkeel_contract::parse_count();
-    let rules = archkeel_eval::rule_execution_count();
+    let parses = archkeel_contract::testing::parse_count();
+    let rules = archkeel_eval::testing::rule_execution_count();
     let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
     let frame = Value::Object(answer.frame);
     assert_eq!(frame["mode"], "discovery");
@@ -71,8 +71,8 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
         .as_array()
         .is_some_and(|inputs| !inputs.is_empty()));
     assert_eq!(COLLECTION_STARTS.get(), before + 1);
-    assert_eq!(archkeel_contract::parse_count(), parses);
-    assert_eq!(archkeel_eval::rule_execution_count(), rules);
+    assert_eq!(archkeel_contract::testing::parse_count(), parses);
+    assert_eq!(archkeel_eval::testing::rule_execution_count(), rules);
 }
 
 /// A root node without rules.

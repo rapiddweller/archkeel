@@ -155,7 +155,7 @@ fn cycle_evidence<'g>(
     }
     let mut found: Vec<&'g Graph> = Vec::new();
     let mut matched = false;
-    for (cid, component) in model.components().iter() {
+    for (cid, component) in model.component_entries() {
         if !labels.contains(component.label()) {
             continue;
         }

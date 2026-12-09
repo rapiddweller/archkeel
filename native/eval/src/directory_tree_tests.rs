@@ -6,7 +6,7 @@
 //! directories give the owners; the grants give the permission; `complete_requires` judges each crossing.
 
 use archkeel_contract::policy::assemble_directory_tree;
-use archkeel_model::{Graph, Model};
+use archkeel_model::Model;
 use serde_json::{json, Value};
 
 use crate::tests::{reply, shop_settings};
@@ -149,7 +149,7 @@ pub(crate) fn model_set(
     settings: impl FnOnce(archkeel_model::Settings) -> archkeel_model::Settings,
 ) -> Model {
     let tree = assemble_directory_tree(&repo(nodes)).expect("the tree assembles");
-    let graph = Graph::derive(
+    let graph = crate::tests::derive_graph(
         &crate::tests::reply_or_refusal(|value| {
             if root != "src" {
                 narrowed(value, root)
@@ -244,18 +244,23 @@ fn s9a_missing_evidence_is_unknown_and_never_pass() {
 }
 
 #[test]
-fn s5a_mutation_without_the_directory_rule_nothing_is_owned() {
-    // The same tree through the ordinary constructor: no component has a package, so no module has an owner.
+fn s5a_directory_nodes_carry_no_explicit_modules_until_model_derives_directory_ownership() {
+    // Directory nodes declare no explicit modules in the contract; `Model::of_directories` derives ownership.
     let tree = assemble_directory_tree(&repo(&authorized())).expect("the tree assembles");
-    let graph = Graph::derive(
+    assert!(tree
+        .comparison()
+        .components()
+        .iter()
+        .all(|component| component.exact_modules().is_empty()));
+    let graph = crate::tests::derive_graph(
         &reply(|_| {}).expect("reply"),
         shop_settings().with_roots(vec!["src".to_owned()]),
     )
     .expect("graph");
-    let model = Model::of(&tree.comparison().clone(), graph, None)
+    let model = Model::of_directories(&tree.comparison().clone(), graph, None)
         .map_err(|e| e.1.to_string())
         .expect("model");
-    assert!(model.module_owners().is_empty());
+    assert!(!model.module_owners().is_empty());
 }
 
 #[test]
@@ -274,7 +279,16 @@ fn owner_findings(
     model: &archkeel_model::ModelTree,
     owners: crate::Owners,
 ) -> usize {
-    let rows = crate::contract_hygiene(contract, (&["shop".to_owned()], &[]), Some(model), owners);
+    let namespaces = ["shop".to_owned()];
+    let rows = crate::contract_hygiene(
+        contract,
+        crate::HygieneScope {
+            namespaces: &namespaces,
+            sdk: &[],
+        },
+        Some(model),
+        owners,
+    );
     rows.findings
         .iter()
         .filter(|(finding, _)| finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner)
@@ -286,7 +300,7 @@ fn the_owner_source_is_typed_a_directory_contract_reads_the_model() {
     // v6: the components list no package; the model owns by directory.
     let tree = assemble_directory_tree(&repo(&authorized())).expect("the tree assembles");
     let contract = tree.comparison().clone();
-    let graph = Graph::derive(
+    let graph = crate::tests::derive_graph(
         &reply(|_| {}).expect("reply"),
         shop_settings().with_roots(vec!["src".to_owned()]),
     )

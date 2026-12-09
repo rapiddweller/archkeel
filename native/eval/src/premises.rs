@@ -12,7 +12,7 @@ use archkeel_facts::envelope::Facts;
 use archkeel_facts::vocab::SiteNamespace;
 use archkeel_model::{
     in_scope, nearby_reach_sites, reach_sites, Applied, Model, PremiseKind, ReachEvidence,
-    Settings, TrojanHorse, TrojanHorseProblem, TrojanHorses, UsedPremise,
+    ReachQuery, Settings, TrojanHorse, TrojanHorseProblem, TrojanHorses, UsedPremise,
 };
 
 use crate::violation::{EvidenceOrigin, Violation};
@@ -134,12 +134,13 @@ fn selected_reach<'a, 'f>(
     } else {
         Some(TrojanHorseForm::of_word(word).ok_or(TrojanHorseProblem::Form)?)
     };
-    match reach_sites(&evidence.sites, declaration, form).as_slice() {
-        [] => Err(TrojanHorseProblem::Unmatched(nearby_reach_sites(
-            &evidence.sites,
-            declaration,
-            form,
-        ))),
+    let query = ReachQuery {
+        horses: &evidence.sites,
+        declaration,
+        form,
+    };
+    match reach_sites(query).as_slice() {
+        [] => Err(TrojanHorseProblem::Unmatched(nearby_reach_sites(query))),
         [site] => Ok(*site),
         sites => Err(TrojanHorseProblem::Ambiguous(sites.len())),
     }

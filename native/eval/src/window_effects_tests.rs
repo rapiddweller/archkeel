@@ -8,7 +8,7 @@ use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{envelope::Reply, GapFact, Record, Section};
 use serde_json::{json, Value};
 
-use archkeel_model::{Cause, Graph, Model, ModelTree, Producer, Reason, Settings};
+use archkeel_model::{Cause, Model, ModelTree, Producer, Reason, Settings};
 
 const PAGE: &str = "shop.src.presentation.page_x2e_ts";
 const ORDER: &str = "shop.src.domain.order_x2e_ts";
@@ -22,7 +22,8 @@ fn an_execution_pair_with_an_unseen_target_holds_edges_but_not_layout_or_assignm
     let ingested = archkeel_store::ingest_typed(reply)?;
     let contract = crate::tests::contract(|_| {}).ok_or("complete contract")?;
     let settings = crate::gap_scope_tests::rooted().with_door_rules(true);
-    let model = Model::derive(&contract, &ingested, settings).map_err(|why| why.to_string())?;
+    let model = crate::tests::derive_model(&contract, &ingested, settings)
+        .map_err(|why| why.to_string())?;
     let [gap] = model.pairs() else {
         return Err("one execution pair".into());
     };
@@ -122,7 +123,8 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
         .with_producer(Producer::Trusted)
         .with_door_rules(true);
         let ingested = archkeel_store::ingest_typed(reply.clone())?;
-        let graph = Graph::derive(&ingested, settings).map_err(|reason| reason.to_string())?;
+        let graph =
+            crate::tests::derive_graph(&ingested, settings).map_err(|reason| reason.to_string())?;
         assert!(graph.imports().is_empty());
         let model = Model::of_directories(&contract, graph, None)
             .map_err(|refused| refused.1.to_string())?;
@@ -186,7 +188,8 @@ fn execution_pair_holds_coverage(
     through: Value,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let contract = execution_contract(public, through).ok_or("complete contract")?;
-    let graph = Graph::derive(ingested, settings.clone()).map_err(|why| why.to_string())?;
+    let graph =
+        crate::tests::derive_graph(ingested, settings.clone()).map_err(|why| why.to_string())?;
     assert!(graph.windows().contains_key(EXECUTION));
     let tree = ModelTree::of_directories(&contract, graph, None)
         .map_err(|refused| refused.1.to_string())?;
@@ -197,15 +200,22 @@ fn execution_pair_holds_coverage(
     assert!(gap.observed && gap.execution);
     assert!(gap.no_name_route);
     assert!(!crate::requires::pair_dropped(model, gap));
-    let rows = crate::evaluate_verification(
-        Ok(&tree),
-        None,
-        None,
-        None,
-        Some(&FixedRuntimeLoadRule::Standalone),
-    );
-    let evaluated = crate::decide_run(rows, Ok(&tree), false, &Default::default(), None)
-        .map_err(|gap| format!("{gap:?}"))?;
+    let rows = crate::evaluate_verification(crate::VerificationRequest {
+        models: Ok(&tree),
+        tree_hold: None,
+        test_scope: None,
+        uml: None,
+        fixed: Some(&FixedRuntimeLoadRule::Standalone),
+    });
+    let named_checks = Default::default();
+    let evaluated = crate::decide_run(crate::RunDecisionRequest {
+        rows,
+        models: Ok(&tree),
+        contract_gap: false,
+        named_checks: &named_checks,
+        test_scope: None,
+    })
+    .map_err(|gap| format!("{gap:?}"))?;
     let (rows, run) = evaluated.into_parts();
     check_execution_outcome(&rows, &run);
     Ok(())

@@ -311,7 +311,7 @@ fn work_tree_and_producer_holds_survive_together() {
     })
     .unwrap();
     let settings = crate::gap_scope_tests::rooted().with_producer(Producer::External);
-    let model = Model::derive(&contract, &reply, settings).unwrap();
+    let model = crate::tests::derive_model(&contract, &reply, settings).unwrap();
     let scope = Scope::of(&model, None);
     assert!(
         scope.holds.contains(&Cause::WorkTree.into()),

@@ -28,11 +28,16 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
         &reply,
         true,
     );
-    let passes: Vec<_> = archkeel_eval::evaluate(foreign.root(), None)
-        .into_iter()
-        .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
-        .map(|outcome| outcome.decision().clone())
-        .collect();
+    let passes: Vec<_> = archkeel_eval::evaluate_verification(
+        archkeel_eval::VerificationRequest::for_tree(&foreign),
+    )
+    .into_parts()
+    .0
+    .into_iter()
+    .flat_map(|(_, outcomes)| outcomes)
+    .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
+    .map(|outcome| outcome.decision().clone())
+    .collect();
     assert!(passes[0].passes(foreign.root(), "EXTERNAL-COMPLETE"));
     assert!(!passes[0].passes(model.root(), "EXTERNAL-COMPLETE"));
     let ruling = rule(Ok(&model), Named::default()).unwrap();
@@ -44,7 +49,13 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
 fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
     let tree = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
     let model = tree.root();
-    for outcome in archkeel_eval::evaluate(model, None) {
+    let outcomes =
+        archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest::for_tree(&tree))
+            .into_parts()
+            .0
+            .into_iter()
+            .flat_map(|(_, outcomes)| outcomes);
+    for outcome in outcomes {
         let mut rows = super::Rows::default();
         let mut gaps = Default::default();
         rows.add(&outcome, model, &mut gaps).unwrap();

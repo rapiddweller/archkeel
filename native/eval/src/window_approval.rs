@@ -63,7 +63,7 @@ type Key<'a> = (WindowKind, &'a str, &'a str, &'a str);
 
 impl WindowApprovals {
     /// Evaluate each window against the confirmed contract of this model.
-    pub fn decide(model: &Model) -> Self {
+    pub(crate) fn decide(model: &Model) -> Self {
         if !model.graph().linked() {
             return Self::default();
         }

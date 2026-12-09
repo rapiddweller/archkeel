@@ -5,7 +5,7 @@
 //! The cycle receipts and the receipt of `complete_requires` (slice S7, AD-384) over the frozen
 //! H-typescript reply: each test removes one part of the proof and expects UNKNOWN, never PASS.
 
-use archkeel_model::{Cause, Model, Part, Reason};
+use archkeel_model::{Cause, Part, Reason};
 use serde_json::{json, Value};
 
 use crate::direction_tests::unchanged;
@@ -33,7 +33,7 @@ fn roots_that_are_not_the_scope_of_the_reply_refuse_the_settings() {
     };
     for roots in [vec!["."], vec!["src", "lib"], vec!["sr"]] {
         let settings = shop_settings().with_roots(roots.iter().map(|r| (*r).to_owned()).collect());
-        let found = Model::derive(&contract, &reply, settings).err();
+        let found = crate::tests::derive_model(&contract, &reply, settings).err();
         let refused = matches!(
             found,
             Some(Reason::Refused(ref refusal)) if refusal.to_string() == "the scan roots of the settings are not the scope of the reply"
@@ -94,7 +94,7 @@ fn a_planned_claimless_component_withholds_the_interface_receipt_too() {
     let (Some(contract), Some(reply)) = (contract(planned), reply(unchanged)) else {
         return assert_eq!("the planned contract and the reply load", "");
     };
-    let model = Model::derive(&contract, &reply, rooted()).expect("model");
+    let model = crate::tests::derive_model(&contract, &reply, rooted()).expect("model");
     let holds = crate::receipts::interface(&model, Err(Vec::new()));
     let planned_hold: Reason = Cause::Receipt(PLANNED).into();
     assert!(holds.contains(&planned_hold), "{holds:?}");
@@ -121,7 +121,7 @@ fn an_unowned_module_withholds_the_receipt_of_requires() {
 #[test]
 fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
     let contract = contract(crate::tests::add_planned).unwrap();
-    let model = Model::derive(
+    let model = crate::tests::derive_model(
         &contract,
         &reply(gap("shop.src.ghost", "shop.src.ghost2")).unwrap(),
         crate::tests::unrooted_settings(),
@@ -184,7 +184,7 @@ fn a_component_cycle_cites_only_the_imports_between_two_members() {
     let (Some(contract), Some(reply)) = (contract(unchanged), reply(retarget)) else {
         return assert_eq!("the H-typescript contract and reply load", "");
     };
-    let Ok(model) = Model::derive(&contract, &reply, rooted()) else {
+    let Ok(model) = crate::tests::derive_model(&contract, &reply, rooted()) else {
         return assert_eq!("the model derives", "");
     };
     let outcomes = crate::evaluate(&model, None);

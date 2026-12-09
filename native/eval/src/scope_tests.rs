@@ -10,7 +10,7 @@
 //! core cannot read (`Unsupported::ScopeProof`), never PASS.
 
 use crate::Verdict;
-use archkeel_model::{Cause, Model, Part, Producer, Reason, Settings, Unsupported};
+use archkeel_model::{Cause, Part, Producer, Reason, Settings, Unsupported};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -29,7 +29,7 @@ fn decided(
 ) -> Option<Vec<(String, Option<Reason>)>> {
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
-    let model = Model::derive(&contract, &reply, settings).ok()?;
+    let model = crate::tests::derive_model(&contract, &reply, settings).ok()?;
     let outcomes = evaluate(&model, None);
     let found = DECIDED
         .iter()
@@ -395,7 +395,7 @@ fn a_dynamic_import_holds_back_each_kind_that_no_slice_decides() {
     ) else {
         return assert_eq!("the inputs load", "");
     };
-    let Ok(model) = Model::derive(&own, &limited, shop_settings()) else {
+    let Ok(model) = crate::tests::derive_model(&own, &limited, shop_settings()) else {
         return assert_eq!("the model derives", "");
     };
     let cycles = own.rules().iter().find(|rule| {

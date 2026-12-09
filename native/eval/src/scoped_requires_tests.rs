@@ -156,7 +156,7 @@ fn incomplete_publication_and_undecided_permission_both_hold_requires() {
         })
         .expect("complete contract");
         let model =
-            archkeel_model::Model::derive(&contract, &reply, crate::tests::unrooted_settings())
+            crate::tests::derive_model(&contract, &reply, crate::tests::unrooted_settings())
                 .unwrap();
         let outcomes = crate::evaluate(&model, None);
         let requires = outcomes
@@ -186,7 +186,7 @@ fn a_kept_gap_of_the_runtime_with_the_proof_stays_a_named_part() {
     assert_eq!(requires(&found), ("UNKNOWN".to_owned(), part()));
     let contract = crate::tests::contract(unchanged).unwrap();
     let reply = crate::tests::reply(both(proving, gap(PAGE, MAIN.0))).unwrap();
-    let model = archkeel_model::Model::derive(&contract, &reply, rooted()).unwrap();
+    let model = crate::tests::derive_model(&contract, &reply, rooted()).unwrap();
     let outcomes = crate::evaluate(&model, None);
     let result = outcomes
         .iter()

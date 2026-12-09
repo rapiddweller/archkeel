@@ -6,7 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Model, ModelTree, Reason};
+use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
 
 use crate::builtin::{Inventory, RuntimeLoad};
 use crate::decide::{Conformity, Outcome, RuleResult};
@@ -189,15 +190,59 @@ impl<'m> Evaluated<'m> {
     }
 }
 
+/// Inputs for evaluating declared rules, UML comparison, and built-in checks.
+pub struct VerificationRequest<'m, 'a> {
+    /// The derived model tree, or the reason it could not be derived.
+    pub models: Result<&'m ModelTree, &'a Reason>,
+    /// A tree-level hold that prevents rules from passing.
+    pub tree_hold: Option<&'a Reason>,
+    /// A hold for excluded test sources, when active.
+    pub test_scope: Option<&'a Reason>,
+    /// Optional UML target id and declared target to compare.
+    pub uml: Option<(String, &'a UmlTarget)>,
+    /// Optional fixed runtime load rule for built-in checks.
+    pub fixed: Option<&'a FixedRuntimeLoadRule>,
+}
+
+impl<'m, 'a> VerificationRequest<'m, 'a> {
+    /// Construct a verification request over a derived model tree with no extra holds or options.
+    pub fn for_tree(tree: &'m ModelTree) -> Self {
+        Self {
+            models: Ok(tree),
+            tree_hold: None,
+            test_scope: None,
+            uml: None,
+            fixed: None,
+        }
+    }
+}
+
+/// Inputs for folding evaluated rule rows into a run verdict and proof.
+pub struct RunDecisionRequest<'m, 'a> {
+    /// The evaluated rule, UML, and built-in check rows.
+    pub rows: RunRows<'m>,
+    /// The derived model tree, or the reason it could not be derived.
+    pub models: Result<&'a ModelTree, &'a Reason>,
+    /// True when a contract-level gap prevents a passing run.
+    pub contract_gap: bool,
+    /// Named check holds supplied by the core.
+    pub named_checks: &'a BTreeMap<String, Reason>,
+    /// A hold for excluded test sources, when active.
+    pub test_scope: Option<&'a Reason>,
+}
+
 /// Decide a run and keep the rule results that supplied its verdict. A PASS requires a proof
 /// from the observed model.
 pub fn decide_run<'m>(
-    rows: RunRows<'m>,
-    models: Result<&ModelTree, &Reason>,
-    contract_gap: bool,
-    named_checks: &BTreeMap<String, Reason>,
-    test_scope: Option<&Reason>,
+    request: RunDecisionRequest<'m, '_>,
 ) -> Result<Evaluated<'m>, Option<RunGap>> {
+    let RunDecisionRequest {
+        rows,
+        models,
+        contract_gap,
+        named_checks,
+        test_scope,
+    } = request;
     let (scope, holds, holds_complete) = run_scope(models, test_scope, &rows);
     let complete = matches!(scope, RunScope::Complete);
     let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
@@ -243,7 +288,13 @@ mod tests {
     fn a_missing_model_does_not_hide_a_test_scope_hold() {
         let missing = Reason::MissingInput(archkeel_model::Input::Reply);
         let test = Reason::NotComplete(Cause::Runtime);
-        let rows = crate::evaluate_verification(Err(&missing), None, Some(&test), None, None);
+        let rows = crate::evaluate_verification(VerificationRequest {
+            models: Err(&missing),
+            tree_hold: None,
+            test_scope: Some(&test),
+            uml: None,
+            fixed: None,
+        });
         let (scope, holds, complete) = run_scope(Err(&missing), Some(&test), &rows);
         assert_eq!(scope, RunScope::Open(missing.clone()));
         assert_eq!(holds, [missing, test]);

@@ -150,10 +150,7 @@ fn complete_assignment_has_its_three_verdicts_and_the_violation_cannot_be_writte
     // violating marker-6 document does not exist; the violating slot reads PASS by construction, never FAIL.
     assert_eq!(found, ["PASS", "PASS", "UNKNOWN"]);
     let model = crate::directory_tree_tests::model_scanning(&tree(Vec::new()), "src");
-    assert_eq!(
-        model.module_owners().len(),
-        model.graph().modules().iter().count()
-    );
+    assert_eq!(model.module_owners().len(), model.graph().module_count());
 }
 
 #[test]

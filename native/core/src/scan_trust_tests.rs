@@ -69,7 +69,13 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
         standard,
     )
     .with_producer(archkeel_model::Producer::Trusted);
-    let live_graph = archkeel_model::Graph::derive(&live, settings).unwrap();
+    let live_graph = archkeel_model::Graph::derive_for(
+        &live,
+        settings,
+        &archkeel_model::Needs::default(),
+        archkeel_model::TrojanHorses::default(),
+    )
+    .unwrap();
     assert!(live_graph.written_doors().unwrap().complete());
     Ok(())
 }

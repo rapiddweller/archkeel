@@ -147,7 +147,7 @@ mod tests {
                 .expect("contract")
                 .comparison()
                 .clone();
-        let model = Model::of(&contract, graph, None).expect("model");
+        let model = Model::of_directories(&contract, graph, None).expect("model");
         let facts = UmlFacts::of(&model);
         (facts.symbols().map(|_| true), facts.sites())
     }

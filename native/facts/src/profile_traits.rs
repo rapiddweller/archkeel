@@ -48,6 +48,8 @@ pub struct AnalysisCapabilities {
     pub cycle_scope: bool,
     /// The language tag of UML entities.
     pub language: &'static str,
+    /// The display name of the language in messages to a person (AD-668).
+    pub display_name: &'static str,
     /// Whether types and values have separate namespaces.
     pub namespaces: bool,
     /// Whether the reply can state symbol declarations.
@@ -92,6 +94,7 @@ impl Profile {
             layout: self.layout(),
             cycle_scope: crate::envelope::cycle::proves_cycle_scope(self),
             language: self.language_name(),
+            display_name: self.display_name(),
             namespaces: self.separates_type_namespace(),
             symbol_facts: self.symbol_facts(),
             public_symbols: self.public_symbols(),

@@ -54,15 +54,28 @@ fn public_rows(
     }
 }
 
+/// Known namespaces and SDK libraries for contract hygiene reference checks.
+#[derive(Clone, Copy)]
+pub struct HygieneScope<'a> {
+    /// Observed project namespaces.
+    pub namespaces: &'a [String],
+    /// Standard or SDK library names outside project ownership.
+    pub sdk: &'a [String],
+}
+
 /// Check the declared contract and any available scan or document evidence.
 pub fn contract_hygiene(
     contract: &Contract,
-    (namespaces, sdk): (&[String], &[String]),
+    scope: HygieneScope<'_>,
     tree: Option<&ModelTree>,
     owners: Owners,
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
-    rows.add(hygiene_refs::namespace(contract, namespaces, sdk));
+    rows.add(hygiene_refs::namespace(
+        contract,
+        scope.namespaces,
+        scope.sdk,
+    ));
     public_rows(&mut rows, (contract, tree), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract

@@ -4,7 +4,6 @@
 
 //! The graph of the model that slice S7 reads (AD-374): the order of `Graph::cycles`.
 
-use archkeel_model::Model;
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply_or_refusal, shop_settings};
@@ -52,7 +51,7 @@ fn the_cycles_of_the_graph_are_sorted_by_id() {
     });
     let reply = reply.unwrap();
     let contract = contract(|_| {}).unwrap();
-    let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+    let model = crate::tests::derive_model(&contract, &reply, shop_settings()).unwrap();
     let ids: Vec<&str> = model
         .graph()
         .cycles()

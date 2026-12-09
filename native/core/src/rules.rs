@@ -53,13 +53,13 @@ pub(crate) fn ruling(
         reason
     });
     let uml = named.uml.take();
-    let evaluated = archkeel_eval::evaluate_verification(
+    let evaluated = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
         models,
-        named.hold.as_ref(),
-        test_scope.as_ref(),
-        uml.as_ref().map(|(id, target)| (id.clone(), target)),
-        named.fixed_runtime_load.as_ref(),
-    );
+        tree_hold: named.hold.as_ref(),
+        test_scope: test_scope.as_ref(),
+        uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        fixed: named.fixed_runtime_load.as_ref(),
+    });
     named.rules.extend(crate::hygiene::rule_allowances(
         &holds.allowance_paths,
         &evaluated,
@@ -81,13 +81,13 @@ pub(crate) fn ruling(
         named.contract = Some(Reason::Unsupported(Unsupported::NoRules).to_string());
         named.contract_kind = Some(GapKind::NoDecidedRule);
     }
-    let evaluated = archkeel_eval::decide_run(
-        evaluated,
+    let evaluated = archkeel_eval::decide_run(archkeel_eval::RunDecisionRequest {
+        rows: evaluated,
         models,
-        named.contract.is_some(),
-        &named.rules,
-        test_scope.as_ref(),
-    )
+        contract_gap: named.contract.is_some(),
+        named_checks: &named.rules,
+        test_scope: test_scope.as_ref(),
+    })
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
     let (ruling, links) = archkeel_report::render_ruling(models.ok(), named, evaluated, keep_links)
         .map_err(|error| error.to_string())?;

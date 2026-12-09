@@ -8,7 +8,7 @@ use archkeel_contract::Contract;
 
 use super::holds;
 use crate::pair_reads::reads;
-use archkeel_model::{Model, PairGap};
+use archkeel_model::PairGap;
 
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 
@@ -59,9 +59,9 @@ fn gap(observed: bool, external: bool) -> PairGap {
 /// True when the dropped gap holds the rule, read with the components of its contract.
 fn held(gap: &PairGap, contract: &Contract) -> bool {
     let reply = crate::tests::reply(|_| {});
-    let model = reply
-        .as_ref()
-        .and_then(|reply| Model::derive(contract, reply, crate::tests::shop_settings()).ok());
+    let model = reply.as_ref().and_then(|reply| {
+        crate::tests::derive_model(contract, reply, crate::tests::shop_settings()).ok()
+    });
     assert!(model.is_some(), "derive model for pair coverage");
     let Some(model) = model else { return false };
     let rule = &contract.rules()[0];

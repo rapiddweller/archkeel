@@ -40,12 +40,12 @@ fn read(root: &Path) -> Value {
     let mut request = request(root);
     request["mode"] = json!("contract_v2");
     let before = COLLECTION_STARTS.get();
-    let eval_before = archkeel_eval::rule_execution_count();
+    let eval_before = archkeel_eval::testing::rule_execution_count();
     let mut out = Vec::new();
     let (code, message) = crate::write_scan(request.to_string().as_bytes(), &mut out);
     assert_eq!(code, 0, "{message:?}");
     assert_eq!(COLLECTION_STARTS.get(), before);
-    assert_eq!(archkeel_eval::rule_execution_count(), eval_before);
+    assert_eq!(archkeel_eval::testing::rule_execution_count(), eval_before);
     let response: Value = serde_json::from_slice(&out).unwrap();
     assert!(response.get("frame").is_none());
     assert!(response.get("verdict").is_none());

@@ -385,7 +385,7 @@ mod contract_file_tests {
     #[test]
     fn the_collector_and_the_contract_crate_name_one_root_node() {
         assert_eq!(
-            archkeel_collect::CONTRACT_FILE,
+            archkeel_collect::LanguagePrepared::contract_file(),
             archkeel_contract::policy::NODE_FILE
         );
     }

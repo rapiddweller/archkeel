@@ -4,7 +4,7 @@
 
 use serde_json::json;
 
-use super::{compare, Model, UmlOutcome};
+use super::{compare, UmlOutcome};
 
 #[test]
 fn a_closed_uml_scope_keeps_extra_modules_beside_missing_rust_import_coverage() -> Result<(), String>
@@ -27,7 +27,7 @@ fn a_closed_uml_scope_keeps_extra_modules_beside_missing_rust_import_coverage() 
         .and_then(|d| d.uml().as_ref())
         .ok_or("UML target missing")?;
     let reply = crate::tests::reply_or_refusal(crate::gap_scope_tests::dropping)?;
-    let model = Model::derive(
+    let model = crate::tests::derive_model(
         &contract,
         &reply,
         crate::gap_scope_tests::dropping_settings(),

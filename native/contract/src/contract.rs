@@ -19,7 +19,7 @@ static PARSES: std::sync::Mutex<Vec<(std::thread::ThreadId, usize)>> =
 
 /// The number of contract tree assemblies on this test thread.
 #[cfg(feature = "test-parse-count")]
-pub fn parse_count() -> usize {
+pub(crate) fn parse_count() -> usize {
     let tid = std::thread::current().id();
     let guard = match PARSES.lock() {
         Ok(guard) => guard,

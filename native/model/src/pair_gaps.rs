@@ -15,7 +15,7 @@ use crate::graph::Graph;
 use crate::ids::{ComponentId, Table};
 use crate::imports::Resolved;
 use crate::observed::ObservedPairGap;
-use crate::ownership::owner_of;
+use crate::ownership::owner_of_table;
 
 /// One pair gap and the facts of its two ends that a reading needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,7 +68,7 @@ pub(crate) fn pairs(components: &Table<ComponentId, Component>, graph: &Graph) -
     let mut owner = |name| {
         *owners
             .entry(name)
-            .or_insert_with(|| owner_of(components, name))
+            .or_insert_with(|| owner_of_table(components, name))
     };
     let empty_packages: HashMap<&str, &str> = HashMap::new();
     let component_edges = endpoints(gaps, graph.imports(), &modules, &empty_packages, false)

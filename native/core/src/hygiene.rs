@@ -92,7 +92,12 @@ pub(crate) fn check(
         archkeel_eval::Owners::Declared
     };
     for (place, contract) in contracts {
-        let rows = archkeel_eval::contract_hygiene(contract, (namespaces, sdk), models, owners);
+        let rows = archkeel_eval::contract_hygiene(
+            contract,
+            archkeel_eval::HygieneScope { namespaces, sdk },
+            models,
+            owners,
+        );
         for (finding, action) in rows.findings {
             found.defect(place, finding, action);
         }

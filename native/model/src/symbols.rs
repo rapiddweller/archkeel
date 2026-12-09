@@ -23,8 +23,7 @@ use archkeel_facts::{FactData, Record, SymbolFact};
 mod inventory;
 #[path = "symbols_types.rs"]
 mod types;
-pub(crate) use types::{Edge, Visibility};
-pub use types::{Entity, Param, Receiver, Signature};
+pub use types::{Edge, Entity, Param, Receiver, Signature, Visibility};
 
 /// The symbol table of one reply.
 #[derive(Debug, Default)]

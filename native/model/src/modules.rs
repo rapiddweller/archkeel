@@ -48,7 +48,7 @@ impl Module {
     }
 
     /// The package of the module.
-    pub fn package(&self) -> PackageId {
+    pub(crate) fn package(&self) -> PackageId {
         self.package
     }
 
@@ -90,7 +90,7 @@ impl Module {
 
 /// One package of the reply: the modules that name it, in the order of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Package {
+pub(crate) struct Package {
     name: String,
     modules: Vec<ModuleId>,
     fact_id: String,
@@ -98,17 +98,17 @@ pub struct Package {
 
 impl Package {
     /// The dotted package name.
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
     /// The modules of the package, in the order of the reply.
-    pub fn modules(&self) -> &[ModuleId] {
+    pub(crate) fn modules(&self) -> &[ModuleId] {
         &self.modules
     }
 
     /// The id of the package record: `stable_id("PKG", name)`.
-    pub fn fact_id(&self) -> &str {
+    pub(crate) fn fact_id(&self) -> &str {
         &self.fact_id
     }
 }

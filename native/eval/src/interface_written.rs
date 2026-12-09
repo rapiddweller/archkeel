@@ -98,8 +98,7 @@ fn published_operation(
     through_impl: bool,
 ) -> bool {
     bindings.iter().any(|binding| {
-        let publisher =
-            owner_of(model.components(), &binding.module).and_then(|id| model.component_by_id(id));
+        let publisher = owner_of(model, &binding.module).and_then(|id| model.component_by_id(id));
         publisher.is_some_and(|publisher| {
             (publisher == provider || facade == Some(&binding.module) || through_impl)
                 && published_path(

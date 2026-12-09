@@ -59,8 +59,7 @@ pub(crate) fn component_in_evidence(
         return true;
     }
     let Some((cid, _)) = model
-        .components()
-        .iter()
+        .component_entries()
         .find(|(_, item)| item.id() == component.id())
     else {
         return true;
