@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{withheld_cause, withheld_hops, Graph, Import, Model, ModelTree};
 
-use crate::provider_door::published_path;
+use crate::crossing::published_path;
 use crate::published::named_route;
 
 /// The two answers to `interface.usage_unknown` (#1963): the action word of each, and its text.

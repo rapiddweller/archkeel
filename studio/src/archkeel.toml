@@ -1,5 +1,5 @@
 [scan]
-root = ".."
+root = "../.."
 language = "typescript"
 namespace = "studio"
 tsconfig = "studio/tsconfig.json"

@@ -5,6 +5,8 @@
 //! The sites of all modules of a scan: proven imports and hazards, with the names that the
 //! modules re-export to each other (AD-450, AD-1094).
 
+use std::collections::HashSet;
+
 use super::binders::Binders;
 use super::bound::Bound;
 use super::hazards::{comprehension_trojans, reflect, sites_with_bindings, table, Site, LITERAL};
@@ -32,11 +34,39 @@ pub(super) fn split_for_tests(modules: &[Module], binders: &[Binders]) -> Split 
     )
 }
 
+/// Top-level names supplied by source roots.
+#[derive(Default)]
+pub(super) struct RootShadows(HashSet<String>);
+
+impl RootShadows {
+    pub(super) fn add_path(&mut self, roots: &HashSet<String>, rel: &str) {
+        let source =
+            str::strip_suffix(rel, "/__init__.py").or_else(|| str::strip_suffix(rel, ".py"));
+        let native = || {
+            let suffix = str::rsplit_once(rel, '.')?.1;
+            matches!(suffix, "so" | "pyd").then_some(rel)
+        };
+        let Some(module) = source.or_else(native) else {
+            return;
+        };
+        let (directory, name) = str::rsplit_once(module, '/').unwrap_or(("", module));
+        if !str::is_empty(directory) && !roots.contains(directory) {
+            return;
+        }
+        let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
+        self.0.insert(name.to_owned());
+    }
+
+    pub(super) fn shadows(&self, module: &str) -> bool {
+        self.0.contains(module)
+    }
+}
+
 /// Keep each open site even when a table names a possible target of the call.
 pub(super) fn split(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
     imports: &mut [Written],
-    shadows: &super::outside::RootShadows,
+    shadows: &RootShadows,
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
     for (module, import) in modules.iter().zip(imports.iter_mut()) {

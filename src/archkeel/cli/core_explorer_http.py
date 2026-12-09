@@ -75,6 +75,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
         core: Callable[[], Path] | None = None,
+        assets_dir: Path | None = None,
     ) -> None:
         self.snapshot = path
         self.map_pages = MapScopePages()
@@ -90,9 +91,10 @@ class _ExplorerServer(ThreadingHTTPServer):
         self.rescan_lock = Lock()
         self.chat_lock = Lock()
         # A running server must serve the client that matches its query protocol.
+        root_assets = assets_dir or _ASSETS
         self.assets: dict[str, tuple[bytes, str]] = {}
         for route, (file, content) in _ROUTES.items():
-            self.assets[route] = (_ASSETS / file).read_bytes(), content
+            self.assets[route] = (root_assets / file).read_bytes(), content
         super().__init__(("127.0.0.1", port), _Browse)
 
 

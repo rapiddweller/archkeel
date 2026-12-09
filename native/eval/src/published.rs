@@ -130,13 +130,7 @@ fn listed(model: &Model, item: &PublicItem) -> bool {
     owner_of(model.components(), &item.module)
         .and_then(|owner| model.components().get(owner))
         .is_some_and(|component| {
-            crate::provider_door::published_path(
-                component,
-                &item.module,
-                Some(&item.name),
-                false,
-                true,
-            )
+            crate::crossing::published_path(component, &item.module, Some(&item.name), false, true)
         })
 }
 

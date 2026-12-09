@@ -327,6 +327,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
             config=target.config,
             topology=True,
             explorer=True,
+            system=options.system,
         )
         if options.discovery:
             request = _request(report, target)

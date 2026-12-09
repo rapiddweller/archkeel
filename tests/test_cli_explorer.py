@@ -252,3 +252,23 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
         finally:
             server.shutdown()
             running.result(timeout=3)
+
+
+def test_studio_system_flag_parsing_and_snapshot_isolation(tmp_path: Path) -> None:
+    parsed = parse(["studio", ".", "--system", "--config", "native/archkeel.toml"])
+    assert parsed.system is True
+    for bad in (
+        ["studio", ".", "--system", "--target"],
+        ["studio", ".", "--system", "--discovery", "--config", "native/archkeel.toml"],
+    ):
+        with pytest.raises(ValueError, match="--system"):
+            parse(bad)
+
+    (tmp_path / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
+    commit_tree(tmp_path)
+    binary = tmp_path / "core"
+    binary.write_bytes(b"core")
+    project = ProjectRoot.of(tmp_path, "archkeel.toml")
+    part_id = _fingerprint(project, binary, system=False)[0]
+    system_id = _fingerprint(project, binary, system=True)[0]
+    assert part_id != system_id

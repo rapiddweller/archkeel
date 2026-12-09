@@ -10,41 +10,7 @@ use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{owner_of, Graph, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
-use crate::crossing::{Crossing, Publication};
-
-/// An absent or empty `public` list publishes nothing (AD-2260 rule 4).
-pub(super) fn publishes_nothing(component: &Component) -> bool {
-    component.public().iter().flatten().next().is_none()
-}
-
-/// The names a provider explicitly lists at a module.
-pub(super) fn published_names<'a>(
-    provider: &'a Component,
-    module: &'a str,
-) -> impl Iterator<Item = &'a str> {
-    provider.public().iter().flatten().filter_map(move |entry| {
-        let (at, name) = entry.as_text().split_once(':')?;
-        (at == module).then_some(name)
-    })
-}
-
-/// Decide whether the provider publishes the path with the given binding evidence.
-pub(super) fn published_path(
-    provider: &Component,
-    module: &str,
-    name: Option<&str>,
-    prefix: bool,
-    exposed: bool,
-) -> bool {
-    ((name.is_none() || exposed)
-        && provider
-            .public()
-            .iter()
-            .flatten()
-            .any(|entry| entry.as_text() == module))
-        || published_names(provider, module)
-            .any(|published| name == Some(published) || prefix && name.is_none())
-}
+use crate::crossing::{published_names, published_path, publishes_nothing, Crossing, Publication};
 
 /// Crossings and their relation to the target component's published names.
 pub(crate) fn interface_crossings<'m>(

@@ -24,7 +24,7 @@ from rust_repository import (
 
 Capsys = pytest.CaptureFixture[str]
 APP_TO_BASE = "native.app -> native.base_crate: undeclared component dependency"
-SERDE_APP = APP + 'serde = { version = "=1.0.229", features = ["derive"] }\n'
+SERDE_APP = APP + 'serde = { version = "=1.0.230", features = ["derive"] }\n'
 
 
 def _verdict(
@@ -202,7 +202,7 @@ def test_a_path_inside_an_attribute_is_an_edge(
             "#[derive(serde::Serialize)]\n"
             'pub struct S { #[serde(with = "base_crate::codec")] x: u8 }\n'
         ),
-        "crates/base/Cargo.toml": BASE + '[dependencies]\nserde = "=1.0.229"\n',
+        "crates/base/Cargo.toml": BASE + '[dependencies]\nserde = "=1.0.230"\n',
         "crates/base/src/lib.rs": (
             "pub mod codec { pub fn serialize<S: serde::Serializer>(x: &u8, s: S)"
             " -> Result<S::Ok, S::Error> { serde::Serialize::serialize(x, s) } }\n"

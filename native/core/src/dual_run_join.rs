@@ -4,21 +4,14 @@
 
 //! The further parts of a system run (D1): what each part adds to the one engine and to the rows of the frame.
 
-use super::*;
+use std::collections::BTreeMap;
 
-/// A further part of a system run (D1): its id, the reply of its collector, the settings that its trust decided and
-/// what its frame rows need. The primary part is the `Run` itself.
-pub(crate) struct ExtraPart {
-    pub(crate) id: String,
-    pub(crate) namespace: String,
-    pub(crate) reply: Ingested,
-    pub(crate) trust: Trust,
-    pub(crate) roots: Vec<String>,
-    pub(crate) snapshot: archkeel_facts::request::Snapshot,
-    pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
-    /// The request that the core derived for this part and the digest of its contract files.
-    pub(crate) collect: Collect,
-}
+use crate::contract::ContractInput;
+use crate::engine::Engine;
+
+use super::collection_frame;
+use super::frame_parts;
+use super::types::{settings_of, ExtraPart};
 
 /// What the further parts of a system run leave for the frame: the id and snapshot of each, the first reason that a
 /// part cannot supply evidence, and the `collect` part of each part's self-test.

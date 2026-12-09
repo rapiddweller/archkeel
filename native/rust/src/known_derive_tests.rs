@@ -180,7 +180,7 @@ fn a_registry_dependency_can_be_renamed_but_a_workspace_macro_is_not_registry_co
         ("crates/Cargo.lock", LOCK),
         ("crates/app/Cargo.toml", "[package]\nname=\"app\"\nversion=\"0.0.0\"\nedition=\"2021\"\n[dependencies]\nserde={path=\"../mac\"}"),
         ("crates/app/src/lib.rs", "#[derive(serde::Serialize)] struct S;"),
-        ("crates/mac/Cargo.toml", "[package]\nname=\"serde\"\nversion=\"1.0.229\"\nedition=\"2021\"\n[lib]\nproc-macro=true"),
+        ("crates/mac/Cargo.toml", "[package]\nname=\"serde\"\nversion=\"1.0.230\"\nedition=\"2021\"\n[lib]\nproc-macro=true"),
         ("crates/mac/src/lib.rs", "extern crate proc_macro; #[proc_macro_derive(Serialize)] pub fn derive(_:proc_macro::TokenStream)->proc_macro::TokenStream { \"fn hidden() {}\".parse().unwrap() }"),
     ], false);
     assert!(!derive_gaps(&found).is_empty());
@@ -274,7 +274,7 @@ fn source_configs_anywhere_below_scan_roots_withhold_registry_models() {
 fn registry_override_and_inheritance_plants_keep_their_proof_boundaries() {
     for suffix in [
         "[patch.crates-io]\nserde = { path = \"../vendor\" }",
-        "[replace]\n\"serde:1.0.229\" = { path = \"../vendor\" }",
+        "[replace]\n\"serde:1.0.230\" = { path = \"../vendor\" }",
     ] {
         assert!(
             !derive_gaps(&facts(

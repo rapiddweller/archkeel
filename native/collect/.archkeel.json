@@ -113,11 +113,6 @@
   "types": [
     {
       "kind": "opaque",
-      "name": "SystemInterface",
-      "binding": "native.archkeel_collect.system:SystemInterface"
-    },
-    {
-      "kind": "opaque",
       "name": "ContractFiles",
       "binding": "native.archkeel_collect:ContractFiles"
     },

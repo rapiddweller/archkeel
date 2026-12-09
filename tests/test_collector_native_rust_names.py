@@ -41,7 +41,7 @@ def test_a_proven_serde_helper_edge_fails_the_forbidden_rule(
         core_binary,
         {
             "crates/app/Cargo.toml": APP
-            + 'serde = { version = "=1.0.229", features = ["derive"] }\n',
+            + 'serde = { version = "=1.0.230", features = ["derive"] }\n',
             "crates/app/src/lib.rs": "mod a; mod b;",
             "crates/app/src/a.rs": "use serde::Serialize; #[derive(Serialize)] struct S { "
             '#[serde(with = "crate::b::helper")] x: u8 }',

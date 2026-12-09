@@ -27,7 +27,7 @@ pub enum Violation {
     /// `file_size`: a selected file over the limit.
     FileSize(Box<crate::file_size::OversizedFile>),
     /// `signature_conformity`: a declared signature that differs from the measured Python signature text.
-    SignatureMismatch(Box<crate::signature_conformity::MismatchedSignature>),
+    SignatureMismatch(Box<crate::signature_annotation::MismatchedSignature>),
     /// `complete_assignment`: a module below `source` with zero or many owners.
     Unassigned {
         /// The id of the violation record.

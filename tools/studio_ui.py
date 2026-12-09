@@ -16,7 +16,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
-from unittest.mock import patch
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,8 +227,8 @@ def _check_routes(output: Path) -> None:
     for original, filename in mapped.items():
         if Path(filename).parent == Path("archkeel/cli/assets"):
             shutil.copyfile(ROOT / original, output / Path(filename).name)
-    with patch.object(core_explorer_http, "_ASSETS", output):
-        server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, 0)
+    # Pass the staged asset directory directly rather than monkey-patching module state.
+    server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, 0, assets_dir=output)
     with server:
         page = _PageAssets()
         page.feed(server.assets["/"][0].decode("utf-8"))

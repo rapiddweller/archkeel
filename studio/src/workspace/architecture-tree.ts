@@ -1,13 +1,9 @@
 import { fetchChildren } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
+import type { ArchitectureTree } from "./contracts.js";
 import { system } from "./workspace-state.js";
 
-export interface ArchitectureTree {
-  root: StudioItem;
-  items: ReadonlyMap<string, StudioItem>;
-  children: ReadonlyMap<string, readonly StudioItem[]>;
-  chain(id: string): StudioItem[];
-}
+export type { ArchitectureTree };
 
 export function publishedRoot(items: readonly StudioItem[]): StudioItem {
   const top = items.filter(item => item.parent === system.id);

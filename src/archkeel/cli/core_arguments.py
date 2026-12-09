@@ -262,6 +262,7 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
+            parser.add_argument("--system", action="store_true")
             architecture = parser.add_mutually_exclusive_group()
             architecture.add_argument("--discovery", action="store_true")
             architecture.add_argument("--target", action="store_true")
@@ -300,6 +301,10 @@ def parse(argv: Sequence[str]) -> Options:
     options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
     if options.target and options.config_given:
         raise ValueError("--target reads the contract tree; omit --config")
+    if options.system and (options.target or options.discovery):
+        raise ValueError(
+            "--system verifies all parts of the contract tree; omit --target and --discovery"
+        )
     return options
 
 

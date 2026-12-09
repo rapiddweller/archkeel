@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::{repository, request};
+use super::{frame, repository, request, PATH};
 
 /// The refusal text, or the status of the frame when the core did answer.
 fn outcome(input: &[u8]) -> Result<String, String> {
@@ -158,4 +158,50 @@ fn the_retired_baseline_fields_are_refused_by_name() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
+    let root = repository("refused");
+    let config = root.join("archkeel.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(&config, format!("{text}collector_argv = [\"/x\"]\n")).unwrap();
+    let (refusal, _) = frame(&request(&root));
+    assert_eq!(refusal["outcome"], "refused");
+    let reason = refusal["reason"].as_str().unwrap();
+    assert!(reason.contains("collector") && reason.contains("/x"));
+    let mut other = request(&root);
+    other["git_head"] = json!("f".repeat(40));
+    fs::write(&config, text).unwrap();
+    let (frame, names_a_gap) = frame(&other);
+    assert!(names_a_gap);
+    let refused = frame["reason"].as_str().unwrap();
+    assert!(
+        refused.starts_with("collect: unsupported: git head: "),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
+    let _path = PATH
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let root = repository("redirect");
+    let (before, _) = frame(&request(&root));
+    // A planted collector beside the sources and an empty PATH: the core starts no program.
+    fs::create_dir_all(root.join("_native")).unwrap();
+    fs::write(
+        root.join("_native/archkeel-typescript-collector"),
+        "#!/bin/sh\nexit 0\n",
+    )
+    .unwrap();
+    let path = std::env::var_os("PATH");
+    std::env::set_var("PATH", "");
+    let (after, _) = frame(&request(&root));
+    if let Some(path) = path {
+        std::env::set_var("PATH", path);
+    }
+    assert_eq!(before["rules"], after["rules"]);
+    assert_eq!(before["self_test"]["reply"], after["self_test"]["reply"]);
 }

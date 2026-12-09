@@ -149,7 +149,7 @@ pub use premises::{decide_reach, static_serving};
 pub use run::{decide_run, Evaluated, RunOutcome, RunRows, RunScope};
 pub use run_proof::{RunGap, RunPass};
 pub use sides::{shape, Direction, Shape};
-pub use signature_conformity::MismatchedSignature;
+pub use signature_annotation::MismatchedSignature;
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, ScopeComplete, Verdict};

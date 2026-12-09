@@ -141,6 +141,7 @@ def _publish(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    system: bool = False,
 ) -> None:
     _, frame = scan(project)
     if observed:
@@ -176,11 +177,11 @@ def _publish(
     topology["explorer"] = document.get("explorer", [])
     topology["locations"] = document.get("locations", {})
     if "system" in document:
-        system = as_object(document["system"], "frame.system")
-        rows = system.get("interfaces")
+        system_info = as_object(document["system"], "frame.system")
+        rows = system_info.get("interfaces")
         if not isinstance(rows, list):
             raise CoreError("the core frame has invalid system interfaces")
-        part_rows = system.get("parts")
+        part_rows = system_info.get("parts")
         if not isinstance(part_rows, list):
             raise CoreError("the core frame has invalid system parts")
         parts = {
@@ -216,7 +217,7 @@ def _publish(
         populate(connection, display, project.path, rows)
         connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
-        if _fingerprint(project, binary)[0] != snapshot:
+        if _fingerprint(project, binary, system=system)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
     publish_snapshot(path, snapshot, build, coverage, system_edges=system_map_edges)
@@ -238,6 +239,7 @@ def _ensure_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    system: bool = False,
     lease: ExitStack | None = None,
 ) -> Path:
     base = _cache_location(project.path, snapshot)
@@ -254,6 +256,7 @@ def _ensure_snapshot(
             digests,
             scan,
             observed=observed,
+            system=system,
         )
     return path
 
@@ -264,11 +267,12 @@ def _prepare_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    system: bool = False,
     lease: ExitStack | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
-    snapshot, digests = _fingerprint(project, binary, discovery=observed)
+    snapshot, digests = _fingerprint(project, binary, discovery=observed, system=system)
     path = _ensure_snapshot(
-        project, binary, snapshot, digests, scan, observed=observed, lease=lease
+        project, binary, snapshot, digests, scan, observed=observed, system=system, lease=lease
     )
     return path, snapshot
 
@@ -318,7 +322,7 @@ def launch(
     """Scan and publish a new snapshot, then start the local Explorer."""
     with ExitStack() as lease:
         path, snapshot = _prepare_snapshot(
-            project, binary, scan, observed=not verified, lease=lease
+            project, binary, scan, observed=not verified, system=options.system, lease=lease
         )
         return _launch_snapshot(
             options,
@@ -329,7 +333,7 @@ def launch(
             path,
             verified,
             lambda later: _prepare_snapshot(
-                project, binary, scan, observed=not verified, lease=later
+                project, binary, scan, observed=not verified, system=options.system, lease=later
             ),
         )
 
@@ -350,7 +354,10 @@ def _launch_snapshot(
     def confirm_snapshot() -> None:
         if options.target:
             return
-        if _fingerprint(project, binary, discovery=not verified)[0] != pinned[0]:
+        if (
+            _fingerprint(project, binary, discovery=not verified, system=options.system)[0]
+            != pinned[0]
+        ):
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     code = exit_for(Outcome.COMPLETED, None)
@@ -364,7 +371,9 @@ def _launch_snapshot(
             confirm_snapshot,
             None
             if options.target
-            else lambda: current_identity(project, binary, discovery=not verified),
+            else lambda: current_identity(
+                project, binary, discovery=not verified, system=options.system
+            ),
             lambda: binary,
         ) as server,
     ):

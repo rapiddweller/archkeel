@@ -3,7 +3,13 @@ import type { ProjectionSkipped } from "../design-interface/declared-interface.j
 import type {
   ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationOrigin, StudioItem,
 } from "../model/studio-model.js";
-import type { ArchitectureTree } from "./architecture-tree.js";
+
+export interface ArchitectureTree {
+  root: StudioItem;
+  items: ReadonlyMap<string, StudioItem>;
+  children: ReadonlyMap<string, readonly StudioItem[]>;
+  chain(id: string): StudioItem[];
+}
 
 // One facet selects published relation kinds. It never computes a relation.
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces" | "diff";

@@ -9,6 +9,27 @@
 
 use archkeel_contract::DeclaredType;
 
+/// A declared signature that differs from the measured one, at one place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MismatchedSignature {
+    /// The stable id of this violation.
+    pub id: String,
+    /// The rule that the signature breaks.
+    pub rule: String,
+    /// The component that declares the operation.
+    pub component: String,
+    /// The declared operation.
+    pub operation: String,
+    /// The place of the difference: a parameter, `parameters`, `return` or `async`.
+    pub place: String,
+    /// The declared form, as text.
+    pub declared: String,
+    /// The measured form, as written.
+    pub observed: String,
+    /// The evidence of the measured entity.
+    pub evidence: Vec<String>,
+}
+
 /// The result of one comparison.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Compared {

@@ -787,7 +787,7 @@ call of a macro whose expansion the scan does not read (a procedural macro, a `m
 crate outside the scan, a macro that an import binds) gives a gap of its module with an unseen
 target, and each module that may reach an impl in the module of the call gets a pair gap (AD-662).
 A `std` macro by its prelude name or a `std`, `core` or `alloc` path, and the registry macros
-`serde_json` 1.0.154 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
+`serde_json` 1.0.157 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
 through their tokens.
 The independent token inventory remains open (#1026); it must detect tokens that a macro reader loses.
 Attribute macros and unproved derives have named expansion gaps on every scanned syntax position.
@@ -801,7 +801,7 @@ Built-in derives need a macro-namespace proof. Block-local and enum-variant glob
 a module-level derive. Workspace-module globs need a closed export proof; unseen macro output
 and external globs keep the gap. The native workspace has no proc-macro crate.
 A glob that can reach macro output withholds built-in derive identity; use explicit imports.
-One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.229), and
+One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.230), and
 `schemars::JsonSchema` (1.2.3). File use records must prove the identity without a glob or shadow.
 The library and its derive implementation need unique crates.io registry identities in `Cargo.lock`.
 Path/git sources, workspace members and stale locks withhold this proof. Renamed registry

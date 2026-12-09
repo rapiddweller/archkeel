@@ -40,6 +40,15 @@ def shell_tree(tmp_path: Path) -> Iterator[Path]:
     for name in NODES:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, root / name)
+    # Include the remaining contract nodes so root rules scoped to named native/studio
+    # components (e.g. LAYERS) resolve cleanly without copying non-shell scan configs.
+    for folder in ("native", "studio"):
+        for node in (ROOT / folder).rglob(".archkeel.json"):
+            rel = node.relative_to(ROOT)
+            if "target" in rel.parts or "node_modules" in rel.parts:
+                continue
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(node, root / rel)
     copy_cited(root, ROOT, ".archkeel.json")
     yield root
 

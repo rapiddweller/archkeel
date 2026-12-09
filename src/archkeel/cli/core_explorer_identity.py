@@ -44,7 +44,7 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
 
 
 def _fingerprint(
-    project: ProjectRoot, binary: Path, *, discovery: bool = False
+    project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
 ) -> tuple[SnapshotIdentity, dict[str, str]]:
     # Saving a checked story or the sidecar of proposals does not change the architecture that
     # they describe; the sidecar names the identity of the measurement and cannot be inside it.
@@ -85,8 +85,9 @@ def _fingerprint(
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
     # The operator switch of the TypeScript provider changes the facts of the same inputs (AD-3420).
     typescript = os.environ.get(ALLOW_TYPESCRIPT) == "1" and _compiler_version(project)
+    # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
-        json.dumps([project.config, _file_digest(binary), discovery, typescript]).encode()
+        json.dumps([project.config, _file_digest(binary), discovery, typescript, system]).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
 
@@ -106,11 +107,11 @@ def _compiler_version(project: ProjectRoot) -> str:
 
 
 def current_identity(
-    project: ProjectRoot, binary: Path, *, discovery: bool = False
+    project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
 ) -> SnapshotIdentity | None:
     """Recompute the snapshot identity, or make no freshness claim."""
     try:
-        return _fingerprint(project, binary, discovery=discovery)[0]
+        return _fingerprint(project, binary, discovery=discovery, system=system)[0]
     except (CoreError, OSError, ValueError):
         return None
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A source replacement can change a modeled registry derive (#1518, AD-774).
 
-The lock names `serde` and `serde_derive` 1.0.229 from crates.io with their checksums, so the model
+The lock names `serde` and `serde_derive` 1.0.230 from crates.io with their checksums, so the model
 of AD-424 reads `#[derive(Serialize)]` in `a` as the written helper paths of Serde. A
 `[source.crates-io] replace-with` takes both crates from a directory whose `.cargo-checksum.json`
 states the checksums of the lock: `cargo check --locked --offline` builds it, and its derive
