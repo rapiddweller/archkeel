@@ -11,6 +11,7 @@
 
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
+use archkeel_facts::envelope::Dirty;
 use archkeel_facts::request::Snapshot;
 use archkeel_snapshot::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
@@ -29,13 +30,13 @@ static ROOT_RESOLUTION_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// Number of `repository::survey` calls recorded under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn survey_count() -> usize {
-    crate::identity::prep_count::get(&SURVEY_COUNT)
+    crate::prep_counter::get(&SURVEY_COUNT)
 }
 
 /// Number of `repository::root_of` calls recorded under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn root_resolution_count() -> usize {
-    crate::identity::prep_count::get(&ROOT_RESOLUTION_COUNT)
+    crate::prep_counter::get(&ROOT_RESOLUTION_COUNT)
 }
 
 #[cfg(unix)]
@@ -79,7 +80,7 @@ pub struct ContractFiles {
 /// no explicit root.
 pub(crate) fn root_of(identity: &Identity<'_>) -> Result<Root, Refusal> {
     #[cfg(feature = "test-prep-count")]
-    crate::identity::prep_count::bump(&ROOT_RESOLUTION_COUNT);
+    crate::prep_counter::bump(&ROOT_RESOLUTION_COUNT);
     let supplied = Root::of(identity.root).map_err(|why| refused("root", why))?;
     if !identity.discover_root {
         return Ok(supplied);
@@ -89,6 +90,33 @@ pub(crate) fn root_of(identity: &Identity<'_>) -> Result<Root, Refusal> {
         .to_str()
         .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
     Root::of(text).map_err(|why| refused("root", why))
+}
+
+/// Verify Git `HEAD`, work-budget survey, and dirty state for `root` against `identity`.
+pub(crate) fn verify_snapshot(root: &Root, identity: &Identity<'_>) -> Result<Snapshot, Refusal> {
+    let root_text = root
+        .path()
+        .to_str()
+        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
+    let head = crate::git::head(root.path()).map_err(|why| refused("git head", why))?;
+    if let Some(claimed) = identity.git_head {
+        if head != claimed {
+            return Err(refused(
+                "git head",
+                format!("the shell names the commit {claimed}, and HEAD is {head}"),
+            ));
+        }
+    }
+    survey(root).map_err(|why| refused("work budget", why))?;
+    let dirty = crate::git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
+    if identity.dirty.is_some_and(|claimed| claimed != dirty) {
+        return Err(refused("dirty", "the request differs from the repository"));
+    }
+    Ok(Snapshot {
+        root: root_text.to_owned(),
+        git_head: head,
+        dirty: Dirty::Known(dirty),
+    })
 }
 
 impl ContractFiles {
@@ -357,7 +385,7 @@ fn is_cache(directory: &Path) -> bool {
 /// source, so this rule cannot remove a file from a scan.
 pub(crate) fn survey(root: &Root) -> Result<(), String> {
     #[cfg(feature = "test-prep-count")]
-    crate::identity::prep_count::bump(&SURVEY_COUNT);
+    crate::prep_counter::bump(&SURVEY_COUNT);
     survey_within(root, MAX_CACHE_ENTRIES)
 }
 

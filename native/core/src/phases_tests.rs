@@ -20,6 +20,7 @@ fn each(seconds: u64) -> Phases {
         render: time,
         join: time,
         wall: time * 7,
+        ..Phases::default()
     }
 }
 

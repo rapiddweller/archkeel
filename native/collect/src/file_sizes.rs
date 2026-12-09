@@ -27,13 +27,13 @@ static READ_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// Number of `git ls-files` invocations performed by file-size measurement under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn listing_count() -> usize {
-    crate::identity::prep_count::get(&LISTING_COUNT)
+    crate::prep_counter::get(&LISTING_COUNT)
 }
 
 /// Number of unique file reads performed by file-size measurement under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn read_count() -> usize {
-    crate::identity::prep_count::get(&READ_COUNT)
+    crate::prep_counter::get(&READ_COUNT)
 }
 
 struct ListedPaths {
@@ -43,7 +43,7 @@ struct ListedPaths {
 
 fn list_scope(root: &Root, include: &[String], exclude: &[String]) -> ListedPaths {
     #[cfg(feature = "test-prep-count")]
-    crate::identity::prep_count::bump(&LISTING_COUNT);
+    crate::prep_counter::bump(&LISTING_COUNT);
     let listing = match git::files(root.path(), include, exclude) {
         Ok(listing) => listing,
         Err(error) => {
@@ -74,7 +74,7 @@ fn list_scope(root: &Root, include: &[String], exclude: &[String]) -> ListedPath
 
 fn read_lines(root: &Root, path: &str, max_bytes: u64) -> Option<u64> {
     #[cfg(feature = "test-prep-count")]
-    crate::identity::prep_count::bump(&READ_COUNT);
+    crate::prep_counter::bump(&READ_COUNT);
     match root.read(path, max_bytes) {
         Ok(Some((_, bytes))) => std::str::from_utf8(&bytes).ok().map(line_count),
         Ok(None) | Err(_) => None,

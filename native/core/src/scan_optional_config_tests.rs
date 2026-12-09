@@ -318,7 +318,7 @@ fn child_components_with_declared_scan_verify_in_system_without_toml() {
     // No `archkeel.toml` and no `pyproject.toml` anywhere: child `scan` owns measurement scope.
     fs::create_dir_all(root.join("alpha/src/a")).unwrap();
     fs::write(
-        root.join("alpha/src/a/.archkeel.json"),
+        root.join("alpha/.archkeel.json"),
         json!({
             "schema": "archkeel-contract-6",
             "id": "alpha",
@@ -338,7 +338,7 @@ fn child_components_with_declared_scan_verify_in_system_without_toml() {
 
     fs::create_dir_all(root.join("beta/src/b")).unwrap();
     fs::write(
-        root.join("beta/src/b/.archkeel.json"),
+        root.join("beta/.archkeel.json"),
         json!({
             "schema": "archkeel-contract-6",
             "id": "beta",

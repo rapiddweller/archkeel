@@ -75,13 +75,80 @@ fn scan_covers_dir(scan: &ScanScope, dir: &str) -> bool {
 
 /// Delegate standalone project-manifest detection to the single authoritative resolver in
 /// `archkeel-collect` so Core never hardcodes languages or duplicates manifest rules (OD-4).
-fn has_standalone_project(reader: &impl TreeReader, dir: &str, id: &str) -> Result<bool, String> {
-    archkeel_collect::LanguagePrepared::has_standalone_project(
+fn standalone_project_roots(
+    reader: &impl TreeReader,
+    dir: &str,
+    id: &str,
+) -> Result<Option<Vec<String>>, String> {
+    archkeel_collect::LanguagePrepared::standalone_project_roots(
         dir,
         id,
         |path| read_file(reader, path),
         |path| read_child_dirs(reader, path),
     )
+}
+
+fn normalize_rel(path: &str) -> &str {
+    let clean = path.trim_start_matches("./").trim_end_matches('/');
+    if clean == "." {
+        ""
+    } else {
+        clean
+    }
+}
+
+fn is_covered_by_child(detected_root: &str, child_parts: &[Part]) -> bool {
+    let det = normalize_rel(detected_root);
+    !det.is_empty()
+        && child_parts
+            .iter()
+            .any(|part| part.dir == det || is_ancestor_dir(&part.dir, det))
+}
+
+fn overlaps_any_child(detected_root: &str, child_parts: &[Part]) -> bool {
+    let det = normalize_rel(detected_root);
+    child_parts.iter().any(|part| {
+        det.is_empty()
+            || part.dir == det
+            || is_ancestor_dir(&part.dir, det)
+            || is_ancestor_dir(det, &part.dir)
+    })
+}
+
+/// Decide whether a root standalone project is owned entirely by child parts (container root),
+/// completely disjoint from child parts (include root), or partially overlapping (refuse).
+fn resolve_root_standalone(
+    root_id: &str,
+    detected_roots: &[String],
+    parts: &mut Vec<Part>,
+) -> Result<(), String> {
+    if !parts.is_empty()
+        && detected_roots
+            .iter()
+            .all(|root| is_covered_by_child(root, parts))
+    {
+        return Ok(());
+    }
+    if detected_roots
+        .iter()
+        .any(|root| overlaps_any_child(root, parts))
+    {
+        return Err(format!(
+            "root component {root_id} has a standalone project ({}) that partially overlaps child \
+             parts; declare explicit scan in .archkeel.json",
+            detected_roots.join(", ")
+        ));
+    }
+    parts.insert(
+        0,
+        Part {
+            id: root_id.to_owned(),
+            dir: String::new(),
+            config_path: None,
+            scan: None,
+        },
+    );
+    Ok(())
 }
 
 /// The parts of the tree: each component that declares `scan`, holds an `archkeel.toml`, or sits
@@ -138,7 +205,9 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
             || root_scan
                 .as_ref()
                 .is_some_and(|scope| scan_covers_dir(scope, dir));
-        if !covered_by_ancestor && has_standalone_project(reader, dir, component.id().as_text())? {
+        if !covered_by_ancestor
+            && standalone_project_roots(reader, dir, component.id().as_text())?.is_some()
+        {
             parts.push(Part {
                 id: component.id().as_text().to_owned(),
                 dir: dir.to_owned(),
@@ -147,15 +216,11 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
             });
         }
     }
-    if parts.is_empty() && !root_has_toml {
+    if !root_has_toml && root_scan.is_none() {
         if let Some(root) = root_component {
-            if has_standalone_project(reader, "", root.id().as_text())? {
-                parts.push(Part {
-                    id: root.id().as_text().to_owned(),
-                    dir: String::new(),
-                    config_path: None,
-                    scan: None,
-                });
+            if let Some(detected_roots) = standalone_project_roots(reader, "", root.id().as_text())?
+            {
+                resolve_root_standalone(root.id().as_text(), &detected_roots, &mut parts)?;
             }
         }
     }

@@ -183,8 +183,16 @@ fn check_scan(
 }
 
 /// A component that owns a directory has scanned it: a directory outside the roots has no module in the
-/// reply, so its (empty) claim would pass every check (Codex #2495).
+/// reply, so its (empty) claim would pass every check (Codex #2495). When a component explicitly
+/// declares `scan.roots`, every declared scan root must lie inside the scanned roots.
 fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component) -> bool {
+    if let Some(scan) = component.scan() {
+        return !scan.roots().is_empty()
+            && scan
+                .roots()
+                .iter()
+                .all(|scan_root| roots.covers_directory(scan_root));
+    }
     match component.path().as_deref() {
         Some(directory) => roots.covers_directory(directory),
         // No directory: a flat component. The parser refuses a flat component with no claim unless it is

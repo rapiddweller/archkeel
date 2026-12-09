@@ -242,7 +242,7 @@ fn prepare_timings_distinguish_producer_prepare_from_repo_and_contract_prepare()
     };
     let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &stepping);
     let phases = stepped.timings.expect("stepped system run was measured");
-    let (repo_prepare, producer_prepare) = Phases::last_prepare_breakdown();
+    let (repo_prepare, producer_prepare) = phases.prepare_breakdown();
     // 2 parts => 2 ticks of producer preparation, separated from repo/contract preparation,
     // summing cleanly to `phases.prepare` with zero double counting.
     assert_eq!(producer_prepare, Duration::from_millis(2));
@@ -255,5 +255,15 @@ fn prepare_timings_distinguish_producer_prepare_from_repo_and_contract_prepare()
     assert_eq!(
         doc["prepare_breakdown"]["repository"].as_f64().unwrap(),
         repo_prepare.as_secs_f64()
+    );
+
+    // Synthetic `Phases` that sets only `prepare` falls back cleanly to `(prepare, 0)`.
+    let synthetic = Phases {
+        prepare: Duration::from_millis(5),
+        ..Phases::default()
+    };
+    assert_eq!(
+        synthetic.prepare_breakdown(),
+        (Duration::from_millis(5), Duration::ZERO)
     );
 }

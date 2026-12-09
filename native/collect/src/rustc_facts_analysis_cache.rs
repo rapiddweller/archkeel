@@ -390,3 +390,67 @@ pub(super) fn seal(raw: &Path, job: &Job<'_>, expected: &Held) -> Option<()> {
     }
     Some(())
 }
+
+fn check_raw_file(
+    path: &Path,
+    job: &Job<'_>,
+    config: &str,
+    expected_schema: u64,
+    source_cache: &mut SourceDigestCache,
+) -> bool {
+    if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
+        return false;
+    }
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Some((header, _, decoded)) = load(&text) else {
+        return false;
+    };
+    let field = |key| header.get(key).and_then(Value::as_str).map(str::trim);
+    decoded
+        && field("k") == Some("build")
+        && header.get("schema").and_then(Value::as_u64) == Some(expected_schema)
+        && field("unit") == Some(stem)
+        && field("cfg") == Some(config)
+        && header
+            .get("exclude_test_registrations")
+            .and_then(Value::as_bool)
+            == Some(job.excludes_tests)
+        && field("rustc") == Some(job.rustc.trim())
+        && field("target_triple") == Some(job.target_triple.trim())
+        && field("driver_sha256") == Some(job.driver_sha256.trim())
+        && field("cargo_lock_sha256") == Some(job.lock_sha256.trim())
+        && source_cache.sources_match(&header, Path::new(job.root))
+}
+
+/// True when Pass-1 `raw` receipts already exist and every receipt file matches the current
+/// toolchain, driver, Cargo.lock, configuration, test-scope setting, and on-disk source digests.
+/// Used to avoid redundant workspace cleans on warm runs while never reusing stale receipts.
+pub(super) fn check_raw_fresh(raw: &Path, job: &Job<'_>, config: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(raw) else {
+        return false;
+    };
+    let expected_schema = if job.excludes_tests { 2 } else { 1 };
+    let mut source_cache = SourceDigestCache::default();
+    let mut count = 0usize;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        if !check_raw_file(
+            &entry.path(),
+            job,
+            config,
+            expected_schema,
+            &mut source_cache,
+        ) {
+            return false;
+        }
+        count += 1;
+    }
+    count > 0
+}

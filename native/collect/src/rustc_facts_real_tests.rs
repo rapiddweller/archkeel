@@ -31,6 +31,10 @@ mod member_tests;
 #[path = "rustc_facts_signature_tests.rs"]
 mod signature_tests;
 
+#[path = "rustc_facts_shared_target_tests.rs"]
+#[cfg(unix)]
+mod shared_target_tests;
+
 /// The real runs use one test at a time to limit disk and CPU use.
 static REAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

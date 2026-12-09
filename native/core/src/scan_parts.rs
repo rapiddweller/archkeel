@@ -163,13 +163,11 @@ pub(super) fn parts_run(
         clock,
     )?;
     evaluated.timings.prepare += prepare_total;
-    crate::dual_run::Phases::record_prepare_breakdown(
-        evaluated
-            .timings
-            .prepare
-            .saturating_sub(producer_prepare_total),
-        producer_prepare_total,
-    );
+    evaluated.timings.prepare_repo = evaluated
+        .timings
+        .prepare
+        .saturating_sub(producer_prepare_total);
+    evaluated.timings.prepare_producer = producer_prepare_total;
     evaluated.timings.collect += collect_total;
     evaluated.timings.validate += validate_total;
     evaluated.publish(clock, true).map_err(Into::into)

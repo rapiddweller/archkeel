@@ -97,7 +97,6 @@ fn measure(
     mode: dual_run::RunMode,
     now: &impl Fn() -> Duration,
 ) -> Result<Answered, crate::refusal::Error> {
-    Phases::clear_prepare_breakdown();
     let clock = request.timings.then_some(now);
     let started = clock.map(|now| now());
     let mut answered = match of_request(request, identity, mode, clock) {
@@ -161,10 +160,6 @@ fn discover(
     let scanned = prepared
         .collect(clock, request.explorer)
         .map_err(crate::refusal::Error::Refused)?;
-    Phases::record_prepare_breakdown(
-        scanned.prepared.saturating_sub(scanned.producer_prepared),
-        scanned.producer_prepared,
-    );
     dual_run::discovered(&scanned).map_err(Into::into)
 }
 
@@ -195,10 +190,8 @@ fn one(
         .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
     let (mut evaluated, producer_prepared) = collect_scan(request, part, clock)?;
     evaluated.timings.prepare += preflight_time;
-    Phases::record_prepare_breakdown(
-        evaluated.timings.prepare.saturating_sub(producer_prepared),
-        producer_prepared,
-    );
+    evaluated.timings.prepare_repo = evaluated.timings.prepare.saturating_sub(producer_prepared);
+    evaluated.timings.prepare_producer = producer_prepared;
     evaluated.publish(clock, true).map_err(Into::into)
 }
 
@@ -250,6 +243,9 @@ mod parts_mixed_tests;
 #[cfg(test)]
 #[path = "scan_parts_tests.rs"]
 mod parts_tests;
+#[cfg(test)]
+#[path = "scan_scope_root_child_tests.rs"]
+mod scope_root_child_tests;
 #[cfg(test)]
 #[path = "scan_scope_soundness_tests.rs"]
 mod scope_soundness_tests;

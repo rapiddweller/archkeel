@@ -262,6 +262,8 @@ pub(crate) fn discovered(scanned: &Scanned) -> Result<Answered, String> {
         names_a_gap: false,
         timings: Some(Phases {
             prepare: scanned.prepared,
+            prepare_repo: scanned.prepared.saturating_sub(scanned.producer_prepared),
+            prepare_producer: scanned.producer_prepared,
             collect: scanned.collected,
             validate: scanned.validated,
             ..Phases::default()

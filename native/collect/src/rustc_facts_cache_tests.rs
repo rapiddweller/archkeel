@@ -92,7 +92,7 @@ fn another_driver_reuses_dependencies_after_cleaning_the_workspace() {
         .next()
         .unwrap();
     let donor = work.with_file_name(format!("{}-0000000000000000-{scope}", channel().unwrap()));
-    let target = work.join("default/target");
+    let target = work.join("target");
     std::fs::create_dir_all(&target).unwrap();
     std::fs::write(target.join("workspace-unit"), b"old Cargo output").unwrap();
     std::fs::write(target.join("dependency"), b"cached dependency").unwrap();

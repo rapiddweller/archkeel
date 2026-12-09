@@ -313,9 +313,71 @@ fn one_per_directory(entries: &[Entry<'_>]) -> Result<(), Finding> {
     Ok(())
 }
 
+/// True when repository-relative `raw` stays at or inside `dir` (or strictly inside `dir/` for files).
+fn path_within_dir(dir: &str, raw: &str, strictly_inside: bool) -> bool {
+    if dir.is_empty() || raw.starts_with('/') || raw.split('/').any(|part| part == "..") {
+        return false;
+    }
+    let dir_parts: Vec<&str> = dir
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let path_parts: Vec<&str> = raw
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if dir_parts.is_empty() || !path_parts.starts_with(&dir_parts) {
+        return false;
+    }
+    !strictly_inside || path_parts.len() > dir_parts.len()
+}
+
+/// Every child `scan.roots` and `scan.tsconfig` entry uses the one repository-relative convention
+/// and must stay inside the child component's own directory.
+fn child_scan_scope(entries: &[Entry<'_>]) -> Result<(), Finding> {
+    for entry in entries {
+        let Node6::Child(child) = entry.node else {
+            continue;
+        };
+        let Some(scan) = &child.scan else {
+            continue;
+        };
+        let dir = entry
+            .file
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory);
+        for root in &scan.roots.0 {
+            if !path_within_dir(dir, root.as_str(), false) {
+                return Err(Finding {
+                    file: entry.file.to_owned(),
+                    message: format!(
+                        "scan.roots entry {:?} lies outside component directory {dir:?}: \
+                         scan.roots are repository-relative and must stay inside {dir}/",
+                        root.as_str()
+                    ),
+                });
+            }
+        }
+        if let Some(tsconfig) = &scan.tsconfig {
+            if !path_within_dir(dir, tsconfig.as_str(), true) {
+                return Err(Finding {
+                    file: entry.file.to_owned(),
+                    message: format!(
+                        "scan.tsconfig {:?} lies outside component directory {dir:?}: \
+                         scan.tsconfig is repository-relative and must stay inside {dir}/",
+                        tsconfig.as_str()
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Check the semantic rules SM1 to SM3, SM6, SM8, SM15 and SM20 on the whole tree. The first finding wins.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
     one_per_directory(entries)?;
+    child_scan_scope(entries)?;
     let all: Vec<(&str, Parts<'_>)> = entries
         .iter()
         .map(|entry| (entry.file, parts(entry.node)))

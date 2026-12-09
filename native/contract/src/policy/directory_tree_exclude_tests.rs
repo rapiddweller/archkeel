@@ -151,3 +151,45 @@ fn a_grant_to_a_component_declared_only_in_an_excluded_directory_is_refused() {
         "{text}"
     );
 }
+
+#[test]
+fn child_scan_roots_and_tsconfig_must_stay_inside_component_directory() {
+    let root = json!({
+        "schema": "archkeel-contract-6",
+        "id": "workspace",
+        "responsibilities": ["Hold child."],
+        "rules": []
+    });
+    for bad_root in ["src", ".", "child2/src"] {
+        let mut child = node("child");
+        child["scan"] = json!({"language": "python", "roots": [bad_root], "namespace": "c"});
+        let text = refusal(root.clone(), &[("child", child)]);
+        assert!(
+            text.contains("scan.roots") && text.contains("child/"),
+            "{bad_root}: {text}"
+        );
+    }
+    let mut bad_ts = node("child");
+    bad_ts["scan"] = json!({
+        "language": "typescript",
+        "roots": ["child/src"],
+        "namespace": "c",
+        "tsconfig": "tsconfig.json"
+    });
+    let ts_text = refusal(root.clone(), &[("child", bad_ts)]);
+    assert!(
+        ts_text.contains("scan.tsconfig") && ts_text.contains("child/"),
+        "{ts_text}"
+    );
+
+    // Positive control: repo-relative roots and tsconfig inside `child/` are accepted.
+    let mut good = node("child");
+    good["scan"] = json!({
+        "language": "typescript",
+        "roots": ["child/src"],
+        "namespace": "c",
+        "tsconfig": "child/tsconfig.json"
+    });
+    let tree = assemble_directory_tree(&repo(root, &[("child", good)])).unwrap();
+    assert_eq!(tree.comparison().components().len(), 2);
+}

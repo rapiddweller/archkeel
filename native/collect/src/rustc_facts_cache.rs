@@ -135,6 +135,37 @@ pub(super) fn reuse_target(
     Ok(false)
 }
 
+/// Reuse the first matching donor's shared Cargo `target` directory into `work/target`.
+pub(super) fn reuse_shared_target(
+    donors: &[PathBuf],
+    work: &Path,
+    identity: &str,
+    mut clean: impl FnMut() -> Command,
+) -> io::Result<()> {
+    let target = work.join("target");
+    for donor in donors {
+        let mut cmd = clean();
+        if reuse_target(donor, Path::new("target"), &target, identity, &mut cmd)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Clean only workspace member artifacts in `target` for the requested profile, keeping compiled
+/// external dependencies warm across configurations.
+pub(super) fn clean_workspace(target: &Path, mut clean: Command) -> io::Result<bool> {
+    if !target.is_dir() {
+        return Ok(true);
+    }
+    Ok(clean
+        .arg("--target-dir")
+        .arg(target)
+        .output()?
+        .status
+        .success())
+}
+
 pub(super) fn receipt_dir(cache: &Path) -> io::Result<PathBuf> {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let parent = cache.join("descriptors");

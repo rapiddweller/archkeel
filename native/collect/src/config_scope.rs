@@ -21,6 +21,19 @@ pub(crate) struct DeclaredScan {
     pub(crate) tsconfig: Option<String>,
 }
 
+impl DeclaredScan {
+    pub(crate) fn from_tuple(
+        scan: Option<(&str, &[String], &str, Option<&str>)>,
+    ) -> Option<DeclaredScan> {
+        scan.map(|(language, roots, namespace, tsconfig)| DeclaredScan {
+            language: language.to_owned(),
+            roots: roots.to_vec(),
+            namespace: namespace.to_owned(),
+            tsconfig: tsconfig.map(str::to_owned),
+        })
+    }
+}
+
 /// True when `payload` is a valid TOML file whose only table is an empty `[scan]` placeholder
 /// (optionally containing only the shell's `root` locator) with no measurement settings.
 pub(crate) fn is_empty_scan_stub(payload: &[u8]) -> bool {

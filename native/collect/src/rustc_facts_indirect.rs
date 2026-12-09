@@ -58,7 +58,9 @@ fn build_receipt(
     let base = job.work.join("indirect-analysis").join(config.dir_name());
     let raw = base.join("raw");
     let published = job.published.join("indirect").join(config.dir_name());
-    let target = base.join("target");
+    // Share one Cargo target across Pass 1 (debug) and Pass 2 (release) configs so external
+    // third-party crates compile once instead of per configuration.
+    let target = job.work.join("target");
     let run = |subcommand| {
         let mut cmd = sealed(job.rustup, job.channel, subcommand);
         cmd.args(["--workspace", "--locked", "--manifest-path"])
@@ -82,7 +84,8 @@ fn build_receipt(
     if !hit {
         if target.is_dir()
             && !run("clean")
-                .arg("--release")
+                .args(["--release", "--target-dir"])
+                .arg(&target)
                 .output()
                 .ok()?
                 .status

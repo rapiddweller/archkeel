@@ -22,13 +22,13 @@ static DIRTY_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// Number of `git::head` calls recorded under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn head_count() -> usize {
-    crate::identity::prep_count::get(&HEAD_COUNT)
+    crate::prep_counter::get(&HEAD_COUNT)
 }
 
 /// Number of `git::dirty` calls recorded under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn dirty_count() -> usize {
-    crate::identity::prep_count::get(&DIRTY_COUNT)
+    crate::prep_counter::get(&DIRTY_COUNT)
 }
 
 /// The longest file of the Git directory that the core reads.
@@ -78,7 +78,7 @@ fn work_tree(root: &Path) -> Command {
 /// Read tracked and untracked changes through the fixed system executable, never PATH.
 pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
     #[cfg(feature = "test-prep-count")]
-    crate::identity::prep_count::bump(&DIRTY_COUNT);
+    crate::prep_counter::bump(&DIRTY_COUNT);
     let output = work_tree(root)
         .args(["status", "--porcelain=v1", "--untracked-files=normal"])
         .output()
@@ -117,7 +117,7 @@ pub(crate) fn files(
 /// The commit id of `HEAD` of the repository that holds `root`.
 pub(crate) fn head(root: &Path) -> Result<String, String> {
     #[cfg(feature = "test-prep-count")]
-    crate::identity::prep_count::bump(&HEAD_COUNT);
+    crate::prep_counter::bump(&HEAD_COUNT);
     let git = git_directory(root)?;
     let common = match small(&git.join("commondir")) {
         Some(text) => git.join(text.trim()),

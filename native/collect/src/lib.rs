@@ -30,6 +30,8 @@ mod git;
 mod identity;
 mod implicit_scope;
 mod outside_reach;
+#[cfg(feature = "test-prep-count")]
+mod prep_counter;
 mod producer;
 mod progress;
 mod project_detect;
@@ -52,7 +54,9 @@ mod typescript_declarations_facts;
 
 use std::time::Duration;
 
-use archkeel_facts::envelope::{Dirty, Profile};
+#[cfg(test)]
+use archkeel_facts::envelope::Dirty;
+use archkeel_facts::envelope::Profile;
 #[cfg(test)]
 use archkeel_facts::request::Request;
 use archkeel_facts::request::{Resolver, Scope, Snapshot};
@@ -111,7 +115,7 @@ impl ContractFiles {
     ) -> Result<Self, Refusal> {
         built(test_features())?;
         let root = directories.root().clone();
-        let snapshot = verify_snapshot(&root, identity)?;
+        let snapshot = repository::verify_snapshot(&root, identity)?;
         Ok(Self::from_verified(root, root_contract, Some(snapshot)))
     }
 }
@@ -195,15 +199,15 @@ impl LanguagePrepared {
         config_scope::is_empty_scan_stub(payload)
     }
 
-    /// Whether `dir` holds a single unambiguous standalone project manifest, using the same
-    /// detector as optional-TOML configuration resolution (OD-4).
-    pub fn has_standalone_project(
+    /// Return the repository-relative source roots of a single unambiguous standalone project
+    /// manifest in `dir`, or `None` when none exists (OD-4).
+    pub fn standalone_project_roots(
         dir: &str,
         part_id: &str,
         read_file: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
         child_dirs: impl Fn(&str) -> Result<Vec<String>, String>,
-    ) -> Result<bool, String> {
-        config_resolve::has_standalone_project(dir, part_id, read_file, child_dirs)
+    ) -> Result<Option<Vec<String>>, String> {
+        config_resolve::standalone_project_roots(dir, part_id, read_file, child_dirs)
     }
 
     /// Reconcile an explicitly prepared TOML configuration against the contract's declared `scan`
@@ -213,7 +217,7 @@ impl LanguagePrepared {
         config_path: &str,
         contract_scan: (&str, &[String], &str, Option<&str>),
     ) -> Result<(), Refusal> {
-        let declared = declared_of(Some(contract_scan));
+        let declared = DeclaredScan::from_tuple(Some(contract_scan));
         let config = config_resolve::resolve(
             &self.root,
             "",
@@ -261,7 +265,7 @@ impl LanguagePrepared {
             contract_budget.is_some(),
             contract_budget,
         )?;
-        let snapshot = verify_snapshot(&root, identity)?;
+        let snapshot = repository::verify_snapshot(&root, identity)?;
         let contract = config
             .contract
             .as_ref()
@@ -287,14 +291,14 @@ impl LanguagePrepared {
         let started = clock.map(|now| now());
         built(test_features())?;
         let root = repository::root_of(identity)?;
-        let declared = declared_of(contract_scan);
+        let declared = DeclaredScan::from_tuple(contract_scan);
         let source = if config_optional {
             TomlSource::Optional(identity.config)
         } else {
             TomlSource::Explicit(identity.config)
         };
         let config = config_resolve::resolve(&root, "", source, declared.as_ref(), false, None)?;
-        let snapshot = verify_snapshot(&root, identity)?;
+        let snapshot = repository::verify_snapshot(&root, identity)?;
         Ok(finish_prepared(
             root,
             snapshot,
@@ -323,7 +327,7 @@ impl LanguagePrepared {
             Some((path, false)) => TomlSource::Explicit(path),
             Some((path, true)) => TomlSource::Optional(path),
         };
-        let declared = declared_of(contract_scan);
+        let declared = DeclaredScan::from_tuple(contract_scan);
         let config =
             config_resolve::resolve(repo.root(), part_dir, toml, declared.as_ref(), true, None)?;
         let contract = include_contract
@@ -397,15 +401,36 @@ impl LanguagePrepared {
             root,
         })
     }
-}
 
-fn declared_of(scan: Option<(&str, &[String], &str, Option<&str>)>) -> Option<DeclaredScan> {
-    scan.map(|(language, roots, namespace, tsconfig)| DeclaredScan {
-        language: language.to_owned(),
-        roots: roots.to_vec(),
-        namespace: namespace.to_owned(),
-        tsconfig: tsconfig.map(str::to_owned),
-    })
+    /// Serialize `test-prep-count` assertions and count only increments from the calling thread.
+    #[cfg(feature = "test-prep-count")]
+    pub fn with_prep_counts<T>(run: impl FnOnce() -> T) -> T {
+        prep_counter::with_prep_counts(run)
+    }
+
+    /// Number of `repository::survey` calls recorded inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn survey_count() -> usize {
+        repository::survey_count()
+    }
+
+    /// Number of `git::head` calls recorded inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn git_head_count() -> usize {
+        git::head_count()
+    }
+
+    /// Number of `git::dirty` calls recorded inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn git_dirty_count() -> usize {
+        git::dirty_count()
+    }
+
+    /// Number of `repository::root_of` calls recorded inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn root_resolution_count() -> usize {
+        repository::root_resolution_count()
+    }
 }
 
 fn finish_prepared(
@@ -428,32 +453,6 @@ fn finish_prepared(
         implicit: false,
         prepared,
     }
-}
-
-fn verify_snapshot(root: &repository::Root, identity: &Identity<'_>) -> Result<Snapshot, Refusal> {
-    let root_text = root
-        .path()
-        .to_str()
-        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-    let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
-    if let Some(claimed) = identity.git_head {
-        if head != claimed {
-            return Err(refused(
-                "git head",
-                format!("the shell names the commit {claimed}, and HEAD is {head}"),
-            ));
-        }
-    }
-    repository::survey(root).map_err(|why| refused("work budget", why))?;
-    let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
-    if identity.dirty.is_some_and(|claimed| claimed != dirty) {
-        return Err(refused("dirty", "the request differs from the repository"));
-    }
-    Ok(Snapshot {
-        root: root_text.to_owned(),
-        git_head: head,
-        dirty: Dirty::Known(dirty),
-    })
 }
 
 fn elapsed(clock: Option<&impl Fn() -> Duration>, start: Option<Duration>) -> Duration {

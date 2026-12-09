@@ -86,13 +86,13 @@ pub(crate) fn resolve(
 }
 
 /// Single authoritative standalone-project detector shared with Core part discovery (OD-4).
-pub(crate) fn has_standalone_project(
+pub(crate) fn standalone_project_roots(
     base_dir: &str,
     part_id: &str,
     read_file: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
     child_dirs: impl Fn(&str) -> Result<Vec<String>, String>,
-) -> Result<bool, String> {
-    project_detect::has_standalone_project(base_dir, part_id, read_file, child_dirs)
+) -> Result<Option<Vec<String>>, String> {
+    project_detect::standalone_project_roots(base_dir, part_id, read_file, child_dirs)
 }
 
 fn read_required_toml(

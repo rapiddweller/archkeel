@@ -275,33 +275,41 @@ fn build_script_unit(artifact: &Value) -> Option<String> {
     Some(format!("{name}-{hash}"))
 }
 
-/// Run `cargo check` for one configuration: the units that it reported, or `None` when it fails.
+/// Run `cargo check` for one configuration against the shared workspace `CARGO_TARGET_DIR`:
+/// returns the units that it reported, or `None` when it fails.
 fn run_check(
     job: &Job<'_>,
     config: &Config,
     raw: &Path,
+    force_clean: bool,
 ) -> Result<Option<BTreeSet<String>>, std::io::Error> {
     let Some(base) = raw.parent() else {
         return Ok(None);
     };
+    let target = job.work.join("target");
+    let fresh = !force_clean
+        && crate::rustc_facts_analysis_cache::check_raw_fresh(raw, job, &config.cfg_name());
+    if !fresh {
+        let mut clean = sealed(job.rustup, job.channel, "clean");
+        clean
+            .args([
+                "--workspace",
+                "--profile",
+                "dev",
+                "--locked",
+                "--manifest-path",
+            ])
+            .arg(job.manifest)
+            .current_dir(job.manifest.parent().unwrap_or(job.manifest));
+        if !cache::clean_workspace(&target, clean)? {
+            return Ok(None);
+        }
+        if raw.try_exists()? {
+            std::fs::remove_dir_all(raw)?;
+        }
+    }
     if std::fs::create_dir_all(raw).is_err() {
         return Ok(None);
-    }
-    let target = base.join("target");
-    let relative_target = Path::new(&config.dir_name()).join("target");
-    for donor in &job.donors {
-        if cache::reuse_target(
-            donor,
-            &relative_target,
-            &target,
-            job.identity,
-            sealed(job.rustup, job.channel, "clean")
-                .args(["--workspace", "--locked", "--manifest-path"])
-                .arg(job.manifest)
-                .current_dir(job.manifest.parent().unwrap_or(job.manifest)),
-        )? {
-            break;
-        }
     }
     let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
         return Ok(None);
@@ -317,7 +325,7 @@ fn run_check(
     .arg("--manifest-path")
     .arg(job.manifest)
     .current_dir(job.manifest.parent().unwrap_or(job.manifest))
-    .env("CARGO_TARGET_DIR", target)
+    .env("CARGO_TARGET_DIR", &target)
     .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
     .stderr(log);
     let base_vars = [
@@ -337,18 +345,27 @@ fn run_check(
     let log_path = base.join("cargo.log");
     let output = crate::progress::output(&mut cmd, Some(&log_path))?;
     let text = String::from_utf8_lossy(&output.stdout);
-    Ok(output
+    let units = output
         .status
         .success()
         .then(|| units_of(&text, &job.members.manifests))
-        .flatten())
+        .flatten();
+    if let Some(ref reported) = units {
+        let missing = reported
+            .iter()
+            .any(|unit| !raw.join(format!("{unit}.jsonl")).is_file());
+        if missing && !force_clean {
+            return run_check(job, config, raw, true);
+        }
+    }
+    Ok(units)
 }
 
 /// Run `cargo check` for one configuration.
 fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let raw = base.join("raw");
-    let units = match run_check(job, &config, &raw) {
+    let units = match run_check(job, &config, &raw, false) {
         Ok(Some(units)) => units,
         Ok(None) => return Err(Unavailable::CargoCheckFailed(config)),
         Err(error) => {
@@ -426,6 +443,17 @@ pub(super) fn produce_for_scan(
         members: &members,
         excludes_tests,
     };
+    cache::reuse_shared_target(&job.donors, job.work, job.identity, || {
+        let mut cmd = sealed(job.rustup, job.channel, "clean");
+        cmd.args(["--workspace", "--locked", "--manifest-path"])
+            .arg(job.manifest)
+            .current_dir(job.manifest.parent().unwrap_or(job.manifest));
+        cmd
+    })
+    .map_err(|error| Unavailable::SpawnFailed {
+        cause: Box::new(Unavailable::CargoCheckFailed(Config::Default)),
+        error,
+    })?;
     let checked = |_| {
         configs(&members)?
             .into_iter()

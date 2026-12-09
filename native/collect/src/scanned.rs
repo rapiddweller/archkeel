@@ -98,4 +98,16 @@ impl Scanned {
     pub fn test_scope_hold(&self) -> Option<String> {
         implicit_scope::test_scope_hold(self.implicit_test_exclusion, &self.reply)
     }
+
+    /// Number of `git ls-files` calls executed by file-size measurement inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn file_size_listing_count() -> usize {
+        file_sizes::listing_count()
+    }
+
+    /// Number of unique file reads executed by file-size measurement inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn file_size_read_count() -> usize {
+        file_sizes::read_count()
+    }
 }
