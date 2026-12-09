@@ -470,6 +470,8 @@ def enrich_topology_from_contract(topology: Row, root: Path, binary: Path) -> No
             if cid in unwrapped:
                 continue
             if (declared := by_id.get(cid)) is not None:
+                # Copy before enriching so the stored Core frame document stays schema-valid.
+                row = dict(row)
                 row.setdefault("path", declared["path"])
                 if declared["path"] == "":
                     row["name"] = declared["name"]
@@ -482,13 +484,15 @@ def enrich_topology_from_contract(topology: Row, root: Path, binary: Path) -> No
     requires = topology.get("requires")
     if isinstance(requires, list) and contract.requires:
         by_pair = {(req["source"], req["target"]): req for req in contract.requires}
+        updated_requires: list[object] = []
         for row in requires:
-            if not isinstance(row, dict):
-                continue
-            req = by_pair.get((str(row.get("source")), str(row.get("target"))))
-            if req is None:
-                continue
-            if "granted_operations" not in row and "granted_operations" in req:
-                row["granted_operations"] = list(req["granted_operations"])
-            if "type_bindings" not in row and "type_bindings" in req:
-                row["type_bindings"] = list(req["type_bindings"])
+            if isinstance(row, dict) and (
+                req := by_pair.get((str(row.get("source")), str(row.get("target"))))
+            ):
+                row = dict(row)
+                if "granted_operations" not in row and "granted_operations" in req:
+                    row["granted_operations"] = list(req["granted_operations"])
+                if "type_bindings" not in row and "type_bindings" in req:
+                    row["type_bindings"] = list(req["type_bindings"])
+            updated_requires.append(row)
+        topology["requires"] = updated_requires

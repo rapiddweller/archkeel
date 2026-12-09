@@ -340,13 +340,17 @@ def test_system_invalid_contract_refusal_unwraps_core_envelope_and_provenance_ke
     assert "provenance files AD-001:" in prov_text, prov_text
     assert "provenance files :" not in prov_text, prov_text
 
-    # 2. `--system` refusal on invalid contract unwraps the embedded JSON envelope cleanly.
+    # 2. `--system` refusal on invalid contract stays human-readable with no JSON envelope.
     (root / ".archkeel.json").write_text("{ broken", encoding="utf-8")
     assert core_only.run(["validate", "--root", str(root), "--system", "--json"]) == 2
     refused_json = json.loads(capsys.readouterr().out)
     message = refused_json["refusal"]["message"]
     assert "archkeel-core-refusal-1" not in message, message
-    assert "system: contract:" in message and "invalid JSON" in message, message
+    assert (
+        message.startswith("system: ")
+        and "directory contract:" in message
+        and "invalid JSON" in message
+    ), message
     assert core_only.run(["validate", "--root", str(root), "--system", "--text"]) == 2
     refused_text = capsys.readouterr().out
     assert "archkeel-core-refusal-1" not in refused_text, refused_text

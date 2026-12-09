@@ -109,8 +109,8 @@ def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overw
             edit = {"op": "add_responsibility", "component": "b", "text": "Written by MCP."}
             done = tools["contract_edit"](loaded, edit)
             assert done["outcome"] == "applied"
-            # No timer reads the disk. The page looks when it gets the focus back, and says so; it
-            # does not replace the loaded tree.
+            # Focus immediately checks the revision on disk and announces it without replacing the
+            # loaded tree.
             editor.page.evaluate("window.dispatchEvent(new Event('focus'))")
             editor.wait("document.getElementById('ce-changed') !== null")
             assert done["revision"][:12] in editor.text("ce-changed")
@@ -124,28 +124,52 @@ def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overw
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_the_reload_button_reads_the_revision_without_any_notice_and_no_timer_runs(
+def test_external_mcp_revision_is_detected_automatically_without_rescan_or_overwrite(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Visible Studio detects external MCP edits within seconds via `/api/v1/contract/revision`,
+    without triggering rescan or overwriting pending local edits, and Reload refreshes cleanly."""
     monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp(scan.root)
         with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            # Stage a pending local edit before the external MCP change arrives.
+            editor.fill("ce-component", "b")
+            editor.fill("ce-resp-text", "Pending local edit.")
+            editor.press("ce-resp-add")
+            assert "1 pending edit." in editor.text("ce-pending")
             editor.page.evaluate(
-                "window.__reads = 0; const real = window.fetch.bind(window);"
-                " window.fetch = (url, init) => { if (String(url).includes('/api/v1/contract'))"
-                " window.__reads += 1; return real(url, init); };"
+                "window.__revReads = 0; window.__treeReads = 0; window.__rescans = 0;"
+                " const real = window.fetch.bind(window);"
+                " window.fetch = (url, init) => {"
+                " const path = new URL(String(url), location.href).pathname;"
+                " if (path === '/api/v1/contract/revision') window.__revReads += 1;"
+                " else if (path === '/api/v1/contract') window.__treeReads += 1;"
+                " else if (path.includes('/rescan')) window.__rescans += 1;"
+                " return real(url, init); };"
             )
             loaded = tools["contract_revision"]()["revision"]
-            edit = {"op": "add_responsibility", "component": "b", "text": "Reload only."}
+            edit = {"op": "add_responsibility", "component": "b", "text": "Written by MCP."}
             done = tools["contract_edit"](loaded, edit)
-            # Longer than the old timer: no read of the contract happens on its own.
-            import time
-
-            time.sleep(7)
-            assert editor.page.evaluate("window.__reads") == 0
-            assert editor.page.evaluate("document.getElementById('ce-changed')") is None
+            assert done["outcome"] == "applied"
+            # Without focus or clicks, the lightweight revision check detects the MCP write.
+            editor.wait("document.getElementById('ce-changed') !== null", timeout=10)
+            assert done["revision"][:12] in editor.text("ce-changed")
+            assert editor.page.evaluate("window.__revReads >= 1")
+            assert editor.page.evaluate("window.__treeReads") == 0
+            assert editor.page.evaluate("window.__rescans") == 0
+            assert (
+                editor.page.evaluate("document.getElementById('ce-revision').dataset.revision")
+                == loaded
+            )
+            assert "1 pending edit." in editor.text("ce-pending")
+            # Explicit Reload reads the new contract tree cleanly without rescanning.
             editor.press("ce-reload")
             wanted = json.dumps(done["revision"])
             editor.wait(f"document.getElementById('ce-revision').dataset.revision === {wanted}")
-            assert editor.page.evaluate("window.__reads") == 1
+            editor.wait("document.getElementById('ce-changed') === null")
+            assert editor.page.evaluate("window.__treeReads") == 1
+            assert editor.page.evaluate("window.__rescans") == 0
+            assert "1 pending edit." in editor.text("ce-pending")
+            editor.fill("ce-component", "b")
+            assert "Written by MCP." in editor.text("ce-responsibilities")

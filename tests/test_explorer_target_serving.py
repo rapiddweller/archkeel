@@ -107,6 +107,11 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
         def __exit__(self, *args):
             return None
 
+        def set_rescan(self, rescan, runs):
+            assert len(runs) == 1
+            self.rescan = rescan
+            self.runs = runs
+
         def serve_forever(self):
             pass
 

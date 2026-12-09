@@ -314,14 +314,21 @@ export function useWorkspace(
       });
     },
     setMode(next) {
-      if (modeRefusal(next, kind) || next === mode) return;
+      if (modeRefusal(next, kind)) return;
+      if (next === mode) {
+        if (next === "explore") {
+          // Clicking Explore while already in Explore (or returning from Story) resets to the measured System root.
+          setState(state => beginScope(state, system, "system"));
+        }
+        return;
+      }
       setMode(next);
       if (next === "design") {
         const root = (designTree ?? tree)?.root ?? system;
         setState(state => beginScope(state, root, "system"));
       } else if (next === "explore") {
         // Switching back to Explore restores the measured snapshot root without running a source scan.
-        setState(state => beginScope(state, tree?.root ?? system, "system"));
+        setState(state => beginScope(state, system, "system"));
       }
     },
     select(item) {

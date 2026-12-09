@@ -20,13 +20,18 @@ def result(
     **more: Any,
 ) -> dict[str, Any]:
     """A result: `counts` is written by the caller, every list defaults to empty."""
+    total = {"PASS": 0, "CONDITIONAL_PASS": 0, "UNKNOWN": 0, "FAIL": 0, **counts}
+    evaluated = sum(total.values())
     return {
         "kind": "current",
         "mode": "verification",
         "status": status,
         "scope": "complete",
         "revision": {"git_head": None, "dirty": False, "contract_revision": None},
-        "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "UNKNOWN": 0, "FAIL": 0, **counts},
+        "counts": total,
+        "declared_rules_count": evaluated,
+        "builtin_checks_count": 0,
+        "evaluated_rules_count": evaluated,
         "findings_count": 0,
         "gaps_count": 0,
         "findings": [],
