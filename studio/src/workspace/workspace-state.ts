@@ -16,14 +16,10 @@ export const facets: readonly FacetRow[] = [
   { id: "imports", label: "Imports", kinds: ["import", "import_site"] },
   { id: "calls", label: "Calls", kinds: ["call", "source_call"] },
   { id: "interfaces", label: "Interfaces", kinds: ["interface"] },
-  { id: "diff", label: "Diff", kinds: [] },
 ];
 
 export function facetRefusal(id: FacetId, artifact: ArtifactKind, observedOnly: boolean): string | null {
   const noContract = artifact === "discovery" || observedOnly;
-  if (id === "diff" && (artifact !== "verification" || noContract)) {
-    return "Not offered: a Diff needs a contract and a source scan.";
-  }
   if (artifact === "target" && (id === "imports" || id === "calls")) {
     return "Not offered: a target has no source scan.";
   }

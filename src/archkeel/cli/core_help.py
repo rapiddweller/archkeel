@@ -67,15 +67,17 @@ examples:
   archkeel validate --text
 """
 _REPORT: Final = """\
-usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format json|markdown]]
-                       [--topology] [--timings FILE] [--json | --text | --summary] [--all]
-                       [--verbose]
+usage: archkeel report [--root PATH] [--config PATH] [--system]
+                       [--output FILE [--format json|markdown]] [--topology] [--timings FILE]
+                       [--json | --text | --summary] [--all] [--verbose]
 
 Print the frame of the core as a report. With --output, write one file and print one line.
 Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 options:
 {common}
+  --system        Check the contract tree as one system: --config names the archkeel.toml of
+                  any part, and the core finds the other parts from the root.
   --output FILE   Write the report to this file. No file is written by default.
   --format FORMAT With --output: json (default) or markdown (a guide of the components,
                   requirements and layer orders).
@@ -90,22 +92,23 @@ exit codes (the same as validate):
 
 examples:
   archkeel report --output report.json
-  archkeel report --json --topology
+  archkeel report --output report.md --format markdown
 """
 _EXPLORE: Final = """\
-usage: archkeel explore [PATH | --root PATH] [--config PATH] [--discovery | --target]
+usage: archkeel explore [PATH | --root PATH] [--config PATH] [--system | --discovery | --target]
                         [--port PORT] [--no-open] [--json | --text]
 
-Open the architecture whiteboard and native report for the same local snapshot.
+Open ArchKeel Studio for a local snapshot or contract target.
 `explore` is a compatibility alias. PATH and --root select the repository; use only one.
 Discovery requires a scan configuration and shows observed source and layout groups.
 The Explorer binds to 127.0.0.1 and reads a snapshot of the repository.
 Press Ctrl-C to stop the server.
 
   --root PATH    Read the project at PATH.
-  --config PATH  Select a project configuration or system document.
+  --config PATH  Select a project configuration (archkeel.toml).
   --port PORT    Use this local port. Default: choose a free port.
   --no-open      Print the local URL without opening a browser.
+  --system       Verify all parts of the contract tree as one system.
   --discovery    Collect observations without reading a contract or giving a verdict.
   --target       Show the declared contract tree without collecting source or giving a verdict.
   --json         Print one JSON object with the local URL.
@@ -178,9 +181,9 @@ each run; this command line prints the result.
 
 commands:
   validate   Check the contract: PASS, FAIL or UNKNOWN. `archkeel validate --help` lists options.
-  report     Print the same result as a report; with --output, write an HTML page.
+  report     Print the same result as a report; with --output, write JSON or Markdown.
   rules      List the supported rule forms, built-in rules and declarations.
-  studio     Open the local architecture whiteboard and report.
+  studio     Open ArchKeel Studio for a local snapshot or contract target (--target).
   init       Draft archkeel.toml and a first contract from the folder layout.
   contract   Edit the marker-6 contract through the Core: revision, edit (writes draft intent).
   skill      Install the agent skill: archkeel skill install {{claude,codex}}

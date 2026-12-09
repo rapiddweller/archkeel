@@ -107,8 +107,14 @@ class RevisionUnavailable(CoreError):
     """The revision could not be read, for a typed reason. Nothing was written."""
 
     def __init__(self, reason: RevisionReason, detail: str) -> None:
-        super().__init__(f"{reason.value}: {detail}")
-        self.reason = reason
+        Exception.__init__(self, f"{reason.value}: {detail}", reason)
+
+    @property
+    def reason(self) -> RevisionReason:
+        """The typed reason why the revision could not be read."""
+        if len(self.args) > 1 and isinstance(self.args[1], RevisionReason):
+            return self.args[1]
+        return RevisionReason.CORE_REFUSED_THE_CONTRACT
 
 
 class EditTooLarge(CoreError):

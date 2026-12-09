@@ -15,7 +15,6 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
-from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_store import SnapshotIdentity
 
 from .core_explorer_http import _ExplorerServer
@@ -47,20 +46,24 @@ def attach_rescan(
     """Give the server its first run and its rescan: the one scan path, run again.
 
     The server keeps the last `KEPT` runs. A run that falls out of the list is released at once."""
-    server.runs = [_run(server.snapshot)]
-    later.callback(lambda: [run.lease.close() for run in server.runs if run.lease])
+    history: list[Run] = [_run(server.snapshot)]
 
-    def publish_again() -> str:
+    def close_leases() -> None:
+        for run in history:
+            if run.lease is not None:
+                run.lease.close()
+
+    later.callback(close_leases)
+
+    def publish_again() -> tuple[Path, tuple[Run, ...]]:
         lease = ExitStack()
         path, identity = rescan(lease)
         on_published(identity)
-        server.runs.append(_run(path, lease))
-        for dropped in server.runs[:-KEPT]:
+        history.append(_run(path, lease))
+        for dropped in history[:-KEPT]:
             if dropped.lease:
                 dropped.lease.close()
-        server.runs = server.runs[-KEPT:]
-        server.snapshot = path
-        server.map_pages = MapScopePages()
-        return path.stem
+        del history[:-KEPT]
+        return path, tuple(history)
 
-    server.rescan = publish_again
+    server.set_rescan(publish_again, tuple(history))

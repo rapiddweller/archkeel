@@ -145,8 +145,13 @@ class TargetRefused(CoreError):
     """The Core refused the contract tree, without a verification verdict."""
 
     def __init__(self, issues: tuple[Issue, ...]) -> None:
-        super().__init__("the Core refused the contract tree")
-        self.issues = issues
+        Exception.__init__(self, "the Core refused the contract tree", issues)
+
+    @property
+    def issues(self) -> tuple[Issue, ...]:
+        """The issues reported by the Core when refusing the contract tree."""
+        value = self.args[1] if len(self.args) > 1 else ()
+        return value if isinstance(value, tuple) else ()
 
 
 @dataclass(frozen=True)

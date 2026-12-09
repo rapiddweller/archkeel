@@ -101,14 +101,17 @@ the agent’s request from the MCP server into the snapshot query. Pause on a st
 From a project with a commit, run:
 
 ```sh
-archkeel init                        # draft a contract for a supported project layout
-archkeel validate --summary          # check the decisions you put in the contract
-archkeel report --output report.html  # write a standalone HTML report
+archkeel init                         # draft a contract for a supported project layout
+archkeel validate --summary           # check the decisions you put in the contract
+archkeel report --output report.json  # write a JSON report (add --format markdown for Markdown)
 ```
 
-Review the draft responsibilities and rules before using the result in CI. Without a config,
-`validate` and `report` can draft those files automatically. Use `--no-init` to disable this.
-The [onboarding guide](docs/onboarding.md) walks through a first decision.
+Review the draft responsibilities and rules before using the result in CI. Verification requires a
+contract and configuration; `validate` and `report` never draft files. Pass `--system` to verify
+all parts of a contract tree together, or run `archkeel studio --target` to inspect and author the
+contract tree without collecting source. Edit the marker-6 contract through the Core with
+`archkeel contract revision` and `archkeel contract edit` (or the MCP tools `contract_revision` and
+`contract_edit`). The [onboarding guide](docs/onboarding.md) walks through a first decision.
 
 | Verdict | Meaning | Default exit |
 | --- | --- | --- |
@@ -121,16 +124,12 @@ A refusal also exits 2. The violation baseline is retired in 5.0 ([reference](do
 ### In CI
 
 ```sh
-archkeel validate --summary --no-init
+archkeel validate --summary
 ```
 
-The summary stays short in a CI log. For example, running
-`archkeel validate --system --config src/archkeel/archkeel.toml --summary` in this checkout printed:
-
-```text
-validate: PASS under 2 stated external users -> exit 0 (all 27 rules pass; 1 pass under 2 stated external users) · root . · config docs/architecture/shell.toml
-Details: archkeel validate --text (all: --all); machine output: --json
-```
+The summary stays within fifteen lines in a CI log. For example, running
+`archkeel validate --system --config src/archkeel/archkeel.toml --summary` in this checkout prints
+the verdict, rule counts, and top findings or gaps within that budget.
 
 Use `--json` for machine output or `--text` for a human-readable report. By default, a pipe
 gets JSON. The Rust core decides the verdict. An LLM can propose a story or explain a result.

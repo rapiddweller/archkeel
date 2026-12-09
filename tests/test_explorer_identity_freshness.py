@@ -374,3 +374,114 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
         fallback = query(path, root, "verdict", {}, current=identity)
         assert fallback["freshness"] == "stale"
         assert same_input_calls >= 1
+
+
+def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty or amended commit changes git_head while file digests stay identical."""
+    import subprocess
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root, binary = _init_repo(tmp_path)
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as lease:
+        path, before = core_explorer._prepare_snapshot(
+            project,
+            binary,
+            lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
+            observed=False,
+            lease=lease,
+        )
+        probe = lambda: core_explorer_identity.snapshot_identity(path, root, binary)  # noqa: E731
+        probed = probe()
+        assert probed is not None and probed[0] == before
+        assert (
+            query(path, root, "verdict", {}, current=probed[0], digests=probed[1])["freshness"]
+            == "fresh"
+        )
+
+        # Empty commit changes HEAD without touching any tracked file bytes.
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "user.name=Test",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "empty commit",
+            ],
+            cwd=root,
+            check=True,
+        )
+        after = probe()
+        assert after is not None
+        assert after[0].revision != before.revision
+        assert after[0].source == before.source
+        assert after[0].contract == before.contract
+        verdict = query(path, root, "verdict", {}, current=after[0], digests=after[1])
+        verification = query(path, root, "verification", {}, current=after[0], digests=after[1])
+        assert verdict["freshness"] == "stale"
+        assert verification["freshness"] == "stale"
+        assert verification["kind"] == "historical"
+
+
+def test_allow_build_env_switch_changes_snapshot_identity_and_freshness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Toggling ARCHKEEL_ALLOW_BUILD changes SnapshotIdentity.contract and marks snapshot stale."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    root, binary = _init_repo(tmp_path)
+    project = ProjectRoot.of(root, None)
+    without_build = core_explorer_identity.current_identity(project, binary)
+    assert without_build is not None
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    with_build = core_explorer_identity.current_identity(project, binary)
+    assert with_build is not None
+    assert with_build.contract != without_build.contract
+    assert with_build.revision == without_build.revision
+    assert with_build.source == without_build.source
+
+
+def test_verification_projection_cache_key_includes_device_and_inode(
+    tmp_path: Path,
+) -> None:
+    """Replacing a snapshot file with a different inode invalidates the projection cache."""
+    import os
+    import sqlite3
+
+    from archkeel.explorer_verification import VerificationProjectionCache
+
+    def make_db(target: Path, status: str) -> None:
+        with sqlite3.connect(target) as db:
+            db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+            db.execute(
+                "INSERT INTO frame VALUES (?)",
+                (json.dumps({"verification": {"status": status}, "rule_rationales": {}}),),
+            )
+
+    first = tmp_path / "snap.sqlite3"
+    second = tmp_path / "snap-replacement.sqlite3"
+    make_db(first, "PASS")
+    make_db(second, "FAIL")
+    # Force identical mtime_ns (and same byte length: PASS vs FAIL are both 4 chars) to prove
+    # (st_dev, st_ino) distinguishes replaced files.
+    st1 = first.stat()
+    os.utime(second, ns=(st1.st_atime_ns, st1.st_mtime_ns))
+    assert second.stat().st_size == st1.st_size
+    assert second.stat().st_mtime_ns == st1.st_mtime_ns
+
+    cache = VerificationProjectionCache()
+    with sqlite3.connect(first) as db1:
+        proj1, _ = cache.get_or_load(first, db1)
+    assert proj1 == {"status": "PASS"}
+
+    os.replace(second, first)
+    assert first.stat().st_ino != st1.st_ino
+    with sqlite3.connect(first) as db2:
+        proj2, _ = cache.get_or_load(first, db2)
+    assert proj2 == {"status": "FAIL"}

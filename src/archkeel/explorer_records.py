@@ -88,12 +88,19 @@ def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
         )
     heads = {part["git_head"] for part in parts}
     dirty = {part["dirty"] for part in parts}
+    verification = document.get("verification")
+    revision = verification.get("revision") if isinstance(verification, dict) else None
+    contract_revision = (
+        revision.get("contract_revision")
+        if isinstance(revision, dict) and isinstance(revision.get("contract_revision"), str)
+        else None
+    )
     return {
         "git_head": heads.pop() if len(heads) == 1 else None,
         "dirty": dirty.pop() if len(dirty) == 1 else None,
         "parts": parts,
         "contract_digest": document.get("contract_digest"),
-        "contract_revision": None,
+        "contract_revision": contract_revision,
     }
 
 

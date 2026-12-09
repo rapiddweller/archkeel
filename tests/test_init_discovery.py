@@ -173,6 +173,58 @@ def test_the_skeleton_never_replaces_a_document(tmp_path: Path) -> None:
     assert (out / NODE).read_text() == "the contract of the user\n"
 
 
+def test_init_preflights_child_nodes_before_writing_any_file(tmp_path: Path) -> None:
+    """DX-01: if a child .archkeel.json exists, init writes zero files (no stranded root/config)."""
+    repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
+    existing = out / "native" / "eval" / NODE
+    existing.parent.mkdir(parents=True)
+    existing.write_text("existing child contract\n", encoding="utf-8")
+    code, _ = run("init", "--root", str(repo), "--out", str(out))
+    assert code == 2
+    assert [path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()] == [
+        f"native/eval/{NODE}"
+    ]
+    assert existing.read_text(encoding="utf-8") == "existing child contract\n"
+
+
+def test_init_rolls_back_all_created_files_on_mid_sequence_writer_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DX-01: if a mid-sequence add_component fails, all earlier files are removed cleanly."""
+    from archkeel.cli import core_contract, init_discovery
+    from archkeel.cli.core_json import CoreError
+
+    repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
+    out.mkdir()
+    plan = skeleton(repo, None)
+    calls = 0
+
+    def fake_run_edit(
+        root: Path, binary: Path, revision: str, edit: dict[str, object]
+    ) -> core_contract.EditResult:
+        nonlocal calls
+        calls += 1
+        if edit["op"] == "init_contract":
+            (root / NODE).write_text('{"schema":"archkeel-contract-6"}\n', encoding="utf-8")
+            return core_contract.EditResult(core_contract.APPLIED, None, "rev-1", (NODE,), None)
+        if calls == 2:
+            rel = f"{edit['directory']}/{NODE}"
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text('{"schema":"archkeel-contract-6"}\n', encoding="utf-8")
+            return core_contract.EditResult(core_contract.APPLIED, None, "rev-2", (rel,), None)
+        return core_contract.EditResult(
+            core_contract.REFUSED, core_contract.Cause.INVALID, None, (), "simulated failure"
+        )
+
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: tmp_path / "fake-core")
+    monkeypatch.setattr(init_discovery, "run_edit", fake_run_edit)
+
+    with pytest.raises(CoreError, match="rolled back partial files"):
+        init_discovery.create_contract(out, plan)
+    assert list(out.rglob("*")) == []
+
+
 # --- the proposals: step 2 -----------------------------------------------------------------------
 
 

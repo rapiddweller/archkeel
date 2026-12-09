@@ -43,13 +43,17 @@ class CoreError(Exception):
     """The core failed or its frame was refused. The command has no verdict (exit 2)."""
 
     def __init__(self, message: str, *, gap: Gap | None = None) -> None:
-        Exception.__init__(self, message)
-        self.gap = gap
+        super().__init__(message, gap)
+
+    @property
+    def gap(self) -> Gap | None:
+        """The typed gap for a core refusal, or `None`."""
+        return self.args[1] if len(self.args) > 1 and isinstance(self.args[1], Gap) else None
 
     def __str__(self) -> str:
         if self.gap is not None:
             return f"core refusal [{self.gap.kind}]: {self.gap.subject}: {self.gap.reason}"
-        return Exception.__str__(self)
+        return str(self.args[0]) if self.args else ""
 
 
 class CoreExecutionError(CoreError):
@@ -60,7 +64,7 @@ class CoreRefused(CoreError):
     """The core refused the run and named why: the frame has the outcome `refused` and a reason."""
 
     def __str__(self) -> str:
-        return self.gap.reason if self.gap is not None else Exception.__str__(self)
+        return self.gap.reason if self.gap is not None else super().__str__()
 
 
 class CoreStopped(CoreError):

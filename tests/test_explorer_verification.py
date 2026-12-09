@@ -102,8 +102,51 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
                 running.result(timeout=3)
 
 
+def _with_verification_frame(scan: Scan, verification: dict[str, object]) -> None:
+    """Attach a published `frame` table with `verification` to a synthetic snapshot."""
+    import sqlite3
+
+    with sqlite3.connect(scan.snapshot) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS frame(document TEXT NOT NULL)")
+        db.execute("DELETE FROM frame")
+        db.execute(
+            "INSERT INTO frame VALUES (?)",
+            (json.dumps({"verification": verification, "rule_rationales": {"R1": "Keep clean."}}),),
+        )
+
+
+def _verification_payload(
+    *,
+    status: str = "PASS",
+    findings: list[dict[str, object]] | None = None,
+    rules: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    items = findings or []
+    return {
+        "kind": "current",
+        "mode": "verification",
+        "status": status,
+        "scope": "complete",
+        "revision": {"git_head": "a" * 40, "dirty": False, "contract_revision": "b" * 64},
+        "counts": {
+            "PASS": 1 if status == "PASS" else 0,
+            "CONDITIONAL_PASS": 0,
+            "UNKNOWN": 0,
+            "FAIL": 1 if status == "FAIL" else 0,
+        },
+        "findings_count": len(items),
+        "gaps_count": 0,
+        "findings": items,
+        "gaps": [],
+        "unknown": [],
+        "premises": [],
+        "rules": rules
+        or [{"id": "R1", "kind": "forbidden_dependency", "status": status, "rationale": None}],
+    }
+
+
 @pytest.mark.usefixtures("studio_assets")
-def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None:
+def test_studio_verification_panel_marks_a_changed_snapshot_as_history(tmp_path: Path) -> None:
     rows = replace(
         _rows(tmp_path),
         status="PASS",
@@ -112,40 +155,45 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
         presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
     )
     scan = _synthetic(tmp_path, rows)
+    _with_verification_frame(scan, _verification_payload(status="PASS"))
     with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "chrome") as page:
-                    # The input changes before the page asks: the snapshot is old for every
-                    # query. A change after the navigation raced the first verdict query.
+                    # The input changes before the page asks: the snapshot is historical and stale.
                     (tmp_path / "scanned.txt").write_text("changed")
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('#rule-verdicts summary') !== null")
+                    page.wait("document.querySelector('#verification summary') !== null")
+                    # Redundant RulesPanel is retired; VerificationPanel is the single authority.
+                    assert page.evaluate("document.getElementById('rule-verdicts')") is None
                     page.evaluate("document.querySelector('#studio-more summary').click()")
-                    page.wait("document.querySelector('#rule-verdicts summary').checkVisibility()")
-                    page.evaluate("document.querySelector('#rule-verdicts summary').click()")
+                    page.wait("document.querySelector('#verification summary').checkVisibility()")
+                    page.evaluate("document.querySelector('#verification summary').click()")
                     page.wait(
-                        "document.getElementById('rule-summary').textContent.includes('stale')"
+                        "document.getElementById('verification-kind')"
+                        "?.dataset.kind === 'historical'"
                     )
-                    summary = page.evaluate("document.getElementById('rule-summary').textContent")
-                    # The panel keeps the history mark and now says why the verdict is stale.
-                    assert summary.startswith("Historical: PASS · stale")
+                    summary = page.evaluate(
+                        "document.getElementById('verification-kind').textContent"
+                    )
+                    assert "Historical snapshot" in summary
+                    assert "stale" in summary
                     assert "changed: scanned.txt" in summary, summary
                     assert "run a new scan" in summary, summary
-                    visible = "document.getElementById('rule-summary').checkVisibility()"
+                    visible = "document.getElementById('verification-kind').checkVisibility()"
                     assert page.evaluate(visible)
                     page.evaluate("document.getElementById('mode-explore').click()")
                     page.wait(READY)
-                    assert not page.evaluate("document.getElementById('rule-verdicts').open")
+                    assert not page.evaluate("document.getElementById('studio-more').open")
                     assert not page.evaluate(visible)
             finally:
                 server.shutdown()
                 running.result(timeout=3)
 
 
-def _violations_text(tmp_path: Path, at: str | None) -> str:
-    finding = Finding("R1", "a.main", at, Basis.PROVEN, ())
+def _violations_text(tmp_path: Path, locations: list[dict[str, object]]) -> str:
+    finding = Finding("R1", "a.main", "src/a/main.py:3" if locations else None, Basis.PROVEN, ())
     rule = {"rule": "R1", "status": "FAIL", "label": "FAIL", "premise_ids": []}
     presentation = {"status": "FAIL", "label": "FAIL", "premise_ids": []}
     rows = replace(
@@ -157,32 +205,54 @@ def _violations_text(tmp_path: Path, at: str | None) -> str:
         rules=(rule,),
     )
     scan = _synthetic(tmp_path, rows)
+    _with_verification_frame(
+        scan,
+        _verification_payload(
+            status="FAIL",
+            findings=[
+                {
+                    "id": "F1",
+                    "rule": "R1",
+                    "status": "FAIL",
+                    "source_component": "a",
+                    "target_component": "b",
+                    "source": "a.main",
+                    "target": "b.store",
+                    "cause": "forbidden import",
+                    "evidence": ["E1"],
+                    "locations": locations,
+                    "guidance": None,
+                    "from_declared_reach": False,
+                }
+            ],
+        ),
+    )
     with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "chrome") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('#rule-verdicts summary') !== null")
+                    page.wait("document.querySelector('#verification summary') !== null")
                     page.evaluate("document.querySelector('#studio-more summary').click()")
-                    page.wait("document.querySelector('#rule-verdicts summary').checkVisibility()")
-                    page.evaluate("document.querySelector('#rule-verdicts summary').click()")
-                    page.wait("document.querySelector('#rule-rows .rule-violations') !== null")
-                    page.evaluate(
-                        "document.querySelector('#rule-rows .rule-violations summary').click()"
+                    page.wait("document.querySelector('#verification summary').checkVisibility()")
+                    page.evaluate("document.querySelector('#verification summary').click()")
+                    page.wait("document.querySelector('#verification-findings li') !== null")
+                    return str(
+                        page.evaluate("document.getElementById('verification-findings').innerText")
                     )
-                    page.wait("document.querySelector('#rule-rows .rule-violations li') !== null")
-                    return str(page.evaluate("document.getElementById('rule-rows').innerText"))
             finally:
                 server.shutdown()
                 running.result(timeout=3)
 
 
-def test_studio_rules_show_the_site_of_each_violation(tmp_path: Path) -> None:
-    text = _violations_text(tmp_path, "src/a/main.py:3")
-    assert "a.main · src/a/main.py:3" in text, text
+def test_studio_verification_shows_the_site_of_each_violation(tmp_path: Path) -> None:
+    text = _violations_text(
+        tmp_path, [{"path": "src/a/main.py", "line": 3, "column": 1, "end_line": 3}]
+    )
+    assert "a.main" in text and "src/a/main.py:3" in text, text
 
 
-def test_studio_rules_say_when_a_violation_has_no_published_site(tmp_path: Path) -> None:
-    text = _violations_text(tmp_path, None)
-    assert "a.main · site not published" in text, text
+def test_studio_verification_says_when_a_violation_has_no_published_site(tmp_path: Path) -> None:
+    text = _violations_text(tmp_path, [])
+    assert "a.main" in text and "site not published" in text, text

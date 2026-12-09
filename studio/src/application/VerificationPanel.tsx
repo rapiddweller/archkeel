@@ -8,7 +8,7 @@ import { canOpenScope } from "../workspace/workspace-state.js";
 const WORDS: readonly VerdictWord[] = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"];
 const label = (word: VerdictWord) => word.replace("_", " ");
 const KIND_TEXT = {
-  current: "Current verification: the snapshot matches the tree now.",
+  current: "Current snapshot: the inputs match the tree now (saved snapshot; run validate to re-verify).",
   historical: "Historical snapshot: it is not proven to match the tree now. Run validate again.",
   discovery: "Discovery: structure was measured and no verdict was given.",
 } as const;
@@ -71,10 +71,18 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
   const shownKind = head && (outdated || unknownIdentity) && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
   const status = head ? shownStatus(head) : null;
+  const freshnessNote = head && head.freshness !== "fresh" ? [
+    head.changed_inputs?.length
+      ? `changed: ${head.changed_inputs.join(", ")}${head.changed_inputs_cut ? " and more" : ""}` : null,
+    head.freshness_reason ?? null,
+    head.action ?? null,
+  ].filter(Boolean).join(" · ") : "";
   return <details id="verification" hidden={!available} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Verification</summary>
     <div className="verification-panel">
-      {head ? <p id="verification-kind" role="status" data-kind={shownKind}>{KIND_TEXT[shownKind]}</p> : null}
+      {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={head.freshness}>
+        {KIND_TEXT[shownKind]}{freshnessNote ? ` · ${head.freshness} · ${freshnessNote}` : ""}
+      </p> : null}
       {head && verification ? <p id="verification-draft" data-revision={evaluated ?? ""}>
         {unknownIdentity ? <>Identity unknown (older snapshot): the revision that this run evaluated is not recorded. </> : null}
         Draft verification of revision <code title={evaluated ?? ""}>{evaluated ?? "not established"}</code>: not authorized.
@@ -149,7 +157,9 @@ export function VerificationPanel({ available, verification: state, loadedRevisi
               {row.source_module_element
                 ? <button type="button" onClick={() => go(row.source_module_element!, false)}>Source {row.source}</button>
                 : <span>Source {row.source}</span>}
-              {row.locations.map(place => <small key={`${place.path}:${place.line}`}> {place.path}:{place.line}</small>)}
+              {row.locations.length
+                ? row.locations.map(place => <small key={`${place.path}:${place.line}`}> {place.path}:{place.line}</small>)
+                : <small> site not published</small>}
             </li>)}</ul>}
         </section>
         <section aria-label="Gaps" hidden={!shown("gaps")}>

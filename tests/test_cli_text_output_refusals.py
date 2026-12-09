@@ -172,7 +172,7 @@ def test_a_configuration_error_says_missing_or_not_a_file(
 def test_the_summary_is_text_in_a_pipe(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1355: `--summary` is the CI path, also when stdout is no terminal."""
+    """#1355: `--summary` is the CI path, also when stdout is no terminal, capped at 15 lines."""
     document = json.loads(frame(Status.FAIL))
     row = document["details"]["R1"][0]
     document["details"]["R1"] = [dict(row, source=f"app.m{n}") for n in range(40)]
@@ -186,9 +186,21 @@ def test_the_summary_is_text_in_a_pipe(
     done, text = _run(document, ["validate", "--summary"], capsys)
     lines = text.splitlines()
     assert done == 1 and not text.startswith("{")
+    assert len(lines) <= 15
     assert lines[0].startswith("validate: FAIL -> exit 1 (")
     assert "Findings (proven violations): 40" in text
-    assert "and 20 more findings; use --all or --json" in text
+    assert "--all or --json" in lines[-1]
+
+
+def test_the_summary_does_not_truncate_short_pass_output(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    document = json.loads(frame(Status.PASS))
+    document["verification"] = result("PASS", {"PASS": 1})
+    done, text = _run(document, ["validate", "--summary"], capsys)
+    lines = text.splitlines()
+    assert done == 0 and len(lines) <= 15
+    assert "omitted" not in text
 
 
 @pytest.mark.parametrize(

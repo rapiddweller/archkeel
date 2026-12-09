@@ -20,20 +20,28 @@ for examples and the current approval limits.
 The Rust core decides `validate` and `report`. There is no Python fallback. In a source checkout,
 run `make core` to build the core binary first.
 
-- `archkeel validate [--root PATH] [--config PATH] [--json | --text]` checks the contract.
-  PASS exits 0, FAIL exits 1, UNKNOWN and a refusal exit 2.
+- `archkeel validate [--root PATH] [--config PATH] [--system] [--json | --text | --summary]`
+  checks the contract. PASS exits 0, FAIL exits 1, UNKNOWN and a refusal exit 2.
+  Pass `--system` to verify all parts of a multi-part contract tree together.
   A rule about written structure can pass while the inventory contains an unapproved window. Read
   `WINDOWS-ACCEPTED` for each frame. An unapproved window fails this rule and the run.
   Keep every measured window in the inventory. Missing evidence holds only the results that read it.
   An approved `declarations.window_patterns` entry covers only its exact sites and current facts.
   Use the pattern count and site IDs in the frame to review what it accepts.
-- `archkeel report` prints the same frame with the same exit codes. Add `--topology` for the bounded
-  topology. `--output PATH` writes one static HTML page; `--output PATH --format json` writes the
-  frame instead: `archkeel report --output report.json --format json`. Without `--output`, the
-  format option is refused. No file is written by default. The parent of `PATH` must exist.
-- `archkeel studio [PATH | --root PATH]` opens the local Explorer. Existing scripts can use
-  `archkeel explore`. With an existing scan configuration, use `--discovery` to inspect
-  observations without a Contract or a verdict. Use `--config PATH` to select the configuration.
+- `archkeel report [--system]` prints the same frame with the same exit codes. Add `--topology`
+  for the bounded topology. `--output PATH` writes JSON by default (`--format json`) or Markdown
+  (`--format markdown`): `archkeel report --output report.json` or
+  `archkeel report --output report.md --format markdown`. Without `--output`, `--format` is
+  refused. No file is written by default. The parent of `PATH` must exist.
+- `archkeel studio [PATH | --root PATH] [--config PATH] [--system | --discovery | --target]`
+  opens ArchKeel Studio. Existing scripts can use `archkeel explore`. Use `--target` to inspect and
+  author the declared contract tree without collecting source, `--discovery` (with an existing scan
+  configuration) to inspect observations without a Contract or verdict, or `--system` to verify all
+  parts together.
+- `archkeel contract revision [--root PATH]` reads the contract revision that the next edit must
+  carry. `archkeel contract edit --expected-revision REV (--edit JSON | --edit-file FILE)` sends
+  one typed edit to the Core's Contract Writer. Edits write draft intent and authorize nothing.
+  The MCP server exposes the same tools as `contract_revision` and `contract_edit`.
 - `archkeel rules --json` lists rule forms and language support without a project.
   The Explorer MCP tool `rule_catalog` returns the same catalog.
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file.
@@ -86,7 +94,9 @@ The contract tree is found from the repository root (`.archkeel.json`); the key 
 contract lists components, `requires` entries and rules. Rule kinds and selectors are in the
 [rule catalog](https://github.com/rapiddweller/archkeel/blob/main/docs/rules.md) and the
 [reference](https://github.com/rapiddweller/archkeel/blob/main/docs/reference.md).
-A component may name a contract of its own with `inside`; the core reads each mount.
+The contract tree uses directory-owned `.archkeel.json` nodes under the repository root. Each
+component directory holds its own `.archkeel.json` node; the Core discovers the whole tree from the
+root `.archkeel.json`.
 
 The architect owns the target. Never write a rationale or choose an allowed dependency yourself:
 ask, and write the architect's own words with `decided_by: "architect"`. Mark what you decided
@@ -100,7 +110,7 @@ without them `decided_by: "agent"`. Never treat an observed import as permission
    disappear, unless the owner of the component approves the change of the contract.
 3. On UNKNOWN, read the gaps and the rules they hold. Name them to the owner.
    Do not present UNKNOWN as PASS or hide a window.
-4. For a picture, run `archkeel report --topology --output report.html` and open the page.
+4. For an interactive view, run `archkeel studio .` (or `archkeel report --output report.md --format markdown` for a Markdown guide).
 
 ## Exit codes
 

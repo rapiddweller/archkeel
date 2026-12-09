@@ -40,9 +40,8 @@ def test_target_shows_its_revision_and_no_source_checks(
         assert page.evaluate("document.getElementById('artifact-banner').textContent") == (
             "Target · contract revision 21c9d1b1 · not verified"
         )
-        assert page.evaluate(
-            "['verification', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
-        ) == [True, True]
+        assert page.evaluate("document.getElementById('verification').hidden") is True
+        assert page.evaluate("document.getElementById('rule-verdicts')") is None
         assert page.evaluate(FACETS) == []
         text = page.evaluate("document.body.innerText")
         assert not re.search(r"\b(?:PASS|FAIL|UNKNOWN)\b|coverage|findings|windows", text, re.I)
@@ -142,13 +141,12 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
             "Design edits a Target contract tree. Start Studio with --target.",
         ]
         assert page.evaluate("document.getElementById('studio-tab-contract') === null")
-        assert page.evaluate(
-            "['verification', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
-        ) == [True, True]
+        assert page.evaluate("document.getElementById('verification').hidden") is True
+        assert page.evaluate("document.getElementById('rule-verdicts')") is None
         facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
         for name in ("declared", "interfaces"):
             assert facets[name] == (True, "Not offered: Discovery reads no contract.")
-        assert facets["diff"] == (True, "Not offered: a Diff needs a contract and a source scan.")
+        assert "diff" not in facets
         assert not any(facets[name][0] for name in ("imports", "calls", "structure"))
 
 
@@ -197,10 +195,11 @@ def test_a_snapshot_without_an_artifact_is_a_verification(
         open_studio(page, url)
         page.wait("!!document.querySelector('.ak-wb[data-artifact=verification] .react-flow')")
         assert page.evaluate("document.getElementById('artifact-banner').hidden")
-        assert page.evaluate("document.getElementById('rule-verdicts').hidden") is False
+        assert page.evaluate("document.getElementById('verification').hidden") is False
+        assert page.evaluate("document.getElementById('rule-verdicts')") is None
         open_scope(page, "part:main", "main")
         facets = {name: disabled for name, disabled, _ in page.evaluate(FACETS)}
-        assert not facets["declared"] and not facets["diff"]
+        assert not facets["declared"] and "diff" not in facets
 
 
 def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:

@@ -1,12 +1,11 @@
 import { useState } from "react";
 import type { DesignBoardProps } from "../design-model/contracts.js";
-import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 
 type CanvasTool = "select" | "pan";
 
-export function DesignCanvas({ board, dropped, skipped }: {
-  board: DesignBoardProps | null; dropped: number; skipped: ProjectionSkipped;
+export function DesignCanvas({ board, dropped }: {
+  board: DesignBoardProps | null; dropped: number;
 }) {
   const [tool, setTool] = useState<CanvasTool>("select");
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -36,11 +35,6 @@ export function DesignCanvas({ board, dropped, skipped }: {
         }
       }}
       onLostPointerCapture={() => setGrab(null)} /> : null}
-    {skipped.unresolvedComponents.length || skipped.unknownReferenceTargets.length ?
-      <p className="studio-dependency-notice" role="note">
-        Some declared interface records name an unknown {skipped.unresolvedComponents.length ? "component" : "type"} and are not drawn:{" "}
-        {[...skipped.unresolvedComponents, ...skipped.unknownReferenceTargets].join(", ")}.
-      </p> : null}
     {dropped ? <p className="studio-dependency-notice" role="note">
       {dropped} {dropped === 1 ? "dependency has" : "dependencies have"} an unknown end and cannot be drawn.
     </p> : null}

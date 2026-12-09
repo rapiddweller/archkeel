@@ -52,20 +52,25 @@ def _element(db: sqlite3.Connection, kind: str, name: object) -> str | None:
     return rows[0][0] if len(rows) == 1 else None
 
 
+def _module_element(db: sqlite3.Connection, name: object) -> str | None:
+    """The snapshot id of one module by direct single-part id or unique part-qualified name."""
+    if not isinstance(name, str) or not name:
+        return None
+    direct = f"module:{name}"
+    if db.execute("SELECT 1 FROM element WHERE id=?", (direct,)).fetchone() is not None:
+        return direct
+    return _element(db, "module", name)
+
+
 def _located_finding(db: sqlite3.Connection, finding: object) -> object:
     """A finding with the snapshot ids of its components and source module: the key of the core is a
     component id, the key of the snapshot is an element id, and the two differ."""
     if not isinstance(finding, dict):
         return finding
-    module = finding.get("source")
-    known = (
-        isinstance(module, str)
-        and db.execute("SELECT 1 FROM element WHERE id=?", (f"module:{module}",)).fetchone()
-    )
     return finding | {
         "source_element": _element(db, "component", finding.get("source_component")),
         "target_element": _element(db, "component", finding.get("target_component")),
-        "source_module_element": f"module:{module}" if known else None,
+        "source_module_element": _module_element(db, finding.get("source")),
     }
 
 
@@ -95,14 +100,16 @@ class VerificationProjectionCache:
     """
 
     max_entries: int = 4
-    _entries: OrderedDict[tuple[Path, int, int], _Projection] = field(default_factory=OrderedDict)
+    _entries: OrderedDict[tuple[Path, int, int, int, int], _Projection] = field(
+        default_factory=OrderedDict
+    )
     _lock: Lock = field(default_factory=Lock)
 
     def get_or_load(self, path: Path, db: sqlite3.Connection) -> _Projection:
         """Return the cached verification projection for `path`, loading from `frame` on miss."""
         resolved = path.resolve()
         stat = resolved.stat()
-        key = (resolved, stat.st_mtime_ns, stat.st_size)
+        key = (resolved, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
         with self._lock:
             cached = self._entries.get(key)
             if cached is not None:
@@ -214,12 +221,17 @@ def _verification(
 
     # A page over the byte budget is cut to fewer rows; the cursor names the next row. A row that
     # is alone over the budget comes in parts; the cursor `row:offset` names the next part.
-    rows = limit
-    while not offset and not fits(answer(rows)) and rows > 1:
-        rows //= 2
-    if not offset and fits(answer(rows)):
-        return answer(rows)
+    if not offset:
+        rows = limit
+        candidate = answer(rows)
+        while not fits(candidate) and rows > 1:
+            rows //= 2
+            candidate = answer(rows)
+        if fits(candidate):
+            return candidate
     size = max((len(text) for text in big), default=1)
-    while not fits(answer(1, size)) and size > 1:
+    candidate = answer(1, size)
+    while not fits(candidate) and size > 1:
         size //= 2
-    return _bounded(answer(1, size))
+        candidate = answer(1, size)
+    return _bounded(candidate)

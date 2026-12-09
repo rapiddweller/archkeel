@@ -156,6 +156,9 @@ def refusal(
     return [readable(line) for line in out]
 
 
+_SUMMARY_LINES = 15
+
+
 def summary(
     command: Command,
     frame: CoreFrame,
@@ -167,8 +170,8 @@ def summary(
     scanned: str = "",
     style: Style = Style.PLAIN,
 ) -> list[str]:
-    """The text for a CI log: the lines of `render` (each part lists a bounded number of rows)."""
-    return render(
+    """The text for a CI log: at most 15 lines of `render` so logs stay bounded."""
+    blocks = render(
         command,
         frame,
         code,
@@ -178,3 +181,11 @@ def summary(
         contract_files=contract_files,
         style=style,
     )
+    lines = [line for block in blocks for line in block.splitlines()]
+    if len(lines) <= _SUMMARY_LINES:
+        return lines
+    omitted = len(lines) - (_SUMMARY_LINES - 1)
+    return [
+        *lines[: _SUMMARY_LINES - 1],
+        f"Details: {omitted} more lines omitted; use --text, --all or --json",
+    ]

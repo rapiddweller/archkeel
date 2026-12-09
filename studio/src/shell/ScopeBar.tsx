@@ -63,7 +63,7 @@ export function ScopeBar({ workspace, designScope, children }: {
         Snapshot: <code>{verification.snapshot.slice(0, 8)}</code>
       </span>
       <span className="studio-freshness" data-freshness={verification.freshness}>
-        Freshness: {verification.freshness} ({verification.kind})
+        Snapshot inputs: {verification.freshness} ({verification.kind === "current" ? "matches tree" : "historical"})
       </span>
     </div> : null}
   </>;

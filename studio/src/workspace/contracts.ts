@@ -1,6 +1,5 @@
 import type { fetchVerification } from "../api/studio-api.js";
 import type { DesignScope, UmlView } from "../design-model/contracts.js";
-import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import type {
   ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationOrigin, StudioItem,
 } from "../model/studio-model.js";
@@ -27,7 +26,7 @@ export interface ArchitectureTree {
 }
 
 // One facet selects published relation kinds. It never computes a relation.
-export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces" | "diff";
+export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces";
 export type StudioMode = "explore" | "design";
 
 // A bundle draws many published relations as one line between two groups. It never replaces them:
@@ -44,7 +43,6 @@ export interface EdgeBundle {
 // Workspace requested for it.
 export interface DesignData {
   scope: DesignScope | null;
-  skipped: ProjectionSkipped;
   /** Dependencies with an end that the published tree lacks. */
   dropped: number;
   loading: boolean;

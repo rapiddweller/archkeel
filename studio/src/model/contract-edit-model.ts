@@ -133,7 +133,7 @@ export function refusalOf(answer: EditAnswer): Refusal | null {
 }
 
 // The answer is lost or says that a write may have happened. Nothing is claimed until the revision is read again.
-export function lostAnswer(message: string): Refusal {
+function lostAnswer(message: string): Refusal {
   return { kind: "lost", revision: null,
     text: `Unknown whether the edit was saved. The answer was lost. Reading the Contract again… ${message}` };
 }

@@ -20,6 +20,8 @@ from .native_scan import identity, tracked_and_unignored
 
 # The name of the switch in `native/collect/src/typescript_declarations.rs` (AD-3420).
 ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
+# The name of the switch in `native/collect/src/rustc_facts_preparation.rs` (AD-1130).
+_ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 
 
 def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
@@ -86,9 +88,13 @@ def _fingerprint(
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
     # The operator switch of the TypeScript provider changes the facts of the same inputs (AD-3420).
     typescript = os.environ.get(ALLOW_TYPESCRIPT) == "1" and _compiler_version(project)
+    # The operator switch for Rust compiler facts changes the facts of the same inputs (AD-1130).
+    allow_build = os.environ.get(_ALLOW_BUILD) == "1"
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
-        json.dumps([project.config, _file_digest(binary), discovery, typescript, system]).encode()
+        json.dumps(
+            [project.config, _file_digest(binary), discovery, typescript, allow_build, system]
+        ).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
 

@@ -14,7 +14,6 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from explorer_support import browser
@@ -87,7 +86,25 @@ def test_studio_marks_an_older_snapshot_as_identity_unknown_and_never_current(
 def test_the_server_keeps_the_last_two_runs_and_frees_the_older_ones(tmp_path: Path) -> None:
     first = tmp_path / "first.sqlite3"
     first.write_bytes(b"")
-    server = SimpleNamespace(snapshot=first, runs=[], map_pages=None, rescan=None)
+
+    class FakeServer:
+        def __init__(self, snapshot: Path) -> None:
+            self.snapshot = snapshot
+            self.runs: list[object] = []
+            self.rescan = None
+
+        def set_rescan(self, publish, initial_runs) -> None:
+            self.runs = list(initial_runs)
+
+            def swap() -> str:
+                path, kept = publish()
+                self.runs = list(kept)
+                self.snapshot = path
+                return path.stem
+
+            self.rescan = swap
+
+    server = FakeServer(first)
     later, closed, made = ExitStack(), [], []
 
     def scan(lease: ExitStack) -> tuple[Path, object]:
@@ -97,14 +114,16 @@ def test_the_server_keeps_the_last_two_runs_and_frees_the_older_ones(tmp_path: P
         lease.callback(lambda: closed.append(path))
         return path, object()
 
-    attach_rescan(server, scan, later)
+    attach_rescan(server, scan, later)  # type: ignore[arg-type]
+    assert server.rescan is not None
     names = [server.rescan() for _ in range(4)]
     assert len(server.runs) == KEPT == 2
-    assert [run.path.stem for run in server.runs] == names[-2:]
-    assert server.snapshot == server.runs[-1].path
+    assert [run.path.stem for run in server.runs] == names[-2:]  # type: ignore[attr-defined]
+    assert server.snapshot == server.runs[-1].path  # type: ignore[attr-defined]
     # The two runs that fell out were released at once; the two that are kept are still held.
     assert len(closed) == 2 and all(
-        path not in {run.path for run in server.runs} for path in closed
+        path not in {run.path for run in server.runs}  # type: ignore[attr-defined]
+        for path in closed
     )
     later.close()
     assert len(closed) == 4

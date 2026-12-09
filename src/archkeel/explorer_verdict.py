@@ -242,8 +242,12 @@ def _freshness(
     has_source = db.execute("SELECT 1 FROM sqlite_schema WHERE name='source'").fetchone()
     inputs = list(db.execute("SELECT path,digest FROM source ORDER BY path")) if has_source else []
     has_snapshot = db.execute("SELECT 1 FROM sqlite_schema WHERE name='snapshot'").fetchone()
-    saved = db.execute("SELECT source,contract FROM snapshot").fetchone() if has_snapshot else None
-    if current is None or saved is None or not saved[0] or not saved[1]:
+    saved = (
+        db.execute("SELECT revision,source,contract FROM snapshot").fetchone()
+        if has_snapshot
+        else None
+    )
+    if current is None or saved is None or not saved[0] or not saved[1] or not saved[2]:
         return {
             "freshness": _Freshness.UNKNOWN,
             "changed_inputs": [],
@@ -251,7 +255,11 @@ def _freshness(
             "action": "Run a new scan to obtain a current verdict.",
         }
     changed = [name for name, digest in inputs if not _input_matches(root, name, digest, digests)]
-    if not changed and (current.source, current.contract) == (saved[0], saved[1]):
+    if not changed and (current.revision, current.source, current.contract) == (
+        saved[0],
+        saved[1],
+        saved[2],
+    ):
         return {
             "freshness": _Freshness.FRESH,
             "changed_inputs": [],

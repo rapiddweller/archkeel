@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Protocol
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
@@ -73,7 +73,14 @@ def _unpack_fingerprint(
     return value if isinstance(value, tuple) else (value, None)
 
 
-_VERIFICATION_CACHE = VerificationProjectionCache()
+class _RunEntry(Protocol):
+    """Minimal read-only shape of a tracked server run."""
+
+    @property
+    def path(self) -> Path: ...
+
+    @property
+    def at(self) -> float: ...
 
 
 class _ExplorerServer(ThreadingHTTPServer):
@@ -92,6 +99,7 @@ class _ExplorerServer(ThreadingHTTPServer):
     ) -> None:
         self.snapshot = path
         self.map_pages = MapScopePages()
+        self.verification_cache = VerificationProjectionCache()
         self.root = root
         self.confirm = confirm
         self.fingerprint = fingerprint
@@ -99,8 +107,8 @@ class _ExplorerServer(ThreadingHTTPServer):
         self.core = core
         # Publish a new snapshot of the saved Contract: the one scan path, run again.
         self.rescan: Callable[[], str] | None = None
-        # The snapshots that this server served, the last one current: filled by `attach_rescan`.
-        self.runs: list[Any] = []
+        # The snapshots that this server served, the last one current: updated by `set_rescan`.
+        self.runs: list[_RunEntry] = []
         self.rescan_lock = Lock()
         self.chat_lock = Lock()
         # A running server must serve the client that matches its query protocol.
@@ -109,6 +117,23 @@ class _ExplorerServer(ThreadingHTTPServer):
         for route, (file, content) in _ROUTES.items():
             self.assets[route] = (root_assets / file).read_bytes(), content
         super().__init__(("127.0.0.1", port), _Browse)
+
+    def set_rescan(
+        self,
+        publish: Callable[[], tuple[Path, Sequence[_RunEntry]]],
+        initial_runs: Sequence[_RunEntry],
+    ) -> None:
+        """Install initial run history and the rescan publisher; server owns its state updates."""
+        self.runs = list(initial_runs)
+
+        def run_and_swap() -> str:
+            path, kept_runs = publish()
+            self.runs = list(kept_runs)
+            self.snapshot = path
+            self.map_pages = MapScopePages()
+            return path.stem
+
+        self.rescan = run_and_swap
 
 
 class _Browse(BaseHTTPRequestHandler):
@@ -338,7 +363,7 @@ class _Browse(BaseHTTPRequestHandler):
                     arguments,
                     current=current,
                     digests=digests,
-                    verification_cache=_VERIFICATION_CACHE,
+                    verification_cache=self.server.verification_cache,
                 )
                 result = result | {
                     "run_at": run.at if run else None,

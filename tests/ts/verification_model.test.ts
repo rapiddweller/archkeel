@@ -5,6 +5,7 @@ import {
   componentHasViolation,
   selectFindings,
   shownStatus,
+  signatureEnforcement,
   violatingPairs,
   type Verification,
   type VerificationFinding,
@@ -89,4 +90,42 @@ test("isVerificationPage accepts legacy snapshots marked historical with identit
     verification: { ...legacy.verification, revision: { git_head: "abc", dirty: false, contract_revision: 123 } },
   };
   assert.equal(isVerificationPage(bad), false);
+});
+
+test("violatingPairs uses accumulated findings across pages and stays empty for historical/discovery", () => {
+  const pageTwoFinding = finding("c", "R3", "api", "store");
+  const allFindings = [...verification.findings, pageTwoFinding];
+  assert.deepEqual(
+    [...violatingPairs(page("current"), allFindings)],
+    ["component:core\u0000component:shell", "component:api\u0000component:store"],
+  );
+  assert.equal(violatingPairs(page("historical"), allFindings).size, 0);
+  assert.equal(violatingPairs(page("discovery", null), allFindings).size, 0);
+});
+
+test("signatureEnforcement reads explicit signature_conformity rule or contract-hygiene hold across accumulated rows", () => {
+  assert.match(signatureEnforcement(null), /Not enforced: no verification result/);
+  assert.match(signatureEnforcement(page("discovery", null)), /Not enforced: no verification result/);
+  assert.match(signatureEnforcement(page("current")), /Not established/);
+
+  // Accumulated rows from later pages supply an explicit signature_conformity rule verdict.
+  const withRule = signatureEnforcement(page("current"), {
+    rules: [{ id: "SIG-CONF", kind: "signature_conformity", status: "PASS", rationale: "Check signatures." }],
+    gaps: [],
+  });
+  assert.equal(withRule, "SIG-CONF: PASS (signature_conformity rule).");
+
+  // Explicit published contract-hygiene gap kind (source === "contract") explains non-enforcement.
+  const withHold = signatureEnforcement(page("current"), {
+    rules: [],
+    gaps: [{ id: "hygiene:s8", source: "contract", kind: "contract_hygiene_not_ported", rule: null, reason: "S8 held", action: null }],
+  });
+  assert.equal(withHold, "Not enforced: S8 held");
+
+  // Negative control: a collection gap or prefix-alike kind is not misread as a contract-hygiene hold.
+  const unrelated = signatureEnforcement(page("current"), {
+    rules: [],
+    gaps: [{ id: "g2", source: "collection", kind: "contract_hygiene_fake", rule: null, reason: "fake", action: null }],
+  });
+  assert.match(unrelated, /Not established/);
 });

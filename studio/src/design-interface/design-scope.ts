@@ -2,8 +2,7 @@ import { interfacesFromDocuments, type V6Skipped } from "./declared-v6.js";
 import type {
   ContractNodeView, DesignDependency, DesignInterface, DesignScope, InterfaceSet, JsonValue, UmlView,
 } from "../design-model/contracts.js";
-import type { ProjectionSkipped } from "./declared-interface.js";
-import type { DeclaredUml, StudioEdge, StudioItem } from "../model/studio-model.js";
+import type { StudioEdge, StudioItem } from "../model/studio-model.js";
 
 export interface PublishedScope {
   scope: DesignScope;
@@ -61,11 +60,6 @@ export function contractExport(
   return JSON.stringify(Object.fromEntries(sorted), null, 2) + "\n";
 }
 
-interface ScopedInterfaces {
-  interfaces: InterfaceSet;
-  skipped: ProjectionSkipped;
-}
-
 // Decides the state from published v6 contract documents only. A reason names what the records leave out,
 // so an empty list is `empty` only when the records are complete.
 function interfaceSetOf(
@@ -86,16 +80,11 @@ function interfaceSetOf(
 
 // The interfaces of one scope, projected solely from v6 contract documents.
 // The Interface view keeps the interfaces of its provider only.
-export function interfacesForScope(
-  scope: DesignScope, _uml?: DeclaredUml | null | undefined, _components?: readonly StudioItem[],
-): ScopedInterfaces {
+export function interfacesForScope(scope: DesignScope): InterfaceSet {
   const drawn = new Map([scope.owner, ...scope.members, ...scope.context].map(item => [item.id, item]));
   const hasDocuments = [...scope.contracts.values()].some(view => view.node !== null);
   const v6 = interfacesFromDocuments(scope.contracts);
   const items = v6.interfaces.filter(entry => entry.providerId !== null &&
     (scope.view === "interface" ? entry.providerId === scope.owner.id : drawn.has(entry.providerId)));
-  return {
-    interfaces: interfaceSetOf(items, hasDocuments ? v6.skipped : null),
-    skipped: { unresolvedComponents: [], unknownReferenceTargets: [] },
-  };
+  return interfaceSetOf(items, hasDocuments ? v6.skipped : null);
 }

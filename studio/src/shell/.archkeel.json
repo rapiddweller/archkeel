@@ -16,14 +16,6 @@
   ],
   "requires": [
     {
-      "component": "design-interface",
-      "rationale": "Name the interface set of a scope.",
-      "through": [],
-      "modules": [
-        "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts"
-      ]
-    },
-    {
       "component": "design-model",
       "rationale": "Name the design scope.",
       "through": [],

@@ -77,8 +77,12 @@ class NotOnThisLine(CoreError):
     """
 
     def __init__(self, message: str, *, fix: str | None = None) -> None:
-        super().__init__(message)
-        self.fix = fix
+        Exception.__init__(self, message, fix)
+
+    @property
+    def fix(self) -> str | None:
+        """The fix when the message names a 5.0 command, or `None`."""
+        return self.args[1] if len(self.args) > 1 and isinstance(self.args[1], str) else None
 
 
 _REPLACED_FIX: Final = "run the command named above instead, or leave this option out."

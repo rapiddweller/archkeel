@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EditRejected, readContract, readContractRevision, sendEdit } from "../api/studio-api.js";
 import {
   afterLostAnswer, refusalOf, type ContractEdit, type ContractTree, type Refusal,
@@ -23,14 +23,13 @@ export function useContractDraft(onPersisted?: () => Promise<void>, enabled = tr
   const [chosen, setChosen] = useState("");
   // The revision that the disk holds now, read in the background: it differs when another writer saved.
   const [onDisk, setOnDisk] = useState<string | null>(null);
-  const loaded = useRef<ContractTree | null>(null);
   const [requested, setRequested] = useState(false);
 
   const reload = useCallback(async (): Promise<ContractTree | null> => {
     setRequested(true);
     try {
       const value = await readContract();
-      if ("documents" in value) { loaded.current = value; setTree(value); setOnDisk(null); setLoadError(null); return value; }
+      if ("documents" in value) { setTree(value); setOnDisk(null); setLoadError(null); return value; }
       setLoadError(value.message ?? "The Contract cannot be read.");
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "The Contract cannot be read.");
@@ -54,7 +53,7 @@ export function useContractDraft(onPersisted?: () => Promise<void>, enabled = tr
   }, [hasTree]);
 
   const save = useCallback(async () => {
-    const start = loaded.current;
+    const start = tree;
     if (busy || start === null || draft.length === 0) return;
     setBusy(true);
     setRefusal(null);
@@ -94,7 +93,7 @@ export function useContractDraft(onPersisted?: () => Promise<void>, enabled = tr
           text: `The scan failed (${error instanceof Error ? error.message : "no reason"}). The map and the verification stay historical.` });
       }
     }
-  }, [busy, draft, reload, onPersisted]);
+  }, [busy, draft, tree, reload, onPersisted]);
 
   return {
     tree, loadError, draft, applied, refusal, busy, rescan, reload, save, chosen, setChosen, onDisk,

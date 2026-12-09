@@ -17,7 +17,6 @@ import { useStory } from "../story/use-story.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { RulesPanel } from "./RulesPanel.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { signatureEnforcement, violatingPairs } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
@@ -98,12 +97,18 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
   const [showTree, setShowTree] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
   const verification = workspace.verification.head;
-  const violations = useMemo(() => verification ? violatingPairs(verification) : new Set<string>(), [verification]);
+  const violations = useMemo(
+    () => verification ? violatingPairs(verification, workspace.verification.rows.findings) : new Set<string>(),
+    [verification, workspace.verification.rows.findings],
+  );
+  const enforcement = useMemo(
+    () => signatureEnforcement(verification, workspace.verification.rows),
+    [verification, workspace.verification.rows],
+  );
   const { mode, response, scope, status, error, facet, selection, edge, bundle, design } = workspace;
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
@@ -131,7 +136,6 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
   useEffect(() => {
     if (!storyActive) return;
     setMoreOpen(false);
-    setRulesOpen(false);
   }, [storyActive]);
 
   function showMode(next: Workspace["mode"]) {
@@ -142,7 +146,6 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
       setShowInspector(false);
     }
     setMoreOpen(false);
-    setRulesOpen(false);
   }
 
   return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme}>
@@ -175,9 +178,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
         <summary onClick={event => {
           // Synchronous controlled toggle avoids the native <details> async toggle race during re-renders.
           event.preventDefault();
-          const next = !moreOpen;
-          setMoreOpen(next);
-          if (!next) setRulesOpen(false);
+          setMoreOpen(!moreOpen);
         }}>More</summary>
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
@@ -192,7 +193,6 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
               setShowInspector(true);
               return true;
             }} />
-          <RulesPanel snapshot={response?.snapshot ?? null} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
           <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
             {theme === "dark" ? "Light theme" : "Dark theme"}
@@ -229,7 +229,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
           revision={revision} hiddenOnSmallScreen={!showTree} />
         <section aria-label="Architecture diagram" className="studio-whiteboard" aria-busy={loading}>
           {target ? <DesignCanvas key={designScope ? `${designScope.owner.id}:${designScope.view}` : undefined}
-            dropped={design.dropped} skipped={design.skipped} board={designScope && {
+            dropped={design.dropped} board={designScope && {
               scope: designScope, selectedId, selectedInterfaceId: workspace.interfaceId,
               onSelectInterface: workspace.selectInterface,
               onSelect: id => workspace.select(id ? workspace.tree?.items.get(id) ?? null : null),
@@ -255,7 +255,7 @@ function Studio({ artifact, draft: contractDraft, tab, onTab }: {
               backTo={workspace.back} revealError={workspace.revealError}
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
-          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={signatureEnforcement(verification)} />}
+          edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
           changes={<ChangesView draft={contractDraft} />} pending={contractDraft.draft.length} />
       </div>
       <footer className="studio-footer">
@@ -276,11 +276,8 @@ function ExploreControls({ workspace, observedOnly }: { workspace: Workspace; ob
     {facets.map(({ id, label }) => {
       const refusal = facetRefusal(id, workspace.artifact, observedOnly);
       return <button type="button" key={id} data-facet={id} aria-pressed={workspace.facet === id}
-        title={refusal ?? (id === "diff" ? "Diff is shown in the Native report" : `Show ${label.toLowerCase()} relations`)}
-        disabled={refusal !== null} onClick={() => {
-          if (id === "diff") location.assign("/report");
-          else workspace.setFacet(id);
-        }}>{label}</button>;
+        title={refusal ?? `Show ${label.toLowerCase()} relations`}
+        disabled={refusal !== null} onClick={() => workspace.setFacet(id)}>{label}</button>;
     })}
   </div>;
 }

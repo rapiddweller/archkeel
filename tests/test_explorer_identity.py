@@ -82,3 +82,14 @@ def test_a_target_states_only_its_contract_revision(tmp_path: Path) -> None:
     identity = query(path, tmp_path, "overview", {})["identity"]
     assert identity["contract_revision"] == "rev-digest"
     assert identity["git_head"] is None and identity["parts"] == []
+
+
+def test_a_verification_snapshot_restates_contract_revision_from_frame(tmp_path: Path) -> None:
+    frame = {
+        "coverage": [_part("core", "d1")],
+        "contract_digest": "c1",
+        "verification": {"revision": {"contract_revision": "r" * 64}},
+    }
+    identity = _overview(tmp_path, frame, "verified-rev")
+    assert identity["contract_revision"] == "r" * 64
+    assert identity["contract_digest"] == "c1"

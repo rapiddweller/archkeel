@@ -356,17 +356,51 @@ def sidecar(derived: Derived) -> dict[str, object]:
     }
 
 
+def _rollback_created(out: Path, created: list[str], preexisting_dirs: set[Path]) -> list[str]:
+    """Remove files and newly created empty directories written before a failed init step."""
+    root = out.resolve()
+    remaining: list[str] = []
+    for rel in reversed(created):
+        target = (out / rel).resolve()
+        if not target.is_relative_to(root):
+            remaining.append(rel)
+            continue
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            remaining.append(rel)
+            continue
+        parent = target.parent
+        while parent != root and parent.is_relative_to(root) and parent not in preexisting_dirs:
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
+    return list(reversed(remaining))
+
+
 def create_contract(out: Path, plan: Skeleton) -> list[str]:
     """Create `archkeel.toml` and the contract through the Core's one writer; replace nothing.
 
+    Preflights all target paths (config, root node, and every child node) before writing anything,
+    and rolls back created files if a mid-sequence writer edit fails.
     The writer writes draft intent and authorizes nothing: the review of the revision does.
     """
-    taken = sorted(name for name in (CONFIG, NODE) if (out / name).exists())
+    targets = [CONFIG, NODE, *(f"{directory}/{NODE}" for directory, _ in plan.components)]
+    taken = sorted(name for name in targets if (out / name).exists() or (out / name).is_symlink())
     if taken:
         raise FileExistsError(f"{out} holds {', '.join(taken)} already; init replaces none")
+    root = out.resolve()
+    preexisting_dirs: set[Path] = {root}
+    for rel in targets:
+        parent = (out / rel).parent.resolve()
+        while parent != root and parent.is_relative_to(root):
+            if parent.exists():
+                preexisting_dirs.add(parent)
+            parent = parent.parent
     binary = locate_core()
-    files = write_missing(out, (File(CONFIG, plan.config),))
-    revision = "none"
+    files: list[str] = []
     edits: list[dict[str, object]] = [
         {"op": "init_contract", "id": plan.root_id, "responsibilities": [_OPEN]},
     ]
@@ -379,13 +413,27 @@ def create_contract(out: Path, plan: Skeleton) -> list[str]:
         }
         for directory, identifier in plan.components
     ]
-    for edit in edits:
-        result = run_edit(out, binary, revision, edit)
-        if not result.applied or result.revision is None:
-            hint = "; the files written so far remain: " + ", ".join(files) if files else ""
-            raise CoreError(f"the writer refused {edit['op']}: {result.message}{hint}")
-        revision = result.revision
-        files += result.files
+    try:
+        files.extend(write_missing(out, (File(CONFIG, plan.config),)))
+        revision = "none"
+        for edit in edits:
+            result = run_edit(out, binary, revision, edit)
+            for written in result.files:
+                if written not in files:
+                    files.append(written)
+            if not result.applied or result.revision is None:
+                leftover = _rollback_created(out, files, preexisting_dirs)
+                hint = (
+                    "; could not remove partial files: " + ", ".join(leftover)
+                    if leftover
+                    else "; rolled back partial files"
+                )
+                raise CoreError(f"the writer refused {edit['op']}: {result.message}{hint}")
+            revision = result.revision
+    except BaseException:
+        if files:
+            _rollback_created(out, files, preexisting_dirs)
+        raise
     return files
 
 

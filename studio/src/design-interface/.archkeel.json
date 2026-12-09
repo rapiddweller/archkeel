@@ -9,7 +9,6 @@
   ],
   "layer": "foundation",
   "modules": [
-    "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts",
     "studio.studio.src.design_x2d_interface.declared_x2d_v6_x2e_ts",
     "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
   ],

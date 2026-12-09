@@ -3,7 +3,6 @@ import { forEachPublished, type ArchitectureTree } from "./architecture-tree.js"
 import { fetchContractNode } from "../api/contract-overview.js";
 import type { DesignData, StudioMode } from "./contracts.js";
 import type { ContractNodeView, UmlView } from "../design-model/contracts.js";
-import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import { fetchRelations } from "../api/studio-api.js";
 import type { MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
 import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "../design-interface/design-scope.js";
@@ -11,7 +10,6 @@ import { contractExport, interfacesForScope, scopeFromPublished, type PublishedS
 type Contracts = ReadonlyMap<string, ContractNodeView>;
 const noContracts: Contracts = new Map();
 const noComponents: readonly StudioItem[] = [];
-const noSkipped: ProjectionSkipped = { unresolvedComponents: [], unknownReferenceTargets: [] };
 
 // The Workspace owns these requests: the contract nodes and the `requires` relations of the Target scope.
 export function useDesignData(input: {
@@ -75,15 +73,13 @@ export function useDesignData(input: {
   // Contract nodes name the components in the declared UML, so interfaces wait for them.
   const published = useMemo(() => {
     if (!projection || !result) return null;
-    if (!contracts) return { scope: projection.scope, skipped: noSkipped };
+    if (!contracts) return projection.scope;
     const scope = { ...projection.scope, contracts, holds: result.response.declared_hold ?? [] };
-    const { interfaces, skipped } = interfacesForScope(scope, result.response.declared_uml, components);
-    return { scope: { ...scope, interfaces }, skipped };
-  }, [projection, result, contracts, components]);
+    return { ...scope, interfaces: interfacesForScope(scope) };
+  }, [projection, result, contracts]);
   const exported = useMemo(() => contracts ? contractExport(contracts, components) : null, [contracts, components]);
   return {
-    scope: published?.scope ?? null,
-    skipped: published?.skipped ?? noSkipped,
+    scope: published,
     dropped: projection?.dropped ?? 0,
     loading: mode === "design" && !error && !treeError &&
       (!result || result.response !== response || result.view !== view),

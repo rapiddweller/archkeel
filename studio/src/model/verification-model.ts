@@ -98,6 +98,10 @@ export interface VerificationPage {
   run_at: number | null;
   has_previous?: boolean;
   freshness: "fresh" | "stale" | "unknown";
+  changed_inputs?: readonly string[];
+  changed_inputs_cut?: boolean;
+  freshness_reason?: string;
+  action?: string;
 }
 
 export interface VerificationFilter {
@@ -124,9 +128,12 @@ export function selectFindings(
 }
 
 // The pairs of snapshot elements with a proven violation, for the diagram. Only a current result draws them.
-export function violatingPairs(page: VerificationPage): ReadonlySet<string> {
-  if (page.kind !== "current" || page.verification === null) return new Set();
-  return new Set(page.verification.findings.flatMap(finding =>
+export function violatingPairs(
+  page: VerificationPage,
+  findings: readonly VerificationFinding[] | undefined = page.verification?.findings,
+): ReadonlySet<string> {
+  if (page.kind !== "current" || page.verification === null || !findings) return new Set();
+  return new Set(findings.flatMap(finding =>
     finding.source_element !== null && finding.target_element !== null
       ? [`${finding.source_element}\u0000${finding.target_element}`] : []));
 }
@@ -139,12 +146,23 @@ export function componentHasViolation(page: VerificationPage, element: string): 
       finding.source_element === element || finding.target_element === element);
 }
 
-// What the run says about the conformity of a written signature. The words come from the frame: a gap that the Core
-// publishes for the contract hygiene names the capability limit. Nothing is claimed that the frame does not state.
-export function signatureEnforcement(page: VerificationPage | null): string {
+const CONTRACT_HYGIENE_GAP_KINDS = new Set(["contract_hygiene_not_ported", "contract_hygiene_not_read"]);
+
+// What the run says about the conformity of a written signature. Reads the published `signature_conformity` rule row
+// or explicit contract-hygiene hold gap across all loaded rows. Nothing is claimed that the frame does not state.
+export function signatureEnforcement(
+  page: VerificationPage | null,
+  rows?: { readonly rules: readonly VerificationRule[]; readonly gaps: readonly VerificationGap[] },
+): string {
   if (page === null || page.verification === null) {
     return "Not enforced: no verification result is loaded (a Discovery gives none).";
   }
-  const gap = page.verification.gaps.find(row => row.kind.startsWith("contract_hygiene"));
+  const rules = rows?.rules ?? page.verification.rules;
+  const gaps = rows?.gaps ?? page.verification.gaps;
+  const rule = rules.find(row => row.kind === "signature_conformity");
+  if (rule !== undefined) {
+    return `${rule.id}: ${rule.status.replace("_", " ")} (signature_conformity rule).`;
+  }
+  const gap = gaps.find(row => row.source === "contract" && CONTRACT_HYGIENE_GAP_KINDS.has(row.kind));
   return gap ? `Not enforced: ${gap.reason}` : "Not established: the frame publishes no verdict row for signature conformity.";
 }

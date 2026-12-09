@@ -123,3 +123,39 @@ def test_a_frame_without_the_key_gives_no_verdict(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False), verified=False)
     reply = query(snapshot, tmp_path, "verification", {}, current=SnapshotIdentity("a", "b", "c"))
     assert reply["kind"] == "discovery" and reply["verification"] is None
+
+
+def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous(
+    tmp_path: Path,
+) -> None:
+    """Multi-part system snapshots store modules as module@["<part>","<name>"]."""
+    import sqlite3
+
+    from archkeel.explorer_verification import _located_finding
+
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE element(id TEXT PRIMARY KEY, name TEXT, kind TEXT)")
+        db.executemany(
+            "INSERT INTO element VALUES (?,?,?)",
+            [
+                ('module@["shell","archkeel.cli"]', "archkeel.cli", "module"),
+                ('component@["shell","cli"]', "cli", "component"),
+                ('module@["part_a","shared.mod"]', "shared.mod", "module"),
+                ('module@["part_b","shared.mod"]', "shared.mod", "module"),
+            ],
+        )
+        unique = _located_finding(
+            db,
+            {"source": "archkeel.cli", "source_component": "cli", "target_component": None},
+        )
+        assert isinstance(unique, dict)
+        assert unique["source_module_element"] == 'module@["shell","archkeel.cli"]'
+        assert unique["source_element"] == 'component@["shell","cli"]'
+
+        # Negative control: ambiguous module name across two parts never guesses.
+        ambiguous = _located_finding(
+            db,
+            {"source": "shared.mod", "source_component": None, "target_component": None},
+        )
+        assert isinstance(ambiguous, dict)
+        assert ambiguous["source_module_element"] is None

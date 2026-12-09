@@ -385,7 +385,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const source = await readFile("./src/archkeel/cli/assets/workspace/workspace-state.js", "utf8");
 const {
-  beginScope, finishScope, failScope, facetRefusal, initialScope, mapScope,
+  beginScope, facets, finishScope, failScope, facetRefusal, initialScope, mapScope,
 } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 
 const core = { id: "part:core", name: "Rust core", kind: "part" };
@@ -424,8 +424,7 @@ assert.equal(facetRefusal("declared", "target", false), null);
 assert.match(facetRefusal("calls", "target", false), /no source scan/);
 assert.match(facetRefusal("interfaces", "discovery", false), /no contract/);
 assert.match(facetRefusal("declared", "verification", true), /no contract/);
-assert.match(facetRefusal("diff", "discovery", false), /needs a contract/);
-assert.equal(facetRefusal("diff", "verification", false), null);
+assert.equal(facets.some(facet => facet.id === "diff"), false);
 """
     subprocess.run(
         ["node", "--input-type=module", "-e", script],
