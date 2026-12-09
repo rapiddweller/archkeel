@@ -15,7 +15,9 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
-use super::super::module_scopes::{definition, resolve, unbounded_receiver, Resolved, Scope};
+use super::super::module_scopes::{
+    definition, own_state_cause, own_state_receiver, resolve, unbounded_receiver, Resolved, Scope,
+};
 use super::super::{binders::Binders, statement, uses_scan::Scan};
 use crate::module::{import_bindings, EvidenceMap, Module};
 
@@ -43,12 +45,15 @@ pub(super) struct Site {
     pub(super) id: String,
     pub(super) span: Option<std::ops::Range<usize>>,
     pub(super) operation: Option<statement::AnchoredStatement>,
+    /// What the site says about itself, when it is not a change of a module namespace.
+    pub(super) detail: Option<String>,
 }
 
 struct Affected {
     span: Option<std::ops::Range<usize>>,
     targets: BTreeSet<String>,
     operation: Option<statement::AnchoredStatement>,
+    detail: Option<String>,
 }
 
 impl Escapes {
@@ -67,6 +72,7 @@ impl Escapes {
                 span: site.span,
                 targets: BTreeSet::new(),
                 operation: site.operation,
+                detail: site.detail,
             });
         found.targets.extend(affected);
     }
@@ -85,6 +91,7 @@ impl Escapes {
                     span,
                     targets,
                     operation,
+                    detail,
                 } = affected;
                 let enclosed = span.is_some_and(|span| {
                     covered
@@ -101,7 +108,7 @@ impl Escapes {
                 }
                 let (_, mut gap) = super::super::targets::site_gap(
                     kind.as_str(),
-                    "module namespace can change",
+                    detail.as_deref().unwrap_or("module namespace can change"),
                     &source,
                     &id,
                 );
@@ -154,10 +161,13 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
     pub(super) item: statement::ItemPath,
+    pub(super) digests: statement::ItemDigests,
     pub(super) local: HashMap<String, Local>,
     pub(super) in_class: bool,
     pub(super) scopes: Vec<Scope>,
     pub(super) assignment_target: Option<TextRange>,
+    /// The classes of the module level that satisfy `bounded_class`, in source order.
+    pub(super) bounded_classes: HashSet<String>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -237,15 +247,26 @@ impl Uses<'_, '_> {
     }
 
     fn record_operation(&mut self, expr: &Expr, kind: RouteWithheld, affected: Vec<String>) {
+        self.record_detailed(expr, kind, affected, None);
+    }
+
+    fn record_detailed(
+        &mut self,
+        expr: &Expr,
+        kind: RouteWithheld,
+        affected: Vec<String>,
+        detail: Option<String>,
+    ) {
         let id = self.module.evidence(&mut self.found.evidence, expr);
         let range = self.statement.unwrap_or_else(|| expr.range());
-        let operation = statement::anchored(self.module, &self.item, &range);
+        let operation = statement::anchored(self.module, &self.item, &range, &mut self.digests);
         self.found.record(
             &self.module.name,
             Site {
                 id,
                 span: Some(Module::span(expr)),
                 operation,
+                detail,
             },
             kind,
             affected,
@@ -265,7 +286,7 @@ impl Uses<'_, '_> {
         let Some(site) = self.found.sites.get_mut(&key) else {
             return;
         };
-        site.operation = statement::anchored(self.module, &self.item, stmt);
+        site.operation = statement::anchored(self.module, &self.item, stmt, &mut self.digests);
         self.module.evidence(&mut self.found.evidence, stmt);
     }
     /// An attribute of a module binding: true when the use is decided (harmless or escaped).
@@ -313,7 +334,10 @@ impl Uses<'_, '_> {
             return;
         }
         let foreign = match &*node.value {
-            Expr::Name(name) => unbounded_receiver(&self.scopes, name.id.as_str()),
+            Expr::Name(name) => {
+                unbounded_receiver(&self.scopes, name.id.as_str())
+                    && !own_state_receiver(&self.scopes, name.id.as_str())
+            }
             Expr::List(_)
             | Expr::Tuple(_)
             | Expr::Set(_)
@@ -330,7 +354,14 @@ impl Uses<'_, '_> {
             _ => true,
         };
         if foreign {
-            self.record_operation(expr, RouteWithheld::EscapedWrite, Vec::new());
+            // A write on the receiver of a method of a class that is not proven own state changes no
+            // module namespace: say what it is (AD-2260 rules 6 and 10).
+            let cause = match &*node.value {
+                Expr::Name(name) => own_state_cause(&self.scopes, name.id.as_str()),
+                _ => None,
+            };
+            let detail = cause.map(|cause| format!("own-state not proven: {cause}"));
+            self.record_detailed(expr, RouteWithheld::EscapedWrite, Vec::new(), detail);
         }
     }
 
@@ -381,10 +412,19 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
         let entered = self.item.enter(stmt);
         // A method does not inherit the bindings of its class body.
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
-        if let Some((scope, body)) = definition(self, stmt) {
+        if let Some((mut scope, body)) = definition(self, stmt) {
+            let mut bounded = None;
+            if let Stmt::ClassDef(node) = stmt {
+                let flag = self.bounded_class(node, &scope);
+                bounded = flag.is_ok().then_some(node);
+                scope.set_bounded(flag);
+            }
             self.scopes.push(scope);
             self.visit_body(body);
             self.scopes.pop();
+            if let Some(node) = bounded {
+                self.remember_bounded(node);
+            }
         } else {
             visitor::walk_stmt(self, stmt);
         }

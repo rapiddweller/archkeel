@@ -61,11 +61,9 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
     match snapshot {
         Ok(Ok((tree, revision))) => {
             let mut result = completed(&tree, &reader.0);
-            if tree.documents().is_some() {
-                match revision {
-                    Ok(revision) => result.document_revision = Some(revision),
-                    Err(error) => result.document_revision_error = Some(format!("{error:?}")),
-                }
+            match revision {
+                Ok(revision) => result.document_revision = Some(revision),
+                Err(error) => result.document_revision_error = Some(format!("{error:?}")),
             }
             result
         }
@@ -117,13 +115,9 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
     ContractResult {
         schema_version: "archkeel-core-contract-2",
         outcome: Outcome::Completed,
-        contract_schema: Some(if tree.documents().is_some() {
-            archkeel_contract::NODE6_SCHEMA
-        } else {
-            archkeel_contract::NODE_SCHEMA
-        }),
+        contract_schema: Some(archkeel_contract::NODE6_SCHEMA),
         contract: Some(tree.comparison().clone()),
-        documents: tree.documents().clone(),
+        documents: Some(tree.documents().clone()),
         holds: tree
             .holds()
             .iter()
@@ -165,9 +159,6 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
                     })
                     .collect(),
                 window_patterns: declared.window_patterns().len(),
-                measurement_budgets: declared.measurement_budgets().len(),
-                facade_budgets: declared.facade_budgets().iter().flatten().count(),
-                coupling_budgets: declared.coupling_budgets().iter().flatten().count(),
             }),
     }
 }
@@ -260,7 +251,9 @@ fn issue(error: TreeError) -> Issue {
             id, second_path, ..
         } => (IssueKind::DuplicateId, second_path, Some(id)),
         TreeError::UnknownReference { id, path } => (IssueKind::UnknownReference, path, Some(id)),
-        TreeError::SelfDependency { id, path } => (IssueKind::InvalidNode, path, Some(id)),
+        TreeError::SelfDependency { id, path } | TreeError::ExcludeHidesComponent { id, path } => {
+            (IssueKind::InvalidNode, path, Some(id))
+        }
         TreeError::UnsafeRootPath | TreeError::Source(..) | TreeError::Issues(_) => {
             (IssueKind::InvalidNode, NODE_FILE.to_owned(), None)
         }

@@ -1,6 +1,6 @@
 import { createContext } from "react";
-import type { DesignDependency } from "../design/contracts.js";
-import type { DeclaredEntity, StudioItem } from "../studio-model.js";
+import type { DesignDependency } from "../design-model/contracts.js";
+import type { DeclaredEntity, StudioItem } from "../model/studio-model.js";
 
 // What a card or line can do. Each caller supplies the actions that its data source allows.
 export interface BoardActions {

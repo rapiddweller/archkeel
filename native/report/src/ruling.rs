@@ -20,6 +20,7 @@ use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectC
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
 use serde::Serialize;
+use serde_json::Value;
 
 #[path = "ruling_rows.rs"]
 mod rows;
@@ -84,8 +85,6 @@ impl RuleReasons {
 pub struct Ruling {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
-    #[serde(skip)]
-    html: bool,
     #[serde(skip)]
     decided: Decided,
     status: Status,
@@ -180,24 +179,6 @@ impl Ruling {
         self.status
     }
 
-    /// Hand the typed ruling and its evidence to the system publisher.
-    pub fn into_system_part(self) -> PartRuling {
-        PartRuling {
-            rules: self.publication,
-            unsupported: self.unsupported,
-            premise: self.premise,
-            excluded_sources: self.excluded_sources,
-            rust_indirect_calls: self.rust_indirect_calls,
-            platform_coverage: self.platform_coverage,
-        }
-    }
-
-    /// Request a static presentation of this same ruling, without changing its decision.
-    pub fn with_html(mut self, html: bool) -> Self {
-        self.html = html;
-        self
-    }
-
     /// The `explain` part of the frame (AD-484): the shape of each rule, the path of each cycle
     /// and the gaps that hold each rule. It copies what the decision states and decides nothing.
     pub fn explain(
@@ -279,24 +260,25 @@ impl Ruling {
     pub fn frame<P: Serialize>(&self, parts: &P) -> Result<EngineFrame, FrameError> {
         let ruling = serde_json::to_value(self);
         let reasons = serde_json::to_value(&self.unsupported);
-        crate::engine_frame::write(ruling, reasons, parts, self.html)
+        let parts_json = serde_json::to_value(parts);
+        let verification = parts_json
+            .as_ref()
+            .ok()
+            .and_then(Value::as_object)
+            .and_then(|parts| {
+                crate::verification::Verification::of(
+                    &crate::verification::Run {
+                        status: self.status,
+                        scope: &self.scope,
+                        publication: &self.publication,
+                        assumption: self.premise.as_deref(),
+                        excluded_sources: &self.excluded_sources,
+                    },
+                    parts,
+                )
+            });
+        crate::engine_frame::write(ruling, reasons, parts, verification)
     }
-}
-
-/// Ruling data used by the system publisher in addition to the typed eval result.
-pub struct PartRuling {
-    /// Rule verdicts and evidence.
-    pub rules: RulePublication,
-    /// Reasons for rules the run could not evaluate.
-    pub unsupported: RuleReasons,
-    /// The collector's stated premise.
-    pub premise: Option<String>,
-    /// Source paths excluded by the collector.
-    pub excluded_sources: Vec<String>,
-    /// The bound compiler inventory, if present.
-    pub rust_indirect_calls: Option<IndirectReport>,
-    /// Observations limited to a different build platform.
-    pub platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
 }
 
 /// Encode the verdicts and gaps. Include the rules whose FAIL rows cite each import identity
@@ -363,7 +345,6 @@ pub fn render_ruling(
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
     let ruling = Ruling {
         protocol: "archkeel-core-frame-2",
-        html: false,
         status: decided.status(),
         decided,
         publication: RulePublication {

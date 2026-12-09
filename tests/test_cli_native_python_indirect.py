@@ -12,7 +12,6 @@ gives UNKNOWN.
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -35,10 +34,6 @@ def forbid(**fields: Any) -> list[dict[str, Any]]:
 
 def scan(release_core: Path, root: Path, rules: list[dict[str, Any]], files: dict[str, str]) -> Any:
     project(root, files, contract_rules=rules)
-    contract = root / "architecture-contract.json"
-    contract.write_text(contract.read_text().replace('"2.2.0"', '"3.21.0"'))
-    identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run(["git", "-C", str(root), *identity, "commit", "-qam", "3.21"], check=True)
     return verdict(release_core, root)
 
 
@@ -58,8 +53,8 @@ def test_two_hops_fail_with_the_chain_and_a_site_for_each_hop(
     result = scan(release_core, tmp_path, forbid(indirect=True), BASE)
     assert rows(result)["FORBID"] == "FAIL" and result["exit_code"] == 1
     assert hops(result) == [
-        ("app.client", "app.mid", "src/app/client.py", 1),
-        ("app.mid", "app.service", "src/app/mid.py", 2),
+        ("app.client", "app.mid", "src/app/client/__init__.py", 1),
+        ("app.mid", "app.service", "src/app/mid/__init__.py", 2),
     ]
 
 
@@ -146,8 +141,9 @@ def test_the_text_and_the_report_show_the_chain_with_a_site_for_each_hop(
 ) -> None:
     scan(release_core, tmp_path, forbid(indirect=True), BASE)
     text = command(release_core, tmp_path, "--text").stdout
-    assert "FORBID: indirect forbidden dependency: app.client -> app.mid -> app.service" in text
-    assert "(src/app/client.py:1, src/app/mid.py:2)" in text
+    assert "[FAIL] FORBID" in text and "reason: indirect forbidden dependency" in text
+    assert "path: app.client -> app.mid -> app.service" in text
+    assert "(src/app/client/__init__.py:1, src/app/mid/__init__.py:2)" in text
     # The report page reads the same violation rows: a chain has a `path` and no `members`.
     done = command(release_core, tmp_path, "--json", verb="report")
     result = json.loads(done.stdout)

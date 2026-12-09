@@ -1,0 +1,45 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "checkout",
+  "responsibilities": [
+    "Place an order: price it, round it, persist the receipt."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "place",
+          "binding": "orders.checkout:place"
+        },
+        {
+          "name": "round_cents",
+          "binding": "orders.checkout.rounding:round_cents"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Receipt",
+      "binding": "orders.checkout:Receipt"
+    }
+  ],
+  "requires": [
+    {
+      "component": "pricing",
+      "rationale": "Price the line.",
+      "through": [
+        "api.price"
+      ]
+    },
+    {
+      "component": "storage",
+      "rationale": "Persist the receipt.",
+      "through": [
+        "api.save"
+      ]
+    }
+  ]
+}

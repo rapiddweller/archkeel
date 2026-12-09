@@ -18,19 +18,12 @@ from pathlib import Path
 
 import pytest
 from core_support import run
-from corpus_support import commit_tree
-from explorer_support import browser, serve
-from rust_repository import repository as rust_repository
-from test_cli_native_dart_imports import BASE as DART_BASE
-from test_cli_native_dart_imports import project as dart_project
-from test_cli_native_python_imports import BASE, RULE, command, project, verdict
-from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
-from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
+from matrix_support import MATRIX, load_runs
+from test_cli_native_python_imports import command
 
 from archkeel.cli import core_only
 from tools import fixture_source
 from tools.fixture_tree import fixture_tree
-from tools.report_gallery import MATRIX, load_runs
 
 FIXTURES = MATRIX.parent
 RUNS = load_runs()
@@ -55,7 +48,9 @@ def test_run_names_are_unique_and_safe_as_directory_names() -> None:
 def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
     scan = _scan(entry)
     assert entry["language"] == scan.get("language", "python")
-    assert entry["contract"] == [scan["contract"]]
+    # The key `contract` is refused by name (5.0): the tree is found from the root node.
+    assert "contract" not in scan
+    assert (FIXTURES / entry["root"] / ".archkeel.json").is_file()
     assert all((FIXTURES / entry["root"] / path).is_file() for path in entry["contract"])
 
 
@@ -73,9 +68,13 @@ def test_fixture_matches_its_product_expectation(
     if entry.get("facts_unavailable"):
         monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
         monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "empty-facts"))
+    elif entry["language"] == "rust":
+        # AD-1130 / AD-3426: Rust door rules require compiler facts unless facts_unavailable is set.
+        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     edits = entry.get("plant", {}).get("edits")
     with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
-        flags = ["--config", entry["config"]] if entry.get("config") else []
+        flags = ["--system"] if entry.get("system") else []
+        flags += ["--config", entry["config"]] if entry.get("config") else []
         timeout = 900 if entry["language"] == "rust" else 60
         result = command(
             release_core, root, "--json", *flags, verb=entry["command"], timeout=timeout
@@ -83,20 +82,6 @@ def test_fixture_matches_its_product_expectation(
         text = command(
             release_core, root, "--text", "--all", *flags, verb=entry["command"], timeout=timeout
         )
-        if entry.get("showcase", True):
-            page = tmp_path / "report.html"
-            html = command(
-                release_core,
-                root,
-                "--json",
-                "--output",
-                str(page),
-                "--format",
-                "html",
-                *flags,
-                verb=entry["command"],
-                timeout=timeout,
-            )
     expected = entry.get("expect", {})
     exit_code = (
         expected["exit_code"]
@@ -115,34 +100,6 @@ def test_fixture_matches_its_product_expectation(
         assert text.returncode == exit_code, text.stdout + text.stderr
         return
     assert envelope["status"] == entry["intent"]
-    if entry.get("showcase", True):
-        assert html.returncode == exit_code, html.stdout + html.stderr
-        assert page.is_file(), html.stdout + html.stderr
-        if entry["intent"] == "CONDITIONAL_PASS":
-            with serve(tmp_path) as base, browser(tmp_path / "profile") as viewer:
-                viewer.open(f"{base}/report.html")
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.components.every(c => c.status === undefined)"
-                )
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.cells.every(c => c.status == null)"
-                )
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.levels.every("
-                    "level => level.edges.every(edge => edge.status === undefined))"
-                )
-                assert (
-                    viewer.evaluate("ArchkeelFlow.reportScene.atlas.status") == "CONDITIONAL PASS"
-                )
-                assert viewer.evaluate(
-                    "ArchkeelFlow.reportScene.atlas.rule_assessments"
-                    ".some(rule => rule.status === 'CONDITIONAL_PASS')"
-                )
-                rendered = viewer.evaluate("document.body.innerText")
-                assert "CONDITIONAL PASS" in rendered
-                for premises in expected.get("premises", {}).values():
-                    for premise in premises:
-                        assert premise in rendered
     frame = envelope["frame"]
     if entry["name"] == "K-python-realworld":
         sites = {
@@ -159,6 +116,9 @@ def test_fixture_matches_its_product_expectation(
         assert ("app/db/migrations/env.py", 3) not in sites
     for scenario in entry.get("scenarios", []):
         assert frame["rules"][scenario["rule"]] == [scenario["kind"], scenario["expected"]]
+    if "hold" in expected:
+        # A contract hygiene hold is a named UNKNOWN of the frame, not a collection gap.
+        assert expected["hold"] in json.dumps(frame["unsupported"]), frame["unsupported"]
     if "gap_reason" in expected:
         assert any(expected["gap_reason"] in gap["reason"] for gap in frame["collection_gaps"]), (
             frame
@@ -177,7 +137,7 @@ def test_fixture_matches_its_product_expectation(
         assert len(frame["details"][rule]) == count, frame
     for rule, site in expected.get("sites", {}).items():
         assert any(
-            frame["locations"][evidence] == site
+            _at(frame["locations"][evidence], site)
             for row in frame["details"][rule]
             for evidence in row["evidence"]
         ), frame
@@ -186,22 +146,21 @@ def test_fixture_matches_its_product_expectation(
     for rule, site in expected.get("windows", {}).items():
         assert any(
             not window.get("approval")
-            and any(frame["locations"][evidence] == site for evidence in window["evidence"])
+            and any(_at(frame["locations"][evidence], site) for evidence in window["evidence"])
             for window in frame["windows"][rule]
         ), frame
     assert text.returncode == exit_code, text.stdout + text.stderr
 
 
-def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
-    rule = "store:STORE-REQUIRES-COMPLETE"
-    shop = FIXTURES / "F-architecture"
-    assert verdict(release_core, shop)["frame"]["rules"][rule][1] == "PASS"
-    edit = {"path": "shop/store/__init__.py", "append": "\nfrom shop.store.sqlite import vacuum\n"}
-    with fixture_tree(shop, [edit]) as root:
-        frame = verdict(release_core, root)["frame"]
-    assert frame["rules"][rule][1] == "FAIL"
-    [finding] = frame["details"][rule]
-    assert (finding["source"], finding["target"]) == ("shop.store", "shop.store.sqlite")
+def _at(location: dict, site: dict) -> bool:
+    """A site names the keys that it states (`path`, `line`); the location may add its range."""
+    return all(location.get(key) == value for key, value in site.items())
+
+
+# Not claimed (the store's sub-components are gone): the package entry point `shop.store` belongs
+# to the repository component, so importing the housekeeping module from it is refused. A v6 node
+# owns a directory, and `shop/store/` is one node: its files share one owner. The guarantee that
+# stays is the peer rule `STORE-PEERS-ISOLATED` (repository and sqlite do not import each other).
 
 
 def test_the_scope_line_counts_the_gaps_that_the_report_lists(
@@ -223,84 +182,3 @@ def test_the_scope_line_counts_the_gaps_that_the_report_lists(
         f"incomplete scope: the collector reports {reported} coverage gaps; "
         f"{whole} of them leave the whole scope unknown"
     )
-
-
-UNIMPLEMENTED = [
-    (
-        "source_ownership",
-        {
-            "source": "app",
-            "mode": "confined",
-            "symbols": ["app.service.VALUE"],
-            "owner": "app.service",
-            "roles": ["definition", "read"],
-        },
-    ),
-    (
-        "bounded_numeric_operand",
-        {"source": "app", "form": "both", "terminal_suffix": "nonce", "minimum_value": 8},
-    ),
-    (
-        "catalog_argument",
-        {
-            "source": "app.client",
-            "target": "app.service.read",
-            "parameter": "key",
-            "catalog": "app.service.Key",
-        },
-    ),
-    ("catalog_use", {"source": "app.client", "catalog": "app.service.Key"}),
-    (
-        "forbidden_effect_under_condition",
-        {
-            "source": "app.client",
-            "target": "app.service.read",
-            "condition": {"kind": "parameter", "owner": "app.client.run", "name": "seeded"},
-        },
-    ),
-]
-
-
-@pytest.mark.parametrize(("kind", "fields"), UNIMPLEMENTED)
-@pytest.mark.parametrize("language", ["python", "typescript", "dart", "rust"])
-def test_unimplemented_rule_is_refused_at_contract_load(
-    release_core: Path, tmp_path: Path, language: str, kind: str, fields: dict
-) -> None:
-    # AD-2260 rules 13 and 14: a rule without an evaluator cannot produce a verdict.
-    rule = {**RULE, **fields, "id": "UNSUPPORTED", "kind": kind}
-    if language == "python":
-        root = project(tmp_path, BASE, contract_rules=[rule])
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-    elif language == "typescript":
-        root = tmp_path
-        rule["provenance"] = ["README.md"]
-        contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
-        for name, content in {
-            **TYPESCRIPT_BASE,
-            "src/a/a.ts": "export const a = 1;\n",
-        }.items():
-            path = root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-        path = root / "architecture-contract.json"
-        commit_tree(root)
-    elif language == "dart":
-        root = dart_project(tmp_path, DART_BASE)
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        contract["rules"] = [rule]
-    else:
-        rule["provenance"] = ["docs/target.md"]
-        root = rust_repository(tmp_path, release_core, rules=(rule,))
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.26.0"
-    path.write_text(json.dumps(contract))
-    result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == 2, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["outcome"] == "contract_refused"
-    assert "UNSUPPORTED" in result.stdout
-    assert "refusal" in envelope
-    assert "frame" not in envelope

@@ -15,11 +15,11 @@ import json
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_core_uml_review import (
     ONE,
     PROVENANCE,
-    ROW,
     RULE,
     TS_MODULES,
     T,
@@ -27,7 +27,9 @@ from test_cli_core_uml_review import (
     project,
     readme,
     ts,
+    uml_row,
 )
+from v6_tree import grants, node, operations, provides
 
 LAZY = {
     "t-dyn-mod": "export const one = import('../b/t');\n",
@@ -86,7 +88,9 @@ def test_a_lazy_import_meets_a_declared_edge_as_release_4_0_1_does(
     plant = ts(TS_MODULES, [imports("one", "t")], files=files)
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
     assert "refusal" not in result, result
-    assert result["frame"]["rules"][ROW] == ["uml_target", "PASS"], result["frame"].get("explained")
+    assert result["frame"]["rules"][uml_row(result["frame"])] == ["uml_target", "PASS"], result[
+        "frame"
+    ].get("explained")
     assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "PASS"]
 
 
@@ -179,8 +183,6 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
             ),
         },
     )
-    components = [*components]
-    components[1] = {**components[1], "public": public}
     plant = (configuration, files, components, target)
     deny = {**RULE[0], "kind": "forbidden_dependency", "source": ONE, "target": T}
     rules = [
@@ -189,11 +191,24 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
         {**deny, "id": "NO-RUNTIME", "include_type_checking": False},
         {**deny, "id": "NO-TYPE", "include_type_checking": True},
     ]
-    done = command(release_core, project(tmp_path, plant, rules), "--json")
+    root = project(tmp_path, plant, rules)
+    symbols = any(":" in entry for entry in public)
+    if symbols:
+        # A symbol-level public entry is a grant through an operation; TypeScript has no such door.
+        provided = operations(public, reads_public=True)
+        (root / "src/b/.archkeel.json").write_text(
+            json.dumps(node("b", provides=provides(provided)))
+        )
+        grant = {"component": "b", "rationale": "Use it."}
+        (root / "src/a/.archkeel.json").write_text(
+            json.dumps(node("a", requires=grants([grant], {"b": provided})))
+        )
+        commit_tree(root)
+    done = command(release_core, root, "--json")
     result = json.loads(done.stdout)
-    if any(":" in entry for entry in public):
+    if symbols:
         assert done.returncode == 2 and result["outcome"] == "command_refused"
-        assert "InterfaceBoundary" in result["refusal"]["message"]
+        assert "symbol-level through port" in result["refusal"]["message"]
         assert "frame" not in result
         return
     assert "refusal" not in result, result
@@ -203,6 +218,6 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
     seen = json.dumps(result["frame"]["unsupported"])
     for entry in unknown:
         assert (
-            f"interface.usage_unknown:architecture-contract.json/components/1/public/{public.index(entry)}:{entry}"
+            f"interface.usage_unknown:.archkeel.json/components/2/public/{public.index(entry)}:{entry}"
             in seen
-        )
+        ), seen

@@ -8,53 +8,33 @@
 use archkeel_contract::{Component, InterfaceBoundary};
 use archkeel_facts::envelope::LimitSupport;
 
-use archkeel_model::{owner_of, HeldImport, Import, InterfaceGap, Model, OwnedImport};
+use archkeel_model::{owner_of, Graph, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
-use crate::crossing::{Crossing, Publication};
-
-/// An absent or empty `public` list publishes nothing (AD-2260 rule 4).
-pub(super) fn publishes_nothing(component: &Component) -> bool {
-    component.public().iter().flatten().next().is_none()
-}
-
-/// The names a provider explicitly lists at a module.
-pub(super) fn published_names<'a>(
-    provider: &'a Component,
-    module: &'a str,
-) -> impl Iterator<Item = &'a str> {
-    provider.public().iter().flatten().filter_map(move |entry| {
-        let (at, name) = entry.as_text().split_once(':')?;
-        (at == module).then_some(name)
-    })
-}
-
-/// Decide whether the provider publishes the path with the given binding evidence.
-pub(super) fn published_path(
-    provider: &Component,
-    module: &str,
-    name: Option<&str>,
-    prefix: bool,
-    exposed: bool,
-) -> bool {
-    ((name.is_none() || exposed)
-        && provider
-            .public()
-            .iter()
-            .flatten()
-            .any(|entry| entry.as_text() == module))
-        || published_names(provider, module)
-            .any(|published| name == Some(published) || prefix && name.is_none())
-}
+use crate::crossing::{published_names, published_path, publishes_nothing, Crossing, Publication};
 
 /// Crossings and their relation to the target component's published names.
 pub(crate) fn interface_crossings<'m>(
     model: &'m Model,
     rule: &InterfaceBoundary,
 ) -> Vec<Crossing<'m>> {
-    if let Some(doors) = model.graph().written_doors() {
+    model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .flat_map(|evidence| profile_crossings(model, rule, evidence))
+        .collect()
+}
+
+/// The crossings of the modules of ONE profile, from the evidence of that profile.
+fn profile_crossings<'m>(
+    model: &'m Model,
+    rule: &InterfaceBoundary,
+    evidence: &'m Graph,
+) -> Vec<Crossing<'m>> {
+    if let Some(doors) = evidence.written_doors() {
         return crate::interface_written::crossings(model, doors);
     }
-    if model.graph().observed().analysis().written_sites_required {
+    if evidence.observed().analysis().written_sites_required {
         return Vec::new();
     }
     model
@@ -65,6 +45,9 @@ pub(crate) fn interface_crossings<'m>(
                  source,
                  target,
              }| {
+                if !crate::profiles::in_profile(model, evidence, import.source_module()) {
+                    return None;
+                }
                 if import.selected_impl()
                     || (import.under_type_checking() && !rule.include_type_checking())
                     || namespace(model, import)
@@ -95,7 +78,10 @@ fn namespace(model: &Model, import: &Import) -> bool {
     import.written_binding().is_none()
         && import.symbols_known()
         && import.symbol().is_none()
-        && model.graph().observed().analysis().namespace_uses
+        && model
+            .graph()
+            .analysis_of(import.source_module())
+            .is_some_and(|analysis| analysis.namespace_uses)
 }
 
 /// AD-608: a re-export that publishes a name outside its package must publish a name that its
@@ -105,13 +91,27 @@ pub(crate) fn interface_publications<'m>(
     model: &'m Model,
     rule: &InterfaceBoundary,
 ) -> Vec<Publication<'m>> {
-    if let Some(doors) = model.graph().written_doors() {
+    model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .flat_map(|evidence| profile_publications(model, rule, evidence))
+        .collect()
+}
+
+/// The publications of the modules of ONE profile, from the evidence of that profile.
+fn profile_publications<'m>(
+    model: &'m Model,
+    rule: &InterfaceBoundary,
+    evidence: &'m Graph,
+) -> Vec<Publication<'m>> {
+    if let Some(doors) = evidence.written_doors() {
         return doors
             .publications(model)
             .filter_map(|(import, component, name)| publication(import, component, name, true))
             .collect();
     }
-    if model.graph().observed().analysis().written_sites_required {
+    if evidence.observed().analysis().written_sites_required {
         return Vec::new();
     }
     let components = model.components();
@@ -121,7 +121,7 @@ pub(crate) fn interface_publications<'m>(
         .iter()
         .filter_map(|import| {
             let name = import.published_as()?;
-            if !model.selects(import.source_module())
+            if !crate::profiles::in_profile(model, evidence, import.source_module())
                 || (import.under_type_checking() && !rule.include_type_checking())
             {
                 return None;
@@ -138,7 +138,6 @@ fn publication<'m>(
     name: &'m str,
     name_known: bool,
 ) -> Option<Publication<'m>> {
-    component.public().as_ref()?;
     let listed = published_path(component, import.source_module(), Some(name), false, true);
     Some(Publication {
         import,
@@ -204,7 +203,7 @@ pub(crate) fn import_publication(
     }
     if !import.symbols_known()
         && import.symbol().is_none()
-        && (import.module_namespace() || surface_stated(model))
+        && (import.module_namespace() || surface_stated(model, import.source_module()))
     {
         return match declared_module(target, module) {
             Ok(false) if !import.route_complete() => Err(InterfaceGap::PublicationRoute),
@@ -305,11 +304,11 @@ fn declared_module(provider: &Component, module: &str) -> Result<bool, Interface
 }
 
 /// True when the linked collector states the publication surface of each import (AD-749).
-fn surface_stated(model: &Model) -> bool {
+fn surface_stated(model: &Model, module: &str) -> bool {
     model
         .graph()
-        .observed()
-        .profile_limits()
+        .evidence_of(module)
+        .and_then(|evidence| evidence.observed().profile_limits())
         .is_some_and(|p| p.publication_surface == LimitSupport::Supported)
 }
 
@@ -339,27 +338,4 @@ pub(super) fn covers_port(
         m.exports().is_empty() && !m.exports_literal() || m.exports().iter().any(|n| n == name)
     })
     .ok_or(InterfaceGap::PublicationSurface)
-}
-
-/// `interface_covers_import` for a count of uses (AD-514): whether the route of an import reaches
-/// a public entry of `target`. A hop that the survey cannot read counts as not reaching it, so a
-/// caller that counts uses never counts one that it cannot prove.
-pub(super) fn publishes(
-    model: &Model,
-    target: &Component,
-    module: &str,
-    symbol: Option<&str>,
-    hops: &[String],
-) -> bool {
-    let Some(name) = symbol else {
-        return published_path(target, module, None, false, false);
-    };
-    if publishes_nothing(target) || name.starts_with('_') {
-        return false;
-    }
-    hops.iter().any(|hop| {
-        hop.rsplit_once('.').is_some_and(|(hop_module, hop_name)| {
-            covers_port(model, target, hop_module, hop_name) == Ok(true)
-        })
-    })
 }

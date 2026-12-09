@@ -9,8 +9,12 @@ use archkeel_contract::Rule;
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
 use archkeel_model::{in_scope, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason};
 
-/// The compiler import receipt used by an import comparison.
+/// The compiler import receipt used by an import comparison: the first profile that lacks its inventory names it.
 pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
+    graph.evidence_all().into_iter().find_map(profile_gap)
+}
+
+fn profile_gap(graph: &Graph) -> Option<String> {
     if !graph.observed().analysis().written_sites_required {
         return None;
     }
@@ -24,8 +28,21 @@ pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
     (!doors.complete()).then(missing)
 }
 
+/// The holds of a rule over the written-site evidence of each profile that it reads: a profile that requires the
+/// compiler's inventory holds the rule when its own inventory is missing or incomplete.
 pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
-    let graph = model.graph();
+    let mut holds: Vec<Reason> = Vec::new();
+    for evidence in crate::limits::rule_evidence(model, rule) {
+        for hold in profile_holds(model, rule, evidence) {
+            if !holds.contains(&hold) {
+                holds.push(hold);
+            }
+        }
+    }
+    holds
+}
+
+fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
     let missing = || Cause::Receipt("Missing Rust written site coverage").into();
     if matches!(
         rule,
@@ -33,6 +50,8 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
             | Rule::RootLayout(_)
             | Rule::FileSize(_)
             | Rule::ForbiddenConstruct(_)
+            | Rule::LayerOrder(_)
+            | Rule::SignatureConformity(_)
     ) {
         return Vec::new();
     }
@@ -55,20 +74,27 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
         _ => {
             let unresolved = doors.unresolved().filter(|(_, import)| {
                 let source = import.source_module();
-                model.selects(source)
-                    && match rule {
-                        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                            dependency_sides(rule, model.contract().components())[0].matches(source)
-                        }
-                        Rule::SiblingIsolation(rule) => rule
-                            .members()
-                            .iter()
-                            .any(|member| in_scope(source, member.as_text())),
-                        Rule::CompleteExternalScope(rule) => {
-                            in_scope(source, rule.source().as_text())
-                        }
-                        _ => true,
+                match rule {
+                    Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+                        dependency_sides(rule)[0].matches(source)
                     }
+                    Rule::SiblingIsolation(rule) => rule
+                        .members()
+                        .iter()
+                        .any(|member| in_scope(source, member.as_text())),
+                    Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
+                    Rule::ExternalDependencyScope(rule) => {
+                        !(rule
+                            .exact_sources()
+                            .iter()
+                            .any(|exact| exact.as_text() == source)
+                            || rule
+                                .allowed_sources()
+                                .iter()
+                                .any(|allowed| in_scope(source, allowed.as_text())))
+                    }
+                    _ => true,
+                }
             });
             holds.extend(unresolved_reason(unresolved));
             return holds;
@@ -84,9 +110,7 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
         .filter(|site| site.permission.is_none())
         .map(|site| (site.import, site.written_cause));
     holds.extend(binding_reason(unresolved));
-    if matches!(rule, Rule::InterfaceBoundary(_))
-        && !model.graph().module_rows().any(|(id, _)| model.holds(id))
-    {
+    if matches!(rule, Rule::InterfaceBoundary(_)) && model.graph().module_rows().next().is_none() {
         holds.push(Reason::NoSubjects);
     }
     holds

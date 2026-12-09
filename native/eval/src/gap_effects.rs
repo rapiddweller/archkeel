@@ -62,7 +62,7 @@ impl ReadSet {
                 layout: true,
                 ..Self::default()
             },
-            K::LayerOrder | K::FileSize => Self::default(),
+            K::LayerOrder | K::FileSize | K::SignatureConformity => Self::default(),
             K::ExternalDependencyScope
             | K::CompleteExternalScope
             | K::SiblingIsolation
@@ -127,8 +127,12 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
-    scoped(
-        model,
+    let evidence = crate::limits::rule_evidence(model, rule);
+    let effects = evidence
+        .into_iter()
+        .flat_map(|graph| graph.observed().effects());
+    scoped_iter(
+        effects,
         |id| !model.graph().windows().contains_key(id),
         |module| reads(model, rule, module),
     )
@@ -139,8 +143,9 @@ pub(crate) fn window_ids<'m, 'r>(
     rule: &'r Rule,
 ) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
     let reads = move |module: Option<&str>| reads(model, rule, module);
-    model
-        .effects()
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .flat_map(|graph| graph.observed().effects())
         .filter(move |(id, effect)| {
             model.graph().windows().contains_key(*id) && !met(effect, &reads).is_empty()
         })
@@ -150,9 +155,6 @@ pub(crate) fn window_ids<'m, 'r>(
 /// The applied trojan horse declarations whose stated effect meets what `rule` reads (AD-664): a PASS of
 /// the rule holds only under their premise.
 pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
-    if model.is_mount() {
-        return Vec::new();
-    }
     let reads = |module: Option<&str>| reads(model, rule, module);
     let applied = model.graph().trojan_horses().applied().iter();
     // The identity of `typing.Any` rests on every declared site, wherever it is (AD-1640).
@@ -166,12 +168,11 @@ pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
         .collect()
 }
 
-/// True when `rule` reads only the files and the layout of the modules (`L`): `root_layout` and
-/// `complete_assignment`. An unresolved import that no gap names is an unknown edge. It leaves the
-/// files and their owners known, as a resolution gap does (`gap_class.rs`).
-pub(crate) fn reads_layout_only(model: &Model, rule: &Rule) -> bool {
-    let read = reads(model, rule, None);
-    read.layout && !read.any()
+/// True when `rule` reads import edges or module code (`UnknownImports` can affect it).
+/// Rules that read only layout (`root_layout`, `complete_assignment`) or contract declarations
+/// (`layer_order`, `file_size`, `signature_conformity`) return false.
+pub(crate) fn reads_edges_or_code(model: &Model, rule: &Rule) -> bool {
+    reads(model, rule, None).any()
 }
 
 pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
@@ -181,9 +182,7 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
 /// An excluded file can hold a rule only if it can change facts in its read set.
 pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
     let affected = |module| {
-        let read = read_set(model, rule, module, |name| {
-            model.source_scope_contains(name)
-        });
+        let read = read_set(model, rule, module, |_| true);
         read.layout || read.any()
     };
     let excluded = model.excluded_sources();
@@ -197,20 +196,23 @@ pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
 pub(crate) fn every(model: &Model) -> Option<Scoped> {
-    scoped(model, |_| true, |_| ReadSet::ALL)
+    scoped_iter(model.effects(), |_| true, |_| ReadSet::ALL)
 }
 
-fn scoped(
-    model: &Model,
+fn scoped_iter<'a>(
+    effects: impl Iterator<Item = (&'a str, &'a GapEffect)>,
     include: impl Fn(&str) -> bool,
     reads: impl Fn(Option<&str>) -> ReadSet,
 ) -> Option<Scoped> {
     let mut ids = Vec::new();
+    let mut seen = BTreeSet::new();
     let mut doubts = BTreeSet::new();
-    for (id, effect) in model.effects().filter(|(id, _)| include(id)) {
+    for (id, effect) in effects.filter(|(id, _)| include(id)) {
         let met = met(effect, &reads);
         if !met.is_empty() {
-            ids.push(id.to_owned());
+            if seen.insert(id) {
+                ids.push(id.to_owned());
+            }
             doubts.extend(met);
         }
     }
@@ -255,7 +257,7 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
 /// The gaps of a mount are the gaps of its domain (`Model::selects`), as for a dynamic import
 /// limit (`scope.rs` `dynamic_import`).
 fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
-    read_set(model, rule, module, |name| model.selects(name))
+    read_set(model, rule, module, |_| true)
 }
 
 fn read_set(
@@ -294,8 +296,7 @@ fn read_set(
             selects(name) && !exact && !allowed
         })),
         Rule::CompleteExternalScope(rule) => read.in_scope(
-            module
-                .is_none_or(|name| selects(name) && sourced(model, rule.source().as_text(), name)),
+            module.is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name)),
         ),
         // The edges of the source side; a module without one owner can be on either side. A
         // `target_symbol` reads the members of the target and each binding on the way to it.
@@ -306,7 +307,7 @@ fn read_set(
             ..read.in_scope(module.is_none_or(selects))
         },
         Rule::ForbiddenDependency(rule) => {
-            let [sources, _] = dependency_sides(rule, model.contract().components());
+            let [sources, _] = dependency_sides(rule);
             let unowned = |name: &str| owner_of(model.components(), name).is_none();
             let exempt = |name: &str| rule.allowed_sources().iter().any(|a| a.as_text() == name);
             ReadSet {
@@ -336,22 +337,20 @@ fn read_set(
         // module. No proof yet that an effect on the edges leaves the constructs known.
         Rule::ForbiddenConstruct(rule) => {
             let selected = rule.selector().is_some()
-                || module.is_none_or(|name| {
-                    selects(name) && sourced(model, rule.source().as_text(), name)
-                });
+                || module
+                    .is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name));
             read.in_scope(selected)
         }
-        Rule::LayerOrder(_) | Rule::FileSize(_) | Rule::UnusedPublic(_) => read,
+        Rule::LayerOrder(_)
+        | Rule::FileSize(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => read,
     }
 }
 
-/// True when a rule `source` can select `module`: the module lies below the source, or a
-/// component that declares the source as a package claims it (`ownership::source_modules`).
-fn sourced(model: &Model, source: &str, module: &str) -> bool {
+/// True when a rule `source` can select `module`: the module lies below the source.
+fn sourced(source: &str, module: &str) -> bool {
     in_scope(module, source)
-        || model.components().iter().any(|(_, component)| {
-            component.packages().iter().any(|p| p.as_text() == source) && claims(component, module)
-        })
 }
 
 #[cfg(test)]

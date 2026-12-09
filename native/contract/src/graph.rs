@@ -115,20 +115,15 @@ fn plain_entity(id: ItemId, kind: EntityKind, name: String, language: String) ->
     }
 }
 
-/// A sole package names the component; multiple packages keep the component label.
+/// The component entity, named by the component label.
 fn owner(component: &Component) -> Entity {
-    let name = match component.packages.as_slice() {
-        [package] => package.0.clone(),
-        _ => component.label.0.clone(),
-    };
     let mut entity = plain_entity(
         component.id.clone(),
         EntityKind::Component,
-        name,
+        component.label.0.clone(),
         "architecture".to_owned(),
     );
     entity.responsibilities = sorted(&component.responsibilities);
-    entity.provenance = sorted(&component.provenance);
     entity
 }
 
@@ -170,7 +165,7 @@ fn requirements(components: &[Component]) -> Vec<Relationship> {
                 candidate_ids: Vec::new(),
                 expression: None,
                 evidence_ids: Vec::new(),
-                provenance: sorted(&component.provenance),
+                provenance: Vec::new(),
                 record_ids: Vec::new(),
                 candidate_count: None,
                 candidates_truncated: false,
@@ -237,22 +232,12 @@ fn physical_ids(rules: &[Rule]) -> Vec<ItemId> {
     layouts.chain(externals).collect()
 }
 
-/// The grammar that owns the component declarations.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ComponentOrigin {
-    /// The component is declared in a versioned contract.
-    Contract,
-    /// The component is declared in a directory node.
-    Directory,
-}
-
 /// `declared_graph`: build the declared graph of a contract with a UML Target and check it.
 pub(crate) fn check_declared_graph(
     components: &[Component],
     rules: &[Rule],
     declarations: &Declarations,
     target: &Target,
-    origin: ComponentOrigin,
 ) -> Parsed<()> {
     intent_checks(target)?;
     let lifecycle = components
@@ -279,11 +264,7 @@ pub(crate) fn check_declared_graph(
             .collect(),
         relationships: target.relationships.clone(),
         scopes: target.scopes.clone(),
-        directory_owners: if origin == ComponentOrigin::Directory {
-            components.len()
-        } else {
-            0
-        },
+        directory_owners: components.len(),
         directory_requirements: 0,
         physical_ids: physical_ids(rules),
         api_ids: api.iter().map(|selector| public_api_id(selector)).collect(),
@@ -304,28 +285,8 @@ pub(crate) fn check_declared_graph(
         validate(&graph)?;
     }
     let mut edges = requirements(components);
-    if origin == ComponentOrigin::Directory {
-        graph.directory_requirements = edges.len();
-    }
+    graph.directory_requirements = edges.len();
     edges.append(&mut graph.relationships);
     graph.relationships = edges;
     validate(&graph)
-}
-
-#[cfg(test)]
-mod component_name_tests {
-    use super::owner;
-    use crate::contract::parse_file;
-
-    #[test]
-    fn a_single_package_names_the_component_and_multiple_packages_keep_the_label() {
-        let text = r#"{"schema_version":"2.2.0","components":[{"id":"C","label":"owner",
-          "packages":["p.a"],"responsibilities":["Own it."],"forbidden_responsibilities":[],
-          "provenance":["d.md"]}],"rules":[]}"#;
-        let single = parse_file(text.as_bytes()).expect("single package");
-        assert_eq!(owner(&single.components[0]).qualified_name, "p.a");
-        let multiple = text.replace(r#"["p.a"]"#, r#"["p.a","p.b"]"#);
-        let multiple = parse_file(multiple.as_bytes()).expect("multiple packages");
-        assert_eq!(owner(&multiple.components[0]).qualified_name, "owner");
-    }
 }

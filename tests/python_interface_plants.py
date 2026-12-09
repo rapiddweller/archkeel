@@ -11,12 +11,13 @@ release 4.0.1 for the plant: its `report --json` on the same tree, one run for e
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from v6_tree import node, write_tree
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    root\n```\n"
 LIB = "src/app/lib/__init__.py"
@@ -413,17 +414,14 @@ def build(root: Path, plant: Plant) -> Path:
         "src/app/consumer.py": plant.consumer,
         "docs/target.md": GRAPH,
         "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
-        "archkeel.toml": (
-            '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\n'
-        ),
+        "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n',
         **plant.files,
     }
     for name, text in files.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    (root / "architecture-contract.json").write_text(json.dumps(contract(plant), indent=1))
+    write_contract(root, plant)
     env = {
         **os.environ,
         "GIT_AUTHOR_NAME": "t",
@@ -436,38 +434,43 @@ def build(root: Path, plant: Plant) -> Path:
     return root
 
 
-def contract(plant: Plant) -> dict[str, Any]:
-    base = {
-        "responsibilities": ["Own the modules."],
-        "forbidden_responsibilities": [],
-        "provenance": ["docs/target.md"],
-        "decided_by": "architect",
-        "requires": [],
-    }
+BOUNDARY = {
+    "id": "BOUNDARY",
+    "kind": "interface_boundary",
+    "rationale": "Callers use the declared interface.",
+    "provenance": ["docs/target.md"],
+    "decided_by": "architect",
+    "include_type_checking": True,
+}
 
-    def part(name: str, **owned: Any) -> dict[str, Any]:
-        return {**base, "id": name, "label": name, **owned}
 
-    return {
-        "schema_version": "2.2.0",
-        "components": [
-            part("root", packages=[], exact_modules=["app"]),
-            part("consumer", packages=[], exact_modules=["app.consumer"]),
-            part(
-                "lib",
-                packages=["app.lib"],
-                **({} if plant.public is None else {"public": list(plant.public)}),
-                **({"planned": list(plant.planned)} if plant.planned else {}),
-            ),
-        ],
-        "rules": [
-            {
-                "id": "BOUNDARY",
-                "kind": "interface_boundary",
-                "rationale": "Callers use the declared interface.",
-                "provenance": ["docs/target.md"],
-                "decided_by": "architect",
-                "include_type_checking": True,
-            }
-        ],
+def write_contract(root: Path, plant: Plant) -> None:
+    """The marker-6 tree of a plant: a root node, `consumer` and `lib`.
+
+    The node `consumer` owns `src/app`: the package file and the consumer module stay single files,
+    so a relative import and `__spec__.parent` mean what they meant. `lib` is the nested node.
+
+    A public entry `module:name` is the operation `name` that `lib` provides and `consumer` calls.
+    A public entry without a name is a whole module: a module port of the node and of the grant.
+    """
+    entries = plant.public or ()
+    operations = {entry.rsplit(":", 1)[-1]: entry for entry in entries if ":" in entry}
+    modules = [entry for entry in entries if ":" not in entry]
+    lib: dict[str, Any] = {}
+    if operations:
+        items = [{"name": name, "binding": entry} for name, entry in operations.items()]
+        lib["provides"] = [{"id": "api", "operations": items}]
+    if modules:
+        lib["modules"] = modules
+    grant: dict[str, Any] = {
+        "component": "lib",
+        "rationale": "The consumer uses the library.",
+        "through": [f"api.{name}" for name in operations],
     }
+    if modules:
+        grant["modules"] = modules
+    nodes = {
+        "src/app": node("consumer", requires=[grant] if plant.public is not None else []),
+        "src/app/lib": node("lib", **lib),
+    }
+    write_tree(root, node("app", rules=[BOUNDARY]), nodes)

@@ -4,37 +4,40 @@
 
 //! The symbol selector that each rule reads (AD-500).
 
-use archkeel_contract::{Contract, ParsedContract};
+use archkeel_contract::Contract;
 
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
 use super::{stated_readers, symbol_readers};
 
+/// The operation of `b` that is bound to the symbol `S` of its module: a public entry with a symbol.
+const PUBLIC_SYMBOL: &str =
+    r#""provides": [{"id": "p", "operations": [{"name": "s", "binding": "x.b:S"}]}]"#;
+
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 
-fn component(id: &str, packages: &str, extra: &str) -> String {
-    format!(
-        r#"{{"id": "{id}", "label": "{id}", "packages": {packages},
-        "responsibilities": ["Own it."], "forbidden_responsibilities": [],
-        "provenance": ["docs/a.md"]{extra}}}"#
-    )
+/// The contract of a root node with `rules` (JSON text of a list) and the nodes `a` and `b`, one directory each; the
+/// extra fields (JSON members, no leading comma) are added to the node `a` and `b`.
+fn two_nodes(rules: &str, extra_a: &str, extra_b: &str) -> Option<Contract> {
+    let mut root = archkeel_contract::testing::node("shop");
+    root["rules"] = serde_json::from_str(rules).ok()?;
+    let node = |id: &str, extra: &str| -> Option<serde_json::Value> {
+        let mut node = archkeel_contract::testing::node(id);
+        if !extra.is_empty() {
+            let more: serde_json::Value = serde_json::from_str(&format!("{{{extra}}}")).ok()?;
+            node.as_object_mut()?.extend(more.as_object()?.clone());
+        }
+        Some(node)
+    };
+    let (a, b) = (node("a", extra_a)?, node("b", extra_b)?);
+    archkeel_contract::testing::tree(&[("", root), ("a", a), ("b", b)])
+        .ok()
+        .map(|tree| tree.comparison().clone())
 }
 
-/// A contract of two components (`a` owns `x.a`, `b` owns `x.b`) and its rules.
+/// A contract of two components `a` and `b` and its rules.
 fn contract(rules: &[&str], extra_a: &str, extra_b: &str) -> Option<Contract> {
-    let text = format!(
-        r#"{{"schema_version": "3.5.0", "components": [{}, {}], "rules": [{}]}}"#,
-        component("a", r#"["x.a"]"#, extra_a),
-        component("b", r#"["x.b"]"#, extra_b),
-        rules.join(", "),
-    );
-    match archkeel_contract::parse(text.as_bytes()) {
-        Ok(ParsedContract::Complete(contract)) => Some(contract),
-        other => {
-            assert_eq!(format!("{other:?}"), "", "the contract parses");
-            None
-        }
-    }
+    two_nodes(&format!("[{}]", rules.join(", ")), extra_a, extra_b)
 }
 
 fn forbid(id: &str, symbol: &str) -> String {
@@ -103,18 +106,22 @@ fn a_symbol_port_holds_each_complete_requires_rule_only() {
         &kind("REQUIRES", "complete_requires"),
         &kind("BOUNDARY", "interface_boundary"),
     ];
-    let port = r#", "requires": [{"component": "b", "rationale": "r", "through": ["x.b:S"]}]"#;
-    let module = r#", "requires": [{"component": "b", "rationale": "r", "through": ["x.b"]}]"#;
+    // `b` publishes the operation `p.s` bound to the symbol `S`, or the module `x.b` as a whole.
+    let port = r#""requires": [{"component": "b", "rationale": "r", "through": ["p.s"]}]"#;
+    let module =
+        r#""requires": [{"component": "b", "rationale": "r", "through": [], "modules": ["x.b"]}]"#;
     let rules = rules.map(String::as_str);
     assert_eq!(
-        readers(&rules, port, ""),
+        readers(&rules, port, PUBLIC_SYMBOL),
+        // A grant can reach only an item that its provider publishes, so `b` also has a symbol public entry in
+        // v6: the interface rule reads `b` too. The flat plant (a symbol port and no public entry) cannot exist.
         pairs(&[
             ("MODULE", None),
             ("REQUIRES", Some("a")),
-            ("BOUNDARY", None)
+            ("BOUNDARY", Some("b"))
         ])
     );
-    assert!(readers(&rules, module, "")
+    assert!(readers(&rules, module, r#""modules": ["x.b"]"#)
         .iter()
         .all(|(_, r)| r.is_empty()));
 }
@@ -128,14 +135,14 @@ fn a_symbol_public_entry_holds_each_interface_rule_only() {
     ];
     let rules = rules.map(String::as_str);
     assert_eq!(
-        readers(&rules, "", r#", "public": ["x.b:S"]"#),
+        readers(&rules, "", PUBLIC_SYMBOL),
         pairs(&[
             ("MODULE", None),
             ("REQUIRES", None),
             ("BOUNDARY", Some("b"))
         ])
     );
-    let module = readers(&rules, "", r#", "public": ["x.b"]"#);
+    let module = readers(&rules, "", r#""modules": ["x.b"]"#);
     assert!(module.iter().all(|(_, r)| r.is_empty()));
 }
 
@@ -164,7 +171,7 @@ fn surface(publication_surface: LimitSupport) -> ProfileLimits {
 
 #[test]
 fn a_publication_surface_reads_a_symbol_public_entry_and_no_target_symbol() {
-    let public = r#", "public": ["x.b:S"]"#;
+    let public = PUBLIC_SYMBOL;
     let boundary = kind("BOUNDARY", "interface_boundary");
     let symbol = forbid("SYMBOL", r#", "target_symbol": "S""#);
     let alone = [boundary.as_str()];

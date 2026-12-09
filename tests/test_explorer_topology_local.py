@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, case_root, run
-from corpus_support import Case, materialized
+from corpus_support import Case, commit_tree, materialized
 from explorer_support import browser
+from v6_tree import node
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
@@ -26,7 +27,7 @@ from archkeel.explorer_queries import query
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_real_local_asset_and_unowned_import_survive_shared_queries(
+def test_real_local_asset_import_survives_shared_queries(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
@@ -35,11 +36,6 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         tsconfig = json.loads((root / "tsconfig.json").read_text())
         tsconfig.setdefault("compilerOptions", {})["resolveJsonModule"] = True
         (root / "tsconfig.json").write_text(json.dumps(tsconfig))
-        contract = json.loads((root / "architecture-contract.json").read_text())
-        component = next(row for row in contract["components"] if row["id"] == "COMP-A")
-        component["packages"] = []
-        component["exact_modules"] = ["app.src.a.owned_x2e_ts"]
-        (root / "architecture-contract.json").write_text(json.dumps(contract))
         (root / "src/a/owned.ts").write_text("export const owned = true;\n")
         (root / "src/a/config.json").write_text('{"flag":true}\n')
         (root / "src/a/a.ts").write_text(
@@ -80,7 +76,10 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
         ] = "builtin"
         assert frame_topology(builtin, builtin["rules"]) is not None
         source = next(row for row in topology["modules"] if row["name"] == asset["source"])
-        assert source["ownership"] == "unowned" and source["component"] is None
+        # v6: the root node owns every file, so a real scan has no unowned module (as in
+        # test_cli_native_type_publication). The unowned label is covered with a frame in
+        # test_cli_core_topology_identity::test_an_unowned_label_is_not_a_component_endpoint.
+        assert source["ownership"] == "owned" and source["component"] == "a"
         assert not any(edge["source"] == "unowned" for edge in topology["component_edges"])
         args = {"element": "module:" + asset["source"], "direction": "out"}
         answer = query(path, root, "relations", args)
@@ -110,7 +109,7 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
 
         explorer_mcp._query_tools(Server(), path, root)
         assert registered["relations"](args["element"], "out") == answer
-        with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        with _ExplorerServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -142,13 +141,17 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
                     )
                     page.wait(asset_relation + " !== null")
                     text = page.evaluate("document.getElementById('selection-details').innerText")
-                    assert asset["target"] in text
-                    assert owned["target"] in text
+                    assert relation["target_display_name"] in text
+                    assert shared["target_display_name"] in text
                     page.evaluate(asset_relation + ".click()")
                     page.wait(
                         "document.getElementById('selection-details').innerText"
                         ".includes('src/a/a.ts:1')"
                     )
+                    expanded = page.evaluate(
+                        "document.getElementById('selection-details').innerText"
+                    )
+                    assert asset["target"] in expanded
                     assert not page.evaluate(
                         "document.querySelector('[data-id=\"component:unowned\"]') !== null"
                     )
@@ -157,36 +160,21 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
                 running.result(timeout=3)
 
 
-@pytest.mark.parametrize("mounted", [False, True])
 @pytest.mark.usefixtures("studio_assets")
 def test_real_rust_compiler_site_survives_shared_relations(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounted: bool
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     with materialized(Case("rust", "fixtures/P-rust-story")) as root:
-        contract = json.loads((root / "architecture-contract.json").read_text())
-        component = contract["components"][0]
-        component["packages"] = []
-        component["exact_modules"] = ["inventory.inventory", "inventory.inventory.reservation"]
-        stock = copy.deepcopy(component)
-        stock["id"] = "COMP-STOCK"
-        stock["label"] = "stock"
-        stock["exact_modules"] = ["inventory.inventory.stock"]
-        stock["public"] = []
-        if mounted:
-            inside = copy.deepcopy(contract)
-            inside["components"] = [copy.deepcopy(component), stock]
-            inside["rules"] = []
-            (root / "inside.json").write_text(json.dumps(inside))
-            component["packages"] = ["inventory"]
-            component["exact_modules"] = []
-            component["inside"] = "inside.json"
-        else:
-            contract["components"].append(stock)
-        (root / "architecture-contract.json").write_text(json.dumps(contract))
-        reservation = root / "src/reservation.rs"
+        # v6: a component is a directory with its own node: the module files move into directories.
+        for name in ("reservation", "stock"):
+            (root / "src" / name).mkdir()
+            (root / f"src/{name}.rs").rename(root / f"src/{name}/mod.rs")
+            (root / f"src/{name}/.archkeel.json").write_text(json.dumps(node(name)))
+        commit_tree(root)
+        reservation = root / "src/reservation/mod.rs"
         source = reservation.read_text()
         calls = "".join("    crate::stock::available(available);\n" for _ in range(7))
         reservation.write_text(
@@ -262,7 +250,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
 
         explorer_mcp._query_tools(Server(), snapshot, root)
         assert registered["relations"](args["element"], "out") == answer
-        with _ExplorerServer(snapshot, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        with _ExplorerServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -333,7 +321,8 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     assert (
                         page.evaluate(
                             "[...document.querySelectorAll('#selection-details button')]"
-                            ".filter(b => /^src\\/reservation\\.rs:\\d+$/.test(b.textContent))"
+                            ".filter(b => /^src\\/reservation\\/mod\\.rs:\\d+$/"
+                            ".test(b.textContent))"
                             ".length"
                         )
                         > 5

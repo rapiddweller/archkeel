@@ -1,0 +1,27 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "integration",
+  "responsibilities": [
+    "Use cases against a real store directory."
+  ],
+  "requires": [
+    {
+      "component": "support",
+      "rationale": "Integration tests compare what they read back with the shared builders.",
+      "through": []
+    },
+    {
+      "component": "app",
+      "rationale": "Run the use cases.",
+      "through": [
+        "api.place_order",
+        "api.summarize"
+      ]
+    },
+    {
+      "component": "store",
+      "rationale": "Read the store directory back.",
+      "through": []
+    }
+  ]
+}

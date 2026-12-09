@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::{json, Map, Value};
 
-use crate::{rule_forms, Contract, RuleKind, NODE_SCHEMA};
+use crate::{rule_forms, Contract, RuleKind};
 
 fn properties(value: &mut Value) -> Option<&mut Map<String, Value>> {
     value
@@ -195,12 +195,6 @@ fn document_definitions(defs: &mut Map<String, Value>) -> Option<()> {
     }
     uml_text(defs)?;
     let declarations = properties(defs.get_mut("Declarations")?)?;
-    for name in ["facade_budgets", "coupling_budgets"] {
-        let field = declarations.get_mut(name)?;
-        if let Some(Value::Array(types)) = field.as_object_mut()?.get_mut("type") {
-            types.retain(|kind| kind != "null");
-        }
-    }
     let uml = declarations.get_mut("uml")?;
     *uml = json!({"$ref": "#/$defs/Target"});
     declaration_text(defs)?;
@@ -208,26 +202,6 @@ fn document_definitions(defs: &mut Map<String, Value>) -> Option<()> {
 }
 
 fn declaration_text(defs: &mut Map<String, Value>) -> Option<()> {
-    for (name, fields) in [
-        ("MeasurementBudget", &[][..]),
-        ("FacadeBudget", &["component"][..]),
-        ("CouplingBudget", &["source", "target"][..]),
-    ] {
-        let schema = properties(defs.get_mut(name)?)?;
-        for field in fields {
-            schema
-                .get_mut(*field)?
-                .as_object_mut()?
-                .insert("pattern".into(), json!("\\S"));
-        }
-        let provenance = schema.get_mut("provenance")?.as_object_mut()?;
-        provenance.insert("minItems".into(), json!(1));
-        provenance.insert("uniqueItems".into(), json!(true));
-        provenance
-            .get_mut("items")?
-            .as_object_mut()?
-            .insert("pattern".into(), json!("\\S"));
-    }
     let compat = properties(defs.get_mut("Compat")?)?;
     for name in ["module", "target"] {
         compat.get_mut(name)?.as_object_mut()?.insert(
@@ -370,9 +344,8 @@ fn node_schema(generator: &mut SchemaGenerator) -> Option<Schema> {
     let schema = json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["schema", "id", "responsibilities", "forbidden_responsibilities"],
+        "required": ["id", "responsibilities", "forbidden_responsibilities"],
         "properties": {
-            "schema": {"const": NODE_SCHEMA, "type": "string"},
             "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
             "responsibilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "\\S"}},
             "forbidden_responsibilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "\\S"}},

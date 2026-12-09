@@ -118,9 +118,9 @@ impl<'m> Roots<'m> {
         }
     }
 
-    /// `scan_domains_complete`: the packages (when there are any) and the exact modules.
-    pub fn covers(&self, packages: &[&str], exact: &[&str]) -> bool {
-        (packages.is_empty() || self.covers_packages(packages)) && self.covers_exact(exact)
+    /// `scan_domains_complete`: the exact modules.
+    pub fn covers(&self, exact: &[&str]) -> bool {
+        self.covers_exact(exact)
     }
 }
 

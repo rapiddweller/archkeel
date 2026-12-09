@@ -119,7 +119,7 @@ def studio(
     folder: Path, snapshot: Path, width: int = 1440, height: int = 900
 ) -> Iterator[tuple[Browser, str]]:
     """A running Studio server and a Chrome at the given size."""
-    with _ExplorerServer(snapshot, folder, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, folder, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(folder / "profile", width=width, height=height) as page:
@@ -237,7 +237,7 @@ def marker_6_documents() -> dict[str, Row]:
                             "parameters": [
                                 {"name": "cursor", "type": {"optional": "text"}},
                                 {"name": "level", "type": "Level"},
-                                {"name": "limit", "type": "int", "omittable": True},
+                                {"name": "limit", "type": "integer", "omittable": True},
                             ],
                             "returns": "bool",
                         },
@@ -251,7 +251,7 @@ def marker_6_documents() -> dict[str, Row]:
             {
                 "kind": "enumeration",
                 "name": "Level",
-                "values": ["Low", {"name": "High", "fields": [{"name": "by", "type": "int"}]}],
+                "values": ["Low", {"name": "High", "fields": [{"name": "by", "type": "integer"}]}],
             },
         ],
     }

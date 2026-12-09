@@ -6,7 +6,8 @@
 
 use std::io::{Read, Write};
 
-use archkeel_contract::{Contract, ParsedContract};
+use archkeel_contract::testing::{shop_rule, shop_with, tree};
+use archkeel_contract::Contract;
 use archkeel_model::{Graph, ModelTree, Producer, Reason, Settings};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
@@ -28,28 +29,21 @@ pub(crate) fn read_json(path: &str) -> Value {
     serde_json::from_str(&text).unwrap_or(Value::Null)
 }
 
-/// The H-typescript contract with only the rules `keep`.
+/// The shop contract with only the rules `keep`.
 pub(crate) fn contract(keep: &[&str]) -> Contract {
     parsed(keep, Vec::new()).unwrap()
 }
 
-/// The H-typescript contract with only the rules `keep`, then the rules `extra`.
+/// The shop contract with only the rules `keep`, then the rules `extra`.
 pub(crate) fn parsed(keep: &[&str], extra: Vec<Value>) -> Option<Contract> {
-    let mut value = read_json("fixtures/H-typescript/architecture-contract.json");
-    let rules: Vec<Value> = value["rules"]
-        .as_array()
-        .map(|rules| {
-            let kept = rules
-                .iter()
-                .filter(|r| keep.iter().any(|id| r["id"] == *id));
-            kept.cloned().chain(extra).collect()
-        })
-        .unwrap_or_default();
-    value["rules"] = json!(rules);
-    match archkeel_contract::parse(value.to_string().as_bytes()) {
-        Ok(ParsedContract::Complete(contract)) => Some(contract),
-        _ => None,
-    }
+    let rules = keep
+        .iter()
+        .filter_map(|id| shop_rule(id))
+        .chain(extra)
+        .collect();
+    tree(&shop_with(rules))
+        .ok()
+        .map(|tree| tree.comparison().clone())
 }
 
 /// The H-typescript reply as the store accepts it.
@@ -99,7 +93,7 @@ pub(crate) fn model_of(
     } else {
         settings
     };
-    ModelTree::of(
+    ModelTree::of_directories(
         contract,
         Graph::derive(reply, settings).unwrap(),
         archkeel_eval::static_serving(contract),

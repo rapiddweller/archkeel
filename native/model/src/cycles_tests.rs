@@ -15,7 +15,7 @@ use crate::topology::tests::{file, import};
 use crate::topology::{modules, packages};
 
 fn cycles_of(files: &[FileFact], imports: &[Import]) -> Vec<Cycle> {
-    let (module_edges, package_edges) = both(files, imports, "shop");
+    let (module_edges, package_edges) = both(files, imports, &shop());
     let (module_table, package_table) = tables(files).unwrap();
     let module_measured = modules(&module_table, &module_edges, &[]);
     let package_measured = packages(&package_table, &package_edges);
@@ -196,4 +196,9 @@ fn a_module_cycle_backs_only_a_package_cycle_of_its_own_packages() {
     let module = id("module", &["shop.a.x", "shop.b.y"]);
     assert_eq!(backed(&["shop.a", "shop.b"]), Some(vec![module]));
     assert_eq!(backed(&["shop.c", "shop.d"]), Some(Vec::new()));
+}
+
+/// The settings of the namespace `shop`.
+fn shop() -> crate::settings::Settings {
+    crate::settings::Settings::new("shop".to_owned(), String::new(), Vec::new())
 }

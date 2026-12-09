@@ -4,7 +4,7 @@
 """Bind a scan frame to its files and request identity. This module reads no rules.
 
 It also names the one project root of a command (`ProjectRoot`, AD-735, AD-776): `init`, the
-draft step, the configuration reason, the baseline file and the scan request use the same folder.
+draft step, the configuration reason and the scan request use the same folder.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from typing import Final
 
 from .core_json import RequestMismatch, as_object, as_text, as_texts
 
@@ -47,6 +48,7 @@ def _work_tree_top(path: Path) -> Path | None:
 
 
 _CONFIG = "archkeel.toml"
+_DEFAULT_TSCONFIG = "tsconfig.json"
 
 
 class RootMode(StrEnum):
@@ -65,7 +67,7 @@ class RootMode(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ProjectRoot:
-    """The folder that holds the configuration and the baseline files, and that the core scans,
+    """The folder that holds the configuration, and that the core scans,
     and the configuration as a POSIX path below it."""
 
     path: Path
@@ -141,6 +143,16 @@ class ProjectRoot:
             root = self.path.relative_to(here)
         return str(root), str(root / self.config)
 
+    def tsconfig(self) -> str:
+        """The `[scan] tsconfig` of the configuration (`config.rs`), or its default."""
+        # Binding owns TOML configuration reads (SHELL-ONLY-BINDING-READS-CONFIGURATION).
+        try:
+            scan = parse_scan_toml((self.path / self.config).read_bytes()).get("scan")
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+            return _DEFAULT_TSCONFIG
+        value = scan.get("tsconfig") if isinstance(scan, dict) else None
+        return value if isinstance(value, str) and value else _DEFAULT_TSCONFIG
+
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:
     """Read the same single optional UTF-8 BOM as the core."""
@@ -193,6 +205,9 @@ def request_started_ns() -> int:
         time.sleep(0.0002)
 
 
+CONTRACT_FILE: Final = ".archkeel.json"
+
+
 def bind_request(
     frame: Mapping[str, object], request: Mapping[str, object], derived: str, started_ns: int | None
 ) -> None:
@@ -220,8 +235,8 @@ def bind_request(
         # AD-616: a system document is the contract of a system run; the core names its digest.
         reference, payload = config.relative_to(root).as_posix(), raw
     else:
-        scan = as_object(parse_scan_toml(raw).get("scan"), "scan")
-        reference = as_text(scan.get("contract"), "scan.contract")
+        # The contract tree is found from the root: the key `contract` was removed in 5.0.
+        reference = CONTRACT_FILE
         contract = resolve_root(root / reference, strict=True)
         if not contract.is_relative_to(root):
             raise RequestMismatch("the contract leaves the requested root")

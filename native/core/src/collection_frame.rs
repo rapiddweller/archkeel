@@ -181,10 +181,8 @@ fn observed(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
     (!section.is_empty()).then_some(section)
 }
 
-/// Eval's verdict and scope, also used to decide the system.
+/// The coverage that a verification run binds to its frame.
 pub(crate) struct Verification {
-    pub(crate) status: archkeel_report::Status,
-    pub(crate) scope: Result<(), String>,
     pub(crate) coverage: Vec<ScopedCoverage>,
 }
 
@@ -210,10 +208,6 @@ impl Verification {
         collect: &Option<Collect>,
         part: Option<&str>,
     ) -> Self {
-        let scope = match ruling.scope() {
-            archkeel_report::RunScope::Complete => Ok(()),
-            archkeel_report::RunScope::Open(reason) => Err(reason.to_string()),
-        };
         let coverage = match (reply, collect) {
             (Some(reply), Some(Collect::Derived { request, .. })) => {
                 let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
@@ -222,11 +216,7 @@ impl Verification {
             }
             _ => Vec::new(),
         };
-        Self {
-            status: ruling.status(),
-            scope,
-            coverage,
-        }
+        Self { coverage }
     }
 }
 
@@ -247,7 +237,7 @@ pub(crate) struct Discovered {
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
-pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, String> {
+pub(crate) fn discovered(scanned: &Scanned) -> Result<Answered, String> {
     let reply = &scanned.reply;
     let frame = serde_json::to_value(Discovered {
         protocol: "archkeel-core-frame-2",
@@ -267,10 +257,8 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
     let Value::Object(frame) = frame else {
         return Err("Discovery did not produce a frame object".to_owned());
     };
-    let html = html.then(|| archkeel_report::page(&frame));
     Ok(Answered {
         frame,
-        html,
         names_a_gap: false,
         timings: Some(Phases {
             prepare: scanned.prepared,

@@ -10,19 +10,34 @@ use super::*;
 #[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
 fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {
     let root = fixture_repository("compiler-topology", "P-rust-story");
-    let path = root.join("architecture-contract.json");
-    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let components = contract["components"].as_array_mut().unwrap();
-    components[0]["packages"] = json!([]);
-    components[0]["exact_modules"] =
-        json!(["inventory.inventory", "inventory.inventory.reservation"]);
-    let mut stock = components[0].clone();
-    stock["id"] = json!("COMP-STOCK");
-    stock["label"] = json!("stock");
-    stock["exact_modules"] = json!(["inventory.inventory.stock"]);
-    stock["public"] = json!([]);
-    components.push(stock);
-    fs::write(path, contract.to_string()).unwrap();
+    // v6: a component is a directory with its own node, so the module files move into directories.
+    for name in ["reservation", "stock"] {
+        let directory = root.join("src").join(name);
+        fs::create_dir(&directory).unwrap();
+        fs::rename(
+            root.join(format!("src/{name}.rs")),
+            directory.join("mod.rs"),
+        )
+        .unwrap();
+        let node = json!({
+            "schema": "archkeel-contract-6", "id": name, "responsibilities": ["Own this directory."]
+        });
+        fs::write(directory.join(".archkeel.json"), node.to_string()).unwrap();
+    }
+    for args in [
+        vec!["add", "-A"],
+        vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "directories",
+        ],
+    ] {
+        assert!(git_at(&root).args(args).status().unwrap().success());
+    }
 
     let mut request = request(&root);
     request["topology"] = json!(true);
@@ -73,7 +88,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
     let inventory = &approved["windows"]["WINDOWS-ACCEPTED"][0];
     assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
     assert_eq!(inventory["component"]["kind"], "assigned");
-    assert_eq!(inventory["component"]["component_id"], "COMP-SERVICE");
+    assert_eq!(inventory["component"]["component_id"], "service");
     assert!(inventory.get("approval").is_none());
     assert_eq!(
         inventory["rejected_approvals"][0],
@@ -87,7 +102,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
         .iter()
         .any(|gap| gap["id"] == origin["id"]));
 
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["declarations"]["window_patterns"][0]["entry_digest"] = json!("0".repeat(64));
     fs::write(&path, contract.to_string()).unwrap();
@@ -96,7 +111,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
     let finding = &rejected["details"]["WINDOWS-ACCEPTED"][0];
     assert_eq!(rejected["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
     assert_eq!(finding["window_id"], inventory["id"]);
-    assert_eq!(finding["source_component"], "COMP-SERVICE");
+    assert_eq!(finding["source_component"], "service");
     assert_eq!(
         finding["source_component"],
         inventory["component"]["component_id"]
@@ -222,4 +237,24 @@ fn an_observed_rust_failure_does_not_publish_a_pass_premise() {
     assert_eq!(finding["evidence"], json!(["EVD-16509ae02c1b203b"]));
     assert_eq!(finding["evidence_origin"], "observed");
     assert!(frame["premises"].get(rule).is_none());
+}
+
+/// A single scan names no part: the frame of one part carries no `part` key in any row (the rows of a system run do).
+#[test]
+fn a_single_part_frame_has_no_part_key() {
+    let root = fixture_repository("single-part-untagged", "Q-approved-window");
+    let mut request = request(&root);
+    request["explorer"] = json!(true);
+    request["topology"] = json!(true);
+    let (frame, _) = frame(&request);
+    assert_eq!(frame["outcome"], "completed");
+    assert!(!frame["explorer"].as_array().unwrap().is_empty());
+    assert!(!frame["coverage"].as_array().unwrap().is_empty());
+    // The coverage row keeps its old `"part": null`; no row names a part.
+    let text = frame.to_string();
+    assert!(
+        !text.contains("\"part\":\""),
+        "a single part is tagged: {text}"
+    );
+    assert_eq!(frame["coverage"][0]["part"], Value::Null);
 }

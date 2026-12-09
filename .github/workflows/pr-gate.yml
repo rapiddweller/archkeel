@@ -161,6 +161,10 @@ jobs:
           key: ${{ steps.selfscan.outputs.prefix }}pr-${{ github.sha }}
           restore-keys: ${{ steps.selfscan.outputs.prefix }}
 
+      - name: Install locked Studio dependencies for self-check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm ci --prefix studio --ignore-scripts --no-audit --no-fund
+
       - name: Check the system and the rule catalog
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
@@ -229,6 +233,13 @@ jobs:
     with:
       base: ${{ github.event.pull_request.base.sha || inputs.base }}
 
+  # The installed-wheel workflow (browser, MCP, CLI) on the macOS arm64 wheel that this run builds
+  # from the commit under test: the checked-out merge commit, as the other jobs read it.
+  wheel-e2e:
+    uses: ./.github/workflows/native-wheels.yml
+    with:
+      macos_arm64_only: true
+
   windows-native:
     name: Windows native type check
     runs-on: windows-latest
@@ -283,7 +294,7 @@ jobs:
 
   pr-gate:
     name: PR gate
-    needs: [base, area-checks, windows-native]
+    needs: [base, area-checks, windows-native, wheel-e2e]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -12,7 +12,6 @@ receiver the scan does not know are UNKNOWN, never PASS.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -171,10 +170,6 @@ def _run(root: Path, binary: Path, files: dict[str, str], parts: tuple[dict[str,
         rule("ASSIGNED", "complete_assignment", source="native"),
     )
     repository(root, binary, files, parts, rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.14.0"
-    path.write_text(json.dumps(contract, indent=2))
     commit_tree(root)
     _rustc_accepts(root)
     result = validate(root)
@@ -251,6 +246,11 @@ def test_a_glob_keeps_both_trait_call_positions(
             if text.startswith("touch()", column):
                 identity = f"{child}\x1f{line}\x1f{line}\x1f{column}"
                 evidence = f"EVD-{sha256(identity.encode()).hexdigest()[:16]}"
-                expected[evidence] = {"path": child, "line": line}
+                expected[evidence] = {
+                    "path": child,
+                    "line": line,
+                    "column": column,
+                    "end_line": line,
+                }
     assert len(expected) == 2
     assert {evidence: locations.get(evidence) for evidence in expected} == expected

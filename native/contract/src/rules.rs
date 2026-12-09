@@ -2,20 +2,19 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The rule kind, the version gates of the rule features and the parser of each kind.
+//! The rule kind and the parser of each kind.
 
 use crate::construct::forbidden_construct;
 use crate::dependency::{external_dependency_scope, forbidden_dependency};
 use crate::error::{invalid, ErrorKind, ParseError, Parsed};
-use crate::json::{field, has, Json};
+use crate::json::{field, Json};
 use crate::model::RuleKind;
 use crate::read::object;
 use crate::rule::Rule;
 use crate::structure::{
     complete_requires, interface_boundary, layer_order, no_component_cycles, root_layout,
-    sibling_isolation, source_rule,
+    sibling_isolation, signature_conformity, source_rule,
 };
-use crate::version::{supports, ContractVersion, Feature};
 use crate::words::value_of;
 
 /// `_rule_kind`.
@@ -61,88 +60,6 @@ fn retired_rule_hint(word: &str) -> Option<&'static str> {
     })
 }
 
-/// A rule kind that needs a feature, and the message when the version lacks it.
-pub(crate) const KIND_GATES: [(RuleKind, Feature, &str); 3] = [
-    (
-        RuleKind::FileSize,
-        Feature::FileSize,
-        "file_size requires contract schema_version 3.26.0",
-    ),
-    (
-        RuleKind::LayerOrder,
-        Feature::Layers,
-        "layer_order requires contract schema_version 2.3.0",
-    ),
-    (
-        RuleKind::UnusedPublic,
-        Feature::UnusedPublic,
-        "unused_public requires contract schema_version 3.16.0",
-    ),
-];
-
-/// A rule field that needs a feature, whatever the kind of the rule.
-pub(crate) const FIELD_GATES: [(&str, Feature, &str); 7] = [
-    (
-        "indirect",
-        Feature::IndirectDependency,
-        "indirect requires contract schema_version 3.21.0",
-    ),
-    (
-        "source_symbol_only",
-        Feature::SourceSymbolOnly,
-        "source_symbol_only requires contract schema_version 3.19.0",
-    ),
-    (
-        "selector",
-        Feature::ConstructSelector,
-        "construct selectors require contract schema_version 3.11.0",
-    ),
-    (
-        "source_match",
-        Feature::ModuleSelectors,
-        "dependency module selectors require contract schema_version 3.4.0",
-    ),
-    (
-        "target_match",
-        Feature::ModuleSelectors,
-        "dependency module selectors require contract schema_version 3.4.0",
-    ),
-    (
-        "target_kind",
-        Feature::ImportNamespaces,
-        "import namespace targets require contract schema_version 3.5.0",
-    ),
-    (
-        "module_object_grants",
-        Feature::ModuleObjectGrants,
-        "module_object_grants require contract schema_version 3.6.0",
-    ),
-];
-
-/// The version gates that Python checks after the kinds and before it parses a rule.
-pub(crate) fn check_rule_features(
-    version: ContractVersion,
-    rules: &[Json],
-    kinds: &[RuleKind],
-) -> Parsed<()> {
-    for (kind, feature, message) in KIND_GATES {
-        if !supports(version, feature) && kinds.contains(&kind) {
-            return Err(invalid(message));
-        }
-    }
-    for (key, feature, message) in FIELD_GATES {
-        if supports(version, feature) {
-            continue;
-        }
-        for (index, raw) in rules.iter().enumerate() {
-            if has(object(raw, &format!("rules[{index}]"))?, key) {
-                return Err(invalid(message));
-            }
-        }
-    }
-    Ok(())
-}
-
 macro_rules! rule_parsers {
     ($raw:ident, $label:ident, $kind:ident; $($variant:ident => $parse:expr),+ $(,)?) => {
         /// The kinds accepted by the parser, in catalogue order.
@@ -172,4 +89,5 @@ rule_parsers! {
     InterfaceBoundary => interface_boundary(raw, label).map(Rule::InterfaceBoundary),
     SiblingIsolation => sibling_isolation(raw, label).map(Rule::SiblingIsolation),
     UnusedPublic => crate::unused_public::unused_public(raw, label).map(Rule::UnusedPublic),
+    SignatureConformity => signature_conformity(raw, label).map(Rule::SignatureConformity),
 }

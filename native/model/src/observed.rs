@@ -89,6 +89,13 @@ impl Observed {
         &self.dynamic_imports
     }
 
+    /// Each gap of this profile that names its effect (AD-564).
+    pub fn effects(&self) -> impl Iterator<Item = (&str, &archkeel_facts::data::GapEffect)> {
+        self.effect_gaps
+            .iter()
+            .map(|gap| (gap.id.as_str(), &gap.effect))
+    }
+
     /// The observed source, target and gap ID of each unresolved pair.
     pub fn observed_pairs(&self) -> impl Iterator<Item = (&str, &str, &str)> {
         self.pair_gaps

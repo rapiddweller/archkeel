@@ -37,13 +37,14 @@ def test_validate_writes_the_phases_and_the_output_stays_the_same(
     assert sum(seconds) <= document["core_seconds"] + 1e-5
 
 
-def test_report_writes_the_page_and_the_phases(built: Path, tmp_path: Path) -> None:
+def test_report_writes_the_frame_and_the_phases(built: Path, tmp_path: Path) -> None:
     binary = built / f"archkeel-core{SUFFIX}"
-    page, target = tmp_path / "report.html", tmp_path / "timings.json"
+    page, target = tmp_path / "report.json", tmp_path / "timings.json"
     with case_root(HONEST) as root:
         done = command(binary, root, "--output", str(page), "--timings", str(target), verb="report")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert page.read_text(encoding="utf-8").startswith("<!doctype html>")
+    # The HTML page is retired (678a1777c): `--output` writes the frame that the core decided.
+    assert json.loads(page.read_text(encoding="utf-8"))["mode"] == "verification"
     assert _timings(target)["phases"]["render"] > 0
 
 

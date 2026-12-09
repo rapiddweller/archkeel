@@ -4,51 +4,27 @@
 
 //! Walks the syntax of a module and records import hazards.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::mem::take;
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprContext, ModModule, Stmt};
-use ruff_text_size::{Ranged, TextRange, TextSize};
+use ruff_python_ast::{Expr, ExprContext, Stmt};
+use ruff_text_size::Ranged;
 
 use crate::parse::Unread;
 
-use super::super::bound::Bound;
 use super::super::hazards_names::{
-    self as names, above, attribute_trojan_horse, first_hazard, hazard, module_hazard,
-    BUILTIN_TROJAN_HORSES, DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
+    above, attribute_trojan_horse, first_hazard, hazard, module_hazard, BUILTIN_TROJAN_HORSES,
+    DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
 };
-use super::super::literal::{Loader, Proof};
+use super::super::literal::Loader;
 use super::super::module_scopes::{Kind, Scope};
 use super::bind::imported;
-use super::reexport::Reexports;
-use super::trojan_horse::Site;
-use super::{annotation, bind, comprehension, namespace, reexport, reflect, trojan_horse};
+use super::{annotation, comprehension, namespace, reexport, reflect, trojan_horse};
 
-pub(super) struct Walk<'r> {
-    reexports: &'r Reexports,
-    annotation: bool,
-    strings: annotation::Strings,
-    pub(super) found: Vec<Site>,
-    bound: &'r HashMap<String, Vec<String>>,
-    file_config_local_end: Option<TextSize>,
-    uncertain_code: bool,
-    class_body: bool,
-    proof: Proof,
-    loader_scopes: Vec<Scope>,
-    // Class namespaces are skipped by nested function and comprehension lookups.
-    locals: Vec<(HashSet<String>, HashSet<String>, bool)>,
-    getattr_bound: bool,
-    rebound_loaders: [(Loader, Option<TextSize>); Loader::ALL.len()],
-    /// The names of the classes and functions that hold the walk, outermost first.
-    scope: super::super::statement::ItemPath,
-    /// The ranges of the calls that hold the walk, outermost first (AD-1480).
-    calls: Vec<TextRange>,
-    /// The ranges of the statements that hold the walk, outermost first (AD-1480).
-    stmts: Vec<TextRange>,
-    /// The names that the file assigns from `code` or from an attribute `code` (#1520).
-    code_aliases: HashSet<String>,
-}
+#[path = "hazards_walk_state.rs"]
+mod state;
+pub(super) use state::Walk;
 
 impl Walk<'_> {
     fn lambda(&mut self, node: &ruff_python_ast::ExprLambda) {
@@ -65,59 +41,6 @@ impl Walk<'_> {
         self.visit_expr(&node.body);
         self.loader_scopes.pop();
         self.locals.pop();
-    }
-
-    fn push(&mut self, kind: &'static str, detail: &str, node: &impl Ranged) {
-        let trojan_horse = trojan_horse::form(kind, detail);
-        self.add(kind, detail, node, trojan_horse);
-    }
-
-    fn push_text(&mut self, kind: &'static str, detail: &str, node: &impl Ranged) {
-        self.add(kind, detail, node, None);
-    }
-
-    fn add(
-        &mut self,
-        kind: &'static str,
-        detail: &str,
-        node: &impl Ranged,
-        trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
-    ) {
-        let enclosing = self.calls.last().or(self.stmts.last()).copied();
-        self.found.push(Site {
-            kind,
-            detail: detail.to_owned(),
-            range: node.range(),
-            statement: Some(enclosing.unwrap_or_else(|| node.range())),
-            trojan_horse,
-            scope: trojan_horse::Scope::Named(self.scope.snapshot()),
-            binding: None,
-            namespace: None,
-        });
-    }
-
-    fn origins(&self, name: &str) -> Vec<String> {
-        if name == "code"
-            && !self.uncertain_code
-            && !self.class_body
-            && !self.bound.contains_key(name)
-        {
-            return Vec::new();
-        }
-        self.bound
-            .get(name)
-            .cloned()
-            .unwrap_or_else(|| vec![name.to_owned()])
-    }
-    fn push_import(&mut self, kind: &'static str, name: &str, stmt: &Stmt) {
-        self.push(kind, name, stmt);
-        if let Some(site) = self.found.last_mut() {
-            site.binding = bind::local_of(stmt, name);
-        }
-    }
-
-    fn local(&self, id: &str) -> bool {
-        names::local(self.bound, &self.locals, id)
     }
 
     /// `getattr(name, "attr")` and `getattr(name, "attr", default)` with a literal attribute that
@@ -163,21 +86,6 @@ impl Walk<'_> {
         }
         args.iter().skip(2).for_each(|item| self.visit_expr(item));
         true
-    }
-
-    fn loader_module(&self, name: &str, loader: Loader) -> bool {
-        !self.local(name)
-            && self.origins(name).iter().any(|origin| {
-                origin == loader.module()
-                    || (loader == Loader::DunderImport && origin == "__builtins__")
-            })
-    }
-
-    fn loader_attribute_without_origin(&self, base: &Expr, attribute: &str) -> bool {
-        Loader::ALL.into_iter().any(|loader| {
-            attribute == loader.member()
-                && !matches!(base, Expr::Name(root) if self.loader_module(root.id.as_str(), loader))
-        })
     }
 
     fn name(&mut self, id: &str, expr: &Expr) {
@@ -355,41 +263,7 @@ impl Walk<'_> {
     }
 }
 
-impl<'r> Walk<'r> {
-    pub(super) fn new(
-        tree: &ModModule,
-        proof: Proof,
-        reexports: &'r Reexports,
-        bound: &'r HashMap<String, Vec<String>>,
-        module_bindings: &Bound,
-    ) -> Self {
-        Self {
-            found: Vec::new(),
-            bound,
-            file_config_local_end: module_bindings
-                .local_callable_end(&tree.body, names::FILE_CONFIG_MEMBER),
-            uncertain_code: module_bindings.opaque || reflect::deleted_code(tree),
-            class_body: false,
-            proof,
-            loader_scopes: vec![Scope::of(Kind::Module, &tree.body, None)],
-            locals: Vec::new(),
-            getattr_bound: !module_bindings.unbound("getattr"),
-            rebound_loaders: Loader::ALL.map(|loader| {
-                (
-                    loader,
-                    module_bindings.local_callable_end(&tree.body, loader.member()),
-                )
-            }),
-            scope: Default::default(),
-            calls: Vec::new(),
-            stmts: Vec::new(),
-            code_aliases: reflect::code_aliases(tree),
-            reexports,
-            annotation: false,
-            strings: annotation::Strings::of(tree),
-        }
-    }
-
+impl Walk<'_> {
     fn statement(&mut self, stmt: &Stmt) {
         if annotation::writes_annotations(stmt) {
             self.push_text(DYNAMIC, "__annotations__", stmt);

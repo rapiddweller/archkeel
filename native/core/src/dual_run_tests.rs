@@ -12,27 +12,27 @@ use super::{answer, hex};
 use crate::contract::RunTree;
 use crate::dual_run::{ReplyInput, Run, Shared};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
-use crate::engine::tests::{golden_import_contract, golden_profile, golden_reply};
+use crate::engine::tests::{
+    golden_profile, golden_reply, no_rules_contract, node_texts, shop_nodes, Nodes,
+};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
     request_with(&import_level_contract(), reply, sections)
 }
 
-fn request_with(contract: &str, reply: Option<&[u8]>, sections: &[&str]) -> Value {
+fn request_with(contract: &Nodes, reply: Option<&[u8]>, sections: &[&str]) -> Value {
     json!({
-        "protocol": "archkeel-dual-run-5",
+        "protocol": "archkeel-dual-run-6",
         "case": "c",
         "root": "/r",
         "config": "archkeel.toml",
-        "baseline": null,
         "collector_argv": null,
-        "contracts": {"architecture-contract.json": contract},
+        "contracts": node_texts(contract),
         "reply": reply.map(|bytes| json!({"hex": bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()})),
         "sections": sections,
         "namespace": "shop",
         "profile": golden_profile(),
         "standard_library": [],
-        "insides": [],
         "roots": ["src"],
     })
 }
@@ -53,7 +53,8 @@ fn the_frame_shows_what_the_core_read_and_decides_the_s1_kinds() {
         Some(&reply),
         &["metrics", "evidence", "violations"],
     ));
-    let contract: Value = serde_json::from_str(&import_level_contract()).unwrap();
+    let contract: Value =
+        serde_json::from_slice(&import_level_contract()[".archkeel.json"]).unwrap();
     let rule = contract["rules"].as_array().unwrap().first().unwrap();
     assert_eq!(
         got["rule_rationales"][rule["id"].as_str().unwrap()],
@@ -122,8 +123,8 @@ fn a_collector_argv_above_its_limit_is_refused_by_name() {
 fn a_frame_without_rules_is_unknown_even_with_a_complete_scope() {
     let reply = golden_reply();
     let mut empty = request(Some(&reply), &[]);
-    let contract = r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#;
-    empty["contracts"] = json!({"architecture-contract.json": contract});
+    let contract = node_texts(&no_rules_contract());
+    empty["contracts"] = contract.clone();
     let got = frame(&empty);
     assert_eq!(
         (got["status"].clone(), got["scope"].clone()),
@@ -142,7 +143,7 @@ fn a_frame_without_rules_is_unknown_even_with_a_complete_scope() {
         "incomplete scope: the reply does not come from the bundled collector, and the collector pin is not verified by the core"
     );
     let mut absent = request(None, &[]);
-    absent["contracts"] = json!({"architecture-contract.json": contract});
+    absent["contracts"] = contract;
     assert_eq!(frame(&absent)["status"], "UNKNOWN");
 }
 
@@ -187,7 +188,7 @@ fn a_frame_with_an_unsupported_or_refused_part_names_a_gap() {
     let reply = golden_reply();
     assert!(names_a_gap(&request(Some(&reply), &["modules"])));
     let mut invalid = request(Some(&reply), &[]);
-    invalid["contracts"] = json!({"architecture-contract.json": "not a contract"});
+    invalid["contracts"] = json!({".archkeel.json": "not a contract"});
     assert!(names_a_gap(&invalid));
     assert!(frame(&invalid)["self_test"]["contract"]["refused"].is_string());
     let truncated = request(Some(&reply[..reply.len() / 2]), &[]);
@@ -196,16 +197,15 @@ fn a_frame_with_an_unsupported_or_refused_part_names_a_gap() {
 }
 
 #[test]
-fn a_request_with_a_baseline_is_refused_by_name() {
+fn a_request_with_a_baseline_is_refused_by_the_unknown_field() {
+    // The baseline is retired: its key is no field of the request, so the request is refused by name.
     let reply = golden_reply();
     let mut with_baseline = request(Some(&reply), &["violations"]);
     with_baseline["baseline"] = json!("baseline.json");
-    assert!(names_a_gap(&with_baseline));
-    let got = frame(&with_baseline);
-    assert_eq!(
-        got["unsupported"]["rules"],
-        "unsupported: the baseline of the request: no slice reads it yet"
-    );
+    let error = answer(with_baseline.to_string().as_bytes())
+        .err()
+        .unwrap_or_default();
+    assert!(error.contains("unknown field `baseline`"), "{error}");
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn the_sections_of_slice_s3_need_no_contract_that_the_core_can_use() {
         "violations",
     ];
     let mut value = request(Some(&reply), &sections);
-    value["contracts"] = json!({"architecture-contract.json": "{not a contract"});
+    value["contracts"] = json!({".archkeel.json": "{not a contract"});
     let got = frame(&value);
     for section in ["dependency_edges", "modules", "packages", "cycles"] {
         assert!(got["sections"][section].is_array(), "{section}");
@@ -279,59 +279,6 @@ fn the_sections_of_slice_s3_need_no_contract_that_the_core_can_use() {
     );
 }
 
-fn hex_of(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-const MOUNTING: &str = r#"{"schema_version": "3.14.0", "rules": [], "components": [{"id": "C-a",
-  "label": "a", "packages": ["p.a"], "responsibilities": ["Own a."],
-  "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "a.json"}]}"#;
-const LEAF: &[u8] = br#"{"schema_version": "3.14.0", "components": [], "rules": []}"#;
-
-#[test]
-fn a_tree_names_its_missing_paths_and_assembles_from_the_inside_files_of_the_request() {
-    let mut first = request(None, &[]);
-    first["contracts"] = json!({"architecture-contract.json": MOUNTING});
-    let got = frame(&first);
-    assert_eq!(got["self_test"]["contract"], json!({"missing": ["a.json"]}));
-    assert!(got["unsupported"]["rules"]
-        .as_str()
-        .is_some_and(|text| text.ends_with("not sent: a.json")));
-    assert!(names_a_gap(&first));
-    let mut second = first.clone();
-    second["insides"] = json!([{"reference": "a.json", "identity": "a.json", "hex": hex_of(LEAF)}]);
-    let got = frame(&second);
-    assert_eq!(got["self_test"]["contract"], json!({"rules": {}}));
-}
-
-#[test]
-fn bad_hex_is_unreadable_and_too_many_files_or_bytes_are_a_named_refusal() {
-    let mut bad = request(None, &[]);
-    bad["insides"] = json!([{"reference": "a.json", "identity": "a.json", "hex": "zz"}]);
-    assert!(answer(bad.to_string().as_bytes()).is_err());
-    let mut extra = request(None, &[]);
-    extra["insides"] = json!([{"reference": "a", "identity": "a", "hex": "", "more": 1}]);
-    assert!(answer(extra.to_string().as_bytes()).is_err());
-    // A bound breach is a named refusal of the contract (exit 3), not an unreadable request.
-    let mut many = request(None, &[]);
-    let one = json!({"reference": "a.json", "identity": "a.json", "hex": ""});
-    many["insides"] = Value::Array(vec![one; crate::contract::MAX_INSIDE_FILES + 1]);
-    let refused = frame(&many)["self_test"]["contract"]["refused"].clone();
-    let text = refused.as_str().unwrap_or_default();
-    assert!(
-        text.contains("inside contracts; the core reads at most"),
-        "{refused}"
-    );
-    assert!(names_a_gap(&many));
-    let mut large = request(None, &[]);
-    let digits = "20".repeat(crate::contract::MAX_INSIDE_BYTES + 1);
-    large["insides"] = json!([{"reference": "a.json", "identity": "a.json", "hex": digits}]);
-    let refused = frame(&large)["self_test"]["contract"]["refused"].clone();
-    let text = refused.as_str().unwrap_or_default();
-    assert!(text.contains("bytes; the core reads at most"), "{refused}");
-    assert!(names_a_gap(&large));
-}
-
 #[test]
 fn the_protocol_of_version_2_is_refused_by_name() {
     let mut old = request(None, &[]);
@@ -340,19 +287,20 @@ fn the_protocol_of_version_2_is_refused_by_name() {
     assert_eq!(error, "unknown protocol archkeel-dual-run-2");
 }
 
-/// The H-typescript components with one rule that checks the order of `layers`.
-fn layered_contract(layers: &[&str]) -> String {
-    let mut value = golden_import_contract();
-    value["schema_version"] = json!("2.3.0");
-    if let Some(components) = value["components"].as_array_mut() {
-        for component in components.iter_mut() {
-            component["layer"] = component["label"].clone();
+/// The H-typescript tree with one rule that checks the order of `layers`: each node names the layer of its label.
+fn layered_contract(layers: &[&str]) -> Nodes {
+    shop_nodes(|nodes| {
+        for (path, node) in nodes.iter_mut() {
+            node["layer"] = match *path {
+                "" => json!("app"),
+                "src/domain" => json!("domain"),
+                "src/data" => json!("data"),
+                _ => json!("presentation"),
+            };
         }
-    }
-    value["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
-        "provenance": ["p"], "decided_by": "architect", "layers": layers}]);
-    // A first line with text: the evidence cites line 1.
-    format!("{value}\n")
+        nodes[0].1["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
+            "provenance": ["p"], "decided_by": "architect", "layers": layers}]);
+    })
 }
 
 #[test]
@@ -374,8 +322,8 @@ fn a_layer_row_cites_the_contract_file() {
         .filter(|row| row["kind"] == "layer_order")
         .collect();
     assert_eq!(layer.len(), 4);
-    // `evidence_id("architecture-contract.json", 1, 1, 0)` of `ir/source_records.py`.
-    let evidence = "EVD-6cfe32290010def4";
+    // The evidence of the root node file, line 1.
+    let evidence = archkeel_facts::identity::evidence_id(".archkeel.json", 1, 1, 0);
     assert!(layer
         .iter()
         .all(|row| row["evidence_ids"] == json!([evidence])));
@@ -401,20 +349,15 @@ fn paired_held_failure_empty_and_named_sections_once() {
         git_head: None,
         dirty: None,
     };
-    let prepared = crate::scan_contracts::preflight(
-        &identity,
-        1 << 30,
-        false,
-        false,
-        None::<&fn() -> Duration>,
-    )
-    .unwrap()
-    .unwrap();
+    let prepared =
+        crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
+            .unwrap()
+            .unwrap();
     let scanned = prepared
         .collector
         .collect(None::<&fn() -> Duration>, false)
         .unwrap();
-    let contract = std::fs::read(root.join("architecture-contract.json")).unwrap();
+    let contract = std::fs::read(root.join(".archkeel.json")).unwrap();
     let rule = "RESERVATION-NO-STOCK";
     let mut frames = Vec::new();
     for sections in [vec![], vec![Section::Violations]] {
@@ -423,21 +366,23 @@ fn paired_held_failure_empty_and_named_sections_once() {
         let collector = scanned.collector();
         let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
         let before = archkeel_eval::rule_execution_count();
+        // A v6 tree is read from the directories: each run prepares its own tree.
+        let (tree, _) =
+            crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
+                .unwrap()
+                .unwrap()
+                .contracts;
         let answered = crate::dual_run::run(
             Run {
                 case: "paired-held-sections".to_owned(),
-                path: "architecture-contract.json".to_owned(),
+                path: ".archkeel.json".to_owned(),
                 contract: contract.clone(),
-                tree: RunTree::Supplied(Vec::new()),
+                tree: RunTree::Prepared(Box::new(tree)),
                 reply: ReplyInput::Collected(Box::new(Ok(reply))),
                 sections: sections.clone(),
                 namespace: scanned.namespace.clone(),
                 roots: scanned.roots.clone(),
-                baseline: false,
-                accept: None,
                 report: true,
-                html: false,
-                part_of: None,
                 fixed_runtime_load: None,
                 topology: false,
                 explorer: false,
@@ -448,6 +393,8 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 sdk_libraries: Vec::new(),
                 scope_hold: None,
                 entry_points: None,
+                part_id: None,
+                others: Vec::new(),
             },
             None::<&fn() -> Duration>,
         )
@@ -481,4 +428,63 @@ fn paired_held_failure_empty_and_named_sections_once() {
     assert_eq!(frames[0]["rules"][rule], frames[1]["rules"][rule]);
     assert_eq!(frames[0]["rule_holds"][rule], frames[1]["rule_holds"][rule]);
     assert_eq!(frames[0]["details"][rule], frames[1]["details"][rule]);
+}
+
+/// A further part whose collector the core does not trust holds the whole system, and the hold names the part.
+#[test]
+fn an_untrusted_part_holds_the_system_and_names_its_id() {
+    use super::{join_parts, Collect, ExtraPart, Rows, Trust};
+    use crate::contract::ContractInput;
+    use archkeel_model::Settings;
+    use std::collections::BTreeMap;
+
+    let reply = archkeel_store::ingest_reply(&golden_reply(), 1 << 30).expect("the golden reply");
+    let request = serde_json::from_value(json!({
+        "protocol_version": "8.0.0",
+        "snapshot": {"root": "/r", "git_head": "head", "dirty": false},
+        "scope": {"roots": ["src"], "namespace": "app"},
+        "resolver": {"language": "python", "phase": "imports"}
+    }))
+    .unwrap();
+    let snapshot =
+        serde_json::from_value(json!({"root": "/r", "git_head": "head", "dirty": false})).unwrap();
+    let untrusted = ExtraPart {
+        id: "beta".to_owned(),
+        namespace: "shop".to_owned(),
+        reply,
+        trust: Trust {
+            settings: Settings::new("shop".to_owned(), golden_profile(), Vec::new()),
+            gap: Some("the reply names another adapter".to_owned()),
+        },
+        roots: vec!["src".to_owned()],
+        snapshot,
+        entry_points: None,
+        collect: Collect::Derived {
+            request,
+            contract_files: BTreeMap::new(),
+            target: None,
+        },
+    };
+    let (mut explorer, mut locations, mut gaps) = (Vec::new(), BTreeMap::new(), Vec::new());
+    let mut rows = Rows {
+        explorer: &mut explorer,
+        locations: &mut locations,
+        gaps: &mut gaps,
+    };
+    let input = ContractInput {
+        path: ".archkeel.json".to_owned(),
+        bytes: b"{}".to_vec(),
+    };
+    let mut engine = crate::engine::Engine::default();
+    let joined = join_parts(
+        &mut engine,
+        vec![untrusted],
+        &mut rows,
+        (&input, false, false),
+    )
+    .unwrap();
+    let gap = joined.gap.expect("the untrusted part holds the system");
+    assert!(gap.starts_with("part beta: "), "{gap}");
+    assert!(gap.contains("the reply names another adapter"), "{gap}");
+    assert_eq!(joined.namespaces, ["shop"]);
 }

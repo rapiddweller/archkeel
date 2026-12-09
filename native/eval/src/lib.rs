@@ -16,7 +16,7 @@
 //! resolved imports with their typed targets, the modules and the owners (AD-372).
 //!
 //! An inside-contract tree (AD-385): each contract of the tree has its own model with the source
-//! domain of its mount, and each rule reads the model of its own contract (`evaluate_tree`).
+//! domain of its mount, and each rule reads the model of its own contract (`evaluate_verification`).
 //!
 //! Slice S5 decides the direction kinds (AD-380): `forbidden_dependency`, `sibling_isolation`,
 //! `complete_requires` and `layer_order`.
@@ -82,7 +82,6 @@ mod external;
 mod file_size;
 mod gap_effects;
 mod hygiene;
-mod hygiene_graph;
 mod hygiene_pairs;
 mod hygiene_refs;
 mod interface;
@@ -90,8 +89,10 @@ mod interface_lifecycle;
 mod interface_written;
 mod layout;
 mod limits;
+mod needed;
 mod pair_reads;
 mod premises;
+mod profiles;
 mod proof;
 mod provider_door;
 mod published;
@@ -104,6 +105,8 @@ mod scope_order;
 mod scope_receipt;
 mod selection;
 mod sides;
+mod signature_annotation;
+mod signature_conformity;
 mod subjects;
 mod uml;
 mod uml_assessment;
@@ -143,9 +146,10 @@ pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, Owners};
 pub use premises::{decide_reach, static_serving};
-pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
+pub use run::{decide_run, Evaluated, RunOutcome, RunRows, RunScope};
 pub use run_proof::{RunGap, RunPass};
 pub use sides::{shape, Direction, Shape};
+pub use signature_annotation::MismatchedSignature;
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, ScopeComplete, Verdict};
@@ -246,17 +250,6 @@ pub fn evaluate_verification<'m>(
     }
 }
 
-/// The outcome of each rule of each contract of a tree: the root rules first, then the rules of
-/// each mount in the order of the walk. Each rule reads the model of its own contract (AD-385).
-pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
-    let scope = proof::Scope::of(tree.root(), Some(tree));
-    tree.models()
-        .flat_map(|model| {
-            evaluate_scanned(model, None, None, &WindowApprovals::decide(model), &scope)
-        })
-        .collect()
-}
-
 #[cfg(feature = "test-rule-count")]
 thread_local! {
     static RULE_EXECUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -306,6 +299,7 @@ fn outcome(
     let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
+        Rule::SignatureConformity(_) => signature_conformity::check(id, model),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
             assignment::check(id, source, model).into()
@@ -433,9 +427,25 @@ mod drop_rule_tests;
 #[cfg(test)]
 #[path = "coverage_tests.rs"]
 mod coverage_tests;
+
+#[cfg(test)]
+#[path = "coverage_matrix_tests.rs"]
+mod coverage_matrix_tests;
+
 #[cfg(test)]
 #[path = "directory_tree_tests.rs"]
 mod directory_tree_tests;
+#[cfg(test)]
+#[path = "namespace_tests.rs"]
+mod namespace_tests;
+
+#[cfg(test)]
+#[path = "join_tests.rs"]
+mod join_tests;
+
+#[cfg(test)]
+#[path = "joined_authority_tests.rs"]
+mod joined_authority_tests;
 #[cfg(test)]
 #[path = "rule_kind_tests.rs"]
 mod rule_kind_tests;
@@ -444,17 +454,13 @@ mod rule_kind_tests;
 mod tree_tests;
 
 #[cfg(test)]
-#[path = "tree_scope_tests.rs"]
-mod tree_scope_tests;
-
-#[cfg(test)]
-#[path = "tree_edge_tests.rs"]
-mod tree_edge_tests;
-
-#[cfg(test)]
 #[path = "dropped_gap_tests.rs"]
 mod dropped_gap_tests;
 
 #[cfg(test)]
 #[path = "scoped_requires_tests.rs"]
 mod scoped_requires_tests;
+
+#[cfg(test)]
+#[path = "evidence_scope_tests.rs"]
+mod evidence_scope_tests;

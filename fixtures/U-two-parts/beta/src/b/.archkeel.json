@@ -1,0 +1,6 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "beta",
+  "responsibilities": ["Own the beta modules."],
+  "requires": [{"component": "alpha", "rationale": "Use it.", "through": [], "modules": ["a.x"]}]
+}

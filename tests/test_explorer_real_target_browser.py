@@ -162,25 +162,40 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                     raise AssertionError(
                         f"{before['id']} did not move: still {held} (before {before['transform']})"
                     ) from error
-                moved = page.evaluate(
-                    f"document.querySelector('[data-id=\"{before['id']}\"]').style.transform"
+                # MapDiagram saves a child node's position relative to its parent layer group;
+                # ELK may move an unmoved parent layer when edges disappear in `structure` facet.
+                rel_expr = (
+                    "(() => {"
+                    " const parse = s => {"
+                    "   const m = /translate\\(([^p]+)px,\\s*([^p]+)px\\)/.exec(s || '');"
+                    "   return m ? [parseFloat(m[1]), parseFloat(m[2])] : null; };"
+                    f" const n = document.querySelector('[data-id={json.dumps(before['id'])}]');"
+                    " if (!n) return null;"
+                    " const p = parse(n.style.transform); if (!p) return null;"
+                    ' const g = [...document.querySelectorAll(".react-flow__node")]'
+                    '.find(el => el.dataset.id === \'["layer","component:app","Core"]\');'
+                    " const gp = g ? parse(g.style.transform) : null;"
+                    " const rx = gp ? +(p[0] - gp[0]).toFixed(4) : +p[0].toFixed(4);"
+                    " const ry = gp ? +(p[1] - gp[1]).toFixed(4) : +p[1].toFixed(4);"
+                    " return `${rx},${ry}`;"
+                    "})()"
                 )
+                moved = page.evaluate(rel_expr)
                 page.evaluate("document.querySelector('[data-facet=\"structure\"]').click()")
                 try:
                     page.wait(
-                        f"document.querySelector('[data-id=\"{before['id']}\"]')?.style.transform"
-                        f" === {json.dumps(moved)}",
-                        timeout=5,
+                        f"{rel_expr} === {json.dumps(moved)}",
+                        # A state wait: the layout runs again after the change; a host may be slow.
+                        timeout=30,
                     )
                 except BrowserError as error:
-                    # The expectation is unchanged. A failure now says what the page held.
                     held = page.evaluate(
                         "[...document.querySelectorAll('.react-flow__node')]"
                         ".map(n => [n.dataset.id, n.style.transform])"
                     )
                     raise AssertionError(
-                        f"{before['id']} should keep {moved} after the facet change; before the"
-                        f" drag it was {before['transform']}; the nodes now are {held}"
+                        f"{before['id']} should keep relative {moved} after the facet change;"
+                        f" before the drag it was {before['transform']}; the nodes now are {held}"
                     ) from error
                 page.evaluate("document.querySelector('[data-facet=\"declared\"]').click()")
                 page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=5)

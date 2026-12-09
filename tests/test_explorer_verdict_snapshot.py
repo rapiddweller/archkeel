@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from core_support import HONEST, case_root, run
 from corpus_support import Case, materialized
+from shop_system import SHOP_PART, shop_alone
 from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plants, _validate, _view
 
 from archkeel import explorer_mcp
@@ -24,6 +25,8 @@ from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity, cache_path, open_snapshot, publish_snapshot
 
+CONFIG = "archkeel.toml"  # the config of the honest corpus project
+
 
 @pytest.mark.usefixtures("studio_assets")
 def test_mutated_snapshot_never_verifies_and_explore_scans_again(
@@ -31,7 +34,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with materialized(Case("shop", SHOP, files=_plants())) as root:
-        project = ProjectRoot.of(root, None)
+        project = ProjectRoot.of(shop_alone(root), SHOP_PART)
         scans = []
 
         def scan(target: ProjectRoot):
@@ -72,7 +75,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 
         explorer_mcp._verdict_tools(Server(), path, root, lambda: current)
         assert registered["verify"]()["exit_code"] != 0
-        with _ExplorerServer(path, root, None, 0, fingerprint=lambda: current) as server:
+        with _ExplorerServer(path, root, 0, fingerprint=lambda: current) as server:
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(server.serve_forever)
                 try:
@@ -95,7 +98,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         assert verdict["status"] == "FAIL" and verdict["freshness"] == "fresh"
         assert query(again, root, "verify", {}, current=current)["exit_code"] != 0
         monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-        code, result = run("validate", "--root", str(root))
+        code, result = run("validate", "--config", SHOP_PART, "--root", str(root))
         assert code == 1 and result["status"] == "FAIL"
     with case_root(HONEST) as root:
         code, result = run("validate", "--root", str(root))
@@ -108,7 +111,7 @@ def test_snapshot_handoff_under_budget_pressure(
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with materialized(Case("shop", SHOP, files=_plants())) as root, ExitStack() as lease:
-        project = ProjectRoot.of(root, None)
+        project = ProjectRoot.of(shop_alone(root), SHOP_PART)
         original = core_explorer._publish
 
         def pressure(path, *args, **kwargs):
@@ -162,9 +165,8 @@ def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule
     with case_root(HONEST) as root:
         source_with_gap = root / "src/b/t.ts"
         source_with_gap.write_text('import "./missing";\n' + source_with_gap.read_text())
-        contract_path = root / "architecture-contract.json"
+        contract_path = root / ".archkeel.json"
         contract = json.loads(contract_path.read_text())
-        contract["schema_version"] = "3.26.0"
         contract["rules"].append(
             {
                 "id": "B-NO-A",
@@ -196,7 +198,7 @@ def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule
         if observed_break:
             source = root / "src/a/a.ts"
             source.write_text(source.read_text() + "export const second = 2;\n")
-        code, result = _validate(release_core, root)
+        code, result = _validate(release_core, root, CONFIG)
         assert result["frame"]["status"] == ("FAIL" if observed_break else "UNKNOWN")
         assert code != 0
         scan = _view(release_core, tmp_path / "cache", root)
@@ -220,7 +222,7 @@ def test_an_implicit_scope_includes_the_test_source_in_both_runs(
     """A test-named file is selected unless the config excludes it."""
     with case_root(HONEST) as root:
         _honest_with_test_file(root)
-        code, result = _validate(release_core, root)
+        code, result = _validate(release_core, root, CONFIG)
         assert result["frame"]["status"] == "FAIL" and code != 0, result["frame"]["rules"]
         assert "src/b/protocol.test.ts" in result["frame"]["coverage"][0]["selected_files"]
         view = _view(release_core, tmp_path / "cache", root).ask("verdict")
@@ -237,7 +239,7 @@ def test_a_stated_test_scope_gives_the_view_the_ruling_of_validate(
     ):
         with case_root(HONEST) as root:
             _honest_with_test_file(root, scope)
-            _, result = _validate(release_core, root)
+            _, result = _validate(release_core, root, CONFIG)
             view = _view(release_core, tmp_path / f"cache-{expected}", root).ask("verdict")
             assert result["frame"]["status"] == view["status"] == expected
             assert result["frame"].get("excluded_sources", []) == excluded
@@ -253,7 +255,7 @@ def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
     with case_root(HONEST) as root:
         (root / "src/b/protocol.ts").write_text('import "../a/a";\n')
         _honest_with_test_file(root, "exclude_test_sources = true\n")
-        code, result = _validate(release_core, root)
+        code, result = _validate(release_core, root, CONFIG)
         view = _view(release_core, tmp_path / "cache-shadow", root).ask("verdict")
         assert code == 1 and result["frame"]["rules"]["REQUIRES"][1] == "FAIL"
         assert result["frame"]["status"] == view["status"] == "FAIL"

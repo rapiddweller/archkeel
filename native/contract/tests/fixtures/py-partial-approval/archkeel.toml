@@ -1,5 +1,0 @@
-[scan]
-language = "python"
-roots = ["src"]
-namespace = "app"
-contract = "architecture-contract.json"

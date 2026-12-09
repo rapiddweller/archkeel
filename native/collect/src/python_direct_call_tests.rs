@@ -97,6 +97,42 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
         Some("invalid direct-call witness")
     );
 }
+/// The paths of the windows in the coverage gaps. The shop is not whole-scan complete before the
+/// planted hazard: `OrderRepository` is named in other modules, so its `self._root = root` is not
+/// proven own state (AD-2260 rules 6 and 10) and stays a window at its site. The direct call does not
+/// depend on that coverage, and the planted hazard adds one window and keeps the other.
+fn window_paths(facts: &archkeel_facts::envelope::Facts) -> Vec<String> {
+    let mut found: Vec<_> = (facts.coverage.gaps.iter())
+        .filter_map(|gap| {
+            gap.data
+                .data()
+                .runtime_site
+                .as_ref()
+                .map(|site| site.path.clone())
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// A reply that is stored and read again keeps its partial scope and the direct call.
+fn assert_saved_keeps_call(
+    partial_reply: &crate::Scanned,
+    baseline: &archkeel_facts::envelope::DirectCall,
+) {
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, partial_reply.reply.reply()).unwrap();
+    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 22).unwrap();
+    assert!(!saved.reply().facts.coverage.full_scope);
+    assert!(saved
+        .reply()
+        .facts
+        .direct_calls
+        .as_ref()
+        .unwrap()
+        .contains(baseline));
+}
+
 #[test]
 fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     use archkeel_facts::envelope::CollectionState;
@@ -104,7 +140,10 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
 
     let root = crate::tests::repository("F-architecture");
     let scan = || {
-        let identity = crate::tests::identity(root.to_str().unwrap());
+        let identity = crate::Identity {
+            config: "shop/archkeel.toml",
+            ..crate::tests::identity(root.to_str().unwrap())
+        };
         let clock = None::<&fn() -> Duration>;
         LanguagePrepared::prepare(&identity, Some(1 << 26), clock, true)
             .unwrap()
@@ -113,7 +152,11 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     };
     let clean = scan();
     let clean = &clean.reply.reply().facts;
-    assert!(clean.coverage.full_scope);
+    assert_eq!(window_paths(clean), ["shop/store/repository.py"]);
+    assert_eq!(
+        clean.coverage.scope_states.unwrap().source_calls,
+        CollectionState::Complete
+    );
     let site = "SITE-6c685729409452dc";
     let baseline = clean
         .direct_calls
@@ -140,18 +183,12 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             .as_ref()
             .is_some_and(|site| site.path == "shop/model/entities.py")
     }));
+    assert_eq!(
+        window_paths(partial),
+        ["shop/model/entities.py", "shop/store/repository.py"],
+    );
     assert!(partial.direct_calls.as_ref().unwrap().contains(baseline));
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    serde_json::to_writer(&mut encoder, partial_reply.reply.reply()).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 22).unwrap();
-    assert!(!saved.reply().facts.coverage.full_scope);
-    assert!(saved
-        .reply()
-        .facts
-        .direct_calls
-        .as_ref()
-        .unwrap()
-        .contains(baseline));
+    assert_saved_keeps_call(&partial_reply, baseline);
     assert!(partial.sections.iter().any(|section| {
         matches!(section, Section::Calls(rows) if rows.iter().any(|row| {
             row.id.as_str() == site && matches!(&row.data, CallFact::Calls(call) if call.expression == "read_option"

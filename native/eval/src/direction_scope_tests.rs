@@ -74,10 +74,7 @@ fn a_dynamic_import_of_a_forbidden_source_holds_the_rule_back() {
 #[test]
 fn an_indirect_rule_reads_a_dynamic_import_of_any_module() {
     // The limit lies outside the source side: only a chain can run through it (AD-1085).
-    let indirect = both(
-        set_rule("DOMAIN-NO-DATA", "indirect", json!(true)),
-        |contract: &mut Value| contract["schema_version"] = json!("3.21.0"),
-    );
+    let indirect = set_rule("DOMAIN-NO-DATA", "indirect", json!(true));
     let outside = dynamic("shop.src.data.local_x2e_ts", Some(false));
     let found = seen("DOMAIN-NO-DATA", indirect, outside, PLAIN);
     assert_eq!(word(found), unknown(not_complete(Cause::DynamicImport)));
@@ -128,17 +125,16 @@ fn a_dynamic_import_of_a_member_holds_the_sibling_rule_back() {
     assert_eq!(word(found), pass());
 }
 
-/// The component `label` plans the module `planned` (a subject without a module of the reply).
+/// A planned component that publishes the modules `planned` (a subject without a module of the reply). v6 plant:
+/// a planned node, because a v6 component has no claim by package.
 fn planned(
-    label: &'static str,
+    _label: &'static str,
     planned: &'static [&'static str],
-) -> impl FnOnce(&mut Value) + Clone {
-    move |c: &mut Value| {
-        let index = c["components"]
-            .as_array()
-            .and_then(|all| all.iter().position(|x| x["label"] == label));
-        if let Some(index) = index {
-            c["components"][index]["planned"] = json!(planned);
+) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |c: &mut Vec<(&'static str, Value)>| {
+        crate::tests::add_planned(c);
+        if let Some((_, node)) = c.last_mut() {
+            node["modules"] = json!(planned);
         }
     }
 }
@@ -170,25 +166,23 @@ fn a_module_in_two_selectors_is_judged_by_each_rule() {
 }
 
 /// The H-typescript contract with layers and a `layer_order` rule over `layers`.
-fn layered(layers: Value) -> impl FnOnce(&mut Value) + Clone {
-    move |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
+fn layered(layers: Value) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |c: &mut Vec<(&'static str, Value)>| {
         let names = [
             ("app", "app"),
             ("presentation", "presentation"),
             ("data", "data"),
         ];
-        if let Some(components) = c["components"].as_array_mut() {
-            for component in components.iter_mut() {
-                let label = component["label"].as_str().unwrap_or("").to_owned();
-                let layer = names
-                    .iter()
-                    .find(|(l, _)| *l == label)
-                    .map_or("domain", |(_, layer)| layer);
-                component["layer"] = json!(layer);
+        for label in ["app", "presentation", "data", "domain"] {
+            let layer = names
+                .iter()
+                .find(|(l, _)| *l == label)
+                .map_or("domain", |(_, layer)| layer);
+            if let Some(node) = crate::tests::node_of(c, label) {
+                node["layer"] = json!(layer);
             }
         }
-        if let Some(rules) = c["rules"].as_array_mut() {
+        if let Some(rules) = c[0].1["rules"].as_array_mut() {
             rules.push(
                 json!({"id": "LAYERS", "kind": "layer_order", "rationale": "r",
                 "provenance": ["p"], "decided_by": "architect", "layers": layers}),
@@ -213,8 +207,8 @@ fn a_layer_order_fails_each_requires_entry_to_an_outer_layer_and_cites_the_contr
     let order = layered(json!(["app", "presentation", "data", "domain"]));
     let found = seen("LAYERS", order.clone(), unchanged, SOURCED);
     let mut expected = vec![
-        "app -> data".to_owned(),
-        "app -> presentation".to_owned(),
+        "shop -> data".to_owned(),
+        "shop -> presentation".to_owned(),
         "data -> domain".to_owned(),
         "presentation -> domain".to_owned(),
     ];
@@ -254,10 +248,6 @@ fn a_layer_row_cites_the_receipt_and_the_first_line_of_the_contract() {
         &[IdPart::Text("root"), IdPart::Text("LAYERS")],
     );
     assert_eq!(row.receipt, receipt);
-    let mut sorted = row.provenance.clone();
-    sorted.sort();
-    assert!(!row.provenance.is_empty());
-    assert_eq!(row.provenance, sorted);
 }
 
 #[test]
@@ -317,13 +307,10 @@ fn a_complete_requires_rule_names_its_scan_roots_and_fails_an_import_without_req
 }
 
 /// The `requires` entry of `data` for `domain` gets `through`.
-fn through(ports: Value) -> impl FnOnce(&mut Value) + Clone {
-    move |c: &mut Value| {
-        let index = c["components"]
-            .as_array()
-            .and_then(|all| all.iter().position(|x| x["label"] == "data"));
-        if let Some(index) = index {
-            c["components"][index]["requires"][0]["through"] = ports;
+fn through(ports: Value) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    move |c: &mut Vec<(&'static str, Value)>| {
+        if let Some(node) = crate::tests::node_of(c, "data") {
+            node["requires"][0]["modules"] = ports;
         }
     }
 }
@@ -334,28 +321,9 @@ fn a_through_port_narrows_a_requires_entry() {
     let port = through(json!(["shop.src.domain.repository_x2e_ts"]));
     let found = seen_unrooted("REQUIRES", port, unchanged);
     assert_eq!(word(found), unknown(unread(Part::ScanRoots)));
-    // A package port covers each module below it.
-    let package = through(json!(["shop.src.domain"]));
-    let found = seen_unrooted("REQUIRES", package, unchanged);
-    assert_eq!(word(found), unknown(unread(Part::ScanRoots)));
     let other = through(json!(["shop.src.domain.order_x2e_ts"]));
     let found = seen_unrooted("REQUIRES", other, unchanged).map(|(w, _, ids)| (w, ids.len()));
     assert_eq!(found, Some(("FAIL".to_owned(), 2)));
-    // With the symbol feature the profile judges a symbol port (`evaluate.py:1061`): the port
-    // names `order`, so both imports of `repository` fail.
-    let symbol = through(json!(["shop.src.domain.order_x2e_ts:Order"]));
-    let found =
-        seen_unrooted("REQUIRES", symbol.clone(), unchanged).map(|(w, _, ids)| (w, ids.len()));
-    assert_eq!(found, Some(("FAIL".to_owned(), 2)));
-    // Without it the import is left out: no row, and the profile limit names the entry.
-    let without = |r: &mut Value| {
-        if let Some(features) = r["facts"]["capabilities"]["resolution_features"].as_array_mut() {
-            features.retain(|feature| feature != "script-globals-v1");
-        }
-    };
-    let found = seen_unrooted("REQUIRES", symbol, without);
-    let limit = not_complete(Cause::ProfileLimit("COMP-DATA".to_owned()));
-    assert_eq!(found, Some(("UNKNOWN".to_owned(), limit, Vec::new())));
 }
 
 #[test]
@@ -396,20 +364,4 @@ fn a_coverage_gap_is_a_fact_for_each_kind_also_for_complete_requires_of_this_run
         unknown(fact.clone())
     );
     assert_eq!(word(seen("REQUIRES", unchanged, gap, PLAIN)), unknown(fact));
-}
-
-#[test]
-fn a_layer_order_without_a_selected_component_has_no_receipt() {
-    // A contract without components: the rule selects no component (`_layer_order_components`).
-    let bare = |c: &mut Value| {
-        c["schema_version"] = json!("2.3.0");
-        c["components"] = json!([]);
-        c["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
-            "provenance": ["p"], "decided_by": "architect", "layers": ["domain"]}]);
-        if let Some(object) = c.as_object_mut() {
-            object.remove("declarations");
-        }
-    };
-    let found = seen("LAYERS", bare, unchanged, SOURCED);
-    assert_eq!(word(found), unknown(Some(Reason::NoSubjects)));
 }

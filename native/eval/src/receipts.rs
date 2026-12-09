@@ -35,7 +35,10 @@ pub(crate) fn cycle(
     // AD-500: without a proof that the reply sees each local package, a cycle can close through
     // a package that it does not see.
     let mut holds = Vec::new();
-    if !model.graph().observed().analysis().cycle_scope {
+    if !model
+        .graph()
+        .every_profile(|graph| graph.observed().analysis().cycle_scope)
+    {
         holds.push(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );
@@ -58,14 +61,12 @@ pub(crate) fn cycle(
                     .iter()
                     .map(|(_, row)| row)
                     .any(|component| {
-                        let packages: Vec<&str> =
-                            component.packages().iter().map(|p| p.as_text()).collect();
                         let exact: Vec<&str> = component
                             .exact_modules()
                             .iter()
                             .map(|e| e.as_text())
                             .collect();
-                        !roots.covers(&packages, &exact) || !directory_scanned(roots, component)
+                        !roots.covers(&exact) || !directory_scanned(roots, component)
                     })
                 {
                     return Err(Cause::Receipt("a component lies outside the scan roots").into());
@@ -74,10 +75,11 @@ pub(crate) fn cycle(
             }));
         }
         CycleLevel::Module => {
+            // The model's components carry the claims of a directory contract; the contract's own do not.
             let scope: Vec<_> = model
-                .contract()
                 .components()
                 .iter()
+                .map(|(_, component)| component)
                 .filter(|component| selected(component.label().as_text()))
                 .collect();
             let any = modules.iter().any(|(_, module)| {
@@ -87,10 +89,12 @@ pub(crate) fn cycle(
                 holds.push(Reason::NoSubjects);
             }
             holds.extend(check_scan(scan, |roots| {
-                let namespace = model.graph().settings().namespace();
-                if roots.files().iter().any(|(name, file)| {
-                    !(namespace.is_empty() || in_scope(name, namespace)) || !roots.under(file)
-                }) {
+                let settings = model.graph().settings();
+                if roots
+                    .files()
+                    .iter()
+                    .any(|(name, file)| !settings.in_namespace(name) || !roots.under(file))
+                {
                     return Err(Cause::Receipt(
                         "a module lies outside the namespace or the scan roots",
                     )
@@ -120,7 +124,7 @@ pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> V
             .push(Cause::Receipt("the collector did not read and parse each selected file").into());
     }
     if let Some(roots) = roots {
-        holds.extend(covered(model, &roots).err());
+        holds.extend(covered(model, &roots, None).err());
     }
     holds.extend(ownership(model));
     holds
@@ -130,7 +134,7 @@ pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> V
 /// one component owns each module of the domain (`receipt_scope_complete` and
 /// `_inside_rule_scope_is_complete` of 4.0.1, which `complete_requires` shares, AD-480).
 pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
-    let mut holds = check_scan(scan, |roots| covered(model, roots));
+    let mut holds = check_scan(scan, |roots| covered(model, roots, None));
     holds.extend(ownership(model));
     holds
 }
@@ -139,8 +143,15 @@ pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> 
 /// its domain inside the scan roots. A component outside them has no evidence, so no rule may read PASS on the
 /// rest (#2495 for every kind). The kinds with their own receipt (`cycle`, `requires`, `interface`) apply the same
 /// check with their own text; `scope_order::needs_scan_coverage` states which kinds take this one.
-pub(crate) fn coverage(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
-    check_scan(scan, |roots| covered(model, roots))
+pub(crate) fn coverage(
+    model: &Model,
+    scan: Result<Roots<'_>, Vec<Reason>>,
+    needed: crate::needed::Needed<'_>,
+) -> Vec<Reason> {
+    check_scan(scan, |roots| match needed {
+        crate::needed::Needed::Whole => covered(model, roots, None),
+        crate::needed::Needed::Under(prefixes) => covered(model, roots, Some(&prefixes)),
+    })
 }
 
 fn check_scan(
@@ -165,36 +176,74 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
     }
 }
 
+/// The module name that the modules of `directory` carry as a prefix, when every scanned module names its
+/// directory the same way (`<prefix>.<directory with dots>.<file>`); `None` when the evidence does not prove one rule.
+fn directory_name(model: &Model, directory: &str) -> Option<String> {
+    let mut prefix: Option<&str> = None;
+    for (_, module) in model.graph().modules().iter() {
+        let Some((folder, _)) = module.file().rsplit_once('/') else {
+            continue;
+        };
+        let stem = module.name().rsplit_once('.')?.0;
+        let dotted = folder.replace('/', ".");
+        let own = stem.strip_suffix(dotted.as_str())?;
+        if *prefix.get_or_insert(own) != own {
+            return None;
+        }
+    }
+    Some(format!("{}{}", prefix?, directory.replace('/', ".")))
+}
+
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
-fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
-    let (parent_packages, parent_exact) = model.parent_scopes();
-    let packages: Vec<&str> = parent_packages
+fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(), Reason> {
+    let overlaps = |name: &str, prefix: &str| in_scope(name, prefix) || in_scope(prefix, name);
+    let claims_under = |component: &archkeel_contract::Component| {
+        component
+            .exact_modules()
+            .iter()
+            .map(|exact| exact.as_text())
+            .any(|name| under.is_some_and(|prefixes| prefixes.iter().any(|p| overlaps(name, p))))
+    };
+    // A prefix that no component claims is judged against every domain.
+    let narrowed = under.is_some()
+        && model
+            .components()
+            .iter()
+            .any(|(_, component)| claims_under(component));
+    // A component with no exact module is a directory mount: it holds a module under the prefix only when its
+    // directory can carry the names that the prefix selects. The names of the directories come from the scanned
+    // modules; when they do not follow the one rule `<prefix>.<directory with dots>`, the mount is relevant.
+    let by_directory =
+        |component: &archkeel_contract::Component| component.exact_modules().is_empty();
+    let directory_may_hold = |component: &archkeel_contract::Component| {
+        let name = component
+            .path()
+            .as_deref()
+            .filter(|directory| !directory.is_empty())
+            .and_then(|directory| directory_name(model, directory));
+        match (name, under) {
+            (Some(name), Some(prefixes)) => prefixes.iter().any(|p| overlaps(&name, p)),
+            _ => true,
+        }
+    };
+    let relevant = |component: &archkeel_contract::Component| {
+        !narrowed
+            || claims_under(component)
+            || (by_directory(component) && directory_may_hold(component))
+    };
+    let exact: Vec<&str> = model
+        .components()
         .iter()
-        .map(String::as_str)
-        .chain(
-            model
-                .components()
-                .iter()
-                .flat_map(|(_, component)| component.packages())
-                .map(|package| package.as_text()),
-        )
+        .filter(|(_, component)| relevant(component))
+        .flat_map(|(_, component)| component.exact_modules())
+        .map(|exact| exact.as_text())
         .collect();
-    let exact: Vec<&str> = parent_exact
-        .iter()
-        .map(String::as_str)
-        .chain(
-            model
-                .components()
-                .iter()
-                .flat_map(|(_, component)| component.exact_modules())
-                .map(|exact| exact.as_text()),
-        )
-        .collect();
-    if !roots.covers(&packages, &exact)
+    if !roots.covers(&exact)
         || !model
             .components()
             .iter()
+            .filter(|(_, component)| relevant(component))
             .all(|(_, component)| directory_scanned(roots, component))
     {
         return Err(Cause::Receipt("a component domain lies outside the scan roots").into());
@@ -206,12 +255,7 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
 /// the modules of the source domain of the model: every module for a root, and the modules of
 /// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
 pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
-    let modules: Vec<_> = model
-        .graph()
-        .modules()
-        .iter()
-        .filter(|(id, _)| model.holds(*id))
-        .collect();
+    let modules: Vec<_> = model.graph().modules().iter().collect();
     let mut holds = Vec::new();
     if modules.is_empty() {
         holds.push(Reason::NoSubjects);
@@ -237,7 +281,8 @@ const EDGE_KINDS: [RuleKind; 6] = [
 fn selector_source(rule: &Rule) -> bool {
     let kind = archkeel_contract::kind_of(rule);
     match rule {
-        Rule::FileSize(_) => false,
+        // A file size and a signature rule read no module of the receipt scope: their own row holds them.
+        Rule::FileSize(_) | Rule::SignatureConformity(_) => false,
         Rule::ForbiddenConstruct(rule) => rule.selector().is_some(),
         _ => !(EDGE_KINDS.contains(&kind) || MODULE_KINDS.contains(&kind)),
     }
@@ -255,7 +300,3 @@ const MODULE_KINDS: [RuleKind; 5] = [
 #[cfg(test)]
 #[path = "receipts_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "receipts_mount_tests.rs"]
-mod mount_tests;

@@ -10,9 +10,7 @@
 
 use archkeel_contract::{Component, Contract, DecidedBy, PresenceKind, Rule, TargetKind};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{claims, in_scope, Graph};
-
-use crate::hygiene_graph::space;
+use archkeel_model::{claims, in_scope, Graph, Model};
 
 /// One reference finding: the code, the pointer, the subject and the claim.
 pub(crate) type Finding = (GapKind, String, String, String);
@@ -39,10 +37,6 @@ fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
     let mut found = Held::default();
     for (index, component) in contract.components().iter().enumerate() {
         let at = |field| format!("/components/{index}/{field}");
-        found.list(
-            &at("packages"),
-            component.packages().iter().map(|p| p.as_text()),
-        );
         found.list(
             &at("exact_modules"),
             component.exact_modules().iter().map(|p| p.as_text()),
@@ -129,6 +123,7 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
             found.add(at("source"), rule.source().as_text());
         }
         Rule::CompleteRequires(_)
+        | Rule::SignatureConformity(_)
         | Rule::FileSize(_)
         | Rule::LayerOrder(_)
         | Rule::NoComponentCycles(_)
@@ -137,15 +132,29 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
 }
 
 /// The held references outside the namespace of the configuration (`reference.namespace`).
-pub(crate) fn namespace(contract: &Contract, namespace: &str, sdk: &[String]) -> Vec<Finding> {
-    if namespace.is_empty() {
+pub(crate) fn namespace(
+    contract: &Contract,
+    namespaces: &[String],
+    sdk: &[String],
+) -> Vec<Finding> {
+    if namespaces.iter().any(String::is_empty) {
         return Vec::new();
     }
+    // One namespace for one part; the namespaces of all parts for a system: a reference of any part is inside.
+    let named = match namespaces {
+        [one] => format!("namespace {one}"),
+        many => format!("the namespaces {}", many.join(", ")),
+    };
     held(contract, sdk)
         .into_iter()
-        .filter(|(_, value)| !in_scope(value.split(':').next().unwrap_or_default(), namespace))
+        .filter(|(_, value)| {
+            let module = value.split(':').next().unwrap_or_default();
+            !namespaces
+                .iter()
+                .any(|namespace| in_scope(module, namespace))
+        })
         .map(|(pointer, value)| {
-            let claim = format!("The reference is outside namespace {namespace}.");
+            let claim = format!("The reference is outside {named}.");
             (GapKind::ReferenceNamespace, pointer, value, claim)
         })
         .collect()
@@ -315,35 +324,39 @@ pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
         .collect()
 }
 
-/// The packages and exact modules with no scanned module (`reference.package_unscanned`).
-pub(crate) fn unscanned(contract: &Contract, graph: &Graph) -> Vec<Finding> {
-    let modules: Vec<&str> = graph.module_rows().map(|(_, m)| m.name()).collect();
-    let mut found = Vec::new();
-    for (index, component) in contract.components().iter().enumerate() {
-        for (item, package) in component.packages().iter().enumerate() {
-            let package = package.as_text();
-            if !modules.iter().any(|module| in_scope(module, package)) {
-                found.push((
-                    GapKind::ReferencePackageUnscanned,
-                    format!("/components/{index}/packages/{item}"),
-                    package.to_owned(),
-                    "The component package has no scanned module.".to_owned(),
-                ));
-            }
-        }
-        for (item, exact) in component.exact_modules().iter().enumerate() {
-            let exact = exact.as_text();
-            if !modules.contains(&exact) {
-                found.push((
-                    GapKind::ReferencePackageUnscanned,
-                    format!("/components/{index}/exact_modules/{item}"),
-                    exact.to_owned(),
-                    "The exact module has no scanned source file.".to_owned(),
-                ));
-            }
-        }
-    }
-    found
+/// The nodes whose whole subtree holds no scanned module (`reference.directory_unscanned`). A node
+/// that only groups child nodes is scanned when one of its children is. A node with no scanned module
+/// in its directory or below is stale or points at nothing. The root node owns the rest of the tree and
+/// may hold none.
+pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
+    let holds = |component: &Component| !component.exact_modules().is_empty();
+    let scanned_dirs: Vec<String> = model
+        .component_rows()
+        .filter(|component| holds(component))
+        .filter_map(|component| component.path().as_deref().map(str::to_owned))
+        .collect();
+    model
+        .component_rows()
+        .enumerate()
+        .filter(|(_, component)| {
+            component.path().as_deref().is_some_and(|dir| {
+                !dir.is_empty()
+                    && !holds(component)
+                    && !scanned_dirs.iter().any(|held| {
+                        held.strip_prefix(dir)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                    })
+            })
+        })
+        .map(|(index, component)| {
+            (
+                GapKind::ReferenceDirectoryUnscanned,
+                format!("/components/{index}"),
+                component.label().as_text().to_owned(),
+                "The directory of the node and its child nodes hold no scanned module.".to_owned(),
+            )
+        })
+        .collect()
 }
 
 /// Check declared API entries against scanned modules and their stated exports.
@@ -375,6 +388,11 @@ pub(crate) fn api_surface(contract: &Contract, graph: &Graph) -> Vec<Finding> {
         ));
     }
     found
+}
+
+/// The white space of the reference engine (`str.isspace`).
+fn space(character: char) -> bool {
+    character.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&character)
 }
 
 #[cfg(test)]

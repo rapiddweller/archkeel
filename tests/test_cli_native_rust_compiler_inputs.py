@@ -180,9 +180,12 @@ def test_release_door_coverage_requires_verified_receipts(
     for config in configs:
         kinds = records["release", config]
         if configured:
-            assert window_rows | door_rows <= kinds <= window_rows | door_rows | {"door_unlocated"}
+            # `signature_type` rows (type shapes of signatures) are in every receipt.
+            extra = {"door_unlocated", "signature_type"}
+            allowed = window_rows | door_rows | extra
+            assert window_rows | door_rows <= kinds <= allowed
             check_rows = {"build", "str", "end", "cfg_gate"} | door_rows
-            assert check_rows <= records["check", config] <= check_rows | {"door_unlocated"}
+            assert check_rows <= records["check", config] <= check_rows | extra
         else:
             assert kinds == window_rows
 

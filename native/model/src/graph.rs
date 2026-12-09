@@ -29,8 +29,11 @@ use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
+pub(crate) mod join;
+mod profiles;
 mod written;
 
+pub use profiles::Authority;
 pub use written::DoorInventory;
 
 /// The reply part of the model of one run.
@@ -67,6 +70,18 @@ pub struct Graph {
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
+    /// True for the join of the graphs of several parts (`Graph::join`): an authority that exists only for the part
+    /// that produced it is absent.
+    joined: bool,
+    /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
+    /// but not the declarations that justify them.
+    lost_reach: bool,
+    /// For a system of several profiles: the graph of each profile, joined within the profile. The evidence that
+    /// belongs to a profile (capabilities, limits, constructs, doors) is read there, never from this union, which
+    /// holds only the topology. Empty for a graph of one profile.
+    profile_graphs: Vec<Graph>,
+    /// The profile of each module of a system of several profiles.
+    module_profiles: std::collections::BTreeMap<String, String>,
 }
 
 impl Graph {
@@ -127,8 +142,7 @@ impl Graph {
         let (split, configuration_imports) =
             import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
         let builtins = imports::builtins(facts, &settings, &split.imports);
-        let (module_edges, package_edges) =
-            edges::both(&facts.files, &split.imports, settings.namespace());
+        let (module_edges, package_edges) = edges::both(&facts.files, &split.imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let cycles = if let Some(configurations) = &configuration_imports {
@@ -136,7 +150,7 @@ impl Graph {
                 &modules,
                 &packages,
                 &facts.files,
-                settings.namespace(),
+                &settings,
                 configurations
                     .iter()
                     .map(|range| &split.imports[range.clone()]),
@@ -207,6 +221,10 @@ impl Graph {
             configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
+            joined: false,
+            lost_reach: false,
+            profile_graphs: Vec::new(),
+            module_profiles: std::collections::BTreeMap::new(),
         })
     }
 
@@ -218,15 +236,6 @@ impl Graph {
     /// The compiler's written sites and their bound imports, when supplied.
     pub fn written_doors(&self) -> Option<&DoorInventory> {
         self.written_doors.as_ref()
-    }
-
-    /// Written entries with a unique binding in their compiler configuration.
-    pub fn written_named_uses(
-        &self,
-    ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
-        self.written_doors
-            .iter()
-            .flat_map(DoorInventory::named_uses)
     }
 
     pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {

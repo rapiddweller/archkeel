@@ -33,12 +33,10 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _fingerprint, current_identity
-from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus
+from .core_explorer_runs import attach_rescan
+from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .core_target import publish_target, read_contract
-
-_REPORT_CACHE_BYTES = 64 << 20
-_ReportPresentation = Callable[[str | None, Mapping[str, object]], tuple[str, tuple[str, bytes]]]
 
 
 def _verdict_rows(
@@ -116,7 +114,7 @@ def _verdict_rows(
     freshness_inputs = digests if frame.premises.approvals else assessed
     return VerdictRows(
         frame.status.value,
-        exit_for(Outcome.VERDICT, frame, baseline=False),
+        exit_for(Outcome.VERDICT, frame),
         sum(1 for count in frame.violations.values() if count),
         sum(1 for verdict in frame.rules.values() if verdict.status is RuleStatus.UNKNOWN),
         None if digest is None else as_text(digest, "contract_digest"),
@@ -143,6 +141,7 @@ def _publish(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    system: bool = False,
 ) -> None:
     _, frame = scan(project)
     if observed:
@@ -171,19 +170,18 @@ def _publish(
         return
     if not isinstance(frame, CoreFrame):
         raise CoreError("the core did not give a Verification frame")
-    refused = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
     if frame.topology is None:
-        raise CoreError(refused.reason if refused else "the core did not give Explorer topology")
+        raise CoreError("the core did not give Explorer topology")
     document = dict(frame.document)
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])
     topology["locations"] = document.get("locations", {})
     if "system" in document:
-        system = as_object(document["system"], "frame.system")
-        rows = system.get("interfaces")
+        system_info = as_object(document["system"], "frame.system")
+        rows = system_info.get("interfaces")
         if not isinstance(rows, list):
             raise CoreError("the core frame has invalid system interfaces")
-        part_rows = system.get("parts")
+        part_rows = system_info.get("parts")
         if not isinstance(part_rows, list):
             raise CoreError("the core frame has invalid system parts")
         parts = {
@@ -217,9 +215,9 @@ def _publish(
             "observed_only": False,
         }
         populate(connection, display, project.path, rows)
-        connection.execute("CREATE TABLE frame(document TEXT NOT NULL, html TEXT)")
-        connection.execute("INSERT INTO frame VALUES (?, ?)", (json.dumps(document), frame.html))
-        if _fingerprint(project, binary)[0] != snapshot:
+        connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
+        if _fingerprint(project, binary, system=system)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
     publish_snapshot(path, snapshot, build, coverage, system_edges=system_map_edges)
@@ -241,6 +239,7 @@ def _ensure_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    system: bool = False,
     lease: ExitStack | None = None,
 ) -> Path:
     base = _cache_location(project.path, snapshot)
@@ -257,6 +256,7 @@ def _ensure_snapshot(
             digests,
             scan,
             observed=observed,
+            system=system,
         )
     return path
 
@@ -267,11 +267,12 @@ def _prepare_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    system: bool = False,
     lease: ExitStack | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
-    snapshot, digests = _fingerprint(project, binary, discovery=observed)
+    snapshot, digests = _fingerprint(project, binary, discovery=observed, system=system)
     path = _ensure_snapshot(
-        project, binary, snapshot, digests, scan, observed=observed, lease=lease
+        project, binary, snapshot, digests, scan, observed=observed, system=system, lease=lease
     )
     return path, snapshot
 
@@ -298,7 +299,16 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
     """Publish a target and serve it through the existing Explorer."""
     with ExitStack() as lease:
         path, snapshot = prepare_target(project.path, lease, binary)
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, None)
+        return _launch_snapshot(
+            options,
+            mode,
+            project,
+            binary,
+            snapshot,
+            path,
+            False,
+            lambda later: prepare_target(project.path, later, binary),
+        )
 
 
 def launch(
@@ -307,14 +317,25 @@ def launch(
     project: ProjectRoot,
     binary: Path,
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
-    present_report: _ReportPresentation | None,
+    verified: bool,
 ) -> int:
     """Scan and publish a new snapshot, then start the local Explorer."""
     with ExitStack() as lease:
         path, snapshot = _prepare_snapshot(
-            project, binary, scan, observed=present_report is None, lease=lease
+            project, binary, scan, observed=not verified, system=options.system, lease=lease
         )
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, present_report)
+        return _launch_snapshot(
+            options,
+            mode,
+            project,
+            binary,
+            snapshot,
+            path,
+            verified,
+            lambda later: _prepare_snapshot(
+                project, binary, scan, observed=not verified, system=options.system, lease=later
+            ),
+        )
 
 
 def _launch_snapshot(
@@ -324,53 +345,39 @@ def _launch_snapshot(
     binary: Path,
     snapshot: SnapshotIdentity,
     path: Path,
-    present_report: _ReportPresentation | None,
+    verified: bool,
+    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
 ) -> int:
+    """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
+    pinned = [snapshot]
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        if _fingerprint(project, binary, discovery=present_report is None)[0] != snapshot:
+        if (
+            _fingerprint(project, binary, discovery=not verified, system=options.system)[0]
+            != pinned[0]
+        ):
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
-    cached_report: tuple[str, tuple[str, bytes]] | None = None
-
-    def report() -> tuple[str, tuple[str, bytes]]:
-        nonlocal cached_report
-        confirm_snapshot()
-        if present_report is None:
-            raise CoreError("the core did not give the native report")
-        if cached_report is None:
-            try:
-                with open_snapshot(path, snapshot) as connection:
-                    row = connection.execute("SELECT document, html FROM frame").fetchone()
-                if row is None:
-                    raise CoreError("the Explorer snapshot has no report frame")
-                document = as_object(json.loads(as_text(row["document"], "frame")), "frame")
-            except (sqlite3.Error, ValueError) as error:
-                raise CoreError("the Explorer snapshot report cannot be read") from error
-            page = None if row["html"] is None else as_text(row["html"], "report HTML")
-            result = present_report(page, document)
-            confirm_snapshot()
-            if len(result[0].encode("utf-8")) + len(result[1][1]) <= _REPORT_CACHE_BYTES:
-                cached_report = result
-            return result
-        return cached_report
-
-    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    code = exit_for(Outcome.COMPLETED, None)
     with (
+        ExitStack() as later,
         open_snapshot(path, snapshot),
         _ExplorerServer(
             path,
             project.path,
-            report if present_report else None,
             options.port,
             confirm_snapshot,
             None
             if options.target
-            else lambda: current_identity(project, binary, discovery=present_report is None),
+            else lambda: current_identity(
+                project, binary, discovery=not verified, system=options.system
+            ),
+            lambda: binary,
         ) as server,
     ):
+        attach_rescan(server, rescan, later, lambda new: pinned.__setitem__(0, new))
         confirm_snapshot()
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:

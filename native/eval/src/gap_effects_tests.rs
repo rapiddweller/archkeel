@@ -6,18 +6,16 @@
 //! The rules come from the contract of `F-architecture`, which holds a rule of each kind except
 //! `complete_requires`. `reads` takes a module name, so no reply has to hold the modules.
 
-use archkeel_contract::{head_of, Contract, ParsedContract, Rule};
+use archkeel_contract::{head_of, Contract, Rule};
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::{ExcludedSource, Facts};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record, Section};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::{reads, ReadSet};
 use archkeel_model::{Graph, Model, Producer, Settings};
-
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 const NONE: ReadSet = ReadSet {
     edges: false,
@@ -42,20 +40,9 @@ const LAYOUT: ReadSet = ReadSet {
     layout: true,
 };
 
-pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
-    let path = format!("{ROOT}/fixtures/F-architecture/architecture-contract.json");
-    let mut value: Value = serde_json::from_slice(&std::fs::read(path)?)?;
-    // A mount needs its tree; the rules of the root contract are what this test reads.
-    for component in value["components"].as_array_mut().ok_or("components")? {
-        component
-            .as_object_mut()
-            .ok_or("component")?
-            .remove("inside");
-    }
-    value["schema_version"] = json!("3.21.0");
-    let rules = value["rules"].as_array_mut().ok_or("rules")?;
-    let head = json!({"rationale": "r", "provenance": ["p"], "decided_by": "architect"});
-    for mut rule in [
+/// The rules that the test adds to the rules of the fixture: one of the kinds that it does not hold.
+fn added_rules() -> [serde_json::Value; 4] {
+    [
         json!({"id": "MODULE-CYCLES", "kind": "no_component_cycles", "level": "module"}),
         json!({"id": "REQUIRES", "kind": "complete_requires"}),
         json!({"id": "DEP-APP-INDIRECT", "kind": "forbidden_dependency", "source": "shop.app",
@@ -63,20 +50,37 @@ pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
         json!({"id": "SELECTOR", "kind": "forbidden_construct", "source": "shop.app",
             "constructs": ["string_literal_compare"],
             "selector": {"receiver": "Order", "member": "id", "role": "read"}}),
-    ] {
-        for (key, field) in head.as_object().into_iter().flatten() {
-            rule[key] = field.clone();
-        }
-        rules.push(rule);
-    }
-    match archkeel_contract::parse(value.to_string().as_bytes())? {
-        ParsedContract::Complete(contract) => Ok(contract),
-        _ => Err("a partial contract".into()),
-    }
+    ]
 }
 
-fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {
-    model_of(contract, &facts()?)
+pub(crate) fn contract() -> Result<Contract, Box<dyn std::error::Error>> {
+    archkeel_contract::testing::architecture_fixture_contract(&added_rules())
+}
+
+/// The model of the reply whose first three files are the modules `APP`, `STORE` and `LOOSE`: the directory of a
+/// component owns the files below it (v6), so each module needs a file below its directory. The path moves in
+/// every record of the reply that names it.
+pub(crate) fn model(contract: &Contract) -> Result<Model, Box<dyn std::error::Error>> {
+    let facts = facts()?;
+    let places = [
+        (APP, "shop/app/orders.py"),
+        (STORE, "shop/store/sqlite.py"),
+        (LOOSE, "shop/loose.py"),
+    ];
+    let mut text = serde_json::to_string(&facts)?;
+    for (file, (module, path)) in places.iter().enumerate() {
+        for (old, new) in [
+            (facts.files[file].rel_path.as_str(), *path),
+            (facts.files[file].module.as_str(), *module),
+        ] {
+            text = text.replace(&serde_json::to_string(old)?, &serde_json::to_string(new)?);
+        }
+    }
+    // One package `shop` holds the three modules, so no record of a package disagrees with its module.
+    for old in ["shop.src.data", "shop.src.domain"] {
+        text = text.replace(&serde_json::to_string(old)?, "\"shop\"");
+    }
+    model_of(contract, &serde_json::from_str(&text)?)
 }
 
 pub(crate) fn facts() -> Result<Facts, Box<dyn std::error::Error>> {
@@ -96,7 +100,7 @@ pub(crate) fn model_of(
     reply.facts = facts.clone();
     let ingested = archkeel_store::ingest_typed(reply)?;
     let graph = Graph::derive(&ingested, settings).map_err(|reason| reason.to_string())?;
-    Model::of(contract, graph, None).map_err(|refused| refused.1.to_string().into())
+    Model::of_directories(contract, graph, None).map_err(|refused| refused.1.to_string().into())
 }
 
 /// A module of the component `app`, a module of `store`, and a module that no component claims.
@@ -111,20 +115,22 @@ const ROWS: [(&str, [ReadSet; 4]); 16] = [
     ("ASSIGNMENT-COMPLETE", [LAYOUT; 4]),
     ("LAYERS-MODEL", [NONE; 4]),
     // The sources are the modules of `app`, and a module without an owner.
-    ("DEP-APP-NO-RENDER", [EDGES, EDGES, NONE, EDGES]),
-    ("DEP-STORE-NO-APP", [EDGES, NONE, EDGES, EDGES]),
+    // Column 4 (`LOOSE`) is the fourth module. It had no owner in the flat contract and was a source of every rule;
+    // in v6 the root directory owns it, so it is no source of a rule over `app` or `store`.
+    ("DEP-APP-NO-RENDER", [EDGES, EDGES, NONE, NONE]),
+    ("DEP-STORE-NO-APP", [EDGES, NONE, EDGES, NONE]),
     // A chain can run through any module, so an `indirect` rule reads the edges of each one
     // (AD-1085): `store` is no source here, and the direct rule above reads none of it.
     ("DEP-APP-INDIRECT", [EDGES; 4]),
     // A `target_symbol` reads the code of each module.
-    ("DEP-STORE-NO-MONEY", [BOTH, CODE, BOTH, BOTH]),
+    ("DEP-STORE-NO-MONEY", [BOTH, CODE, BOTH, CODE]),
     ("EXTERNAL-COMPLETE", [EDGES; 4]),
     // `shop.store` is an allowed source of `json`.
     ("EXTERNAL-JSON-STORE", [EDGES, EDGES, NONE, EDGES]),
     ("STORE-PEERS-ISOLATED", [EDGES, NONE, EDGES, NONE]),
-    ("REQUIRES", [BOTH, BOTH, BOTH, NONE]),
-    ("INTERFACE-BOUNDARY", [BOTH, BOTH, BOTH, CODE]),
-    ("COMPONENT-NO-CYCLES", [EDGES, EDGES, EDGES, NONE]),
+    ("REQUIRES", [BOTH; 4]),
+    ("INTERFACE-BOUNDARY", [BOTH; 4]),
+    ("COMPONENT-NO-CYCLES", [EDGES; 4]),
     ("MODULE-CYCLES", [EDGES; 4]),
     ("CONSTRUCT-NO-ASSERT", [BOTH; 4]),
     // The source of the rule is `shop.app`, and a selector reads the bindings of each module.
@@ -201,7 +207,9 @@ fn each_rule_kind_reads_the_facts_that_its_row_states() -> Result<(), Box<dyn st
 #[test]
 fn unresolved_imports_release_a_file_rule_and_no_other_cause_does(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let contract = contract()?;
+    // The shop part has its own contract: the whole fixture names `tests.support.orders`, which lies
+    // outside the namespace `shop`, and that cause would hold every file rule on its own.
+    let contract = archkeel_contract::testing::architecture_shop_contract(&added_rules())?;
     let decide =
         |git_head: &str, id: &str| -> Result<Result<(), String>, Box<dyn std::error::Error>> {
             let mut source = facts()?;
@@ -255,7 +263,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
     let source = "shop.src.data.local_x2e_ts";
     let unrelated = "shop.src.domain.order_x2e_ts";
     let contract = crate::tests::contract(|contract| {
-        contract["rules"] = json!([{
+        contract[0].1["rules"] = json!([{
             "id": "DEP",
             "kind": "forbidden_dependency",
             "source": source,
@@ -372,9 +380,8 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
         &serde_json::to_vec(&approval).map_err(|why| why.to_string())?
     ));
     let contract = crate::tests::contract(|contract| {
-        contract["schema_version"] = json!("3.26.0");
-        contract["rules"] = json!([]);
-        contract["declarations"] = json!({"window_patterns": [approval]});
+        contract[0].1["rules"] = json!([]);
+        contract[0].1["declarations"] = json!({"window_patterns": [approval]});
     })
     .ok_or("approval contract")?;
     let record = |id, site| -> Result<_, String> {
@@ -417,8 +424,8 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             crate::tests::shop_settings().with_door_rules(true),
         )
         .map_err(|why| why.to_string())?;
-        let tree =
-            ModelTree::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+        let tree = ModelTree::of_directories(&contract, graph, None)
+            .map_err(|refused| refused.1.to_string())?;
         let rule = archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule::Standalone;
         let held = archkeel_model::Reason::from(archkeel_model::Cause::Receipt(
             "a separate input was excluded",

@@ -1,0 +1,5 @@
+[scan]
+root = "../.."
+language = "python"
+namespace = "archkeel"
+roots = ["src/archkeel"]

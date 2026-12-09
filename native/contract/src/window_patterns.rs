@@ -11,7 +11,6 @@ use crate::json::Json;
 use crate::model::{ContractDigest, DecidedBy, ItemId};
 use crate::names::dotted_name;
 use crate::paths::normal_relative_path;
-use crate::version::{supports, ContractVersion, Feature};
 
 /// One kind of window. A kind without a live witness cannot be accepted.
 #[derive(
@@ -134,12 +133,7 @@ impl WindowPattern {
     }
 }
 
-pub(crate) fn read(raw: &Json, label: &str, version: ContractVersion) -> Parsed<WindowPattern> {
-    if !supports(version, Feature::WindowPatterns) {
-        return Err(invalid(
-            "window_patterns require contract schema_version 3.25.0",
-        ));
-    }
+pub(crate) fn read(raw: &Json, label: &str) -> Parsed<WindowPattern> {
     let value = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window pattern")))?;
     let pattern: WindowPattern =
         serde_json::from_value(value).map_err(|why| invalid(format!("{label}: {why}")))?;
@@ -240,7 +234,7 @@ mod refused_patterns {
             "schema_version": "3.25.0", "components": [], "rules": [],
             "declarations": {"window_approvals": [{"path": "outside/boot.js"}]}
         });
-        let error = crate::contract::parse_file(contract.to_string().as_bytes())
+        let error = crate::contract::read_rules_and_declarations(contract.to_string().as_bytes())
             .expect_err("legacy file approvals must be refused");
         assert!(
             error.message.contains("window_approvals are retired"),
@@ -261,7 +255,7 @@ mod refused_patterns {
                 "rationale": "The reviewed scope limits the effect.", "entry_digest": "0".repeat(64)
             }]}
         });
-        let error = crate::contract::parse_file(contract.to_string().as_bytes())
+        let error = crate::contract::read_rules_and_declarations(contract.to_string().as_bytes())
             .expect_err("the contract must be refused");
         assert!(error.message.contains(message), "{}", error.message);
     }
@@ -291,7 +285,7 @@ mod refused_patterns {
                 "rationale": "Review this call.", "entry_digest": "0".repeat(64)
             }]}
         });
-        let error = crate::contract::parse_file(contract.to_string().as_bytes())
+        let error = crate::contract::read_rules_and_declarations(contract.to_string().as_bytes())
             .expect_err("a signature without an operation cannot be approved");
         assert!(
             error.message.contains("unknown variant `rust_dispatch`"),
@@ -321,5 +315,5 @@ fn two_patterns_cannot_approve_the_same_typed_site() {
         "schema_version": "3.25.0", "components": [], "rules": [],
         "declarations": {"window_patterns": [pattern, second]}
     });
-    assert!(crate::contract::parse_file(contract.to_string().as_bytes()).is_err());
+    assert!(crate::contract::read_rules_and_declarations(contract.to_string().as_bytes()).is_err());
 }

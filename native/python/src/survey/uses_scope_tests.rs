@@ -9,7 +9,14 @@ fn import_and_local_bindings_are_decided_in_the_write_scope() {
     // AD-2260: a parameter or loop target does not show its runtime value.
     for (writer, expected) in [
         ("from app.lib import Store as item\nitem.page = 1\n", true),
-        ("from app.lib import Store as self\nclass Local:\n    def __init__(self):\n        self.x = 1\n", true),
+        // The first parameter of a method of a bounded class is the instance, even when the module
+        // imports a name `self` (AD-2260 rule 10, own state): the write is decided, no window.
+        ("from app.lib import Store as self\nclass Local:\n    def __init__(self):\n        self.x = 1\n", false),
+        // A base from another module keeps the receiver open: the write can reach the base.
+        (
+            "from app.lib import Store as self, Store\nclass Local(Store):\n    def __init__(self):\n        self.x = 1\n",
+            true,
+        ),
         ("from app.lib import Store as item\ndef f(item):\n    item.x = 1\n", true),
         ("from app.lib import Store as item\nclass item: pass\nitem.x = 1\n", true),
         ("from app.lib import Store as item\ndef item(): pass\nitem.x = 1\n", true),
@@ -20,7 +27,8 @@ fn import_and_local_bindings_are_decided_in_the_write_scope() {
             ("src/app/writer.py", writer),
         ]);
         let writer_window = found.unknowns.iter().any(|gap| {
-            gap.title.contains("module namespace can change")
+            (gap.title.contains("module namespace can change")
+                || gap.title.contains("own-state not proven"))
                 && gap.data.data().file.as_deref() == Some("src/app/writer.py")
         });
         assert_eq!(writer_window, expected, "{writer}");

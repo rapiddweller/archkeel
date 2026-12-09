@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::{repository, request};
+use super::{frame, repository, request, PATH};
 
 /// The refusal text, or the status of the frame when the core did answer.
 fn outcome(input: &[u8]) -> Result<String, String> {
@@ -63,7 +63,6 @@ fn wrong_types_unknown_fields_and_a_wrong_protocol_are_refused() {
         ("root", json!(null)),
         ("config", json!(["archkeel.toml"])),
         ("dirty", json!("yes")),
-        ("html", json!(1)),
         ("git_head", json!({})),
         ("part_of", json!("x")),
         ("part_of", json!({"href": "x"})),
@@ -93,7 +92,7 @@ fn deep_nesting_and_a_very_long_string_are_refused_without_a_crash() {
     ))
     .unwrap();
     refused(nested.to_string().as_bytes());
-    for field in ["config", "git_head", "baseline"] {
+    for field in ["config", "git_head"] {
         let mut long = request(&root);
         long[field] = json!("a".repeat(900_000));
         if let Ok(status) = outcome(long.to_string().as_bytes()) {
@@ -122,7 +121,6 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
     ));
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("archkeel.toml"), "[project]\n").unwrap();
-    fs::write(outside.join("baseline.json"), "{}").unwrap();
     std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
     for (field, replacement) in [
         ("config", json!("../archkeel.toml")),
@@ -133,13 +131,6 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
         ("config", json!("link/archkeel.toml")),
         ("config", json!("a\u{0}b")),
         ("config", json!("")),
-        ("baseline", json!("../baseline.json")),
-        (
-            "baseline",
-            json!(outside.join("baseline.json").to_str().unwrap()),
-        ),
-        ("baseline", json!("link/baseline.json")),
-        ("baseline", json!("a\u{0}b")),
         ("root", json!("relative/root")),
         ("root", json!("/nonexistent-archkeel-root")),
         ("root", json!("a\u{0}b")),
@@ -153,4 +144,64 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
         }
     }
     fs::remove_dir_all(&outside).unwrap();
+}
+
+#[test]
+fn the_retired_baseline_fields_are_refused_by_name() {
+    let root = repository("hostile-baseline");
+    for field in ["baseline", "write_baseline"] {
+        let mut value = request(&root);
+        value[field] = json!("baseline.json");
+        let error = refused(value.to_string().as_bytes());
+        assert!(
+            error.contains(&format!("unknown field `{field}`")),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
+    let root = repository("refused");
+    let config = root.join("archkeel.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(&config, format!("{text}collector_argv = [\"/x\"]\n")).unwrap();
+    let (refusal, _) = frame(&request(&root));
+    assert_eq!(refusal["outcome"], "refused");
+    let reason = refusal["reason"].as_str().unwrap();
+    assert!(reason.contains("collector") && reason.contains("/x"));
+    let mut other = request(&root);
+    other["git_head"] = json!("f".repeat(40));
+    fs::write(&config, text).unwrap();
+    let (frame, names_a_gap) = frame(&other);
+    assert!(names_a_gap);
+    let refused = frame["reason"].as_str().unwrap();
+    assert!(
+        refused.starts_with("collect: unsupported: git head: "),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
+    let _path = PATH
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let root = repository("redirect");
+    let (before, _) = frame(&request(&root));
+    // A planted collector beside the sources and an empty PATH: the core starts no program.
+    fs::create_dir_all(root.join("_native")).unwrap();
+    fs::write(
+        root.join("_native/archkeel-typescript-collector"),
+        "#!/bin/sh\nexit 0\n",
+    )
+    .unwrap();
+    let path = std::env::var_os("PATH");
+    std::env::set_var("PATH", "");
+    let (after, _) = frame(&request(&root));
+    if let Some(path) = path {
+        std::env::set_var("PATH", path);
+    }
+    assert_eq!(before["rules"], after["rules"]);
+    assert_eq!(before["self_test"]["reply"], after["self_test"]["reply"]);
 }

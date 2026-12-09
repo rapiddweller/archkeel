@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Keep the verdict rows of the core frame in a snapshot and answer three bounded questions.
 
-The rows are a copy of what the core decided. Nothing here decides a verdict (AD-1084).
+The rows are a copy of what Eval decided and Report published. Nothing here decides a verdict
+(AD-1084).
 """
 
 import hashlib
@@ -164,8 +165,6 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
             "subject": unknown.subject,
             "reason": unknown.reason,
             **_located(unknown.at),
-            # The snapshot scan reads no baseline file, so no baseline accepts a gap here.
-            "accepted_by_baseline": False,
         }
         if unknown.action is not None:
             body["action"] = unknown.action

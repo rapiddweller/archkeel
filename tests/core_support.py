@@ -82,7 +82,7 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
     document = json.loads((source / contract).read_text(encoding="utf-8"))
     cited = {
         path
-        for item in [*document["components"], *document["rules"]]
+        for item in [*document.get("components", []), *document.get("rules", [])]
         for path in item.get("provenance", [])
     }
     for path in cited:
@@ -91,12 +91,11 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
 
 
 def copy_native(root: Path, source: Path = ROOT) -> None:
-    """Copy `native/` of `source` without its build, and each document that its contract cites.
+    """Copy `native/` of `source` without its build, and the files outside it that it needs.
 
-    Pass the frozen tree as `source` (`frozen_native.frozen_root`), which holds both.
+    A scan of the copy needs the documents that its contract cites; this copy is for a build only.
     """
     shutil.copytree(source / "native", root / "native", ignore=shutil.ignore_patterns("target"))
-    copy_cited(root, source, "native/architecture-contract.json")
     # `native/` includes files outside it (`schema/`, the driver of `tools/rustc-facts`). Without
     # them it cannot compile, and a scan of the copy loses the compiler facts (#2127).
     for name in live_files(source):

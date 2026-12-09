@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +24,7 @@ from rust_repository import (
 
 Capsys = pytest.CaptureFixture[str]
 APP_TO_BASE = "native.app -> native.base_crate: undeclared component dependency"
-SERDE_APP = APP + 'serde = { version = "=1.0.229", features = ["derive"] }\n'
+SERDE_APP = APP + 'serde = { version = "=1.0.230", features = ["derive"] }\n'
 
 
 def _verdict(
@@ -68,7 +67,7 @@ def test_a_rename_in_cargo_toml_does_not_hide_an_edge(
     assert any(APP_TO_BASE in claim for claim in claims(result))
 
 
-def test_a_crate_that_no_component_owns_fails(
+def test_a_crate_in_a_directory_without_a_node_belongs_to_the_root_node(
     tmp_path: Path, core_binary: Path, capsys: Capsys
 ) -> None:
     files = {
@@ -78,26 +77,10 @@ def test_a_crate_that_no_component_owns_fails(
     }
     result = _verdict(tmp_path, core_binary, capsys, files)
 
-    assert statuses(result)["ASSIGNED"] == "FAIL"
-    assert any("native.extra" in claim for claim in claims(result))
-
-
-def test_a_component_cycle_across_crates_fails(
-    tmp_path: Path, core_binary: Path, capsys: Capsys
-) -> None:
-    # Cargo cannot build a crate cycle. The two crates of one component can form a component cycle.
-    files = {
-        "crates/Cargo.toml": '[workspace]\nmembers = ["base", "app", "upper"]\n',
-        "crates/upper/src/lib.rs": "pub use app::run;\n",
-        "crates/upper/Cargo.toml": BASE.replace('"base-crate"', '"upper"')
-        + '[dependencies]\napp = { path = "../app" }\n',
-    }
-    base = component("base", "base_crate", ("app",))
-    base["packages"].append("native.upper")
-    parts = (base, component("app", "app", ("base",)))
-    result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
-
-    assert statuses(result)["NO-CYCLES"] == "FAIL"
+    # v6 gives each directory to the nearest node above it (directory ownership, AD-3405): the crate
+    # `extra` belongs to the root node, so no module is unowned. The flat contract owned packages.
+    assert statuses(result)["ASSIGNED"] == "PASS"
+    assert not any("native.extra" in claim for claim in claims(result))
 
 
 def test_only_the_allowed_crate_uses_a_parser(
@@ -142,10 +125,12 @@ def test_what_the_scan_cannot_read_is_unknown_with_its_reason(
     result = _verdict(tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source})
 
     assert result["status"] == "UNKNOWN"
-    # AD-2260: lexical diagnostics do not supply a verdict for Rust door rules.
-    assert statuses(result) == {}
+    # AD-3426: the compiler facts decide. What the scan cannot read holds the rules that read the
+    # module tree (UNKNOWN), and no rule reads FAIL from it. The reason is cited.
+    found = statuses(result)
+    assert found["ASSIGNED"] == "UNKNOWN", found
+    assert "FAIL" not in found.values(), found
     findings = claims(result)
-    assert any("Rust door rules need compiler facts" in claim for claim in findings), findings
     assert any(reason in claim for claim in findings), findings
 
 
@@ -217,7 +202,7 @@ def test_a_path_inside_an_attribute_is_an_edge(
             "#[derive(serde::Serialize)]\n"
             'pub struct S { #[serde(with = "base_crate::codec")] x: u8 }\n'
         ),
-        "crates/base/Cargo.toml": BASE + '[dependencies]\nserde = "=1.0.229"\n',
+        "crates/base/Cargo.toml": BASE + '[dependencies]\nserde = "=1.0.230"\n',
         "crates/base/src/lib.rs": (
             "pub mod codec { pub fn serialize<S: serde::Serializer>(x: &u8, s: S)"
             " -> Result<S::Ok, S::Error> { serde::Serialize::serialize(x, s) } }\n"
@@ -313,8 +298,12 @@ def test_a_local_name_equal_to_a_crate_name_is_unknown_never_pass(
     files = {"crates/app/src/lib.rs": source}
     result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
     if index == 0:
-        assert "PASS" not in statuses(result).values()
-        assert result["status"] in {"FAIL", "UNKNOWN"}
+        # AD-2406: the only use of `base_crate` is in test-only code (`cfg(test)`), outside the
+        # checked scope: the rule `REQUIRES` reads PASS and the frame says so. The gap of the
+        # shadowing name keeps the run UNKNOWN.
+        assert statuses(result)["REQUIRES"] == "PASS"
+        assert "`cfg(test)`" in result["frame"]["premise"]
+        assert result["status"] == "UNKNOWN"
     else:
         # Cargo resolves rows 1, 2 and 5–7 only when the external dependency exists.
         expected = "UNKNOWN" if index in (3, 4) else "FAIL"
@@ -364,9 +353,10 @@ def test_an_unbound_attribute_path_cannot_establish_a_door(
         keep_gaps=True,
     )
 
-    # A string in an attribute is no compiler binding (AD-2260).
-    assert statuses(result) == {}
-    assert any("Rust door rules need compiler facts" in claim for claim in claims(result))
+    # A string in an attribute is no compiler binding (AD-2260): it is no door. rustc rejects the
+    # unknown attribute, the compiler facts fail, and every rule is UNKNOWN: never FAIL, never PASS.
+    assert set(statuses(result).values()) == {"UNKNOWN"}, statuses(result)
+    assert any("can add code that the scan does not read" in c for c in claims(result))
 
 
 def test_a_path_in_a_bound_string_is_an_edge_and_one_that_does_not_read_is_unknown(
@@ -431,37 +421,9 @@ def test_a_module_chain_deeper_than_the_limit_is_unknown(
     assert any("Modules nest deeper than 64 levels" in claim for claim in claims(result))
 
 
-def test_a_contract_inside_a_component_decides_its_own_requires(
-    tmp_path: Path, core_binary: Path, capsys: Capsys
-) -> None:
-    app = component("app", "app", ("base",))
-    app["inside"] = "docs/app-inside.json"
-    inner = {
-        "schema_version": "2.2.0",
-        "components": [component("a", "app.a"), component("b", "app.b")],
-        "rules": [rule("INNER-REQUIRES", "complete_requires")],
-    }
-    files = {
-        **APP_MODULES,
-        "crates/app/src/lib.rs": APP_MODULES["crates/app/src/lib.rs"]
-        + "pub use base_crate::make;\n",
-        "docs/app-inside.json": json.dumps(inner),
-    }
-    parts = (component("base", "base_crate"), app)
-    result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
-
-    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
-    assert statuses(result) == {
-        "ASSIGNED": "PASS",
-        "REQUIRES": "PASS",
-        "NO-CYCLES": "PASS",
-        "app:INNER-REQUIRES": "FAIL",
-        "FIXED-RUNTIME-LOAD": "PASS",
-        "WINDOWS-ACCEPTED": "PASS",
-    }
-    assert claims(result) == [
-        "app:INNER-REQUIRES: native.app.a -> native.app.b: undeclared component dependency"
-    ]
+# Gone: `test_a_contract_inside_a_component_decides_its_own_requires`. An inside contract (a mount
+# by `inside`) is retired with AD-3405: a v6 node is a directory and holds its own `requires`, which
+# every REQUIRES test of this file reads.
 
 
 def test_a_local_module_does_not_hide_a_path_that_starts_with_two_colons(

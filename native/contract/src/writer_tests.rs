@@ -130,6 +130,18 @@ fn every_operation_has_a_valid_case() {
         json!({"op": "add_type", "component": "eval", "data_type": {"kind": "opaque", "name": "Outcome"}}),
         json!({"op": "add_grant", "component": "core", "grant": {"component": "eval", "rationale": "Ask.", "through": ["verdicts.decide"]}}),
         json!({"op": "remove_responsibility", "component": "eval", "text": "Decide."}),
+        json!({"op": "add_forbidden_responsibility", "component": "eval", "text": "Read files."}),
+        json!({"op": "remove_forbidden_responsibility", "component": "eval", "text": "Read files."}),
+        json!({"op": "set_layer", "component": "eval", "layer": "domain"}),
+        json!({"op": "set_layer", "component": "eval", "layer": null}),
+        json!({"op": "set_lifecycle", "component": "core", "lifecycle": "planned"}),
+        json!({"op": "set_lifecycle", "component": "core", "lifecycle": null}),
+        json!({"op": "set_grant", "component": "core", "grant": {"component": "eval", "rationale": "Ask again.", "through": ["verdicts.decide"]}}),
+        json!({"op": "set_operation", "component": "eval", "interface": "reports", "operation": {"name": "explain", "signature": {"parameters": [{"name": "who", "type": "Outcome"}], "returns": "Outcome"}, "errors": ["Outcome"]}}),
+        json!({"op": "remove_operation", "component": "eval", "interface": "reports", "name": "explain"}),
+        json!({"op": "remove_type", "component": "eval", "name": "Outcome"}),
+        json!({"op": "remove_grant", "component": "core", "provider": "eval"}),
+        json!({"op": "remove_interface", "component": "eval", "id": "reports"}),
         json!({"op": "set_layout", "positions": [{"id": "core", "x": 1.0, "y": 2.0}, {"id": "eval", "x": 3.0, "y": 4.0}]}),
     ];
     for edit in edits {
@@ -173,6 +185,15 @@ fn an_invalid_edit_writes_nothing() {
         json!({"op": "set_layout", "positions": [{"id": "ghost", "x": 0.0, "y": 0.0}]}),
         // The component does not exist.
         json!({"op": "add_responsibility", "component": "ghost", "text": "x"}),
+        // A removal that names nothing, and a layer that is only blanks.
+        json!({"op": "remove_grant", "component": "app", "provider": "eval"}),
+        json!({"op": "remove_forbidden_responsibility", "component": "eval", "text": "Nothing."}),
+        json!({"op": "remove_operation", "component": "eval", "interface": "verdicts", "name": "ghost"}),
+        json!({"op": "set_layer", "component": "eval", "layer": "  "}),
+        json!({"op": "set_operation", "component": "eval", "interface": "verdicts", "operation": {"name": "ghost"}}),
+        // The last operation of an interface cannot go: an interface holds one operation at least.
+        json!({"op": "remove_operation", "component": "eval", "interface": "verdicts", "name": "decide"}),
+        json!({"op": "set_lifecycle", "component": "eval", "lifecycle": "retired"}),
         // An unknown operation of the writer.
         json!({"op": "delete_everything"}),
     ];
@@ -208,7 +229,7 @@ fn a_marker_5_or_flat_repository_is_refused_not_edited() {
     let marker_5 = Memory {
         files: RefCell::new(BTreeMap::from([(
             NODE_FILE.to_owned(),
-            json!({"schema": crate::NODE_SCHEMA, "id": "app", "responsibilities": [], "forbidden_responsibilities": []})
+            json!({"schema": "archkeel-contract-5", "id": "app", "responsibilities": [], "forbidden_responsibilities": []})
                 .to_string()
                 .into_bytes(),
         )])),

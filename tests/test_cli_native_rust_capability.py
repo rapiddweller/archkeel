@@ -56,9 +56,8 @@ def test_rust_uml_import_never_passes_without_compiler_facts(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, configured: bool
 ) -> None:
     root = repository(tmp_path / "uml", release_core, rules=(ASSIGNED,))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.26.0"
     contract.setdefault("declarations", {})["uml"] = {
         "schema_version": "1.1.0",
         "entities": [

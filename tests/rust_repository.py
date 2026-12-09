@@ -9,7 +9,7 @@ below `crates/`. A test changes the sources or the contract and reads the verdic
 
 from __future__ import annotations
 
-import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from v6_tree import grants, node, operations, provides, write_tree
 
 from archkeel.cli import core_only
 
@@ -37,19 +38,14 @@ base-crate = { path = "../base" }
 """
 BASE_SOURCE = "pub fn make() {}\n"
 APP_SOURCE = "use base_crate::make;\npub fn run() { make(); }\n"
-GRAPH_PAGE = """# Target
-
-<!-- archkeel-component-graph -->
-```mermaid
-flowchart LR
-{edges}
-```
-"""
 PROVENANCE = ["docs/target.md"]
 
 
 def component(label: str, crate: str, requires: tuple[str, ...] = ()) -> dict[str, Any]:
+    """A component of the fixture. v6 grants the operations that a consumer may call (`through`):
+    the base crate of the fixture publishes `make`, the one item that the app crate calls."""
     return {
+        **({"public": ["native.base_crate:make"]} if crate == "base_crate" else {}),
         "id": f"COMP-{label.upper()}",
         "label": label,
         "packages": [f"native.{crate}"],
@@ -83,18 +79,94 @@ CRATE_RULES = (
 )
 
 
+_SUPPORTED = {
+    "id", "label", "packages", "exact_modules", "public", "layer", "responsibilities",
+    "forbidden_responsibilities", "provenance", "requires", "decided_by",
+}  # fmt: skip
+
+
+def _crate_dirs(sources: dict[str, str]) -> dict[str, str]:
+    """The directory of each package: a v6 node owns a directory, not a package."""
+    found = {}
+    for name, text in sources.items():
+        match = re.fullmatch(r"(.+)/Cargo\.toml", name)
+        package = re.search(r'^name = "([^"]+)"', text, re.M) if match else None
+        if match and package:
+            found[package.group(1).replace("-", "_")] = match.group(1)
+    return found
+
+
+def _write_tree(
+    root: Path,
+    sources: dict[str, str],
+    parts: tuple[dict[str, Any], ...],
+    rules: tuple[dict[str, Any], ...],
+) -> None:
+    """Write a root node and one node for each component, in the directory that the component owns.
+
+    A component that owns a module (`native.app.a`) owns the directory `a/` of its crate: the
+    file `a.rs` moves to `a/mod.rs`, so the module keeps its path.
+    """
+    dirs = _crate_dirs(sources)
+    reads_public = any(rule["kind"] in {"interface_boundary", "unused_public"} for rule in rules)
+    provided = {part["label"]: operations(part.get("public", ()), reads_public) for part in parts}
+    # A grant may name an item that its provider does not list as public: the provider then
+    # publishes it, because v6 refuses a grant through an operation that nobody declares.
+    for part in parts:
+        for need in part["requires"]:
+            for item in need.get("through") or ():
+                ops = provided.get(need["component"])
+                if ":" in item and ops is not None and item not in ops.values():
+                    # One operation for each item: the grant joins by the exact item, never by name.
+                    name = item.rsplit(":", 1)[-1]
+                    while name in ops:
+                        name += "_"
+                    ops[name] = item
+    nodes: dict[str, dict[str, Any]] = {}
+    for part in parts:
+        extra = set(part) - _SUPPORTED
+        assert not extra, f"a v6 node has no field {sorted(extra)}: migrate or delete the test"
+        # The manifest and the targets of a crate (`cargo_toml`, `bin_*`) are no directory: the node
+        # of the crate owns them.
+        owned = [
+            name
+            for name in (*part["packages"], *part.get("exact_modules", ()))
+            if not name.endswith(".cargo_toml") and not name.rsplit(".", 1)[-1].startswith("bin_")
+        ]
+        # A component that owns a module and the modules below it owns the directory of the module:
+        # the node owns the whole directory, also the modules that no other component owns.
+        root_name = min(owned, key=len)
+        assert all(name == root_name or name.startswith(f"{root_name}.") for name in owned), (
+            f"a v6 node owns one directory, not {owned}: migrate the test"
+        )
+        package = root_name
+        crate, *modules = package.removeprefix("native.").split(".")
+        directory = dirs[crate]
+        if modules:
+            directory = f"{directory}/src/{'/'.join(modules)}"
+            flat = root / f"{directory}.rs"
+            if flat.exists():
+                (root / directory).mkdir(parents=True, exist_ok=True)
+                flat.rename(root / directory / "mod.rs")
+        fields: dict[str, Any] = {"requires": grants(part["requires"], provided)}
+        if provided[part["label"]]:
+            fields["provides"] = provides(provided[part["label"]])
+        if "layer" in part:
+            fields["layer"] = part["layer"]
+        nodes[directory] = node(part["label"], **fields)
+    write_tree(root, node("native", rules=list(rules)), nodes)
+
+
 def repository(
     root: Path,
     binary: Path,
     files: dict[str, str] | None = None,
     components: tuple[dict[str, Any], ...] | None = None,
     rules: tuple[dict[str, Any], ...] = CRATE_RULES,
-    drawn: str | None = None,
 ) -> Path:
     """Write the fixture below `root`. A file in `files` replaces or adds a file of the default.
 
-    `binary` is the core that decides the fixture (the `core_binary` fixture). The marked graph
-    draws the `requires` edges, or the edges of `drawn` when the observed edges differ (AD-466).
+    `binary` is the core that decides the fixture (the `core_binary` fixture).
     """
     assert binary.is_file(), binary
     _CORES[root.resolve()] = binary
@@ -114,29 +186,11 @@ def repository(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    edges = "\n".join(
-        f"    {part['label']} --> {need['component']}"
-        for part in parts
-        for need in part["requires"]
-    )
     (root / "docs").mkdir(exist_ok=True)
-    edges = edges if drawn is None else drawn
-    (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
-    # 3.22.0 is the last version that the premise of the old mode needed; the tests that read or
-    # edit `declarations` rely on the key.
-    contract: dict[str, Any] = {
-        "schema_version": "3.22.0",
-        "components": list(parts),
-        "rules": list(rules),
-        "declarations": {},
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
+    (root / "docs/target.md").write_text("# Target\n")
+    _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
-        "[scan]\n"
-        'language = "rust"\n'
-        'roots = ["crates"]\n'
-        'namespace = "native"\n'
-        'contract = "architecture-contract.json"\n'
+        '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
     )
     # The producer runs `cargo check --locked`; the resolve graph (#2105) needs a lock file too.
     # Cargo never writes one into the scanned repository. No lock: no facts, no graph, UNKNOWN.

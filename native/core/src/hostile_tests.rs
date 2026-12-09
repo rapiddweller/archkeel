@@ -10,22 +10,22 @@ use serde_json::{json, Value};
 
 use super::answer;
 use crate::engine::tests::{
-    golden_import_contract, golden_profile, golden_reply_by, golden_reply_with,
+    golden_import_contract, golden_profile, golden_reply_by, golden_reply_with, no_rules_contract,
+    node_texts,
 };
 
-const NO_RULES: &str = r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#;
 const EXTERNAL: &str = "incomplete scope: the reply does not come from the bundled collector, \
                         and the collector pin is not verified by the core";
 
 /// A request of a contract without rules: the core names it unsupported.
 fn request(reply: &[u8]) -> Value {
     json!({
-        "protocol": "archkeel-dual-run-5", "case": "c", "root": "/r", "config": "archkeel.toml",
-        "baseline": null, "collector_argv": null,
-        "contracts": {"architecture-contract.json": NO_RULES},
+        "protocol": "archkeel-dual-run-6", "case": "c", "root": "/r", "config": "archkeel.toml",
+        "collector_argv": null,
+        "contracts": node_texts(&no_rules_contract()),
         "reply": {"hex": reply.iter().map(|b| format!("{b:02x}")).collect::<String>()},
         "sections": [], "namespace": "shop", "profile": golden_profile(),
-        "standard_library": [], "insides": [], "roots": ["src"],
+        "standard_library": [], "roots": ["src"],
     })
 }
 
@@ -80,8 +80,7 @@ fn passes(frame: &Value) -> usize {
 fn an_external_collector_is_never_trusted_and_each_rule_names_the_pin() {
     let reply = golden_reply_by(None);
     let mut bundled = request(&reply);
-    bundled["contracts"] =
-        json!({"architecture-contract.json": golden_import_contract().to_string()});
+    bundled["contracts"] = node_texts(&golden_import_contract());
     assert!(passes(&frame(&bundled)) >= 6, "{}", frame(&bundled));
     let mut external = bundled.clone();
     external["collector_argv"] = json!(["/x"]);
@@ -120,10 +119,6 @@ fn a_request_with_a_pin_in_any_spelling_or_nesting_is_refused() {
     let mut nested = request(&reply);
     nested["reply"]["pinned"] = json!(true);
     hostile.push(nested);
-    let mut inside = request(&reply);
-    inside["insides"] =
-        json!([{"reference": "a.json", "identity": "a.json", "hex": "", "pinned": true}]);
-    hostile.push(inside);
     for request in hostile {
         let refused = answer(request.to_string().as_bytes()).err();
         assert!(
@@ -145,8 +140,8 @@ fn a_planted_reply_that_claims_a_pin_is_not_trusted() {
     });
     let mut refused = request(&planted);
     refused["collector_argv"] = json!(["/x"]);
-    let contract = golden_import_contract().to_string();
-    refused["contracts"] = json!({"architecture-contract.json": contract});
+    let contract = node_texts(&golden_import_contract());
+    refused["contracts"] = contract.clone();
     let got = frame(&refused);
     assert_eq!((passes(&got), got["status"].clone()), (0, json!("UNKNOWN")));
     assert!(got["self_test"]["reply"].get("refused").is_some(), "{got}");
@@ -157,7 +152,7 @@ fn a_planted_reply_that_claims_a_pin_is_not_trusted() {
     });
     let mut external = request(&claimed);
     external["collector_argv"] = json!(["/x"]);
-    external["contracts"] = json!({"architecture-contract.json": contract});
+    external["contracts"] = contract;
     let got = frame(&external);
     assert_eq!(
         (passes(&got), got["scope"].clone()),
@@ -187,7 +182,7 @@ fn a_request_cannot_widen_the_standard_library() {
 fn a_refused_contract_names_its_refusal() {
     let reply = golden_reply_by(None);
     let mut refused = request(&reply);
-    refused["contracts"] = json!({"architecture-contract.json": "{not json"});
+    refused["contracts"] = json!({".archkeel.json": "{not json"});
     let got = frame(&refused);
     assert_eq!(got["status"], "UNKNOWN");
     let reason = got["unsupported"]["rules"].as_str().unwrap_or_default();

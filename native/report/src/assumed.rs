@@ -73,12 +73,14 @@ pub(crate) struct Premises {
 }
 
 impl Premises {
-    pub(crate) fn add_part(&mut self, other: Self) {
-        self.notes.extend(other.notes);
-        self.trojan_horse_reach.extend(other.trojan_horse_reach);
-        self.fail_from_declared_reach
-            .extend(other.fail_from_declared_reach);
-        self.premises.extend(other.premises);
+    /// The premises of each PASS rule.
+    pub(crate) fn by_rule(&self) -> &BTreeMap<String, Vec<Premise>> {
+        &self.premises
+    }
+
+    /// Each FAIL rule that rests on a declared reach only, with the declaration ids.
+    pub(crate) fn fail_from_declared_reach(&self) -> &BTreeMap<String, Vec<String>> {
+        &self.fail_from_declared_reach
     }
 
     /// The premises of the PASS rules and the applied trojan horse declarations of the run.

@@ -11,8 +11,7 @@ from pathlib import Path
 
 import pytest
 from core_support import EMPTY_GRAPH
-from corpus_support import commit_tree
-from test_cli_native_python_imports import BASE, RULE, project, rows, verdict
+from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, verdict
 
 
 def test_write_through_a_local_module_alias_has_its_own_window(
@@ -36,7 +35,7 @@ def test_write_through_a_local_module_alias_has_its_own_window(
     writers = [window for window in windows if window.get("window_kind") == "python_writer"]
     assert len(writers) == 1, windows
     writer = writers[0]
-    assert (writer["file"], writer["line"]) == ("src/app/client.py", 4)
+    assert (writer["file"], writer["line"]) == ("src/app/client/__init__.py", 4)
     assert writer["runtime_site"]["witness"]["python_writer"]["modules"] == []
     [escape] = [window for window in windows if window.get("window_kind") == "python_runtime"]
     _approve(root, escape)
@@ -50,7 +49,7 @@ def test_write_through_a_local_module_alias_has_its_own_window(
 def _writer_evidence(source: str, receiver: str = "service", line: int = 2) -> list[str]:
     statement = source.splitlines()[line - 1]
     columns = [statement.index(receiver), statement.index(receiver, 1)]
-    location = f"src/app/client.py\x1f{line}\x1f{line}\x1f"
+    location = f"src/app/client/__init__.py\x1f{line}\x1f{line}\x1f"
     return [
         "EVD-" + hashlib.sha256(f"{location}{column}".encode()).hexdigest()[:16]
         for column in columns
@@ -81,9 +80,11 @@ def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_pa
 
 
 @pytest.mark.parametrize("reexport", [False, True])
-def test_approving_writer_one_leaves_writer_two_failed(
+def test_two_identical_writes_are_ambiguous_and_neither_is_approvable(
     release_core: Path, tmp_path: Path, reexport: bool
 ) -> None:
+    """Owner decision 2026-12-08: an approval names ONE operation. Two writes of one item that read
+    the same share their anchor: both are reported ambiguous and an approval applies to neither."""
     if reexport:
         source = "from app.facade import app as pub\np = pub\np.VALUE = 2; p.VALUE = 2\n"
         keys = _writer_evidence(source, "p", 3)
@@ -95,7 +96,7 @@ def test_approving_writer_one_leaves_writer_two_failed(
         "src/app/client.py": source,
         "src/app/facade.py": "import app.service as app\n",
     }
-    root = project(tmp_path, files, contract_rules=[])
+    root = project(tmp_path / "twice", files, contract_rules=[])
     subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)
     frame = verdict(release_core, root)["frame"]
     by_evidence = {
@@ -105,27 +106,52 @@ def test_approving_writer_one_leaves_writer_two_failed(
     }
     assert len(by_evidence) == 2
     writer_one, writer_two = (by_evidence[key] for key in keys)
-    site = writer_one["runtime_site"]
-    witness = site["witness"]["python_writer"]
-    assert witness["modules"] == ([] if reexport else ["app.service"])
+    witness = writer_one["runtime_site"]["witness"]["python_writer"]
     other_witness = writer_two["runtime_site"]["witness"]["python_writer"]
-    assert witness["anchor"] != other_witness["anchor"]
+    assert witness["modules"] == ([] if reexport else ["app.service"])
+    assert witness["anchor"] == other_witness["anchor"]
     assert witness["statement"] == other_witness["statement"]
+    assert writer_one["runtime_site"]["ambiguous"] and writer_two["runtime_site"]["ambiguous"]
     _approve(root, writer_one)
 
     result = verdict(release_core, root)
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
     windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
-    assert windows[writer_one["id"]]["rejected_approvals"][0]["reason"] == (
-        "human_authorization_missing"
-    )
-    assert "approval" not in windows[writer_two["id"]]
+    for window in (writer_one, writer_two):
+        assert windows[window["id"]]["rejected_approvals"][0]["reason"] == "ambiguous_operation"
+        assert "approval" not in windows[window["id"]]
 
-    (root / "src/app/client.py").write_text(source.replace("VALUE = 2", "VALUE = 3", 1))
-    commit_tree(root)
+
+@pytest.mark.parametrize("reexport", [False, True])
+def test_one_unique_write_is_approvable(release_core: Path, tmp_path: Path, reexport: bool) -> None:
+    """The same write, alone in its item, matches its approval (shown untrusted: no human)."""
+    if reexport:
+        source = "from app.facade import app as pub\np = pub\np.VALUE = 2\n"
+    else:
+        source = "from app import service\nservice.VALUE = 2\n"
+    files = {
+        **BASE,
+        "src/app/client.py": source,
+        "src/app/facade.py": "import app.service as app\n",
+    }
+    root = project(tmp_path / "once", files, contract_rules=[])
+    frame = verdict(release_core, root)["frame"]
+    [writer] = [
+        window
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        if window.get("window_kind") == "python_writer"
+    ]
+    assert not writer["runtime_site"].get("ambiguous")
+    _approve(root, writer)
     result = verdict(release_core, root)
-    windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
-    assert "approval" not in windows[writer_one["id"]]
+    windows = [
+        window
+        for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+        if window.get("window_kind") == "python_writer"
+    ]
+    [window] = windows
+    assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
+    assert "approval" not in window
 
 
 def _approve(root: Path, window: dict) -> None:
@@ -144,9 +170,12 @@ def _approve(root: Path, window: dict) -> None:
     }
     encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.25.0"
-    contract.setdefault("declarations", {}).setdefault("window_patterns", []).append(pattern)
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    edit_json(
+        root,
+        ".archkeel.json",
+        lambda contract: (
+            contract.setdefault("declarations", {})
+            .setdefault("window_patterns", [])
+            .append(pattern)
+        ),
+    )

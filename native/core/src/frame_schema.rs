@@ -110,6 +110,7 @@ pub(crate) fn schema() -> Value {
     let stopped = generator.subschema_for::<StoppedScan>();
     let discovered = generator.subschema_for::<Discovered>();
     let coverage = generator.subschema_for::<Vec<ScopedCoverage>>();
+    let verification = generator.subschema_for::<archkeel_report::Verification>();
     let mut definitions = generator.take_definitions(true);
     definitions.insert(
         "GapKind".to_owned(),
@@ -144,6 +145,8 @@ pub(crate) fn schema() -> Value {
     properties.insert("mode".to_owned(), json!({"const": RunMode::Verification}));
     properties.insert("outcome".to_owned(), json!({"const": COMPLETED}));
     properties.insert("coverage".to_owned(), coverage.into());
+    // Optional: a refusal, a failure and a discovery have no verification result.
+    properties.insert("verification".to_owned(), verification.into());
     required.extend([json!("mode"), json!("outcome"), json!("coverage")]);
     let mut schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",

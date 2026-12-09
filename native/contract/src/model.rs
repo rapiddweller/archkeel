@@ -36,11 +36,6 @@ text_type!(
 );
 text_type!(
     pub(crate),
-    /// The repository path of an inside contract that a component mounts (AD-20).
-    InsidePath
-);
-text_type!(
-    pub(crate),
     /// The SHA-256 of bytes in lower-case hex.
     ContractDigest
 );
@@ -94,20 +89,13 @@ record!(
         id: ItemId,
         /// The name that a person reads.
         label: ComponentLabel,
-        /// The packages that the component owns.
-        packages: Vec<Package>,
         /// What the element is responsible for.
         responsibilities: Vec<String>,
         /// What the component must not do.
         forbidden_responsibilities: Vec<String>,
-        /// Where the item comes from.
-        provenance: Vec<String>,
         /// The components that this one may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         requires: Option<Vec<Requirement>>,
-        /// The path of the inside contract of the component.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        inside: Option<InsidePath>,
         /// The selectors of the public surface.
         #[serde(skip_serializing_if = "Option::is_none")]
         public: Option<Vec<Selector>>,
@@ -136,8 +124,13 @@ record!(
 );
 
 impl Component {
-    /// The directory name, or the component label when no directory name is available.
+    /// The component id, or the directory name / label when no id is set.
     pub fn display_name(&self) -> &str {
+        // Prefer the explicit contract id over the directory basename so e.g. `src/archkeel` (id "shell") displays as "shell".
+        let id = self.id.as_text();
+        if !id.is_empty() {
+            return id;
+        }
         self.path
             .as_deref()
             .and_then(|path| path.rsplit('/').find(|name| !name.is_empty()))
@@ -174,6 +167,8 @@ closed_enum!(
         SiblingIsolation,
         /// A rule that each public name of a component has a user in another component.
         UnusedPublic,
+        /// A rule that a declared signature agrees with the measured signature.
+        SignatureConformity,
     }
 );
 
@@ -202,13 +197,12 @@ impl Component {
         }
     }
 
-    /// This component with the modules it owns replaced by exactly these, and no package. A directory
+    /// This component with the modules it owns replaced by exactly these. A directory
     /// contract owns what its files hold: the model lists those modules from the files of the reply
     /// (slice S5a). A prefix would also claim a module of another directory that shares it.
     #[must_use]
     pub fn claiming(&self, modules: &[String]) -> Component {
         Component {
-            packages: Vec::new(),
             exact_modules: wrap_all(modules.to_vec()),
             ..self.clone()
         }
@@ -358,6 +352,15 @@ record!(
         /// Whether the source states the type-checking field.
         #[serde(skip)]
         include_type_checking_present: bool,
+    }
+);
+
+record!(
+    pub(crate),
+    /// A rule that the declared signature of each selected operation agrees with the measured one.
+    SignatureConformity {
+        /// The id, rationale, provenance and decider that every rule holds.
+        head: RuleHead,
     }
 );
 

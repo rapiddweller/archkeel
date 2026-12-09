@@ -56,19 +56,17 @@ def test_a_harness_core_names_itself_in_the_engine_of_its_frame(harness_core: Pa
     """#1095: the frame of a core that has the reply-carrying request kinds says so after its code
     digest. The request has no reply, so the frame names a gap (exit 3) and still has an engine."""
     request = {
-        "protocol": "archkeel-dual-run-5",
+        "protocol": "archkeel-dual-run-6",
         "case": "c",
         "root": "/r",
         "config": "archkeel.toml",
-        "baseline": None,
         "collector_argv": None,
-        "contracts": {"architecture-contract.json": "{}"},
+        "contracts": {".archkeel.json": "{}"},
         "reply": None,
         "sections": [],
         "namespace": "shop",
         "profile": "",
         "standard_library": [],
-        "insides": [],
         "roots": [],
     }
     done = subprocess.run(

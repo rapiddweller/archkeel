@@ -54,12 +54,6 @@ closed! {
         RuleKindNotPorted = "rule_kind_not_ported",
         /// The base reply has a gap.
         Base = "base",
-        /// The baseline cannot be used.
-        Baseline = "baseline",
-        /// An inside contract is missing.
-        InsideContractMissing = "inside_contract_missing",
-        /// An inside rule is not available.
-        InsideRule = "inside_rule",
         /// The contract tree scope is incomplete.
         TreeScope = "tree_scope",
         /// The scope proof is incomplete.
@@ -95,13 +89,7 @@ closed! {
         /// A public entry names a private symbol.
         ReferencePublicUnderscore = "reference.public_underscore",
         /// A referenced package was not scanned.
-        ReferencePackageUnscanned = "reference.package_unscanned",
-        /// A marked graph has the wrong count.
-        GraphCount = "graph.count",
-        /// A marked graph differs from its evidence.
-        GraphDrift = "graph.drift",
-        /// A marked graph needs compiler facts.
-        GraphNeedsFacts = "graph.needs_facts",
+        ReferenceDirectoryUnscanned = "reference.directory_unscanned",
         /// An observed dependency is forbidden.
         ClosedWorldObservedForbidden = "closed_world.observed_forbidden",
         /// A dependency decision is repeated.
@@ -116,6 +104,8 @@ closed! {
         ResponsibilityMissing = "responsibility.missing",
         /// An API surface is missing.
         ApiSurfaceMissing = "api_surface.missing",
+        /// A declared signature has no usable measured signature to compare with.
+        SignatureUnmeasured = "signature.unmeasured",
         /// An interface is not declared.
         InterfaceUndeclared = "interface.undeclared",
         /// The use of an interface is unknown.
@@ -142,8 +132,6 @@ closed! {
         TrojanHorseReachInvalid = "trojan_horse_reach.invalid",
         /// An inside contract declares a root-only site.
         TrojanHorseReachInside = "trojan_horse_reach.inside",
-        /// A measurement budget is unknown.
-        BudgetUnknown = "budget.unknown",
         /// Contract hygiene is not ported.
         ContractHygieneNotPorted = "contract_hygiene_not_ported",
         /// Contract hygiene inputs are not read.

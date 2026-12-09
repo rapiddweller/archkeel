@@ -67,25 +67,31 @@ def rust(
         {"crates/app/src/lib.rs": RUST_LIB, **files},
         components=parts or rust_parts(),
         rules=rules,
-        drawn="    a --> b",
     )
     rust_check(root, tmp_path)
     result = validate(root)
     return root, statuses(result)
 
 
+# The v6 tree gives each component one directory: `a` and `b` are `a/mod.rs` and `b/mod.rs` of the
+# crate `app` (the fixture writer would move `a.rs` there). `include!` and `#[path]` read a path
+# relative to the file that holds them, so each fixture names the module file of `b` from
+# `a/mod.rs`: `../b/mod.rs`. The guarantee is the same: a path that the scan does not follow
+# lexically hides the edge `a -> b`, and the compiler binds it.
 RUST_HIDDEN = {
     "include": {
-        "crates/app/src/a.rs": 'include!("b.rs");\n',
-        "crates/app/src/b.rs": "pub fn g() {}\n",
+        "crates/app/src/a/mod.rs": 'include!("../b/mod.rs");\n',
+        "crates/app/src/b/mod.rs": "pub fn g() {}\n",
     },
     "path-module": {
-        "crates/app/src/a.rs": '#[path = "b.rs"]\nmod inner;\npub fn f() { inner::g(); }\n',
-        "crates/app/src/b.rs": "pub fn g() {}\n",
+        "crates/app/src/a/mod.rs": (
+            '#[path = "../b/mod.rs"]\nmod inner;\npub fn f() { inner::g(); }\n'
+        ),
+        "crates/app/src/b/mod.rs": "pub fn g() {}\n",
     },
     "macro-use": {
-        "crates/app/src/a.rs": "pub fn f() { crate::b::make!(); }\n",
-        "crates/app/src/b.rs": "macro_rules! make { () => { () }; }\n"
+        "crates/app/src/a/mod.rs": "pub fn f() { crate::b::make!(); }\n",
+        "crates/app/src/b/mod.rs": "macro_rules! make { () => { () }; }\n"
         "pub(crate) use make;\npub fn g() {}\n",
     },
 }
@@ -123,7 +129,6 @@ def test_a_forbidden_rust_construct_is_refused(
         {"crates/app/src/lib.rs": RUST_LIB, **files},
         components=rust_parts(),
         rules=(construct,),
-        drawn="    a --> b",
     )
     rust_check(root, tmp_path)
     result = validate(root)

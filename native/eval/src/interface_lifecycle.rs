@@ -25,12 +25,10 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_contract::policy::InsideMount;
-use archkeel_contract::Component;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{withheld_cause, withheld_hops, ComponentId, Graph, Import, Model, ModelTree};
+use archkeel_model::{withheld_cause, withheld_hops, Graph, Import, Model, ModelTree};
 
-use crate::provider_door::{published_path, publishes};
+use crate::crossing::published_path;
 use crate::published::named_route;
 
 /// The two answers to `interface.usage_unknown` (#1963): the action word of each, and its text.
@@ -52,24 +50,15 @@ const IMPORT_SEEN: (&str, &str) = (
 /// A finding, and the word of the action that it asks for when its code has more than one.
 type Row = ((GapKind, String, String, String), Option<&'static str>);
 
-/// The findings of the contract of `index` (the root when `None`) in the order of its components.
-pub(crate) fn interface_lifecycle(
-    tree: &ModelTree,
-    mounts: &[InsideMount],
-    index: Option<usize>,
-) -> Vec<Row> {
-    let Some(model) = index.map_or(Some(tree.root()), |at| tree.mounts().get(at)) else {
-        return Vec::new();
-    };
-    let uses = uses(tree, mounts, index, model);
+/// The findings of the contract in the order of its components.
+pub(crate) fn interface_lifecycle(tree: &ModelTree) -> Vec<Row> {
+    let model = tree.root();
+    let uses = uses(model);
     let written = written_uses(model);
     let scanned: HashSet<&str> = Graph::module_rows(model.graph())
         .map(|(_, module)| module.name())
         .collect();
-    let root = match index.and_then(|at| mounts.get(at)) {
-        Some(mount) => format!("{}/components", mount.pointer()),
-        None => "/components".to_owned(),
-    };
+    let root = "/components";
     let mut found = Vec::new();
     for (position, component) in model.contract().components().iter().enumerate() {
         let records = uses.get(component.label().as_text());
@@ -131,9 +120,6 @@ fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
     let mut found: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut operations: HashMap<&str, HashSet<(String, String, String)>> = HashMap::new();
     for (import, binding, facade, operation) in model.graph().written_named_uses() {
-        if !model.selects(import.source_module()) {
-            continue;
-        }
         let Some(from) = owner_name(model, import.source_module()) else {
             continue;
         };
@@ -279,17 +265,12 @@ fn import_seen(claim: &str, seen: &[&&Import]) -> String {
 }
 
 /// The imports that reach each component of the model, by component label.
-fn uses<'m>(
-    tree: &'m ModelTree,
-    mounts: &[InsideMount],
-    index: Option<usize>,
-    model: &'m Model,
-) -> HashMap<String, Vec<&'m Import>> {
+fn uses(model: &Model) -> HashMap<String, Vec<&Import>> {
     let owner_of = |module: &str, of: &Model| owner_name(of, module);
     let mut found: HashMap<String, Vec<&Import>> = HashMap::new();
     for import in model.graph().imports() {
         let (source, target) = (import.source_module(), import.target_module());
-        if model.selects(source) {
+        {
             let Some(from) = owner_of(source, model) else {
                 continue;
             };
@@ -312,28 +293,9 @@ fn uses<'m>(
             for to in owners.into_iter().filter(crossing) {
                 found.entry(to).or_default().push(import);
             }
-        } else if let Some(to) = index.and_then(|at| outside(tree, mounts, at, model, import)) {
-            found.entry(to).or_default().push(import);
         }
     }
     found
-}
-
-/// The component that an import from outside the domain of the mount `at` reaches, when each
-/// boundary publishes it.
-fn outside(
-    tree: &ModelTree,
-    mounts: &[InsideMount],
-    at: usize,
-    model: &Model,
-    import: &Import,
-) -> Option<String> {
-    let target = import.target_module();
-    let published = model.selects(target) && published(tree, mounts, at, import);
-    published
-        .then(|| owner_name(model, target))
-        .flatten()
-        .and_then(|owner| reached(model, import, owner))
 }
 
 /// The label of the component that owns a module of the model.
@@ -341,101 +303,6 @@ fn owner_name(model: &Model, module: &str) -> Option<String> {
     let (id, _) = Graph::module_rows(model.graph()).find(|(_, m)| m.name() == module)?;
     let owner = model.owner(id)?;
     Some(model.component_by_id(owner)?.label().as_text().to_owned())
-}
-
-/// The component of the mount that an outside import reaches through a public entry or a planned
-/// entry, or `None` (`_inside_imports_by_target`, the second loop).
-fn reached(model: &Model, import: &Import, label: String) -> Option<String> {
-    let id = model.component(&label)?;
-    let component = model.component_by_id(id)?;
-    let owned: Vec<String> = import
-        .reexport_chain()
-        .iter()
-        .filter(|hop| {
-            hop.rsplit_once('.').is_some_and(|(module, _)| {
-                Graph::module_rows(model.graph())
-                    .find(|(_, m)| m.name() == module)
-                    .and_then(|(module_id, _)| model.owner(module_id))
-                    == Some(id)
-            })
-        })
-        .cloned()
-        .collect();
-    let public = publishes(
-        model,
-        component,
-        import.target_module(),
-        import.symbol(),
-        &owned,
-    );
-    let planned = component
-        .planned()
-        .iter()
-        .flatten()
-        .any(|entry| used(entry.as_text(), &[import], &[]));
-    (public || planned).then_some(label)
-}
-
-/// An outside import is published when every boundary that it crosses publishes it
-/// (`_import_published_through_ancestors`). From the mount `at` the walk goes up one owner at a
-/// time: the owner contract must own the target in the component that holds the mount, and the
-/// `public` entries of that component must cover the imported name. The walk ends at the first
-/// owner whose domain holds the source (both modules need an owner in its contract), or at the
-/// root (the source needs an owner there). An owner mount that is not in the tree publishes
-/// nothing.
-fn published(tree: &ModelTree, mounts: &[InsideMount], at: usize, import: &Import) -> bool {
-    let (source, target) = (import.source_module(), import.target_module());
-    let hop = import.symbol().map(|name| vec![format!("{target}.{name}")]);
-    let owned = |model: &Model, module: &str| -> Option<ComponentId> {
-        let (id, _) = Graph::module_rows(model.graph()).find(|(_, m)| m.name() == module)?;
-        model.owner(id)
-    };
-    let mut ancestor = at;
-    // The walk visits each mount at most once: the owner chain of a tree is finite.
-    for _ in 0..=mounts.len() {
-        let Some(mount) = mounts.get(ancestor) else {
-            return false;
-        };
-        if ancestor != at {
-            let Some(local) = tree.mounts().get(ancestor) else {
-                return false;
-            };
-            if local.selects(source) {
-                return owned(local, source).is_some() && owned(local, target).is_some();
-            }
-        }
-        let owner = mount.owner_id();
-        let upper = (!owner.is_empty()).then(|| mounts.iter().position(|m| m.parent_id() == owner));
-        let model = match upper {
-            None => tree.root(),
-            Some(Some(index)) => match tree.mounts().get(index) {
-                Some(model) => model,
-                None => return false,
-            },
-            Some(None) => return false,
-        };
-        let parent: &Component = mount.parent();
-        let Some(parent_id) = model.component(parent.label().as_text()) else {
-            return false;
-        };
-        if !model.selects(target)
-            || owned(model, target) != Some(parent_id)
-            || !publishes(
-                model,
-                parent,
-                target,
-                import.symbol(),
-                hop.as_deref().unwrap_or(&[]),
-            )
-        {
-            return false;
-        }
-        match upper {
-            None => return owned(model, source).is_some(),
-            Some(index) => ancestor = index.unwrap_or(usize::MAX),
-        }
-    }
-    false
 }
 
 /// `_entry_used`: a name of the route reaches the entry, or the import names the entry's module

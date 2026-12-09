@@ -41,7 +41,7 @@ def test_target_shows_its_revision_and_no_source_checks(
             "Target · contract revision 21c9d1b1 · not verified"
         )
         assert page.evaluate(
-            "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
+            "['verification', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
         ) == [True, True]
         assert page.evaluate(FACETS) == []
         text = page.evaluate("document.body.innerText")
@@ -58,9 +58,11 @@ def test_target_shows_its_revision_and_no_source_checks(
             )
             == "true"
         )
-        assert "Authoring and MCP editing: not available in this build." in page.evaluate(
-            "document.getElementById('selection-details').innerText"
-        )
+        # Authoring: the Edit and Changes tabs bind to the one Contract Writer.
+        assert page.evaluate(
+            "['studio-tab-edit', 'studio-tab-changes']"
+            ".map(id => document.getElementById(id) !== null)"
+        ) == [True, True]
         assert not re.search(r"Explain flow", page.evaluate("document.body.innerText"))
         assert page.evaluate("document.getElementById('story').hidden")
 
@@ -141,7 +143,7 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         ]
         assert page.evaluate("document.getElementById('studio-tab-contract') === null")
         assert page.evaluate(
-            "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
+            "['verification', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
         ) == [True, True]
         facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
         for name in ("declared", "interfaces"):
@@ -206,7 +208,7 @@ def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
-          const { fetchArtifact } = await import('/studio-api.js');
+          const { fetchArtifact } = await import('/api/studio-api.js');
           const original = window.fetch;
           const replies = [
             {snapshot: 'legacy', coverage: {total: {}, parts: []}, items: [], next_cursor: null},
@@ -246,7 +248,7 @@ def test_evidence_client_checks_identity_and_pagination(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
-          const { fetchEvidence } = await import('/studio-api.js');
+          const { fetchEvidence } = await import('/api/studio-api.js');
           const original = window.fetch;
           const edge = {id: 'edge', source: 'a', target: 'b', kind: 'import', resolution: 'local'};
           const valid = {relation: edge, items: [], total: 0, evidence_total: 0,
@@ -275,7 +277,7 @@ def test_relations_client_checks_request_and_page(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
-          const { fetchRelations } = await import('/studio-api.js');
+          const { fetchRelations } = await import('/api/studio-api.js');
           const original = window.fetch;
           const edge = {id: 'edge', source: 'a', target: 'b', kind: 'call', resolution: 'resolved'};
           const replies = [

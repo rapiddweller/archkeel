@@ -1,7 +1,7 @@
 import { useState } from "react";
 import "@xyflow/react/dist/style.css";
 import "./whiteboard.css";
-import type { WhiteboardProps } from "../app/contracts.js";
+import type { WhiteboardProps } from "../workspace/contracts.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { RelationLegend } from "./edges.js";
 import { relationSummary } from "./relations.js";
@@ -40,8 +40,13 @@ export function Whiteboard(props: WhiteboardProps) {
             <dt>No linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
           </dl>
         </details>
-        <span title="Underlying relations that the publisher does not mark for drawing">
-          {format(publisherNotDrawn)} underlying relations not drawn by the publisher
+        <span title="Scope total across all facets of relations not drawn on the canvas (overlaps outside-scope relations)">
+          {format(publisherNotDrawn)} {publisherNotDrawn === 1 ? "relation" : "relations"} not drawn on canvas (all facets)
+        </span>
+        <span className="ak-wb-count-note"
+          title="Component cards show declared public contract bindings (or observed pub on discovery scans); open Inspector to compare observed pub vs declared API">
+          {artifact === "discovery" || response.coverage?.observed_only === true
+            ? "Card counts: observed pub" : "Card counts: declared public (Inspector: observed pub)"}
         </span>
         {(!response.scope_complete || response.coverage?.complete === false) &&
           <strong className="ak-wb-incomplete">Incomplete scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}

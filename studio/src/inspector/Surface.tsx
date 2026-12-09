@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StudioItem } from "../studio-model.js";
+import type { StudioItem } from "../model/studio-model.js";
 import { KIND_NOTE, PAGE_SIZE, surface, surfaceCount } from "./view-model.js";
 
 export function Surface({ item }: { item: StudioItem }) {
@@ -14,7 +14,7 @@ export function Surface({ item }: { item: StudioItem }) {
     <p className="inspector-muted">{KIND_NOTE}</p>
     <p>{surfaceCount(result.matches, result.total)}</p>
     {result.matches === 0 ? <p>No match</p> : <ul>{result.items.map(name => <li key={name.identity}>
-      <span>{name.display_name}</span>{name.identity !== name.display_name && <div>{name.identity}</div>}
+      <span title={name.identity !== name.display_name ? name.identity : undefined}>{name.display_name}</span>
     </li>)}</ul>}
     {result.items.length < result.matches && <button onClick={() => setLimit(limit + PAGE_SIZE)}>Show more</button>}
   </details>;

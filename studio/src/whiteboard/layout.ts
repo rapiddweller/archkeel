@@ -1,6 +1,6 @@
 import type { ElkNode } from "elkjs";
-import type { EdgeBundle } from "../app/contracts.js";
-import type { MapResponse, StudioItem } from "../studio-model.js";
+import type { EdgeBundle } from "../workspace/contracts.js";
+import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
 import type { PlacedNode, Route } from "../uml/placement.js";
@@ -65,14 +65,18 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   const compact = collapsed.size > 0 || outside.size > 1;
   const routed = packed ? [] : relations;
   const dense = routed.length > denseRelationLimit ? denseSpacing : {};
+  function visualParent(item: StudioItem | undefined) {
+    return item?.layer_group ?? item?.parent;
+  }
   function groupParent(item: StudioItem) {
     // A group with a missing or cyclic parent still has a place on this page.
     const seen = new Set([item.id]);
-    for (let parent = item.parent; parent && groups.has(parent); parent = entries.get(parent)?.parent) {
+    const direct = visualParent(item);
+    for (let parent = direct; parent && groups.has(parent); parent = visualParent(entries.get(parent))) {
       if (seen.has(parent)) return page.parent;
       seen.add(parent);
     }
-    return item.parent && groups.has(item.parent) ? item.parent : page.parent;
+    return direct && groups.has(direct) ? direct : page.parent;
   }
   const ordered = [...entries.values()].sort((a, b) =>
     (b.layer_rank ?? -1) - (a.layer_rank ?? -1) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -86,10 +90,20 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   const ranked = rootItems.filter(item => groups.has(item.id) && item.kind === "layer" && item.layer_rank != null);
   const vertical = ranked.length > 0;
   const partitions = new Map(ranked.map((item, index) => [item.id, index]));
+  // Wrap unranked root items into rows of 4 so a wide unlayered footer never pushes the ranked layers off-screen.
+  const unrankedPartitions = new Map<string, number>();
+  if (vertical) {
+    let unrankedIndex = 0;
+    for (const item of rootItems) {
+      if (partitions.has(item.id)) continue;
+      unrankedPartitions.set(item.id, ranked.length + Math.floor(unrankedIndex / 4));
+      unrankedIndex++;
+    }
+  }
   function branch(parent: string): ElkNode[] {
     return (byParent.get(parent) ?? []).map((item) => {
       const partition: Record<string, string> = vertical && parent === page.parent ? {
-        "elk.partitioning.partition": String(partitions.get(item.id) ?? ranked.length),
+        "elk.partitioning.partition": String(partitions.get(item.id) ?? unrankedPartitions.get(item.id) ?? ranked.length),
       } : {};
       if (groups.has(item.id)) {
         const layer = collapsed.has(item.id);
@@ -115,7 +129,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       const wide = isOperation(item) || item.annotation !== undefined;
       if (packed && !wide) return { id: item.id, width: 158, height: 58 };
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };
-      return { id: item.id, width: wide ? 388 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,
+      return { id: item.id, width: wide ? 388 : item.kind === "module" ? 196 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,
         layoutOptions: partition };
     });
   }

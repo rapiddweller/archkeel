@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "maintenance",
+  "responsibilities": [
+    "Purge and sweep cells; only maintenance purges."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "purge",
+          "binding": "sample.maintenance:purge"
+        }
+      ]
+    }
+  ]
+}

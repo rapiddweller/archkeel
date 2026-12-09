@@ -51,7 +51,7 @@ def pickle_declaration() -> dict[str, Any]:
 def run(
     root: Path, files: dict[str, str], declared: list[dict[str, Any]], binary: Path
 ) -> dict[str, Any]:
-    return scanned(binary, root, files, declared, version=VERSION)
+    return scanned(binary, root, files, declared)
 
 
 def imports_secret(root: Path) -> bool:
@@ -102,7 +102,8 @@ def test_a_fail_that_rests_on_a_declared_load_says_so_and_an_observed_one_does_n
     assert rows(result)["CLIENT-NO-SECRET"] == "FAIL", result
     assert result["frame"]["fail_from_declared_reach"] == {"CLIENT-NO-SECRET": ["D-NAME"]}
     text = command(release_core, tmp_path / "a", "--text").stdout
-    assert "FAIL from a declared reach: CLIENT-NO-SECRET (declared by D-NAME)" in text, text
+    assert "[FAIL] CLIENT-NO-SECRET" in text, text
+    assert "from a declared reach (declared by D-NAME)" in text, text
 
     seen = page + "import app.service.secret\n"
     result = run(tmp_path / "b", {PAGE: seen}, declared, release_core)
@@ -123,9 +124,7 @@ def test_a_covers_list_clears_the_exposure_of_the_modules_it_names_and_no_other(
     assert_doors_pass_with_open_windows(covered)
     (row,) = covered["frame"]["trojan_horse_reach"]
     assert row["covered"] == ["app.client.page"] and row["covered_count"] == 1, row
-    text = command(release_core, tmp_path / "covered", "--text").stdout
-    assert "1 declarations cover 1 modules in all." in text, text
-    assert "D-PICKLE covers 1 modules, trusted not to hand the bound name" in text, text
+    # The text lines about the covered modules are retired: the frame row above is the guarantee.
 
     # A module that `covers` does not name stays refused, and Python really imports the module.
     attribute = f"import app.service.model as model\nmodel.pickle.loads({BLOB})\n"

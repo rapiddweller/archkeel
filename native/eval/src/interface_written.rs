@@ -10,8 +10,7 @@ use archkeel_contract::Component;
 use archkeel_facts::door::Binding;
 use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
 
-use crate::crossing::Crossing;
-use crate::provider_door::{published_path, publishes_nothing};
+use crate::crossing::{published_path, publishes_nothing, Crossing};
 
 pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<Crossing<'m>> {
     let mut seen = BTreeSet::new();

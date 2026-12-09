@@ -40,6 +40,7 @@ use super::binders::Binders;
 use super::bound::Bound;
 use super::class_writes::ClassWrites;
 use super::hazards::IMPORT_SYSTEM;
+use super::hazards_split::RootShadows;
 use super::imports::Written;
 use super::uses::Escapes;
 use crate::discover::is_test_source;
@@ -142,34 +143,6 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
 struct Files {
     python: Vec<String>,
     native: Vec<String>,
-}
-
-/// Top-level names supplied by source roots.
-#[derive(Default)]
-pub(super) struct RootShadows(HashSet<String>);
-
-impl RootShadows {
-    fn add_path(&mut self, roots: &HashSet<String>, rel: &str) {
-        let source =
-            str::strip_suffix(rel, "/__init__.py").or_else(|| str::strip_suffix(rel, ".py"));
-        let native = || {
-            let suffix = str::rsplit_once(rel, '.')?.1;
-            matches!(suffix, "so" | "pyd").then_some(rel)
-        };
-        let Some(module) = source.or_else(native) else {
-            return;
-        };
-        let (directory, name) = str::rsplit_once(module, '/').unwrap_or(("", module));
-        if !str::is_empty(directory) && !roots.contains(directory) {
-            return;
-        }
-        let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
-        self.0.insert(name.to_owned());
-    }
-
-    pub(super) fn shadows(&self, module: &str) -> bool {
-        self.0.contains(module)
-    }
 }
 
 /// The sources and the witnesses of writes outside the scan.

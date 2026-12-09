@@ -65,10 +65,9 @@ fn authorized() -> Vec<(&'static str, Value)> {
 fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
     let repo = repository(name);
     let root: &Path = &repo;
-    let _ = fs::remove_file(root.join("architecture-contract.json"));
     fs::write(
         root.join("archkeel.toml"),
-        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \".archkeel.json\"\ntsconfig = \"tsconfig.json\"\n",
+        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
     )
     .unwrap();
     for (path, value) in nodes {
@@ -164,6 +163,32 @@ fn a_declared_signature_that_no_check_reads_gives_the_named_unknown_s8() {
     );
 }
 
+/// The rule kind exists in the grammar. Until Eval decides it, it reads UNKNOWN and never PASS; the other rules decide.
+#[test]
+fn a_signature_conformity_rule_over_no_declared_signature_is_held_and_never_a_pass() {
+    let mut nodes = authorized();
+    nodes[0].1["rules"].as_array_mut().unwrap().push(
+        json!({"id": "SIG", "kind": "signature_conformity",
+        "rationale": "A declared signature agrees with the measured one.",
+        "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"}),
+    );
+    let frame = run("v6-sigconf", &nodes);
+    // The contract declares no signature: the rule judges nothing, so it is held and never a PASS.
+    assert!(
+        frame["rule_holds"]["SIG"][0]["reason"]
+            .as_str()
+            .is_some_and(|text| text.contains("selects no module")),
+        "{}",
+        frame["rule_holds"]
+    );
+    assert!(
+        frame["rule_holds"].get("REQ").is_none(),
+        "{}",
+        frame["rule_holds"]
+    );
+    assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
+}
+
 #[test]
 fn an_item_grant_that_needs_symbol_facts_is_refused_not_passed() {
     let mut data = node("data");
@@ -191,51 +216,6 @@ fn refusal_text(root: &Path) -> String {
     }
 }
 
-#[test]
-fn a_marker_6_contract_at_another_configured_path_is_refused() {
-    let repo = repository("v6-nested");
-    let root: &Path = &repo;
-    fs::create_dir_all(root.join("docs/sub")).unwrap();
-    fs::write(
-        root.join("docs/sub/.archkeel.json"),
-        authorized()[0].1.to_string(),
-    )
-    .unwrap();
-    fs::write(
-        root.join("archkeel.toml"),
-        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \"docs/sub/.archkeel.json\"\ntsconfig = \"tsconfig.json\"\n",
-    )
-    .unwrap();
-    let text = refusal_text(root);
-    assert!(
-        text.contains("must be the repository root .archkeel.json, not docs/sub/.archkeel.json"),
-        "{text}"
-    );
-}
-
-#[test]
-fn a_flat_contract_is_the_one_authority_and_a_stray_marker_6_root_is_not_read() {
-    let plain = repository("v6-flat");
-    let flat = Value::Object(
-        crate::scan_answer(request(&plain).to_string().as_bytes())
-            .expect("the flat run")
-            .frame,
-    );
-    let stray = repository("v6-stray");
-    fs::write(stray.join(".archkeel.json"), authorized()[0].1.to_string()).unwrap();
-    // Even a malformed marker-6 file at the root is not read: the configuration names the flat file.
-    fs::create_dir_all(stray.join("src/domain")).unwrap();
-    fs::write(stray.join("src/domain/.archkeel.json"), "{ not json").unwrap();
-    let with = Value::Object(
-        crate::scan_answer(request(&stray).to_string().as_bytes())
-            .expect("the flat run")
-            .frame,
-    );
-    assert_eq!(flat["status"], with["status"]);
-    assert_eq!(flat["rules"], with["rules"]);
-    assert_eq!(flat["violations"], with["violations"]);
-}
-
 #[cfg(unix)]
 #[test]
 fn an_unreadable_node_is_a_named_refusal_not_a_silent_skip() {
@@ -247,10 +227,9 @@ fn an_unreadable_node_is_a_named_refusal_not_a_silent_skip() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, value.to_string()).unwrap();
     }
-    fs::remove_file(root.join("architecture-contract.json")).unwrap();
     fs::write(
         root.join("archkeel.toml"),
-        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \".archkeel.json\"\ntsconfig = \"tsconfig.json\"\n",
+        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
     )
     .unwrap();
     let node = root.join("src/data/.archkeel.json");
@@ -310,4 +289,63 @@ fn the_frame_binds_every_node_file_with_its_digest() {
             "{path} is bound: {files}"
         );
     }
+}
+
+/// The H-typescript shop as a PART of a system: every file of the fixture moves into `shop/`, whose
+/// `archkeel.toml` is the configuration of the part; the root of the repository holds the contract tree.
+fn run_part(name: &str, rules: Value) -> Value {
+    let repo = repository(name);
+    let root: &Path = &repo;
+    let _ = fs::remove_file(root.join("archkeel.toml"));
+    fs::create_dir_all(root.join("shop")).unwrap();
+    for entry in fs::read_dir(root).unwrap() {
+        let name = entry.unwrap().file_name();
+        if name != ".git" && name != "shop" {
+            fs::rename(root.join(&name), root.join("shop").join(&name)).unwrap();
+        }
+    }
+    fs::write(
+        root.join("shop/archkeel.toml"),
+        "[scan]\nroot = \"..\"\nlanguage = \"typescript\"\nroots = [\"shop/src\"]\nnamespace = \"shop\"\ntsconfig = \"shop/tsconfig.json\"\n",
+    )
+    .unwrap();
+    let mut system = node("system");
+    system["rules"] = rules;
+    fs::write(root.join(".archkeel.json"), system.to_string()).unwrap();
+    fs::write(root.join("shop/.archkeel.json"), node("shop").to_string()).unwrap();
+    let mut asked = request(root);
+    asked["config"] = json!("shop/archkeel.toml");
+    let answered = crate::scan_answer(asked.to_string().as_bytes()).expect("the scan answers");
+    Value::Object(answered.frame)
+}
+
+fn rule_of(id: &str, kind: &str, fields: Value) -> Value {
+    let mut rule = json!({"id": id, "kind": kind, "rationale": "Keep it.", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"});
+    for (key, value) in fields.as_object().into_iter().flatten() {
+        rule[key] = value.clone();
+    }
+    rule
+}
+
+/// A part scan judges the whole tree on the evidence of its own roots. A rule that needs a component outside them
+/// reads UNKNOWN from Eval (`needed.rs`), never PASS; the part does not place or withhold a rule.
+#[test]
+fn a_part_frame_judges_every_rule_and_never_passes_one_whose_components_lie_outside_its_roots() {
+    let frame = run_part(
+        "part-joined",
+        json!([
+            rule_of("JOINED", "complete_requires", json!({})),
+            rule_of("OWN", "complete_assignment", json!({"source": "shop"})),
+        ]),
+    );
+    assert_eq!(frame["outcome"], "completed", "{frame}");
+    for id in ["JOINED", "OWN"] {
+        assert!(
+            frame["rules"][id].is_array(),
+            "{id} has a row: {}",
+            frame["rules"]
+        );
+        assert_ne!(frame["rules"][id][1], "PASS", "{id}: {}", frame["rules"]);
+    }
+    assert_ne!(frame["status"], "PASS", "{frame}");
 }

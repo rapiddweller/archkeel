@@ -23,12 +23,11 @@ pub(crate) fn named_imports<'m>(
     model: &'m Model,
     rule: &'m ForbiddenDependency,
 ) -> impl Iterator<Item = &'m Import> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let [sources, targets] = dependency_sides(rule);
     let trusted = model.graph().settings().producer() == Producer::Trusted;
     let origins: BTreeSet<_> = model
         .graph()
-        .written_doors()
-        .into_iter()
+        .written_door_sets()
         .filter(|_| rule.target_symbol().is_some())
         .flat_map(|doors| doors.reexport_users())
         .filter(|(_, module, _)| targets.matches(module))
@@ -41,16 +40,14 @@ pub(crate) fn named_imports<'m>(
         .flat_map(|symbol| {
             model
                 .graph()
-                .written_doors()
-                .into_iter()
+                .written_door_sets()
                 .flat_map(move |doors| doors.possible_reexport_names(symbol))
         })
         .filter(|(_, module)| targets.matches(module))
         .map(|(import, _)| import.id().to_owned())
         .collect();
     model.graph().imports().iter().filter(move |import| {
-        model.selects(import.source_module())
-                && sources.matches(import.source_module())
+        sources.matches(import.source_module())
                 && (targets.matches(import.target_module())
                     || origins.contains(import.id())
                     || candidates.contains(import.id()))
@@ -72,7 +69,7 @@ pub(crate) fn forbidden<'m>(
         .target_symbol()
         .as_deref()
         .map(|symbol| (symbol, model.graph().renamed(symbol)));
-    let [_, targets] = dependency_sides(rule, model.contract().components());
+    let [_, targets] = dependency_sides(rule);
     let possible: BTreeSet<_> = rule
         .target_symbol()
         .as_deref()
@@ -80,8 +77,7 @@ pub(crate) fn forbidden<'m>(
         .flat_map(|symbol| {
             model
                 .graph()
-                .written_doors()
-                .into_iter()
+                .written_door_sets()
                 .flat_map(move |doors| doors.possible_reexport_names(symbol))
         })
         .filter(|(_, module)| targets.matches(module))
@@ -139,13 +135,10 @@ pub(crate) fn forbidden_chains<'m>(
     model: &'m Model,
     rule: &ForbiddenDependency,
 ) -> std::collections::BTreeMap<&'m str, Vec<&'m Import>> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let [sources, targets] = dependency_sides(rule);
     shortest_import_chains(
         model.graph(),
-        |import| {
-            model.selects(import.source_module())
-                && (!import.under_type_checking() || *rule.include_type_checking())
-        },
+        |import| !import.under_type_checking() || *rule.include_type_checking(),
         |name, length| length >= 2 && sources.matches(name),
         |name| targets.matches(name),
     )
@@ -201,7 +194,6 @@ pub(crate) fn peers<'m>(
         .graph()
         .imports()
         .iter()
-        .filter(|import| model.selects(import.source_module()))
         .filter_map(|import| {
             let source = member(import.source_module())?;
             let target = member(import.target_module())?;

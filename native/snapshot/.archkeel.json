@@ -1,0 +1,108 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-snapshot",
+  "responsibilities": [
+    "The one owner of how a collector reads a snapshot: POSIX paths, contained reads, the symlink rule, the size limit, the parse-work charge before a collector sees bytes, and the digest of each input (AD-420)."
+  ],
+  "forbidden_responsibilities": [
+    "Language rules, such as which directory holds installed packages, and parsing source."
+  ],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "snapshot uses the single SHA-256 hex helper owned by facts::identity (1a37bd8a5).",
+      "through": [
+        "public.sha256_hex"
+      ],
+      "decided_by": "agent"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "basename",
+          "binding": "native.archkeel_snapshot.paths:basename"
+        },
+        {
+          "name": "bounded",
+          "binding": "native.archkeel_snapshot.work:bounded"
+        },
+        {
+          "name": "depth_limit",
+          "binding": "native.archkeel_snapshot.work:depth_limit"
+        },
+        {
+          "name": "dirname",
+          "binding": "native.archkeel_snapshot.paths:dirname"
+        },
+        {
+          "name": "is_cache_tag",
+          "binding": "native.archkeel_snapshot.paths:is_cache_tag"
+        },
+        {
+          "name": "is_outside",
+          "binding": "native.archkeel_snapshot.paths:is_outside"
+        },
+        {
+          "name": "join",
+          "binding": "native.archkeel_snapshot.paths:join"
+        },
+        {
+          "name": "normpath",
+          "binding": "native.archkeel_snapshot.paths:normpath"
+        },
+        {
+          "name": "refuse_depth",
+          "binding": "native.archkeel_snapshot.work:refuse_depth"
+        },
+        {
+          "name": "within",
+          "binding": "native.archkeel_snapshot.paths:within"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Entry",
+      "binding": "native.archkeel_snapshot:Entry"
+    },
+    {
+      "kind": "opaque",
+      "name": "Hidden",
+      "binding": "native.archkeel_snapshot:Hidden"
+    },
+    {
+      "kind": "opaque",
+      "name": "RootCheck",
+      "binding": "native.archkeel_snapshot:RootCheck"
+    },
+    {
+      "kind": "opaque",
+      "name": "Snapshot",
+      "binding": "native.archkeel_snapshot:Snapshot"
+    }
+  ],
+  "constants": [
+    {
+      "name": "CACHE_SIGNATURE",
+      "binding": "native.archkeel_snapshot.paths:CACHE_SIGNATURE",
+      "type": "text"
+    },
+    {
+      "name": "CACHE_TAG",
+      "binding": "native.archkeel_snapshot.paths:CACHE_TAG",
+      "type": "text"
+    },
+    {
+      "name": "MAX_FILE_BYTES",
+      "binding": "native.archkeel_snapshot:MAX_FILE_BYTES",
+      "type": "text"
+    }
+  ]
+}

@@ -8,13 +8,14 @@ with `read_frame`, prints it as text or JSON, and maps the status to the exit co
 rule, fact or contract logic. `init` drafts the files of a new project (`init_draft`, AD-626) and
 starts no core. A command that the core does not serve stays registered and gives a typed refusal
 with exit 2; it never falls back and never reports success. Each exit code comes from `exit_for`
-(AD-731): with `--baseline`, only a verdict can exit 2.
+(AD-731).
 """
 
 from __future__ import annotations
 
-import copy
 import json
+import os
+import sys
 import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -22,12 +23,11 @@ from pathlib import Path
 from typing import Final
 
 from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, output_mode, parse
-from .core_baseline import as_json as baseline_json
 from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
 from .core_binding import ProjectRoot, RootMode, request_started_ns, resolve_root
 from .core_catalog import catalog_output
-from .core_delivery import _deliver, _explorer_report, _Refusal, _refuse_timings_target
-from .core_exit import Outcome, envelope, exit_for, outcome_of, require_baseline_part
+from .core_delivery import _deliver, _Refusal
+from .core_exit import Outcome, envelope, exit_for, outcome_of
 from .core_frame import CoreCommand as Command
 from .core_frame import (
     CoreError,
@@ -39,18 +39,19 @@ from .core_frame import (
 )
 from .core_help import help_for
 from .core_init import _run_init
-from .core_json import Gap, RequestMismatch
+from .core_json import CoreRefused, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
+from .core_verdict_view import Style, github_summary_path, terminal_style
+from .core_verdict_view import render as render_verdict
 from .core_words import fix_for, plain
-from .init_draft import DOCUMENT, SYSTEM
+from .init_draft import DOCUMENT
 from .native_scan import SCAN_PROTOCOL, SCAN_RESPONSE_BYTES, exchange, identity, scan_progress
 
 
 def run(argv: Sequence[str]) -> int:
     """Run one command line and return its exit code. The core decides; the shell only maps."""
     mode = output_mode(argv)  # AD-735: one output mode for the result and each refusal
-    baseline = any(arg == "--baseline" or arg.startswith("--baseline=") for arg in argv)
     try:
         if not argv or argv[0] in {"-h", "--help"}:
             print(help_for(None), end="")
@@ -82,7 +83,7 @@ def run(argv: Sequence[str]) -> int:
         message = _message(error, output=output)
         kind = _refusal_kind(error)
         fix = error.fix if isinstance(error, NotOnThisLine) else None
-        return _refused(_command_or_none(argv), kind, message, mode, baseline=baseline, fix=fix)
+        return _refused(_command_or_none(argv), kind, message, mode, fix=fix)
     except Exception as error:
         traceback.print_exc()
         return _refused(
@@ -90,7 +91,6 @@ def run(argv: Sequence[str]) -> int:
             RefusalKind.INTERNAL_ERROR,
             f"{type(error).__name__}: {error}",
             mode,
-            baseline=baseline,
         )
 
 
@@ -129,7 +129,7 @@ def _install_skill(options: Options, mode: OutputMode) -> int:
     from .skill import InstallationAgent, install_skill
 
     path = install_skill((options.root or Path.cwd()).resolve(), options.agent)
-    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    code = exit_for(Outcome.COMPLETED, None)
     if mode is OutputMode.JSON:
         result = envelope(Command.SKILL, Outcome.COMPLETED, None, code) | {"path": str(path)}
         print(json.dumps(result))
@@ -141,7 +141,7 @@ def _install_skill(options: Options, mode: OutputMode) -> int:
 
 
 def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
-    """The scan identity that the core answers, with the parts of the page and the baseline."""
+    """The scan identity that the core answers, with the parts of the page."""
     request: dict[str, object] = {
         "protocol": SCAN_PROTOCOL,
         "mode": "verification",
@@ -151,24 +151,16 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     }
     if (claim := identity(project.path)) is not None:
         request["git_head"], request["dirty"] = claim
-    page = options.output is not None and options.format == "html"
-    if options.topology or page:
+    markdown = options.output is not None and options.format == "markdown"
+    if options.topology or markdown:
         request["topology"] = True
-    if page:
-        request["html"] = True
     if options.explorer:
         request["explorer"] = True
-    if page and options.part_of is not None:
-        link: dict[str, str] = {"document": options.part_of}
-        if options.system_href is not None:
-            link["href"] = options.system_href
-        request["part_of"] = link
-    if options.baseline is not None:
-        request["baseline"] = options.baseline
-    if options.write_baseline is not None:
-        request["write_baseline"] = True
     if options.timings is not None:
         request["timings"] = True
+    if options.system:
+        # The core reads the root tree and finds the other parts from the configuration of any part.
+        request["system"] = True
     return request
 
 
@@ -183,20 +175,16 @@ def _print_text(
     options: Options,
     frame: CoreFrame,
     document: Mapping[str, object],
-    ending: tuple[int, Outcome, Gap | None, list[_Refusal]],
+    ending: tuple[int, Outcome, list[_Refusal]],
     where: tuple[Path, ProjectRoot],
 ) -> None:
     """Print one run as text: the problems first, then the summary, or one line for a report."""
-    code, outcome, collected, failures = ending
+    code, outcome, failures = ending
     binary, project = where
     root, scanned = project.path, _scanned(project)
     typed = (options.root, root)
     problems = [
-        f"Problem: {plain(message, *typed)}"
-        for message in (
-            *([collected.reason] if collected else []),
-            *(message for _, message in failures),
-        )
+        f"Problem: {plain(message, *typed)}" for message in (message for _, message in failures)
     ]
     test = document.get("self_test")
     collect = test.get("collect") if isinstance(test, dict) else None
@@ -205,17 +193,20 @@ def _print_text(
         detail = f"; {target}" if isinstance(target, str) else ""
         line = header(options.command, frame, code, outcome, scanned)
         print(f"{line}; report written to {options.output}{detail}")
-    elif collected is not None:
-        message = plain(collected.reason, *typed)
-        fix = fix_for(RefusalKind.COLLECTION_REFUSED, message)
-        lines = refusal(options.command, code, message, fix, scanned)
-        print("\n".join([*lines, *problems[1:]]))
     elif options.summary:
         files = _contract_files(document)
         lines = summary(
-            options.command, frame, code, files, problems, outcome=outcome, scanned=scanned
+            options.command,
+            frame,
+            code,
+            files,
+            problems,
+            outcome=outcome,
+            scanned=scanned,
+            style=terminal_style(sys.stdout, os.environ, no_color=options.no_color),
         )
         print("\n".join(lines))
+        _write_github_summary(options, document)
     else:
         system = document.get("system")
         lines = render(
@@ -228,72 +219,102 @@ def _print_text(
             show_all=options.all,
             system=system if isinstance(system, dict) else None,
             contract_files=_contract_files(document),
+            style=terminal_style(sys.stdout, os.environ, no_color=options.no_color),
         )
         print("\n".join(lines))
         if isinstance(target, str):
             print(target)
         if options.output is not None and not failures:
             print(f"Report written to {options.output}")
+        _write_github_summary(options, document)
         if options.verbose:
             print(f"Core: {binary}; engine: {frame.engine}; code digest: {frame.code_digest}")
+
+
+def _write_github_summary(options: Options, document: Mapping[str, object]) -> None:
+    """Append the published verification result, as Markdown, to the GitHub job summary file.
+
+    A refusal, a technical failure and a discovery carry no `verification`: nothing is written, so
+    none of them can show a verification PASS.
+    """
+    result = document.get("verification")
+    if not isinstance(result, Mapping) or (path := github_summary_path()) is None:
+        return
+    with open(path, "a", encoding="utf-8") as stream:
+        stream.write(render_verdict(result, Style.MARKDOWN, show_all=options.all) + "\n")
 
 
 def _decide(options: Options, mode: OutputMode) -> int:
     """Verify with existing configuration only. Drafting belongs to `init`."""
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
-    options = copy.copy(options)
     binary = locate_core()
     if not options.config_given and not (project.path / project.config).exists():
-        if (project.path / SYSTEM).is_file():
-            project = replace(project, config=SYSTEM)
-        else:
-            return _refused(
-                options.command,
-                RefusalKind.INVALID_INPUT,
-                _config_reason(options, project, f"No {project.config}"),
-                mode,
-                baseline=options.baseline is not None,
-                fix="Discovery needs a scan configuration. Choose or create one, then run "
-                "`archkeel explore --discovery --config PATH`.",
-                project=project,
+        return _refused(
+            options.command,
+            RefusalKind.INVALID_INPUT,
+            _config_reason(options, project, f"No {project.config}"),
+            mode,
+            fix="Discovery needs a scan configuration. Choose or create one, then run "
+            "`archkeel explore --discovery --config PATH`.",
+            project=project,
+        )
+    return _scan(replace(options, config=project.config), project, binary, mode)
+
+
+def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot) -> int:
+    from .core_explorer import launch_target
+    from .core_target import TargetRefused
+
+    try:
+        return launch_target(options, mode, project, locate_core())
+    except TargetRefused as error:
+        code = exit_for(Outcome.COMMAND_REFUSED, None)
+        if mode is OutputMode.JSON:
+            print(
+                json.dumps(
+                    envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
+                    | {
+                        "issues": error.issues,
+                    }
+                )
             )
-    options.config = project.config
-    return _scan(options, project, binary, mode)
+        else:
+            for issue in error.issues:
+                print(f"{issue['kind']}: {issue['path']}: {issue['message']}")
+        return code
 
 
 def _explore(options: Options, mode: OutputMode) -> int:
-    from .core_explorer import launch, launch_target
+    from .core_explorer import launch
 
     if options.target:
-        from .core_target import TargetRefused
-
-        project = ProjectRoot.top(options.root)
-        try:
-            return launch_target(options, mode, project, locate_core())
-        except TargetRefused as error:
-            code = exit_for(Outcome.COMMAND_REFUSED, None, baseline=False)
-            if mode is OutputMode.JSON:
-                print(
-                    json.dumps(
-                        envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
-                        | {
-                            "issues": error.issues,
-                        }
-                    )
-                )
-            else:
-                for issue in error.issues:
-                    print(f"{issue['kind']}: {issue['path']}: {issue['message']}")
-            return code
+        return _launch_target_mode(options, mode, ProjectRoot.top(options.root))
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     configured = (project.path / project.config).is_file()
-    if not configured and not options.config_given and (project.path / SYSTEM).is_file():
-        configured = True
-        project = replace(project, config=SYSTEM)
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
     if not configured:
+        # Start in Target mode when no explicit mode/config is given and `.archkeel.json` exists.
+        target_project = ProjectRoot.top(options.root)
+        if not options.discovery and (target_project.path / ".archkeel.json").is_file():
+            target_options = Options(
+                command=options.command,
+                root=options.root,
+                project=options.project,
+                config=options.config,
+                config_given=options.config_given,
+                json=options.json,
+                text=options.text,
+                port=options.port,
+                no_open=options.no_open,
+                target=True,
+            )
+            print(
+                f"No {project.config} found; starting Studio in Target mode from .archkeel.json.",
+                file=sys.stderr,
+            )
+            return _launch_target_mode(target_options, mode, target_project)
         raise ValueError("Discovery needs a scan configuration; use --config")
     binary = locate_core()
 
@@ -303,7 +324,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
             config=target.config,
             topology=True,
             explorer=True,
-            output=None if options.discovery else Path("report.html"),
+            system=options.system,
         )
         if options.discovery:
             request = _request(report, target)
@@ -319,8 +340,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
             return stdout, read_discovery(stdout, status_code, request)
         return _exchange_scan(report, target, binary, [])
 
-    report = None if options.discovery else _explorer_report
-    return launch(options, mode, project, binary, scan, report)
+    return launch(options, mode, project, binary, scan, not options.discovery)
 
 
 def _exchange_scan(
@@ -353,30 +373,29 @@ def _exchange_scan(
 
 def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode) -> int:
     """Send the scan identity to the core and print the one frame that it gives."""
-    baseline = options.baseline is not None
-    root = project.path
-    _refuse_timings_target(options, root)
     sink: list[bytes] = []
-    _, frame = _exchange_scan(options, project, binary, sink)
+    try:
+        _, frame = _exchange_scan(options, project, binary, sink)
+    except CoreRefused as error:
+        # A refused scan names the root and the configuration that it refused (AD-776).
+        message = plain(
+            _message(error, output=options.output is not None), options.root, project.path
+        )
+        if _NO_CONFIG in message:
+            # The core names the cause; the way forward is the shell's to name (#1314).
+            message = _config_reason(options, project, message)
+        return _refused(options.command, _refusal_kind(error), message, mode, project=project)
     document = dict(frame.document)
-    document.pop("html", None)
-    if isinstance(fields := document.get("baseline"), dict):
-        document["baseline"] = {key: value for key, value in fields.items() if key != "file"}
     if not options.topology:
         document.pop("topology", None)
         frame = replace(frame, topology=None)
-    require_baseline_part(frame, asked=baseline or options.write_baseline is not None)
-    collected = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
-    if collected is not None and _NO_CONFIG in collected.reason:
-        # The core names the cause; the way forward is the shell's to name (#1314).
-        collected = replace(collected, reason=_config_reason(options, project, collected.reason))
     timings = None
     if options.timings is not None:
-        refused = any(gap.kind is GapKind.COLLECT for gap in frame.gaps)
-        timings = read_timings(sink[0], refused=refused)
-    failures = _deliver(options, frame, root, document, timings)
-    outcome = outcome_of(frame, delivered=not failures)
-    code = exit_for(outcome, frame, baseline=baseline)
+        # A refused scan raises `CoreRefused` before this point: the frame here is a completed one.
+        timings = read_timings(sink[0], refused=False)
+    failures = _deliver(options, frame, document, timings)
+    outcome = outcome_of(delivered=not failures)
+    code = exit_for(outcome, frame)
     result = (
         envelope(options.command, outcome, frame.status, code, frame)
         | project.as_json()
@@ -390,14 +409,11 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
             ],
         }
     )
-    if frame.baseline is not None:
-        result["baseline"] = baseline_json(frame.baseline)
-    refusals = [(RefusalKind.COLLECTION_REFUSED, collected.reason)] if collected else []
-    result |= _refusal_fields([*refusals, *failures])
+    result |= _refusal_fields(failures)
     if mode is OutputMode.JSON:
         print(json.dumps(result))
         return code
-    ending = (code, outcome, collected, failures)
+    ending = (code, outcome, failures)
     _print_text(options, frame, document, ending, (binary, project))
     return code
 
@@ -426,6 +442,11 @@ def _config_reason(options: Options, project: ProjectRoot, reason: str) -> str:
     """
     path = project.path / project.config
     where = _where(options, project)
+    if not path.exists() and options.config_given:
+        return (
+            f"{reason}: the file {options.config} does not exist in {where}. Create it, or omit "
+            "--config to use archkeel.toml."
+        )
     if not path.exists():
         return (
             f"{reason}: the file does not exist in {where}. A new project: run `archkeel init` to "
@@ -456,12 +477,11 @@ def _refused(
     message: str,
     mode: OutputMode,
     *,
-    baseline: bool,
     fix: str | None = None,
     project: ProjectRoot | None = None,
 ) -> int:
     """Report a refused command without a verdict."""
-    code = exit_for(Outcome.COMMAND_REFUSED, None, baseline=baseline)
+    code = exit_for(Outcome.COMMAND_REFUSED, None)
     if mode is OutputMode.JSON:
         document = envelope(command, Outcome.COMMAND_REFUSED, None, code)
         document |= project.as_json() if project is not None else {}

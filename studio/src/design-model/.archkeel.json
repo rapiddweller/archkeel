@@ -1,0 +1,24 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "design-model",
+  "responsibilities": [
+    "Define the data and interfaces of the Target design views."
+  ],
+  "forbidden_responsibilities": [
+    "Read source or own the selected scope."
+  ],
+  "layer": "foundation",
+  "modules": [
+    "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Name the item and edge records that a design scope holds.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
+    }
+  ]
+}

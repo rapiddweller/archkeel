@@ -18,8 +18,8 @@ import assert from "node:assert/strict";
 import {
   fetchAggregate, fetchArtifact, fetchChildren, fetchMapPage, fetchRules,
   fetchSearch, fetchStories, fetchStory, draftStory,
-} from "./src/archkeel/cli/assets/studio-api.js";
-import { fetchContractNode } from "./src/archkeel/cli/assets/app/contract-overview.js";
+} from "./src/archkeel/cli/assets/api/studio-api.js";
+import { fetchContractNode } from "./src/archkeel/cli/assets/api/contract-overview.js";
 
 let body;
 let status = 200;
@@ -383,7 +383,7 @@ def test_workspace_scope_requests_and_facets() -> None:
     script = """
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-const source = await readFile("./src/archkeel/cli/assets/app/workspace-state.js", "utf8");
+const source = await readFile("./src/archkeel/cli/assets/workspace/workspace-state.js", "utf8");
 const {
   beginScope, finishScope, failScope, facetRefusal, initialScope, mapScope,
 } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));

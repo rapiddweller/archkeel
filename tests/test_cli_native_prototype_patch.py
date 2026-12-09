@@ -7,8 +7,9 @@ Consumer: `archkeel validate` on a TypeScript project, through the release core.
 `b` changes a prototype that the global object inherits from, and `a` calls
 `window.dispatchEvent(...)`. The call then runs the code of `b`, so the rule must not PASS. Node
 26 runs each patched plant in a VM with a synthetic `EventTarget` and reaches the function of `b`.
-The group `PRECISION` must keep its PASS: a read of a prototype member, an element of it and a
-comparison are no patch of the global object.
+The group `PRECISION` keeps its PASS when `a` reads no global: a read of a prototype member, an
+element of it and a comparison are no patch of the global object. Beside the read of `window` the
+rule holds UNKNOWN, because the scan does not resolve what `window.dispatchEvent` runs.
 """
 
 from __future__ import annotations
@@ -82,8 +83,35 @@ def test_a_prototype_patch_holds_the_rule(tmp_path: Path, release_core: Path, na
     assert code != 0, name
 
 
+def _gap_sites(document: dict) -> list[tuple[str, str, int]]:
+    frame = document["frame"]
+    return [
+        (gap["reason"], loc["path"], loc["line"])
+        for gap in frame["collection_gaps"]
+        for loc in (frame["locations"][e] for e in gap["evidence"])
+    ]
+
+
 @pytest.mark.parametrize("name", sorted(PRECISION))
 def test_a_prototype_read_keeps_the_pass(tmp_path: Path, release_core: Path, name: str) -> None:
-    root = _project(tmp_path, MODULE + PRECISION[name], USE)
+    """The forms of `b` are no patch: with no read of a global in `a`, the rule PASSes."""
+    root = _project(tmp_path, MODULE + PRECISION[name], "export const a = 1;\n")
     code, document = _verdict(root, release_core)
     assert (code, document["status"]) == (0, "PASS"), (name, document.get("frame"))
+
+
+@pytest.mark.parametrize("name", sorted(PRECISION))
+def test_a_global_read_beside_a_prototype_read_holds_unknown(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    """A known conservative reading (AD-2260; the collector `global_accesses` gap).
+
+    The scan decides imports, not what `window.dispatchEvent` runs: the resolution of a prototype
+    patch is retired (rule 11), so a patched `b` and an unpatched `b` look the same from `a`. The
+    read of `window` in `a` is missing evidence, not a PASS: UNKNOWN (exit 2), the gap at the read.
+    """
+    root = _project(tmp_path, MODULE + PRECISION[name], USE)
+    code, document = _verdict(root, release_core)
+    assert (code, document["status"]) == (2, "UNKNOWN"), (name, document.get("frame"))
+    assert _requires(document) == "UNKNOWN", name
+    assert ("global access not decided", "src/a/a.ts", 1) in _gap_sites(document), name

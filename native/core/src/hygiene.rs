@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::iter;
 
-use archkeel_contract::{policy, BudgetName, Contract};
+use archkeel_contract::{policy, Contract};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Hygiene, ModelTree, Reason, Unsupported};
 
@@ -22,16 +22,11 @@ pub(crate) struct Found {
     pub(crate) allowance_paths: Vec<String>,
     pub(crate) rules: BTreeMap<String, Reason>,
     pub(crate) notes: BTreeMap<&'static str, String>,
-    pub(crate) budgets: Vec<BudgetName>,
 }
 
 impl Found {
-    fn of(usable: Option<&Usable>) -> Found {
-        let budgets = usable.map_or_else(Vec::new, |usable| policy::declared_budgets(&usable.root));
-        Found {
-            budgets,
-            ..Found::default()
-        }
+    fn of(_usable: Option<&Usable>) -> Found {
+        Found::default()
     }
 
     fn defect(
@@ -78,53 +73,31 @@ pub(crate) fn check(
     documents: &Documents,
     usable: Option<&Usable>,
     models: Result<&ModelTree, Reason>,
-    namespace: &str,
+    namespaces: &[String],
     sdk: &[String],
     path: &str,
-    compares_baseline: bool,
 ) -> Found {
     let mut found = Found::of(usable);
     let Some(usable) = usable else {
         return found;
     };
     let models = models.ok();
-    let texts = match provenance(documents, &usable.root, models.is_some()) {
-        Ok(texts) => texts,
-        Err(detail) => {
-            found.provenance_gap(path, detail);
-            None
-        }
-    };
-    let mounts = usable.tree.as_ref().map_or(&[][..], |tree| tree.mounts());
-    let contracts = iter::once((path, &usable.root, None)).chain(
-        mounts
-            .iter()
-            .enumerate()
-            .map(|(at, mount)| (mount.path().as_str(), mount.contract(), Some(at))),
-    );
+    if let Err(detail) = provenance(documents, &usable.root, models.is_some()) {
+        found.provenance_gap(path, detail);
+    }
+    let contracts = iter::once((path, &usable.root));
     let owners = if usable.directories {
         archkeel_eval::Owners::Model
     } else {
         archkeel_eval::Owners::Declared
     };
-    for (place, contract, index) in contracts {
-        let rows = archkeel_eval::contract_hygiene(
-            contract,
-            (namespace, sdk),
-            models,
-            owners,
-            (mounts, index),
-            texts.as_deref(),
-            compares_baseline,
-        );
+    for (place, contract) in contracts {
+        let rows = archkeel_eval::contract_hygiene(contract, (namespaces, sdk), models, owners);
         for (finding, action) in rows.findings {
             found.defect(place, finding, action);
         }
         for (family, codes) in rows.unread {
             found.gap(place, family, codes);
-        }
-        if let Some(open) = rows.open {
-            found.notes.insert("decision.open", open);
         }
         // An allowance inspection needs the same model as its rule (AD-1070).
         if models.is_some() {
@@ -132,8 +105,28 @@ pub(crate) fn check(
         }
     }
     // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
-    let capabilities: std::collections::BTreeSet<&'static str> =
-        usable.holds.iter().map(|hold| hold.capability).collect();
+    // A `signature_conformity` rule decides the declared signatures: its own row holds them when it cannot.
+    let covered = usable
+        .root
+        .rules()
+        .iter()
+        .any(|rule| matches!(rule, archkeel_contract::Rule::SignatureConformity(_)));
+    // Only the signature and async holds of an operation that declares a signature: errors stay held.
+    let signatures = usable.root.signatures();
+    let retired = |hold: &archkeel_contract::Hold| {
+        covered
+            && hold.capability == archkeel_contract::SIGNATURE_CAPABILITY
+            && matches!(hold.field, "Operation.signature" | "Operation.async")
+            && signatures
+                .iter()
+                .any(|s| s.component == hold.component && s.operation == hold.item)
+    };
+    let capabilities: std::collections::BTreeSet<&'static str> = usable
+        .holds
+        .iter()
+        .filter(|hold| !retired(hold))
+        .map(|hold| hold.capability)
+        .collect();
     for capability in capabilities {
         found.gap(path, capability, capability);
     }
@@ -141,11 +134,7 @@ pub(crate) fn check(
 }
 
 /// Bind the document input. An unread file or invalid UTF-8 cannot supply graph text.
-fn provenance(
-    documents: &Documents,
-    contract: &Contract,
-    has_model: bool,
-) -> Result<Option<Vec<(String, String)>>, String> {
+fn provenance(documents: &Documents, contract: &Contract, has_model: bool) -> Result<(), String> {
     let unread = documents.unread();
     if !unread.is_empty() {
         let paths: Vec<&str> = unread.iter().map(String::as_str).collect();
@@ -156,24 +145,20 @@ fn provenance(
         ));
     }
     if !has_model {
-        return Ok(None);
+        return Ok(());
     }
-    let mut texts = Vec::new();
     for reference in policy::provenance_paths(contract) {
-        let text = documents.bytes(&reference).and_then(text);
-        let Some(text) = text else {
+        if documents.bytes(&reference).and_then(text).is_none() {
             return Err(format!(
                 "the provenance document {reference} is not UTF-8 text"
             ));
-        };
-        texts.push((reference, text));
+        }
     }
-    Ok(Some(texts))
+    Ok(())
 }
 
-fn text(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
+fn text(bytes: &[u8]) -> Option<&str> {
+    std::str::from_utf8(bytes).ok()
 }
 
 /// Render Eval's allowance rows without reassessing a rule (AD-1070).

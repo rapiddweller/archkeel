@@ -11,7 +11,8 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from urllib.parse import parse_qsl, urlsplit
+from typing import Any
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
 from archkeel.explorer_map import MapScopePages
@@ -19,6 +20,7 @@ from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
 
+from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_frame import CoreError
 
 _ASSETS = Path(__file__).with_name("assets")
@@ -26,15 +28,10 @@ _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
     "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
     "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
-    "/studio-api.js": ("studio-api.js", "text/javascript; charset=utf-8"),
-    "/studio-api-source.js": ("studio-api-source.js", "text/javascript; charset=utf-8"),
-    "/type-shape.js": ("type-shape.js", "text/javascript; charset=utf-8"),
-    "/map-page-validate.js": ("map-page-validate.js", "text/javascript; charset=utf-8"),
-    "/studio-api-map.js": ("studio-api-map.js", "text/javascript; charset=utf-8"),
+    "/api/studio-api.js": ("api/studio-api.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
-    "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
-    "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
     "/explorer.css": ("explorer.css", "text/css; charset=utf-8"),
+    "/explorer-tokens.css": ("explorer-tokens.css", "text/css; charset=utf-8"),
 }
 _OPERATIONS = frozenset(
     {
@@ -53,11 +50,12 @@ _OPERATIONS = frozenset(
         "unknowns",
         "windows",
         "proposals",
+        "verification",
     }
 )
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals"}
+    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals", "verification"}
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
@@ -73,33 +71,30 @@ class _ExplorerServer(ThreadingHTTPServer):
         self,
         path: Path,
         root: Path,
-        report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
         port: int,
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
+        core: Callable[[], Path] | None = None,
+        assets_dir: Path | None = None,
     ) -> None:
         self.snapshot = path
         self.map_pages = MapScopePages()
         self.root = root
-        self.report = report
         self.confirm = confirm
         self.fingerprint = fingerprint
+        # The one Contract Writer: the binary that the command line and MCP use.
+        self.core = core
+        # Publish a new snapshot of the saved Contract: the one scan path, run again.
+        self.rescan: Callable[[], str] | None = None
+        # The snapshots that this server served, the last one current: filled by `attach_rescan`.
+        self.runs: list[Any] = []
+        self.rescan_lock = Lock()
         self.chat_lock = Lock()
-        self.report_lock = Lock()
-        tokens = _ASSETS / "explorer-tokens.css"
-        if not tokens.is_file():
-            tokens = _ASSETS.parents[3] / "native/report/assets/tokens.css"
-        self.css = tokens.read_bytes()
         # A running server must serve the client that matches its query protocol.
+        root_assets = assets_dir or _ASSETS
         self.assets: dict[str, tuple[bytes, str]] = {}
         for route, (file, content) in _ROUTES.items():
-            asset = _ASSETS / file
-            if not asset.is_file() and file in {
-                "report-placement.js",
-                "elkjs-0.12.0.bundled.js",
-            }:
-                asset = _ASSETS.parents[3] / "native/report/assets/explorer" / file
-            self.assets[route] = asset.read_bytes(), content
+            self.assets[route] = (root_assets / file).read_bytes(), content
         super().__init__(("127.0.0.1", port), _Browse)
 
 
@@ -145,7 +140,75 @@ class _Browse(BaseHTTPRequestHandler):
     def _json(self, status: int, value: object) -> None:
         self._reply(status, json.dumps(value).encode(), "application/json; charset=utf-8")
 
+    def _contract_edit(self) -> None:
+        """One typed edit with its base revision, sent to the Contract Writer. The answer is the
+        typed answer of the Writer, never a guess: `outcome`, `cause`, `revision`, `message`."""
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page to edit."})
+            return
+        try:
+            lengths = self.headers.get_all("Content-Length") or []
+            if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
+                raise ValueError("Send one JSON edit request.")
+            size = int(lengths[0])
+            if not 0 < size <= MAX_EDIT_BYTES + 4096:
+                raise ValueError("The edit request is too large.")
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict) or data.keys() != {"expected_revision", "edit"}:
+                raise ValueError("Expected expected_revision and edit.")
+            revision, edit = data["expected_revision"], data["edit"]
+            if not isinstance(revision, str) or not isinstance(edit, dict):
+                raise ValueError("Expected a revision text and an edit object.")
+        except ValueError as error:
+            self._json(400, {"error": str(error)})
+            return
+        if self.server.core is None:
+            result = shell_result(COULD_NOT_RUN, "this Studio has no Contract Writer")
+        else:
+            result = run_edit(self.server.root, self.server.core(), revision, edit)
+        self._json(200, result.as_json())
+
+    def _contract_read(self) -> None:
+        """The node documents and the revision that the next edit must carry."""
+        try:
+            if self.server.core is None:
+                raise CoreError("this Studio has no Contract Writer")
+            tree = read_tree(self.server.root, self.server.core())
+            if "revision_only" in parse_qs(urlsplit(self.path).query):
+                # The check on focus: the revision alone, so the page moves no tree for it.
+                tree = {"revision": tree["revision"]}
+            self._json(200, tree | {"authorized": False})
+        except (CoreError, OSError) as error:
+            self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
+
+    def _contract_rescan(self) -> None:
+        """Scan the Contract on disk again. The answer is the new snapshot id; the old view stays
+        historical until then. One scan at a time."""
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page to rescan."})
+            return
+        if self.server.rescan is None:
+            self._json(409, {"error": "This Studio cannot scan again."})
+            return
+        if not self.server.rescan_lock.acquire(blocking=False):
+            self._json(409, {"error": "A scan is running."})
+            return
+        try:
+            snapshot = self.server.rescan()
+        except (CoreError, OSError, ValueError, sqlite3.Error) as error:
+            self._json(500, {"error": f"The scan failed: {error}"})
+        else:
+            self._json(200, {"snapshot": snapshot})
+        finally:
+            self.server.rescan_lock.release()
+
     def do_POST(self) -> None:
+        if self.path == "/api/v1/contract/edit":
+            self._contract_edit()
+            return
+        if self.path == "/api/v1/contract/rescan":
+            self._contract_rescan()
+            return
         if self.path != "/api/v1/story-chat":
             self._reply(405, b"Method not allowed.")
             return
@@ -206,14 +269,10 @@ class _Browse(BaseHTTPRequestHandler):
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
             if url.path in self.server.assets:
                 self._reply(200, *self.server.assets[url.path])
+            elif url.path == "/api/v1/contract":
+                self._contract_read()
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
-            elif url.path == "/report":
-                self._native_report()
-            elif url.path.startswith("/archkeel-gaps-") and url.path.endswith(".json"):
-                self._report_gaps(url.path)
-            elif url.path == "/report.css":
-                self._reply(200, self.server.css, "text/css; charset=utf-8")
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:
@@ -221,7 +280,7 @@ class _Browse(BaseHTTPRequestHandler):
         except ValueError:
             self._reply(400, b"Invalid Explorer request.")
         except (OSError, CoreError):
-            self._reply(409, b"The report is unavailable for this snapshot. Restart the Explorer.")
+            self._reply(409, b"The snapshot is unavailable. Restart the Explorer.")
 
     def _stories(self, args: list[tuple[str, str]]) -> None:
         try:
@@ -240,39 +299,29 @@ class _Browse(BaseHTTPRequestHandler):
         else:
             self._json(200, result)
 
-    def _native_report(self) -> None:
-        if self.server.report is None:
-            self._reply(404, b"The observed-only snapshot has no architecture contract report.")
-            return
-        link = '<a class="ui" href="/">Open architecture whiteboard</a>'
-        with self.server.report_lock:
-            page, _ = self.server.report()
-        page = page.replace("</header>", link + "</header>", 1)
-        self._reply(
-            200,
-            page.encode(),
-            "text/html; charset=utf-8",
-            csp="base-uri 'none'; frame-ancestors 'none'",
-        )
-
-    def _report_gaps(self, path: str) -> None:
-        if self.server.report is None:
-            self._reply(404, b"Page not found.")
-            return
-        with self.server.report_lock:
-            _, (name, content) = self.server.report()
-        if path != "/" + name:
-            self._reply(404, b"Page not found.")
-            return
-        self._reply(200, content, "application/json; charset=utf-8")
-
     def _api(self, operation: str, query_string: str) -> None:
         pairs = parse_qsl(query_string, keep_blank_values=True, max_num_fields=12)
         arguments: dict[str, object] = dict(pairs)
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            if operation in _FINGERPRINTED:
+            if operation == "verification":
+                previous = arguments.pop("previous", None) is not None
+                runs = self.server.runs
+                if previous and len(runs) < 2:
+                    self._reply(404, b"There is no previous run.")
+                    return
+                run = runs[-2] if previous else runs[-1] if runs else None
+                current = (
+                    None if previous or not self.server.fingerprint else self.server.fingerprint()
+                )
+                path = run.path if run else self.server.snapshot
+                result = query(path, self.server.root, operation, arguments, current=current)
+                result = result | {
+                    "run_at": run.at if run else None,
+                    "has_previous": len(runs) >= 2,
+                }
+            elif operation in _FINGERPRINTED:
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current

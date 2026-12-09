@@ -9,13 +9,13 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::error::ErrorKind;
-use crate::node6_bridge::{Fate, FIELDS};
 use crate::node6_parse::{parse_layout6, parse_node6, Node6};
+use crate::node6_projection::{Fate, FIELDS};
 use crate::node6_schema::node6_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "95bfd813386d9a54944868082cff34a47e1a40593af123cacad964c4b7e84bc8";
+    "dfa6d9b7db42f649c19dc0cc44549ea754fe6ee1393e7d1f23d9e6d3b2f4783c";
 
 fn rule() -> Value {
     json!({"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.", "provenance": ["README.md"], "decided_by": "architect"})
@@ -68,6 +68,27 @@ fn a_valid_child_and_a_valid_root_are_read() {
 fn another_marker_is_a_wrong_generation() {
     let error = refused_child(|v| v["schema"] = json!("archkeel-contract-5"));
     assert_eq!(error.kind, ErrorKind::Version);
+    assert!(
+        error
+            .message
+            .contains("\"archkeel-contract-5\" was removed in 5.0"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_flat_contract_is_refused_by_its_name() {
+    let flat = json!({"schema_version": "3.26.0", "components": [], "rules": []});
+    let error = parse_node6(flat.to_string().as_bytes(), true).expect_err("a flat contract");
+    assert_eq!(error.kind, ErrorKind::Version);
+    assert!(
+        error
+            .message
+            .contains("flat contract format (`schema_version`)"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
@@ -223,7 +244,7 @@ fn canonical(value: &Value) -> String {
 /// The frozen schema file of the review freeze `068c980f8` (`FREEZE-HASHES.txt`, `contract.schema.json`) with the three
 /// removals of AD-3423/AD-3426 (`door_reach`, `door`, the premise `rust_type_reach`); each is recorded in AD-3405.
 const FROZEN_FILE: &str = include_str!("../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "e51d5f95450e4744053373fd796de062154dceb4a7ae2c0dc00556b1c482b386";
+const FROZEN_FILE_SHA256: &str = "8c26a3d637eefb52b4c14e4c1876d03c757aa1dc18853879fc3c5b96755aebd8";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {
@@ -267,101 +288,6 @@ fn the_generated_schema_is_the_frozen_grammar() {
     generated.sort();
     assert_eq!(frozen["x-generated"]["tool"], "schemars =1.2.3");
     assert_eq!(frozen["x-generated"]["defs"], json!(generated));
-}
-
-/// The contracts whose rules the marker-6 reader must read to the same typed values as the flat reader.
-const FLAT_CONTRACTS: [&str; 10] = [
-    "native/architecture-contract.json",
-    "studio/architecture-contract.json",
-    "docs/architecture/target/shell-contract.json",
-    "docs/architecture/target/browser-contract.json",
-    "fixtures/F-architecture/architecture-contract.json",
-    "fixtures/G-dart/architecture-contract.json",
-    "fixtures/H-typescript/architecture-contract.json",
-    "fixtures/python-newer-syntax-demo/docs/architecture/architecture-contract.json",
-    "fixtures/Q-approved-window/architecture-contract.json",
-    "fixtures/M-review-workflow/architecture-contract.json",
-];
-
-/// The written shape of a typed rule: `kind`, then the fields of `value` and of its `head` at one level.
-fn flat_rule(typed: &Value) -> Value {
-    let mut flat = typed["value"].as_object().cloned().unwrap_or_default();
-    if let Some(Value::Object(head)) = flat.remove("head") {
-        flat.extend(head);
-    }
-    flat.insert("kind".into(), typed["kind"].clone());
-    Value::Object(flat)
-}
-
-/// Every key and value that `written` states is in `typed`, and an array keeps its order and length.
-fn holds(written: &Value, typed: &Value) -> bool {
-    match (written, typed) {
-        (Value::Object(w), Value::Object(t)) => w
-            .iter()
-            .all(|(key, inner)| t.get(key).is_some_and(|other| holds(inner, other))),
-        (Value::Array(w), Value::Array(t)) => {
-            w.len() == t.len() && w.iter().zip(t).all(|(a, b)| holds(a, b))
-        }
-        (a, b) => a == b,
-    }
-}
-
-/// The 13 rule kinds keep their meaning: the same rule objects give the same typed rules. Each contract
-/// is read once for each kind that it holds, so a retired kind in the same file cannot hide a kept one.
-#[test]
-fn the_rules_of_the_flat_contracts_read_to_the_same_typed_values() {
-    let mut kinds = std::collections::BTreeSet::new();
-    let (mut equal, mut refused_by_flat) = (0, 0);
-    for path in FLAT_CONTRACTS {
-        let full = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
-        let bytes = std::fs::read(&full).expect("the flat contract exists");
-        let document: Value = serde_json::from_slice(&bytes).expect("the flat contract is JSON");
-        let all = document["rules"].as_array().cloned().unwrap_or_default();
-        let held: std::collections::BTreeSet<String> = all
-            .iter()
-            .filter_map(|rule| rule["kind"].as_str().map(str::to_owned))
-            .collect();
-        for kind in held {
-            let mut flat_document = document.clone();
-            flat_document["rules"] = Value::Array(
-                all.iter()
-                    .filter(|rule| rule["kind"] == kind.as_str())
-                    .cloned()
-                    .collect(),
-            );
-            let Ok(crate::ParsedContract::Complete(flat)) =
-                crate::parse(flat_document.to_string().as_bytes())
-            else {
-                refused_by_flat += 1; // a retired kind, or a contract that mounts inside contracts
-                continue;
-            };
-            let mut node = root();
-            node["rules"] = flat_document["rules"].clone();
-            let parsed = parse_node6(node.to_string().as_bytes(), true);
-            assert!(
-                matches!(parsed, Ok(Node6::Root(_))),
-                "{path} {kind}: the marker-6 reader refused rules that the flat reader accepts"
-            );
-            let Ok(Node6::Root(read)) = parsed else {
-                continue;
-            };
-            let rules = read.rules.expect("rules").0;
-            assert_eq!(rules.as_slice(), flat.rules(), "{path} {kind}");
-            let source = flat_document["rules"].as_array().expect("rules");
-            assert_eq!(rules.len(), source.len(), "{path} {kind}");
-            for (rule, written) in rules.iter().zip(source) {
-                let value = flat_rule(&serde_json::to_value(rule).expect("a rule serializes"));
-                assert!(holds(written, &value), "{path} {kind}: the typed rule lost or changed a written value\n{written}\n{value}");
-            }
-            kinds.insert(kind);
-            equal += rules.len();
-        }
-    }
-    assert_eq!(
-        kinds.len(),
-        13,
-        "{kinds:?} ({equal} rules equal, {refused_by_flat} kind groups refused by the flat reader)"
-    );
 }
 
 fn operation_of(child: &mut Value) -> &mut Value {
@@ -498,96 +424,5 @@ fn mutation_a_field_without_an_entry_fails_the_control() {
     );
 }
 
-/// Review of #2494 (P2): a marker-6 root that declares `uml` must serialize back, with its presence kept.
-#[test]
-fn a_root_with_uml_declarations_serializes_back_to_the_same_document() {
-    let text = include_str!("../../../fixtures/target-uml/.archkeel.json");
-    let node = parse_node6(text.as_bytes(), true).expect("the root reads");
-    let written = serde_json::to_value(&node).expect("the root serializes");
-    let read: Value = serde_json::from_str(text).expect("json");
-    assert_eq!(written["declarations"]["uml"], read["declarations"]["uml"]);
-    let again = parse_node6(written.to_string().as_bytes(), true).expect("the written root reads");
-    assert_eq!(serde_json::to_value(&again).unwrap(), written);
-}
-
-/// Review of #2487 (P2): serde accepts a struct as an array. A record of the grammar is an object; an array in its
-/// place is refused with a named error, at every depth.
-#[test]
-fn a_record_given_as_an_array_is_refused_at_every_depth() {
-    let positional = [
-        // a signature as [parameters, returns]
-        |v: &mut Value| {
-            v["provides"][0]["operations"][0]["signature"] = json!([[], "Outcome"]);
-        },
-        // a parameter as [name, type, omittable]
-        |v: &mut Value| {
-            v["provides"][0]["operations"][0]["signature"]["parameters"][0] =
-                json!(["parts", "text", true]);
-        },
-        // an operation as [name]
-        |v: &mut Value| {
-            v["provides"][0]["operations"][0] = json!(["decide_system"]);
-        },
-        // a field of a record type as [name, type]
-        |v: &mut Value| {
-            v["types"][0]["fields"][0] = json!(["status", "text"]);
-        },
-    ];
-    for (index, edit) in positional.into_iter().enumerate() {
-        let error = refused_child(edit);
-        assert!(
-            error.message.contains("must be an object"),
-            "case {index}: {error:?}"
-        );
-    }
-    let mut root = root();
-    root["scan"] = json!(["rust", ["native"], ""]);
-    let error = parse_node6(root.to_string().as_bytes(), true).expect_err("a positional scan");
-    assert!(error.message.contains("must be an object"), "{error:?}");
-}
-
-/// Replaces the `NodePresence` guarantee of marker-5 (missing, null, value) for marker-6. A field with a minimum of
-/// one item refuses `[]` (absence is how it says "none"); a field that allows `[]` keeps it distinct from absence
-/// through a read and a write; a null is refused for every optional field.
-#[test]
-fn absent_and_empty_stay_distinct_and_null_is_refused() {
-    let (keeps_empty, refuses_empty) = (
-        [
-            "forbidden_responsibilities",
-            "provides",
-            "types",
-            "requires",
-        ]
-        .as_slice(),
-        ["modules"].as_slice(),
-    );
-    for field in keeps_empty.iter().chain(refuses_empty) {
-        let mut absent = child();
-        absent.as_object_mut().unwrap().remove(*field);
-        let written = serde_json::to_value(read_child(&absent).unwrap()).unwrap();
-        assert!(
-            written.get(*field).is_none(),
-            "{field}: absent stays absent"
-        );
-        let mut empty = absent.clone();
-        empty[*field] = json!([]);
-        if keeps_empty.contains(field) {
-            let written = serde_json::to_value(read_child(&empty).unwrap()).unwrap();
-            assert_eq!(written[*field], json!([]), "{field}: empty stays empty");
-        } else {
-            assert!(read_child(&empty).is_err(), "{field}: empty is refused");
-        }
-        let mut null = absent;
-        null[*field] = Value::Null;
-        assert!(read_child(&null).is_err(), "{field}: null is refused");
-    }
-    // A grant needs its `through`: absent is refused, empty is a type-only grant.
-    let mut grant = child();
-    grant["requires"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("through");
-    assert!(read_child(&grant).is_err());
-    grant["requires"][0]["through"] = json!([]);
-    assert!(read_child(&grant).is_ok());
-}
+#[path = "node6_shape_tests.rs"]
+mod shape_tests;

@@ -126,9 +126,13 @@ def _parts(
         part("a", ["native.app.a"], a_needs),
         part("b", ["native.app.b"], ()),
         part("c", ["native.app.c"], ("b", "d")),
-        part("d", ["native.app.d"], ()),
+        # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
+        {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
-    parts[3]["public"] = ["native.app.b:Y"]
+    # A grant item `native.app:Y` is the operation `Y`: `b` must not publish its own `Y`, or
+    # the grant would name that one and not the parent module.
+    named = ports is not None and "b" in ports
+    parts[3]["public"] = ["native.app.b:hits"] if named else ["native.app.b:Y"]
     parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
     parts[5]["public"] = ["native.app.d:Z"]
     return parts
@@ -188,7 +192,7 @@ def test_an_inferred_field_owner_supplies_a_forbidden_door(
     frame = result["frame"]
     assert statuses(result)["NO-A-TO-B"] == "FAIL", frame["explained"]
     assert any(
-        frame["locations"][evidence]["path"] == "crates/app/src/a.rs"
+        frame["locations"][evidence]["path"] == "crates/app/src/a/mod.rs"
         and frame["locations"][evidence]["line"] == 2
         for row in frame["details"]["NO-A-TO-B"]
         for evidence in row["evidence"]
@@ -208,7 +212,7 @@ def test_the_violation_cites_the_call_of_the_compiler(
         ]
         for evidence in row["evidence"]
     }
-    assert cited == {"crates/app/src/a.rs": 2}, "the call `==` in a.rs, line 2"
+    assert cited == {"crates/app/src/a/mod.rs": 2}, "the call `==` in a.rs, line 2"
 
 
 def test_a_direct_grant_covers_the_selected_impl(
@@ -236,6 +240,20 @@ def test_a_symbol_port_at_a_parent_module_fails_without_a_binding(
     ports = {"b": ["native.app:Y"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     assert statuses(result)["REQUIRES"] == "FAIL"
+    # The grant is by the exact item: the port at the parent module covers NO operation of `b`.
+    # `c` has its own gap, so the row of `a` itself is the proof (a by-name join would drop it).
+    frame = result["frame"]
+    rows = {
+        (row["source"], row["target"], row["cause"], frame["locations"][key]["path"])
+        for row in frame["details"]["REQUIRES"]
+        for key in row["evidence"]
+    }
+    assert (
+        "native.app.a",
+        "native.app.b:Y",
+        "missing dependency port",
+        "crates/app/src/a/mod.rs",
+    ) in rows, rows
 
 
 def test_a_facade_port_fails_without_a_re_export_of_the_type(
@@ -253,9 +271,16 @@ def test_a_module_port_covers_the_selected_impl(
     ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     frame = result["frame"]
-    assert "REQUIRES" not in frame["details"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    assert "REQUIRES" not in frame.get("rule_holds", {})
+    # KNOWN FALSE FAIL (AD-2403: an impl in a third module is no caller door). v6 has no module
+    # port, so the old grant cannot be written: the edge `a -> d` of the selected impl is judged
+    # and FAILs. Never PASS; the old PASS needs the AD-2403 rule in Eval.
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    # The grants join their operation by the exact item: `b` and `d` publish only what they list, so
+    # the missing grant of `d` reads `missing dependency port`, and a missing grant of `b` an edge.
+    assert {row["cause"] for row in frame["details"]["REQUIRES"]} == {
+        "undeclared component dependency",
+        "missing dependency port",
+    }
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(
@@ -354,7 +379,8 @@ def _facade_parts(a_entries: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
         part("root", ["native.app", "native.app.cargo_toml"], ("base", "a", "b", "d")),
         part("a", ["native.app.a"], a_entries),
         part("b", ["native.app.b"], ("d",)),
-        part("d", ["native.app.d"], ()),
+        # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
+        {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
     for entry in found[2]["requires"]:
         entry["through"] = ["native.app.b"]

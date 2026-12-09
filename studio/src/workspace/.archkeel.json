@@ -1,0 +1,57 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "workspace",
+  "responsibilities": [
+    "Load the architecture tree, all map pages and the Target design data for a scope. Own the mode, navigation, selection, facet, revision, card positions and request order."
+  ],
+  "forbidden_responsibilities": [
+    "Render a view, resolve a relationship or decide a verdict."
+  ],
+  "layer": "foundation",
+  "modules": [
+    "studio.studio.src.workspace.architecture_x2d_tree_x2e_ts",
+    "studio.studio.src.workspace.contracts_x2e_ts",
+    "studio.studio.src.workspace.design_x2d_data_x2e_ts",
+    "studio.studio.src.workspace.design_x2d_navigation_x2e_ts",
+    "studio.studio.src.workspace.map_x2d_scope_x2e_ts",
+    "studio.studio.src.workspace.violation_x2d_context_x2e_ts",
+    "studio.studio.src.workspace.workspace_x2d_state_x2e_ts",
+    "studio.studio.src.workspace.workspace_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Load the tree, the map pages and the contract documents of a scope.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.api.contract_x2d_overview_x2e_ts",
+        "studio.studio.src.api.studio_x2d_api_x2e_ts"
+      ]
+    },
+    {
+      "component": "design-interface",
+      "rationale": "Project the declared records of a scope into the interface set.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
+      ]
+    },
+    {
+      "component": "design-model",
+      "rationale": "Name the design scope and the contract view.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Name the map records of a page.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"schema": "archkeel-contract-6", "id": "base", "responsibilities": ["Own this directory."], "requires": [], "provides": [{"id": "api", "operations": [{"name": "make", "binding": "native.base_crate:make"}]}]}

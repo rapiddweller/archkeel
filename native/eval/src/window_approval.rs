@@ -92,13 +92,6 @@ impl WindowApprovals {
             .filter_map(|(_, key, _)| (!seen.insert(key)).then_some(key))
             .collect();
         for (window, key, site) in observations() {
-            if model.is_mount()
-                && !model
-                    .window_source(window)
-                    .is_some_and(|module| model.holds(module))
-            {
-                continue;
-            }
             if let Some(entries) = candidates.get(&key) {
                 decisions.match_window(
                     &window.id,

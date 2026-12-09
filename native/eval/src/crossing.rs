@@ -7,7 +7,7 @@
 use archkeel_contract::Component;
 use archkeel_facts::door::UnresolvedCause;
 
-use archkeel_model::Import;
+use archkeel_model::{in_scope, Import};
 
 /// One import between two components and its relation to a grant or public entry.
 #[derive(Clone, Copy, Debug)]
@@ -37,4 +37,115 @@ pub(crate) struct Publication<'m> {
     pub(crate) listed: bool,
     /// The record states one name, rather than an unresolved glob.
     pub(crate) name_known: bool,
+}
+
+/// An absent or empty `public` list publishes nothing (AD-2260 rule 4).
+pub(crate) fn publishes_nothing(component: &Component) -> bool {
+    component.public().iter().flatten().next().is_none()
+}
+
+/// The names a provider explicitly lists at a module.
+pub(crate) fn published_names<'a>(
+    provider: &'a Component,
+    module: &'a str,
+) -> impl Iterator<Item = &'a str> {
+    provider.public().iter().flatten().filter_map(move |entry| {
+        let (at, name) = entry.as_text().split_once(':')?;
+        (at == module).then_some(name)
+    })
+}
+
+/// Decide whether the provider publishes the path with the given binding evidence.
+pub(crate) fn published_path(
+    provider: &Component,
+    module: &str,
+    name: Option<&str>,
+    prefix: bool,
+    exposed: bool,
+) -> bool {
+    ((name.is_none() || exposed)
+        && provider
+            .public()
+            .iter()
+            .flatten()
+            .any(|entry| entry.as_text() == module))
+        || published_names(provider, module)
+            .any(|published| name == Some(published) || prefix && name.is_none())
+}
+
+pub(crate) fn has_grants(source: &Component) -> bool {
+    source.requires().iter().flatten().next().is_some()
+}
+
+/// Whether a requirement covers a known import or a possible edge without a proven symbol.
+pub(crate) fn grant_covers(
+    source: &Component,
+    target: &Component,
+    mut assess: impl FnMut(&str) -> Option<bool>,
+) -> Option<bool> {
+    let mut undecided = false;
+    for entry in source
+        .requires()
+        .iter()
+        .flatten()
+        .filter(|entry| entry.component() == target.label())
+    {
+        if entry.through().is_empty() {
+            return Some(true);
+        }
+        for port in entry.through() {
+            match assess(port.as_text()) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => undecided = true,
+            }
+        }
+    }
+    (!undecided).then_some(false)
+}
+
+/// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
+pub(crate) fn port_matches(
+    port: &str,
+    module: &str,
+    symbol: Option<&str>,
+    known: bool,
+) -> Option<bool> {
+    let Some((port_module, port_symbol)) = port.split_once(':') else {
+        return Some(in_scope(module, port));
+    };
+    if module != port_module {
+        Some(false)
+    } else {
+        known.then_some(symbol == Some(port_symbol))
+    }
+}
+
+pub(crate) fn permits_written(
+    caller: &Component,
+    provider: &Component,
+    module: &str,
+    name: Option<&str>,
+    prefix: bool,
+    exposed: bool,
+) -> bool {
+    if published_path(provider, module, name, false, exposed) {
+        return grant_covers(caller, provider, |port| {
+            if prefix && name.is_none() && port.contains(':') {
+                return Some(port.split_once(':').is_some_and(|(at, _)| at == module));
+            }
+            if name.is_some() && !exposed && !port.contains(':') {
+                return Some(false);
+            }
+            port_matches(port, module, name, true)
+        }) == Some(true);
+    }
+    // At a prefix, the publication and the grant must name the same path.
+    prefix
+        && name.is_none()
+        && published_names(provider, module).any(|published| {
+            grant_covers(caller, provider, |port| {
+                port_matches(port, module, Some(published), true)
+            }) == Some(true)
+        })
 }

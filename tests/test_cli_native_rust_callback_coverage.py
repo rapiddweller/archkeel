@@ -39,7 +39,7 @@ def test_observed_generic_instances_do_not_close_the_callback_site(
         row["rule"] == "REQUIRES"
         and row.get("written_cause") == "generic_or_virtual"
         and any(
-            frame["locations"][site]["path"] == "crates/app/src/a.rs"
+            frame["locations"][site]["path"] == "crates/app/src/a/mod.rs"
             and frame["locations"][site]["line"] == 2
             for site in row["evidence"]
         )

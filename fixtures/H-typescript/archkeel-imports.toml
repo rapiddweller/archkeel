@@ -1,6 +1,0 @@
-[scan]
-language = "typescript"
-roots = ["src"]
-namespace = "shop"
-contract = "imports-contract.json"
-tsconfig = "tsconfig.json"

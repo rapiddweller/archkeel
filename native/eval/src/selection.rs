@@ -11,31 +11,16 @@
 
 use archkeel_contract::{
     Component, ComponentLabel, Contract, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
-    TargetKind,
 };
 
-use archkeel_model::{claims, in_scope, Model};
+use archkeel_model::{in_scope, Model};
 
 /// A rule source that names a declared package selects the component's modules.
 pub(crate) fn source_has_modules(model: &Model, source: &str) -> bool {
-    let components = model.contract().components();
-    let owner = components.iter().rev().find(|c| {
-        c.packages()
-            .iter()
-            .any(|package| package.as_text() == source)
-    });
-    let owner =
-        owner.and_then(|owner| components.iter().rev().find(|c| c.label() == owner.label()));
     model
         .graph()
         .module_rows()
-        .filter(|(id, _)| model.holds(*id))
-        .any(|(_, module)| {
-            owner.map_or_else(
-                || in_scope(module.name(), source),
-                |c| claims(c, module.name()),
-            )
-        })
+        .any(|(_, module)| in_scope(module.name(), source))
 }
 
 /// The modules that one side of a dependency rule selects (`ModuleSelection`).
@@ -56,60 +41,12 @@ impl<'c> Selection<'c> {
 /// `DependencySelector.select`): a whole-package module ban whose source and target each name a
 /// package of exactly one component selects the whole ordered component pair; any other rule
 /// selects its own names. The subject check and the matcher read the same sides.
-pub(crate) fn dependency_sides<'a>(
-    rule: &'a ForbiddenDependency,
-    components: &'a [Component],
-) -> [Selection<'a>; 2] {
-    if let Some([source, target]) = dependency_pair(rule, components) {
-        return [owned(source), owned(target)];
-    }
+/// The two sides of a forbidden dependency, by the selectors that the rule states.
+pub(crate) fn dependency_sides(rule: &ForbiddenDependency) -> [Selection<'_>; 2] {
     [
         literal(rule.source().as_text(), *rule.source_match()),
         literal(rule.target().as_text(), *rule.target_match()),
     ]
-}
-
-pub(crate) fn dependency_pair<'a>(
-    rule: &ForbiddenDependency,
-    components: &'a [Component],
-) -> Option<[&'a Component; 2]> {
-    let source = rule.source().as_text();
-    let target = rule.target().as_text();
-    let whole = rule.target_symbol().is_none()
-        && *rule.source_match() == SelectorMatch::Prefix
-        && *rule.target_match() == SelectorMatch::Prefix
-        && *rule.target_kind() == TargetKind::Module;
-    if !whole {
-        return None;
-    }
-    // One label per exact package; the last component with that label gives its modules.
-    let owner = |name: &str| {
-        let mut claims = components.iter().filter(|component| {
-            component
-                .packages()
-                .iter()
-                .any(|package| package.as_text() == name)
-        });
-        let label = claims.next()?.label();
-        if claims.any(|component| component.label() != label) {
-            return None;
-        }
-        components
-            .iter()
-            .rfind(|component| component.label() == label)
-    };
-    Some([owner(source)?, owner(target)?])
-}
-
-fn owned(component: &Component) -> Selection<'_> {
-    Selection {
-        packages: component.packages().iter().map(|p| p.as_text()).collect(),
-        exact: component
-            .exact_modules()
-            .iter()
-            .map(|p| p.as_text())
-            .collect(),
-    }
 }
 
 fn literal(name: &str, mode: SelectorMatch) -> Selection<'_> {
@@ -192,22 +129,4 @@ pub(crate) fn unused_by_module(
     let mut found = unused_entries("allowed_sources", allowed, by_scope);
     found.extend(unused_entries("exact_sources", exact, by_name));
     found
-}
-
-#[cfg(test)]
-#[test]
-fn a_rule_source_uses_the_last_component_that_declares_the_package() {
-    use serde_json::json;
-
-    let reply = crate::tests::reply(|_| {}).unwrap();
-    for (second, found) in [("shop.missing", false), ("shop.src.presentation", true)] {
-        let contract = crate::tests::contract(|contract| {
-            contract["components"][0]["packages"] = json!(["shop.logical", "shop.src.main_x2e_ts"]);
-            contract["components"][1]["packages"] = json!(["shop.logical", second]);
-        })
-        .unwrap();
-        let model = Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
-        assert_eq!(source_has_modules(&model, "shop.logical"), found);
-        assert!(source_has_modules(&model, "shop.src.main_x2e_ts"));
-    }
 }

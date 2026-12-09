@@ -49,10 +49,13 @@ mod edges;
 mod gap_class;
 mod premises;
 mod written_doors;
-pub use premises::{kind_word, of_kind_word, premise_words, PremiseKind, UsedPremise};
+pub use premises::{kind_word, PremiseKind, UsedPremise};
 mod gaps;
 mod graph;
+mod graph_join;
 mod ids;
+pub use graph::Authority;
+pub use graph_join::JoinRefusal;
 mod imports;
 mod interface;
 pub use interface::{withheld_cause, withheld_hops};
@@ -65,9 +68,10 @@ pub use needs::{Need, Needs};
 mod ownership;
 mod reason;
 mod reason_key;
-pub use reason_key::{gap_kind, stable};
+pub use reason_key::gap_kind;
 mod scope;
 mod settings;
+mod signature_relation;
 mod symbol_inventory;
 mod symbol_sites;
 mod symbol_table;
@@ -91,8 +95,10 @@ pub use modules::Module;
 pub use ownership::{claims, in_scope, owner_of};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
 pub use settings::{Producer, Settings};
+pub use signature_relation::{RelatedSignature, SignatureRelation};
 pub use symbols::{
-    module_id as symbol_module_id, Entity as SymbolEntity, Signature as SymbolSignature, Symbols,
+    module_id as symbol_module_id, Entity as SymbolEntity, Param as SymbolParam,
+    Receiver as SymbolReceiver, Signature as SymbolSignature, Symbols,
 };
 pub use uml::UmlTarget;
 pub use uml_declared::{UmlDeclared, UmlPart};
@@ -133,7 +139,6 @@ pub use gaps::{
 };
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.
-mod domain;
 /// Models for a contract tree and their observed component relationships.
 pub mod tree;
 

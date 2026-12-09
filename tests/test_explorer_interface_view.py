@@ -52,9 +52,6 @@ def _text(page: Browser, selector: str) -> str:
     return page.evaluate(f"document.querySelector({json.dumps(selector)}).innerText")
 
 
-@pytest.mark.skip(
-    reason="archkeel-target is marker-5, which the Core refuses (S1); S2 migrates or deletes it"
-)
 def test_provider_interface_shows_signature_types_and_consumers(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -66,24 +63,32 @@ def test_provider_interface_shows_signature_types_and_consumers(
         _select(page, "component:eval")
         _show_interface(page)
         board = _text(page, ".ak-uml-stage")
-        assert "+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>" in board
+        signature = "+ evaluate(model: model.Model, hold: optional<model.Reason>): list<Outcome>"
+        assert signature in board
+        assert "signature not declared" not in board
         for name in ("Model", "Reason", "Outcome", "orchestration", "publisher"):
             assert name in board
-        assert "Planned interface (declared in the contract" in board
+        assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 3
         # A complete set carries no state note.
         assert page.evaluate("document.querySelector('[data-interface-state]') === null")
 
-        page.evaluate("document.querySelector('[aria-label=\"Evaluation, interface\"]').click()")
+        page.evaluate("document.querySelector('[aria-label=\"api, interface\"]').click()")
         page.wait("document.querySelector('.di-label')?.innerText === 'UML INTERFACE'")
         inspector = _text(page, "#selection-details")
-        assert "Planned" in inspector
-        assert "native.archkeel_model.model.Model" in inspector
+        assert signature in inspector
+        assert "component:model.Model" in inspector
+        assert "component:model.Reason" in inspector
+        assert "Outcome" in inspector
         assert "No signature published" not in inspector
+        assert "No data types published" not in inspector
         rows = page.evaluate(
             "[...document.querySelectorAll('.di-basis')]"
             ".map(b => b.closest('li').innerText.split('\\n')[0])"
         )
-        assert rows == ["orchestrationdeclared call", "publisherrequires, through (text)"]
+        assert set(rows) == {
+            "orchestrationdeclared grant (provider, interface and operation exist)",
+            "publisherdeclared grant (provider, interface and operation exist)",
+        }
         # The interface selection does not replace the component selection.
         assert (
             page.evaluate(
@@ -93,12 +98,10 @@ def test_provider_interface_shows_signature_types_and_consumers(
         )
 
 
-@pytest.mark.skip(
-    reason="archkeel-target is marker-5, which the Core refuses (S1); S2 migrates or deletes it"
-)
-def test_public_surface_shows_with_provenance_and_is_not_an_interface(
+def test_published_operations_show_as_the_declared_interface_without_invented_types(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """v6 has no `public` list: the operations of `provides` are the interface (AD-3405)."""
     snapshot = _publish(tmp_path, release_core)
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path / "archkeel-target", snapshot) as (page, url):
@@ -107,32 +110,20 @@ def test_public_surface_shows_with_provenance_and_is_not_an_interface(
         _select(page, "component:model")
         _show_interface(page)
         board = _text(page, ".ak-uml-stage")
-        # The published public names stay visible as a public surface, never as an interface.
-        assert "model public surface" in board
-        assert "assemble" in board and "owner_of" in board
-        assert "This is not an interface" in board
-        assert "API" not in board
-        interface_cards = "document.querySelectorAll('[aria-label$=\", interface\"]').length"
-        assert page.evaluate(interface_cards) == 0
-        classifiers = "document.querySelectorAll('.ak-uml-classifier, .ak-uml-joint').length"
-        assert page.evaluate(classifiers) == 0
+        assert "«interface»" in board and "not verified" in board
+        assert "+ assemble · signature not declared" in board
+        assert "+ owner_of · signature not declared" in board
+        assert "public surface" not in board
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
-        page.evaluate("document.querySelector('[aria-label$=\", public names\"]').click()")
+        page.evaluate("document.querySelector('[aria-label=\"api, interface\"]').click()")
         inspector = _text(page, "#selection-details")
-        # The Inspector keeps the public names with the contract file that declares them.
-        assert "PROVIDED PUBLIC OPERATIONS" in inspector.upper()
+        assert "UML INTERFACE" in inspector.upper()
         assert "assemble" in inspector and "owner_of" in inspector
-        assert "Declared by the public list of" in inspector
-        assert "not an interface" in inspector
+        assert "No signature published" in inspector and "No data types published" in inspector
         assert "eval" in inspector
-        assert "UML INTERFACE" not in inspector.upper().replace("UML INTERFACE DETAIL", "")
-        assert "PROVIDED INTERFACES" not in inspector.upper()
         assert "Proposed" not in inspector
 
 
-@pytest.mark.skip(
-    reason="archkeel-target is marker-5, which the Core refuses (S1); S2 migrates or deletes it"
-)
 def test_component_without_a_published_interface_shows_none(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -145,27 +136,19 @@ def test_component_without_a_published_interface_shows_none(
             "[...document.querySelectorAll('[aria-label=\"UML diagrams\"] button')]"
             ".find(b => b.textContent === 'Interface')"
         )
-        # The system root declares no public name: there is no interface to open.
+        # The system root provides nothing: there is no interface to open.
         _select(page, "component:system")
         assert page.evaluate(f"[{button}.disabled, {button}.title]") == [
             True,
             "Select a component that declares public names.",
         ]
-        # `studio` has public names, no declared interface and no consumer: only the public surface
-        # is drawn, without a type, a signature or a "provided interfaces" row.
+        # `studio` provides one operation and has no UML interface and no consumer: only the
+        # declared `api` interface is drawn, without a type, a signature or a consumer.
         _select(page, "component:studio")
         _show_interface(page)
         board = _text(page, ".ak-uml-stage")
-        assert "Public names declared in the contract. This is not an interface" in board
+        assert "+ studio · signature not declared" in board
         assert "Proposed" not in board
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
-        assert "PROVIDED INTERFACES" not in _text(page, "#selection-details")
-        # The contract publishes its UML and lists no interface here: the set is empty.
-        assert (
-            page.evaluate(
-                "document.querySelector('.ak-uml-board [data-interface-state]')"
-                "?.dataset.interfaceState"
-            )
-            == "empty"
-        )
-        assert "No interface is declared." in _text(page, ".ak-uml-board")
+        listed = _text(page, "#selection-details")
+        assert "PROVIDED INTERFACES" in listed and "1 operation" in listed

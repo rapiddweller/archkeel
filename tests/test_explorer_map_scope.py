@@ -368,9 +368,13 @@ def test_part_layers_follow_frame_order_and_open_direct_components(tmp_path: Pat
         ("layer", "eval", 2),
     ]
     components = query(path, tmp_path, "map", {"parent": layers[1]["id"], "view": "hierarchy"})
-    assert [(item["id"], item["layer_rank"], item["parent"]) for item in components["items"]] == [
-        ("component:A", 1, layers[1]["id"]),
+    assert [
+        (item["id"], item["layer_rank"], item["parent"], item["layer_group"])
+        for item in components["items"]
+    ] == [
+        ("component:A", 1, "part:core", layers[1]["id"]),
     ]
     [stub] = components["stubs"]
-    assert stub["parent"] == layers[2]["id"]
+    assert stub["parent"] == "part:core"
+    assert stub["layer_group"] == layers[2]["id"]
     assert [item["id"] for item in stub["context"]] == ["part:core", layers[2]["id"]]

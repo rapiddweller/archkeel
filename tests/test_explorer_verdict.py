@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +18,7 @@ from urllib.request import urlopen
 import pytest
 from core_support import run
 from corpus_support import REPOSITORY, Case, materialized
+from shop_system import SHOP_PART, shop_alone
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
@@ -29,6 +30,11 @@ from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
+# One known conservative own-state window (AD-2260 rules 6 and 10, AD-2406): `OrderRepository` is
+# named in other modules, so `self._root = root` is not proven own state. The window rule FAILs and
+# adds a fourth violation beside the three planted ones; the door/window model intends it.
+STORE_WRITE = "shop/store/repository.py"
+OWN_STATE = "escaped_write: own-state not proven: the class is named in another module"
 ORDERS = "shop/app/orders.py"
 EVAL_LINE = 'value = eval("1")\n'
 
@@ -60,6 +66,8 @@ class Scan:
     root: Path
     snapshot: Path
     fingerprint: Callable[[], SnapshotIdentity | None] | None = None
+    # Publish a new snapshot of the saved tree (the scan path of `archkeel explore`, run again).
+    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]] | None = None
 
     def ask(self, operation: str, **arguments: object) -> dict[str, object]:
         current = self.fingerprint() if self.fingerprint else None
@@ -74,13 +82,14 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         pytest.MonkeyPatch.context() as patch,
         materialized(Case("shop", SHOP, files=files)) as root,
     ):
+        shop_alone(root)
         patch.setattr(core_only, "locate_core", lambda: core)
         patch.setenv("XDG_CACHE_HOME", str(cache))
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
-        options = parse(["explore", "--root", str(root), "--no-open"])
+        options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        options, _, project, binary, scan, render = launched[0]
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
+        options, _, project, binary, scan, verified = launched[0]
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=not verified)
         yield Scan(root.resolve(), path, lambda: current_identity(project, binary))
 
 
@@ -103,8 +112,8 @@ def _bytes(value: object) -> str:
 
 def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) -> None:  # item 1
     first = broken.ask("verdict")
-    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 2)
-    assert first["rules_violated"] == 2
+    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 4)
+    assert first["rules_violated"] == 4
     assert first["freshness"] == "fresh"
     assert _bytes(broken.ask("verdict")) == _bytes(first)
 
@@ -113,9 +122,12 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
     answer = broken.ask("findings")
     items = answer["items"]
     assert isinstance(items, list)
+    # The layer break is also an import that no `requires` entry grants (v6: `REQUIRES-COMPLETE`).
     assert [item["rule"] for item in items] == [
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
+        "REQUIRES-COMPLETE",
+        "WINDOWS-ACCEPTED",
     ]
     assert {item["basis"] for item in items} == {"proven"}
     by_rule = {item["rule"]: item for item in items}
@@ -124,21 +136,24 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "shop.model.entities -> shop.store.repository"
     )
     assert str(by_rule["DEP-MODEL-NO-STORE"]["at"]).startswith(f"{ENTITIES}:")
-    assert (answer["total"], answer["truncated"]) == (2, False)
-    only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="COMP-MODEL")
+    assert (answer["total"], answer["truncated"]) == (4, False)
+    only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="model")
     assert [item["rule"] for item in only["items"]] == ["DEP-MODEL-NO-STORE"]
-    in_store = broken.ask("findings", component="COMP-STORE")
+    in_store = broken.ask("findings", component="store")
     assert [item["rule"] for item in in_store["items"]] == [
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
-    ]  # the module of the second row is in a child component of COMP-STORE
-    assert broken.ask("findings", component="COMP-RENDER")["total"] == 0
+        "REQUIRES-COMPLETE",
+        "WINDOWS-ACCEPTED",  # the own-state window of `shop/store/repository.py`
+    ]  # the target of each row is in the store
+    assert broken.ask("findings", component="render")["total"] == 0
 
 
 def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:  # item 3
     answer = dynamic.ask("unknowns", kind="source_resolution_gap")
     line = _text(ENTITIES).count("\n") + 1
-    [row] = answer["items"]
+    [row, own_state] = answer["items"]
+    assert (own_state["at"], own_state["reason"]["text"]) == (f"{STORE_WRITE}:24", OWN_STATE)
     assert row["basis"] == "unknown"
     assert row["at"] == f"{ENTITIES}:{line}"
     assert row["fact_id"]
@@ -148,7 +163,6 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
         "untrusted": True,
         "truncated": False,
     }
-    assert row["accepted_by_baseline"] is False
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
 
 
@@ -156,15 +170,22 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     rows = {row["rule"]: row for row in dynamic.ask("rules", limit=100)["items"]}
     acceptance = rows["WINDOWS-ACCEPTED"]
     assert acceptance["status"] == "FAIL"
-    assert rows["DEP-MODEL-NO-STORE"]["status"] == "UNKNOWN"
-    assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
-    [item] = dynamic.ask("windows", component="COMP-MODEL")["items"]
+    # Per rule (AD-2260 rule 9): the rule reads PASS over its written doors; the unapproved window
+    # is the FAIL of `WINDOWS-ACCEPTED`, and the window stays attached to the rule.
+    assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
+    # Both rows count the eval window and the own-state window of the shop repository.
+    assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 2
+    [item] = dynamic.ask("windows", component="model")["items"]
     window = item["window"]
     assert item["rule"] == "WINDOWS-ACCEPTED"
     assert window["origin"]["id"] == window["id"]
     with sqlite3.connect(dynamic.snapshot) as db:
         frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    assert frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"] == [window["id"]]
+    [store_item] = dynamic.ask("windows", component="store")["items"]
+    assert store_item["window"]["file"] == STORE_WRITE
+    assert sorted(frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"]) == sorted(
+        [window["id"], store_item["window"]["id"]]
+    )
     assert window["file"] == ENTITIES
     assert "Make it a door" in window["action"]
     assert not dynamic.ask("unknowns", kind="window")["items"]
@@ -209,7 +230,9 @@ def test_no_gap_is_ever_proven(dynamic: Scan) -> None:  # item 5
         cursor = page["next_cursor"]
     assert seen == page["total"] > 0
     with sqlite3.connect(dynamic.snapshot) as db:
-        assert db.execute("SELECT count(*) FROM gap WHERE body LIKE '%proven%'").fetchone() == (0,)
+        bodies = [body for (body,) in db.execute("SELECT body FROM gap")]
+    # The only text that may say `proven` is the own-state cause: a gap that is not proven.
+    assert [b for b in bodies if "proven" in b.replace("own-state not proven", "")] == []
 
 
 def _synthetic(tmp_path: Path, rows: VerdictRows | None) -> Scan:
@@ -328,7 +351,7 @@ def test_repository_text_is_marked_untrusted_and_cut(tmp_path: Path, size: int) 
     assert registered["findings"]()["rationales"] == findings["rationales"]
     assert registered["unknowns"](kind="scope")["items"] == unknowns["items"]
 
-    with core_explorer._ExplorerServer(scan.snapshot, tmp_path, None, 0) as server:
+    with core_explorer._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -377,10 +400,10 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
     assert item["detail"] == "original detail"
 
 
-def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:
+def _validate(core: Path, root: Path, config: str = SHOP_PART) -> tuple[int, dict[str, object]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)
-        return run("validate", "--root", str(root))
+        return run("validate", "--config", config, "--root", str(root))
 
 
 @pytest.mark.parametrize(
@@ -449,8 +472,8 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        options, _, project, binary, scan, render = launched[0]
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
+        options, _, project, binary, scan, verified = launched[0]
+        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=not verified)
     return Scan(root.resolve(), path)
 
 

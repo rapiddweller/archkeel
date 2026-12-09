@@ -1,0 +1,515 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-rust",
+  "responsibilities": [
+    "Collect the Rust sources of one request: the module tree, the written doors, the declared items and the signatures, and join the compiler evidence of the receipts to them (AD-406, AD-2190).",
+    "Write the typed reply and its claims check; the facts are observations, and each doubt stays a named gap."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Python, TypeScript or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "rust emits build provenance metadata through build-support: emit.",
+      "through": [
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features.",
+      "through": [
+        "public.inventory_written",
+        "public.matrix",
+        "public.native_provenance",
+        "public.package_of",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.test_features"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "rust reads the scanned snapshot only through the snapshot reader: basename, dirname, is_outside, join, normpath, within.",
+      "through": [
+        "public.basename",
+        "public.dirname",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "component": "native-wire",
+      "rationale": "rust speaks the collector wire only through the wire crate: assemble, encode_stream.",
+      "through": [
+        "public.assemble",
+        "public.encode_stream"
+      ],
+      "decided_by": "agent"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_rust_collector:check"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_rust_collector:provenance"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_rust_collector:typed_reply"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Known",
+      "binding": "native.archkeel_rust_collector.attrs.model:Known"
+    },
+    {
+      "kind": "opaque",
+      "name": "Proof",
+      "binding": "native.archkeel_rust_collector.attrs.model:Proof"
+    },
+    {
+      "kind": "opaque",
+      "name": "Usage",
+      "binding": "native.archkeel_rust_collector.attrs.model:Usage"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder",
+      "binding": "native.archkeel_rust_collector.builder:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "Form",
+      "binding": "native.archkeel_rust_collector.builder:Form"
+    },
+    {
+      "kind": "opaque",
+      "name": "Origin",
+      "binding": "native.archkeel_rust_collector.builder:Origin"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder_calls",
+      "binding": "native.archkeel_rust_collector.calls:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "WorkspaceMembers",
+      "binding": "native.archkeel_rust_collector.collect:WorkspaceMembers"
+    },
+    {
+      "kind": "opaque",
+      "name": "Crate",
+      "binding": "native.archkeel_rust_collector.crates:Crate"
+    },
+    {
+      "kind": "opaque",
+      "name": "Problem",
+      "binding": "native.archkeel_rust_collector.crates:Problem"
+    },
+    {
+      "kind": "opaque",
+      "name": "Root",
+      "binding": "native.archkeel_rust_collector.crates:Root"
+    },
+    {
+      "kind": "opaque",
+      "name": "Workspace",
+      "binding": "native.archkeel_rust_collector.crates:Workspace"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder_declared",
+      "binding": "native.archkeel_rust_collector.declared:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "Access",
+      "binding": "native.archkeel_rust_collector.definitions:Access"
+    },
+    {
+      "kind": "opaque",
+      "name": "BlockItem",
+      "binding": "native.archkeel_rust_collector.definitions:BlockItem"
+    },
+    {
+      "kind": "opaque",
+      "name": "Call",
+      "binding": "native.archkeel_rust_collector.definitions:Call"
+    },
+    {
+      "kind": "opaque",
+      "name": "Definition",
+      "binding": "native.archkeel_rust_collector.definitions:Definition"
+    },
+    {
+      "kind": "opaque",
+      "name": "Field",
+      "binding": "native.archkeel_rust_collector.definitions:Field"
+    },
+    {
+      "kind": "opaque",
+      "name": "Form_definitions",
+      "binding": "native.archkeel_rust_collector.definitions:Form"
+    },
+    {
+      "kind": "opaque",
+      "name": "ImplBlock",
+      "binding": "native.archkeel_rust_collector.definitions:ImplBlock"
+    },
+    {
+      "kind": "opaque",
+      "name": "Member",
+      "binding": "native.archkeel_rust_collector.definitions:Member"
+    },
+    {
+      "kind": "opaque",
+      "name": "MethodCall",
+      "binding": "native.archkeel_rust_collector.definitions:MethodCall"
+    },
+    {
+      "kind": "opaque",
+      "name": "OnSelf",
+      "binding": "native.archkeel_rust_collector.definitions:OnSelf"
+    },
+    {
+      "kind": "opaque",
+      "name": "Owner",
+      "binding": "native.archkeel_rust_collector.definitions:Owner"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReceiverChain",
+      "binding": "native.archkeel_rust_collector.definitions:ReceiverChain"
+    },
+    {
+      "kind": "opaque",
+      "name": "Root_definitions",
+      "binding": "native.archkeel_rust_collector.definitions:Root"
+    },
+    {
+      "kind": "opaque",
+      "name": "SelfKind",
+      "binding": "native.archkeel_rust_collector.definitions:SelfKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "SelfMethod",
+      "binding": "native.archkeel_rust_collector.definitions:SelfMethod"
+    },
+    {
+      "kind": "opaque",
+      "name": "Signature",
+      "binding": "native.archkeel_rust_collector.definitions:Signature"
+    },
+    {
+      "kind": "opaque",
+      "name": "Step",
+      "binding": "native.archkeel_rust_collector.definitions:Step"
+    },
+    {
+      "kind": "opaque",
+      "name": "TraitImpl",
+      "binding": "native.archkeel_rust_collector.definitions:TraitImpl"
+    },
+    {
+      "kind": "opaque",
+      "name": "Written",
+      "binding": "native.archkeel_rust_collector.definitions:Written"
+    },
+    {
+      "kind": "opaque",
+      "name": "Local",
+      "binding": "native.archkeel_rust_collector.derive_imports:Local"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder_edges",
+      "binding": "native.archkeel_rust_collector.edges:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder_edges_extracted",
+      "binding": "native.archkeel_rust_collector.edges_extracted:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "ItemLevel",
+      "binding": "native.archkeel_rust_collector.macro_items:ItemLevel"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallTokens",
+      "binding": "native.archkeel_rust_collector.macro_public:CallTokens"
+    },
+    {
+      "kind": "opaque",
+      "name": "Declared",
+      "binding": "native.archkeel_rust_collector.manifest:Declared"
+    },
+    {
+      "kind": "opaque",
+      "name": "Kind",
+      "binding": "native.archkeel_rust_collector.manifest:Kind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Manifest",
+      "binding": "native.archkeel_rust_collector.manifest:Manifest"
+    },
+    {
+      "kind": "opaque",
+      "name": "LineIndex",
+      "binding": "native.archkeel_rust_collector.manifest_lines:LineIndex"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder_module_edges",
+      "binding": "native.archkeel_rust_collector.module_edges:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "Frame",
+      "binding": "native.archkeel_rust_collector.modules.state:Frame"
+    },
+    {
+      "kind": "opaque",
+      "name": "Index",
+      "binding": "native.archkeel_rust_collector.modules.state:Index"
+    },
+    {
+      "kind": "opaque",
+      "name": "Edge",
+      "binding": "native.archkeel_rust_collector.modules:Edge"
+    },
+    {
+      "kind": "opaque",
+      "name": "Frame_modules",
+      "binding": "native.archkeel_rust_collector.modules:Frame"
+    },
+    {
+      "kind": "opaque",
+      "name": "Index_modules",
+      "binding": "native.archkeel_rust_collector.modules:Index"
+    },
+    {
+      "kind": "opaque",
+      "name": "Outcome",
+      "binding": "native.archkeel_rust_collector.modules:Outcome"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeOf",
+      "binding": "native.archkeel_rust_collector.modules:TypeOf"
+    },
+    {
+      "kind": "opaque",
+      "name": "Registry",
+      "binding": "native.archkeel_rust_collector.registry:Registry"
+    },
+    {
+      "kind": "opaque",
+      "name": "Cited",
+      "binding": "native.archkeel_rust_collector.registry_overrides:Cited"
+    },
+    {
+      "kind": "opaque",
+      "name": "Builder_reply",
+      "binding": "native.archkeel_rust_collector.reply:Builder"
+    },
+    {
+      "kind": "opaque",
+      "name": "Collected",
+      "binding": "native.archkeel_rust_collector.reply:Collected"
+    },
+    {
+      "kind": "opaque",
+      "name": "Found",
+      "binding": "native.archkeel_rust_collector.resolve:Found"
+    },
+    {
+      "kind": "opaque",
+      "name": "Named",
+      "binding": "native.archkeel_rust_collector.resolve:Named"
+    },
+    {
+      "kind": "opaque",
+      "name": "Publications",
+      "binding": "native.archkeel_rust_collector.routes:Publications"
+    },
+    {
+      "kind": "opaque",
+      "name": "Route",
+      "binding": "native.archkeel_rust_collector.routes:Route"
+    },
+    {
+      "kind": "opaque",
+      "name": "RouteEnd",
+      "binding": "native.archkeel_rust_collector.routes:RouteEnd"
+    },
+    {
+      "kind": "opaque",
+      "name": "Tally",
+      "binding": "native.archkeel_rust_collector.scan.extracted:Tally"
+    },
+    {
+      "kind": "opaque",
+      "name": "Child",
+      "binding": "native.archkeel_rust_collector.scan:Child"
+    },
+    {
+      "kind": "opaque",
+      "name": "Concern",
+      "binding": "native.archkeel_rust_collector.scan:Concern"
+    },
+    {
+      "kind": "opaque",
+      "name": "MacroCall",
+      "binding": "native.archkeel_rust_collector.scan:MacroCall"
+    },
+    {
+      "kind": "opaque",
+      "name": "MacroDef",
+      "binding": "native.archkeel_rust_collector.scan:MacroDef"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reference",
+      "binding": "native.archkeel_rust_collector.scan:Reference"
+    },
+    {
+      "kind": "opaque",
+      "name": "Scan",
+      "binding": "native.archkeel_rust_collector.scan:Scan"
+    },
+    {
+      "kind": "opaque",
+      "name": "Site",
+      "binding": "native.archkeel_rust_collector.scan:Site"
+    },
+    {
+      "kind": "opaque",
+      "name": "Via",
+      "binding": "native.archkeel_rust_collector.scan:Via"
+    },
+    {
+      "kind": "opaque",
+      "name": "Site_site",
+      "binding": "native.archkeel_rust_collector.site:Site"
+    },
+    {
+      "kind": "opaque",
+      "name": "Table",
+      "binding": "native.archkeel_rust_collector.toml:Table"
+    },
+    {
+      "kind": "opaque",
+      "name": "Value",
+      "binding": "native.archkeel_rust_collector.toml:Value"
+    },
+    {
+      "kind": "opaque",
+      "name": "Module",
+      "binding": "native.archkeel_rust_collector.tree:Module"
+    },
+    {
+      "kind": "opaque",
+      "name": "Walked",
+      "binding": "native.archkeel_rust_collector.tree:Walked"
+    },
+    {
+      "kind": "opaque",
+      "name": "Announced",
+      "binding": "native.archkeel_rust_collector.type_reach:Announced"
+    },
+    {
+      "kind": "opaque",
+      "name": "Facts",
+      "binding": "native.archkeel_rust_collector.type_reach_facts:Facts"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerBinding",
+      "binding": "native.archkeel_rust_collector.type_reach_written:CompilerBinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerShape",
+      "binding": "native.archkeel_rust_collector.type_reach_written:CompilerShape"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeLocation",
+      "binding": "native.archkeel_rust_collector.type_reach_written:TypeLocation"
+    },
+    {
+      "kind": "opaque",
+      "name": "Written_type_reach_written",
+      "binding": "native.archkeel_rust_collector.type_reach_written:Written"
+    },
+    {
+      "kind": "opaque",
+      "name": "WorkspaceMembers_archkeel_rust_collector",
+      "binding": "native.archkeel_rust_collector:WorkspaceMembers"
+    }
+  ],
+  "constants": [
+    {
+      "name": "KNOWN",
+      "binding": "native.archkeel_rust_collector.attrs.model:KNOWN",
+      "type": "text"
+    },
+    {
+      "name": "MAX_NESTING",
+      "binding": "native.archkeel_rust_collector.nesting:MAX_NESTING",
+      "type": "text"
+    },
+    {
+      "name": "NO_BIND",
+      "binding": "native.archkeel_rust_collector.std_macros:NO_BIND",
+      "type": "text"
+    },
+    {
+      "name": "PATHS_ONLY",
+      "binding": "native.archkeel_rust_collector.std_macros:PATHS_ONLY",
+      "type": "text"
+    },
+    {
+      "name": "NO_PRODUCTION_SOURCE",
+      "binding": "native.archkeel_rust_collector.test_scope:NO_PRODUCTION_SOURCE",
+      "type": "text"
+    },
+    {
+      "name": "NAME_FROM_CALL",
+      "binding": "native.archkeel_rust_collector.tokens:NAME_FROM_CALL",
+      "type": "text"
+    },
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_rust_collector:TEST_FEATURES",
+      "type": "text"
+    }
+  ]
+}

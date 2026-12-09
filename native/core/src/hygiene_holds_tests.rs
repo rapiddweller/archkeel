@@ -11,7 +11,7 @@ use archkeel_model::{Input, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use super::check;
-use crate::contract::{directory_usable, Usable};
+use crate::contract::{usable_of_tree, Usable};
 use crate::provenance::Documents;
 
 struct Repo(BTreeMap<String, Vec<u8>>);
@@ -52,7 +52,7 @@ fn usable(core: Value, eval: Value) -> Usable {
             .map(|(path, value)| (path.to_owned(), value.to_string().into_bytes()))
             .collect(),
     );
-    directory_usable(&assemble_directory_tree(&repo).expect("the tree assembles"))
+    usable_of_tree(&assemble_directory_tree(&repo).expect("the tree assembles"))
 }
 
 fn eval_with_signature() -> Value {
@@ -90,10 +90,9 @@ fn found(usable: &Usable) -> super::Found {
         &Documents::of(&[]),
         Some(usable),
         Err(Reason::MissingInput(Input::Reply)),
-        "app",
+        &["app".to_owned()],
         &[],
         ".archkeel.json",
-        false,
     )
 }
 
@@ -135,7 +134,7 @@ fn a_contract_without_a_held_field_adds_nothing() {
 
 #[test]
 fn a_real_obligation_document_gives_exactly_one_named_unknown_with_its_reason_text() {
-    // The document as it lies in the repository: bytes in, tree, `directory_usable`, `hygiene::check`.
+    // The document as it lies in the repository: bytes in, tree, `usable_of_tree`, `hygiene::check`.
     let mut eval = node("eval");
     eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
     let usable = usable(core_requiring_eval(true), eval);
@@ -145,5 +144,47 @@ fn a_real_obligation_document_gives_exactly_one_named_unknown_with_its_reason_te
     assert_eq!(
         found.rules["hygiene:X9 obligation:.archkeel.json"].to_string(),
         "unsupported: the contract hygiene checks X9 obligation: no slice ports them yet"
+    );
+}
+
+fn signature_rule() -> Value {
+    json!({"id": "SIG", "kind": "signature_conformity",
+           "rationale": "A declared signature agrees with the measured one.",
+           "provenance": ["docs/architecture.md"], "decided_by": "architect"})
+}
+
+#[test]
+fn signature_conformity_retires_signature_and_async_holds_for_typed_operations() {
+    let mut core = core_requiring_eval(false);
+    core["rules"] = json!([signature_rule()]);
+    let mut eval = eval_with_signature();
+    eval["provides"][0]["operations"][0]["async"] = json!(true);
+    let usable = usable(core, eval);
+    assert!(hold_rows(&usable).is_empty(), "{:?}", usable.holds);
+}
+
+#[test]
+fn signature_conformity_keeps_s8_hold_for_errors_and_uncovered_async_operations() {
+    let mut core = core_requiring_eval(false);
+    core["rules"] = json!([signature_rule()]);
+
+    let mut with_errors = eval_with_signature();
+    with_errors["provides"][0]["operations"][0]["async"] = json!(true);
+    with_errors["provides"][0]["operations"][0]["errors"] = json!(["text"]);
+    let held_errors = usable(core.clone(), with_errors);
+    assert_eq!(
+        hold_rows(&held_errors),
+        ["hygiene:S8 signature conformity:.archkeel.json"]
+    );
+
+    let mut with_uncovered_async = eval_with_signature();
+    with_uncovered_async["provides"][0]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "ping", "binding": "archkeel_eval:ping", "async": true}));
+    let held_async = usable(core, with_uncovered_async);
+    assert_eq!(
+        hold_rows(&held_async),
+        ["hygiene:S8 signature conformity:.archkeel.json"]
     );
 }

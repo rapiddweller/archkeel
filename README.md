@@ -85,9 +85,11 @@ make core
 uv run archkeel studio .
 ```
 
-Keep the terminal open. Select **Python shell**, **Rust core** or **Studio UI** in the browser.
-Open a group, select an arrow, then open a source reference in the inspector. To explore your
-own Git repository, replace `.` with its path. Studio can build a map without a contract.
+Keep the terminal open. When the repository has a root `.archkeel.json` and no root `archkeel.toml`,
+`archkeel studio .` starts in Target mode so you can inspect and author the architecture contract
+directly. Pass `--config PATH` to open a Verification scan (or `--discovery --config PATH` for
+Discovery). Select **native**, **shell** or **studio** in the browser to explore components and
+contracts, or replace `.` with the path to your own Git repository.
 
 For a guided example, choose **Story** and play the MCP map request. Its module lanes follow
 the agent’s request from the MCP server into the snapshot query. Pause on a step to inspect its evidence.
@@ -114,7 +116,7 @@ The [onboarding guide](docs/onboarding.md) walks through a first decision.
 | FAIL | At least one rule has a recorded violation. | 1 |
 | UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 2 |
 
-A refusal also exits 2 by default. Baselines have their own [exit rules](docs/reference.md#baselines).
+A refusal also exits 2. The violation baseline is retired in 5.0 ([reference](docs/reference.md#baselines)).
 
 ### In CI
 
@@ -123,7 +125,7 @@ archkeel validate --summary --no-init
 ```
 
 The summary stays short in a CI log. For example, running
-`archkeel validate --config docs/architecture/shell.toml --summary` in this checkout printed:
+`archkeel validate --system --config src/archkeel/archkeel.toml --summary` in this checkout printed:
 
 ```text
 validate: PASS under 2 stated external users -> exit 0 (all 27 rules pass; 1 pass under 2 stated external users) · root . · config docs/architecture/shell.toml

@@ -11,15 +11,11 @@ use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{in_scope, owner_of, ComponentId, Graph, Import, Model, OwnedImport, PairGap};
 
-use crate::crossing::Crossing;
-use crate::provider_door::{covers_port, import_publication, published_names, published_path};
+use crate::crossing::{grant_covers, has_grants, port_matches, published_path, Crossing};
+use crate::provider_door::{covers_port, import_publication};
 
 pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
     grant_covers(source, target, |_| Some(true)) == Some(true)
-}
-
-pub(super) fn has_grants(source: &Component) -> bool {
-    source.requires().iter().flatten().next().is_some()
 }
 
 fn symbol_port(source: &Component, target: &Component) -> bool {
@@ -76,10 +72,24 @@ fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], mod
 /// collector it holds the whole run; with a stated `Unsupported` it holds each `complete_requires`
 /// rule (AD-500).
 pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<'m>> {
-    if let Some(doors) = model.graph().written_doors() {
+    model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .flat_map(|evidence| profile_crossings(model, rule, evidence))
+        .collect()
+}
+
+/// The crossings of the modules of ONE profile, from the evidence of that profile: its written doors, or its imports.
+fn profile_crossings<'m>(
+    model: &'m Model,
+    rule: &CompleteRequires,
+    evidence: &'m Graph,
+) -> Vec<Crossing<'m>> {
+    if let Some(doors) = evidence.written_doors() {
         return crate::requires_written::crossings(model, doors);
     }
-    if model.graph().observed().analysis().written_sites_required {
+    if evidence.observed().analysis().written_sites_required {
         return Vec::new();
     }
     let components = model.components();
@@ -89,7 +99,7 @@ pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Cr
         .collect();
     // `dependency_symbols`: a profile judges symbol ports only with the symbol feature
     // (`check/evaluation/evaluate.py:1061`).
-    let observed = model.graph().observed();
+    let observed = evidence.observed();
     let symbols = observed.symbol_feature()
         || observed
             .profile_limits()
@@ -107,6 +117,9 @@ pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Cr
         target,
     } in model.observed_crossings()
     {
+        if !crate::profiles::in_profile(model, evidence, import.source_module()) {
+            continue;
+        }
         if import.under_type_checking() && !rule.include_type_checking() {
             continue;
         }
@@ -185,62 +198,6 @@ fn operand_port<'a>(
     None
 }
 
-/// Whether a requirement covers a known import or a possible edge without a proven symbol.
-fn grant_covers(
-    source: &Component,
-    target: &Component,
-    mut assess: impl FnMut(&str) -> Option<bool>,
-) -> Option<bool> {
-    let mut undecided = false;
-    for entry in source
-        .requires()
-        .iter()
-        .flatten()
-        .filter(|entry| entry.component() == target.label())
-    {
-        if entry.through().is_empty() {
-            return Some(true);
-        }
-        for port in entry.through() {
-            match assess(port.as_text()) {
-                Some(true) => return Some(true),
-                Some(false) => {}
-                None => undecided = true,
-            }
-        }
-    }
-    (!undecided).then_some(false)
-}
-
-pub(super) fn permits_written(
-    caller: &Component,
-    provider: &Component,
-    module: &str,
-    name: Option<&str>,
-    prefix: bool,
-    exposed: bool,
-) -> bool {
-    if published_path(provider, module, name, false, exposed) {
-        return grant_covers(caller, provider, |port| {
-            if prefix && name.is_none() && port.contains(':') {
-                return Some(port.split_once(':').is_some_and(|(at, _)| at == module));
-            }
-            if name.is_some() && !exposed && !port.contains(':') {
-                return Some(false);
-            }
-            port_matches(port, module, name, true)
-        }) == Some(true);
-    }
-    // At a prefix, the publication and the grant must name the same path.
-    prefix
-        && name.is_none()
-        && published_names(provider, module).any(|published| {
-            grant_covers(caller, provider, |port| {
-                port_matches(port, module, Some(published), true)
-            }) == Some(true)
-        })
-}
-
 /// Whether an observed pair gap cannot change the decision of `complete_requires`.
 pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
     let [Some(source), Some(target)] = gap
@@ -264,7 +221,10 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
     use archkeel_facts::profile_traits::PairGapDrop;
     let contract = model.contract();
     if gap.execution
-        || model.graph().observed().analysis().pair_gap_drop != PairGapDrop::Allowed
+        || model
+            .graph()
+            .analysis_of(&gap.source)
+            .is_none_or(|analysis| analysis.pair_gap_drop != PairGapDrop::Allowed)
         || named(contract, [&gap.source, &gap.target])
         || contract.rules().iter().any(|rule| {
             matches!(rule, Rule::NoComponentCycles(cycle)
@@ -315,14 +275,3 @@ const EDGE_FREE: &[RuleKind] = &[
     RuleKind::RootLayout,
     RuleKind::NoComponentCycles,
 ];
-/// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
-fn port_matches(port: &str, module: &str, symbol: Option<&str>, known: bool) -> Option<bool> {
-    let Some((port_module, port_symbol)) = port.split_once(':') else {
-        return Some(in_scope(module, port));
-    };
-    if module != port_module {
-        Some(false)
-    } else {
-        known.then_some(symbol == Some(port_symbol))
-    }
-}

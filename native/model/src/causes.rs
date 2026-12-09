@@ -35,6 +35,9 @@ pub enum Cause {
     LayerMetadata(String),
     /// A rule side that matches no module: the rule id.
     NoRuleSubjects(String),
+    /// A dependency rule whose two sides lie in different profiles: no import fact joins two languages, so the
+    /// edge is declared and not measured (AD-3432). The rule id.
+    CrossProfileEdge(String),
     /// A dynamic import that the collector could not resolve reaches the rule.
     DynamicImport,
     /// Imports that the rule names whose used names the reply does not prove (their number).
@@ -49,9 +52,6 @@ pub enum Cause {
     /// A written form can hide a site of a construct that the rule forbids, in a module that the
     /// rule judges (#1537): the construct and the first such module, as `construct in module`.
     UnseenForm(String),
-    /// A component of an inside contract claims a package or a module outside its parent: the
-    /// parent key of the mount (`inside_source_domain_incomplete`, AD-385).
-    InsideSourceDomain(String),
     /// A component names a module outside the namespace of the settings: the reference engine
     /// refuses such a contract (AD-450).
     OutsideNamespace(String),
@@ -162,8 +162,6 @@ pub enum Part {
     ProfileLimit(String),
     /// The rule is not a rule of the contract of this model.
     ForeignRule,
-    /// The contract mounts inside contracts, but the model reads no mount (AD-379, AD-385).
-    MountedTree,
     /// The receipt needs the scan roots, and the request has none.
     ScanRoots,
     /// `complete_requires`: a coverage gap that the dependency scope proof of the host can
@@ -178,11 +176,6 @@ pub enum Part {
     /// `complete_requires`: the receipt scope of a rule of a kind that no slice decides
     /// (`scope_receipts_complete` reads the sources of selector rules).
     ReceiptSources,
-    /// The core cannot bind the contract file of a mounted `layer_order` rule (AD-385).
-    MountedLayerOrder,
-    /// A mount whose parent the core does not find in the clipped contract of its owner: the
-    /// parent key (AD-385). The assembly of the tree makes this case impossible today.
-    MountParent(String),
 }
 
 impl Cause {
@@ -220,6 +213,10 @@ impl fmt::Display for Cause {
                 write!(formatter, "a component of {rule} has no layer of its order")
             }
             Cause::NoRuleSubjects(rule) => write!(formatter, "the rule {rule} selects no module"),
+            Cause::CrossProfileEdge(rule) => write!(
+                formatter,
+                "the rule {rule} needs code-level evidence of an edge between two languages; none exists"
+            ),
             Cause::DynamicImport => {
                 formatter.write_str("an unresolved dynamic import reaches the rule")
             }
@@ -240,10 +237,6 @@ impl fmt::Display for Cause {
             Cause::UnseenForm(site) => write!(
                 formatter,
                 "a written form can hide a site of {site}: the survey does not record every site there"
-            ),
-            Cause::InsideSourceDomain(parent) => write!(
-                formatter,
-                "a component inside {parent} claims a module outside its parent"
             ),
             Cause::OutsideNamespace(reference) => write!(
                 formatter,
@@ -274,8 +267,6 @@ impl fmt::Display for Part {
                 "{subject} is a limit of some profiles; the core does not know the profile"
             ),
             Part::ForeignRule => formatter.write_str("the rule is not a rule of this model"),
-            Part::MountedTree => formatter
-                .write_str("the contract mounts inside contracts; this model reads no mount"),
             Part::ScanRoots => {
                 formatter.write_str("the receipt needs the scan roots; the request has none")
             }
@@ -290,14 +281,6 @@ impl fmt::Display for Part {
             ),
             Part::ReceiptSources => formatter.write_str(
                 "the receipt reads the source of a rule of a kind that the core does not decide",
-            ),
-            Part::MountedLayerOrder => formatter.write_str(
-                "a layer_order rule of an inside contract cites the inside contract file; the \
-                 core does not bind it",
-            ),
-            Part::MountParent(parent) => write!(
-                formatter,
-                "the parent of the mount {parent} is not in the contract of its owner"
             ),
         }
     }

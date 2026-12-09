@@ -87,7 +87,7 @@ def test_a_non_member_manifest_inside_a_member_keeps_the_targets_of_the_member(
     result = validate(root)
     assert result["outcome"] == "verdict", result["gaps"]
     # The member keeps its library, and the foreign file is named as unclaimed.
-    assert not any("package_unscanned" in gap["kind"] for gap in result["gaps"]), result["gaps"]
+    assert not any("directory_unscanned" in gap["kind"] for gap in result["gaps"]), result["gaps"]
     assert any(r.startswith("Source file is in no module tree") for r in _reasons(result))
 
 
@@ -104,12 +104,7 @@ def _forbid(indirect: bool) -> tuple[dict[str, Any], ...]:
 
 
 def _recommit(root: Path) -> None:
-    """The contract needs the schema of the `indirect` key."""
-    contract = root / "architecture-contract.json"
-    # The fixture default is 3.22.0 (the bridge of `rust_repository`); the old test fixtures
-    # start at 2.1.0.
-    text = contract.read_text().replace('"2.1.0"', '"3.21.0"').replace('"3.22.0"', '"3.21.0"')
-    contract.write_text(text)
+    """Lock the workspace and commit the tree."""
     # The resolve graph needs a lock file: `cargo metadata --locked` writes none into the repo.
     lock = [
         "cargo",
@@ -121,7 +116,10 @@ def _recommit(root: Path) -> None:
     subprocess.run(lock, check=False, capture_output=True)
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
     identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run(["git", "-C", str(root), *identity, "commit", "-qam", "3.21"], check=True)
+    subprocess.run(
+        ["git", "-C", str(root), *identity, "commit", "-q", "--allow-empty", "-m", "lock"],
+        check=True,
+    )
 
 
 def _run_marker(root: Path, manifest: str) -> str:

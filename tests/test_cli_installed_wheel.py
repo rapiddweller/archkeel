@@ -70,12 +70,13 @@ def wheel(
     request.getfixturevalue("studio_assets")
     output = tmp_path_factory.mktemp("wheel")
     source = tmp_path_factory.mktemp("wheel-source")
-    for name in ("src", "schema", "skills", "native/report/assets"):
+    for name in ("src", "schema", "skills"):
         shutil.copytree(
             ROOT / name, source / name, ignore=shutil.ignore_patterns("__pycache__", "_version.py")
         )
     shutil.copy2(ROOT / "pyproject.toml", source)
     shutil.copy2(ROOT / "README.md", source)
+    (source / "native").mkdir()
     shutil.copy2(ROOT / "native/hatch_build.py", source / "native")
     _uv(
         *("build", "--wheel", "--no-sources", "--out-dir", str(output), str(source)),
@@ -208,9 +209,9 @@ def test_the_installed_core_has_the_digest_that_the_wheel_records(
     ("status", "code", "page"),
     [
         ("PASS", 0, None),
-        ("FAIL", 1, "import app.service.model as model\nimport app.service.secret\n"),
-        ("UNKNOWN", 2, "import app.service.model as model\nimport app.missing\n"),
-        ("FAIL", 1, "import app.service.model as model\n"),
+        ("FAIL", 1, "from app.service.model import run\nimport app.service.secret\n"),
+        ("UNKNOWN", 2, "from app.service.model import run\nimport app.missing\n"),
+        ("FAIL", 1, "from app.service.model import run\n"),
     ],
 )
 def test_the_installed_wheel_gives_its_cores_verdict_and_report(
@@ -222,7 +223,7 @@ def test_the_installed_wheel_gives_its_cores_verdict_and_report(
     else:
         edit = {
             "path": "src/app/client/page.py",
-            "old": "import app.service.model as model\n",
+            "old": "from app.service.model import run\n",
             "new": page,
         }
         edits = [edit]
@@ -354,7 +355,7 @@ def test_the_lookup_never_runs_a_binary_of_the_project_the_directory_or_the_path
     (crate / "native/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
     places = (crate, crate / "_native", crate / "archkeel/_native", crate / "native/target/release")
     _plant(reference, *places, cwd, cwd / "_native", tools)
-    contract = crate / "architecture-contract.json"
+    contract = crate / ".archkeel.json"
     data = json.loads(contract.read_text())
     data["rules"] = []
     contract.write_text(json.dumps(data))

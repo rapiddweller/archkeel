@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-install studio-ui-generate studio-ui-check studio-ui-assets typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install studio-ui-install studio-ui-generate studio-ui-check studio-ui-assets typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
@@ -24,9 +24,6 @@ ci-check: ci-artifacts-clean ci-core-check self-check
 ci-pr-check: pr-gate
 
 ci-pr-static: lint typecheck
-
-browser-runtime-generate:
-	$(UV) run --locked python tools/browser_runtime.py
 
 studio-ui-install: browser-runtime-install
 	npm ci --prefix studio --no-audit --no-fund
@@ -217,15 +214,14 @@ core-run:
 
 # AD-1130: `native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
-# for the self-check. `report-gallery` runs the self runs for the report pages.
-self-check-run report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
+# for the self-check.
+self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
 
-# AD-616, AD-1380: ArchKeel as one system. One core run checks each part of the system document (the
-# shell, the core, Studio and the report Explorer) and gives one status by the status rule of the core, then one line for
-# each part. The gate (AD-1260) then checks each part on its own rules: it fails when the core gave no
-# usable answer, or says FAIL, UNKNOWN or a violation for any part. A FAIL or UNKNOWN exit
-# (1 or 2) of the run does not stop the gate from reporting its result, but never passes the target.
-SYSTEM_DOCUMENT := docs/architecture/architecture-system.json
+# ArchKeel as one system: one core run reads the contract tree, collects each part with its own
+# `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
+# when the core gave no usable answer, or says FAIL, UNKNOWN or a violation for any rule. A FAIL or
+# UNKNOWN exit (1 or 2) of the run does not stop the gate from reporting its result, but never
+# passes the target.
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
 SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
 # AD-1088: read the frame for the summary and keep the gate's exit code.
@@ -233,16 +229,10 @@ self-check-run:
 	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
 	@status=0; \
-	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
+	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
 		> $(SYSTEM_LOG) 2>&1 || status=$$?; \
 	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
 	exit $$status
-
-# AD-462: one report pair for each run of fixtures/matrix.json, in test-artifacts/gallery. The
-# shell decides nothing; the job `publish-gallery` of CI publishes this directory.
-report-gallery: core
-	rm -rf test-artifacts/gallery
-	$(UV) run --locked python -m tools.report_gallery --out test-artifacts/gallery --source-cache test-artifacts/source-cache --archkeel "$(UV) run --locked archkeel"
 
 # AD-327: lint warnings only report; a Clippy failure fails the report.
 native-report:
@@ -269,7 +259,7 @@ cargo-deny-install:
 		install -m 0755 "$$work/$$name/cargo-deny" "$${CARGO_HOME:-$$HOME/.cargo}/bin/cargo-deny"
 
 LINT_PATHS := src tests tools/package_plugin.py \
-	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/report_gallery_page.py tools/report_capabilities.py tools/fixture_tree.py tools/fixture_source.py tools/report_product.py tools/report_product_page.py tools/compass_build.py tools/studio_ui.py \
+	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
  native/hatch_build.py
 
 lint:
@@ -280,7 +270,7 @@ lint:
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/compass_build.py || status=1; \
+	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/compass_build.py || status=1; \
 	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict native/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:

@@ -57,7 +57,7 @@ def test_a_facade_grant_covers_only_its_published_identities(
         for row in frame["details"].get("REQUIRES", [])
         for key in row["evidence"]
     }
-    assert sites == {("crates/app/src/a.rs", line, "native.app.d") for line in denied}
+    assert sites == {("crates/app/src/a/mod.rs", line, "native.app.d") for line in denied}
 
 
 @pytest.mark.parametrize("written_route", [True, False])
@@ -104,7 +104,7 @@ def test_an_unrelated_facade_does_not_authorize_an_operation(
         assert finding["target"] == "native.app.d"
         [evidence] = finding["evidence"]
         location = frame["locations"][evidence]
-        assert (location["path"], location["line"]) == ("crates/app/src/a.rs", 2)
+        assert (location["path"], location["line"]) == ("crates/app/src/a/mod.rs", 2)
     else:
         assert not findings
         [hold] = [
@@ -115,4 +115,4 @@ def test_an_unrelated_facade_does_not_authorize_an_operation(
         ]
         [evidence] = hold["evidence"]
         location = frame["locations"][evidence]
-        assert (location["path"], location["line"]) == ("crates/app/src/a.rs", 2)
+        assert (location["path"], location["line"]) == ("crates/app/src/a/mod.rs", 2)

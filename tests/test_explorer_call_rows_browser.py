@@ -60,7 +60,7 @@ def _calls_text(tmp_path: Path, located: bool) -> str:
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

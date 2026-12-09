@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interfacesFromDocuments, typeText } from "../../studio/src/design/declared-v6.js";
-import { verificationLabel } from "../../studio/src/design/contracts.js";
-import { memberLines, signatureLine } from "../../studio/src/design/contracts.js";
+import { interfacesFromDocuments, typeText } from "../../studio/src/design-interface/declared-v6.js";
+import { verificationLabel } from "../../studio/src/design-model/contracts.js";
+import { memberLines, signatureLine } from "../../studio/src/design-model/contracts.js";
 import { interfaceModel } from "../../studio/src/inspector/design/view-model.js";
 import { buildInterfaceLayout } from "../../studio/src/uml/uml-layout.js";
 

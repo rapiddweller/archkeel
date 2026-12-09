@@ -1,6 +1,6 @@
-import type { EdgeBundle, FacetId } from "../app/contracts.js";
-import { facets } from "../app/workspace-state.js";
-import type { MapEdge, MapResponse, StudioItem } from "../studio-model.js";
+import type { EdgeBundle, FacetId } from "../workspace/contracts.js";
+import { facets } from "../workspace/workspace-state.js";
+import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
 
 type DrawnRelation = MapEdge & { target: string };
 
@@ -52,8 +52,9 @@ export function bundleRelations(
     outside.set(endpoint.id, endpoint);
   }
   for (const item of page.items) {
-    if (!item.parent || !collapsed.has(item.parent)) continue;
-    const group = entries.get(item.parent);
+    const groupId = item.layer_group ?? item.parent;
+    if (!groupId || !collapsed.has(groupId)) continue;
+    const group = entries.get(groupId);
     if (group) endpoints.set(item.id, group);
   }
   const bundles = new Map<string, EdgeBundle & { relations: MapEdge[] }>();

@@ -1,0 +1,71 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-store",
+  "responsibilities": [
+    "Validate one collector reply once (its shape, its references and the consistency of its witnesses) and keep its typed facts as evidence for the model (AD-346, AD-1720).",
+    "Hold the pinned standard library of each profile."
+  ],
+  "forbidden_responsibilities": [
+    "Parsing source or reading a snapshot.",
+    "Turning a valid reply into a certificate for a model use (AD-1720).",
+    "Deciding a rule or reading the contract."
+  ],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, sha256_hex, versioned_owner.",
+      "through": [
+        "public.inside",
+        "public.library_family",
+        "public.sha256_hex",
+        "public.versioned_owner"
+      ],
+      "decided_by": "agent"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "ingest_reply",
+          "binding": "native.archkeel_store:ingest_reply"
+        },
+        {
+          "name": "ingest_typed",
+          "binding": "native.archkeel_store:ingest_typed"
+        },
+        {
+          "name": "sdk_libraries",
+          "binding": "native.archkeel_store:sdk_libraries"
+        },
+        {
+          "name": "standard_library",
+          "binding": "native.archkeel_store:standard_library"
+        },
+        {
+          "name": "standard_library_at",
+          "binding": "native.archkeel_store:standard_library_at"
+        },
+        {
+          "name": "standard_library_everywhere",
+          "binding": "native.archkeel_store:standard_library_everywhere"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Ingested",
+      "binding": "native.archkeel_store:Ingested"
+    },
+    {
+      "kind": "opaque",
+      "name": "StoreFacts",
+      "binding": "native.archkeel_store:StoreFacts"
+    }
+  ]
+}

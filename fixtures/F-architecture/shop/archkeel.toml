@@ -1,0 +1,3 @@
+[scan]
+roots = ["shop"]
+namespace = "shop"

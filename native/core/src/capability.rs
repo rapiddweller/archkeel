@@ -11,9 +11,8 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{
-    declaration_forms, head_of, kind_of, rule_field_versions, rule_forms, Contract,
-    ContractVersion, DeclarationForm, EntityKind, FieldVersion, RelationshipKind, Rule, RuleForm,
-    RuleKind, Target,
+    declaration_forms, head_of, kind_of, rule_forms, Contract, DeclarationForm, EntityKind,
+    RelationshipKind, Rule, RuleForm, RuleKind, Target,
 };
 use archkeel_eval::{rule_window_kinds, WindowKind};
 use archkeel_facts::language::Language;
@@ -94,7 +93,15 @@ impl Capability {
     }
 
     /// Refuse unsupported intent or return the declarations that need compiler evidence.
-    pub fn requirements(profile: Language, contracts: &[&Contract]) -> Result<Vec<String>, String> {
+    ///
+    /// A rule over a source that lies outside `namespace` is no concern of this collector: a system of several
+    /// profiles holds a rule for each of its parts, and the Python part's `forbidden_construct` must not refuse the
+    /// TypeScript part. An empty namespace concerns every rule.
+    pub fn requirements(
+        profile: Language,
+        contracts: &[&Contract],
+        namespace: &str,
+    ) -> Result<Vec<String>, String> {
         let limits = Self::contract_limits(profile);
         let uml = || {
             contracts
@@ -103,7 +110,11 @@ impl Capability {
         };
         let mut unsupported = Vec::new();
         let mut compiler = Vec::new();
-        for rule in contracts.iter().flat_map(|contract| contract.rules()) {
+        for rule in contracts
+            .iter()
+            .flat_map(|contract| contract.rules())
+            .filter(|rule| concerns(rule, namespace))
+        {
             match Self::rule_support(profile, kind_of(rule)) {
                 RuleSupport::Refused => unsupported.push(rule_label(rule)),
                 RuleSupport::WithoutTargetSymbol if matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some()) =>
@@ -117,7 +128,7 @@ impl Capability {
         let symbol_uml =
             limits.contains(&ContractLimit::SymbolUmlRefused) && uml_has_symbols(uml());
         if limits.contains(&ContractLimit::SymbolPortsRefused) {
-            unsupported.extend(symbol_ports(contracts));
+            unsupported.extend(symbol_ports(contracts, namespace));
             if symbol_uml {
                 unsupported.push("symbol-level UML target".to_owned());
             }
@@ -151,11 +162,31 @@ impl Capability {
     }
 }
 
+/// True when the collector of `namespace` reads the source of the rule: a rule over another source is read by the
+/// collector of that source.
+fn concerns(rule: &Rule, namespace: &str) -> bool {
+    use archkeel_model::in_scope;
+    let source = match rule {
+        Rule::ForbiddenConstruct(rule) => rule.source().as_text(),
+        Rule::UnusedPublic(rule) => rule.source().as_text(),
+        Rule::ForbiddenDependency(rule) => rule.source().as_text(),
+        _ => return true,
+    };
+    namespace.is_empty() || in_scope(namespace, source) || in_scope(source, namespace)
+}
+
 fn rule_label(rule: &Rule) -> String {
     format!("{} ({:?})", head_of(rule).id().as_text(), kind_of(rule))
 }
 
-fn symbol_ports(contracts: &[&Contract]) -> Vec<String> {
+/// True when the module of a `module:Name` port lies in the namespace of this collector: a port of another part is
+/// read by the collector of that part. An empty namespace concerns every port.
+fn in_namespace(port: &str, namespace: &str) -> bool {
+    let module = port.split_once(':').map_or(port, |(module, _)| module);
+    namespace.is_empty() || archkeel_model::in_scope(module, namespace)
+}
+
+fn symbol_ports(contracts: &[&Contract], namespace: &str) -> Vec<String> {
     let mut found = Vec::new();
     for contract in contracts {
         if contract.components().iter().any(|component| {
@@ -164,7 +195,7 @@ fn symbol_ports(contracts: &[&Contract]) -> Vec<String> {
                 .iter()
                 .flatten()
                 .flat_map(|required| required.through())
-                .any(|port| port.as_text().contains(':'))
+                .any(|port| port.as_text().contains(':') && in_namespace(port.as_text(), namespace))
         }) {
             found.push("symbol-level through port".to_owned());
         }
@@ -175,7 +206,9 @@ fn symbol_ports(contracts: &[&Contract]) -> Vec<String> {
                 .public()
                 .iter()
                 .flatten()
-                .filter(|entry| entry.as_text().contains(':'))
+                .filter(|entry| {
+                    entry.as_text().contains(':') && in_namespace(entry.as_text(), namespace)
+                })
                 .map(|entry| {
                     format!(
                         "component {} public entry {}",
@@ -267,8 +300,6 @@ pub(crate) struct Catalog {
     pub(crate) languages: Vec<&'static str>,
     pub(crate) statuses: [RuleSupport; 4],
     pub(crate) contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
-    pub(crate) contract_versions: &'static [ContractVersion],
-    pub(crate) rule_field_versions: Vec<FieldVersion>,
     pub(crate) rules: Vec<RuleEntry>,
     pub(crate) built_in: [BuiltIn; 2],
     pub(crate) declarations: Vec<DeclarationForm>,
@@ -294,8 +325,6 @@ impl Catalog {
                 .collect(),
             statuses: RuleSupport::ALL,
             contract_limits: profiles(Capability::contract_limits),
-            contract_versions: ContractVersion::ALL,
-            rule_field_versions: rule_field_versions().collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
                     status: profiles(|profile| Capability::rule_support(profile, form.kind)),

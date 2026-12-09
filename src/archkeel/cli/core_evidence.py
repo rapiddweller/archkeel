@@ -328,7 +328,7 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
                 _strings(item["evidence"], "collection gap.evidence"),
                 as_text(item["id"], "collection gap.id"),
                 as_text(item["detail"], "collection gap.detail")
-                if item.get("detail") is not None
+                if "detail" in item  # the core omits an absent detail; a null is no text
                 else None,
                 as_text(item["part"], "collection gap.part")
                 if item.get("part") is not None
@@ -349,8 +349,15 @@ def _percent(part: int, total: int) -> str:
     return f"{100 * part / total:.1f}%" if total else "n/a"
 
 
-def call_lines(measures: Mapping[str, int] | None) -> Sequence[str]:
-    """The summary of how many calls the core resolved, or nothing when it did not measure."""
+def call_lines(measures: Mapping[str, int] | None, state: str | None = None) -> Sequence[str]:
+    """The summary of how many calls the core resolved, or nothing when it did not measure.
+
+    A joined run says `NOT_MEASURED`: the counts of one part do not state a system of several parts.
+    An absent `measures` alone says nothing."""
+    if state == "NOT_MEASURED":
+        return [
+            "Calls: NOT_MEASURED (the counts of one part do not state a system of several parts)."
+        ]
     if measures is None:
         return []
     total, resolved = measures["calls_total"], measures["calls_resolved"]

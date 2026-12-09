@@ -2,13 +2,11 @@
 
 > **State of `main`.** The contract format on this page is current. The Rust core decides each rule
 > ([AD-432](architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md)). A rule kind without a port in the core is UNKNOWN with the gap
-> `rule_kind_not_ported`, never PASS. See [baselines](reference.md#baselines) for the current workflow.
+> `rule_kind_not_ported`, never PASS. The violation baseline is retired ([reference](reference.md#baselines)).
 > The core line refuses amendments and `check`.
 
-Choose policy from observable evidence. Use the [current contract schema](../schema/architecture-contract-3.26.schema.json)
-for field values and the catalog for rule availability. The
-[unversioned schema](../schema/architecture-contract.schema.json) serves contracts 2.1–2.4.
-[Valid examples](../tests/contracts/valid/) show accepted syntax.
+Choose policy from observable evidence. Use the [contract schema](../schema/archkeel-contract-6.schema.json)
+for field values and the catalog for rule availability.
 [Known limits](known-limits.md) define what a scan cannot prove.
 
 A rule kind is a check ArchKeel can decide. A contract rule selects a kind and its parameters,
@@ -63,35 +61,36 @@ Limits on contract declarations:
 - **rust**: symbol uml refused, uml imports require compiler facts.
 - **typescript**: symbol ports refused, symbol uml refused.
 
-| Rule kind | Need | Since | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `file_size` | Limit the physical line count of each selected file. | 3.26.0 | decided | decided | decided | decided | yes | — | `source`, `max_lines` | — |
-| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | 2.1.0 | decided | without target symbol | without target symbol | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
-| `forbidden_construct` | Reject selected source constructs. | 2.1.0 | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
-| `external_dependency_scope` | Restrict where an external dependency can be imported. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
-| `complete_assignment` | Require one owner for each module. | 2.1.0 | decided | decided | decided | decided | yes | — | `source` | — |
-| `root_layout` | Restrict the immediate children of a root. | 2.1.0 | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | — |
-| `complete_external_scope` | Reject undeclared external dependencies. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | — |
-| `complete_requires` | Require a declared permission for each component dependency. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking` |
-| `layer_order` | Require declared dependencies to follow layer order. | 2.3.0 | decided | decided | decided | decided | yes | — | `layers` | `components` |
-| `no_component_cycles` | Reject component or module import cycles. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components` |
-| `interface_boundary` | Require imports to use the declared public interface. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
-| `sibling_isolation` | Prevent peers from importing each other. | 2.1.0 | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
-| `unused_public` | Require each selected public name to have a user outside its component. | 3.16.0 | decided | refused | refused | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
-| `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | built-in | decided | decided | decided | decided | yes | `runtime_load` | — | — |
-| `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | built-in | decided | decided | decided | decided | no | `all` | — | — |
+| Rule kind | Need | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `file_size` | Limit the physical line count of each selected file. | decided | decided | decided | decided | yes | — | `source`, `max_lines` | — |
+| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
+| `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
+| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
+| `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | yes | — | `source` | — |
+| `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | — |
+| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | — |
+| `complete_requires` | Require a declared permission for each component dependency. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking` |
+| `layer_order` | Require declared dependencies to follow layer order. | decided | decided | decided | decided | yes | — | `layers` | `components` |
+| `no_component_cycles` | Reject component or module import cycles. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components` |
+| `interface_boundary` | Require imports to use the declared public interface. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
+| `sibling_isolation` | Prevent peers from importing each other. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
+| `unused_public` | Require each selected public name to have a user outside its component. | decided | refused | refused | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
+| `signature_conformity` | Require the declared signature of an operation to agree with the measured signature. | decided | decided | decided | decided | yes | `dynamic_import` | — | — |
+| `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | decided | decided | decided | decided | yes | `runtime_load` | — | — |
+| `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | decided | decided | decided | decided | no | `all` | — | — |
 
 ### Class C forms in the catalog
 
-| Form | Path | Need | Since | Required fields | Optional fields |
-| --- | --- | --- | --- | --- | --- |
-| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | 3.15.0 | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from` |
-| `premises` | `declarations.premises[]` | Record a named premise and its provenance. | 3.17.0 | `id`, `provenance`, `name`, `rationale` | — |
-| `public_api` | `declarations.public_api` | Declare names and types promised to external consumers. | 2.1.0 | — | `public_api_provenance` |
-| `compat` | `declarations.compat[]` | Declare a permanent or migration compatibility shim. | 2.1.0 | `module`, `target`, `lifetime` | — |
-| `covers` | `declarations.trojan_horse_reach[].covers` | State which module prefixes may use the bound name. | 3.20.0 | — | — |
-| `user_code` | `declarations.trojan_horse_reach[].user_code` | Declare a Python evaluation site that runs code outside the product. | 3.23.0 | — | — |
-| `uml` | `declarations.uml` | Declare a target model that generates comparison rules. | 2.2.0 | `schema_version` | `entities`, `relationships`, `scopes` |
+| Form | Path | Need | Required fields | Optional fields |
+| --- | --- | --- | --- | --- |
+| `trojan_horse_reach` | `declarations.trojan_horse_reach[]` | State the possible loads and changes of a runtime site. | `id`, `provenance`, `module`, `rationale` | `covers`, `statement`, `user_code`, `trojan_horse`, `name`, `count`, `line`, `scope`, `changes`, `loads`, `loads_from` |
+| `premises` | `declarations.premises[]` | Record a named premise and its provenance. | `id`, `provenance`, `name`, `rationale` | — |
+| `public_api` | `declarations.public_api` | Declare names and types promised to external consumers. | — | `public_api_provenance` |
+| `compat` | `declarations.compat[]` | Declare a permanent or migration compatibility shim. | `module`, `target`, `lifetime` | — |
+| `covers` | `declarations.trojan_horse_reach[].covers` | State which module prefixes may use the bound name. | — | — |
+| `user_code` | `declarations.trojan_horse_reach[].user_code` | Declare a Python evaluation site that runs code outside the product. | — | — |
+| `uml` | `declarations.uml` | Declare a target model that generates comparison rules. | `schema_version` | `entities`, `relationships`, `scopes` |
 
 <!-- END GENERATED RULE CATALOG -->
 
@@ -506,15 +505,12 @@ comparable inputs. Stable counts can hide replacements; fingerprints cover
 supported changes, not design quality. Existing UNKNOWN remains UNKNOWN even if
 nothing regresses. `check` runs them; it is not on `main` ([state of `main`](reference.md#state-of-main)).
 
-`measurement_budgets` select available scalars for baseline validation. Rises fail;
-falls require baseline cleanup. Facade/coupling budgets constrain names, so swaps
-cannot hide behind stable counts. Over-target accepted names are debt; unavailable
-name enumeration cannot PASS. Missing measurements exit 2.
+The facade, coupling and measurement budgets are not carried into 5.0 ([AD-3431](architecture/decisions/ad-3431-name-budgets-are-not-carried-into-5-0.md)):
+an `interface_boundary` rule and the `through` list of a `requires` entry name what may cross.
 
-Use the [target-first loop of release 4.0.1](https://github.com/rapiddweller/archkeel/blob/4.0.1/docs/target-first.md) to preserve intent, baseline debt and
+Use the [target-first loop of release 4.0.1](https://github.com/rapiddweller/archkeel/blob/4.0.1/docs/target-first.md) to preserve intent and
 gate widening. New permissions, removed restrictions and unclassified changes
-need an amendment bound to the exact contract/baseline pair. Baselines do not
-hide diagnostics or UNKNOWN evidence.
+need an amendment bound to the exact contract.
 
 ## Class C: declarations
 

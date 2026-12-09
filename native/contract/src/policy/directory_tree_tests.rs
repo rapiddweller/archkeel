@@ -63,9 +63,6 @@ fn shop() -> MemoryTree {
     root["rules"] = json!([{"kind": "no_component_cycles", "id": "cycles",
         "rationale": "Keep the dependency direction.", "provenance": ["policy.md"],
         "decided_by": "architect", "components": ["billing"]}]);
-    root["declarations"] = json!({"facade_budgets": [
-        {"component": "billing", "max_names": 2, "provenance": ["policy.md"]}
-    ]});
     repo.add("", root);
     repo.add("z-orders", node("orders"));
     let mut billing = node("billing");
@@ -79,14 +76,7 @@ fn shop() -> MemoryTree {
 fn assembles_three_levels_without_a_component_for_the_gap() {
     let repo = shop();
     let tree = assemble_directory_tree(&repo).unwrap();
-    assert_eq!(
-        tree.root().components()[0]
-            .inside()
-            .as_ref()
-            .unwrap()
-            .as_text(),
-        ""
-    );
+    assert_eq!(tree.root().components()[0].path().as_deref(), Some(""));
     assert_eq!(tree.mounts().len(), 2);
     let root_mount = &tree.mounts()[0];
     assert_eq!(root_mount.parent().id().as_text(), "shop");
@@ -97,18 +87,14 @@ fn assembles_three_levels_without_a_component_for_the_gap() {
     let nested = &tree.mounts()[1];
     assert_eq!(nested.owner_id(), root_mount.parent_id());
     assert_eq!(nested.parent().id().as_text(), "orders");
-    assert_eq!(
-        nested.parent().inside().as_ref().unwrap().as_text(),
-        "z-orders"
-    );
+    assert_eq!(nested.parent().path().as_deref(), Some("z-orders"));
     let leaf = &nested.contract().components()[0];
     assert_eq!(leaf.id().as_text(), "billing");
-    assert_eq!(leaf.display_name(), "billing-ui");
+    assert_eq!(leaf.display_name(), "billing");
     assert_eq!(
         leaf.path().as_deref(),
         Some("z-orders/subfolder/billing-ui")
     );
-    assert!(leaf.inside().is_none());
     assert_eq!(tree.comparison().components().len(), 4);
 }
 
@@ -211,14 +197,18 @@ fn rule_and_budget_references_are_checked_against_the_whole_tree() {
         if error.message.contains("rules[0].components"))
     );
     root["rules"] = json!([]);
-    root["declarations"] = json!({"facade_budgets": [
-        {"component": "billing", "max_names": 2, "provenance": ["policy.md"]}
-    ]});
-    repo.add("", root);
-    assert!(
-        matches!(assemble_directory_tree(&repo), Err(TreeError::Node { error, .. })
-        if error.message.contains("facade_budgets[0].component"))
-    );
+    for budget in ["facade_budgets", "coupling_budgets", "measurement_budgets"] {
+        // The name budgets are not carried into 5.0 (AD-3431): the key is refused by name.
+        root["declarations"] = json!({ budget: [
+            {"component": "billing", "max_names": 2, "provenance": ["policy.md"]}
+        ]});
+        repo.add("", root.clone());
+        assert!(
+            matches!(assemble_directory_tree(&repo), Err(TreeError::Node { error, .. })
+            if error.message.contains(&format!("{budget} was removed in 5.0"))),
+            "{budget}"
+        );
+    }
 }
 
 #[test]

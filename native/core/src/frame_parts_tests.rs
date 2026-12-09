@@ -7,24 +7,18 @@ use super::{Answered, RunMode, RunStop};
 use archkeel_facts::identity::evidence_id;
 
 #[test]
-fn a_failed_verification_has_no_current_verdict_in_its_frame_or_page() {
+fn a_failed_verification_has_no_current_verdict_in_its_frame() {
     let failed = Answered::stopped_scan(
         RunStop::Failed {
             reason: "the system join rejected duplicate rules".to_owned(),
         },
         RunMode::Verification,
-        true,
     )
     .unwrap();
     assert_eq!(failed.frame["mode"], "verification");
     assert_eq!(failed.frame["outcome"], "failed");
     assert!(failed.frame.get("status").is_none());
     assert!(failed.frame.get("contract_digest").is_none());
-    let page = failed.html.unwrap();
-    assert_eq!(page.status, None);
-    assert!(page
-        .document
-        .contains("the system join rejected duplicate rules"));
 }
 
 #[test]

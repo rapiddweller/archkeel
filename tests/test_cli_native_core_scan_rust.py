@@ -27,9 +27,16 @@ from archkeel.cli import native_scan
 
 def _derived(core: Path, root: Path, config: str) -> dict[str, Any]:
     """What the core says about the collection of `root`: its request, or its refusal."""
-    request = {"protocol": native_scan.SCAN_PROTOCOL, "root": str(root), "config": config}
+    request = {
+        "protocol": native_scan.SCAN_PROTOCOL,
+        "mode": "verification",
+        "root": str(root),
+        "config": config,
+    }
     stdout, _ = native_scan.exchange(str(core), "scan", json.dumps(request).encode())
-    collect: dict[str, Any] = json.loads(stdout)["self_test"]["collect"]
+    frame = json.loads(stdout)["frame"]
+    assert "self_test" in frame, (config, frame)
+    collect: dict[str, Any] = frame["self_test"]["collect"]
     return collect
 
 

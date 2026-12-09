@@ -82,6 +82,14 @@ fn violation_rows(outcomes: &[(&Model, Vec<Outcome>)]) -> Vec<Value> {
 /// The 2.9 row of a violation (`classified` in `ir/source_records.py`).
 fn row(violation: &Violation) -> Value {
     match violation {
+        Violation::SignatureMismatch(found) => record(
+            [&found.id, &found.rule, &found.id],
+            &found.evidence,
+            ["signatures", "signature_mismatch"],
+            &[&found.operation],
+            json!({"component": found.component, "operation": found.operation, "place": found.place,
+                   "declared": found.declared, "observed": found.observed}),
+        ),
         Violation::FileSize(found) => record(
             [&found.id, &found.rule, &found.id],
             &[],
@@ -278,14 +286,13 @@ fn direction_record(violation: &Violation) -> Value {
         _ => row(violation),
     }
 }
-/// Cite the rule receipt, contract file and source component provenance.
+/// Cite the rule receipt and the contract file.
 fn layer_record(layered: &Layered) -> Value {
     let Layered {
         id,
         rule,
         receipt,
         evidence,
-        provenance,
         source_component,
         target_component,
         source_layer,
@@ -301,7 +308,7 @@ fn layer_record(layered: &Layered) -> Value {
         "evidence_ids": [evidence],
         "rule_ids": [rule],
         "fact_ids": [receipt],
-        "provenance": provenance,
+        "provenance": [],
         "data": {"source_component": source_component, "target_component": target_component,
                  "source_layer": source_layer, "target_layer": target_layer,
                  "rationale": rationale},

@@ -204,13 +204,12 @@ See the [CLI reference](reference.md) for current commands and baselines.
 - The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
   the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
   wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).
-- `init` drafts a contract from the folder layout of Python packages, a Cargo workspace or a
-  `package.json` workspace (AD-626, AD-638). Each decision is a `TODO`. `validate` and `report`
-  run `init` when `archkeel.toml` is missing and writing is allowed.
+- `init` drafts a Cargo workspace only: `archkeel.toml` and, through the Core's one writer, a root and
+  one component for each crate. Each decision is a `TODO`. Nothing is authorized. Python, TypeScript
+  and Dart layouts are refused by name; a directory-based draft for them is a follow-up.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Interactive, saved and
   focused reports, `architecture.json`, amendments and `--write-graph` are refused by option name.
-  `--baseline` and
-  `--write-baseline` are served ([reference](reference.md#baselines)).
+  `--baseline` and `--write-baseline` are retired and refused by name ([reference](reference.md#baselines)).
 - `report --output PATH` writes one static HTML page or the JSON frame (`--format json`). It has no graph.
   The parent must exist. Safe file output needs POSIX directory handles; Windows refuses `--output` with exit 2 (`io_error`), writes no file and keeps the frame.
 - A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 2.
@@ -258,7 +257,8 @@ See the [CLI reference](reference.md) for current commands and baselines.
   give a row that keeps the run from PASS. A cited path must be in normal form. An `interface_boundary`
   rule gets the interface lifecycle rows of AD-514. A contract with `declarations.compat`, and a mounted
   contract with an `allowed_dependency` rule, get a named gap: these checks are not ported. The
-  `declarations.measurement_budgets` are compared with a baseline of schema 1.4.0 (AD-1090).
+  name and measurement budgets are not carried into 5.0: a contract that declares `facade_budgets`,
+  `coupling_budgets` or `measurement_budgets` is refused by name ([AD-3431](architecture/decisions/ad-3431-name-budgets-are-not-carried-into-5-0.md)).
 - Source that nests deeper than the parse work limit is the typed refusal `parse_work_limit` (AD-735).
 - A `collector_argv` in `archkeel.toml` is refused. The core starts only its own collectors.
 - The survey refuses a root with more than 1 GiB of file bytes or more than 100,000 entries, by name.
@@ -787,7 +787,7 @@ call of a macro whose expansion the scan does not read (a procedural macro, a `m
 crate outside the scan, a macro that an import binds) gives a gap of its module with an unseen
 target, and each module that may reach an impl in the module of the call gets a pair gap (AD-662).
 A `std` macro by its prelude name or a `std`, `core` or `alloc` path, and the registry macros
-`serde_json` 1.0.154 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
+`serde_json` 1.0.157 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
 through their tokens.
 The independent token inventory remains open (#1026); it must detect tokens that a macro reader loses.
 Attribute macros and unproved derives have named expansion gaps on every scanned syntax position.
@@ -801,7 +801,7 @@ Built-in derives need a macro-namespace proof. Block-local and enum-variant glob
 a module-level derive. Workspace-module globs need a closed export proof; unseen macro output
 and external globs keep the gap. The native workspace has no proc-macro crate.
 A glob that can reach macro output withholds built-in derive identity; use explicit imports.
-One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.229), and
+One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.230), and
 `schemars::JsonSchema` (1.2.3). File use records must prove the identity without a glob or shadow.
 The library and its derive implementation need unique crates.io registry identities in `Cargo.lock`.
 Path/git sources, workspace members and stale locks withhold this proof. Renamed registry

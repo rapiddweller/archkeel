@@ -1,0 +1,46 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "story",
+  "responsibilities": [
+    "Present checked stories: the library, the board with its steps, the source view and the draft chat. Own the Story state: the open screen, playback, the step selection, local evidence and its requests."
+  ],
+  "forbidden_responsibilities": [
+    "Decide architecture rules or collect source facts."
+  ],
+  "layer": "presentation",
+  "modules": [
+    "studio.studio.src.story.StepDetails_x2e_tsx",
+    "studio.studio.src.story.StoryBoard_x2e_tsx",
+    "studio.studio.src.story.StoryChat_x2e_tsx",
+    "studio.studio.src.story.StoryScreen_x2e_tsx",
+    "studio.studio.src.story.proof_x2e_ts",
+    "studio.studio.src.story.use_x2d_story_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Request the stories and the source of a story.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.api.studio_x2d_api_x2e_ts"
+      ]
+    },
+    {
+      "component": "inspector",
+      "rationale": "Reuse the source excerpt and the broken-path text of the Inspector.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.inspector.BrokenPath_x2e_tsx",
+        "studio.studio.src.inspector.SourceExcerpt_x2e_tsx"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Name the story records.",
+      "through": [],
+      "modules": [
+        "studio.studio.src.model.story_x2d_model_x2e_ts"
+      ]
+    }
+  ]
+}

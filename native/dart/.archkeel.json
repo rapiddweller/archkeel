@@ -1,0 +1,192 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-dart",
+  "responsibilities": [
+    "Survey the Dart sources of one request: the discovery, the directives (imports, exports and parts, with their conditional forms) and the SDK constraints, and write the typed reply with the sections `imports` and `unknowns` (AD-454, AD-468)."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, Python or TypeScript source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Selecting one branch of a conditional import, or reading a package outside the snapshot root.",
+    "Writing a reply on the standard output of the core (the binary does)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "dart emits build provenance metadata through build-support: emit.",
+      "through": [
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-dart-grammar",
+      "rationale": "Load the vendored Dart grammar as the one Tree-sitter language of the parser (AD-342). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.language"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id.",
+      "through": [
+        "public.gaps_are_unknowns",
+        "public.package_of",
+        "public.sha256_hex",
+        "public.stable_id"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "dart splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
+      "through": [
+        "public.line_count",
+        "public.rstrip",
+        "public.splitlines"
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "dart reads the scanned snapshot only through the snapshot reader: dirname, is_outside, join, normpath, within.",
+      "through": [
+        "public.dirname",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "component": "native-wire",
+      "rationale": "dart speaks the collector wire only through the wire crate: assemble, decode_dart.",
+      "through": [
+        "public.assemble",
+        "public.decode_dart"
+      ],
+      "decided_by": "agent"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_dart_collector:check"
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_dart_collector:decode"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_dart_collector:typed_reply"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_dart_collector:provenance"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Discovery",
+      "binding": "native.archkeel_dart_collector.discover:Discovery"
+    },
+    {
+      "kind": "opaque",
+      "name": "Problem",
+      "binding": "native.archkeel_dart_collector.discover:Problem"
+    },
+    {
+      "kind": "opaque",
+      "name": "Source",
+      "binding": "native.archkeel_dart_collector.discover:Source"
+    },
+    {
+      "kind": "opaque",
+      "name": "Survey",
+      "binding": "native.archkeel_dart_collector.import_survey:Survey"
+    },
+    {
+      "kind": "opaque",
+      "name": "DartParser",
+      "binding": "native.archkeel_dart_collector.parse:DartParser"
+    },
+    {
+      "kind": "opaque",
+      "name": "Pubspec",
+      "binding": "native.archkeel_dart_collector.pubspec:Pubspec"
+    },
+    {
+      "kind": "opaque",
+      "name": "SdkState",
+      "binding": "native.archkeel_dart_collector.pubspec:SdkState"
+    },
+    {
+      "kind": "opaque",
+      "name": "Sections",
+      "binding": "native.archkeel_dart_collector.records:Sections"
+    },
+    {
+      "kind": "opaque",
+      "name": "Combinator",
+      "binding": "native.archkeel_dart_collector.syntax:Combinator"
+    },
+    {
+      "kind": "opaque",
+      "name": "Concern",
+      "binding": "native.archkeel_dart_collector.syntax:Concern"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConcernKind",
+      "binding": "native.archkeel_dart_collector.syntax:ConcernKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Directive",
+      "binding": "native.archkeel_dart_collector.syntax:Directive"
+    },
+    {
+      "kind": "opaque",
+      "name": "DirectiveKind",
+      "binding": "native.archkeel_dart_collector.syntax:DirectiveKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Span",
+      "binding": "native.archkeel_dart_collector.syntax:Span"
+    },
+    {
+      "kind": "opaque",
+      "name": "Syntax",
+      "binding": "native.archkeel_dart_collector.syntax:Syntax"
+    }
+  ],
+  "constants": [
+    {
+      "name": "PACKAGE_FILES",
+      "binding": "native.archkeel_dart_collector.discover:PACKAGE_FILES",
+      "type": "text"
+    },
+    {
+      "name": "MAX_DEPTH",
+      "binding": "native.archkeel_dart_collector.parse:MAX_DEPTH",
+      "type": "text"
+    },
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_dart_collector:TEST_FEATURES",
+      "type": "text"
+    }
+  ]
+}

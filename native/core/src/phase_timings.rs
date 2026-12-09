@@ -51,19 +51,6 @@ impl Phases {
         }
     }
 
-    /// The sum of two parts of one run.
-    pub(crate) fn plus(self, other: Phases) -> Phases {
-        Phases {
-            prepare: self.prepare + other.prepare,
-            collect: self.collect + other.collect,
-            validate: self.validate + other.validate,
-            evaluate: self.evaluate + other.evaluate,
-            render: self.render + other.render,
-            join: self.join + other.join,
-            wall: self.wall + other.wall,
-        }
-    }
-
     /// The timings line: the phases in the order of the run, in seconds.
     pub(crate) fn line(&self) -> String {
         let seconds = |time: Duration| format!("{:.6}", time.as_secs_f64());

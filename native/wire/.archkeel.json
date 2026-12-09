@@ -1,0 +1,70 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-wire",
+  "responsibilities": [
+    "The collector wire that every native collector shares: requests and replies."
+  ],
+  "forbidden_responsibilities": [
+    "Reading source of any language, and using a collector crate."
+  ],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "wire builds or reads typed evidence with the shared kernel: its types only.",
+      "through": [],
+      "decided_by": "agent"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "assemble",
+          "binding": "native.archkeel_wire.typed:assemble"
+        },
+        {
+          "name": "decode_dart",
+          "binding": "native.archkeel_wire.request:decode_dart"
+        },
+        {
+          "name": "decode_python",
+          "binding": "native.archkeel_wire.request:decode_python"
+        },
+        {
+          "name": "encode_stream",
+          "binding": "native.archkeel_wire.stream:encode_stream"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Head",
+      "binding": "native.archkeel_wire.stream:Head"
+    },
+    {
+      "kind": "opaque",
+      "name": "RecordWriter",
+      "binding": "native.archkeel_wire.stream:RecordWriter"
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionSink",
+      "binding": "native.archkeel_wire.stream:SectionSink"
+    },
+    {
+      "kind": "opaque",
+      "name": "Tail",
+      "binding": "native.archkeel_wire.stream:Tail"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypedSections",
+      "binding": "native.archkeel_wire.typed:TypedSections"
+    }
+  ]
+}

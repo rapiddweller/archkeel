@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fetchSource } from "../studio-api.js";
+import { fetchSource } from "../api/studio-api.js";
 import { colonLabel, SOURCE_LINES, SourceExcerpt, type SourcePage } from "./SourceExcerpt.js";
 
 export function Source({ reference, label }: { reference: string; label?: string }) {

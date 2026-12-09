@@ -3,13 +3,12 @@
 # SPDX-License-Identifier: MIT
 """A foreign class write is a window, not a dependency of the caller."""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import RULE, component, project, verdict
+from test_cli_native_python_imports import RULE, project, verdict
 
 STORE = "class Store:\n    def page(self): return 'store'\n"
 IMPORTED = "from app.service import Store\ndef run(): return Store().page()\n"
@@ -33,11 +32,6 @@ def test_class_write_has_a_window_at_its_site(
             }
         ],
     )
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.7.0"
-    contract["components"] = [component("app", ["app"])]
-    contract_path.write_text(json.dumps(contract))
     (root / "src/app/secret.py").write_text("def secret(self): return 'secret'\n")
     (root / "src/app/patch.py").write_text(
         "from app.service import Store\n"
@@ -107,11 +101,6 @@ def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, p
         },
         contract_rules=[],
     )
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.7.0"
-    contract["components"] = [component("app", ["app"])]
-    contract_path.write_text(json.dumps(contract))
     subprocess.run(
         [
             sys.executable,
@@ -121,10 +110,21 @@ def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, p
         cwd=root / "src",
         check=True,
     )
+    # The helper writes a component file `x.py` as `x/__init__.py`; the site path names that file.
+    written = "src/app/patch/__init__.py"
+    assert (root / written).is_file()
     frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    # `Local.patch(Store)` writes `self.page` of a class that the module reads other than as a
+    # construction: the write is no own state (a known conservative window), not a namespace write.
+    reason = (
+        "escaped_write: own-state not proven: the class is read other than as a construction "
+        "or an annotation"
+        if patch.startswith("class Local:\n    def patch(self):")
+        else "escaped_write: module namespace can change"
+    )
     assert any(
-        gap["reason"] == "escaped_write: module namespace can change"
-        and any(frame["locations"][site]["path"] == "src/app/patch.py" for site in gap["evidence"])
+        gap["reason"] == reason
+        and any(frame["locations"][site]["path"] == written for site in gap["evidence"])
         for gap in frame["collection_gaps"]
     )

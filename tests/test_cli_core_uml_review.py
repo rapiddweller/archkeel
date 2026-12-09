@@ -17,24 +17,18 @@ from typing import Any
 
 import pytest
 from test_cli_core_only_scan import command
+from v6_tree import node, write_tree
 
-ROW = "UML-TARGET-a2e40c5592b1b06a"
 PROVENANCE = ["README.md"]
 ONE = "app.src.a.one_x2e_ts"
 T = "app.src.b.t_x2e_ts"
 TS = (
     '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+    'tsconfig = "tsconfig.json"\n'
 )
-PY = '[scan]\nroots = ["app"]\nnamespace = "app"\ncontract = "architecture-contract.json"\n'
-DART = (
-    '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\n'
-)
-RUST = (
-    '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "ws"\n'
-    'contract = "architecture-contract.json"\n'
-)
+PY = '[scan]\nroots = ["app"]\nnamespace = "app"\n'
+DART = '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "app"\n'
+RUST = '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "ws"\n'
 TS_FILES = {
     "tsconfig.json": '{"compilerOptions": {"strict": true}}\n',
     "src/a/one.ts": "import { t } from '../b/t';\nexport const one = t;\n",
@@ -68,6 +62,12 @@ def rust_files(x_source: str, b_source: str = "pub fn g() -> u8 { 1 }\n") -> dic
         "crates/a/src/b.rs": b_source,
         "crates/a/src/x.rs": x_source,
     }
+
+
+def uml_row(frame: dict[str, Any]) -> str:
+    """The name of the one UML target row: it carries a digest of the target, so it is not fixed."""
+    [name] = [name for name in frame["rules"] if name.startswith("UML-TARGET-")]
+    return name
 
 
 def entity(identity: str, name: str, language: str, kind: str = "module", **extra: Any) -> dict:
@@ -328,6 +328,25 @@ PLANTS: dict[str, tuple[tuple, str | None, str]] = {
 RULED = {"r2-python-dunder-import-closed"} | {name for name in PLANTS if name.startswith("r3-")}
 
 
+# The directory that holds the components of each configuration, the namespace of its root node and
+# the module that component `b` publishes to component `a`.
+PREFIX = {TS: "app", PY: "app", DART: "app", RUST: "ws"}
+LAYOUT = {TS: ("src", T), PY: ("app", "app.b.t"), DART: ("lib", "app.b.t")}
+
+
+def rules_of(rust: bool, rules: list[dict] | None) -> list[dict]:
+    return [] if rust else (RULE if rules is None else rules)
+
+
+def nodes_of(configuration: str, components: list[dict]) -> dict[str, dict]:
+    """One node for each component (`a` with a grant to `b`, and `b`); the crate for Rust."""
+    if configuration == RUST:
+        return {"crates/a": node("a")}
+    base, port = LAYOUT[configuration]
+    grant = {"component": "b", "rationale": "Use it.", "through": [], "modules": [port]}
+    return {f"{base}/a": node("a", requires=[grant]), f"{base}/b": node("b", modules=[port])}
+
+
 def project(root: Path, plant: tuple, rules: list[dict] | None = None) -> Path:
     configuration, files, components, target = plant
     rust = configuration == RUST
@@ -339,13 +358,11 @@ def project(root: Path, plant: tuple, rules: list[dict] | None = None) -> Path:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
     (root / "archkeel.toml").write_text(configuration)
-    contract = {
-        "schema_version": "3.22.0" if rust else "2.2.0",
-        "components": components,
-        "rules": [] if rust else (RULE if rules is None else rules),
-        "declarations": {"uml": target},
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
+    write_tree(
+        root,
+        node(PREFIX[configuration], rules=rules_of(rust, rules), declarations={"uml": target}),
+        nodes_of(configuration, components),
+    )
     env = {
         **os.environ,
         "GIT_AUTHOR_NAME": "t",
@@ -378,10 +395,10 @@ def test_the_review_forms_give_the_release_row_or_a_stricter_or_ruled_row(
         return
     assert "refusal" not in result, result
     frame = result["frame"]
-    assert ROW in frame["rules"], result
-    assert frame["rules"][ROW] == ["uml_target", expected], frame.get("explained")
+    row = uml_row(frame)
+    assert frame["rules"][row] == ["uml_target", expected], frame.get("explained")
     if expected == "FAIL":
-        assert frame["details"][ROW], frame
+        assert frame["details"][row], frame
 
 
 @pytest.mark.parametrize("replacement", ["fn", "42"])
@@ -392,7 +409,8 @@ def test_a_decorated_function_has_unknown_runtime_kind(
     target = uml([entity("f", "app.a.one.f", "python", "function")], [])
     plant = (PY, {**PY_FILES, "app/a/one.py": source}, two("app"), target)
     result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
-    assert result["frame"]["rules"][ROW] == ["uml_target", "UNKNOWN"], result
+    frame = result["frame"]
+    assert frame["rules"][uml_row(frame)] == ["uml_target", "UNKNOWN"], result
 
 
 @pytest.mark.parametrize(

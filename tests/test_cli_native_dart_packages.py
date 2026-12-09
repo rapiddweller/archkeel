@@ -17,8 +17,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_cli_native_dart_imports import GRAPH, _commit
-from test_cli_native_python_imports import RULE, component, rows, verdict
+from corpus_support import commit_tree
+from test_cli_native_dart_imports import GRAPH
+from test_cli_native_python_imports import RULE, rows, verdict
+from v6_projects import project as v6_project
 
 HEAD = "name: shop\nenvironment:\n  sdk: ^3.4.0\n"
 FILES = {
@@ -63,33 +65,35 @@ FORMS = {
 }
 
 
-def project(root: Path, pubspec: str, files: dict[str, str], rules: list[dict[str, Any]]) -> Path:
-    for name, text in {"pubspec.yaml": pubspec, **files}.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "dart"\nroots = ["lib", "packages/other/lib"]\n'
-        'namespace = "shop"\ncontract = "architecture-contract.json"\n'
+def tree(
+    root: Path,
+    files: dict[str, str],
+    contract_rules: list[dict[str, Any]],
+    *,
+    roots: tuple[str, ...] = ("lib",),
+    namespace: str = "shop",
+) -> Path:
+    """A marker-6 Dart project. The components of these plants are single files, so each rule
+    reads modules (`level: module`): a node owns a directory, not a file."""
+    written = {"p": GRAPH, **files}
+    made = v6_project(root, "dart", written, rules=contract_rules)
+    config = (
+        f'[scan]\nlanguage = "dart"\nroots = {json.dumps(list(roots))}\nnamespace = "{namespace}"\n'
     )
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [
-            component("a", ["shop.a"], ["b"], exact=True),
-            component("b", ["shop.b"], ["o"], exact=True),
-            component("o", ["shop.o"], ["a"], exact=True),
-        ],
-        "rules": rules,
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    (root / "p").write_text(GRAPH)
-    _commit(root)
-    return root
+    (made / "archkeel.toml").write_text(config)
+    commit_tree(made)
+    return made
+
+
+def project(root: Path, pubspec: str, files: dict[str, str], rules: list[dict[str, Any]]) -> Path:
+    return tree(
+        root, {"pubspec.yaml": pubspec, **files}, rules, roots=("lib", "packages/other/lib")
+    )
 
 
 def rules(*, interface: bool = False) -> list[dict[str, Any]]:
     found = [
-        {**RULE, "id": "CYCLES", "kind": "no_component_cycles"},
+        {**RULE, "id": "CYCLES", "kind": "no_component_cycles", "level": "module"},
         {**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "shop"},
     ]
     if interface:
@@ -171,26 +175,7 @@ OTHER = "name: other\nenvironment:\n  sdk: ^3.6.0\nresolution: workspace\n"
 
 
 def workspace_project(root: Path, files: dict[str, str]) -> Path:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "dart"\nroots = ["app/lib"]\n'
-        'namespace = "shop"\ncontract = "architecture-contract.json"\n'
-    )
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [
-            component("a", ["shop.a"], ["b"], exact=True),
-            component("b", ["shop.b"], [], exact=True),
-        ],
-        "rules": rules(),
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    (root / "p").write_text(GRAPH)
-    _commit(root)
-    return root
+    return tree(root, files, rules(), roots=("app/lib",))
 
 
 @pytest.mark.parametrize(
@@ -253,23 +238,9 @@ def test_a_module_name_of_another_package_is_a_gap_and_never_a_refusal(
 ) -> None:
     # #1706: the store refused the whole reply ("observed local module cannot be an external
     # target"). A valid project is never refused: the import is a gap that names the module.
-    for name, text in files.items():
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    (tmp_path / "archkeel.toml").write_text(
-        f'[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "{namespace}"\n'
-        'contract = "architecture-contract.json"\n'
-    )
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [component("a", [namespace], [])],
-        "rules": [{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": namespace}],
-    }
-    (tmp_path / "architecture-contract.json").write_text(json.dumps(contract))
-    (tmp_path / "p").write_text(GRAPH)
-    _commit(tmp_path)
-    result = verdict(release_core, tmp_path, "report")
+    assign = {**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": namespace}
+    root = tree(tmp_path, files, [assign], namespace=namespace)
+    result = verdict(release_core, root, "report")
     assert "refusal" not in result, result.get("refusal")
     assert "DartUnsupportedUri" in json.dumps(result["frame"]["collection_gaps"])
 
@@ -284,21 +255,7 @@ def test_a_class_under_an_unsupported_sdk_constraint_is_never_a_refusal(
         "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.13.3\n",
         "lib/a.dart": "class A {\n  int x = 1;\n  void run() {}\n}\n",
     }
-    for name, text in files.items():
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    (tmp_path / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "shop"\n'
-        'contract = "architecture-contract.json"\n'
-    )
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [component("a", ["shop"], [])],
-        "rules": [{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "shop"}],
-    }
-    (tmp_path / "architecture-contract.json").write_text(json.dumps(contract))
-    (tmp_path / "p").write_text(GRAPH)
-    _commit(tmp_path)
-    result = verdict(release_core, tmp_path, "report")
+    assign = {**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "shop"}
+    root = tree(tmp_path, files, [assign])
+    result = verdict(release_core, root, "report")
     assert "refusal" not in result, result.get("refusal")

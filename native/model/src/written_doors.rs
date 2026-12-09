@@ -85,9 +85,6 @@ impl DoorInventory {
                 })
             })
             .filter_map(move |(bound, used, import)| {
-                if !model.selects(import.source_module()) {
-                    return None;
-                }
                 let from = owner(import.source_module())?;
                 let to = owner(import.target_module())?;
                 let route = route(used, import.target_module(), bound, to, &mut owner)?;
@@ -105,16 +102,14 @@ impl DoorInventory {
     /// At least one local written site lacks a unique component at one end.
     pub fn missing_owner(&self, model: &Model) -> bool {
         let components = model.components();
-        let imports = self
+        let mut imports = self
             .sites()
             .filter(|(used, _)| !matches!(used, Use::External { .. }))
             .flat_map(|(_, imports)| imports);
-        imports
-            .filter(|import| model.selects(import.source_module()))
-            .any(|import| {
-                owner_of(components, import.source_module()).is_none()
-                    || owner_of(components, import.target_module()).is_none()
-            })
+        imports.any(|import| {
+            owner_of(components, import.source_module()).is_none()
+                || owner_of(components, import.target_module()).is_none()
+        })
     }
 
     /// Written publications and their owners, before contract checks.
@@ -132,7 +127,7 @@ impl DoorInventory {
                 return None;
             };
             let module = import.source_module();
-            if !model.selects(module) || !seen.insert(import.id()) {
+            if !seen.insert(import.id()) {
                 return None;
             }
             let component = components.get(owner_of(components, module)?)?;

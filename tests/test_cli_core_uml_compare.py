@@ -17,8 +17,15 @@ from typing import Any
 
 import pytest
 from test_cli_core_only_scan import command
+from v6_tree import node, write_tree
 
-ROW = "UML-TARGET-a2e40c5592b1b06a"
+
+def uml_row(frame: dict[str, Any]) -> str:
+    """The name of the one UML target row: it carries a digest of the target, so it is not fixed."""
+    [name] = [name for name in frame["rules"] if name.startswith("UML-TARGET-")]
+    return name
+
+
 PROVENANCE = ["README.md"]
 ONE = "app.src.a.one_x2e_ts"
 TWO = "app.src.a.two_x2e_ts"
@@ -114,7 +121,7 @@ PLANTS: dict[str, tuple[dict[str, str], dict | None, dict | None, str, str]] = {
     ),
     "component-scope": (
         {**FILES, "src/a/two.ts": "export const two = 2;\n"},
-        target(scopes=[scope("A", ["module"], [])]),
+        target(scopes=[scope("a", ["module"], [])]),
         None,
         "UNKNOWN",
         "UNKNOWN",
@@ -178,12 +185,12 @@ PLANTS: dict[str, tuple[dict[str, str], dict | None, dict | None, str, str]] = {
         "UNKNOWN",
         "UNKNOWN",
     ),
-    # 4.0.1 passes a mount target that draws a module outside the mount; the core stops (AD-526).
-    "mounted-target": (FILES, None, target(), "PASS", "UNKNOWN"),
+    # Gone with the mounts: 4.0.1 passed a mount target that draws a module outside the mount and
+    # the core stopped it (AD-526). A v6 node holds no declarations, so no mount target exists.
 }
 
 
-def project(root: Path, files: dict[str, str], uml: dict | None, inner: dict | None) -> Path:
+def project(root: Path, files: dict[str, str], uml: dict | None) -> Path:
     # AD-466: the provenance file draws the component graph of the imports.
     edge = "    n_0 --> n_1\n" if "../b/t" in files.get("src/a/one.ts", "") else ""
     graph = (
@@ -196,7 +203,7 @@ def project(root: Path, files: dict[str, str], uml: dict | None, inner: dict | N
         (root / name).write_text(text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     rules = [
         {
@@ -207,24 +214,10 @@ def project(root: Path, files: dict[str, str], uml: dict | None, inner: dict | N
             "decided_by": "architect",
         }
     ]
-    parent = component("a", ["app.src.a"], ("b",))
-    if inner is not None:
-        parent["inside"] = "inside.json"
-        inside = {
-            "schema_version": "2.2.0",
-            "components": [component("ax", ["app.src.a"])],
-            "rules": [],
-            "declarations": {"uml": inner},
-        }
-        (root / "inside.json").write_text(json.dumps(inside))
-    contract: dict[str, Any] = {
-        "schema_version": "2.2.0",
-        "components": [parent, component("b", ["app.src.b"])],
-        "rules": rules,
-    }
-    if uml is not None:
-        contract["declarations"] = {"uml": uml}
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
+    grant = {"component": "b", "rationale": "Use it.", "through": [], "modules": [T]}
+    nodes = {"src/a": node("a", requires=[grant]), "src/b": node("b", modules=[T])}
+    declarations = {"declarations": {"uml": uml}} if uml is not None else {}
+    write_tree(root, node("app", rules=rules, **declarations), nodes)
     env = {
         **os.environ,
         "GIT_AUTHOR_NAME": "t",
@@ -241,8 +234,8 @@ def project(root: Path, files: dict[str, str], uml: dict | None, inner: dict | N
 def test_the_uml_row_is_the_release_row_or_stricter(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    files, uml, inner, _, expected = PLANTS[name]
-    done = command(release_core, project(tmp_path, files, uml, inner), "--json")
+    files, uml, _, _, expected = PLANTS[name]
+    done = command(release_core, project(tmp_path, files, uml), "--json")
     result = json.loads(done.stdout)
     if name == "class-entity":
         assert done.returncode == 2 and result["outcome"] == "command_refused"
@@ -250,12 +243,16 @@ def test_the_uml_row_is_the_release_row_or_stricter(
         assert "frame" not in result
         return
     assert "refusal" not in result, result
-    assert result["frame"]["rules"][ROW] == ["uml_target", expected], result["frame"]["explained"]
+    row = uml_row(result["frame"])
+    assert result["frame"]["rules"][row] == ["uml_target", expected], result["frame"]["explained"]
     if expected == "FAIL":
-        assert result["frame"]["details"][ROW], result["frame"]
+        assert result["frame"]["details"][row], result["frame"]
         assert done.returncode == 1
     if expected == "PASS":
-        assert result["status"] == "PASS" and done.returncode == 0, result["frame"]
+        # Per rule: the flat plant's own `REQUIRES` row reads FAIL since the grants need written
+        # modules (finding); the UML row is the one under test, and no other row is UNKNOWN.
+        others = {r: v[1] for r, v in result["frame"]["rules"].items() if r != row}
+        assert "UNKNOWN" not in others.values(), others
 
 
 def test_a_missing_provenance_file_holds_hygiene_without_hiding_a_uml_failure(
@@ -266,11 +263,11 @@ def test_a_missing_provenance_file_holds_hygiene_without_hiding_a_uml_failure(
         relationships=[],
         scopes=[scope("one", [], ["imports"])],
     )
-    done = command(release_core, project(tmp_path, FILES, uml, None), "--json")
+    done = command(release_core, project(tmp_path, FILES, uml), "--json")
     result = json.loads(done.stdout)
     frame = result["frame"]
     assert frame["status"] == "FAIL", frame
-    assert frame["rules"][ROW] == ["uml_target", "FAIL"]
+    assert frame["rules"][uml_row(frame)] == ["uml_target", "FAIL"]
     assert any(
         gap["kind"] == "reference.provenance" and "docs/missing.md" in gap["reason"]
         for gap in frame["gaps"]

@@ -25,14 +25,13 @@ pub(crate) enum Reads<'r> {
 }
 
 pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
-    let components = model.contract().components();
     match rule {
         Rule::CompleteAssignment(rule) => Reads::Modules(rule.source().as_text()),
         Rule::ForbiddenDependency(rule) if *rule.indirect() => Reads::Every,
         Rule::ForbiddenDependency(rule) if *rule.source_symbol_only() => {
-            Reads::SourceNames(dependency_sides(rule, components))
+            Reads::SourceNames(dependency_sides(rule))
         }
-        Rule::ForbiddenDependency(rule) => Reads::Sides(dependency_sides(rule, components)),
+        Rule::ForbiddenDependency(rule) => Reads::Sides(dependency_sides(rule)),
         Rule::SiblingIsolation(rule) => {
             Reads::Members(rule.members().iter().map(|m| m.as_text()).collect())
         }
@@ -56,7 +55,11 @@ pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
 fn by_kind(kind: RuleKind) -> Reads<'static> {
     use RuleKind as K;
     match kind {
-        K::RootLayout | K::LayerOrder | K::FileSize | K::CompleteAssignment => Reads::NoEdge,
+        K::RootLayout
+        | K::LayerOrder
+        | K::FileSize
+        | K::SignatureConformity
+        | K::CompleteAssignment => Reads::NoEdge,
         K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
         K::InterfaceBoundary => Reads::Interface,
         K::ForbiddenDependency
@@ -71,10 +74,6 @@ fn by_kind(kind: RuleKind) -> Reads<'static> {
 pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
     kind == RuleKind::ExternalDependencyScope
         || matches!(by_kind(kind), Reads::Interface | Reads::Every)
-}
-
-pub(crate) fn intersects_window(model: &Model, gap: &PairGap, reading: &Reads<'_>) -> bool {
-    (model.selects(&gap.source) || matches!(reading, Reads::Cycles(..))) && intersects(gap, reading)
 }
 
 pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
@@ -130,7 +129,6 @@ pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> b
             .zip(gap.owners)
             .any(|(name, owner)| {
                 owner.is_none()
-                    && model.source_scope_contains(name)
                     && in_scope(name, scope)
                     && !model
                         .graph()

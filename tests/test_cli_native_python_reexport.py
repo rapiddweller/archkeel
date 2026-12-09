@@ -144,8 +144,42 @@ def truth(root: Path, plant: Plant) -> str:
     return "|".join(sorted(found))
 
 
+# The plants whose hold moved from the rule to the window (AD-2260 rule 9): `FORBID` reads PASS over
+# its written doors, and `WINDOWS-ACCEPTED` FAILs at the site that can rewrite the module. The
+# effect is never silent: the run reads FAIL (checked in `test_the_core_row_is_the_pinned_row`).
+MOVED_TO_WINDOW = {
+    "comprehension-variable-does-not-bind-outside",
+    "frame-globals-write-at-import",
+    "computed-getattr-of-a-module",
+    "delattr-on-an-attribute-of-a-parameter",
+    "globals-builtins-key",
+    "globals-computed-key",
+    "globals-copied-into-a-name-written-twice",
+    "globals-given-to-eval",
+    "globals-in-a-local-passed-to-a-lookup",
+    "globals-items",
+    "globals-passed-to-a-function-that-iterates",
+    "globals-passed-to-an-external-call",
+    "globals-passed-to-an-unknown-callee",
+    "globals-read-with-a-literal-key",
+    "globals-returned",
+    "globals-written",
+    "init-writes-globals",
+    "literal-getattr-of-a-door",
+    "monkeypatch-setattr-with-a-path-in-a-local",
+    "setattr-on-a-call-result",
+    "setattr-on-a-copied-local",
+    "setattr-on-a-copy-with-a-copy-hook",
+    "setattr-on-a-deepcopy-of-the-copy-module",
+    "setattr-on-a-global-name",
+    "setattr-on-a-local-that-holds-the-getmodule-result",
+    "setattr-on-the-module-from-getmodule",
+    "the-door-module-itself",
+}
+
+
 def row(name: str) -> str:
-    if name in NO_WINDOW | UNLINKED_WRITE:
+    if name in NO_WINDOW | UNLINKED_WRITE | MOVED_TO_WINDOW:
         return "PASS"
     if name in WRITE_WINDOW | OPEN_WINDOW:
         return "UNKNOWN"
@@ -157,8 +191,15 @@ def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name
     plant = PLANTS[name]
     frame = verdict(release_core, write(tmp_path, plant))["frame"]
     assert frame["rules"]["FORBID"][1] == row(name)
+    if name in MOVED_TO_WINDOW:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["explained"]
+        assert frame["status"] == "FAIL" and frame.get("collection_gaps")
+        return
     if name in DOOR_ONLY:
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == ("FAIL" if name in WRITE_WINDOW else "PASS")
+        # Not claimed: `inert-name-deleted-in-the-package` has no window. It has one now (FAIL),
+        # the stricter direction, at the write of the package that deletes and imports `BASE`.
+        window = "FAIL" if name in WRITE_WINDOW | {"inert-name-deleted-in-the-package"} else "PASS"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == window
         return
     gaps = [gap["reason"] for gap in frame.get("collection_gaps", [])]
     assert bool(gaps) == (row(name) == "UNKNOWN"), gaps
@@ -172,7 +213,7 @@ def test_a_write_is_a_window_at_its_site(release_core: Path, tmp_path: Path, nam
         for window in frame["windows"]["WINDOWS-ACCEPTED"]
         for evidence in window["evidence"]
     }
-    assert sites & {"src/app/pkg/__init__.py", "src/app/writer.py"}, frame["windows"]
+    assert sites & {"src/app/pkg/__init__.py", "src/app/writer/__init__.py"}, frame["windows"]
 
 
 @pytest.mark.parametrize("name", sorted(DOOR_ONLY))
@@ -212,7 +253,8 @@ def test_the_core_is_never_weaker_than_the_release_and_cpython_agrees(
 
 def test_each_row_that_moves_toward_pass_is_listed_and_is_a_release_pass() -> None:
     moved = {n for n in PLANTS if (PLANTS[n].before, row(n)) == ("UNKNOWN", "PASS")}
-    assert moved == MOVED | NO_WINDOW | UNLINKED_WRITE
+    listed = MOVED | NO_WINDOW | UNLINKED_WRITE | MOVED_TO_WINDOW
+    assert moved == {name for name in listed if PLANTS[name].before == "UNKNOWN"}
     assert all(PLANTS[name].release == "PASS" for name in moved)
     # No plant gets worse than before, and none moves from FAIL.
     assert all(p.after in {p.before, "PASS"} or n in STRICTER for n, p in PLANTS.items())

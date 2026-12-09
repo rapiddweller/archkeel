@@ -7,34 +7,60 @@
 
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
-use crate::pair_reads::{
-    hold, intersects, intersects_window, missing_assignment, reads, sides_match, Reads,
-};
+use crate::pair_reads::{hold, intersects, missing_assignment, reads, sides_match, Reads};
 use crate::requires::{pair_dropped, pair_permitted};
 use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::{
-    in_scope, owner_of, Cause, Held, Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
+    in_scope, owner_of, Cause, Graph, Held, Incomplete, Model, PairGap, Part, Reason, Roots,
+    Unsupported,
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
     (&gap.source, &gap.target, &gap.id)
 }
 
+/// True when `gap` belongs to a profile in `evidence` (or has an unobserved source module that
+/// cannot be attributed to any excluded profile).
+pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap) -> bool {
+    let graph = model.graph();
+    if !graph.is_mixed() {
+        return true;
+    }
+    if evidence.is_empty() {
+        return false;
+    }
+    let in_ev = |profile: &str| {
+        evidence
+            .iter()
+            .any(|g| g.settings().profile_name() == profile)
+    };
+    match graph.profile_of(&gap.source) {
+        Some(source_profile) => {
+            in_ev(source_profile) || graph.profile_of(&gap.target).is_some_and(in_ev)
+        }
+        None => true,
+    }
+}
+
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
 pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
+    let evidence = crate::limits::rule_evidence(model, rule);
     let reading = reads(rule, model);
     let pairs = model.pairs();
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
-        && pairs.iter().any(|gap| gap.observed && gap.dispatch);
+        && pairs
+            .iter()
+            .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed && gap.dispatch);
     let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
     let held = pairs
         .iter()
+        .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
             if gap.execution {
-                return intersects_window(model, gap, &reading);
+                return intersects(gap, &reading);
             }
             if let Reads::Modules(scope) = &reading {
                 return missing_assignment(model, gap, scope);
@@ -50,6 +76,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let kept = hold(&reading, held, named);
     let dropped = pairs
         .iter()
+        .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| pair_dropped(model, gap))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
@@ -73,9 +100,6 @@ fn open_sites<'m>(
         .named_sites()
         .iter()
         .filter_map(|((source, target), name_free)| {
-            if !model.selects(source) {
-                return None;
-            }
             let owners = [owner_of(components, source), owner_of(components, target)];
             let relevant = match reading {
                 Reads::Interface => {
@@ -105,7 +129,7 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
     if roots.is_none() {
         holds.push(Part::ScanRoots.into());
     }
-    if graph.observed().analysis().layout != Layout::ProjectFiles {
+    if !graph.every_profile(|graph| graph.observed().analysis().layout == Layout::ProjectFiles) {
         holds.push(Part::ScanLayout.into());
     }
     let Some(roots) = roots.filter(|_| holds.is_empty()) else {
@@ -126,7 +150,7 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).
 pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
     let modules = model.graph().modules();
-    let observed = || modules.iter().filter(|(id, _)| model.holds(*id));
+    let observed = || modules.iter();
     let mut holds = Vec::new();
     let selected = match rule {
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
@@ -145,6 +169,8 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
             selected
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
+        // The subjects are the declared signatures: a contract that declares none has nothing to judge.
+        Rule::SignatureConformity(_) => !model.declared_signatures().is_empty(),
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
             rule.members()
                 .iter()
@@ -153,14 +179,9 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         // `_layer_order_evaluation_facts`: the selected components; the receipt cites the
         // contract file (`_layer_order_evidence`). The layer gaps are a cause of the state.
         Rule::LayerOrder(rule) => {
-            // AD-385: the receipt of an inside rule cites the file of the inside contract.
-            if model.is_mount() {
-                holds.push(Part::MountedLayerOrder.into());
-            } else {
-                let digest = model.contract().digest().as_text();
-                if model.graph().settings().contract_evidence(digest).is_none() {
-                    holds.push(Part::ContractSource.into());
-                }
+            let digest = model.contract().digest().as_text();
+            if model.graph().settings().contract_evidence(digest).is_none() {
+                holds.push(Part::ContractSource.into());
             }
             !layer_components(model.contract(), rule).is_empty()
         }
@@ -237,7 +258,7 @@ pub(crate) fn dynamic_imports<'m, 'r>(
         // Slice S5 (AD-380): a rule that leaves out type-only imports does not see a type-only
         // limit (`rule_support.py:200`). An `indirect` rule reads a module on any chain (AD-1085).
         Rule::ForbiddenDependency(rule) => {
-            let [sources, _] = dependency_sides(rule, model.contract().components());
+            let [sources, _] = dependency_sides(rule);
             let first = sources.matches(source.module)
                 && !rule
                     .allowed_sources()
@@ -267,20 +288,17 @@ pub(crate) fn dynamic_imports<'m, 'r>(
         }
         other => reads_dynamic_imports(kind_of(other)),
     };
-    model
-        .graph()
-        .observed()
-        .dynamic_imports()
-        .iter()
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .flat_map(|graph| graph.observed().dynamic_imports())
         .filter(move |limit| {
             // `dynamic_dependency_limits(source_modules=...)`: a mount reads only the limits of
             // its domain. A limit without a source module stops the reference engine.
             limit.source.as_deref().is_none_or(|module| {
-                model.selects(module)
-                    && reaches(Source {
-                        module,
-                        type_only: limit.type_only(),
-                    })
+                reaches(Source {
+                    module,
+                    type_only: limit.type_only(),
+                })
             })
         })
         .map(|limit| limit.id.as_str())

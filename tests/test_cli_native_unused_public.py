@@ -30,6 +30,7 @@ from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
+from v6_tree import node, provides, write_tree
 
 from archkeel.cli import core_only
 
@@ -143,7 +144,11 @@ def test_a_build_script_counts_but_a_test_target_does_not(
 ) -> None:
     cache = tmp_path / "compiler-cache"
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
-    base = {**component("base", "base_crate"), "packages": ["native.base_crate", "native.app"]}
+    base = {
+        **component("base", "base_crate"),
+        "public": ["native.base_crate:build_only", "native.base_crate:test_only"],
+    }
+    app = component("app", "app", ("base",))
     unused = rule("UNUSED", "unused_public", source="native.base_crate")
     root = repository(
         tmp_path / "repo",
@@ -161,7 +166,7 @@ def test_a_build_script_counts_but_a_test_target_does_not(
             "crates/app/build.rs": "fn main() { base_crate::build_only(); }\n",
             "crates/app/src/lib.rs": "",
         },
-        (base,),
+        (base, app),
         (unused,),
     )
     subprocess.run(
@@ -209,25 +214,21 @@ def _python(root: Path, binary: Path, app: str, users: tuple[str, ...] = ()) -> 
         "pkg/app/__init__.py": app,
         "docs/target.md": "# Target\n",
         "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["pkg"]\nnamespace = "pkg"\n'
-        'python = "3.12"\ncontract = "architecture-contract.json"\n',
+        'python = "3.12"\n',
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
-    parts = [
-        {**component(label, label), "packages": [f"pkg.{label}"], "requires": []}
-        for label in ("base", "app")
-    ]
     unused = rule("UNUSED", "unused_public", source="pkg.base")
     unused["provenance"] = ["docs/target.md"]
     if users:
         unused["external_users"] = [{**USER, "symbol": symbol} for symbol in users]
-    for part in parts:
-        part["provenance"] = ["docs/target.md"]
-        if part["label"] == "base":
-            part["public"] = ["pkg.base:used", "pkg.base:unused", "pkg.base:Shape"]
-    contract = {"schema_version": "3.16.0", "components": parts, "rules": [unused]}
-    (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
+    public = {name: f"pkg.base:{name}" for name in ("used", "unused", "Shape")}
+    write_tree(
+        root,
+        node("pkg", rules=[unused]),
+        {"pkg/base": node("base", provides=provides(public)), "pkg/app": node("app")},
+    )
     commit_tree(root)
     truth = subprocess.run(
         ["python3.12", "-I", "-c", "import sys; sys.path.insert(0, '.'); import pkg.app"],

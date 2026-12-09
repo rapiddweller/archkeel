@@ -36,6 +36,11 @@ use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
 
+#[path = "uses_own_state.rs"]
+mod own_state;
+#[path = "uses_proof.rs"]
+mod proof;
+pub(super) use proof::Unproven;
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
@@ -71,7 +76,8 @@ pub(super) fn escaped(
     (outside, outside_binders, outside_imports): Sources<'_>,
     bounds: &[Bound],
 ) -> (Escapes, Vec<Escapes>) {
-    let scan = Scan {
+    let mut scan = Scan {
+        unproven: Unproven::default(),
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         bounds: modules
             .iter()
@@ -80,6 +86,11 @@ pub(super) fn escaped(
             .collect(),
         imports: origins(imports),
     };
+    let stars = (imports.records.iter().chain(&outside_imports.records))
+        .filter(|record| record.data.data().binding.as_deref() == Some("*"))
+        .map(|record| record.data.data().target_module.as_str().to_owned())
+        .collect();
+    scan.unproven = proof::unproven(modules.iter().chain(outside), &scan, &stars);
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {
@@ -175,6 +186,7 @@ fn read(
                     id: id.as_str().to_owned(),
                     span: None,
                     operation: None,
+                    detail: None,
                 },
                 RouteWithheld::EscapedNamespace,
                 scan.below(target),
@@ -198,10 +210,12 @@ fn read(
         found,
         statement: None,
         item: Default::default(),
+        digests: Default::default(),
         local: HashMap::new(),
         in_class: false,
         scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
         assignment_target: None,
+        bounded_classes: Default::default(),
     }
     .visit_body(&module.tree.body);
 }

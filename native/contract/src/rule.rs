@@ -8,7 +8,7 @@ use crate::file_size::FileSize;
 use crate::model::{
     CompleteRequires, ComponentLabel, ExternalDependencyScope, ForbiddenDependency,
     InterfaceBoundary, LayerOrder, NoComponentCycles, RootLayout, RuleHead, RuleKind,
-    SiblingIsolation, SourceRule,
+    SiblingIsolation, SignatureConformity, SourceRule,
 };
 use crate::model_constructs::ForbiddenConstruct;
 use crate::unused_public::UnusedPublic;
@@ -76,6 +76,8 @@ rules!(
     SiblingIsolation(SiblingIsolation),
     /// A rule that each public name of a component has a user in another component.
     UnusedPublic(UnusedPublic),
+    /// A rule that a declared signature agrees with the measured signature.
+    SignatureConformity(SignatureConformity),
 );
 
 /// The explicit component list of a rule, when declared.

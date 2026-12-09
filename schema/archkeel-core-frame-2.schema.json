@@ -193,6 +193,13 @@
             }
           ]
         },
+        "measures_state": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`NOT_MEASURED` when the run joins several parts: the measures of one part do not state the system."
+        },
         "file_sizes": {
           "type": "object",
           "additionalProperties": {
@@ -256,7 +263,12 @@
           }
         },
         "contract_digest": {
-          "type": "string"
+          "type": "string",
+          "description": "Identity 1 of 3, the input FILE: the SHA-256 of the root node file (or the system document) that the shell sent.\nThe shell binds the frame to that file by it. It does not change when a child node file changes."
+        },
+        "contract_revision": {
+          "type": "string",
+          "description": "Identity 2 of 3, the architecture: the `ContractRevision` digest of the COMPLETE contract tree that the run\nevaluated (every node file path and content). The verification names the contract by it. It does not cover the\nlayout file. Identity 3 is the layout revision, the placement in Studio: the Writer joins it to this one as\n`tree:layout`, and the frame does not carry it."
         },
         "gaps": {
           "type": "array",
@@ -264,27 +276,6 @@
             "$ref": "#/$defs/GapRow"
           },
           "description": "The gaps of the rules without a decision, each with its kind (AD-546)."
-        },
-        "baseline": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Part"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "system": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SystemFrame"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The parts of a system run (AD-616); `crate::system::join` writes it."
         },
         "mode": {
           "const": "verification"
@@ -297,12 +288,16 @@
           "items": {
             "$ref": "#/$defs/ScopedCoverage"
           }
+        },
+        "verification": {
+          "$ref": "#/$defs/Verification"
         }
       },
       "required": [
         "beyond",
         "collection_gaps",
         "contract_digest",
+        "contract_revision",
         "details",
         "engine",
         "explained",
@@ -332,62 +327,28 @@
     }
   ],
   "$defs": {
-    "IndirectCall": {
+    "PatternRow": {
       "type": "object",
       "properties": {
-        "site": {
-          "$ref": "#/$defs/IndirectSite",
-          "description": "The exact caller and span."
+        "pattern_id": {
+          "type": "string"
         },
-        "module": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The scan module proved to own the caller, when available."
+        "accepted": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         },
-        "kinds": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/IndirectKind"
-          },
-          "description": "The kinds seen at the site across monomorphizations."
-        },
-        "operations": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/CompilerOperation"
-          },
-          "description": "The compiler facts, kept even when other facts at the site are incomplete."
-        },
-        "witness": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
-        },
-        "runtime_site": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RuntimeSite"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The observed expression that an approval can bind to, if the compiler located it."
+        "expected": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         }
       },
       "required": [
-        "site",
-        "module",
-        "kinds",
-        "witness"
+        "pattern_id",
+        "accepted",
+        "expected"
       ],
-      "description": "One runtime choice. No implementation target is implied.",
       "additionalProperties": false
     },
     "Conformity": {
@@ -1014,9 +975,6 @@
         "missing_source",
         "rule_kind_not_ported",
         "base",
-        "baseline",
-        "inside_contract_missing",
-        "inside_rule",
         "tree_scope",
         "scope_proof",
         "contract_refused",
@@ -1034,10 +992,7 @@
         "reference.namespace",
         "reference.public_owner",
         "reference.public_underscore",
-        "reference.package_unscanned",
-        "graph.count",
-        "graph.drift",
-        "graph.needs_facts",
+        "reference.directory_unscanned",
         "closed_world.observed_forbidden",
         "closed_world.duplicate",
         "decision.conflict",
@@ -1045,6 +1000,7 @@
         "rationale.repeated",
         "responsibility.missing",
         "api_surface.missing",
+        "signature.unmeasured",
         "interface.undeclared",
         "interface.usage_unknown",
         "interface.planned_built",
@@ -1058,7 +1014,6 @@
         "trojan_horse_reach.repeated",
         "trojan_horse_reach.invalid",
         "trojan_horse_reach.inside",
-        "budget.unknown",
         "contract_hygiene_not_ported",
         "contract_hygiene_not_read"
       ]
@@ -1829,47 +1784,36 @@
       "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
       "additionalProperties": false
     },
-    "IndirectCalls": {
+    "WindowRule": {
       "type": "object",
       "properties": {
-        "provenance": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CompilerProvenance"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The verified producer and inputs, when any unit bound to the scan."
+        "rule": {
+          "type": "string"
         },
-        "complete": {
-          "type": "boolean",
-          "description": "Every unit completed, and each dynamic site was classified and bound to its owner."
+        "windows": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         },
-        "milliseconds": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "minimum": 0,
-          "description": "Elapsed compiler analysis time, when the analysis yielded a receipt."
+        "open": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         },
-        "sites": {
+        "patterns": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/IndirectCall"
-          },
-          "description": "The distinct workspace sites observed, even if part of the inventory is missing."
+            "$ref": "#/$defs/PatternRow"
+          }
         }
       },
       "required": [
-        "complete",
-        "milliseconds",
-        "sites"
+        "rule",
+        "windows",
+        "open",
+        "patterns"
       ],
-      "description": "The receipt of the compiler analysis, separate from the live rule inventory.",
+      "description": "The windows of one rule and its approval patterns, counted.",
       "additionalProperties": false
     },
     "ExplorerPart": {
@@ -3772,12 +3716,6 @@
             "null"
           ]
         },
-        "packages": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "exact_modules": {
           "type": "array",
           "items": {
@@ -3820,13 +3758,6 @@
             "type": "string"
           },
           "description": "The selectors of its planned surface. Empty when the contract states none."
-        },
-        "provenance": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The documents that give the reasons of the component, as the contract names them."
         }
       },
       "required": [
@@ -3834,15 +3765,13 @@
         "contract_digest",
         "name",
         "parent",
-        "packages",
         "exact_modules",
         "planned",
         "layer",
         "public",
         "responsibilities",
         "forbidden_responsibilities",
-        "planned_public",
-        "provenance"
+        "planned_public"
       ],
       "additionalProperties": false
     },
@@ -6395,6 +6324,70 @@
             },
             "kind": {
               "type": "string",
+              "const": "signature_mismatch"
+            },
+            "data": {
+              "$ref": "#/$defs/SignatureMismatch"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass"
+            },
+            "area": {
+              "$ref": "#/$defs/Area"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
               "const": "unused_public"
             },
             "data": {
@@ -6985,6 +6978,34 @@
         "line_count"
       ]
     },
+    "SignatureMismatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "declared": {
+          "type": "string"
+        },
+        "observed": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "operation",
+        "place",
+        "declared",
+        "observed"
+      ]
+    },
     "UnusedPublic": {
       "type": "object",
       "additionalProperties": false,
@@ -7105,6 +7126,17 @@
         "contract": {
           "$ref": "#/$defs/ContractCheck"
         },
+        "node_walk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeWalk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The directories that the root `scan.exclude` took out of the node walk, and how many node files it skipped."
+        },
         "reply": {
           "$ref": "#/$defs/ReplyCheck"
         },
@@ -7117,6 +7149,13 @@
               "type": "null"
             }
           ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartCollect"
+          },
+          "description": "The `collect` part of each further part of a system run, tagged by part."
         }
       },
       "required": [
@@ -7145,21 +7184,6 @@
         {
           "type": "object",
           "properties": {
-            "missing": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "missing"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
             "refused": {
               "type": "string"
             }
@@ -7170,6 +7194,28 @@
           "additionalProperties": false
         }
       ]
+    },
+    "NodeWalk": {
+      "type": "object",
+      "properties": {
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "node_files_skipped": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "excluded",
+        "node_files_skipped"
+      ],
+      "description": "What the node walk skipped: shown in the frame, so a reader sees what the tree does not hold.",
+      "additionalProperties": false
     },
     "ReplyCheck": {
       "oneOf": [
@@ -7537,6 +7583,23 @@
       ],
       "description": "What the host interpreter is, as one isolated child (`python -I`) sees it. The host builds it\nin one function (`analyzer/interpreter.py`); the collector reads it and never runs Python."
     },
+    "PartCollect": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "collect": {
+          "$ref": "#/$defs/Collect"
+        }
+      },
+      "required": [
+        "part",
+        "collect"
+      ],
+      "description": "The request that the core derived for one part of a system run and the digest of each of its contract files.",
+      "additionalProperties": false
+    },
     "Location2": {
       "type": "object",
       "properties": {
@@ -7648,330 +7711,6 @@
       ],
       "description": "One gap of the result, with the word that the shell reads (AD-546).",
       "additionalProperties": false
-    },
-    "Part": {
-      "type": "object",
-      "properties": {
-        "state": {
-          "type": "string"
-        },
-        "exit_code": {
-          "type": "integer",
-          "format": "uint8",
-          "minimum": 0,
-          "maximum": 255
-        },
-        "accepted_entries": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "The distinct entries (kind, subject, reason) that the file and the run share."
-        },
-        "accepted_unknowns": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "The items behind them: an entry with a count of 3 is 3 items."
-        },
-        "new": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Difference"
-          }
-        },
-        "gone": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Difference"
-          }
-        },
-        "gaps": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Named"
-          }
-        },
-        "accepted_rules": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The rule rows whose every key the file accepts. The row stays UNKNOWN; the report says\n\"accepted\" beside it."
-        },
-        "file": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "state",
-        "exit_code",
-        "accepted_entries",
-        "accepted_unknowns",
-        "new",
-        "gone",
-        "gaps",
-        "accepted_rules"
-      ],
-      "description": "The part of the frame. `file` holds the bytes to write, as text.",
-      "additionalProperties": false
-    },
-    "Difference": {
-      "type": "object",
-      "properties": {
-        "what": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "subject": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "run": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "file": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "what",
-        "kind",
-        "subject",
-        "reason",
-        "run",
-        "file"
-      ],
-      "description": "One difference between the run and the file.",
-      "additionalProperties": false
-    },
-    "Named": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "subject": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "subject",
-        "reason"
-      ],
-      "description": "A part of the baseline that the core names and does not decide.",
-      "additionalProperties": false
-    },
-    "SystemFrame": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string",
-          "description": "The title of the system."
-        },
-        "document": {
-          "type": "string",
-          "description": "The repository path of the system document."
-        },
-        "scope_complete": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "True if every part has complete scope, even when the display text explains an UNKNOWN rule."
-        },
-        "parts": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/PartRow"
-          },
-          "description": "Each part, in the order of the document."
-        },
-        "interfaces": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/InterfaceRow"
-          },
-          "description": "What crosses between the parts, in the order of the document."
-        }
-      },
-      "required": [
-        "title",
-        "document",
-        "parts",
-        "interfaces"
-      ],
-      "description": "The part `system` of a frame (AD-616): `crate::system::join` writes it.",
-      "additionalProperties": false
-    },
-    "PartRow": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "config": {
-          "type": "string",
-          "description": "The repository path of the configuration of the part."
-        },
-        "responsibilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the system document assigns to this part."
-        },
-        "forbidden_responsibilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the system document excludes from this part."
-        },
-        "provides": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the part provides to the rest of the system."
-        },
-        "profile": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The profile of the collector that read the part, from its collection request."
-        },
-        "status": {
-          "$ref": "#/$defs/Conformity"
-        },
-        "rules": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The ids of the rules of the part."
-        },
-        "rust_indirect_calls": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/IndirectReport"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The comparison inventory, when the part requests the Rust compiler analysis."
-        },
-        "platform_coverage": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "$ref": "#/$defs/PlatformGap"
-          },
-          "description": "The items that only another platform builds, listed and holding no rule (AD-2406)."
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "config",
-        "responsibilities",
-        "forbidden_responsibilities",
-        "provides",
-        "profile",
-        "status",
-        "rules"
-      ],
-      "description": "One part of a system frame.",
-      "additionalProperties": false
-    },
-    "InterfaceRow": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "source": {
-          "type": "string",
-          "description": "The id of the part that uses the interface."
-        },
-        "target": {
-          "type": "string",
-          "description": "The id of the part that provides it."
-        },
-        "title": {
-          "type": "string",
-          "description": "What crosses, in one line."
-        },
-        "schema": {
-          "type": "string",
-          "description": "The repository path of the schema of what crosses."
-        },
-        "provenance": {
-          "$ref": "#/$defs/InterfaceProvenance",
-          "description": "The declaration in the confirmed system contract."
-        }
-      },
-      "required": [
-        "id",
-        "source",
-        "target",
-        "title",
-        "schema",
-        "provenance"
-      ],
-      "description": "One interface between two parts of a system frame: a crossing that is no import.",
-      "additionalProperties": false
-    },
-    "InterfaceProvenance": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "declared"
-            },
-            "document": {
-              "type": "string"
-            },
-            "contract_digest": {
-              "type": "string"
-            },
-            "declaration_id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "document",
-            "contract_digest",
-            "declaration_id"
-          ],
-          "additionalProperties": false
-        }
-      ],
-      "description": "Evidence that the system contract declares an interface."
     },
     "RuleReasons": {
       "anyOf": [
@@ -16613,6 +16352,842 @@
         "site"
       ],
       "description": "One global operation of a loaded script (AD-2460)."
+    },
+    "IndirectCalls": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompilerProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The verified producer and inputs, when any unit bound to the scan."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Every unit completed, and each dynamic site was classified and bound to its owner."
+        },
+        "milliseconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Elapsed compiler analysis time, when the analysis yielded a receipt."
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IndirectCall"
+          },
+          "description": "The distinct workspace sites observed, even if part of the inventory is missing."
+        }
+      },
+      "required": [
+        "complete",
+        "milliseconds",
+        "sites"
+      ],
+      "description": "The receipt of the compiler analysis, separate from the live rule inventory.",
+      "additionalProperties": false
+    },
+    "IndirectCall": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "$ref": "#/$defs/IndirectSite",
+          "description": "The exact caller and span."
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scan module proved to own the caller, when available."
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/IndirectKind"
+          },
+          "description": "The kinds seen at the site across monomorphizations."
+        },
+        "operations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/CompilerOperation"
+          },
+          "description": "The compiler facts, kept even when other facts at the site are incomplete."
+        },
+        "witness": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
+        },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observed expression that an approval can bind to, if the compiler located it."
+        }
+      },
+      "required": [
+        "site",
+        "module",
+        "kinds",
+        "witness"
+      ],
+      "description": "One runtime choice. No implementation target is implied.",
+      "additionalProperties": false
+    },
+    "Verification": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "scope": true,
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "counts": {
+          "$ref": "#/$defs/Counts2"
+        },
+        "findings_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "gaps_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Gap"
+          }
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Unknown"
+          }
+        },
+        "premises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PremiseRow"
+          }
+        },
+        "assumption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "excluded_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRow"
+          }
+        },
+        "gap_groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GapGroup"
+          }
+        },
+        "missing_packages": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MissingPackages"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WindowRow"
+          }
+        },
+        "window_rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WindowRule"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "mode",
+        "status",
+        "scope",
+        "revision",
+        "counts",
+        "findings_count",
+        "gaps_count",
+        "findings",
+        "gaps",
+        "unknown",
+        "premises",
+        "assumption",
+        "excluded_sources",
+        "rules",
+        "gap_groups",
+        "missing_packages",
+        "windows",
+        "window_rules"
+      ],
+      "description": "The published result of one verification run (the key `verification` of the frame).",
+      "additionalProperties": false
+    },
+    "Revision": {
+      "type": "object",
+      "properties": {
+        "git_head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "contract_revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "git_head",
+        "dirty",
+        "contract_revision"
+      ],
+      "additionalProperties": false
+    },
+    "Counts2": {
+      "type": "object",
+      "properties": {
+        "PASS": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "CONDITIONAL_PASS": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "UNKNOWN": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "FAIL": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "PASS",
+        "CONDITIONAL_PASS",
+        "UNKNOWN",
+        "FAIL"
+      ],
+      "additionalProperties": false
+    },
+    "Finding": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "source_component": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_component": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cause": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "origin": true,
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from_declared_reach": {
+          "type": "boolean"
+        },
+        "declared_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Step2"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "status",
+        "source_component",
+        "target_component",
+        "source",
+        "target",
+        "cause",
+        "evidence",
+        "locations",
+        "origin",
+        "guidance",
+        "rationale",
+        "from_declared_reach",
+        "declared_by",
+        "members",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "Located": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "column": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "end_line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "column",
+        "end_line"
+      ],
+      "additionalProperties": false
+    },
+    "Step2": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "imports": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "possible": {
+          "type": "boolean"
+        },
+        "declared": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeclaredEdge2"
+          }
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "imports",
+        "evidence",
+        "locations",
+        "possible",
+        "declared"
+      ],
+      "description": "One step of the closed path of a cycle or of a chain, with the evidence of its first import.",
+      "additionalProperties": false
+    },
+    "DeclaredEdge2": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "declaration": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "declaration"
+      ],
+      "description": "One possible import that a declaration supplies to a step of a cycle.",
+      "additionalProperties": false
+    },
+    "Gap": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "kind",
+        "rule",
+        "reason",
+        "action",
+        "detail",
+        "locations"
+      ],
+      "additionalProperties": false
+    },
+    "Unknown": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "why": true,
+        "missing": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "holds": {
+          "type": "array",
+          "items": true
+        },
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "why",
+        "missing",
+        "holds",
+        "guidance",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "PremiseRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "premise_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_by": true,
+        "authored_by": true,
+        "approved_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "kind",
+        "subject",
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by"
+      ],
+      "additionalProperties": false
+    },
+    "RuleRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Conformity"
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "GapGroup": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "causes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GapCause"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "count",
+        "causes"
+      ],
+      "description": "The collection gaps of one kind, by cause. The cause is the reason up to its first colon.",
+      "additionalProperties": false
+    },
+    "GapCause": {
+      "type": "object",
+      "properties": {
+        "cause": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "example_reason": {
+          "type": "string"
+        },
+        "example_locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "guidance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cause",
+        "count",
+        "example_reason",
+        "example_locations",
+        "guidance"
+      ],
+      "additionalProperties": false
+    },
+    "MissingPackages": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackageCount"
+          }
+        },
+        "guidance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "count",
+        "packages",
+        "guidance"
+      ],
+      "description": "The imports of packages that the scan did not find installed, by package name.",
+      "additionalProperties": false
+    },
+    "PackageCount": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "WindowRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "cause": {
+          "type": "string"
+        },
+        "diagnosis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "type": "string"
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Located"
+          }
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Approval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rule",
+        "id",
+        "cause",
+        "diagnosis",
+        "action",
+        "locations",
+        "approval",
+        "open"
+      ],
+      "description": "A window of one rule as the frame publishes it, with the approval that applies to it.",
+      "additionalProperties": false
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "premise_id": {
+          "type": "string"
+        },
+        "decided_by": true,
+        "authored_by": true,
+        "approved_by": {
+          "type": "string"
+        },
+        "pattern_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by",
+        "pattern_id"
+      ],
+      "additionalProperties": false
     }
   }
 }

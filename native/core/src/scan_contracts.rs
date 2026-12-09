@@ -7,12 +7,12 @@
 use std::time::Duration;
 
 use archkeel_collect::{
-    ContractFiles, Identity, LanguagePrepared, Over, PrepareError, Refusal, RefusalKind, Scanned,
+    ContractFiles, Identity, LanguagePrepared, PrepareError, Refusal, RefusalKind, Scanned,
 };
 use archkeel_contract::Rule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
-use crate::contract::{self, Usable, MAX_INSIDE_FILES};
+use crate::contract::{self, Usable};
 use crate::contract_operation::RepositoryReader;
 use crate::refusal::Error;
 
@@ -32,7 +32,6 @@ thread_local! {
 pub(super) fn preflight(
     identity: &Identity<'_>,
     max_bytes: u64,
-    root_only: bool,
     explorer: bool,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Preflight, Error> {
@@ -41,7 +40,7 @@ pub(super) fn preflight(
         Ok(prepared) => prepared,
         Err(PrepareError::Configuration { refusal, contract }) => {
             if let Some(files) = contract {
-                prepared_tree(&files, max_bytes, root_only)?;
+                prepared_tree(&files, max_bytes, identity.config)?;
             }
             return Err(Error::Refused(refusal));
         }
@@ -54,12 +53,16 @@ pub(super) fn preflight(
         .contract
         .as_ref()
         .ok_or_else(|| Error::contract("verification requires a contract"))?;
-    let contracts = prepared_tree(contract, max_bytes, root_only)?;
+    let contracts = prepared_tree(contract, max_bytes, identity.config)?;
     let intent = contracts.0.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
-    let requirements = crate::capability::Capability::requirements(collector.language, &intent)
-        .map_err(Error::contract)?;
+    let requirements = crate::capability::Capability::requirements(
+        collector.language,
+        &intent,
+        collector.namespace(),
+    )
+    .map_err(Error::contract)?;
     collector.bind_contract(&requirements);
     Ok(Ok(PreparedScan {
         collector,
@@ -72,14 +75,10 @@ pub(crate) fn file_sizes(
     contract: &Usable,
     max_bytes: u64,
 ) -> FileSizeInventory {
-    std::iter::once(&contract.root)
-        .chain(
-            contract
-                .tree
-                .iter()
-                .flat_map(|tree| tree.mounts().iter().map(|mount| mount.contract())),
-        )
-        .flat_map(|contract| contract.rules())
+    contract
+        .root
+        .rules()
+        .iter()
         .filter_map(|rule| match rule {
             Rule::FileSize(rule) => Some((
                 rule.head().id().as_text().to_owned(),
@@ -95,57 +94,39 @@ pub(crate) fn file_sizes(
         .collect()
 }
 
-/// Follow the inside contract references before collection.
+/// Read the marker-6 contract tree before collection. A file that is no node is refused by name.
 fn prepared_tree(
     files: &ContractFiles,
     max_bytes: u64,
-    root_only: bool,
+    config: &str,
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
-    if contract::is_directory(bytes) {
-        // One configured path names the contract. A marker-6 contract is the tree under the repository root:
-        // any other path would leave the tree root and the named file apart.
-        if path != archkeel_contract::policy::NODE_FILE {
-            return Err(Error::contract(format!(
-                "the marker-6 contract must be the repository root {}, not {path}",
-                archkeel_contract::policy::NODE_FILE
-            )));
-        }
-        let reader = files
-            .directories(max_bytes)
-            .map_err(|refusal| Error::contract(refusal.to_string()))?;
-        let usable =
-            contract::directory_tree(&RepositoryReader(reader)).map_err(Error::contract)?;
-        return Ok((usable, 0));
+    if contract::is_flat(bytes) {
+        return Err(Error::contract(format!(
+            "RETIRED FORMAT: {path}: not a marker-6 contract node (the flat contract file was removed in 5.0). \
+             Run `archkeel init` to draft `.archkeel.json` nodes, or rewrite the contract as nodes by hand"
+        )));
     }
-    let (mut count, mut total, mut exceeded) = (0, 0u64, None);
-    let tree = contract::scan_tree(path, bytes, |reference| {
-        if root_only || exceeded.is_some() {
-            return None;
-        }
-        if count == MAX_INSIDE_FILES {
-            exceeded = Some(format!(
-                "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
-            ));
-            return None;
-        }
-        match files.read_inside(reference, max_bytes - total) {
-            Ok(Some((identity, bytes))) => {
-                total += bytes.len() as u64;
-                count += 1;
-                Some((identity, bytes))
-            }
-            Ok(None) => None,
-            Err(Over(_)) => {
-                exceeded = Some(format!(
-                    "the inside contracts hold more than {max_bytes} bytes"
-                ));
-                None
-            }
-        }
-    });
-    match exceeded {
-        Some(reason) => Err(Error::contract(reason)),
-        None => tree.map(|tree| (tree, total)).map_err(Error::contract),
+    // The path is the root node (`CONTRACT_FILE`): the key `contract` is removed, so no other path exists.
+    let reader = files
+        .directories(max_bytes)
+        .map_err(|refusal| Error::contract(refusal.to_string()))?;
+    let usable = contract::directory_tree(
+        &RepositoryReader(reader),
+        config.rsplit_once('/').map_or("", |(dir, _)| dir),
+    )
+    .map_err(Error::contract)?;
+    Ok((usable, 0))
+}
+
+#[cfg(test)]
+mod contract_file_tests {
+    /// The collector reads the root node under the name that the contract crate gives it (one name, two crates).
+    #[test]
+    fn the_collector_and_the_contract_crate_name_one_root_node() {
+        assert_eq!(
+            archkeel_collect::CONTRACT_FILE,
+            archkeel_contract::policy::NODE_FILE
+        );
     }
 }

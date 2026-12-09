@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 """AD-3201: a compiler-bound re-export cannot hide a forbidden symbol."""
 
-import json
 from pathlib import Path
 
 import pytest
@@ -58,10 +57,6 @@ def test_target_symbol_needs_compiler_binding(
         parts,
         rules,
     )
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.19.0"
-    path.write_text(json.dumps(contract))
     commit_tree(tmp_path)
     _rustc_accepts(tmp_path)
     code, result = outcome(tmp_path, allow_build=allow_build)
@@ -168,10 +163,6 @@ def test_intermediate_reexport_never_passes(release_core: Path, tmp_path: Path, 
         parts,
         rules,
     )
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.19.0"
-    path.write_text(json.dumps(contract))
     commit_tree(tmp_path)
     _rustc_accepts(tmp_path)
     _, result = outcome(tmp_path)

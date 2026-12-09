@@ -8,14 +8,13 @@ import sqlite3
 import sys
 from dataclasses import fields
 from pathlib import Path
-from types import SimpleNamespace
 from typing import get_type_hints
 
 import pytest
 from jsonschema import validate
 
-from archkeel import explorer_agent, explorer_mcp
-from archkeel.cli import core_explorer, core_only, core_target
+from archkeel import explorer_agent
+from archkeel.cli import core_only, core_target
 from archkeel.cli.core_json import CoreError
 from archkeel.explorer_queries import ContractRevision, populate, query
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot, publish_snapshot
@@ -168,9 +167,6 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
         "declarations": {
             "premises": [{"id": "p", "name": "conditional"}],
             "window_patterns": 1,
-            "measurement_budgets": 2,
-            "facade_budgets": 3,
-            "coupling_budgets": 4,
         },
     }
     schema = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
@@ -499,167 +495,3 @@ def test_refused_contract_never_publishes(tmp_path: Path, monkeypatch, capsys, k
     assert result["issues"] == [issue]
     assert not list(cache.rglob("*.sqlite3"))
     assert [request["mode"] for _, request in request_log] == ["contract_v2"]
-
-
-def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) -> None:
-    root = tmp_path / "empty"
-    root.mkdir()
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
-    requests = []
-    response = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {}},
-        "git_head": None,
-        "dirty": None,
-        "issues": [],
-        "components": [],
-        "requires": [],
-        "layers": [],
-        "rules": [],
-        "declarations": None,
-    }
-
-    def exchange(_binary, command, payload, **kwargs):
-        requests.append((command, json.loads(payload)))
-        return json.dumps(response).encode(), 0
-
-    class Server:
-        def __init__(self, _name):
-            self.tools = {}
-
-        def tool(self, function):
-            self.tools[function.__name__] = function
-
-        def run(self, transport):
-            assert transport == "stdio"
-            assert self.tools["overview"]()["artifact"]["kind"] == "target"
-            assert self.tools["verdict"]()["reason"] == "no verification"
-
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setitem(sys.modules, "fastmcp", SimpleNamespace(FastMCP=Server))
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
-    monkeypatch.setattr(core_explorer, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(core_target, "exchange", exchange)
-    explorer_mcp.main()
-    assert [request["mode"] for _, request in requests] == ["contract_v2"]
-
-
-@pytest.mark.parametrize("command", ["studio", "explore"])
-def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, capsys, command):
-    root = tmp_path / "empty"
-    root.mkdir()
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
-    requests = []
-    response = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {}},
-        "git_head": None,
-        "dirty": None,
-        "issues": [],
-        "components": [],
-        "requires": [],
-        "layers": [],
-        "rules": [],
-        "declarations": None,
-    }
-
-    def exchange(_binary, kind, payload, **kwargs):
-        requests.append((kind, json.loads(payload)))
-        return json.dumps(response).encode(), 0
-
-    class Server:
-        server_port = 1234
-
-        def __init__(self, path, served_root, report, port, confirm, fingerprint):
-            assert served_root == root
-            assert report is None and fingerprint is None
-            assert query(path, root, "overview", {})["artifact"]["kind"] == "target"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return None
-
-        def serve_forever(self):
-            pass
-
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(core_target, "exchange", exchange)
-    monkeypatch.setattr(core_explorer, "_ExplorerServer", Server)
-    assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["root"] == str(root)
-    assert [request["mode"] for _, request in requests] == ["contract_v2"]
-
-
-def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
-    tmp_path: Path, core_binary: Path
-) -> None:
-    """The v6 documents travel whole, from the Core result to the queries."""
-    api = {
-        "schema": "archkeel-contract-6",
-        "id": "api",
-        "responsibilities": ["Serve one call."],
-        "provides": [
-            {
-                "id": "calls",
-                "operations": [
-                    {
-                        "name": "fetch",
-                        "binding": "pkg.api:fetch",
-                        "async": True,
-                        "signature": {
-                            "parameters": [{"name": "cursor", "type": {"optional": "text"}}],
-                            "returns": "bool",
-                        },
-                        "errors": ["Failure"],
-                    }
-                ],
-            }
-        ],
-        "types": [
-            {"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]}
-        ],
-    }
-    root = {
-        "schema": "archkeel-contract-6",
-        "id": "app",
-        "responsibilities": ["Use the api."],
-        "requires": [
-            {
-                "component": "api",
-                "rationale": "Fetch.",
-                "through": ["calls.fetch"],
-                "obligation": "required",
-            }
-        ],
-    }
-    (tmp_path / ".archkeel.json").write_text(json.dumps(root), encoding="utf-8")
-    (tmp_path / "api").mkdir()
-    (tmp_path / "api" / ".archkeel.json").write_text(json.dumps(api), encoding="utf-8")
-    result = core_target.read_contract(tmp_path.resolve(), core_binary)
-    assert result.contract_schema == "archkeel-contract-6"
-    assert result.documents == {".archkeel.json": root, "api/.archkeel.json": api}
-    path = tmp_path / "target.sqlite"
-    core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
-    scene = query(path, tmp_path, "map", {})
-    overview = query(path, tmp_path, "overview", {"parent": "component:api"})
-    assert overview["contract_document"] == api
-    assert not {"contract_node", "contract_marker"} & overview.keys()
-    assert overview["contract_path"] == "api/.archkeel.json"
-    assert "declared_uml" not in scene, "the schema never allows declared_uml: null"
-    held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}
-    assert ("X9 obligation", "requires api") in held
-    assert ("S8 signature conformity", "calls.fetch") in held

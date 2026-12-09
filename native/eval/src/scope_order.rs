@@ -95,7 +95,7 @@ struct Carry {
 fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
     match subject {
         Subject::Rule(Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
-            if model.graph().written_doors().is_some() =>
+            if model.graph().written_door_sets().next().is_some() =>
         {
             &[Source::Foreign, Source::WrittenDoors, Source::PairGaps]
         }
@@ -256,12 +256,12 @@ fn interface_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     };
     use archkeel_facts::envelope::LimitSupport;
     use archkeel_model::{InterfaceGap, InterfaceHold};
-    if !model
-        .graph()
-        .observed()
-        .profile_limits()
-        .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
-    {
+    if !model.graph().every_profile(|graph| {
+        graph
+            .observed()
+            .profile_limits()
+            .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
+    }) {
         carry.holds.push(Reason::Interface(InterfaceHold::bare(
             InterfaceGap::PublicationSurface,
         )));
@@ -276,27 +276,25 @@ fn interface_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
 fn state(model: &Model, subject: Subject<'_>, carry: &mut Carry, scope: &Scope) {
     match subject {
         Subject::Rule(rule) => {
-            let layout = crate::gap_effects::reads_layout_only(model, rule);
-            for reason in scope.rule_holds(layout) {
-                retain_reason(model, rule, reason.clone(), &mut carry.holds);
+            let reads_edges_or_code = crate::gap_effects::reads_edges_or_code(model, rule);
+            let (holds, unread) = scope.rule_state(model, rule, reads_edges_or_code);
+            for reason in holds {
+                retain_reason(model, rule, reason, &mut carry.holds);
             }
+            carry.unread.extend(unread);
         }
-        Subject::Run(_) => carry.holds.extend(scope.holds.iter().cloned()),
+        Subject::Run(_) => {
+            carry.holds.extend(scope.holds.iter().cloned());
+            carry.unread.extend(scope.unread.iter().cloned());
+        }
     }
-    carry.unread.extend(scope.unread.iter().cloned());
 }
 
 // AD-500, AD-644: a profile limit holds the subject when it reads the part that it limits.
 fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     match subject {
         Subject::Rule(rule) => {
-            proof::hold_rule(
-                model.contract(),
-                model.graph(),
-                rule,
-                &mut carry.holds,
-                &mut carry.unread,
-            );
+            proof::hold_rule(model, rule, &mut carry.holds, &mut carry.unread);
         }
         Subject::Run(..) => {
             proof::hold_run(
@@ -387,38 +385,29 @@ fn dynamic(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     }
 }
 
-/// Whether the receipt of a rule kind needs the common coverage precondition (`receipts::coverage`). The match has no
-/// wildcard on purpose: a new rule kind does not compile until its coverage is stated here.
-fn needs_scan_coverage(rule: &Rule) -> bool {
-    match rule {
-        // These three carry the same check in their own receipt (`receipts::{cycle, requires, interface}`).
-        Rule::NoComponentCycles(_) | Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_) => {
-            false
-        }
-        // The files are listed and measured by Git for its own globs: no scan root decides its evidence.
-        Rule::FileSize(_) => false,
-        Rule::CompleteAssignment(_)
-        | Rule::CompleteExternalScope(_)
-        | Rule::RootLayout(_)
-        | Rule::ExternalDependencyScope(_)
-        | Rule::SiblingIsolation(_)
-        | Rule::LayerOrder(_)
-        | Rule::UnusedPublic(_)
-        | Rule::ForbiddenDependency(_)
-        | Rule::ForbiddenConstruct(_) => true,
-    }
-}
-
 fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     let Subject::Rule(rule) = subject else {
         return;
     };
     // After the receipt of the kind: a more specific reason (no subjects, a gap) comes first, the coverage after.
-    let outside = if needs_scan_coverage(rule) {
-        receipts::coverage(model, scan_roots(model))
-    } else {
-        Vec::new()
-    };
+    // A joined graph lacks the authority that exists only per part: name each one that this kind reads.
+    let evidence = crate::limits::rule_evidence(model, rule);
+    let lost = |authority| evidence.iter().any(|graph| graph.authority_lost(authority));
+    let joined: Vec<Reason> = crate::needed::authorities(rule)
+        .iter()
+        .filter(|authority| lost(**authority))
+        .map(|authority| Cause::Receipt(authority.hold()).into())
+        .chain(
+            // The declared reach narrows effects that a rule reads; a joined graph keeps the narrowing and not the
+            // declaration, so every rule that reads an effect names it.
+            (lost(archkeel_model::Authority::TrojanHorseReach)
+                && crate::gap_effects::reads_page_loads(model, rule))
+            .then(|| Cause::Receipt(archkeel_model::Authority::TrojanHorseReach.hold()).into()),
+        )
+        .collect();
+    let outside = crate::needed::needed(rule)
+        .map(|needed| receipts::coverage(model, scan_roots(model), needed))
+        .unwrap_or_default();
     match rule {
         Rule::NoComponentCycles(cycle) => {
             carry
@@ -446,6 +435,13 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
         _ => carry.holds.extend(receipt(model, rule)),
     }
     carry.holds.extend(outside);
+    carry.holds.extend(joined);
+    if let Rule::ForbiddenDependency(spec) = rule {
+        if crate::profiles::crosses_profiles(model, spec) {
+            let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
+            carry.holds.push(Cause::CrossProfileEdge(id).into());
+        }
+    }
 }
 
 #[cfg(test)]

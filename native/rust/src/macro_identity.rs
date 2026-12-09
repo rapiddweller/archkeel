@@ -27,11 +27,11 @@ use crate::std_macros;
 use crate::tree::Module;
 
 /// A reviewed `macro_rules!` of a registry crate: package, macro, locked version.
-/// - serde_json 1.0.154 `json`: `$crate::json_internal!`, which writes `$crate` paths only.
+/// - serde_json 1.0.157 `json`: `$crate::json_internal!`, which writes `$crate` paths only.
 /// - schemars 1.2.3 `json_schema`: `$crate::Schema`, `::core::convert::TryFrom` and
 ///   `$crate::_private::serde_json::json!`.
 const REGISTRY: &[(&str, &str, &str)] = &[
-    ("serde_json", "json", "1.0.154"),
+    ("serde_json", "json", "1.0.157"),
     ("schemars", "json_schema", "1.2.3"),
 ];
 

@@ -1,0 +1,1068 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-facts",
+  "responsibilities": [
+    "Define the typed facts once: closed kinds, newtype ids, the reason codes of the frame and the types of observations, evidence references, coverage and blockers (AD-345, AD-1720).",
+    "Own the shared vocabulary of the native crates: the neutral language key of the one capability authority and the runtime site kinds (AD-1840).",
+    "Generate the schemas of the protocol from the types."
+  ],
+  "forbidden_responsibilities": [
+    "Reading a snapshot, parsing source or storing facts.",
+    "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720).",
+    "Deciding a rule or a verdict."
+  ],
+  "requires": [],
+  "decided_by": "architect",
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "evidence_id",
+          "binding": "native.archkeel_facts.identity:evidence_id"
+        },
+        {
+          "name": "gaps_are_unknowns",
+          "binding": "native.archkeel_facts.surveys:gaps_are_unknowns"
+        },
+        {
+          "name": "inside",
+          "binding": "native.archkeel_facts.identity:inside"
+        },
+        {
+          "name": "inventory_written",
+          "binding": "native.archkeel_facts.indirect_calls:inventory_written"
+        },
+        {
+          "name": "is_identifier",
+          "binding": "native.archkeel_facts.identity:is_identifier"
+        },
+        {
+          "name": "library_family",
+          "binding": "native.archkeel_facts.envelope.validation:library_family"
+        },
+        {
+          "name": "matrix",
+          "binding": "native.archkeel_facts.type_reach:matrix"
+        },
+        {
+          "name": "module_identity",
+          "binding": "native.archkeel_facts.identity:module_identity"
+        },
+        {
+          "name": "native_provenance",
+          "binding": "native.archkeel_facts:native_provenance"
+        },
+        {
+          "name": "outside_script_id",
+          "binding": "native.archkeel_facts.identity:outside_script_id"
+        },
+        {
+          "name": "package_of",
+          "binding": "native.archkeel_facts.identity:package_of"
+        },
+        {
+          "name": "printable",
+          "binding": "native.archkeel_facts.pyrepr:printable"
+        },
+        {
+          "name": "reply_version",
+          "binding": "native.archkeel_facts.protocol:reply_version"
+        },
+        {
+          "name": "sha256_hex",
+          "binding": "native.archkeel_facts.identity:sha256_hex"
+        },
+        {
+          "name": "source_digest",
+          "binding": "native.archkeel_facts.envelope:source_digest"
+        },
+        {
+          "name": "stable_id",
+          "binding": "native.archkeel_facts.identity:stable_id"
+        },
+        {
+          "name": "string",
+          "binding": "native.archkeel_facts.pyrepr:string"
+        },
+        {
+          "name": "string_with",
+          "binding": "native.archkeel_facts.pyrepr:string_with"
+        },
+        {
+          "name": "test_features",
+          "binding": "native.archkeel_facts.envelope:test_features"
+        },
+        {
+          "name": "versioned_owner",
+          "binding": "native.archkeel_facts.envelope.validation:versioned_owner"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Adapter",
+      "binding": "native.archkeel_facts.envelope:Adapter"
+    },
+    {
+      "kind": "opaque",
+      "name": "AnalysisCapabilities",
+      "binding": "native.archkeel_facts.profile_traits:AnalysisCapabilities"
+    },
+    {
+      "kind": "opaque",
+      "name": "AnalysisReceipts",
+      "binding": "native.archkeel_facts.type_reach:AnalysisReceipts"
+    },
+    {
+      "kind": "opaque",
+      "name": "AnalysisRun",
+      "binding": "native.archkeel_facts.type_reach:AnalysisRun"
+    },
+    {
+      "kind": "opaque",
+      "name": "Area",
+      "binding": "native.archkeel_facts.vocab:Area"
+    },
+    {
+      "kind": "opaque",
+      "name": "AttributeDeclaration",
+      "binding": "native.archkeel_facts.nested:AttributeDeclaration"
+    },
+    {
+      "kind": "opaque",
+      "name": "BaseDeclaration",
+      "binding": "native.archkeel_facts.nested:BaseDeclaration"
+    },
+    {
+      "kind": "opaque",
+      "name": "Binding",
+      "binding": "native.archkeel_facts.door:Binding"
+    },
+    {
+      "kind": "opaque",
+      "name": "BindingData",
+      "binding": "native.archkeel_facts.data:BindingData"
+    },
+    {
+      "kind": "opaque",
+      "name": "BindingFact",
+      "binding": "native.archkeel_facts:BindingFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "Binding_type_shape",
+      "binding": "native.archkeel_facts.type_shape:Binding"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallData",
+      "binding": "native.archkeel_facts.data:CallData"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallFact",
+      "binding": "native.archkeel_facts:CallFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallOperation",
+      "binding": "native.archkeel_facts.nested:CallOperation"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallableData",
+      "binding": "native.archkeel_facts.data:CallableData"
+    },
+    {
+      "kind": "opaque",
+      "name": "Capabilities",
+      "binding": "native.archkeel_facts.envelope:Capabilities"
+    },
+    {
+      "kind": "opaque",
+      "name": "ClassData",
+      "binding": "native.archkeel_facts.data:ClassData"
+    },
+    {
+      "kind": "opaque",
+      "name": "ClassKind",
+      "binding": "native.archkeel_facts.vocab:ClassKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "CollectionState",
+      "binding": "native.archkeel_facts.envelope:CollectionState"
+    },
+    {
+      "kind": "opaque",
+      "name": "CommonData",
+      "binding": "native.archkeel_facts:CommonData"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerOperation",
+      "binding": "native.archkeel_facts.indirect_calls:CompilerOperation"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerProvenance",
+      "binding": "native.archkeel_facts.indirect_calls:CompilerProvenance"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerReceipts",
+      "binding": "native.archkeel_facts.type_reach:CompilerReceipts"
+    },
+    {
+      "kind": "opaque",
+      "name": "CompilerRun",
+      "binding": "native.archkeel_facts.type_reach:CompilerRun"
+    },
+    {
+      "kind": "opaque",
+      "name": "Config",
+      "binding": "native.archkeel_facts.type_reach:Config"
+    },
+    {
+      "kind": "opaque",
+      "name": "Configuration",
+      "binding": "native.archkeel_facts.door:Configuration"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConstructCapability",
+      "binding": "native.archkeel_facts.envelope:ConstructCapability"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConstructData",
+      "binding": "native.archkeel_facts.data:ConstructData"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConstructFact",
+      "binding": "native.archkeel_facts:ConstructFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConstructForm",
+      "binding": "native.archkeel_facts.vocab:ConstructForm"
+    },
+    {
+      "kind": "opaque",
+      "name": "ConstructSupport",
+      "binding": "native.archkeel_facts.envelope:ConstructSupport"
+    },
+    {
+      "kind": "opaque",
+      "name": "Construction",
+      "binding": "native.archkeel_facts.nested:Construction"
+    },
+    {
+      "kind": "opaque",
+      "name": "Coverage",
+      "binding": "native.archkeel_facts.envelope:Coverage"
+    },
+    {
+      "kind": "opaque",
+      "name": "DartRequest",
+      "binding": "native.archkeel_facts.request:DartRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "DartSettings",
+      "binding": "native.archkeel_facts.request:DartSettings"
+    },
+    {
+      "kind": "opaque",
+      "name": "Declared",
+      "binding": "native.archkeel_facts.data:Declared"
+    },
+    {
+      "kind": "opaque",
+      "name": "DefinitionContext",
+      "binding": "native.archkeel_facts.nested:DefinitionContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "DirectCall",
+      "binding": "native.archkeel_facts.envelope:DirectCall"
+    },
+    {
+      "kind": "opaque",
+      "name": "DirectCall_definition",
+      "binding": "native.archkeel_facts.nested:DirectCall"
+    },
+    {
+      "kind": "opaque",
+      "name": "Dirty",
+      "binding": "native.archkeel_facts.envelope:Dirty"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntityFact",
+      "binding": "native.archkeel_facts.envelope:EntityFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntityKind",
+      "binding": "native.archkeel_facts.envelope:EntityKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntryBasis",
+      "binding": "native.archkeel_facts.data.entry_points:EntryBasis"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntryEvidence",
+      "binding": "native.archkeel_facts.data.entry_points:EntryEvidence"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntryKind",
+      "binding": "native.archkeel_facts.data.entry_points:EntryKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntryPoint",
+      "binding": "native.archkeel_facts.data.entry_points:EntryPoint"
+    },
+    {
+      "kind": "opaque",
+      "name": "EntryPoints",
+      "binding": "native.archkeel_facts.data.entry_points:EntryPoints"
+    },
+    {
+      "kind": "opaque",
+      "name": "Evidence",
+      "binding": "native.archkeel_facts.envelope:Evidence"
+    },
+    {
+      "kind": "opaque",
+      "name": "EvidenceClass",
+      "binding": "native.archkeel_facts.vocab:EvidenceClass"
+    },
+    {
+      "kind": "opaque",
+      "name": "EvidenceFacts",
+      "binding": "native.archkeel_facts.envelope:EvidenceFacts"
+    },
+    {
+      "kind": "opaque",
+      "name": "EvidenceId",
+      "binding": "native.archkeel_facts.ids:EvidenceId"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExceptionName",
+      "binding": "native.archkeel_facts.vocab:ExceptionName"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExcludedSource",
+      "binding": "native.archkeel_facts.envelope:ExcludedSource"
+    },
+    {
+      "kind": "opaque",
+      "name": "FactData",
+      "binding": "native.archkeel_facts:FactData"
+    },
+    {
+      "kind": "opaque",
+      "name": "FactId",
+      "binding": "native.archkeel_facts.ids:FactId"
+    },
+    {
+      "kind": "opaque",
+      "name": "Facts",
+      "binding": "native.archkeel_facts.envelope:Facts"
+    },
+    {
+      "kind": "opaque",
+      "name": "FactsRefusal",
+      "binding": "native.archkeel_facts.type_reach:FactsRefusal"
+    },
+    {
+      "kind": "opaque",
+      "name": "Family",
+      "binding": "native.archkeel_facts.type_shape:Family"
+    },
+    {
+      "kind": "opaque",
+      "name": "Field",
+      "binding": "native.archkeel_facts.type_reach:Field"
+    },
+    {
+      "kind": "opaque",
+      "name": "Fields",
+      "binding": "native.archkeel_facts.fields:Fields"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileFact",
+      "binding": "native.archkeel_facts.envelope:FileFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileMeasures",
+      "binding": "native.archkeel_facts.measures:FileMeasures"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileSizeInventory",
+      "binding": "native.archkeel_facts.data.file_sizes:FileSizeInventory"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileSizes",
+      "binding": "native.archkeel_facts.data.file_sizes:FileSizes"
+    },
+    {
+      "kind": "opaque",
+      "name": "GapData",
+      "binding": "native.archkeel_facts.data.gap_data:GapData"
+    },
+    {
+      "kind": "opaque",
+      "name": "GapData_data",
+      "binding": "native.archkeel_facts.data:GapData"
+    },
+    {
+      "kind": "opaque",
+      "name": "GapEffect",
+      "binding": "native.archkeel_facts.data:GapEffect"
+    },
+    {
+      "kind": "opaque",
+      "name": "GapFact",
+      "binding": "native.archkeel_facts:GapFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "GapKind",
+      "binding": "native.archkeel_facts.reason:GapKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "ImportData",
+      "binding": "native.archkeel_facts.data:ImportData"
+    },
+    {
+      "kind": "opaque",
+      "name": "ImportFact",
+      "binding": "native.archkeel_facts:ImportFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "IndirectCall",
+      "binding": "native.archkeel_facts.indirect_calls:IndirectCall"
+    },
+    {
+      "kind": "opaque",
+      "name": "IndirectCalls",
+      "binding": "native.archkeel_facts.indirect_calls:IndirectCalls"
+    },
+    {
+      "kind": "opaque",
+      "name": "IndirectKind",
+      "binding": "native.archkeel_facts.indirect_calls:IndirectKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "IndirectSite",
+      "binding": "native.archkeel_facts.indirect_calls:IndirectSite"
+    },
+    {
+      "kind": "opaque",
+      "name": "Input",
+      "binding": "native.archkeel_facts.envelope:Input"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceNeed",
+      "binding": "native.archkeel_facts.envelope.validation:InterfaceNeed"
+    },
+    {
+      "kind": "opaque",
+      "name": "Interpreter",
+      "binding": "native.archkeel_facts.request:Interpreter"
+    },
+    {
+      "kind": "opaque",
+      "name": "IntoSection",
+      "binding": "native.archkeel_facts:IntoSection"
+    },
+    {
+      "kind": "opaque",
+      "name": "InventoryStatus",
+      "binding": "native.archkeel_facts.vocab:InventoryStatus"
+    },
+    {
+      "kind": "opaque",
+      "name": "Kind",
+      "binding": "native.archkeel_facts.vocab:Kind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Language",
+      "binding": "native.archkeel_facts.language:Language"
+    },
+    {
+      "kind": "opaque",
+      "name": "Layout",
+      "binding": "native.archkeel_facts.profile_traits:Layout"
+    },
+    {
+      "kind": "opaque",
+      "name": "LimitSupport",
+      "binding": "native.archkeel_facts.envelope:LimitSupport"
+    },
+    {
+      "kind": "opaque",
+      "name": "MemberInventory",
+      "binding": "native.archkeel_facts.nested:MemberInventory"
+    },
+    {
+      "kind": "opaque",
+      "name": "MemberKind",
+      "binding": "native.archkeel_facts.vocab:MemberKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "MethodKind",
+      "binding": "native.archkeel_facts.vocab:MethodKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModuleName",
+      "binding": "native.archkeel_facts.ids:ModuleName"
+    },
+    {
+      "kind": "opaque",
+      "name": "Named",
+      "binding": "native.archkeel_facts.fields:Named"
+    },
+    {
+      "kind": "opaque",
+      "name": "NavigationBinding",
+      "binding": "native.archkeel_facts.nested:NavigationBinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "NavigationTrust",
+      "binding": "native.archkeel_facts.nested:NavigationTrust"
+    },
+    {
+      "kind": "opaque",
+      "name": "NoEntries",
+      "binding": "native.archkeel_facts.envelope:NoEntries"
+    },
+    {
+      "kind": "opaque",
+      "name": "Nullable",
+      "binding": "native.archkeel_facts.nullable:Nullable"
+    },
+    {
+      "kind": "opaque",
+      "name": "NumericOperandData",
+      "binding": "native.archkeel_facts.data.constructs:NumericOperandData"
+    },
+    {
+      "kind": "opaque",
+      "name": "Operation",
+      "binding": "native.archkeel_facts.vocab:Operation"
+    },
+    {
+      "kind": "opaque",
+      "name": "OperationAnchor",
+      "binding": "native.archkeel_facts.data:OperationAnchor"
+    },
+    {
+      "kind": "opaque",
+      "name": "OwnedFile",
+      "binding": "native.archkeel_facts.envelope:OwnedFile"
+    },
+    {
+      "kind": "opaque",
+      "name": "PackageName",
+      "binding": "native.archkeel_facts.ids:PackageName"
+    },
+    {
+      "kind": "opaque",
+      "name": "PageLoad",
+      "binding": "native.archkeel_facts.page_load:PageLoad"
+    },
+    {
+      "kind": "opaque",
+      "name": "PageLoadTarget",
+      "binding": "native.archkeel_facts.page_load:PageLoadTarget"
+    },
+    {
+      "kind": "opaque",
+      "name": "PageWrite",
+      "binding": "native.archkeel_facts.page_load:PageWrite"
+    },
+    {
+      "kind": "opaque",
+      "name": "PairGapDrop",
+      "binding": "native.archkeel_facts.profile_traits:PairGapDrop"
+    },
+    {
+      "kind": "opaque",
+      "name": "Parameter",
+      "binding": "native.archkeel_facts.nested:Parameter"
+    },
+    {
+      "kind": "opaque",
+      "name": "Part",
+      "binding": "native.archkeel_facts.identity:Part"
+    },
+    {
+      "kind": "opaque",
+      "name": "PlaceholderData",
+      "binding": "native.archkeel_facts.data:PlaceholderData"
+    },
+    {
+      "kind": "opaque",
+      "name": "PlaceholderForm",
+      "binding": "native.archkeel_facts.vocab:PlaceholderForm"
+    },
+    {
+      "kind": "opaque",
+      "name": "PlainConstructData",
+      "binding": "native.archkeel_facts.data:PlainConstructData"
+    },
+    {
+      "kind": "opaque",
+      "name": "PlatformGap",
+      "binding": "native.archkeel_facts.door:PlatformGap"
+    },
+    {
+      "kind": "opaque",
+      "name": "Profile",
+      "binding": "native.archkeel_facts.envelope:Profile"
+    },
+    {
+      "kind": "opaque",
+      "name": "ProfileLimits",
+      "binding": "native.archkeel_facts.envelope:ProfileLimits"
+    },
+    {
+      "kind": "opaque",
+      "name": "Profile_envelope_vocab",
+      "binding": "native.archkeel_facts.envelope_vocab:Profile"
+    },
+    {
+      "kind": "opaque",
+      "name": "PropertyBinding",
+      "binding": "native.archkeel_facts.nested:PropertyBinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "ProtocolVersion",
+      "binding": "native.archkeel_facts.envelope:ProtocolVersion"
+    },
+    {
+      "kind": "opaque",
+      "name": "Provenance",
+      "binding": "native.archkeel_facts.envelope:Provenance"
+    },
+    {
+      "kind": "opaque",
+      "name": "PyMinor",
+      "binding": "native.archkeel_facts.pyminor:PyMinor"
+    },
+    {
+      "kind": "opaque",
+      "name": "PythonPhase",
+      "binding": "native.archkeel_facts.request:PythonPhase"
+    },
+    {
+      "kind": "opaque",
+      "name": "PythonRequest",
+      "binding": "native.archkeel_facts.request:PythonRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "PythonSettings",
+      "binding": "native.archkeel_facts.request:PythonSettings"
+    },
+    {
+      "kind": "opaque",
+      "name": "PythonVersion",
+      "binding": "native.archkeel_facts.pyminor:PythonVersion"
+    },
+    {
+      "kind": "opaque",
+      "name": "Record",
+      "binding": "native.archkeel_facts:Record"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReferenceContext",
+      "binding": "native.archkeel_facts.vocab:ReferenceContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReferenceData",
+      "binding": "native.archkeel_facts.data:ReferenceData"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReferenceFact",
+      "binding": "native.archkeel_facts:ReferenceFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "RefusalCause",
+      "binding": "native.archkeel_facts.type_reach:RefusalCause"
+    },
+    {
+      "kind": "opaque",
+      "name": "Registered",
+      "binding": "native.archkeel_facts.envelope.validation:Registered"
+    },
+    {
+      "kind": "opaque",
+      "name": "RegisteredConstruct",
+      "binding": "native.archkeel_facts.envelope.validation:RegisteredConstruct"
+    },
+    {
+      "kind": "opaque",
+      "name": "RelationshipKind",
+      "binding": "native.archkeel_facts.vocab:RelationshipKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reply",
+      "binding": "native.archkeel_facts.envelope:Reply"
+    },
+    {
+      "kind": "opaque",
+      "name": "Request",
+      "binding": "native.archkeel_facts.request:Request"
+    },
+    {
+      "kind": "opaque",
+      "name": "RequirementState",
+      "binding": "native.archkeel_facts.envelope:RequirementState"
+    },
+    {
+      "kind": "opaque",
+      "name": "ResolutionDimension",
+      "binding": "native.archkeel_facts.vocab:ResolutionDimension"
+    },
+    {
+      "kind": "opaque",
+      "name": "Resolver",
+      "binding": "native.archkeel_facts.request:Resolver"
+    },
+    {
+      "kind": "opaque",
+      "name": "ResultBinding",
+      "binding": "native.archkeel_facts.nested:ResultBinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "Role",
+      "binding": "native.archkeel_facts.envelope:Role"
+    },
+    {
+      "kind": "opaque",
+      "name": "RouteWithheld",
+      "binding": "native.archkeel_facts.vocab:RouteWithheld"
+    },
+    {
+      "kind": "opaque",
+      "name": "Runtime",
+      "binding": "native.archkeel_facts.envelope:Runtime"
+    },
+    {
+      "kind": "opaque",
+      "name": "RuntimeSite",
+      "binding": "native.archkeel_facts.data:RuntimeSite"
+    },
+    {
+      "kind": "opaque",
+      "name": "RuntimeSiteKind",
+      "binding": "native.archkeel_facts.data:RuntimeSiteKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "RuntimeWitness",
+      "binding": "native.archkeel_facts.data:RuntimeWitness"
+    },
+    {
+      "kind": "opaque",
+      "name": "RustRequest",
+      "binding": "native.archkeel_facts.request:RustRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "RustSettings",
+      "binding": "native.archkeel_facts.request:RustSettings"
+    },
+    {
+      "kind": "opaque",
+      "name": "Scope",
+      "binding": "native.archkeel_facts.request:Scope"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScopeStates",
+      "binding": "native.archkeel_facts.envelope:ScopeStates"
+    },
+    {
+      "kind": "opaque",
+      "name": "Section",
+      "binding": "native.archkeel_facts:Section"
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionName",
+      "binding": "native.archkeel_facts.envelope:SectionName"
+    },
+    {
+      "kind": "opaque",
+      "name": "SelectorData",
+      "binding": "native.archkeel_facts.data:SelectorData"
+    },
+    {
+      "kind": "opaque",
+      "name": "SelectorRole",
+      "binding": "native.archkeel_facts.vocab:SelectorRole"
+    },
+    {
+      "kind": "opaque",
+      "name": "Sha256Stream",
+      "binding": "native.archkeel_facts.identity:Sha256Stream"
+    },
+    {
+      "kind": "opaque",
+      "name": "Signal",
+      "binding": "native.archkeel_facts.vocab:Signal"
+    },
+    {
+      "kind": "opaque",
+      "name": "SignalData",
+      "binding": "native.archkeel_facts.data:SignalData"
+    },
+    {
+      "kind": "opaque",
+      "name": "SignalFact",
+      "binding": "native.archkeel_facts.sections:SignalFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "Site",
+      "binding": "native.archkeel_facts.door:Site"
+    },
+    {
+      "kind": "opaque",
+      "name": "SiteNamespace",
+      "binding": "native.archkeel_facts.vocab:SiteNamespace"
+    },
+    {
+      "kind": "opaque",
+      "name": "Snapshot",
+      "binding": "native.archkeel_facts.request:Snapshot"
+    },
+    {
+      "kind": "opaque",
+      "name": "Source",
+      "binding": "native.archkeel_facts.envelope:Source"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceCallCandidate",
+      "binding": "native.archkeel_facts.envelope:SourceCallCandidate"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceFileFact",
+      "binding": "native.archkeel_facts.envelope:SourceFileFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceKind",
+      "binding": "native.archkeel_facts.request:SourceKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceRoleData",
+      "binding": "native.archkeel_facts.data.sites:SourceRoleData"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceScope",
+      "binding": "native.archkeel_facts.request:SourceScope"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourceTarget",
+      "binding": "native.archkeel_facts.door:SourceTarget"
+    },
+    {
+      "kind": "opaque",
+      "name": "State",
+      "binding": "native.archkeel_facts.envelope:State"
+    },
+    {
+      "kind": "opaque",
+      "name": "Status",
+      "binding": "native.archkeel_facts.vocab:Status"
+    },
+    {
+      "kind": "opaque",
+      "name": "SymbolCategory",
+      "binding": "native.archkeel_facts.vocab:SymbolCategory"
+    },
+    {
+      "kind": "opaque",
+      "name": "SymbolFact",
+      "binding": "native.archkeel_facts:SymbolFact"
+    },
+    {
+      "kind": "opaque",
+      "name": "Target",
+      "binding": "native.archkeel_facts.envelope:Target"
+    },
+    {
+      "kind": "opaque",
+      "name": "TargetMarks",
+      "binding": "native.archkeel_facts.profile_traits:TargetMarks"
+    },
+    {
+      "kind": "opaque",
+      "name": "TargetSource",
+      "binding": "native.archkeel_facts.envelope:TargetSource"
+    },
+    {
+      "kind": "opaque",
+      "name": "TrojanHorseForm",
+      "binding": "native.archkeel_facts.data.trojan_horse:TrojanHorseForm"
+    },
+    {
+      "kind": "opaque",
+      "name": "TrojanHorseForm_data",
+      "binding": "native.archkeel_facts.data:TrojanHorseForm"
+    },
+    {
+      "kind": "opaque",
+      "name": "TrojanHorseSite",
+      "binding": "native.archkeel_facts.data:TrojanHorseSite"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeScriptAssembly",
+      "binding": "native.archkeel_facts.request:TypeScriptAssembly"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeScriptRequest",
+      "binding": "native.archkeel_facts.request:TypeScriptRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeScriptSettings",
+      "binding": "native.archkeel_facts.request:TypeScriptSettings"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeShape",
+      "binding": "native.archkeel_facts.type_shape:TypeShape"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unavailability",
+      "binding": "native.archkeel_facts.door:Unavailability"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unavailable",
+      "binding": "native.archkeel_facts.type_reach:Unavailable"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unproven",
+      "binding": "native.archkeel_facts.type_shape:Unproven"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unreadable",
+      "binding": "native.archkeel_facts.type_shape:Unreadable"
+    },
+    {
+      "kind": "opaque",
+      "name": "UnresolvedCause",
+      "binding": "native.archkeel_facts.door:UnresolvedCause"
+    },
+    {
+      "kind": "opaque",
+      "name": "Use",
+      "binding": "native.archkeel_facts.door:Use"
+    },
+    {
+      "kind": "opaque",
+      "name": "Use_vocab",
+      "binding": "native.archkeel_facts.vocab:Use"
+    },
+    {
+      "kind": "opaque",
+      "name": "Validation",
+      "binding": "native.archkeel_facts.envelope:Validation"
+    },
+    {
+      "kind": "opaque",
+      "name": "ValueData",
+      "binding": "native.archkeel_facts.data:ValueData"
+    },
+    {
+      "kind": "opaque",
+      "name": "Version",
+      "binding": "native.archkeel_facts.protocol:Version"
+    },
+    {
+      "kind": "opaque",
+      "name": "Visibility",
+      "binding": "native.archkeel_facts.vocab:Visibility"
+    },
+    {
+      "kind": "opaque",
+      "name": "VisibilityDetail",
+      "binding": "native.archkeel_facts.nested:VisibilityDetail"
+    },
+    {
+      "kind": "opaque",
+      "name": "WrittenCallTarget",
+      "binding": "native.archkeel_facts.nested:WrittenCallTarget"
+    },
+    {
+      "kind": "opaque",
+      "name": "WrittenSites",
+      "binding": "native.archkeel_facts.door:WrittenSites"
+    }
+  ],
+  "constants": [
+    {
+      "name": "MAX_FEATURES",
+      "binding": "native.archkeel_facts.type_reach:MAX_FEATURES",
+      "type": "text"
+    },
+    {
+      "name": "SDK_LIBRARIES",
+      "binding": "native.archkeel_facts:SDK_LIBRARIES",
+      "type": "text"
+    },
+    {
+      "name": "STANDARD_LIBRARY",
+      "binding": "native.archkeel_facts:STANDARD_LIBRARY",
+      "type": "text"
+    }
+  ]
+}

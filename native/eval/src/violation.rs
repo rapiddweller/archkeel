@@ -26,6 +26,8 @@ impl From<Vec<Violation>> for Check {
 pub enum Violation {
     /// `file_size`: a selected file over the limit.
     FileSize(Box<crate::file_size::OversizedFile>),
+    /// `signature_conformity`: a declared signature that differs from the measured Python signature text.
+    SignatureMismatch(Box<crate::signature_annotation::MismatchedSignature>),
     /// `complete_assignment`: a module below `source` with zero or many owners.
     Unassigned {
         /// The id of the violation record.
@@ -301,8 +303,6 @@ pub struct Layered {
     pub receipt: String,
     /// The evidence of the contract file.
     pub evidence: String,
-    /// Where the facts of the violation come from.
-    pub provenance: Vec<String>,
     /// The component of the importing module.
     pub source_component: String,
     /// The component of the imported module.
@@ -485,6 +485,7 @@ impl Violation {
             | Violation::Unrequired { id, rule, .. }
             | Violation::PrivateImport { id, rule, .. } => [id, rule],
             Violation::FileSize(row) => [&row.id, &row.rule],
+            Violation::SignatureMismatch(row) => [&row.id, &row.rule],
             Violation::Publication(found) => [&found.id, &found.rule],
             Violation::OuterLayer(layered) => [&layered.id, &layered.rule],
             Violation::Cycle(cyclic) => [&cyclic.id, &cyclic.rule],

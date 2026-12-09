@@ -27,17 +27,17 @@ def scan(target):
     return core_only._exchange_scan(
         Options(config=target.config, topology=True, explorer=True), target, binary, []
     )
-def pause(options, output, project, binary, identity, path, report):
+def pause(options, output, project, binary, identity, path, verified, rescan):
     print('READY ' + str(path), flush=True)
     assert sys.stdin.readline().strip() == 'continue'
     if mode == 'exception':
         raise RuntimeError('injected handoff failure')
-    return original(options, output, project, binary, identity, path, report)
+    return original(options, output, project, binary, identity, path, verified, rescan)
 core_explorer._launch_snapshot = pause
 try:
     code = core_explorer.launch(
         Options(command=Command.EXPLORE, no_open=True, port=0), OutputMode.JSON,
-        project, binary, scan, lambda _page, _frame: ('', ('x', b''))
+        project, binary, scan, True
     )
     print('DONE ' + str(code), flush=True)
 except RuntimeError as error:

@@ -70,7 +70,50 @@ pub(crate) struct PathStep {
     possible: bool,
 }
 
+impl ViolationDetail {
+    pub(crate) fn members(&self) -> Option<&[String]> {
+        self.members.as_deref()
+    }
+    pub(crate) fn steps(&self) -> &[PathStep] {
+        self.path.as_deref().unwrap_or_default()
+    }
+    pub(crate) fn window_id(&self) -> Option<&str> {
+        self.window_id.as_deref()
+    }
+    pub(crate) fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+    pub(crate) fn components(&self) -> (Option<&str>, Option<&str>) {
+        (
+            self.source_component.as_deref(),
+            self.target_component.as_deref(),
+        )
+    }
+    pub(crate) fn ends(&self) -> (&str, Option<&str>) {
+        (&self.source, self.target.as_deref())
+    }
+    pub(crate) fn cause(&self) -> &'static str {
+        self.cause
+    }
+    pub(crate) fn evidence(&self) -> &[String] {
+        &self.evidence
+    }
+    pub(crate) fn origin(&self) -> serde_json::Value {
+        serde_json::to_value(&self.evidence_origin).unwrap_or(serde_json::Value::Null)
+    }
+}
+
 impl PathStep {
+    pub(crate) fn parts(&self) -> (&str, &str, usize, &[String], bool) {
+        (
+            &self.from,
+            &self.to,
+            self.imports,
+            &self.evidence_ids,
+            self.possible,
+        )
+    }
+
     fn of(step: &CycleStep) -> Self {
         Self {
             from: step.from.clone(),
@@ -215,6 +258,21 @@ impl ViolationDetail {
         )
     }
 
+    fn signature(row: &archkeel_eval::MismatchedSignature) -> Self {
+        Self {
+            evidence_origin: FindingOrigin::Observed,
+            ..detail(
+                format!("{}.{}", row.component, row.operation),
+                Some(format!(
+                    "{}: declared {}, measured {}",
+                    row.place, row.declared, row.observed
+                )),
+                "Python signature text compared (errors are not compared): it differs from the declared signature",
+                &row.evidence,
+            )
+        }
+    }
+
     fn file_size(path: &str, lines: u64) -> Self {
         Self {
             line_count: Some(lines),
@@ -232,7 +290,6 @@ impl ViolationDetail {
             source_component: component_id(&layer.source_component),
             target_component: component_id(&layer.target_component),
             evidence_origin: FindingOrigin::Declared,
-            provenance: layer.provenance.clone(),
             ..detail(
                 layer.source_component.clone(),
                 Some(layer.target_component.clone()),
@@ -245,6 +302,7 @@ impl ViolationDetail {
     pub(crate) fn of(violation: &Violation, component_id: impl Fn(&str) -> Option<String>) -> Self {
         let mut row = match violation {
             Violation::FileSize(row) => Self::file_size(&row.path, row.lines),
+            Violation::SignatureMismatch(row) => Self::signature(row),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
             Violation::Undeclared { cited, .. } => {
@@ -353,107 +411,5 @@ impl ViolationDetail {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn private_import(symbol: Option<&str>) -> Violation {
-        Violation::PrivateImport {
-            id: "VIO-1".to_owned(),
-            rule: "INTERFACE".to_owned(),
-            cited: Cited {
-                possible: false,
-                import: "IMP-1".to_owned(),
-                source_module: "app.client".to_owned(),
-                target_module: "app.impl".to_owned(),
-                source_component: Some("COMP-CLIENT".to_owned()),
-                target_component: Some("COMP-SERVICE".to_owned()),
-                evidence: vec!["EVD-1".to_owned()],
-            },
-            symbol: symbol.map(str::to_owned),
-            source_component: "COMP-CLIENT".to_owned(),
-            target_component: "COMP-SERVICE".to_owned(),
-        }
-    }
-
-    fn step(from: &str, to: &str, evidence: &[&str]) -> archkeel_eval::CycleStep {
-        archkeel_eval::CycleStep {
-            possible: false,
-            from: from.to_owned(),
-            to: to.to_owned(),
-            from_component: None,
-            to_component: None,
-            imports: evidence.iter().map(|e| format!("IMP-{e}")).collect(),
-            evidence: evidence.iter().map(|e| (*e).to_owned()).collect(),
-        }
-    }
-
-    /// #1657, the shape of pydantic-core: the sorted members are no path (no import
-    /// `argument_markers -> build_tools`). The row keeps the sorted set as its baseline identity
-    /// and gives the closed path in import order, with one import site for each step.
-    #[test]
-    fn a_cycle_names_its_closed_path_in_import_order_and_its_sorted_members() {
-        let members = ["argument_markers", "build_tools", "root", "tools"].map(str::to_owned);
-        let cycle = archkeel_eval::Cyclic {
-            id: "VIO-C".to_owned(),
-            rule: "NO-CYCLES".to_owned(),
-            members: members.to_vec(),
-            facts: ["IMP-E1", "IMP-E2", "IMP-E3", "IMP-E4"]
-                .map(str::to_owned)
-                .to_vec(),
-            evidence: ["E1", "E2", "E3", "E4"].map(str::to_owned).to_vec(),
-            edges: None,
-            path: vec![
-                step("argument_markers", "tools", &["E3"]),
-                step("tools", "root", &["E4", "E2"]),
-                step("root", "argument_markers", &["E1"]),
-            ],
-        };
-        let detail = ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), |_| None);
-        assert_eq!(
-            detail.source,
-            "argument_markers -> build_tools -> root -> tools"
-        );
-        assert_eq!(detail.target.as_deref(), Some("argument_markers"));
-        assert_eq!(detail.evidence_origin, FindingOrigin::Observed);
-        assert_eq!(detail.members.as_deref(), Some(&members[..]));
-        let path: Vec<(&str, &str, Option<&str>, usize)> = detail
-            .path
-            .iter()
-            .flatten()
-            .map(|s| {
-                (
-                    s.from.as_str(),
-                    s.to.as_str(),
-                    s.evidence.as_deref(),
-                    s.imports,
-                )
-            })
-            .collect();
-        assert_eq!(
-            path,
-            [
-                ("argument_markers", "tools", Some("E3"), 1),
-                ("tools", "root", Some("E4"), 2),
-                ("root", "argument_markers", Some("E1"), 1),
-            ]
-        );
-        assert!(ViolationDetail::of(&private_import(None), |_| None)
-            .path
-            .is_none());
-    }
-
-    #[test]
-    fn a_private_import_names_its_source_target_symbol_and_evidence() {
-        let named = ViolationDetail::of(&private_import(Some("Secret")), |label| {
-            Some(label.to_owned())
-        });
-        assert_eq!(named.id.as_deref(), Some("VIO-1"));
-        assert_eq!(named.fact_ids, ["IMP-1"]);
-        assert_eq!(named.source, "app.client");
-        assert_eq!(named.target.as_deref(), Some("app.impl:Secret"));
-        assert_eq!(named.cause, "missing provider publication");
-        assert_eq!(named.evidence, ["EVD-1"]);
-        let module = ViolationDetail::of(&private_import(None), |_| None);
-        assert_eq!(module.target.as_deref(), Some("app.impl"));
-    }
-}
+#[path = "violation_detail_tests.rs"]
+mod tests;

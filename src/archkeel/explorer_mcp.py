@@ -145,6 +145,16 @@ def _verdict_tools(
             current=fingerprint() if fingerprint else None,
         )
 
+    def verification(cursor: str = "", limit: int = 25) -> Row:
+        """The published verification result: verdict, counts, findings, gaps, premises."""
+        return query(
+            path,
+            root,
+            "verification",
+            {"cursor": cursor, "limit": limit},
+            current=fingerprint() if fingerprint else None,
+        )
+
     def rules(cursor: str = "", limit: int = 25) -> Row:
         """List rule verdicts, their premise IDs and their open window counts."""
         return query(
@@ -163,7 +173,7 @@ def _verdict_tools(
         unreadable."""
         return query(path, root, "proposals", {}, current=fingerprint() if fingerprint else None)
 
-    for operation in (verdict, verify, findings, unknowns, windows, rules, proposals):
+    for operation in (verdict, verify, findings, unknowns, windows, rules, proposals, verification):
         server.tool(operation)
     server.tool(rule_catalog)
 

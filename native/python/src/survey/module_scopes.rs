@@ -37,6 +37,11 @@ pub(super) struct Scope {
     object_bases: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
+    /// The first parameter of a function that no decorator wraps: the receiver of a method.
+    receiver: Option<String>,
+    /// `None`: a class whose instances only run the code of this scan when an attribute is written;
+    /// else the reason that its own state is not proven.
+    unproven: Option<&'static str>,
 }
 
 /// What a name reads at a place.
@@ -104,6 +109,15 @@ impl Scope {
         }
     }
 
+    /// The body binds the name by a method, an assignment or an import: `__setattr__` is a hook.
+    pub(super) fn defines(&self, name: &str) -> bool {
+        self.other.contains(name) || self.imported.contains_key(name)
+    }
+
+    pub(super) fn set_bounded(&mut self, bounded: Result<(), &'static str>) {
+        self.unproven = bounded.err();
+    }
+
     fn binds(&self, name: &str) -> bool {
         self.imported.contains_key(name) || self.other.contains(name)
     }
@@ -126,7 +140,15 @@ pub(super) fn definition<'a>(
             if let Some(returns) = &node.returns {
                 walk.visit_annotation(returns);
             }
-            let scope = Scope::of(Kind::Function, &node.body, Some(&node.parameters));
+            let mut scope = Scope::of(Kind::Function, &node.body, Some(&node.parameters));
+            if node.decorator_list.is_empty() {
+                let first = node
+                    .parameters
+                    .posonlyargs
+                    .first()
+                    .or(node.parameters.args.first());
+                scope.receiver = first.map(|first| first.parameter.name.to_string());
+            }
             Some((scope, &node.body))
         }
         Stmt::ClassDef(node) => {
@@ -167,6 +189,36 @@ pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
             || scope.imported.contains_key("*")
             || (scope.object_bases.contains(name) && !unbound(&stack[..=at], "object"))
     })
+}
+
+/// `name` is the receiver of the method that holds the place, in a bounded class: an attribute
+/// write on it is the own state of the class, not a window. The method is defined directly in the
+/// class body, has no decorator, and never rebinds the receiver (`global` or `nonlocal` of a
+/// parameter is a syntax error, so it needs no check).
+pub(super) fn own_state_receiver(stack: &[Scope], name: &str) -> bool {
+    let [.., class, method] = stack else {
+        return false;
+    };
+    class.kind == Kind::Class
+        && class.unproven.is_none()
+        && method.kind == Kind::Function
+        && method.receiver.as_deref() == Some(name)
+        && !method.assigned.contains(name)
+        && !method.imported.contains_key(name)
+        && !method.imported.contains_key("*")
+}
+
+/// The reason that a write on `name` is no own state, when `name` is the receiver of a method of a class
+/// whose own state is not proven.
+pub(super) fn own_state_cause(stack: &[Scope], name: &str) -> Option<&'static str> {
+    let [.., class, method] = stack else {
+        return None;
+    };
+    let receiver = class.kind == Kind::Class
+        && method.kind == Kind::Function
+        && method.receiver.as_deref() == Some(name)
+        && !method.assigned.contains(name);
+    receiver.then_some(class.unproven).flatten()
 }
 
 /// A name bound only by written imports of this origin in its lexical scope.
@@ -243,6 +295,8 @@ impl Binds {
             object_bases: self.object_bases,
             global: self.global,
             nonlocal: self.nonlocal,
+            receiver: None,
+            unproven: Some("the scope is no class"),
         }
     }
 }

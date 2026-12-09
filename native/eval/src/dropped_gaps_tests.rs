@@ -4,7 +4,7 @@
 
 //! The rules that a dropped pair gap holds (AD-418).
 
-use archkeel_contract::{Contract, ParsedContract};
+use archkeel_contract::Contract;
 
 use super::holds;
 use crate::pair_reads::reads;
@@ -12,28 +12,32 @@ use archkeel_model::{Model, PairGap};
 
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 
-/// The one rule of a contract of two components: `a` owns `x.a` and `b` owns `x.b`.
-fn rule(kind_and_fields: &str) -> Option<Contract> {
-    let component = |id: &str| {
-        format!(
-            r#"{{"id": "{id}", "label": "{id}", "packages": ["x.{id}"],
-            "responsibilities": ["Own it."], "forbidden_responsibilities": [],
-            "provenance": ["docs/a.md"]}}"#
-        )
-    };
-    let text = format!(
-        r#"{{"schema_version": "3.5.0", "components": [{}, {}],
-        "rules": [{{"id": "R", {kind_and_fields}, {HEAD}}}]}}"#,
-        component("a"),
-        component("b"),
-    );
-    match archkeel_contract::parse(text.as_bytes()) {
-        Ok(ParsedContract::Complete(contract)) => Some(contract),
-        other => {
-            assert_eq!(format!("{other:?}"), "", "the contract parses");
-            None
+/// The contract of a root node with `rules` (JSON text of a list) and the nodes `a` and `b`, one directory each; the
+/// extra fields (JSON members, no leading comma) are added to the node `a` and `b`.
+fn two_nodes(rules: &str, extra_a: &str, extra_b: &str) -> Option<Contract> {
+    let mut root = archkeel_contract::testing::node("shop");
+    root["rules"] = serde_json::from_str(rules).ok()?;
+    let node = |id: &str, extra: &str| -> Option<serde_json::Value> {
+        let mut node = archkeel_contract::testing::node(id);
+        if !extra.is_empty() {
+            let more: serde_json::Value = serde_json::from_str(&format!("{{{extra}}}")).ok()?;
+            node.as_object_mut()?.extend(more.as_object()?.clone());
         }
-    }
+        Some(node)
+    };
+    let (a, b) = (node("a", extra_a)?, node("b", extra_b)?);
+    archkeel_contract::testing::tree(&[("", root), ("a", a), ("b", b)])
+        .ok()
+        .map(|tree| tree.comparison().clone())
+}
+
+/// The one rule of a contract of two components `a` and `b`.
+fn rule(kind_and_fields: &str) -> Option<Contract> {
+    two_nodes(
+        &format!(r#"[{{"id": "R", {kind_and_fields}, {HEAD}}}]"#),
+        "",
+        "",
+    )
 }
 
 fn gap(observed: bool, external: bool) -> PairGap {

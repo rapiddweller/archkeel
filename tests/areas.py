@@ -19,6 +19,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_native_self_*.py",
     ),
     "CLI and core": (
+        "test_e2e_v6_*.py",
         "test_cli*.py",
         "test_collector_false_pass_rust_bin_reach.py",  # Needs the compiler type-reach components.
         "test_collector_false_pass_rust_c_void.py",  # Needs rustc-dev.
@@ -27,6 +28,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_false_pass_rust_registration_scope.py",  # Needs rustc-dev.
         "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
+        "test_core_schema*.py",
         "test_explorer_*.py",
         "test_init_*.py",  # `archkeel init` from the layout and from a snapshot (AD-3422).
         "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).
@@ -54,7 +56,12 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_*.py",
         "test_parallel_execution.py",
     ),
-    "reports": ("test_report*.py", "test_flow*.py"),
+    # The verification result: Studio, the shared query and the summary (the check name stays).
+    "reports": (
+        "test_explorer_verification*.py",
+        "test_cli_verdict_view.py",
+        "test_studio_design_ts.py",
+    ),
     "self-check and CI": (
         "test_area_selection.py",
         "test_native_touched.py",
@@ -62,7 +69,6 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_timeout_support.py",
         "test_core_cache.py",
         "test_decision_index.py",
-        "test_doc_migration_guide.py",
         "test_fetch_history.py",
         "test_make_gate.py",
         "test_oracle_guard.py",
@@ -94,9 +100,14 @@ AREAS: dict[str, tuple[str, ...]] = {
 }
 
 
+# These tests also match the wide patterns of the CLI area: the area named here owns them.
+_OWNS_FIRST = ("reports",)
+
+
 def area_of(file_name: str) -> str | None:
+    ordered = [*_OWNS_FIRST, *(area for area in AREAS if area not in _OWNS_FIRST)]
     return next(
-        (area for area, patterns in AREAS.items() for p in patterns if fnmatchcase(file_name, p)),
+        (area for area in ordered for p in AREAS[area] if fnmatchcase(file_name, p)),
         None,
     )
 
@@ -121,7 +132,6 @@ SLOW_FILES = frozenset(
 # the PR tier does not.
 HEAVY_FILES = frozenset(
     {
-        "test_cli_baseline.py",
         "test_cli_core_contract_hygiene.py",
         "test_cli_core_inside_trees.py",
         "test_cli_core_ts_config_dropped.py",
@@ -205,7 +215,7 @@ NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "native collector evidence": None,  # The Rust oracle scans native/ itself.
     "native collectors": None,  # The build-digest tests read the whole native tree.
     "collectors": CORE,
-    "reports": CORE | {"archkeel-report"},  # Also reads the report assets.
+    "reports": CORE | {"archkeel-report"},  # The Rust crate publishes the verification result.
     "self-check and CI": CORE
     | {
         "archkeel-build-support",
@@ -342,7 +352,6 @@ FETCH_FILES = frozenset(
     {
         "tools/fixture_source.py",
         "tools/fixture_tree.py",
-        "tools/report_gallery.py",
         "tests/test_cli_fixture_matrix.py",
         ".github/workflows/area-checks.yml",
     }

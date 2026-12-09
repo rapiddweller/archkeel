@@ -56,12 +56,12 @@ fn component_edges_project_model_relationships_and_original_links() {
     let reply = crate::run_tests::reply();
     let facts = &reply.reply().facts;
     let model = crate::run_tests::model_of(&crate::run_tests::contract(&[]), &reply, true);
-    let relationships = model.observed_component_relationships(facts);
+    let relationships = model.observed_component_relationships(&[facts]);
     let relationship = relationships.first().expect("an observed relationship");
     let import = relationship.imports.first().expect("an observed import");
     let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
     let modules = module_rows(&model, model.root().graph().language());
-    let (_, edges) = edge_rows(&model, facts, &links, &modules, &relationships, true);
+    let (_, edges) = edge_rows(&model, &[facts], &links, &modules, &relationships, true);
     let edge = edges
         .iter()
         .find(|edge| edge.source == relationship.source && edge.target == relationship.target)
@@ -90,7 +90,7 @@ fn component_edge_budget_does_not_remove_declared_counts() {
     let model = crate::run_tests::model_of(&crate::run_tests::contract(&[]), &reply, true);
     let mut topology = super::project_topology(
         Ok(&model),
-        Some(facts),
+        &[facts],
         &archkeel_eval::RunScope::Complete,
         &BTreeMap::new(),
         false,

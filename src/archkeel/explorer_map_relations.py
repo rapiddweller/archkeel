@@ -144,7 +144,7 @@ def _boundary_stubs(
         layer = _layer_of(db, orders, node["parent"], node)
         if layer is not None:
             nodes[layer["id"]] = layer
-            node["parent"] = layer["id"]
+            node["layer_group"] = layer["id"]
             if "layer_rank" in layer:
                 node["layer_rank"] = layer["layer_rank"]
     result = []
@@ -152,7 +152,7 @@ def _boundary_stubs(
         stub = nodes[key].copy()
         context: list[_MapNode] = []
         seen = {key}
-        owner = stub["parent"]
+        owner = stub.get("layer_group", stub["parent"])
         while owner in nodes and owner not in seen:
             node = nodes[owner]
             item: _MapNode = {
@@ -167,7 +167,7 @@ def _boundary_stubs(
                 item["layer_rank"] = node["layer_rank"]
             context.append(item)
             seen.add(owner)
-            owner = node["parent"]
+            owner = node.get("layer_group", node["parent"])
         stub["stub"] = True
         stub["context"] = context[::-1]
         result.append(stub)

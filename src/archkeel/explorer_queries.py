@@ -9,6 +9,7 @@ import sqlite3
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from .cli.core_words import readable
 from .explorer_elements import _elements, _Reference, _symbols
 from .explorer_hierarchy import _element_status
 from .explorer_map import (
@@ -52,6 +53,7 @@ from .explorer_source import (
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
+from .explorer_verification import _verification
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -206,6 +208,10 @@ def _relations(
                 body["edge_id"] = row["id"]
             if domain is not None:
                 body.update(source_name=source_name, target_name=target_name)
+                if isinstance(source_name, str):
+                    body["source_display_name"] = readable(source_name)
+                if isinstance(target_name, str):
+                    body["target_display_name"] = readable(target_name)
             if kind == "call":
                 for end in ("source", "target"):
                     label = connection.execute(
@@ -213,6 +219,8 @@ def _relations(
                     ).fetchone()
                     if label:
                         body[end + "_name"], body[end + "_owner"] = label
+                        if isinstance(label[0], str):
+                            body[end + "_display_name"] = readable(label[0])
             connection.execute(
                 "INSERT INTO relation VALUES (?,?,?,?,?)",
                 (key, source, target, relation_kind, json.dumps(body)),
@@ -243,8 +251,10 @@ def query(
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
         artifact = _artifact(db)
-        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows"}:
+        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
+        if operation == "verification":
+            return _verification(db, root, args, path.stem, current)
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
         if operation == "proposals":
@@ -405,6 +415,14 @@ def query(
             _decorate_elements(db, items)
             if artifact["kind"] == "target":
                 _unmeasured_nodes(items)
+        elif table == "relation":
+            for item in items:
+                for key, display_key in (
+                    ("source_name", "source_display_name"),
+                    ("target_name", "target_display_name"),
+                ):
+                    if isinstance(text := item.get(key), str):
+                        item[display_key] = readable(text)
         return result | {
             "items": items,
             "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,

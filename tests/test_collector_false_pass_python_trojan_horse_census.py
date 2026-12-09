@@ -150,7 +150,7 @@ def _dependency(
     root = tmp_path / "repo"
     root.mkdir()
     build(root, Plant("census", consumer, ("app.lib",), LIB))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     contract["rules"] = [FORBIDDEN]
     path.write_text(json.dumps(contract))

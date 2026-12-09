@@ -1,34 +1,43 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
-type Panel = "inspector" | "contract";
+type Panel = "inspector" | "contract" | "edit" | "changes";
+export type InspectorTab = Panel;
 
-export function InspectorPanel({ design, inspector, contract, hiddenOnSmallScreen }: {
-  design: boolean; inspector: ReactNode; contract: ReactNode; hiddenOnSmallScreen: boolean;
+export function InspectorPanel({ design, tab, onTab, inspector, contract, edit, changes, pending, hiddenOnSmallScreen }: {
+  tab: Panel; onTab(next: Panel): void;
+  design: boolean; inspector: ReactNode; contract: ReactNode; edit: ReactNode; changes: ReactNode; pending: number;
+  hiddenOnSmallScreen: boolean;
 }) {
-  const [chosen, setChosen] = useState<Panel>("inspector");
-  const panel = design ? chosen : "inspector";
-  const tabs = { inspector: useRef<HTMLButtonElement>(null), contract: useRef<HTMLButtonElement>(null) };
+  const chosen = tab;
+  const setChosen = onTab;
+  const panel = design || chosen === "edit" || chosen === "changes" ? chosen : "inspector";
+  const order: Panel[] = design ? ["inspector", "contract", "edit", "changes"] : ["inspector", "edit", "changes"];
+  const tabs = {
+    inspector: useRef<HTMLButtonElement>(null), contract: useRef<HTMLButtonElement>(null),
+    edit: useRef<HTMLButtonElement>(null), changes: useRef<HTMLButtonElement>(null),
+  };
+  const labels = { inspector: "Inspector", contract: "Contract JSON", edit: "Edit", changes: `Changes (${pending})` };
   return <aside id="selection-details" className={`studio-right${hiddenOnSmallScreen ? " studio-mobile-hidden" : ""}`}
     aria-label="Inspector">
     <div className="studio-panel-tabs" role="tablist" aria-label="Inspector tabs" onKeyDown={event => {
-      if (!design || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === "Home" ? "inspector" : event.key === "End" ? "contract"
-        : panel === "inspector" ? "contract" : "inspector";
+      const at = order.indexOf(panel);
+      const next = event.key === "Home" ? order[0] : event.key === "End" ? order[order.length - 1]
+        : order[(at + (event.key === "ArrowRight" ? 1 : order.length - 1)) % order.length];
       setChosen(next);
       tabs[next].current?.focus();
     }}>
-      <button type="button" role="tab" id="studio-tab-inspector" ref={tabs.inspector} aria-selected={panel === "inspector"}
-        aria-controls="studio-inspector-content" tabIndex={panel === "inspector" ? 0 : -1}
-        onClick={() => setChosen("inspector")}>Inspector</button>
-      {design ? <button type="button" role="tab" id="studio-tab-contract" ref={tabs.contract} aria-selected={panel === "contract"}
-        aria-controls="studio-inspector-content" tabIndex={panel === "contract" ? 0 : -1}
-        onClick={() => setChosen("contract")}>Contract JSON</button> : null}
+      {order.map(id => <button key={id} type="button" role="tab" id={`studio-tab-${id}`} ref={tabs[id]}
+        aria-selected={panel === id} aria-controls="studio-inspector-content" tabIndex={panel === id ? 0 : -1}
+        onClick={() => setChosen(id)}>{labels[id]}</button>)}
     </div>
     <div className="studio-inspector-content" id="studio-inspector-content" role="tabpanel"
       tabIndex={0} aria-labelledby={`studio-tab-${panel}`}>
-      {panel === "contract" ? contract : inspector}
+      {panel === "contract" ? contract : panel === "edit" || panel === "changes" ? null : inspector}
+      {/* The editor and the Changes view stay mounted: a tab switch keeps the fields and the draft. */}
+      <div hidden={panel !== "edit"}>{edit}</div>
+      <div hidden={panel !== "changes"}>{changes}</div>
     </div>
-    {design ? <p className="studio-inspector-footer">Authoring and MCP editing: not available in this build.</p> : null}
   </aside>;
 }

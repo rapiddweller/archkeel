@@ -3,6 +3,92 @@ import type { Route } from "./placement.js";
 
 export type Rectangle = ElkPoint & { width: number; height: number };
 
+// Single source of truth for UML card metrics shared by ELK layout sizing and rendered CSS custom properties.
+export const UML_CARD_METRICS = {
+  border: 2,
+  componentWidth: 224,
+  componentContextWidth: 184,
+  componentHeight: 112,
+  componentCompactHeight: 96,
+  interfaceComponentWidth: 244,
+  interfaceComponentHeight: 112,
+  classifierMinWidth: 560,
+  classifierMaxWidth: 760,
+  classifierHeadHeight: 86,
+  classifierSigPadY: 12,
+  classifierSigPadX: 16,
+  classifierSigRowHeight: 22,
+  classifierSigGap: 6,
+  classifierNoteHeight: 26,
+  classifierCharWidth: 8.8,
+  typeMinWidth: 204,
+  typeHeadHeight: 62,
+  typePadY: 8,
+  typePadX: 12,
+  typeRowHeight: 18,
+  typeGap: 4,
+  typeCharWidth: 7.4,
+  surfaceHeadHeight: 86,
+  surfaceRowHeight: 22,
+  surfaceCaptionHeight: 54,
+  surfacePadY: 14,
+} as const;
+
+export function classifierSize(
+  operations: readonly string[],
+  minWidth: number = UML_CARD_METRICS.classifierMinWidth,
+  hasTypesNote = false,
+) {
+  const m = UML_CARD_METRICS;
+  const maxOpWidth = operations.reduce(
+    (max, op) => Math.max(max, Math.ceil(op.length * m.classifierCharWidth) + m.classifierSigPadX * 2 + 12),
+    0,
+  );
+  const width = Math.max(m.classifierMinWidth, minWidth, Math.min(m.classifierMaxWidth, maxOpWidth));
+  const innerWidth = Math.max(200, width - m.classifierSigPadX * 2 - 8);
+  const charsPerLine = Math.max(24, Math.floor(innerWidth / m.classifierCharWidth));
+  const wrappedLines = operations.reduce((total, op) => total + Math.max(1, Math.ceil(op.length / charsPerLine)), 0);
+  const rowsHeight = operations.length
+    ? wrappedLines * m.classifierSigRowHeight + (operations.length - 1) * m.classifierSigGap
+    : m.classifierSigRowHeight;
+  const noteHeight = hasTypesNote ? m.classifierSigGap + m.classifierNoteHeight : 0;
+  return {
+    width,
+    height: m.border + m.classifierHeadHeight + m.classifierSigPadY * 2 + rowsHeight + noteHeight + 8,
+  };
+}
+
+export function dataTypeSize(qualifiedName: string, lines: readonly string[]) {
+  const m = UML_CARD_METRICS;
+  const widest = Math.max(qualifiedName.length, ...lines.map(line => line.length));
+  const rowsHeight = lines.length ? lines.length * m.typeRowHeight + lines.length * m.typeGap : 0;
+  return {
+    width: Math.max(m.typeMinWidth, Math.ceil(widest * m.typeCharWidth) + m.typePadX * 2 + 8),
+    height: m.border + m.typePadY * 2 + m.typeHeadHeight + rowsHeight + 4,
+  };
+}
+
+export function surfaceSize(operations: readonly { name: string }[]) {
+  const m = UML_CARD_METRICS;
+  const width = Math.max(m.componentWidth + 36, ...operations.map(({ name }) => Math.ceil((name.length + 2) * 8.2) + 32));
+  const height = m.border + m.surfaceHeadHeight + m.surfacePadY * 2 + operations.length * m.surfaceRowHeight + m.surfaceCaptionHeight;
+  return { width, height: Math.max(m.componentHeight, height) };
+}
+
+// Keep component cards concise by showing the first sentence (or lead-in clause before an enumeration colon).
+// Full responsibility lists stay in the Inspector and card tooltip.
+export function conciseSummary(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const match = /^.+?[.!?](?=\s|$)/.exec(trimmed);
+  const first = match ? match[0] : trimmed;
+  if (first.length > 80) {
+    const colon = first.indexOf(": ");
+    if (colon >= 20 && colon <= 80) return `${first.slice(0, colon)}.`;
+  }
+  return first;
+}
+
 export function edgeLabelSize(text: string) {
   const width = Array.from(text).reduce((size, char) => size + (char.charCodeAt(0) > 127 ? 12 : 7), 12);
   return { width, height: 20 };

@@ -29,6 +29,9 @@ pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) explorer: Vec<archkeel_report::ExplorerPart>,
     pub(super) measures: Option<archkeel_model::Measures>,
+    /// `NOT_MEASURED` when the run joins several parts: the measures of one part do not state the system.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) measures_state: Option<&'static str>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) file_sizes: archkeel_facts::data::file_sizes::FileSizeInventory,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -43,27 +46,16 @@ pub(crate) struct Parts {
     pub(super) self_test: SelfTest,
     pub(super) locations: BTreeMap<String, Location>,
     pub(super) collection_gaps: Vec<CollectionGap>,
+    /// Identity 1 of 3, the input FILE: the SHA-256 of the root node file (or the system document) that the shell sent.
+    /// The shell binds the frame to that file by it. It does not change when a child node file changes.
     pub(super) contract_digest: String,
+    /// Identity 2 of 3, the architecture: the `ContractRevision` digest of the COMPLETE contract tree that the run
+    /// evaluated (every node file path and content). The verification names the contract by it. It does not cover the
+    /// layout file. Identity 3 is the layout revision, the placement in Studio: the Writer joins it to this one as
+    /// `tree:layout`, and the frame does not carry it.
+    pub(super) contract_revision: String,
     /// The gaps of the rules without a decision, each with its kind (AD-546).
-    pub(super) gaps: Vec<crate::baseline_frame::GapRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) baseline: Option<crate::baseline_frame::Part>,
-    /// The parts of a system run (AD-616); `crate::system::join` writes it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) system: Option<SystemFrame<archkeel_report::Status>>,
-    /// The system of the page of a part (E4): `engine_frame::write` takes it out for the page, so
-    /// the frame does not carry it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(skip)]
-    pub(super) part_of: Option<PartOf>,
-}
-
-/// The system of the page of one part (E4, #1451): the titles come from the system document.
-#[derive(Serialize)]
-pub(crate) struct PartOf {
-    pub(crate) system: String,
-    pub(crate) part: String,
-    pub(crate) href: Option<String>,
+    pub(super) gaps: Vec<crate::gap_rows::GapRow>,
 }
 
 /// The rows of each section, as rows of the envelope or an error that names the bad row.
@@ -162,16 +154,28 @@ pub(super) struct UnsupportedParts {
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct SelfTest {
     pub(super) contract: ContractCheck,
+    /// The directories that the root `scan.exclude` took out of the node walk, and how many node files it skipped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) node_walk: Option<crate::contract::NodeWalk>,
     pub(super) reply: ReplyCheck,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) collect: Option<Collect>,
+    /// The `collect` part of each further part of a system run, tagged by part.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) parts: Vec<PartCollect>,
+}
+
+/// The request that the core derived for one part of a system run and the digest of each of its contract files.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct PartCollect {
+    pub(crate) part: String,
+    pub(crate) collect: Collect,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum ContractCheck {
     Rules(#[schemars(with = "BTreeMap<String, String>")] BTreeMap<String, RuleKind>),
-    Missing(Vec<String>),
     Refused(String),
 }
 
@@ -180,10 +184,7 @@ impl ContractCheck {
         use crate::contract::ContractState;
         match state {
             ContractState::Parsed(rules) => Self::Rules(rules),
-            ContractState::Missing(paths) => Self::Missing(paths),
-            ContractState::Refused(message) | ContractState::Retired(message) => {
-                Self::Refused(message)
-            }
+            ContractState::Refused(message) => Self::Refused(message),
         }
     }
 }
@@ -205,53 +206,14 @@ pub(super) enum ReplyCheck {
 pub(super) fn hygiene_of(
     engine: &mut crate::engine::Engine,
     (documents, sdk): (Option<&crate::provenance::Documents>, &[String]),
-    namespace: &str,
+    namespaces: &[String],
     path: &str,
-    holds_budgets: bool,
 ) -> crate::hygiene::Found {
     let (usable, models) = engine.inputs();
     match documents {
-        Some(documents) => crate::hygiene::check(
-            documents,
-            usable,
-            models,
-            namespace,
-            sdk,
-            path,
-            holds_budgets,
-        ),
+        Some(documents) => crate::hygiene::check(documents, usable, models, namespaces, sdk, path),
         None => crate::hygiene::unread(usable),
     }
-}
-
-/// The parts of a run that no baseline can accept: a refused or absent reply, a contract that
-/// the core could not read, a section or the report that no slice ports (AD-546).
-pub(super) fn refusals(
-    reply: &ReplyCheck,
-    contract: &crate::contract::ContractState,
-    sections: &BTreeMap<&'static str, String>,
-    report: Option<&String>,
-) -> Vec<String> {
-    let mut found = Vec::new();
-    match reply {
-        ReplyCheck::Files(_) => {}
-        ReplyCheck::Refused(why) | ReplyCheck::Absent(why) => found.push(format!("reply: {why}")),
-    }
-    match contract {
-        crate::contract::ContractState::Parsed(_) => {}
-        crate::contract::ContractState::Missing(paths) => {
-            found.push(format!("inside contracts: {}", paths.join(", ")));
-        }
-        crate::contract::ContractState::Refused(why)
-        | crate::contract::ContractState::Retired(why) => found.push(format!("contract: {why}")),
-    }
-    found.extend(
-        sections
-            .iter()
-            .map(|(name, why)| format!("section {name}: {why}")),
-    );
-    found.extend(report.map(|why| format!("report: {why}")));
-    found
 }
 
 pub(super) fn report_check(
@@ -269,7 +231,6 @@ pub(super) fn report_check(
 pub(crate) struct Answered {
     pub(crate) frame: Map<String, Value>,
     /// HTML belongs to the scan response only.
-    pub(crate) html: Option<archkeel_report::HtmlPage>,
     pub(crate) names_a_gap: bool,
     /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
     /// system run. Not part of the frame.
@@ -329,7 +290,7 @@ pub(crate) struct StoppedScan {
 
 impl Answered {
     /// Publish why a request stopped. No ruling is made for this result.
-    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode, html: bool) -> Result<Self, String> {
+    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode) -> Result<Self, String> {
         let frame = serde_json::to_value(StoppedScan {
             protocol: "archkeel-core-frame-2",
             engine: ENGINE,
@@ -340,10 +301,8 @@ impl Answered {
         let Value::Object(frame) = frame else {
             return Err("the stopped scan did not produce a frame object".to_owned());
         };
-        let html = html.then(|| archkeel_report::page(&frame));
         Ok(Self {
             frame,
-            html,
             names_a_gap: true,
             timings: None,
             timings_asked: false,
@@ -362,74 +321,3 @@ mod phases_tests;
 #[cfg(test)]
 #[path = "frame_parts_tests.rs"]
 mod tests;
-
-/// The part `system` of a frame (AD-616): `crate::system::join` writes it.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "SystemFrame")]
-pub(crate) struct SystemFrame<Status> {
-    /// The title of the system.
-    pub(crate) title: String,
-    /// The repository path of the system document.
-    pub(crate) document: String,
-    /// True if every part has complete scope, even when the display text explains an UNKNOWN rule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) scope_complete: Option<bool>,
-    /// Each part, in the order of the document.
-    pub(crate) parts: Vec<PartRow<Status>>,
-    /// What crosses between the parts, in the order of the document.
-    pub(crate) interfaces: Vec<InterfaceRow>,
-}
-
-/// One interface between two parts of a system frame: a crossing that is no import.
-#[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct InterfaceRow {
-    pub(crate) id: String,
-    /// The id of the part that uses the interface.
-    pub(crate) source: String,
-    /// The id of the part that provides it.
-    pub(crate) target: String,
-    /// What crosses, in one line.
-    pub(crate) title: String,
-    /// The repository path of the schema of what crosses.
-    pub(crate) schema: String,
-    /// The declaration in the confirmed system contract.
-    pub(crate) provenance: InterfaceProvenance,
-}
-
-/// Evidence that the system contract declares an interface.
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum InterfaceProvenance {
-    Declared {
-        document: String,
-        contract_digest: String,
-        declaration_id: String,
-    },
-}
-
-/// One part of a system frame.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "PartRow")]
-pub(crate) struct PartRow<Status> {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    /// The repository path of the configuration of the part.
-    pub(crate) config: String,
-    /// What the system document assigns to this part.
-    pub(crate) responsibilities: Vec<String>,
-    /// What the system document excludes from this part.
-    pub(crate) forbidden_responsibilities: Vec<String>,
-    /// What the part provides to the rest of the system.
-    pub(crate) provides: Vec<String>,
-    /// The profile of the collector that read the part, from its collection request.
-    pub(crate) profile: Option<String>,
-    pub(crate) status: Status,
-    /// The ids of the rules of the part.
-    pub(crate) rules: Vec<String>,
-    /// The comparison inventory, when the part requests the Rust compiler analysis.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) rust_indirect_calls: Option<archkeel_report::IndirectReport>,
-    /// The items that only another platform builds, listed and holding no rule (AD-2406).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) platform_coverage: Option<Vec<archkeel_facts::door::PlatformGap>>,
-}

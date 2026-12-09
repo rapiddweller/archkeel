@@ -212,6 +212,20 @@ impl<'m> Writer<'m, '_> {
         };
         data.is_async = node.is_async.then_some(true);
         data.signature_complete = Some(complete);
+        // The first positional parameter of an instance method, a class method or a constructor is its receiver.
+        // The collector states it, so that no later step reads a parameter name as a receiver.
+        let has_receiver = matches!(
+            method,
+            Some(
+                archkeel_facts::vocab::MethodKind::Instance
+                    | archkeel_facts::vocab::MethodKind::Class
+                    | archkeel_facts::vocab::MethodKind::Constructor
+            )
+        );
+        if let (true, Some(Value::String(name))) = (has_receiver, map.remove("receiver_parameter"))
+        {
+            data.receiver_parameter = archkeel_facts::nullable::Nullable::Value(name);
+        }
         if let Some(decorator) = node.decorator_list.first() {
             if let Expr::Name(name) = &decorator.expression {
                 data.decorators = vec![name.id.to_string()];

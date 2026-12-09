@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "model",
+  "responsibilities": [
+    "Define the Studio model and story data."
+  ],
+  "forbidden_responsibilities": [
+    "Decide architecture rules or collect source facts."
+  ],
+  "layer": "foundation",
+  "modules": [
+    "studio.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
+    "studio.studio.src.model.story_x2d_model_x2e_ts",
+    "studio.studio.src.model.studio_x2d_model_x2e_ts",
+    "studio.studio.src.model.type_x2d_shape_x2e_ts",
+    "studio.studio.src.model.verification_x2d_model_x2e_ts"
+  ]
+}

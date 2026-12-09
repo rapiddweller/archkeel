@@ -62,7 +62,7 @@ def _search_and_choose(tmp_path: Path, text: str, check: Any) -> None:
         lambda db: populate(db, _topology(), tmp_path),
         "UNKNOWN",
     )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

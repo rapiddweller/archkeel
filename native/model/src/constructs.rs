@@ -29,7 +29,7 @@ pub struct ConstructSite {
 }
 
 /// The construct and symbol inventory of the reply, before contract selection.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Constructs {
     /// The observations read from the reply.
     pub sites: Vec<ConstructSite>,
@@ -59,7 +59,59 @@ impl Work {
     }
 }
 
+/// The strictness of the support of one construct kind: the stricter reading wins when parts of one profile differ.
+/// Unsupported is stricter than Partial, which is stricter than a collector's own decision, which is stricter than
+/// a full reading.
+fn strictness(support: ConstructSupport) -> u8 {
+    match support {
+        ConstructSupport::Unsupported => 3,
+        ConstructSupport::Partial => 2,
+        ConstructSupport::Decided => 1,
+        ConstructSupport::Supported => 0,
+    }
+}
+
+/// Record the support of a kind; a kind that is already recorded keeps the stricter of the two supports.
+fn keep_stricter(
+    held: &mut Vec<(String, ConstructSupport)>,
+    kind: String,
+    support: ConstructSupport,
+) {
+    match held.iter_mut().find(|(known, _)| *known == kind) {
+        Some((_, current)) => {
+            if strictness(support) > strictness(*current) {
+                *current = support;
+            }
+        }
+        None => held.push((kind, support)),
+    }
+}
+
 impl Constructs {
+    /// The construct evidence of the parts of one profile, united. The observations are keyed by module, and module
+    /// names are unique across parts (`distinct_modules`), so the lists are concatenated. A kind that the parts support
+    /// differently takes the stricter support; each measured flag holds only when every part measured; the first limit
+    /// in part order stays, since any limit stops an inventory.
+    pub(crate) fn joined(parts: Vec<Constructs>) -> Self {
+        let mut joined = Constructs {
+            constructs_measured: true,
+            signals_measured: true,
+            ..Constructs::default()
+        };
+        for part in parts {
+            joined.sites.extend(part.sites);
+            joined.unseen.extend(part.unseen);
+            joined.symbols.extend(part.symbols);
+            for (kind, support) in part.capabilities {
+                keep_stricter(&mut joined.capabilities, kind, support);
+            }
+            joined.constructs_measured &= part.constructs_measured;
+            joined.signals_measured &= part.signals_measured;
+            joined.limit = joined.limit.take().or(part.limit);
+        }
+        joined
+    }
+
     pub(crate) fn derive(facts: &Facts) -> Self {
         let mut found = Self::default();
         found.limit = found.collect(facts, Work(4_000_000)).err();

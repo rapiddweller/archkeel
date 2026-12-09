@@ -62,9 +62,6 @@ fn holds(component: &Component, selector: &str) -> bool {
         .exact_modules()
         .iter()
         .any(|module| in_scope(module.as_text(), selector))
-        || component.packages().iter().any(|package| {
-            in_scope(package.as_text(), selector) || in_scope(selector, package.as_text())
-        })
 }
 
 fn ids<'c>(components: impl Iterator<Item = &'c Component>) -> Vec<String> {
@@ -89,20 +86,13 @@ pub fn shape(contract: &Contract, rule: &Rule) -> Shape {
     let (direction, source, target) = match rule {
         Rule::ForbiddenDependency(rule) => {
             let components = contract.components();
-            let [from, to] = dependency_sides(rule, components);
+            let [from, to] = dependency_sides(rule);
             let side = |selection: &crate::selection::Selection<'_>| {
                 ids(components.iter().filter(|component| {
                     component
-                        .packages()
+                        .exact_modules()
                         .iter()
-                        .map(|package| package.as_text())
-                        .chain(
-                            component
-                                .exact_modules()
-                                .iter()
-                                .map(|module| module.as_text()),
-                        )
-                        .any(|name| selection.matches(name))
+                        .any(|module| selection.matches(module.as_text()))
                 }))
             };
             (Direction::Forbids, side(&from), side(&to))

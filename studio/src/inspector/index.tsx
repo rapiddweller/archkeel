@@ -1,6 +1,6 @@
 import "./inspector.css";
-import type { InspectorProps } from "../app/contracts.js";
-import { errorType } from "../type-shape.js";
+import type { InspectorProps } from "../workspace/contracts.js";
+import { errorType } from "../model/type-shape.js";
 import { Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
@@ -29,7 +29,7 @@ export function Inspector({
     <header>
       <strong>{entity ? `«${entity.kind}»` : bundle ? bundle.kind : edge ? edge.kind : item && classifierLabel(item)}</strong>
       <h2>{entity ? entity.qualified_name : bundle ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}` :
-        edge ? `${edge.source_name ?? edge.source} → ${edge.target_name ?? edge.target ?? "unresolved"}` : item?.display_name ?? item?.name}</h2>
+        edge ? `${edge.source_display_name ?? edge.source_name ?? edge.source} → ${edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved"}` : item?.display_name ?? item?.name}</h2>
     </header>
     {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
       <button type="button" onClick={() => onSelectEntity(null)}>Close</button>

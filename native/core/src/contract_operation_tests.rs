@@ -144,7 +144,7 @@ fn contract_returns_declared_architecture_for_a_folder_without_code_or_configura
         root.0.file_name().unwrap().to_str().unwrap()
     );
     assert_eq!(result["components"][1]["parent"], "shop");
-    assert_eq!(result["components"][1]["name"], "payment-folder");
+    assert_eq!(result["components"][1]["name"], "payments");
     assert_eq!(result["components"][1]["is_planned"], true);
     assert_eq!(result["components"][1]["planned"], json!(["shop.payments"]));
     assert_eq!(result["requires"][0]["target"], "payments");
@@ -165,4 +165,32 @@ fn contract_refusal_does_not_return_partial_components() {
     assert_eq!(duplicate["components"], json!([]));
     assert_eq!(duplicate["issues"][0]["kind"], "duplicate_id");
     assert_eq!(duplicate["issues"][0]["path"], "other/.archkeel.json");
+}
+
+/// A retired contract is refused by the real Core, and the refusal names the retired generation.
+#[test]
+fn a_retired_contract_is_refused_by_its_name() {
+    let marker_5 = folder("retired-marker-5");
+    let mut retired = node("shop");
+    retired["schema"] = json!("archkeel-contract-5");
+    put(&marker_5.0, &retired);
+    let flat = folder("retired-flat");
+    let flat_file = json!({"schema_version": "3.26.0", "components": [], "rules": []});
+    put(&flat.0, &flat_file);
+    for (root, retired_name) in [
+        (&marker_5.0, "\"archkeel-contract-5\" was removed in 5.0"),
+        (
+            &flat.0,
+            "flat contract format (`schema_version`) was removed in 5.0",
+        ),
+    ] {
+        let response = read(root);
+        assert_eq!(response["outcome"], "refused", "{response}");
+        assert!(response["contract"].is_null());
+        assert!(response["documents"].is_null());
+        let message = response["issues"][0]["message"].as_str().unwrap();
+        assert!(message.contains(retired_name), "{message}");
+        assert!(message.contains("RETIRED FORMAT"), "{message}");
+        assert!(message.contains("archkeel init"), "{message}");
+    }
 }

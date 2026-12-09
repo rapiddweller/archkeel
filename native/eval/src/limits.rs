@@ -30,20 +30,11 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{BudgetName, Component, Contract, LayerOrder, Rule};
+use archkeel_contract::{Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
 use crate::selection::layer_components;
-use archkeel_model::Graph;
-
-/// The measurement budgets that no store-accepted profile measures (`unmeasured`). A baseline that
-/// compares one in the run decides it (`Settings::with_compared_budgets`, AD-1090).
-const UNMEASURED: &[BudgetName] = &[
-    BudgetName::PrivateCrossings,
-    BudgetName::TypingPositions,
-    BudgetName::CallsUnresolved,
-    BudgetName::UntypedPrivateAccesses,
-];
+use archkeel_model::{Graph, Model};
 
 /// A part of the contract that a profile limit can hold back.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,13 +47,8 @@ pub(crate) enum Limit {
 
 /// The profile limits that hold the run and no rule (AD-644), in the order of
 /// `profile_failures`: a symbol entry of a component (a rule that reads it is held by
-/// `rule_limit`), and a declaration that no rule reads. The core decides no declaration, so each
-/// one keeps the run UNKNOWN.
-pub(crate) fn run_limits(
-    contract: &Contract,
-    graph: &Graph,
-    compared: &[BudgetName],
-) -> Vec<Limit> {
+/// `rule_limit`). No declaration is left that no rule reads (AD-3431).
+pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
     let symbols = |subject: &str| symbol_limit(graph, subject);
     let mut found = Vec::new();
     for component in contract.components() {
@@ -71,51 +57,106 @@ pub(crate) fn run_limits(
             found.extend(symbols(id));
         }
     }
-    if let Some(declarations) = contract.declarations() {
-        let declared = [
-            (
-                "facade_budgets",
-                declarations
-                    .facade_budgets()
-                    .iter()
-                    .flatten()
-                    .next()
-                    .is_some(),
-            ),
-            (
-                "coupling_budgets",
-                declarations
-                    .coupling_budgets()
-                    .iter()
-                    .flatten()
-                    .next()
-                    .is_some(),
-            ),
-        ];
-        for (name, _) in declared.iter().filter(|(_, declared)| *declared) {
-            found.push(Limit::Certain(format!("declarations.{name}")));
-        }
-        for budget in declarations.measurement_budgets() {
-            if UNMEASURED.contains(budget.name()) && !compared.contains(budget.name()) {
-                found.push(Limit::Certain(format!(
-                    "declarations.measurement_budgets.{}",
-                    budget.name().word()
-                )));
-            }
-        }
-    }
     found
 }
 
 /// The profile limits that hold one rule: its own capability and any symbol capability it reads.
-pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<Limit> {
-    let mut limits = own_limit(rule, graph);
-    limits.extend(
-        symbol_readers(contract, rule)
-            .into_iter()
-            .filter_map(|subject| symbol_limit(graph, &subject)),
-    );
+pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
+    let contract = model.contract();
+    let mut limits = Vec::new();
+    for evidence in rule_evidence(model, rule) {
+        let mut found = own_limit(rule, evidence);
+        found.extend(
+            symbol_readers(contract, rule)
+                .into_iter()
+                .filter_map(|subject| symbol_limit(evidence, &subject)),
+        );
+        for limit in found {
+            if !limits.contains(&limit) {
+                limits.push(limit);
+            }
+        }
+    }
     limits
+}
+
+/// The graph of each profile that the rule reads: the profiles of the modules in the rule's
+/// subject scope, empty for contract-only or git-file-size rules, else every profile.
+///
+/// Never narrow `ExternalDependencyScope` to `allowed_sources` or `exact_sources`: unauthorized
+/// dependencies outside them must still be detected across the complete subject scope.
+pub(crate) fn rule_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph> {
+    let graph = model.graph();
+    match rule {
+        Rule::FileSize(_) | Rule::LayerOrder(_) => Vec::new(),
+        Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
+            graph.evidence_under(rule.source().as_text())
+        }
+        Rule::ForbiddenConstruct(rule) => graph.evidence_under(rule.source().as_text()),
+        Rule::UnusedPublic(rule) => graph.evidence_under(rule.source().as_text()),
+        Rule::RootLayout(rule) => graph.evidence_under(rule.root().as_text()),
+        Rule::SiblingIsolation(rule) => {
+            evidence_under_all(graph, rule.members().iter().map(|member| member.as_text()))
+        }
+        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+            graph.evidence_under(rule.source().as_text())
+        }
+        Rule::NoComponentCycles(rule) => cycle_evidence(model, rule),
+        Rule::ForbiddenDependency(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteRequires(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SignatureConformity(_) => graph.evidence_all(),
+    }
+}
+
+fn cycle_evidence<'g>(
+    model: &'g Model,
+    rule: &archkeel_contract::NoComponentCycles,
+) -> Vec<&'g Graph> {
+    let graph = model.graph();
+    let Some(labels) = rule.components() else {
+        return graph.evidence_all();
+    };
+    if !graph.is_mixed() {
+        return vec![graph];
+    }
+    let mut prefixes = Vec::new();
+    for (_, component) in model.components().iter() {
+        if !labels.contains(component.label()) {
+            continue;
+        }
+        let exact = component.exact_modules();
+        if exact.is_empty() {
+            return graph.evidence_all();
+        }
+        prefixes.extend(exact.iter().map(|entry| entry.as_text()));
+    }
+    evidence_under_all(graph, prefixes)
+}
+
+fn evidence_under_all<'g, 'p>(
+    graph: &'g Graph,
+    prefixes: impl IntoIterator<Item = &'p str>,
+) -> Vec<&'g Graph> {
+    if !graph.is_mixed() {
+        return vec![graph];
+    }
+    let mut found: Vec<&'g Graph> = Vec::new();
+    let mut any = false;
+    for prefix in prefixes {
+        any = true;
+        for evidence in graph.evidence_under(prefix) {
+            if found.iter().all(|known| !std::ptr::eq(*known, evidence)) {
+                found.push(evidence);
+            }
+        }
+    }
+    if !any || found.is_empty() {
+        graph.evidence_all()
+    } else {
+        found
+    }
 }
 
 /// A limit of a store-accepted profile for one rule. A stated unsupported feature is not a limit
@@ -160,6 +201,7 @@ fn reads(rule: &Rule) -> Reads {
         Rule::CompleteRequires(_) => Reads::Ports,
         Rule::UnusedPublic(_) => Reads::Published,
         Rule::FileSize(_)
+        | Rule::SignatureConformity(_)
         | Rule::ForbiddenDependency(_)
         | Rule::ExternalDependencyScope(_)
         | Rule::CompleteAssignment(_)
@@ -230,11 +272,21 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
 }
 
 /// The subjects held when the linked collector cannot supply dependency symbols (AD-500).
-pub(crate) fn stated_holds(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<String> {
-    graph
-        .observed()
-        .profile_limits()
-        .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated))
+pub(crate) fn stated_holds(model: &Model, rule: &Rule) -> Vec<String> {
+    let contract = model.contract();
+    let mut held: Vec<String> = Vec::new();
+    for evidence in rule_evidence(model, rule) {
+        let stated = evidence
+            .observed()
+            .profile_limits()
+            .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated));
+        for subject in stated {
+            if !held.contains(&subject) {
+                held.push(subject);
+            }
+        }
+    }
+    held
 }
 
 /// `stated_holds` for the statements of one linked collector.

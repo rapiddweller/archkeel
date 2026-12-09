@@ -6,17 +6,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::budgets::check_interface_budgets;
 use crate::canonical::canonical_digest;
 use crate::contract::{check_rule_components, rule_declaration_ids};
-use crate::declarations::budgets;
 use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
-use crate::model::{Component, ContractDigest, InsidePath, ItemId};
-use crate::node::{NODE_FEATURES, NODE_FILE};
-use crate::node6_bridge::{grants, provisional, surface, Provisional, Surface};
+use crate::model::{Component, ContractDigest, ItemId};
+use crate::node::NODE_FILE;
 use crate::node6_parse::{parse_node6, Node6};
+use crate::node6_projection::{grants, project, surface, NodeRead, Surface};
 use crate::node6_semantic::{check, holds, parts, Entry};
 use crate::policy::reference::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
@@ -41,6 +39,8 @@ struct LocatedComponent {
 
 /// Read and validate a directory contract tree. The revision covers only the node files read.
 pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree, TreeError> {
+    #[cfg(feature = "test-parse-count")]
+    crate::contract::count_assembly();
     let bytes = reader
         .read(NODE_FILE)
         .map_err(|failure| read_error(NODE_FILE, failure))?
@@ -57,7 +57,8 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         String::new(),
     );
     let mut nodes = vec![located];
-    walk(reader, &mut nodes, &mut v6)?;
+    let excluded = excluded(&v6);
+    let skipped = walk(reader, &mut nodes, &mut v6, &excluded)?;
     resolve_v6(&mut nodes, &v6)?;
     let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
     check_references(&nodes, &root_ids)?;
@@ -68,8 +69,6 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .collect();
     let mounts = mounts(&mut nodes);
     let root = Contract {
-        version: NODE_FEATURES,
-        schema: None,
         components: nodes
             .into_iter()
             .take(1)
@@ -78,7 +77,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         rules: root.rules,
         declarations: root.declarations,
         digest,
-        mount: None,
+        signatures: Vec::new(),
     };
     let mut paths = provenance_paths(&root);
     paths.extend(files.keys().cloned());
@@ -94,11 +93,15 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     tree.holds = holds(&entries);
-    tree.documents = Some(
-        v6.into_iter()
-            .map(|(file, _, document)| (file, document))
-            .collect(),
-    );
+    tree.signatures = crate::node6_signatures::declared(&entries);
+    // The contract that Eval reads carries them, so the Model can relate them.
+    tree.comparison.signatures.clone_from(&tree.signatures);
+    tree.excluded = excluded.into_iter().collect();
+    tree.skipped_node_files = skipped;
+    tree.documents = v6
+        .into_iter()
+        .map(|(file, _, document)| (file, document))
+        .collect();
     Ok(tree)
 }
 
@@ -106,10 +109,12 @@ fn walk(
     reader: &impl TreeReader,
     nodes: &mut Vec<LocatedComponent>,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
-) -> Result<(), TreeError> {
+    excluded: &BTreeSet<String>,
+) -> Result<usize, TreeError> {
     let mut pending = Vec::new();
+    let mut skipped = 0;
     if let Some(root) = nodes.first() {
-        enqueue(reader, &mut pending, "", &root.key, 1)?;
+        skipped += enqueue(reader, &mut pending, "", &root.key, 1, excluded)?;
     }
     while let Some(mut dir) = pending.pop() {
         let file = format!("{}/{NODE_FILE}", dir.path);
@@ -127,9 +132,16 @@ fn walk(
             dir.owner = located.key.clone();
             nodes.push(located);
         }
-        enqueue(reader, &mut pending, &dir.path, &dir.owner, dir.depth + 1)?;
+        skipped += enqueue(
+            reader,
+            &mut pending,
+            &dir.path,
+            &dir.owner,
+            dir.depth + 1,
+            excluded,
+        )?;
     }
-    Ok(())
+    Ok(skipped)
 }
 
 /// Read one marker-6 node. It is kept for the semantic checks and read as a component with its grants still
@@ -139,9 +151,9 @@ fn parse_node(
     root: bool,
     file: &str,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
-) -> Result<Provisional, ParseError> {
+) -> Result<NodeRead, ParseError> {
     let node = parse_node6(bytes, root)?;
-    let read = provisional(&node)?;
+    let read = project(&node)?;
     // The document is the typed node, serialized: the normalized form of what the reader accepted.
     let document = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
     v6.push((file.to_owned(), node, document));
@@ -199,12 +211,23 @@ fn enqueue(
     parent: &str,
     owner: &str,
     depth: usize,
-) -> Result<(), TreeError> {
+    excluded: &BTreeSet<String>,
+) -> Result<usize, TreeError> {
     let mut children = reader
         .child_dirs(parent)
         .map_err(|failure| read_error(parent, failure))?;
     children.sort_unstable();
     children.dedup();
+    let mut skipped = 0;
+    let mut kept = Vec::with_capacity(children.len());
+    for path in children {
+        if excluded.contains(&path) {
+            skipped += usize::from(excluded_node(reader, &path)?);
+        } else {
+            kept.push(path);
+        }
+    }
+    let children = kept;
     for path in children.into_iter().rev() {
         if !is_direct_child(parent, &path) {
             return Err(read_error(&path, ReadFailure::Escape));
@@ -218,7 +241,50 @@ fn enqueue(
             owner: owner.to_owned(),
         });
     }
-    Ok(())
+    Ok(skipped)
+}
+
+/// Whether an excluded directory holds a node file that the walk skips. A FOREIGN root contract (a fixture, a
+/// golden repository) is skipped and counted; a child node of THIS tree is a component boundary, and the run
+/// is refused by its name: an exclude must never remove architecture. An unreadable node is refused too.
+fn excluded_node(reader: &impl TreeReader, directory: &str) -> Result<bool, TreeError> {
+    let file = format!("{directory}/{NODE_FILE}");
+    let Some(bytes) = reader
+        .read(&file)
+        .map_err(|failure| read_error(&file, failure))?
+    else {
+        return Ok(false);
+    };
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let foreign = value.as_object().is_some_and(|object| {
+        ["rules", "declarations", "scan"]
+            .iter()
+            .any(|key| object.contains_key(*key))
+    });
+    if foreign {
+        return Ok(true);
+    }
+    let id = value["id"]
+        .as_str()
+        .unwrap_or("(unreadable node)")
+        .to_owned();
+    Err(TreeError::ExcludeHidesComponent {
+        path: directory.to_owned(),
+        id,
+    })
+}
+
+/// The directories that the root `scan.exclude` takes out of the node walk. The code scan does not read this list.
+fn excluded(v6: &[(String, Node6, serde_json::Value)]) -> BTreeSet<String> {
+    match v6.first() {
+        Some((_, Node6::Root(root), _)) => root
+            .scan
+            .iter()
+            .filter_map(|scan| scan.exclude.as_ref())
+            .flat_map(|paths| paths.0.iter().map(|path| path.as_str().to_owned()))
+            .collect(),
+        _ => BTreeSet::new(),
+    }
 }
 
 fn is_direct_child(parent: &str, path: &str) -> bool {
@@ -281,33 +347,15 @@ fn check_policy(contract: &Contract) -> Parsed<()> {
     let rules = &contract.rules;
     let declarations = contract.declarations.as_ref();
     check_rule_components(components, rules)?;
-    let (facades, pairs) = declarations.map(budgets).unwrap_or_default();
-    check_interface_budgets(components, rules, facades, pairs)?;
     if let Some(declarations) = declarations {
         if let Some(target) = &declarations.uml {
-            check_declared_graph(
-                components,
-                rules,
-                declarations,
-                target,
-                crate::graph::ComponentOrigin::Directory,
-            )?;
+            check_declared_graph(components, rules, declarations, target)?;
         }
     }
     Ok(())
 }
 
 fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
-    let branches: BTreeSet<_> = nodes
-        .iter()
-        .skip(1)
-        .map(|node| node.owner.clone())
-        .collect();
-    for node in nodes.iter_mut() {
-        if branches.contains(node.key.as_str()) {
-            node.component.inside = node.component.path.clone().map(InsidePath);
-        }
-    }
     let mut groups = BTreeMap::<&str, Vec<Component>>::new();
     for node in nodes.iter().skip(1) {
         groups
@@ -321,13 +369,11 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
             let components = groups.remove(node.key.as_str())?;
             let digest = node.digest.clone();
             let contract = Contract {
-                version: NODE_FEATURES,
-                schema: None,
                 components,
                 rules: Vec::new(),
                 declarations: None,
                 digest: digest.clone(),
-                mount: Some(node.key.clone()),
+                signatures: Vec::new(),
             };
             Some(InsideMount {
                 parent: node.component.clone(),
@@ -362,6 +408,9 @@ fn node_error(path: &str, error: ParseError) -> TreeError {
 #[path = "directory_tree_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "directory_tree_exclude_tests.rs"]
+mod exclude_tests;
 #[cfg(test)]
 #[path = "directory_tree6_tests.rs"]
 mod tests6;

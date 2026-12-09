@@ -18,12 +18,8 @@
 #[macro_use]
 mod macros;
 mod catalog;
-pub use catalog::{
-    declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
-};
-mod budgets;
+pub use catalog::{declaration_forms, rule_forms, DeclarationForm, RuleForm};
 mod canonical;
-mod component;
 mod construct;
 mod contract;
 mod declarations;
@@ -44,9 +40,10 @@ mod model_uml;
 mod names;
 mod node;
 mod node6;
-mod node6_bridge;
 mod node6_names;
 mod node6_parse;
+mod node6_projection;
+mod node6_references;
 mod node6_rules;
 #[cfg_attr(
     not(test),
@@ -57,8 +54,11 @@ mod node6_rules;
 )]
 mod node6_schema;
 mod node6_semantic;
+mod node6_signatures;
 pub use node6_parse::NODE6_SCHEMA;
+pub use node6_projection::SIGNATURE_CAPABILITY;
 pub use node6_semantic::Hold;
+pub use node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
 #[cfg(test)]
 mod node6_tests;
 mod node_parse;
@@ -77,44 +77,40 @@ mod removed;
 mod rule;
 mod rules;
 mod scan_scope;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 pub use scan_scope::ScanScope;
 mod structure;
 mod trojan_horse_reach;
 mod uml;
 mod uml_merge;
 mod unused_public;
-mod version;
 /// The typed declaration of a reviewed set of runtime windows.
 pub mod window_patterns;
 mod words;
 
 pub use canonical::canonical_bytes;
-#[cfg(test)]
-pub(crate) use canonical::canonical_digest;
-pub use contract::parse;
 #[cfg(feature = "test-parse-count")]
 pub use contract::parse_count;
-pub use document::{declared_premise_id, declared_premises, Contract, ParsedContract};
+pub use document::{declared_premise_id, declared_premises, Contract};
 pub use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;
 pub use model::{
     CompleteRequires, Component, ComponentLabel, CycleLevel, DecidedBy, ExternalDependencyScope,
     ForbiddenDependency, InterfaceBoundary, ItemId, LayerOrder, Lifecycle, NoComponentCycles,
-    Package, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation, SourceRule,
-    TargetKind,
+    Package, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation, SignatureConformity,
+    SourceRule, TargetKind,
 };
 pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
-pub use model_declarations::BudgetName;
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
-pub use node::{FieldPresence, NodeField, NodeObject, ProjectionStatus, NODE_FIELDS, NODE_SCHEMA};
+pub use node::FieldPresence;
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
 pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
-pub use version::ContractVersion;

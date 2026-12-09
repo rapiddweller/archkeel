@@ -13,7 +13,8 @@ use archkeel_model::{Input, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use super::check;
-use crate::contract::{answer, ContractInput};
+use crate::contract::load;
+use crate::engine::tests::nodes_of;
 use crate::provenance::Documents;
 use crate::scan::tests::{fixture_repository, request};
 
@@ -22,7 +23,7 @@ const PAGE: &str = "# Page\n<!-- archkeel-component-graph -->\n```mermaid\nflowc
 #[test]
 fn construct_hygiene_and_the_ruling_share_each_assessment() {
     let root = fixture_repository("construct-once", "S-python-open-contract");
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["rules"] = json!([("NO-ASSERT", "assert"), ("NO-SETATTR", "setattr")].map(
         |(id, construct)| rule(
@@ -56,17 +57,6 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
     assert!(unused[0].contains("/rules/0/allowed_sources/0:NO-ASSERT"));
 }
 
-fn component(label: &str, requires: &[&str]) -> Value {
-    let entries: Vec<Value> = requires
-        .iter()
-        .map(|target| json!({"component": target, "rationale": "Load the orders.", "through": []}))
-        .collect();
-    json!({"id": format!("C-{label}"), "label": label,
-           "packages": [format!("app.{label}")], "responsibilities": ["Own it."],
-           "forbidden_responsibilities": [], "provenance": ["d.md"], "decided_by": "architect",
-           "requires": entries})
-}
-
 fn rule(id: &str, kind: &str, extra: Value) -> Value {
     let mut item = json!({"id": id, "kind": kind, "rationale": "Keep the layers apart.",
                           "provenance": ["d.md"], "decided_by": "architect"});
@@ -76,25 +66,26 @@ fn rule(id: &str, kind: &str, extra: Value) -> Value {
     item
 }
 
-fn bytes(components: Vec<Value>, rules: Vec<Value>, declarations: Option<Value>) -> Vec<u8> {
-    let mut value = json!({"schema_version": "3.14.0", "components": components, "rules": rules});
-    if let (Some(map), Some(declarations)) = (value.as_object_mut(), declarations) {
-        map.insert("declarations".to_owned(), declarations);
+/// A tree of one root node with the `rules` and the `declarations`.
+fn tree(rules: Vec<Value>, declarations: Option<Value>) -> crate::engine::tests::Nodes {
+    let mut root = archkeel_contract::testing::node("app");
+    root["rules"] = json!(rules);
+    if let Some(declarations) = declarations {
+        root["declarations"] = declarations;
     }
-    serde_json::to_vec(&value).unwrap_or_default()
+    nodes_of(&[("", root)])
 }
 
-fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
-    let usable = answer(ContractInput::root(bytes)).1;
+fn hygiene(nodes: crate::engine::tests::Nodes, documents: &Documents) -> super::Found {
+    let usable = load(nodes).ok();
     let missing = Reason::MissingInput(Input::Reply);
     check(
         documents,
         usable.as_ref(),
         Err(missing),
-        "app",
+        &["app".to_owned()],
         &[],
-        "architecture-contract.json",
-        false,
+        ".archkeel.json",
     )
 }
 
@@ -102,18 +93,22 @@ fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
 fn a_clean_contract_adds_nothing() {
     let documents = Documents::of(&[("d.md", Some(PAGE))]);
     let rules = vec![rule("R", "complete_requires", json!({}))];
-    let found = hygiene(bytes(vec![component("a", &[])], rules, None), &documents);
-    assert!(found.rules.is_empty(), "{found:?}");
+    let found = hygiene(tree(rules, None), &documents);
+    // A directory contract reads the public owners from the model; this run has none, so the family is named.
+    let gaps: BTreeSet<&str> = found.rules.keys().map(String::as_str).collect();
+    assert_eq!(
+        gaps,
+        BTreeSet::from(["hygiene:reference:.archkeel.json"]),
+        "{found:?}"
+    );
 }
 
 #[test]
 fn an_unread_document_holds_the_provenance_check() {
     let documents = Documents::of(&[("d.md", None)]);
-    let found = hygiene(
-        bytes(vec![component("a", &[])], Vec::new(), None),
-        &documents,
-    );
-    let reason = &found.rules["hygiene:provenance:architecture-contract.json"];
+    let rules = vec![rule("R", "complete_requires", json!({}))];
+    let found = hygiene(tree(rules, None), &documents);
+    let reason = &found.rules["hygiene:provenance:.archkeel.json"];
     assert_eq!(
         archkeel_model::gap_kind(reason),
         GapKind::ReferenceProvenance
@@ -130,17 +125,14 @@ fn an_interface_rule_and_a_compat_declaration_name_their_families() {
     ];
     let compat = json!({"compat": [{"module": "app.a.old", "target": "app.a.new",
                                     "lifetime": "migration"}]});
-    let found = hygiene(
-        bytes(vec![component("a", &[])], rules, Some(compat)),
-        &documents,
-    );
+    let found = hygiene(tree(rules, Some(compat)), &documents);
     let gaps: BTreeSet<&str> = found.rules.keys().map(String::as_str).collect();
     assert!(
-        gaps.contains("hygiene:interface:architecture-contract.json"),
+        gaps.contains("hygiene:interface:.archkeel.json"),
         "{gaps:?}"
     );
     assert!(
-        gaps.contains("hygiene:compatibility:architecture-contract.json"),
+        gaps.contains("hygiene:compatibility:.archkeel.json"),
         "{gaps:?}"
     );
     assert!(found
@@ -150,8 +142,8 @@ fn an_interface_rule_and_a_compat_declaration_name_their_families() {
 }
 
 #[test]
-fn provenance_text_normalizes_newlines_and_refuses_invalid_utf8() {
-    assert_eq!(super::text(b"a\r\nb\rc\n").as_deref(), Some("a\nb\nc\n"));
+fn provenance_text_refuses_invalid_utf8() {
+    assert_eq!(super::text(b"a\r\nb"), Some("a\r\nb"));
     assert_eq!(super::text(&[0xff, 0xfe]), None);
 }
 

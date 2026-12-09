@@ -276,7 +276,7 @@ pub(crate) struct Split {
 }
 
 /// One fixed runtime load, whether or not its target resolves to a graph edge.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FixedRuntimeLoad {
     /// The import fact that records the fixed target.
     pub import_fact_id: String,
@@ -289,7 +289,7 @@ pub struct FixedRuntimeLoad {
 }
 
 /// The names of a reply that the `target_symbol` judgement reads.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Names {
     /// Each name that a record binds under another name (`use a::Profile as Lang`), in any
     /// record of the reply: a macro body and an unresolved import too (AD-668).
@@ -299,6 +299,12 @@ pub(crate) struct Names {
 }
 
 impl Names {
+    /// The names of another part of a joined system.
+    pub(crate) fn extend(&mut self, other: Names) {
+        self.renamed.extend(other.renamed);
+        self.declared.extend(other.declared);
+    }
+
     /// True when a record binds `symbol` under another name (AD-668).
     pub(crate) fn renamed(&self, symbol: &str) -> bool {
         self.renamed.contains(symbol)
@@ -466,7 +472,7 @@ fn sorted(mut ids: Vec<&str>) -> Vec<String> {
 }
 
 /// The referring site of an unresolved import that no coverage gap names.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct UnresolvedImport {
     /// The identity of the import record.
     pub id: String,

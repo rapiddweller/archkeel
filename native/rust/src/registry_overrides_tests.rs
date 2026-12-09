@@ -69,7 +69,7 @@ fn a_patch_in_a_configuration_changes_the_named_crate_and_a_paths_override_every
 
 #[test]
 fn a_patch_and_a_replace_of_a_manifest_change_the_named_crates() {
-    let text = "[workspace]\n\n[patch.crates-io.serde]\npath = \"s\"\n\n[replace]\n\"serde_derive:1.0.229\" = { path = \"d\" }\n";
+    let text = "[workspace]\n\n[patch.crates-io.serde]\npath = \"s\"\n\n[replace]\n\"serde_derive:1.0.230\" = { path = \"d\" }\n";
     let table = crate::toml::parse(text).expect("the manifest parses");
     let mut found = Overrides::default();
     manifest(&table, &Lines::new("Cargo.toml", text), &mut found);
@@ -77,7 +77,7 @@ fn a_patch_and_a_replace_of_a_manifest_change_the_named_crates() {
     assert_eq!(found.packages["serde"].line, 3);
     assert_eq!(found.packages["serde_derive"].line, 7);
     assert_eq!(
-        package_of_spec("https://github.com/rust-lang/crates.io-index#serde@1.0.229"),
+        package_of_spec("https://github.com/rust-lang/crates.io-index#serde@1.0.230"),
         Some("serde")
     );
     assert_eq!(package_of_spec("https://example.com/x#1.0"), None);

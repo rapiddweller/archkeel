@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { StudioItem } from "../../studio-model.js";
+import type { StudioItem } from "../../model/studio-model.js";
 import { itemName } from "./view-model.js";
 import type { ComponentRef, DependencyLink, InterfaceRef } from "./view-model.js";
 

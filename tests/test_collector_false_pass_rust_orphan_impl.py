@@ -280,8 +280,10 @@ def _modules(requires: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
         ],
         "decided_by": "architect",
     }
+    base = component("base", "base_crate")
+    base["public"] = [*base["public"], "native.base_crate:S"]  # v6: `a` and `b` use the type `S`
     return (
-        component("base", "base_crate"),
+        base,
         root,
         component("a", "app.a", ("base", *requires)),
         component("b", "app.b", ("base",)),
@@ -317,7 +319,7 @@ def test_an_unselected_impl_does_not_create_a_dependency(
     requires: tuple[str, ...],
 ) -> None:
     components = _modules(requires)
-    root = repository(tmp_path, core_binary, BASE_TYPE, components=components, drawn=OBSERVED)
+    root = repository(tmp_path, core_binary, BASE_TYPE, components=components)
     result = validate(root, capsys)
 
     assert statuses(result)["REQUIRES"] == "PASS", claims(result)
@@ -370,6 +372,17 @@ def test_a_dispatch_through_a_factory_needs_its_own_door(
 ) -> None:
     result, verdict = _check(tmp_path, core_binary, capsys, OPEN[name])
 
-    assert verdict == ("PASS" if name in NO_DIRECT_DOOR else "FAIL"), claims(result)
-    if name == "a value of a type of b: dyn":
+    dyn = name == "a value of a type of b: dyn"
+    # A call through `dyn` is a window (AD-2260 rule 3): the rules that read `a` are held by it, so
+    # the rule reads FAIL with its window and never PASS. Red on `release/5.0` with the old PASS.
+    assert verdict == ("PASS" if name in NO_DIRECT_DOOR and not dyn else "FAIL"), claims(result)
+    if dyn:
         assert statuses(result)["WINDOWS-ACCEPTED"] == "FAIL", claims(result)
+        held = {
+            row["blocker"].split(" in ")[0]
+            for page in result["frame"]["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "NO-A-TO-B"
+        }
+        assert any("Virtual" in text for text in held), held
+        assert any("CallbackHandover" in text for text in held), held

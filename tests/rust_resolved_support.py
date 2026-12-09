@@ -145,10 +145,13 @@ def _cargo_run(root: Path) -> str:
 
 
 def assert_runtime_window(frame: dict[str, Any], file: str, line: int) -> None:
+    """The unapproved window is its own finding (AD-2260 rule 9): the row is FAIL and the site is
+    in the inventory of indirect calls. `file` is the module file of the v6 layout (`a/mod.rs`)."""
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert any(
-        row["file"] == file and row["line"] == line for row in frame["windows"]["WINDOWS-ACCEPTED"]
-    ), frame["windows"]
+        row["site"]["file"] == file and row["site"]["line"] == line
+        for row in frame["rust_indirect_calls"]["windows"]
+    ), frame["rust_indirect_calls"]
 
 
 def _hit0_scan(

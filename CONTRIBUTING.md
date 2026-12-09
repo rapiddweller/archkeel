@@ -88,7 +88,7 @@ workflows. A new workflow file needs the approval of the owner in its PR text (A
 
 ## Where things run
 
-Only `publish-gallery` has a condition (it publishes from `main` only). No other job has one, so no other job shows as skipped. Each aggregate runs `always()`: a skipped
+No job has a condition, so no job shows as skipped. Each aggregate runs `always()`: a skipped
 aggregate would count as passed.
 
 | Workflow and job | Runs on | Command to reproduce |
@@ -98,7 +98,6 @@ aggregate would count as passed.
 | CI: Tests: `<area>` | push to `main`, nightly, or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main`, nightly, or by dispatch | `make native-check` |
 | Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `native/` on Windows |
-| Pages: Publish the report gallery | nightly and by dispatch on `main` | `make report-gallery` |
 | CI: All checks passed | push to `main`, nightly, or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
 | Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
@@ -138,20 +137,9 @@ still gives each area its files and matches the Full job matrix. A change to a `
 (`UV`, `TEST_WORKERS`) does not start Full: the nightly run covers it. Full on `main` checks it
 after the merge. Name a new test file so that an area pattern matches it.
 
-The nightly run (03:47 UTC) and a manual dispatch publish the report gallery to GitHub Pages; a push to
-`main` does not ([AD-1420](docs/architecture/decisions/ad-1420-pages-runs-at-night-only.md), [AD-462](docs/architecture/decisions/ad-462-fixture-results-are-pinned-and-the-nightly-run-publishes-a-gallery.md)).
-A release dispatches Pages if the tag still points to `main`.
-The job `publish-gallery` of the workflow `pages.yml` (AD-740; it ran in CI before, and a newer push cancelled it) runs `make report-gallery` and deploys `test-artifacts/gallery`. It is
-not in the needs of `All checks passed`, so a Pages error never fails CI. The Pages source of the
-repository must be set to GitHub Actions. The gallery has two sections: ArchKeel as one system
-(`self/index.html` and its shield endpoint `self/badge.json`; the weakest verdict of the parts of
-`docs/architecture/architecture-system.json`, an interim,
-[AD-522](docs/architecture/decisions/ad-522-archkeel-shows-one-system-verdict-built-from-its-two-self-runs.md)),
-with the reports of the Rust core, Python shell and Studio UI (one HTML file and a
-shield endpoint file for each part), and the fixture table. The README links these paths, so do not rename them. `fixtures/matrix.json` states the intent of each
-run (PASS, FAIL or UNKNOWN) and the issue that blocks it when the core differs; it holds no observed
-count. A test fails when the core gives another status than the intent without a named blocker (AD-1261).
-The Python engine built the older gallery and its Pages workflow (`pages.yml`); AD-432 deleted both.
+`fixtures/matrix.json` states the intent of each run (PASS, FAIL or UNKNOWN) and the issue that blocks it when the core
+differs; it holds no observed count. A test fails when the core gives another status than the intent without a named
+blocker (AD-1261). Studio is the one interactive view of a result; the standalone HTML report and its gallery are gone.
 The Windows wheel job builds and checks the wheel. It also runs the disk-root Rust tests and
 `tests/test_cli_windows_root.py` through the release core. It does not run the full shell suite.
 
@@ -203,9 +191,9 @@ violation has no approval path: fix it. A new class of gaps gets a decision reco
 checked code so the analyzer can see it; fix the instrument (AD-2260 rules 7 and 11). The
 full result is in ignored `test-artifacts/validation-system/result.json`.
 
-The system check holds the Python shell of `src/archkeel` with the contract
-`docs/architecture/target/shell-contract.json` ([shell](docs/architecture/shell.md), AD-478), and the
-Studio UI contract at `studio/architecture-contract.json`. One run scans each part once
+The system check reads the contract tree: the root node `.archkeel.json` and the nodes of the
+Rust core in `native/`, the Python shell in `src/archkeel` ([shell](docs/architecture/shell.md), AD-478)
+and the Studio UI in `studio/`. One run scans each part once
 ([AD-1380](docs/architecture/decisions/ad-1380-the-self-check-scans-each-part-once.md)). To scan
 one part alone, run `archkeel report --config <its configuration>`. The tools have no architecture
 contract.
@@ -220,9 +208,9 @@ contract.
   shared list. Update documents that describe
   the old behaviour. Keep the decision short. The
   [roadmap](docs/roadmap.md) lists open work only.
-- **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into `native/architecture-contract.json`, or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
-- **Keep the contract true.** A new crate or module in `native/` needs a component in
-  `native/architecture-contract.json`, and a new import between components needs a `requires`
+- **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
+- **Keep the contract true.** A new crate or module in `native/` needs a node in
+  `native/<crate>/.archkeel.json`, and a new import between components needs a `requires`
   entry with its reason. A new module in `src/archkeel/` belongs to a component of the shell contract
   (AD-432). Its first docstring or `//!` line names one
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
@@ -249,7 +237,7 @@ contract.
   function can hold 3 nested `if` blocks, and a method 2. Production
   code has no `panic!`, `unreachable!`, `todo!` or `unimplemented!`. A function over a limit carries
   `#[expect(clippy::..., reason = "...")]`; remove it when you fix the function. A new crate or module needs
-  a component in `native/architecture-contract.json`. Do not add a module cycle (the contract
+  a node in the contract tree. Do not add a module cycle (the contract
   rule `NATIVE-NO-MODULE-CYCLES` fails). `make native-report` counts
   indexing, arithmetic and `as` casts that can panic or truncate.
 

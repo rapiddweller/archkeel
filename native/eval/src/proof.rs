@@ -30,19 +30,19 @@ use archkeel_contract::{Component, Contract, Rule};
 use crate::limits::{self, Limit};
 use crate::subjects::{self, Names, Subjects};
 use archkeel_model::{
-    claims, in_scope, Cause, Graph, Held, Model, ModelTree, Part, Producer, Reason,
-    RuntimeObservation,
+    claims, in_scope, Cause, Graph, Model, ModelTree, Part, Producer, Reason, RuntimeObservation,
 };
 
 pub(crate) struct Scope {
     pub(crate) holds: Vec<Reason>,
     pub(crate) unread: Vec<Part>,
+    contract_holds: Vec<Reason>,
 }
 
 impl Scope {
     pub(crate) fn of(model: &Model, tree: Option<&ModelTree>) -> Self {
         let observed = tree.map_or_else(|| model.graph(), ModelTree::observed_graph);
-        state_with(model, tree, observed)
+        state_with(model, observed)
     }
 
     pub(crate) fn rule_holds(&self, layout: bool) -> impl Iterator<Item = &Reason> {
@@ -52,30 +52,64 @@ impl Scope {
             _ => true,
         })
     }
+
+    /// Observation holds for `rule`, scoped to the profile(s) in `limits::rule_evidence`.
+    pub(crate) fn rule_state(
+        &self,
+        model: &Model,
+        rule: &Rule,
+        reads_edges_or_code: bool,
+    ) -> (Vec<Reason>, Vec<Part>) {
+        if !model.graph().is_mixed() && !matches!(rule, Rule::LayerOrder(_)) {
+            return (
+                self.rule_holds(!reads_edges_or_code).cloned().collect(),
+                self.unread.clone(),
+            );
+        }
+        collect_rule_state(model, rule, reads_edges_or_code, &self.contract_holds)
+    }
 }
 
-fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
+fn push_unique<T: PartialEq>(items: &mut Vec<T>, item: T) {
+    if !items.contains(&item) {
+        items.push(item);
+    }
+}
+
+fn collect_rule_state(
+    model: &Model,
+    rule: &Rule,
+    reads_edges_or_code: bool,
+    contract_holds: &[Reason],
+) -> (Vec<Reason>, Vec<Part>) {
     let contract = model.contract();
     let mut holds = Vec::new();
     let mut unread = Vec::new();
-    let mounting = contract
-        .components()
-        .iter()
-        .any(|item| item.inside().is_some());
-    if mounting && tree.is_none() {
-        unread.push(Part::MountedTree);
-    }
-    holds.extend(graph.incomplete().iter().copied().map(Reason::Incomplete));
-    // Keep the aggregate for run coverage (AD-385). Rules read pairs through their own scopes.
-    if tree.is_some_and(|tree| !tree.mounts().is_empty()) {
-        let gaps = graph
-            .observed()
-            .observed_pairs()
-            .filter(|(_, _, id)| !graph.windows().contains_key(*id));
-        if let Some(held) = Held::with_ids(gaps) {
-            holds.push(Cause::PairGaps(held).into());
+    for evidence in limits::rule_evidence(model, rule) {
+        let (ev_holds, ev_unread) = profile_state(contract, evidence);
+        for reason in ev_holds {
+            let unknown_imports = matches!(
+                reason,
+                Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
+            );
+            if reads_edges_or_code || !unknown_imports {
+                push_unique(&mut holds, reason);
+            }
+        }
+        for part in ev_unread {
+            push_unique(&mut unread, part);
         }
     }
+    for reason in contract_holds {
+        push_unique(&mut holds, reason.clone());
+    }
+    (holds, unread)
+}
+
+fn profile_state(contract: &Contract, graph: &Graph) -> (Vec<Reason>, Vec<Part>) {
+    let mut holds = Vec::new();
+    let mut unread = Vec::new();
+    holds.extend(graph.incomplete().iter().copied().map(Reason::Incomplete));
     if graph.observed().git_unknown() {
         holds.push(Cause::WorkTree.into());
     }
@@ -87,30 +121,29 @@ fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
     if graph.settings().producer() != Producer::Trusted {
         holds.push(Cause::Producer.into());
     }
+    holds.extend(split_owner(contract.components(), graph));
+    (holds, unread)
+}
+
+fn state_with(model: &Model, graph: &Graph) -> Scope {
+    let contract = model.contract();
+    let (mut holds, unread) = profile_state(contract, graph);
+    let mut contract_holds = Vec::new();
     // AD-450 review: the reference engine refuses a contract that names a module outside the
     // namespace, so no rule of such a run passes here.
-    holds.extend(
-        outside_namespace(contract, graph.settings().namespace())
+    contract_holds.extend(
+        outside_namespace(contract, graph.settings())
             .into_iter()
             .map(|reference| Cause::OutsideNamespace(reference).into()),
     );
     let all = names(model);
-    holds.extend(rule_failures(contract, &all));
-    holds.extend(split_owner(contract.components(), graph));
-    // `_inside_rule_results`: the clip and the subject check of each mount are coverage failures
-    // of the whole run; the limits of a mount hold what reads them (AD-644).
-    for mount in tree.into_iter().flat_map(ModelTree::mounts) {
-        if let Some(parent) = mount.clipped_parent() {
-            holds.push(Cause::InsideSourceDomain(parent.to_owned()).into());
-        }
-        holds.extend(split_owner(mount.contract().components(), graph));
-        let scoped = names(mount);
-        holds.extend(rule_failures(mount.contract(), &scoped));
+    contract_holds.extend(rule_failures(contract, &all));
+    holds.extend(contract_holds.iter().cloned());
+    Scope {
+        holds,
+        unread,
+        contract_holds,
     }
-    if let Some(parent) = tree.and_then(ModelTree::missing_parent) {
-        unread.push(Part::MountParent(parent.to_owned()));
-    }
-    Scope { holds, unread }
 }
 
 /// Each file without a module of its own whose path module and owner module have other
@@ -146,7 +179,6 @@ fn names(model: &Model) -> Names<'_> {
         .collect();
     let subjects = graph
         .module_rows()
-        .filter(|(id, _)| model.holds(*id))
         .map(|(_, module)| module.name())
         .chain(planned())
         .collect();
@@ -158,11 +190,8 @@ fn names(model: &Model) -> Names<'_> {
             .construct_symbols()
             .iter()
             .filter_map(|(module, name)| {
-                (graph
-                    .module_rows()
-                    .any(|(id, row)| model.holds(id) && row.name() == module)
-                    && in_scope(name, module))
-                .then_some(name.as_str())
+                (graph.module_rows().any(|(_, row)| row.name() == module) && in_scope(name, module))
+                    .then_some(name.as_str())
             })
             .collect(),
     }
@@ -172,17 +201,16 @@ fn names(model: &Model) -> Names<'_> {
 /// that the collector states as unsupported and that the rule reads (AD-500). `Scope::complete`
 /// reads it after the state of the scope.
 pub(crate) fn hold_rule(
-    contract: &Contract,
-    graph: &Graph,
+    model: &Model,
     rule: &Rule,
     holds: &mut Vec<Reason>,
     unread: &mut Vec<Part>,
 ) {
-    for limit in limits::rule_limit(contract, rule, graph) {
+    for limit in limits::rule_limit(model, rule) {
         hold(limit, holds, unread);
     }
     holds.extend(
-        limits::stated_holds(contract, rule, graph)
+        limits::stated_holds(model, rule)
             .into_iter()
             .map(|subject| Cause::ProfileLimit(subject).into()),
     );
@@ -195,7 +223,7 @@ pub(crate) fn hold_run(
     holds: &mut Vec<Reason>,
     unread: &mut Vec<Part>,
 ) {
-    for limit in limits::run_limits(contract, graph, graph.settings().compared_budgets()) {
+    for limit in limits::run_limits(contract, graph) {
         hold(limit, holds, unread);
     }
 }
@@ -211,10 +239,10 @@ fn hold(limit: Limit, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
 
 /// Each module reference of a component outside the namespace: a package, an exact module,
 /// a public, planned or `through` entry (the module part before a colon).
-fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
-    if namespace.is_empty() {
-        return Vec::new();
-    }
+pub(crate) fn outside_namespace(
+    contract: &Contract,
+    settings: &archkeel_model::Settings,
+) -> Vec<String> {
     contract
         .components()
         .iter()
@@ -225,9 +253,8 @@ fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
                 .flatten()
                 .flat_map(|required| required.through());
             component
-                .packages()
+                .exact_modules()
                 .iter()
-                .chain(component.exact_modules())
                 .map(|entry| entry.as_text())
                 .chain(component.public().iter().flatten().map(|e| e.as_text()))
                 .chain(component.planned().iter().flatten().map(|e| e.as_text()))
@@ -235,7 +262,7 @@ fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
                 .collect::<Vec<&str>>()
         })
         .map(|entry| entry.split(':').next().unwrap_or(entry))
-        .filter(|module| !in_scope(module, namespace))
+        .filter(|module| !settings.in_namespace(module))
         .map(str::to_owned)
         .collect()
 }
@@ -244,7 +271,6 @@ fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
 /// each `layer_order` rule). The profile limits of
 /// `root_limits` and `inside_limits` hold only what reads them (AD-644, `limits::rule_limit`).
 fn rule_failures(contract: &Contract, names: &Names<'_>) -> Vec<Reason> {
-    let components = contract.components();
     let mut holds = Vec::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
@@ -253,7 +279,7 @@ fn rule_failures(contract: &Contract, names: &Names<'_>) -> Vec<Reason> {
                 holds.push(Cause::LayerMetadata(id.to_owned()).into());
             }
         }
-        if subjects::check(rule, components, names) == Subjects::Missing {
+        if subjects::check(rule, names) == Subjects::Missing {
             holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
         }
     }

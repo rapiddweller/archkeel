@@ -1,0 +1,5 @@
+[scan]
+language = "typescript"
+roots = ["beta/src"]
+namespace = "ub"
+tsconfig = "beta/tsconfig.json"

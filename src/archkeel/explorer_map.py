@@ -11,6 +11,7 @@ from hashlib import sha256
 from threading import Lock
 from typing import NamedTuple, TypeGuard
 
+from .cli.core_words import readable
 from .explorer_elements import _signature_links
 from .explorer_hierarchy import _scoped_module_filter
 from .explorer_layers import _layer_orders
@@ -96,6 +97,10 @@ def _map_edge(body: str) -> _MapEdge:
     value: object = json.loads(body)
     if not _is_map_edge(value):
         raise ValueError("invalid map edge in snapshot")
+    if isinstance(source_name := value.get("source_name"), str):
+        value["source_name"] = readable(source_name)
+    if isinstance(target_name := value.get("target_name"), str):
+        value["target_name"] = readable(target_name)
     return value
 
 
@@ -187,7 +192,7 @@ def _projected(
                 "aggregate": True,
             }
             if isinstance(target_name, str):
-                edge["target_name"] = target_name
+                edge["target_name"] = readable(target_name)
             result.append(edge)
     return result
 
@@ -224,7 +229,7 @@ def _count_calls(layout: _MapLayout, edges: list[_MapEdge]) -> None:
             item = nodes[key]
             item["recorded_calls"] = item.get("recorded_calls", 0) + total
             item["unresolved_calls"] = item.get("unresolved_calls", 0) + unlinked
-            key = item["parent"]
+            key = item.get("layer_group", item["parent"])
 
 
 def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
@@ -242,9 +247,49 @@ def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
             owners,
         )
     )
+    # Only components in scanned parts have a measured 0 count; unscanned parts stay None.
+    scanned_parts: set[str] = set()
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
+        scanned_parts.update(
+            row[0]
+            for row in db.execute(
+                "SELECT DISTINCT json_extract(value,'$.part') FROM frame, "
+                "json_each(document,'$.coverage') WHERE json_extract(value,'$.part') IS NOT NULL"
+            )
+            if isinstance(row[0], str)
+        )
+    scanned_parts.update(
+        row[0]
+        for row in db.execute(
+            "SELECT DISTINCT json_extract(body,'$.part') FROM element "
+            "WHERE kind='module' AND json_extract(body,'$.part') IS NOT NULL"
+        )
+        if isinstance(row[0], str)
+    )
+    owner_parts: dict[str, str] = {}
+    if scanned_parts:
+        for owner, part in db.execute(
+            "WITH RECURSIVE ancestors(owner,id,parent,kind,part) AS ("
+            f"SELECT id,id,parent,kind,json_extract(body,'$.part') FROM element "
+            f"WHERE id IN ({marks}) "
+            "UNION "
+            "SELECT ancestors.owner,element.id,element.parent,element.kind,"
+            "json_extract(element.body,'$.part') FROM ancestors JOIN element "
+            "ON element.id=ancestors.parent WHERE ancestors.kind!='part') "
+            "SELECT owner,coalesce(part, CASE WHEN kind='part' THEN substr(id,6) END) "
+            "FROM ancestors WHERE part IS NOT NULL OR kind='part'",
+            owners,
+        ):
+            if isinstance(owner, str) and isinstance(part, str) and owner not in owner_parts:
+                owner_parts[owner] = part
     for item in items:
         if item["kind"] == "component":
-            item["module_count"] = counts.get(item["id"], 0)
+            if item["id"] in counts:
+                item["module_count"] = counts[item["id"]]
+            elif scanned_parts and owner_parts.get(item["id"]) not in scanned_parts:
+                item["module_count"] = None
+            else:
+                item["module_count"] = 0
 
 
 def _decorate_elements(db: sqlite3.Connection, items: list[_MapNode]) -> None:

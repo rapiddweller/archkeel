@@ -11,11 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, init_discovery
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.cli.core_frame import CoreCommand
-from archkeel.cli.init_draft import SYSTEM
-from tests.test_cli_init import plant
+from tests.plant_project import plant
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
 CRATE = '[package]\nname = "{}"\nversion = "0.1.0"\nedition = "2021"\n'
@@ -95,15 +94,10 @@ def drafted(root: Path) -> set[str]:
     return {name for name in names if (root / name).exists()}
 
 
-@pytest.mark.parametrize("existing_system", [False, True])
 def test_verification_selects_config_without_changing_caller_options(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing_system: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = plant(tmp_path)
-    if existing_system:
-        system = root / SYSTEM
-        system.parent.mkdir(parents=True, exist_ok=True)
-        system.write_text("{}", encoding="utf-8")
     options = Options(command=CoreCommand.VALIDATE, root=root)
     selected: list[tuple[str, str]] = []
 
@@ -113,8 +107,8 @@ def test_verification_selects_config_without_changing_caller_options(
 
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "_scan", scan)
-    assert core_only._decide(options, OutputMode.JSON) == (0 if existing_system else 2)
-    assert selected == ([(SYSTEM, SYSTEM)] if existing_system else [])
+    assert core_only._decide(options, OutputMode.JSON) == 2
+    assert selected == []
     assert options.config == "archkeel.toml"
 
 
@@ -138,22 +132,6 @@ def test_the_json_refusal_has_no_verdict_or_draft(
     assert code == 2 and document["outcome"] == "command_refused"
     assert document["status"] is None
     assert "init" not in document and "frame" not in document
-
-
-def test_an_existing_file_is_never_overwritten(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = plant(tmp_path)
-    contract = root / "architecture-contract.json"
-    contract.write_text('{"mine": true}', encoding="utf-8")
-    code, _ = run(capsys, root, "init", "--text")
-    assert code == 0
-    assert contract.read_text(encoding="utf-8") == '{"mine": true}'
-    assert (root / "archkeel.toml").is_file() and not (root / "docs").exists()
-    config = (root / "archkeel.toml").read_bytes()
-    code, out = run(capsys, root, "validate", "--text")
-    assert (root / "archkeel.toml").read_bytes() == config and "ArchKeel created" not in out
-    assert code == 2
 
 
 @pytest.mark.parametrize("command", ["validate", "report"])
@@ -223,18 +201,6 @@ def test_an_unconfigured_layout_is_refused_with_the_guide(
     assert code == 2 and drafted(root) == set() and "onboarding.md" in text
 
 
-def test_init_prints_text_by_default_and_json_on_request(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = plant(tmp_path)
-    code, text = run(capsys, root, "init")
-    assert code == 0 and text.startswith("Drafted 3 files for python")
-    assert "Components (4): billing, catalog, orders, root" in text and "Guide: " in text
-    (root / "archkeel.toml").unlink()
-    code, out = run(capsys, root, "init", "--json")
-    assert code == 0 and json.loads(out)["files"] == ["archkeel.toml"]
-
-
 def test_a_folder_inside_a_repository_is_not_the_project_of_an_explicit_root(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -246,13 +212,68 @@ def test_a_folder_inside_a_repository_is_not_the_project_of_an_explicit_root(
     assert code == 2 and "init" not in json.loads(out) and drafted(repository) == set()
 
 
-def test_verification_after_explicit_init_reports_the_graph_cycle(
+@pytest.mark.parametrize("command", ["validate", "report"])
+def test_a_configured_project_without_its_root_node_is_refused_and_writes_nothing(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    root = plant(tmp_path)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nnamespace = "shop"\nroots = ["src"]\n',
+        encoding="utf-8",
+    )
+    code, text = run(capsys, root, command, "--json")
+    document = json.loads(text)
+    assert code == 2 and document["outcome"] == "command_refused"
+    assert document["status"] is None and "frame" not in document and "init" not in document
+    assert not (root / ".archkeel.json").exists()
+
+
+def test_init_refuses_a_python_layout_by_name_and_writes_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = plant(tmp_path)
-    write(root, {"src/shop/catalog/back.py": "from shop.billing import pay\n"})
-    subprocess.run([*GIT, "add", "-A"], cwd=root, check=True)
-    subprocess.run([*GIT, "commit", "-qm", "cycle"], cwd=root, check=True)
-    assert run(capsys, root, "init", "--text")[0] == 0
-    code, text = run(capsys, root, "validate", "--text")
-    assert code == 1 and "contract graph cycle" in text, text
+    code, text = run(capsys, root, "init", "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and "Cargo workspace" in refusal["message"]
+    assert drafted(root) == set() and not (root / ".archkeel.json").exists()
+
+
+@pytest.mark.parametrize("flag", ["--preset", "--layers", "--adapters"])
+def test_the_retired_preset_options_are_refused_by_name_and_write_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], flag: str
+) -> None:
+    root = plant(tmp_path)
+    code, text = run(capsys, root, "init", flag, "layered", "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and refusal["kind"] == "invalid_input" and flag in refusal["message"]
+    assert drafted(root) == set() and not (root / ".archkeel.json").exists()
+
+
+@pytest.mark.parametrize("command", ["validate", "report"])
+def test_the_removed_contract_key_is_refused_by_name_and_its_absence_is_fine(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    root = cargo_workspace(tmp_path / "ws")
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    assert core_only.run(["init", "--root", str(root), "--json"]) == 0
+    capsys.readouterr()
+    config = root / "archkeel.toml"
+    assert "contract" not in config.read_text()  # init writes no key
+    code, text = run(capsys, root, command, "--json")
+    assert "scan.contract" not in text  # absent: the run does not complain about it
+    config.write_text(config.read_text() + 'contract = ".archkeel.json"\n')
+    code, text = run(capsys, root, command, "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and refusal["kind"] == "collection_refused"
+    assert "scan.contract was removed" in refusal["message"]
+    assert "the contract tree is found from the root" in refusal["message"]

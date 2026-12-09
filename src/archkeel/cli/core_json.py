@@ -56,6 +56,13 @@ class CoreExecutionError(CoreError):
     """The core exited abnormally. No frame from that execution is valid."""
 
 
+class CoreRefused(CoreError):
+    """The core refused the run and named why: the frame has the outcome `refused` and a reason."""
+
+    def __str__(self) -> str:
+        return self.gap.reason if self.gap is not None else Exception.__str__(self)
+
+
 class CoreStopped(CoreError):
     """The core reports a stopped run without an architecture verdict."""
 
@@ -66,11 +73,14 @@ class RequestMismatch(CoreError):
 
 def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Reject repeated keys in a Core JSON object."""
-    found: dict[str, object] = {}
-    for key, value in pairs:
-        if key in found:
+    found = dict(pairs)
+    if len(found) == len(pairs):
+        return found
+    seen: set[str] = set()
+    for key, _ in pairs:
+        if key in seen:
             raise CoreError(f"the core JSON repeats the key {key!r}")
-        found[key] = value
+        seen.add(key)
     return found
 
 

@@ -73,6 +73,28 @@ pub fn sha256_hex(data: &[u8]) -> String {
         .collect()
 }
 
+/// A SHA-256 over chunks that arrive one at a time: the digest of a whole scan without holding
+/// every chunk in one buffer. `finish_hex` gives the same lowercase hex as `sha256_hex`.
+#[derive(Default)]
+pub struct Sha256Stream(Sha256);
+
+impl Sha256Stream {
+    /// Add the next chunk.
+    pub fn update(&mut self, chunk: &[u8]) {
+        self.0.update(chunk);
+    }
+
+    /// The lowercase hex digest of every chunk, in order.
+    #[must_use]
+    pub fn finish_hex(self) -> String {
+        self.0
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+}
+
 /// `_relative` of the Python decoder: whether a path stays inside the snapshot. It is not
 /// absolute, has no `..` part, no backslash and no colon. It does not test for an empty path, a
 /// `.` part or a NUL: the callers differ there (`module_identity`, the snapshot paths).

@@ -117,7 +117,8 @@ def test_the_gap_of_an_allowed_pair_stays_when_the_edge_closes_a_cycle(
         repository(tmp_path, core_binary, _sources(files), components=components), capsys
     )
 
-    assert _verdict(result, "NO-CYCLES") == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: rustc binds `a -> b`, so the edge is proved and the cycle is a FAIL.
+    assert _verdict(result, "NO-CYCLES") == "FAIL", claims(result)
 
 
 def _calls(name: str, impl: str) -> str:
@@ -159,7 +160,8 @@ def test_pair_gaps_that_may_form_a_cycle_give_no_pass_for_a_cycle_rule(
     rules = (*CRATE_RULES, cycles)
     result = validate(repository(tmp_path, core_binary, _sources(files), rules=rules), capsys)
 
-    assert _verdict(result, "MODULE-CYCLES") == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: each call binds to its impl, so both edges are proved: the cycle is a FAIL.
+    assert _verdict(result, "MODULE-CYCLES") == "FAIL", claims(result)
 
 
 def test_pair_gaps_that_may_form_a_component_cycle_give_no_pass(
@@ -172,31 +174,47 @@ def test_pair_gaps_that_may_form_a_component_cycle_give_no_pass(
         repository(tmp_path, core_binary, _sources(files), components=components), capsys
     )
 
-    assert _verdict(result, "NO-CYCLES") == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: both edges are proved by rustc: the component cycle is a FAIL.
+    assert _verdict(result, "NO-CYCLES") == "FAIL", claims(result)
 
 
+@pytest.mark.parametrize(("closes", "verdict"), [(True, "FAIL"), (False, "PASS")])
 def test_a_known_edge_from_another_module_of_the_component_closes_the_cycle(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    core_binary: Path,
+    capsys: pytest.CaptureFixture[str],
+    closes: bool,
+    verdict: str,
 ) -> None:
-    # Review of #1017: A = {a}, B = {b, e}; each requires the other. The gap a -> b and the known
-    # edge e -> a close a component cycle, although b itself does not reach a.
+    # Review of #1017: A = {a}, B = {b, b::e}; each requires the other. The gap a -> b and the
+    # known edge b::e -> a close a component cycle, although b itself does not reach a. A v6 node
+    # owns one directory, so the second module of B is a child module of b.
+    # Without the call `crate::a::f(s)` in `b::e` no edge closes the cycle: it reads PASS.
+    call = "    crate::a::f(s);\n" if closes else ""
     files = {
-        "lib.rs": LIB + "mod e;\n",
+        "lib.rs": LIB,
         "c.rs": TYPE,
-        "b.rs": IMPL_METHOD["b.rs"],
+        "b.rs": IMPL_METHOD["b.rs"] + "mod e;\n",
         "a.rs": IMPL_METHOD["a.rs"],
-        "e.rs": "pub fn g(s: &crate::c::S) {\n    crate::a::f(s);\n}\n",
+        "b/e.rs": f"pub fn g(s: &crate::c::S) {{\n{call}}}\n",
     }
     base, root, part_a, _, part_c = _modules(("b", "c"), files)
     part_b = component("b", "app.b", ("a", "c"))
-    part_b["packages"] = ["native.app.b", "native.app.e"]
     components = (base, root, part_a, part_b, part_c)
     result = validate(
         repository(tmp_path, core_binary, _sources(files), components=components), capsys
     )
 
-    assert _verdict(result, "NO-CYCLES") != "PASS", claims(result)
-    assert result["status"] != "PASS"
+    assert _verdict(result, "NO-CYCLES") == verdict, claims(result)
+    frame = result["frame"]
+    cited = {
+        (frame["locations"][key]["path"], frame["locations"][key]["line"])
+        for row in frame["details"].get("NO-CYCLES", [])
+        for key in row["evidence"]
+    }
+    # The cycle cites the known edge `b::e -> a` and the gap call `a -> b`.
+    assert (("crates/app/src/b/e.rs", 2) in cited) is closes, cited
+    assert (("crates/app/src/a/mod.rs", 3) in cited) is closes, cited
 
 
 IMPL_PATHS = {

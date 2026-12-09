@@ -3,12 +3,29 @@
 # SPDX-License-Identifier: MIT
 """The unused-public rule reads the component interface, not every public name."""
 
-import json
 from pathlib import Path
+from typing import Any
 
 import pytest
-from corpus_support import commit_tree
-from test_cli_native_python_imports import RULE, project, rows, verdict
+from test_cli_native_python_imports import RULE, edit_json, project, rows, verdict
+
+
+def publish(root: Path, public: list[str]) -> None:
+    """The node `service` publishes each `module:name` entry as an operation, and each entry
+    without a name as a module port. The node `client` publishes nothing."""
+    operations = [
+        {"name": entry.split(":")[1], "binding": entry} for entry in public if ":" in entry
+    ]
+    modules = [entry for entry in public if ":" not in entry]
+
+    def change(node: dict[str, Any]) -> None:
+        node.pop("modules", None)
+        if modules:
+            node["modules"] = modules
+        if operations:
+            node["provides"] = [{"id": "api", "operations": operations}]
+
+    edit_json(root, "src/app/service/.archkeel.json", change)
 
 
 @pytest.mark.parametrize(
@@ -42,13 +59,7 @@ def test_contract_interface_users(
         {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"},
     ]
     root = project(tmp_path, files, contract_rules=rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
-    for component in contract["components"]:
-        component["public"] = public if component["label"] == "service" else []
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    publish(root, public)
     result = verdict(release_core, root)
     assert rows(result)["UNUSED"] == unused
     assert rows(result)["BOUNDARY"] == boundary
@@ -64,13 +75,7 @@ def test_annotated_dictionary_is_a_listed_binding(release_core: Path, tmp_path: 
     }
     rules = [{**RULE, "id": "UNUSED", "kind": "unused_public", "source": "app.service"}]
     root = project(tmp_path, files, contract_rules=rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
-    for component in contract["components"]:
-        component["public"] = ["app.service:CAUSE_FIXES"] if component["label"] == "service" else []
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    publish(root, ["app.service:CAUSE_FIXES"])
     result = verdict(release_core, root)
     assert rows(result)["UNUSED"] == "FAIL"
     assert [row["target"] for row in result["frame"]["details"]["UNUSED"]] == [
@@ -90,14 +95,8 @@ def test_listed_constants_and_reexports_are_stated(release_core: Path, tmp_path:
     }
     rules = [{**RULE, "id": "UNUSED", "kind": "unused_public", "source": "app.service"}]
     root = project(tmp_path, files, contract_rules=rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
     listed = ["app.service:real", "app.service:TABLE", "app.service:TITLE"]
-    for component in contract["components"]:
-        component["public"] = listed if component["label"] == "service" else []
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    publish(root, listed)
     result = verdict(release_core, root)
     assert rows(result)["UNUSED"] == "FAIL"
     found = [row["target"] for row in result["frame"]["details"]["UNUSED"]]

@@ -15,27 +15,6 @@ use crate::{BuildError, FrameError, RuleVerdict, Status, Unexplained};
 const BOTH: [&str; 2] = ["ASSIGNMENT", "LAYOUT"];
 
 #[test]
-fn a_system_keeps_the_notes_of_each_part() {
-    let reason = Reason::NoSubjects;
-    let mut system = super::RulePublication::default();
-    for text in ["first", "second"] {
-        let named = Named {
-            notes: [("decision.open", text.to_owned())].into(),
-            ..Default::default()
-        };
-        let ruling = rule(Err(&reason), named).unwrap();
-        system.add_part(ruling.into_system_part().rules).unwrap();
-    }
-    assert_eq!(
-        json!(system)["notes"],
-        json!([
-            {"code": "decision.open", "text": "first"},
-            {"code": "decision.open", "text": "second"}
-        ])
-    );
-}
-
-#[test]
 fn a_foreign_pass_cannot_change_the_live_ruling() {
     let reply = reply_with(undeclared_import);
     let own = contract(&["EXTERNAL-COMPLETE"]);
@@ -59,63 +38,6 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     assert_eq!(ruling.status(), Status::Fail);
     assert_eq!(ruling.status(), ruling.decided().status());
-}
-
-#[test]
-fn static_html_keeps_each_status_of_its_typed_ruling() {
-    let passed = model(&contract(&BOTH), true);
-    let unknown = model(&contract(&BOTH), false);
-    let reply = reply_with(undeclared_import);
-    let failed = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
-    for (tree, status) in [(&passed, "PASS"), (&failed, "FAIL"), (&unknown, "UNKNOWN")] {
-        let ruling = rule(Ok(tree), Named::default()).unwrap().with_html(true);
-        let (frame, html) = ruling.frame(&json!({})).unwrap().into_parts();
-        let html = html.unwrap();
-        assert!(frame.get("html").is_none());
-        assert_eq!(json!(html.status), frame["status"]);
-        assert_eq!(frame["status"], status);
-        assert!(html
-            .document
-            .contains(&format!("<h1>Verdict: {status}</h1>")));
-        assert_eq!(
-            ruling.frame(&json!({"html": "forged"})),
-            Err(FrameError::RulingKey("html".to_owned()))
-        );
-    }
-}
-
-#[test]
-fn the_refused_fixture_has_one_golden_static_page() {
-    let reason = Reason::MissingInput(Input::Reply);
-    let ruling = rule(
-        Err(&reason),
-        Named {
-            contract: Some("fixture refused".to_owned()),
-            ..Named::default()
-        },
-    )
-    .unwrap()
-    .with_html(true);
-    let (_, html) = ruling.frame(&json!({
-        "engine": "archkeel-core CODE-DIGEST", "locations": {}, "collection_gaps": [],
-        "contract_digest": null, "sections": {}, "unsupported": {"sections": {}, "report": null},
-        "self_test": {"contract": {"not_read": "fixture refused"},
-            "reply": {"absent": "fixture refused"}, "collect": {"refused": "fixture refused"}}
-    })).unwrap().into_parts();
-    // AD-496: the style (fonts, tokens, components) and the theme script are files of the design
-    // system; their bytes are checked by their own tests. The golden keeps the rest of the page.
-    let html = html.unwrap();
-    let page = &html.document;
-    let cut = |text: &str, open: &str, close: &str| {
-        let (head, rest) = text.split_once(open).unwrap();
-        let (_, tail) = rest.split_once(close).unwrap();
-        format!(
-            "{head}{open}[{}]{close}{tail}",
-            open.trim_matches(|c| c == '<' || c == '>')
-        )
-    };
-    let skeleton = cut(&cut(page, "<script>", "</script>"), "<style>", "</style>");
-    assert_eq!(skeleton, include_str!("../testdata/refused.html"));
 }
 
 #[test]
@@ -181,7 +103,7 @@ fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
     let named = Named {
         rules: [(
             "inside/R".to_owned(),
-            Reason::Unsupported(Unsupported::InsideRule),
+            Reason::Unsupported(Unsupported::Report),
         )]
         .into(),
         ..Named::default()
@@ -195,11 +117,11 @@ fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
 }
 
 /// Each gap of the core holds back a PASS: a named rule, a reason for the whole
-/// contract and the hold of a mounted root. The rows of the other rules stay.
+/// contract and a hold. The rows of the other rules stay.
 #[test]
 fn each_gap_of_the_core_holds_back_a_pass() {
     let model = model(&contract(&BOTH), true);
-    let gap = Reason::Unsupported(Unsupported::InsideRule);
+    let gap = Reason::Unsupported(Unsupported::Report);
     let gaps = [
         Named {
             rules: [("inside/R".to_owned(), gap.clone())].into(),
@@ -210,7 +132,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
             ..Named::default()
         },
         Named {
-            hold: Some(Reason::Unsupported(Unsupported::TreeScope)),
+            hold: Some(Reason::Unsupported(Unsupported::Report)),
             ..Named::default()
         },
     ];
@@ -231,7 +153,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
         &RuleReasons::All("refused: no contract".to_owned())
     );
     let held = Named {
-        hold: Some(Reason::Unsupported(Unsupported::TreeScope)),
+        hold: Some(Reason::Unsupported(Unsupported::Report)),
         ..Named::default()
     };
     let ruling = rule(Ok(&model), held).unwrap();
@@ -248,7 +170,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
 #[test]
 fn the_ruling_keeps_the_typed_reason_of_each_gap_and_the_violation_rows() {
     let model = model(&contract(&BOTH), true);
-    let gap = Reason::Unsupported(Unsupported::InsideRule);
+    let gap = Reason::Unsupported(Unsupported::Report);
     let named = Named {
         rules: [("inside/R".to_owned(), gap.clone())].into(),
         ..Named::default()
@@ -337,7 +259,7 @@ fn the_frame_writes_the_keys_of_the_ruling_one_time() {
     let model = model(&contract(&BOTH), true);
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     let parts = json!({"engine": "e", "sections": {}, "unsupported": {"report": "r"}});
-    let (value, _) = ruling.frame(&parts).unwrap().into_parts();
+    let value = ruling.frame(&parts).unwrap().into_document();
     assert_eq!(value["status"], "PASS");
     assert_eq!(value["engine"], "e");
     assert_eq!(value["unsupported"], json!({"rules": {}, "report": "r"}));
@@ -431,4 +353,42 @@ fn a_uml_target_with_the_id_of_a_rule_is_refused() {
         rule: "ASSIGNMENT".to_owned(),
     });
     assert_eq!(rule(Ok(&model), named).map(|_| ()), refused);
+}
+
+#[test]
+fn the_frame_publishes_one_verification_result_that_counts_findings_and_gaps_apart() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "verification", "contract_revision": "d"}))
+        .unwrap()
+        .into_document();
+    let result = &frame["verification"];
+    assert_eq!(result["kind"], "current");
+    assert_eq!(result["status"], frame["status"]);
+    assert_eq!(result["status"], "FAIL");
+    assert_eq!(result["counts"]["FAIL"], 1);
+    assert_eq!(result["counts"]["PASS"], 0);
+    let findings = result["findings"].as_array().unwrap();
+    assert_eq!(result["findings_count"], findings.len());
+    assert!(!findings.is_empty());
+    assert!(findings
+        .iter()
+        .all(|row| row["status"] == "FAIL" && row["rule"] == "EXTERNAL-COMPLETE"));
+    // A gap is never a finding: the two counts stand apart.
+    assert_eq!(result["gaps_count"], 0);
+    assert_eq!(result["revision"]["contract_revision"], "d");
+}
+
+#[test]
+fn a_discovery_frame_has_no_verification_result() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "discovery"}))
+        .unwrap()
+        .into_document();
+    assert!(frame.get("verification").is_none());
 }

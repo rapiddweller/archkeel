@@ -381,3 +381,39 @@ def test_any_other_exception_from_the_exchange_is_a_typed_answer(
     explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
     shown = server.tools["contract_revision"]()
     assert shown["outcome"] == "could_not_run" and shown["revision"] is None
+
+
+def test_contract_arguments_parse_through_core_arguments(tmp_path: Path) -> None:
+    from archkeel.cli.core_arguments import parse_contract
+
+    revision = parse_contract(
+        ["revision", "--root", str(tmp_path)],
+        authorization=core_contract.AUTHORIZATION,
+        outcome_table=core_contract.OUTCOME_TABLE,
+    )
+    assert (revision.action, revision.root, revision.edit, revision.edit_file) == (
+        "revision",
+        tmp_path,
+        None,
+        None,
+    )
+    edit_file = tmp_path / "edit.json"
+    edited = parse_contract(
+        [
+            "edit",
+            "--root",
+            str(tmp_path),
+            "--expected-revision",
+            "rev-1",
+            "--edit-file",
+            str(edit_file),
+        ],
+        authorization=core_contract.AUTHORIZATION,
+        outcome_table=core_contract.OUTCOME_TABLE,
+    )
+    assert (edited.action, edited.root, edited.expected_revision, edited.edit_file) == (
+        "edit",
+        tmp_path,
+        "rev-1",
+        edit_file,
+    )

@@ -10,7 +10,7 @@ import pytest
 from corpus_support import commit_tree
 from rust_repository import APP, BASE, CRATE_RULES, WORKSPACE, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
-from test_cli_exact_runtime_window_approval import _add_pattern
+from v6_projects import approve
 
 pytestmark = needs_rustc_dev
 GAP = "pub fn invoke(callback: impl FnOnce()) { callback(); }\n"
@@ -43,10 +43,6 @@ def test_unused_public_requires_coverage_of_written_users(
         },
         rules=(rule("USERS", "unused_public", source="native.base_crate"),),
     )
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
-    path.write_text(json.dumps(contract))
     commit_tree(root)
 
     result = validate(root)
@@ -91,10 +87,9 @@ def test_uml_imports_require_coverage_of_the_source(
 
 
 def _declare_import(root: Path) -> None:
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.26.0"
-    contract["declarations"]["uml"] = {
+    contract.setdefault("declarations", {})["uml"] = {
         "schema_version": "1.1.0",
         "entities": [
             {
@@ -209,8 +204,10 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         for site in row["evidence"]
     }
     if mixed:
-        assert {key: frame["rules"][key][1] for key in readers | {"LAYERS"}} == dict.fromkeys(
-            readers | {"LAYERS"}, "UNKNOWN"
+        # LAYERS decides declared requires in the contract; unresolved Rust sites do not block it.
+        assert frame["rules"]["LAYERS"][1] == "PASS", frame["rules"]
+        assert {key: frame["rules"][key][1] for key in readers} == dict.fromkeys(
+            readers, "UNKNOWN"
         ), frame["explained"]
         proved_sites = {
             (frame["locations"][site]["path"], frame["locations"][site]["line"])
@@ -238,13 +235,7 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         } == readers | {"PROVEN"}
         assert closure_sites == {("crates/app/src/lib.rs", 2)}, closure_sites
 
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        schema = contract["schema_version"]
-        _add_pattern(contract, "rust_dispatch", [window["runtime_site"]])
-        contract["schema_version"] = schema
-        path.write_text(json.dumps(contract))
-        commit_tree(root)
+        approve(root, "rust_dispatch", [window["runtime_site"]])
         approved = validate(root)["frame"]
         for key in readers:
             assert approved["rules"][key][1] == "UNKNOWN", (

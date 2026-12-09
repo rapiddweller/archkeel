@@ -36,24 +36,6 @@ def files_of_the_package() -> None:
     # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
     for live in LIVE_SCHEMAS:
         assert json.loads(schemas.joinpath(live).read_text(encoding="utf-8")), live
-    for name in (
-        "architecture-contract.schema.json",
-        "architecture-contract-3.8.schema.json",
-        "architecture-contract-3.14.schema.json",
-        "architecture-contract-3.15.schema.json",
-        "architecture-contract-3.16.schema.json",
-        "architecture-contract-3.17.schema.json",
-        "architecture-contract-3.18.schema.json",
-        "architecture-contract-3.19.schema.json",
-        "architecture-contract-3.20.schema.json",
-        "architecture-contract-3.21.schema.json",
-        "architecture-contract-3.22.schema.json",
-        "architecture-contract-3.23.schema.json",
-        "architecture-contract-3.24.schema.json",
-        "architecture-contract-3.25.schema.json",
-        "architecture-contract-3.26.schema.json",
-    ):
-        assert json.loads(schemas.joinpath(name).read_text(encoding="utf-8"))["$id"]
 
 
 def cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -97,19 +79,9 @@ def assert_clean_frame(run: subprocess.CompletedProcess[str], native: Path) -> N
 
 
 CONTRACT = {
-    "schema_version": "2.1.0",
-    "components": [
-        {
-            "id": "COMP-APP",
-            "label": "app",
-            "packages": ["app.src"],
-            "responsibilities": ["Own the source."],
-            "forbidden_responsibilities": [],
-            "provenance": ["tsconfig.json", "architecture.md"],
-            "requires": [],
-            "decided_by": "architect",
-        }
-    ],
+    "schema": "archkeel-contract-6",
+    "id": "app",
+    "responsibilities": ["Own the source."],
     "rules": [
         {
             "id": "NO-CYCLES",
@@ -120,11 +92,6 @@ CONTRACT = {
         }
     ],
 }
-
-
-GRAPH = (
-    "# Architecture\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n    app\n```\n"
-)
 
 
 def commit(root: Path) -> None:
@@ -138,12 +105,10 @@ def clean_typescript_project(root: Path) -> None:
     (root / "src").mkdir()
     (root / "src/a.ts").write_text("export const a = 1;\n")
     (root / "tsconfig.json").write_text('{"include": ["src"]}\n')
-    (root / "architecture-contract.json").write_text(json.dumps(CONTRACT) + "\n")
-    # AD-466: contract hygiene asks for one marked component graph in a provenance document.
-    (root / "architecture.md").write_text(GRAPH)
+    (root / ".archkeel.json").write_text(json.dumps(CONTRACT) + "\n")
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     commit(root)
 
@@ -155,7 +120,7 @@ def commands() -> None:
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
         # Studio reads every static route at startup.
-        with _ExplorerServer(root / "unused.db", root, None, 0) as studio:
+        with _ExplorerServer(root / "unused.db", root, 0) as studio:
             assert studio.assets["/"][0]
         clean_typescript_project(root)
         version = cli("--version")

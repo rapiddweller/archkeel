@@ -104,7 +104,7 @@ pub(crate) fn forbidden_holds(
     rule: &ForbiddenDependency,
     pairs: &[(&Import, Option<bool>)],
 ) -> Vec<Reason> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let [sources, targets] = dependency_sides(rule);
     let mut holds = Vec::new();
     if let Some(symbol) = rule.target_symbol() {
         let mut undecided = 0;
@@ -126,18 +126,10 @@ pub(crate) fn forbidden_holds(
             );
         }
     }
-    if *rule.indirect() && model.is_mount() {
-        holds.push(
-            Cause::Receipt(
-                "an indirect rule reads no module outside the domain of a mounted contract",
-            )
-            .into(),
-        );
-    }
     if !model
         .graph()
         .module_rows()
-        .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
+        .any(|(_, module)| sources.matches(module.name()))
     {
         holds.push(Reason::NoSubjects);
     }
@@ -254,13 +246,6 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::viola
         .iter()
         .map(|component| (component.label().as_text(), component))
         .collect();
-    // AD-385: the receipt and each row of an inside rule cite the inside contract file.
-    if model.is_mount() {
-        return crate::violation::Check {
-            holds: vec![Part::MountedLayerOrder.into()],
-            ..Default::default()
-        };
-    }
     let receipt = stable_id("RULE-EVALUATION", &[IdPart::Text("root"), IdPart::Text(id)]);
     let mut found = Vec::new();
     let mut holds = Vec::new();
@@ -307,14 +292,11 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::viola
                 continue;
             };
             let parts = [id, source.id().as_text(), target.id().as_text()].map(IdPart::Text);
-            let mut provenance = source.provenance().clone();
-            provenance.sort();
             found.push(Violation::OuterLayer(Box::new(Layered {
                 id: stable_id("VIO-LAYER", &parts),
                 rule: id.to_owned(),
                 receipt: receipt.clone(),
                 evidence: evidence.to_owned(),
-                provenance,
                 source_component: source.label().as_text().to_owned(),
                 target_component: label.to_owned(),
                 source_layer: source_layer.to_owned(),

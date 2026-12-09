@@ -1,12 +1,28 @@
 import { BaseEdge, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { useContext } from "react";
+import { useContext, type CSSProperties } from "react";
 import type { Route } from "./placement.js";
 import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
-import type { Rectangle } from "./uml-geometry.js";
-import { verificationLabel } from "../design/contracts.js";
-import { memberLines } from "../design/contracts.js";
+import { UML_CARD_METRICS, conciseSummary, type Rectangle } from "./uml-geometry.js";
+import { verificationLabel } from "../design-model/contracts.js";
+import { memberLines } from "../design-model/contracts.js";
 import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
+
+// Bind CSS custom properties from UML_CARD_METRICS so rendered box sizes stay aligned with ELK geometry.
+const classifierMetricsStyle = {
+  "--uml-classifier-head-height": `${UML_CARD_METRICS.classifierHeadHeight}px`,
+  "--uml-sig-pad-y": `${UML_CARD_METRICS.classifierSigPadY}px`,
+  "--uml-sig-pad-x": `${UML_CARD_METRICS.classifierSigPadX}px`,
+  "--uml-sig-row-height": `${UML_CARD_METRICS.classifierSigRowHeight}px`,
+  "--uml-sig-gap": `${UML_CARD_METRICS.classifierSigGap}px`,
+} as CSSProperties;
+
+const dataTypeMetricsStyle = {
+  "--uml-type-pad-y": `${UML_CARD_METRICS.typePadY}px`,
+  "--uml-type-pad-x": `${UML_CARD_METRICS.typePadX}px`,
+  "--uml-type-row-height": `${UML_CARD_METRICS.typeRowHeight}px`,
+  "--uml-type-gap": `${UML_CARD_METRICS.typeGap}px`,
+} as CSSProperties;
 
 export type BoardNode = Node<{ card: UmlCard }, "umlCard">;
 export type BoardEdge = Edge<{
@@ -60,7 +76,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     </>;
   }
   if (kind === "classifier") {
-    return <div className="ak-uml-classifier" data-selected={selected}>
+    return <div className="ak-uml-classifier" data-selected={selected} style={classifierMetricsStyle}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
       <button className="nodrag nopan" type="button" aria-label={`${name}, interface`} onClick={event => {
@@ -68,19 +84,26 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
         actions?.onSelectInterface?.(card.definition.id);
       }}>
         <span className="ak-uml-classifier-head"><span>«interface»</span><strong>{name}</strong>
-          <small className="ak-uml-origin" data-origin={card.definition.origin ?? "declared"}>
-            {card.definition.origin ?? "declared"}{card.definition.proposal ? " · planned" : ""}
-          </small>
-          <small className="ak-uml-verification">{verificationLabel(card.definition.origin ?? "declared")}</small></span>
+          <span className="ak-uml-meta">
+            <small className="ak-uml-origin" data-origin={card.definition.origin ?? "declared"}>
+              {card.definition.origin ?? "declared"}{card.definition.proposal ? " · planned" : ""}
+            </small>
+            <small className="ak-uml-verification">{verificationLabel(card.definition.origin ?? "declared")}</small>
+          </span></span>
         <span className="ak-uml-signatures">
           {card.operations.map((signature, index) =>
             <code key={card.definition.operations[index].id}>{signature}</code>)}
+          {card.omittedTypeCount > 0 && (
+            <small className="ak-uml-types-note">
+              {card.omittedTypeCount} exchanged data types · select interface to inspect
+            </small>
+          )}
         </span>
       </button>
     </div>;
   }
   if (kind === "type") {
-    return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`}>
+    return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`} style={dataTypeMetricsStyle}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <span>«{card.dataType.kind}»</span><strong>{name}</strong><small>{card.dataType.qualifiedName}</small>
       {memberLines(card.dataType).map(line => <code key={line} className="ak-uml-member">{line}</code>)}
@@ -93,8 +116,9 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     </div>;
   }
   const responsibility = kind === "component" ? item.responsibilities?.[0] : undefined;
+  const summary = responsibility ? conciseSummary(responsibility) : undefined;
   const drill = kind === "component" && item.has_children === true;
-  return <div className="ak-uml-card" data-kind={kind}
+  return <div className="ak-uml-card" data-kind={kind} data-has-drill={drill || undefined}
     data-context={kind === "component" && card.context} data-selected={selected}
     role="group" tabIndex={0} aria-label={`${name}, ${kind === "surface" ? "public names" : kind}`}
     onKeyDown={event => {
@@ -109,16 +133,18 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
       <strong title={name}>{name}</strong>
       {kind === "component" && <ComponentIcon />}
     </div>
-    {responsibility && <p title={responsibility}>{responsibility}</p>}
+    {summary && <p title={responsibility}>{summary}</p>}
     {drill && <button className="ak-uml-drill nodrag nopan" type="button" aria-label={`Open ${name}`}
       onClick={event => { event.stopPropagation(); actions?.onOpenComponent?.(item); }}
       onDoubleClick={event => event.stopPropagation()}>↗</button>}
     {kind === "surface" && <div className="ak-uml-operations">
       {/* The UML views read a Target. Its public names are declared in the contract, never measured. */}
-      <small className="ak-uml-origin" data-origin="declared">declared</small>
-      <small className="ak-uml-verification">{verificationLabel("declared")}</small>
+      <span className="ak-uml-meta ak-uml-meta-left">
+        <small className="ak-uml-origin" data-origin="declared">declared</small>
+        <small className="ak-uml-verification">{verificationLabel("declared")}</small>
+      </span>
       {card.operations.map(({ identity, name: operation }) => <button key={identity} className="nodrag nopan"
-        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}()</button>)}
+        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}</button>)}
       <small>{surfaceCaption}</small>
     </div>}
   </div>;

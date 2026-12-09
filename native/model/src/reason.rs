@@ -24,16 +24,6 @@ pub enum Unsupported {
     Rule(RuleKind),
     /// The report v2 payload (slice 0d).
     Report,
-    /// A contract that mounts inside contracts that the shell has not sent yet (AD-379).
-    InsideTree,
-    /// The baseline of a request: no slice reads it yet.
-    Baseline,
-    /// A rule of an inside contract without the domain of its mount: `Model::of` refuses an
-    /// inside contract, and only `ModelTree::tree` makes its model (AD-385).
-    InsideRule,
-    /// A PASS of a rule of a tree whose models do not hold every mount: the second line of the
-    /// core after the scope proof (AD-385).
-    TreeScope,
     /// No outcome of the contract tree has a decision; declarations do not decide (AD-416).
     NoRules,
     /// A contract hygiene check that applies to the contract and that the core does not port
@@ -84,7 +74,7 @@ pub enum Reason {
     Uml(UmlGap),
 }
 
-/// One contract hygiene defect: the code of the reference engine (`graph.drift`, ...) and the
+/// One contract hygiene defect: the code of the reference engine (`reference.public_owner`, ...) and the
 /// text that names the subject and the defect.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hygiene {
@@ -133,12 +123,13 @@ impl Hygiene {
         self.action
     }
 
-    /// The code of the reference engine, such as `graph.drift`.
+    /// The code of the reference engine, such as `reference.public_owner`.
     pub fn code(&self) -> GapKind {
         self.code
     }
 
     /// The entries of the stable key: one for each part, in the contract file of the defect.
+    #[cfg(test)]
     pub(crate) fn parts(&self) -> (&str, &[String]) {
         (&self.place, &self.parts)
     }
@@ -282,17 +273,6 @@ impl fmt::Display for Unsupported {
                 )
             }
             Unsupported::Report => formatter.write_str("the report payload: slice 0d ports it"),
-            Unsupported::InsideTree => formatter
-                .write_str("the contract mounts inside contracts that the shell has not sent"),
-            Unsupported::Baseline => {
-                formatter.write_str("the baseline of the request: no slice reads it yet")
-            }
-            Unsupported::InsideRule => {
-                formatter.write_str("a rule of an inside contract without the domain of its mount")
-            }
-            Unsupported::TreeScope => formatter.write_str(
-                "the scope proof of a contract tree: the models do not hold every mount",
-            ),
             Unsupported::NoRules => formatter.write_str("contract has no decided rule"),
             Unsupported::HygieneInput => formatter.write_str(
                 "the contract hygiene of the request: it carries no provenance documents",

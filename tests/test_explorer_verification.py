@@ -84,7 +84,7 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
     assert answer["historical"] is True
     assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
     assert scan.ask("verify")["exit_code"] != 0
-    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -112,13 +112,15 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
         presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
     )
     scan = _synthetic(tmp_path, rows)
-    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "chrome") as page:
-                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    # The input changes before the page asks: the snapshot is old for every
+                    # query. A change after the navigation raced the first verdict query.
                     (tmp_path / "scanned.txt").write_text("changed")
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait("document.querySelector('#rule-verdicts summary') !== null")
                     page.evaluate("document.querySelector('#studio-more summary').click()")
                     page.wait("document.querySelector('#rule-verdicts summary').checkVisibility()")
@@ -155,7 +157,7 @@ def _violations_text(tmp_path: Path, at: str | None) -> str:
         rules=(rule,),
     )
     scan = _synthetic(tmp_path, rows)
-    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

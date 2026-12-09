@@ -10,7 +10,6 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, has, keys, Json, Object};
 use crate::model::{wrap_all, DecidedBy, ItemId, RuleHead, Selector, Wrap};
 use crate::names::has_text;
-use crate::version::{supports, ContractVersion, Feature};
 use crate::words::value_of;
 
 /// The value of a JSON variant, or the error "`label` must be `what`".
@@ -35,12 +34,17 @@ pub(crate) fn fields<'a>(
     label: &str,
 ) -> Parsed<&'a Object> {
     let item = object(raw, label)?;
-    let complete = required.iter().all(|key| has(item, key));
-    let known = keys(item).all(|key| required.contains(&key) || optional.contains(&key));
-    if complete && known {
-        Ok(item)
-    } else {
-        Err(invalid(format!("{label} fields mismatch")))
+    // The first key that is outside both lists, or the first required key that is absent, is named.
+    let unknown = keys(item).find(|key| !required.contains(key) && !optional.contains(key));
+    let absent = required.iter().find(|key| !has(item, key));
+    match (unknown, absent) {
+        (None, None) => Ok(item),
+        (Some(key), _) => Err(invalid(format!(
+            "{label} fields mismatch: unknown field `{key}`"
+        ))),
+        (None, Some(key)) => Err(invalid(format!(
+            "{label} fields mismatch: missing field `{key}`"
+        ))),
     }
 }
 
@@ -71,17 +75,6 @@ pub(crate) fn nonempty<T: Wrap>(raw: &Json, label: &str) -> Parsed<T> {
     } else {
         Err(invalid(format!("{label} must not be empty")))
     }
-}
-
-/// `_nonempty` of `item.get(key)` when the value is given.
-pub(crate) fn optional_nonempty<T: Wrap>(
-    item: &Object,
-    key: &str,
-    label: &str,
-) -> Parsed<Option<T>> {
-    given(item, key)
-        .map(|value| nonempty(value, &format!("{label}.{key}")))
-        .transpose()
 }
 
 /// `_nonempty` of a key that `fields` has proved present.
@@ -224,6 +217,7 @@ pub(crate) fn rule_fields(
         K::InterfaceBoundary => (&[], &["include_type_checking", "module_object_grants"]),
         K::SiblingIsolation => (&["members"], TYPE_CHECKING),
         K::UnusedPublic => (&["source"], &["item_kinds", "external_users"]),
+        K::SignatureConformity => (&[], &[]),
     }
 }
 
@@ -283,14 +277,8 @@ pub(crate) fn named_sources(item: &Object, label: &str) -> Parsed<(Vec<Selector>
     Ok((allowed, exact))
 }
 
-/// The items of the array that a declaration key holds, or none for an absent key. An array of a
-/// contract older than `feature` is refused with `unsupported`.
-pub(crate) fn declared_items<'a>(
-    object: &'a Object,
-    key: &str,
-    (version, feature): (ContractVersion, Feature),
-    unsupported: &str,
-) -> Parsed<Option<&'a Vec<Json>>> {
+/// The items of the array that a declaration key holds, or none for an absent key.
+pub(crate) fn declared_items<'a>(object: &'a Object, key: &str) -> Parsed<Option<&'a Vec<Json>>> {
     let items = match field(object, key) {
         None => return Ok(None),
         Some(Json::Array(items)) => items,
@@ -300,8 +288,5 @@ pub(crate) fn declared_items<'a>(
             )))
         }
     };
-    if !supports(version, feature) {
-        return Err(invalid(unsupported));
-    }
     Ok(Some(items))
 }

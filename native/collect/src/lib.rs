@@ -42,16 +42,14 @@ mod rustc_facts_members;
 mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
-mod system;
 mod typescript_declarations;
 mod typescript_declarations_facts;
-
-pub use system::{System, SystemPart};
 
 use std::time::Duration;
 
 use archkeel_store::Ingested;
 
+pub use crate::config::CONTRACT_FILE;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
@@ -148,16 +146,6 @@ impl Scanned {
     pub fn absent_input(&self, path: &str) -> bool {
         self.root.absent(path)
     }
-}
-
-/// The system document that the configuration of `identity` names, or `None` for the
-/// configuration of one scan (AD-616). It is read with the safe reader of the scan.
-pub fn read_system(identity: &Identity<'_>) -> Result<Option<System>, Refusal> {
-    if !identity.config.ends_with(".json") {
-        return Ok(None);
-    }
-    repository::safe_config(identity.config)?;
-    system::read(&root_of(identity)?, identity.config)
 }
 
 /// The test features of the linked collectors. A build with one cannot give an accepted reply.
@@ -266,6 +254,13 @@ pub struct LanguagePrepared {
     request: Prepared<Resolver, Scope>,
     implicit: bool,
     prepared: Duration,
+}
+
+impl LanguagePrepared {
+    /// The namespace of the configuration: the part that this collector reads.
+    pub fn namespace(&self) -> &str {
+        &self.config.namespace
+    }
 }
 
 /// An input failure or a rejected configuration that can still name a contract.

@@ -61,7 +61,7 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
 
 /// Keep the TypeScript fixture within the import-level profile.
 fn import_only(root: &Path) {
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract.as_object_mut().unwrap().remove("declarations");
     fs::write(path, contract.to_string()).unwrap();
@@ -168,7 +168,7 @@ pub(crate) fn request(root: &Path) -> serde_json::Value {
     })
 }
 
-fn frame(request: &serde_json::Value) -> (Value, bool) {
+pub(crate) fn frame(request: &serde_json::Value) -> (Value, bool) {
     let answered = answer(request.to_string().as_bytes()).unwrap();
     (Value::Object(answered.frame), answered.names_a_gap)
 }
@@ -214,9 +214,34 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     assert!(!named.contains(PRODUCER_NOT_VERIFIED), "{named}");
 }
 
+/// The one test that empties `PATH` takes the write side; each test that runs the compiler takes the
+/// read side: a proven edge needs the compiler facts, and without `cargo` the rule reads UNKNOWN.
+static PATH: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+fn with_path() -> std::sync::RwLockReadGuard<'static, ()> {
+    PATH.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn attribute_repository(name: &str) -> Scratch {
     let root = repository(name);
-    fs::write(root.join("archkeel.toml"), "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\ncontract = \"architecture-contract.json\"\n").unwrap();
+    // The fixture is a TypeScript tree: its nodes name modules of another namespace and hold the
+    // rules of a run that is not this one. Keep only the repository: every file below is written here.
+    for entry in fs::read_dir(&root).unwrap().flatten() {
+        if entry.file_name() != ".git" {
+            let path = entry.path();
+            if path.is_dir() {
+                fs::remove_dir_all(path).unwrap();
+            } else {
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"rust\"\nroots = [\"crates\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
     let files = [
         ("crates/Cargo.toml", "[workspace]\nmembers = [\"example\", \"mac\"]\nresolver = \"2\"\n"),
         ("crates/example/Cargo.toml", "[package]\nname = \"example\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[dependencies]\nmac = { path = \"../mac\" }\n"),
@@ -233,23 +258,38 @@ fn attribute_repository(name: &str) -> Scratch {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
-    let component = json!({"id": "C-APP", "label": "app",
-        "packages": ["app"], "responsibilities": ["Own the fixture."],
-        "forbidden_responsibilities": [], "provenance": ["docs/a.md"]});
     let rule = json!({"id": "NO-HIDDEN", "kind": "forbidden_dependency",
         "source": "app.example.b", "target": "app.example.a",
         "include_type_checking": true,
         "rationale": "The hidden edge must not pass.", "provenance": ["docs/a.md"], "decided_by": "architect"});
-    fs::write(
-        root.join("architecture-contract.json"),
-        json!({"schema_version": "2.1.0", "components": [component], "rules": [rule]}).to_string(),
-    )
-    .unwrap();
+    let mut node = archkeel_contract::testing::node("app");
+    node["rules"] = json!([rule]);
+    fs::write(root.join(".archkeel.json"), node.to_string()).unwrap();
+    lock(&root);
     root
+}
+
+/// The producer runs `cargo check --locked` and cargo never writes a lock into a scanned
+/// repository: without one the compiler facts fail (`cargo_check_failed`) and a rule that needs
+/// them reads UNKNOWN. The registry crates come from the cache of the workspace build.
+fn lock(root: &Path) {
+    let _ = fs::remove_file(root.join("crates/Cargo.lock"));
+    // The cargo of the build: another test changes `PATH` in this process, so no lookup by name.
+    let made = std::process::Command::new(env!("CARGO"))
+        .args(["generate-lockfile", "--offline", "--manifest-path"])
+        .arg(root.join("crates/Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
 }
 
 #[test]
 fn an_attribute_expansion_with_an_unseen_edge_cannot_pass() {
+    let _path = with_path();
     let root = attribute_repository("attribute-expansion");
     for text in [
         "#[mac::hide] pub fn y() {}",
@@ -284,6 +324,7 @@ fn an_attribute_expansion_with_an_unseen_edge_cannot_pass() {
 
 #[test]
 fn invalid_utf8_cannot_make_a_complete_scan() {
+    let _path = with_path();
     let root = attribute_repository("invalid-utf8");
     fs::write(
         root.join("crates/example/src/b.rs"),
@@ -297,6 +338,7 @@ fn invalid_utf8_cannot_make_a_complete_scan() {
 
 #[test]
 fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
+    let _path = with_path();
     let root = attribute_repository("known-derive-helper");
     let manifest = root.join("crates/example/Cargo.toml");
     let text = fs::read_to_string(&manifest).unwrap();
@@ -305,12 +347,15 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
         format!("{text}serde = {{ version = \"1.0\", features = [\"derive\"] }}\n"),
     )
     .unwrap();
-    let lock = include_str!("../../../tests/rust_known_derives.lock")
-        .replace("name = \"app\"", "name = \"example\"");
-    fs::write(root.join("crates/Cargo.lock"), lock).unwrap();
+    lock(&root);
     fs::write(root.join("crates/example/src/a.rs"), "use serde::Serialize; #[derive(Serialize)] pub struct S { #[serde(with = \"crate::b::helper\")] x: u8 }").unwrap();
-    fs::write(root.join("crates/example/src/b.rs"), "pub mod helper {}").unwrap();
-    let path = root.join("architecture-contract.json");
+    // The compiler reads the code that the derive writes: the helper must be valid Rust.
+    fs::write(
+        root.join("crates/example/src/b.rs"),
+        "pub mod helper { pub fn serialize<S: serde::Serializer>(_: &u8, s: S) -> Result<S::Ok, S::Error> { s.serialize_u8(0) } }",
+    )
+    .unwrap();
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["rules"][0]["source"] = json!("app.example.a");
     contract["rules"][0]["target"] = json!("app.example.b");
@@ -322,13 +367,14 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
 
 #[test]
 fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
+    // AD-2190, AD-3426: the compiler binds each written site. A derive alias that names nothing
+    // (`mac::Hide`) is an unresolved written site of module `b`: it holds the rules that read
+    // module edges (the old scan told an import of `Marker` from a glob). The rows that read no
+    // edge stay PASS. A glob import of the alias makes `Default` ambiguous: rustc refuses the
+    // code, the compiler facts fail and every row is UNKNOWN. A fixture without the alias passes.
+    let _path = with_path();
     let root = attribute_repository("glob-derive");
-    fs::write(
-        root.join("crates/example/src/b.rs"),
-        "macro_rules! words { () => { pub struct Marker; pub use mac::Hide as Default; }; } words!();",
-    )
-    .unwrap();
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let rules = contract["rules"].as_array_mut().unwrap();
     rules.push(json!({"id": "ASSIGNED", "kind": "complete_assignment", "source": "app",
@@ -336,38 +382,44 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
     rules.push(json!({"id": "NO-CYCLES", "kind": "no_component_cycles", "level": "module",
         "rationale": "Modules have no cycle.", "provenance": ["docs/a.md"], "decided_by": "architect"}));
     fs::write(path, contract.to_string()).unwrap();
-    for (import, status) in [("Marker", "PASS"), ("*", "UNKNOWN")] {
+    let alias = "pub use mac::Hide as Default;";
+    for (import, alias, status) in [
+        ("Marker", alias, "UNKNOWN"),
+        ("*", alias, "UNKNOWN"),
+        ("Marker", "", "PASS"),
+    ] {
+        fs::write(
+            root.join("crates/example/src/b.rs"),
+            format!("macro_rules! words {{ () => {{ pub struct Marker; {alias} }}; }} words!();"),
+        )
+        .unwrap();
         fs::write(root.join("crates/example/src/a.rs"), format!("use crate::b::{import}; #[derive(Default)] pub struct S; pub fn x() {{}} fn marker(_: Marker) {{}}")).unwrap();
         let (found, _) = frame(&request(&root));
         let rows = found["rules"].as_object().unwrap();
         assert_eq!(rows.len(), 5, "{found}");
-        for id in ["ASSIGNED", "NO-CYCLES", "NO-HIDDEN"] {
+        let refused = import == "*";
+        let rest = if refused { "UNKNOWN" } else { "PASS" };
+        for id in ["NO-CYCLES", "NO-HIDDEN"] {
             assert_eq!(rows[id][1], status, "{found}");
         }
-        assert_eq!(rows[&FixedRuntimeLoadRule::Standalone.id()][1], "PASS");
-        // AD-2260 rules 9 and 12: this scan runs no compiler build, so the windows are not measured.
-        // The windows row is UNKNOWN with the typed cause `no_receipt`, and it holds the run.
-        assert_eq!(
-            rows[&FixedRuntimeLoadRule::Standalone.windows_id()][1],
-            "UNKNOWN",
-            "{found}"
-        );
-        assert_eq!(
-            found["unknown_kinds"]["WINDOWS-ACCEPTED"], "no_receipt",
-            "{found}"
-        );
-        assert_eq!(found["status"], "UNKNOWN", "{found}");
-        if status == "UNKNOWN" {
-            assert!(
-                found["scope"]
-                    .as_str()
-                    .unwrap()
-                    .contains("app.example.a -> "),
-                "{found}"
-            );
-        } else {
-            assert_eq!(found["scope"], "complete", "{found}");
+        for id in [
+            "ASSIGNED".to_owned(),
+            FixedRuntimeLoadRule::Standalone.id(),
+            FixedRuntimeLoadRule::Standalone.windows_id(),
+        ] {
+            assert_eq!(rows[&id][1], rest, "{found}");
         }
+        assert_eq!(
+            found.to_string().contains("cargo_check_failed"),
+            refused,
+            "{found}"
+        );
+        assert_eq!(found["status"], status, "{found}");
+        assert_eq!(
+            found.to_string().contains("missing_module_binding"),
+            status == "UNKNOWN" && !refused,
+            "{found}"
+        );
     }
 }
 
@@ -401,104 +453,4 @@ fn a_scan_request_with_a_reply_or_a_trust_field_is_refused() {
 
 fn unreachable_frame(field: &str) {
     assert_eq!(field, "", "the scan request accepts the field {field}");
-}
-
-#[test]
-fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
-    let root = repository("refused");
-    let config = root.join("archkeel.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    fs::write(&config, format!("{text}collector_argv = [\"/x\"]\n")).unwrap();
-    let (refusal, _) = frame(&request(&root));
-    assert_eq!(refusal["outcome"], "refused");
-    let reason = refusal["reason"].as_str().unwrap();
-    assert!(reason.contains("collector") && reason.contains("/x"));
-    let mut other = request(&root);
-    other["git_head"] = json!("f".repeat(40));
-    fs::write(&config, text).unwrap();
-    let (frame, names_a_gap) = self::frame(&other);
-    assert!(names_a_gap);
-    let refused = frame["reason"].as_str().unwrap();
-    assert!(
-        refused.starts_with("collect: unsupported: git head: "),
-        "{refused}"
-    );
-}
-
-#[test]
-fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
-    let root = repository("redirect");
-    let (before, _) = frame(&request(&root));
-    // A planted collector beside the sources and an empty PATH: the core starts no program.
-    fs::create_dir_all(root.join("_native")).unwrap();
-    fs::write(
-        root.join("_native/archkeel-typescript-collector"),
-        "#!/bin/sh\nexit 0\n",
-    )
-    .unwrap();
-    let path = std::env::var_os("PATH");
-    std::env::set_var("PATH", "");
-    let (after, _) = frame(&request(&root));
-    if let Some(path) = path {
-        std::env::set_var("PATH", path);
-    }
-    assert_eq!(before["rules"], after["rules"]);
-    assert_eq!(before["self_test"]["reply"], after["self_test"]["reply"]);
-}
-
-#[test]
-fn the_core_loads_a_nested_contract_tree_once_before_collection() {
-    let root = repository("inside");
-    let path = root.join("architecture-contract.json");
-    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    contract.as_object_mut().unwrap().remove("declarations");
-    for item in contract["components"].as_array_mut().unwrap() {
-        if item["label"] == "domain" {
-            item["inside"] = json!("inside.json");
-        }
-    }
-    fs::write(&path, contract.to_string()).unwrap();
-    let starts = super::COLLECTION_STARTS.get();
-    let (missing, _) = frame(&request(&root));
-    assert_eq!(missing["outcome"], "refused");
-    assert!(missing["reason"].as_str().unwrap().contains("inside.json"));
-    assert_eq!(super::COLLECTION_STARTS.get(), starts);
-    let component = json!({"id": "C-0", "label": "c0",
-        "packages": ["shop.src.domain"], "responsibilities": ["Own it."],
-        "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"],
-        "inside": "nested.json"});
-    let rule = json!({"id": "IN", "kind": "complete_assignment", "source": "shop.src.domain",
-        "rationale": "r", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"});
-    let inside = json!({"schema_version": "2.2.0", "components": [component], "rules": [rule]});
-    let nested = json!({"schema_version": "2.2.0", "components": [], "rules": []});
-    fs::write(root.join("inside.json"), inside.to_string()).unwrap();
-    fs::write(root.join("nested.json"), nested.to_string()).unwrap();
-
-    let mut root_only = request(&root);
-    root_only["root_only"] = json!(true);
-    let (refused, _) = frame(&root_only);
-    assert_eq!(refused["outcome"], "refused");
-    assert!(refused["reason"].as_str().unwrap().contains("inside.json"));
-    assert_eq!(super::COLLECTION_STARTS.get(), starts);
-
-    let parses = archkeel_contract::parse_count();
-    let capability_decisions = crate::scan_contracts::CAPABILITY_DECISIONS.get();
-    let (read, _) = frame(&request(&root));
-    assert_eq!(archkeel_contract::parse_count(), parses + 3);
-    assert_eq!(
-        crate::scan_contracts::CAPABILITY_DECISIONS.get(),
-        capability_decisions + 1
-    );
-    assert_eq!(super::COLLECTION_STARTS.get(), starts + 1);
-    let rules = read["self_test"]["contract"]["rules"].as_object().unwrap();
-    assert!(rules.keys().any(|rule| rule.ends_with("IN")), "{read}");
-    let files = &read["self_test"]["collect"]["contract_files"];
-    for (path, body) in [
-        ("architecture-contract.json", contract),
-        ("inside.json", inside),
-        ("nested.json", nested),
-    ] {
-        let digest = archkeel_facts::identity::sha256_hex(body.to_string().as_bytes());
-        assert_eq!(files[path], digest, "{read}");
-    }
 }

@@ -1,0 +1,165 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-collect",
+  "responsibilities": [
+    "Compose one scan: read the configuration, derive the profile, the scan roots, the namespace and the test scope, run the linked collector of the language and give the store the typed reply (AD-406).",
+    "Own the compiler evidence of a Rust scan: the pinned toolchain, the driver build, the cargo matrix, the receipts and the facts cache (AD-3426).",
+    "Measure the physical lines of the selected repository files (AD-1870) and read the entry points that the manifests declare (AD-1140).",
+    "Own the typed refusals of a collection and the progress counter of a run."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule, writing a frame or giving a verdict.",
+    "Accepting reply bytes, a digest or a profile from a caller as the result of a collection (AD-406).",
+    "Parsing a contract, or using the model, the evaluator, the report or the core."
+  ],
+  "requires": [
+    {
+      "component": "native-dart",
+      "rationale": "Run the Dart survey of a scan: its typed reply, its provenance and its claims check (AD-468). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.typed_reply",
+        "public.provenance",
+        "public.check"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.sha256_hex",
+        "public.source_digest",
+        "public.stable_id",
+        "public.reply_version",
+        "public.inside",
+        "public.inventory_written",
+        "public.matrix"
+      ]
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "Count the lines of a selected file with the Python `splitlines` rule (AD-1870). DRAFT by intent; the architect decides.",
+      "decided_by": "architect",
+      "through": [
+        "public.line_count"
+      ]
+    },
+    {
+      "component": "native-python",
+      "rationale": "Run the Python survey of a scan with its navigation, read the build scripts of the project and check the claims (AD-450). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.typed_reply_with_navigation",
+        "public.check",
+        "public.scripts"
+      ]
+    },
+    {
+      "component": "native-rust",
+      "rationale": "Run the Rust collector of a scan: build its typed reply, name its provenance and check its claims (AD-406). DRAFT by intent; the architect decides.",
+      "decided_by": "architect",
+      "through": [
+        "public.typed_reply",
+        "public.provenance",
+        "public.check"
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the snapshot rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.bounded",
+        "public.normpath",
+        "public.within",
+        "public.is_cache_tag"
+      ]
+    },
+    {
+      "component": "native-store",
+      "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.ingest_typed"
+      ]
+    },
+    {
+      "component": "native-typescript",
+      "rationale": "Run the TypeScript collector of a scan: its typed reply and its provenance (AD-406). DRAFT by intent; the architect decides.",
+      "decided_by": "architect",
+      "through": [
+        "public.typed_reply",
+        "public.provenance"
+      ]
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collection",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_collect:check"
+        },
+        {
+          "name": "prepare_rustc_facts",
+          "binding": "native.archkeel_collect:prepare_rustc_facts"
+        },
+        {
+          "name": "steps",
+          "binding": "native.archkeel_collect:steps"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "ContractFiles",
+      "binding": "native.archkeel_collect:ContractFiles"
+    },
+    {
+      "kind": "opaque",
+      "name": "Identity",
+      "binding": "native.archkeel_collect:Identity"
+    },
+    {
+      "kind": "opaque",
+      "name": "LanguagePrepared",
+      "binding": "native.archkeel_collect:LanguagePrepared"
+    },
+    {
+      "kind": "opaque",
+      "name": "Over",
+      "binding": "native.archkeel_collect:Over"
+    },
+    {
+      "kind": "opaque",
+      "name": "PrepareError",
+      "binding": "native.archkeel_collect:PrepareError"
+    },
+    {
+      "kind": "opaque",
+      "name": "Refusal",
+      "binding": "native.archkeel_collect:Refusal"
+    },
+    {
+      "kind": "opaque",
+      "name": "RefusalKind",
+      "binding": "native.archkeel_collect:RefusalKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "Scanned",
+      "binding": "native.archkeel_collect:Scanned"
+    },
+    {
+      "kind": "opaque",
+      "name": "System",
+      "binding": "native.archkeel_collect:System"
+    },
+    {
+      "kind": "opaque",
+      "name": "SystemPart",
+      "binding": "native.archkeel_collect:SystemPart"
+    }
+  ]
+}

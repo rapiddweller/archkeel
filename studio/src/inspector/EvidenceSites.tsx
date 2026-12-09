@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchEvidence } from "../studio-api.js";
-import type { EvidencePage } from "../studio-api.js";
+import { fetchEvidence } from "../api/studio-api.js";
+import type { EvidencePage } from "../api/studio-api.js";
 import { Source } from "./Source.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 

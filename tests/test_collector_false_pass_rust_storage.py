@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -14,8 +13,8 @@ from pathlib import Path
 import pytest
 from core_support import NATIVE
 from core_support import runtime_statuses as statuses
-from corpus_support import commit_tree
 from rust_repository import CRATE_RULES, component, repository, rule, validate
+from rust_repository import statuses as door_statuses
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
@@ -285,12 +284,6 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
     if case != "stored-named":
         rules += ({**NO_A_TO_B, "target_match": "exact"},)
     root = repository(tmp_path / "repo", release_core, _app(files), tuple(parts), rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    if "declarations" not in contract:  # a contract with the type-reach premise needs 3.22.0
-        contract["schema_version"] = "3.4.0"
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
     runs_drop = case not in {"different-trait", "no-read", "boxed-in-a"}
     _rustc_asserts(
         tmp_path,
@@ -298,7 +291,9 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
         "true" if case == "boxed-in-a" else f"probe::b::drive() == {str(runs_drop).lower()}",
     )
     result = validate(root)
-    actual = statuses(result)
+    # The door rows are read alone: AD-2260 rule 9 makes an unapproved window its own finding
+    # (the row `WINDOWS-ACCEPTED`), and the runtime fold of `statuses` would read it into the rows.
+    actual = door_statuses(result)
     assert actual["ASSIGNED"] == "PASS"
     interface = {"stored": "PASS", "stored-named": "FAIL", "stored-unread": "PASS"}
     if case in interface:
@@ -313,7 +308,19 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
         # `a` writes `crate::b::secret()`: a written door a -> b, and `b` calls `a`: a cycle.
         assert results["MODULE-CYCLE"] == "FAIL", result["frame"]["explained"]
     else:
-        # Drop belongs to the type door. The reader does not name the concrete type.
+        # AD-2260 rule 2: the drop belongs to the type door. The reader does not name the
+        # concrete type, so every door row is PASS.
         assert set(results.values()) == {"PASS"}, result["frame"]["explained"]
+        # AD-2260 rule 9: the box that `b` hands over is a window at the boxing site in `b`. It is
+        # unapproved, so the row `WINDOWS-ACCEPTED` is FAIL, and no window lies in `a`.
         windows = result["frame"]["rust_indirect_calls"]["windows"]
-        assert not any(row["site"]["file"] == "crates/app/src/a.rs" for row in windows), windows
+        assert actual["WINDOWS-ACCEPTED"] == "FAIL", result["frame"]["explained"]
+        assert windows, "the boxing site in b is a window"
+        # The fixture writer gives the module `a` its own directory: `a.rs` is `a/mod.rs`. The old
+        # path would make the check below vacuous, so the file is named and must exist.
+        assert (root / "crates/app/src/a/mod.rs").is_file()
+        assert not any(row["site"]["file"] == "crates/app/src/a/mod.rs" for row in windows), windows
+        assert {row["site"]["file"] for row in windows} <= {
+            "crates/app/src/b/mod.rs",
+            "crates/app/src/slot/mod.rs",
+        }, windows

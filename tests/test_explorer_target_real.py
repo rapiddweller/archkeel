@@ -18,7 +18,6 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 import pytest
-from archkeel_target_fixture import ARCHKEEL_TARGET_IS_MARKER_5
 
 from archkeel.cli import core_explorer, core_target
 from archkeel.explorer_queries import query
@@ -98,7 +97,7 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
             }
             edge_group = next(group["id"] for group in scene["groups"] if group["name"] == "Edge")
             assert all(
-                item["parent"] == edge_group
+                item["parent"] == parent["id"] and item["layer_group"] == edge_group
                 for item in scene["items"]
                 if item["name"] in {"cli", "render"}
             )
@@ -212,7 +211,6 @@ def test_real_core_refuses_invalid_uml(tmp_path: Path, release_core: Path, inval
         core_target.read_contract(root, release_core)
 
 
-@ARCHKEEL_TARGET_IS_MARKER_5
 @pytest.mark.parametrize("with_nodes", [True, False])
 def test_owner_target_publishes_the_scoped_node(
     tmp_path: Path, release_core: Path, with_nodes: bool
@@ -220,31 +218,32 @@ def test_owner_target_publishes_the_scoped_node(
     root = _copy(tmp_path, "archkeel-target")
     contract = core_target.read_contract(root, release_core)
     if not with_nodes:
-        contract = replace(contract, nodes=None)
+        contract = replace(contract, documents=None)
     snapshot = tmp_path / "target.sqlite"
     core_target.publish_target(snapshot, root, SnapshotIdentity("rev", "policy", "tree"), contract)
 
     parent = {"parent": "component:model"}
     overview = query(snapshot, root, "overview", parent)
     assert overview["artifact"]["contract_revision"] == contract.revision.digest
-    pair = {"contract_path", "contract_node"}
+    pair = {"contract_path", "contract_document"}
     assert pair.isdisjoint(query(snapshot, root, "overview", {}))
     assert pair.isdisjoint(query(snapshot, root, "overview", {"parent": "component:missing"}))
 
     scene = query(snapshot, root, "map", parent)
     model = scene["scope_chain"][-1]
     search = query(snapshot, root, "search", {"text": "model"})
-    assert "contract_node" not in model
+    assert "contract_document" not in model
     if with_nodes:
         path = "core/model/.archkeel.json"
         assert model["contract_path"] == overview["contract_path"] == path
         found = next(row for row in search["items"] if row["id"] == model["id"])
         assert found["contract_path"] == path
-        assert overview["contract_node"] == json.loads((root / path).read_text())
-        assert "through" not in overview["contract_node"]["requires"][0]
+        assert overview["contract_document"] == json.loads((root / path).read_text())
+        # The document is served as written: the grant of `facts` is a type-only grant.
+        assert overview["contract_document"]["requires"][0]["through"] == []
         leaf = query(snapshot, root, "overview", {"parent": "component:inventory"})
         assert leaf["items"] == []
-        assert leaf["contract_node"]["id"] == "inventory"
+        assert leaf["contract_document"]["id"] == "inventory"
     else:
         assert pair.isdisjoint(overview)
         assert pair.isdisjoint(model)

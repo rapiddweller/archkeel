@@ -19,19 +19,19 @@ pub(crate) struct Known {
     pub helpers: &'static [&'static str],
 }
 
-/// Reviewed registry implementations: serde/serde_derive 1.0.229 and schemars/_derive 1.2.3.
+/// Reviewed registry implementations: serde/serde_derive 1.0.230 and schemars/_derive 1.2.3.
 pub(crate) const KNOWN: &[Known] = &[
     Known {
         package: "serde",
         name: "Serialize",
-        version: "1.0.229",
+        version: "1.0.230",
         implementation: "serde_derive",
         helpers: &["serde"],
     },
     Known {
         package: "serde",
         name: "Deserialize",
-        version: "1.0.229",
+        version: "1.0.230",
         implementation: "serde_derive",
         helpers: &["serde"],
     },

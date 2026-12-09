@@ -27,8 +27,12 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
     )
     .unwrap();
     fs::write(root.join("src/lib.rs"), "pub fn example() {}\n").unwrap();
-    fs::write(root.join("archkeel.toml"), "[scan]\nlanguage = \"rust\"\nroots = [\".\"]\nnamespace = \"app\"\ncontract = \"contract.json\"\n").unwrap();
-    fs::write(root.join("contract.json"), "{}").unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"rust\"\nroots = [\".\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
+    fs::write(root.join(".archkeel.json"), "{}").unwrap();
     commit(&root);
     root
 }
@@ -60,7 +64,14 @@ fn equal(request: &[u8]) {
     // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();
     let states = stated.facts.coverage.scope_states.take().unwrap();
-    assert_eq!(states.source, CollectionState::Complete);
+    // The guarantee is the byte equality below. The source state of the linked reply follows the
+    // coverage that the same facts state: the scanned tree can hold honest gaps (macros, derives).
+    let source = if stated.facts.coverage.full_scope {
+        CollectionState::Complete
+    } else {
+        CollectionState::Partial
+    };
+    assert_eq!(states.source, source);
     let limits = stated.facts.profile_limits.take().unwrap();
     assert_eq!(limits.interface_boundary, LimitSupport::Supported);
     assert_eq!(limits.dependency_symbols, LimitSupport::Supported);
@@ -162,7 +173,7 @@ fn the_native_workspace_collects_without_a_shell_reply() {
     let root = crate::repository::tests::scratch("native");
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     fs::create_dir_all(root.join("native")).unwrap();
-    for entry in fs::read_dir(source).unwrap() {
+    for entry in fs::read_dir(&source).unwrap() {
         let entry = entry.unwrap();
         if entry.file_name() == "target" {
             continue;
@@ -174,6 +185,12 @@ fn the_native_workspace_collects_without_a_shell_reply() {
             fs::copy(entry.path(), target).unwrap();
         }
     }
+    // The root contract lives beside `native/`, not inside it.
+    fs::copy(
+        source.join("../.archkeel.json"),
+        root.join(".archkeel.json"),
+    )
+    .unwrap();
     commit(&root);
     let identity = Identity {
         config: "native/archkeel.toml",

@@ -10,9 +10,9 @@
 //! kinds of the contract. A record that 4.0.1 refuses (`ValueError`) makes the table broken, and
 //! a broken table decides nothing (`Symbols::broken`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
-use archkeel_contract::{EntityKind, ModifierKind, ParameterKind, RelationshipKind};
+use archkeel_contract::{EntityKind, ModifierKind, ParameterKind};
 use archkeel_contract::{ResolutionKind, VisibilityBasis, VisibilityKind};
 use archkeel_facts::data::{CallableData, ClassData, ValueData};
 use archkeel_facts::nested::{DefinitionContext, Parameter, VisibilityDetail};
@@ -21,89 +21,10 @@ use archkeel_facts::vocab::{ClassKind, MethodKind, Status, SymbolCategory};
 use archkeel_facts::{FactData, Record, SymbolFact};
 
 mod inventory;
-
-/// The visibility of an entity, as the record states it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Visibility {
-    /// The observed visibility.
-    pub kind: VisibilityKind,
-    /// How the record establishes the visibility.
-    pub basis: VisibilityBasis,
-    /// The visibility spelling in the source.
-    pub spelling: Option<String>,
-}
-
-/// One parameter of an operation.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Param {
-    /// The name in the declaration.
-    pub name: String,
-    /// The written type annotation.
-    pub annotation: Option<String>,
-    /// The calling convention of the parameter.
-    pub kind: ParameterKind,
-    /// The written default expression.
-    pub default: Option<String>,
-    /// Whether the record establishes the presence or absence of a default.
-    pub default_known: bool,
-}
-
-/// The recorded signature of an operation.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Signature {
-    /// The parameters in declaration order.
-    pub parameters: Vec<Param>,
-    /// The written return annotation.
-    pub returns: Option<String>,
-}
-
-/// One observed entity: a module, a symbol, a member, a binding or a referenced name.
-#[derive(Clone, Debug)]
-pub struct Entity {
-    /// The identity of the observed entity.
-    pub id: String,
-    /// The recorded entity kind.
-    pub kind: EntityKind,
-    /// The qualified name.
-    pub name: String,
-    /// The id of the lexical parent entity.
-    pub parent: Option<String>,
-    /// False for a name that a site refers to and no record defines.
-    pub defined: bool,
-    /// The visibility of the entity.
-    pub visibility: Visibility,
-    /// The recorded signature of an operation.
-    pub signature: Option<Signature>,
-    /// The written annotation.
-    pub annotation: Option<String>,
-    /// A proved built-in type and the written names that resolve to built-in types.
-    pub inferred_builtin_type: Option<(String, BTreeMap<String, String>)>,
-    /// The written type of a resolved constructor.
-    pub inferred_type: Option<String>,
-    /// The recorded modifiers.
-    pub modifiers: Vec<ModifierKind>,
-    /// The definition lies under control flow (`definition_contexts`).
-    pub conditional: bool,
-    /// The written initializer expression.
-    pub initializer: Option<String>,
-    /// The evidence locations of the entity.
-    pub evidence: Vec<String>,
-}
-
-/// One observed site: a directed edge between two entities.
-#[derive(Clone, Debug)]
-pub struct Edge {
-    /// The relationship that the site names.
-    pub kind: RelationshipKind,
-    /// The source entity ID.
-    pub source: String,
-    /// The one target of a resolved site.
-    pub target: Option<String>,
-    /// How the site identifies its target.
-    pub resolution: ResolutionKind,
-    /// The evidence locations of the site.
-    pub evidence: Vec<String>,
-}
+#[path = "symbols_types.rs"]
+mod types;
+pub(crate) use types::{Edge, Visibility};
+pub use types::{Entity, Param, Receiver, Signature};
 
 /// The symbol table of one reply.
 #[derive(Debug, Default)]
@@ -277,6 +198,7 @@ impl Entity {
             defined: true,
             visibility: visibility(None, None),
             signature: None,
+            receiver: Receiver::NotMeasured,
             annotation: None,
             inferred_builtin_type: None,
             inferred_type: None,
@@ -427,6 +349,7 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
         _ => {}
     }
     entity.annotation = nullable(&data.annotation);
+    entity.receiver = receiver(entity.kind, data);
     if data.signature_complete != Some(false) {
         entity.signature = Some(Signature {
             parameters: data.parameters.iter().map(param).collect(),
@@ -434,6 +357,24 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
         });
     }
     (&data.visibility_detail, data.definition_contexts.as_ref())
+}
+
+/// The receiver that the collector measured: from the entity kind and the method kind it states. Nothing is
+/// inferred from a parameter name.
+fn receiver(kind: EntityKind, data: &CallableData) -> Receiver {
+    match (kind, data.method_kind) {
+        (EntityKind::Function, _) | (EntityKind::Method, Some(MethodKind::Static)) => {
+            Receiver::None
+        }
+        (
+            EntityKind::Method,
+            Some(MethodKind::Instance | MethodKind::Class | MethodKind::Constructor),
+        ) => match &data.receiver_parameter {
+            Nullable::Value(name) => Receiver::Parameter(name.clone()),
+            Nullable::Absent | Nullable::Null => Receiver::NotMeasured,
+        },
+        _ => Receiver::NotMeasured,
+    }
 }
 
 fn param(item: &Parameter) -> Param {

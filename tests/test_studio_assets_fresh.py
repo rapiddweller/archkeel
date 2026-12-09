@@ -54,7 +54,7 @@ def test_the_assets_are_current_when_every_output_is_newer(
     assert studio_ui.assets_are_current()
 
 
-@pytest.mark.parametrize("index", range(5), ids=lambda index: f"input-{index}")
+@pytest.mark.parametrize("index", range(4), ids=lambda index: f"input-{index}")
 def test_a_changed_schema_or_generator_makes_the_assets_stale(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: int
 ) -> None:
@@ -111,3 +111,51 @@ def test_compiled_output_older_than_a_generated_module_is_stale(
     module = studio_ui.generated_outputs()[1]
     os.utime(module, ns=(time.time_ns() + 10**12,) * 2)
     assert not studio_ui.assets_are_current()
+
+
+def _fresh_run(monkeypatch: pytest.MonkeyPatch, root: Path) -> list[Path]:
+    """Four tracked generated modules, and generators that always write the text `fresh`."""
+    tracked = [root / name for name in ("a.ts", "b.ts", "c.ts", "d.ts")]
+    monkeypatch.setattr(studio_ui, "generated_outputs", lambda: tracked)
+
+    def generate(node: str, targets: list[Path]) -> None:
+        for target in targets:
+            target.write_text("fresh", encoding="utf-8")
+
+    monkeypatch.setattr(studio_ui, "generate_into", generate)
+    return tracked
+
+
+def test_tracked_generated_modules_equal_to_a_fresh_run_are_current(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for path in _fresh_run(monkeypatch, tmp_path):
+        path.write_text("fresh", encoding="utf-8")
+    assert studio_ui.stale_generated("node") == []
+
+
+@pytest.mark.parametrize("change", ["edited", "missing"])
+def test_a_tracked_generated_module_that_differs_from_its_generator_is_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    tracked = _fresh_run(monkeypatch, tmp_path)
+    for path in tracked:
+        path.write_text("fresh", encoding="utf-8")
+    if change == "edited":
+        tracked[2].write_text("fresh ", encoding="utf-8")
+    else:
+        tracked[2].unlink()
+    assert studio_ui.stale_generated("node") == [tracked[2]]
+
+
+def test_the_check_refuses_a_stale_generated_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tracked = _fresh_run(monkeypatch, tmp_path)
+    monkeypatch.setattr(studio_ui, "toolchain", lambda: ("node", []))
+    monkeypatch.setattr(studio_ui, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["studio_ui.py", "--check"])
+    for path in tracked:
+        path.write_text("old", encoding="utf-8")
+    with pytest.raises(SystemExit, match="stale generated file: a.ts, b.ts, c.ts, d.ts"):
+        studio_ui.main()

@@ -4,6 +4,7 @@
 
 //! Premise kinds and their stable names.
 
+#[cfg(test)]
 use std::collections::BTreeSet;
 
 use archkeel_contract::PremiseName;
@@ -32,7 +33,8 @@ pub fn kind_word(kind: PremiseKind) -> &'static str {
 }
 
 /// The premise kind of a word of the frame, or `None` for a word that names no kind.
-pub fn of_kind_word(word: &str) -> Option<PremiseKind> {
+#[cfg(test)]
+fn of_kind_word(word: &str) -> Option<PremiseKind> {
     let fixed = [
         PremiseKind::TrojanHorseReach,
         PremiseKind::ExternalUser,
@@ -58,7 +60,8 @@ pub struct UsedPremise {
 /// `premise user_code_outside_product (user-code site A, B)`, `N stated external users`, then the words of each declared premise, joined by `and`. `trojan_horses`
 /// is the number of applied trojan horse declarations; `used` is each premise of each PASS rule. The one
 /// place of these words.
-pub fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Option<String> {
+#[cfg(test)]
+fn premise_words(trojan_horses: usize, used: &[(PremiseKind, &str)]) -> Option<String> {
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     let mut users: BTreeSet<&str> = BTreeSet::new();
     let mut declared: BTreeSet<PremiseName> = BTreeSet::new();

@@ -40,17 +40,14 @@ _COMMON: Final = """\
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
-usage: archkeel validate [--root PATH] [--config PATH] [--baseline FILE | --write-baseline FILE]
-                         [--timings FILE] [--json | --text | --summary] [--all] [--verbose]
+usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
+                         [--json | --text | --summary] [--all] [--no-color]
+                        [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 
 options:
 {common}
-  --baseline FILE        Compare with this baseline file below the root, in both directions: a
-                         new gap or violation, and an accepted item that is gone, exit 1.
-  --write-baseline FILE  Write the baseline of this run to this file below the root.
-                         A baseline records UNKNOWN items; it does not decide them.
 
 {output}
 
@@ -58,19 +55,19 @@ Verification requires a contract. Use `archkeel init` to draft it, then review t
 
 exit codes:
 {table}
-  With --baseline, the core decides the code: a difference exits 1 and an accepted UNKNOWN
-  exits 2. A scan or command that could not run, and a file that was not written, exit 1
-  with --baseline and 2 without it, because exit 2 with a baseline means that every UNKNOWN is
-  accepted.
+
+options of the system run:
+  --system   Check the contract tree as one system: --config names the archkeel.toml of any part,
+             and the core finds the other parts from the root (for example --config
+             alpha/src/a/archkeel.toml). It is no part of another system.
 
 examples:
   archkeel validate
   archkeel validate --summary     # in CI: a short log, the exit code decides the job
-  archkeel validate --baseline archkeel-baseline.json --text
+  archkeel validate --text
 """
 _REPORT: Final = """\
-usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format html|json|markdown]]
-                       [--part-of DOCUMENT [--system-href URL]]
+usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format json|markdown]]
                        [--topology] [--timings FILE] [--json | --text | --summary] [--all]
                        [--verbose]
 
@@ -80,15 +77,10 @@ Verification requires a contract. Use `archkeel init` to draft it, then review t
 options:
 {common}
   --output FILE   Write the report to this file. No file is written by default.
-  --format FORMAT With --output: html (default, a page with the architecture), json, or
-                  markdown (a guide of the components, requirements and layer orders).
+  --format FORMAT With --output: json (default) or markdown (a guide of the components,
+                  requirements and layer orders).
   --topology      Add the bounded topology to the printed result (the JSON field `topology`,
-                  and a count line in text). The HTML page always draws the architecture.
-  --part-of DOCUMENT
-                  With an HTML --output: the system document that names this configuration as
-                  one part. The page then reads "<part> of <system>".
-  --system-href URL
-                  With --part-of: the link from this page to the page of the system.
+                  and a count line in text).
 
 {output}
 With --output and no --json or --text, the command prints one line: the verdict and the file.
@@ -97,7 +89,7 @@ exit codes (the same as validate):
 {table}
 
 examples:
-  archkeel report --output report.html
+  archkeel report --output report.json
   archkeel report --json --topology
 """
 _EXPLORE: Final = """\
@@ -134,37 +126,26 @@ examples:
   archkeel skill install codex --root ../service
 """
 _INIT: Final = """\
-usage: archkeel init [--root PATH] [--json]
-                     [--preset layered --layers OUTER,...,INNER]
-                     [--preset hexagonal --layers OUTER,...,INNER --adapters A,B,...]
-       archkeel init --out FOLDER [--area FOLDER] [--root PATH] [--json]
+usage: archkeel init [--out FOLDER] [--area FOLDER] [--root PATH] [--json]
        archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
-Draft the files of a first contract below the root: archkeel.toml, a contract of open decisions
-(every decision is a TODO) and its provenance page. It reads the folder layout only: the
-top-level Python packages (or the subpackages of the one package), the crates of a Cargo workspace,
-the packages of a package.json workspace, a TypeScript or Dart project. A repository with
-several of these gets a system document with one part for each. It replaces no file and
-starts no scan. It prints text; --json prints JSON.
+Draft a first contract of a Cargo workspace: archkeel.toml, and the draft intent through the Core's
+one writer (`init_contract`, then `add_component` for each crate; every responsibility is a TODO).
+The writer authorizes nothing: the review of the revision does. It replaces no file and starts no
+scan. Other layouts (Python, TypeScript, Dart) are refused by name for now; there is no directory
+draft for them yet. It prints text; --json prints JSON.
 If you already have a scan configuration, use `archkeel studio --discovery` to inspect
 the observed structure without a contract.
 
---out alone drafts the marker-6 skeleton of the layout into FOLDER: one node for the repository, one
-for each crate folder of a Cargo workspace (--area names the folder when the repository has several
-areas). Each text that a person must write is TODO. The documents hold no grant. Adopt them as the
-contract and run `archkeel explore`.
+--out names the folder to write into (the root by default). The draft is one node for the
+repository and one for each crate folder of a Cargo workspace (--area names the folder when the
+repository has several areas). Each text that a person must write is TODO. The documents hold no
+grant and authorize nothing. Only a Cargo workspace is drafted now; any other layout is refused by
+name.
 --from-snapshot reads the snapshot of that run, collects nothing, and writes the sidecar
 .archkeel.draft.json into FOLDER: a proposed grant for each import across two components, a proposed
 operation only where the snapshot proves its route, and each gap. The Core never reads the sidecar.
 A file that exists in FOLDER stops the draft: it replaces nothing.
-
---preset adds rules of one shape to a draft of one language area. You name the components:
-  layered     --layers lists components from the outermost to the innermost layer. An inner layer
-              must not import an outer layer.
-  hexagonal   --layers lists the core components (outermost first). --adapters lists two or more
-              adapter components. The core must not import an adapter, and adapters must not
-              import each other.
-Each rule has a rationale. A name that the layout does not have refuses the draft.
 
 exit codes:
   0  drafted
@@ -175,8 +156,6 @@ examples:
   archkeel init --root ../service
   archkeel init --out draft --area native
   archkeel init --from-snapshot ~/.cache/archkeel/explorer/<repo>/<key>.sqlite3 --out draft
-  archkeel init --preset layered --layers infra,app,domain
-  archkeel init --preset hexagonal --layers app,domain --adapters db,web
 """
 _CHECK: Final = """\
 usage: archkeel check

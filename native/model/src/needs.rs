@@ -18,13 +18,15 @@ pub enum Need {
     UmlTarget,
     /// The contract has an `unused_public` rule: the core reads the public items (AD-670).
     UnusedPublic,
+    /// The contract has a `signature_conformity` rule: the core reads the signatures of the symbols.
+    SignatureConformity,
 }
 
 impl Need {
     /// True when this need reads the symbol, call and reference facts.
     fn symbols(self) -> bool {
         match self {
-            Need::UmlTarget => true,
+            Need::UmlTarget | Need::SignatureConformity => true,
             Need::UnusedPublic => false,
         }
     }

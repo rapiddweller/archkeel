@@ -1,0 +1,12 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "utilities-utilities",
+  "responsibilities": [
+    "Provide generic command lifecycle state, typed result cases, and image error handling."
+  ],
+  "modules": [
+    "compass.utils.command",
+    "compass.utils.image_error_listener",
+    "compass.utils.result"
+  ]
+}

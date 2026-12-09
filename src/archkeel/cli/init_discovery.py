@@ -34,21 +34,23 @@ import json
 import re
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from archkeel.explorer_queries import query
 from archkeel.explorer_records import _artifact
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
-from .core_schema import check_node6
+from .core_binary import locate_core
+from .core_binding import CONTRACT_FILE
+from .core_contract import run_edit
+from .core_json import CoreError
 from .init_areas import Layout, NothingToDraft
-from .init_draft import Draft, File, _detect, write_missing
+from .init_draft import CONFIG, File, _detect, write_missing
 from .native_scan import tracked_and_unignored, tracked_at
 
-NODE = ".archkeel.json"
+NODE = CONTRACT_FILE
 SIDECAR = ".archkeel.draft.json"
-_MARKER = "archkeel-contract-6"
 _OPEN = "TODO"
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
@@ -84,7 +86,7 @@ class Operation:
     consumers: tuple[str, ...]
 
 
-@dataclass
+@dataclass(frozen=True)
 class Derived:
     """The proposals of the sidecar and what the facts left open."""
 
@@ -104,9 +106,11 @@ class Derived:
 
 @dataclass
 class Skeleton:
-    """The intent documents by path, with the layout that they come from."""
+    """What `init` creates: the scan configuration, the root and one component for each crate."""
 
-    nodes: dict[str, dict[str, object]]
+    config: str
+    root_id: str
+    components: list[tuple[str, str]]
     language: str
     namespace: str
 
@@ -131,31 +135,22 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
             "a draft supports a Cargo workspace now; "
             f"the layout is {layout.language}. TypeScript waits for its published facts (#2491)"
         )
-    nodes: dict[str, dict[str, object]] = {
-        NODE: {
-            "schema": _MARKER,
-            "id": layout.namespace.replace("_", "-").lower(),
-            "responsibilities": [_OPEN],
-            "scan": {
-                "language": layout.language,
-                "roots": list(layout.roots),
-                "namespace": layout.namespace,
-            },
-        }
-    }
+    roots = ", ".join(json.dumps(root, ensure_ascii=False) for root in layout.roots)
+    config = (
+        f'[scan]\nlanguage = "{layout.language}"\nnamespace = "{layout.namespace}"\n'
+        f"roots = [{roots}]\n{layout.extra}"
+    )
+    components: list[tuple[str, str]] = []
     for part, crate in zip(layout.parts, layout.crates, strict=True):
         identifier = part.label.replace("_", "-").lower()
         if not _SLUG.fullmatch(identifier):
             raise NothingToDraft(f"the crate label {part.label!r} is no component id")
-        nodes[f"{crate}/{NODE}"] = _node(identifier)
-    ids = [str(node["id"]) for node in nodes.values()]
+        components.append((crate, identifier))
+    root_id = layout.namespace.replace("_", "-").lower()
+    ids = [root_id, *(identifier for _, identifier in components)]
     if len(set(ids)) != len(ids):
         raise NothingToDraft("two nodes share one id; rename a crate")
-    return Skeleton(nodes, layout.language, layout.namespace)
-
-
-def _node(identifier: str) -> dict[str, object]:
-    return {"schema": _MARKER, "id": identifier, "responsibilities": [_OPEN]}
+    return Skeleton(config, root_id, components, layout.language, layout.namespace)
 
 
 def _object(value: object) -> dict[str, object]:
@@ -235,18 +230,19 @@ def derive(snapshot: Path, repo: Path) -> Derived:
         if isinstance(error, SnapshotRefused):
             raise
         raise SnapshotRefused(f"{snapshot}: {error}") from error
-    result.snapshot = {
-        "id": snapshot.stem,
-        "revision": identity.revision,
-        "contract": identity.contract,
-        "source": identity.source,
-        "measured": measured,
-    }
-    return result
+    return replace(
+        result,
+        snapshot={
+            "id": snapshot.stem,
+            "revision": identity.revision,
+            "contract": identity.contract,
+            "source": identity.source,
+            "measured": measured,
+        },
+    )
 
 
 def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
-    result = Derived()
     # The Core attributed each module to a component in the run that made the snapshot: the
     # parent of the module row is its owner. A module under `system` has none.
     names = {
@@ -263,11 +259,12 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
         for row in db.execute("SELECT name,parent,body FROM element WHERE kind='module'")
     }
     _stale(db, repo, {path for _, path in modules.values()}, head)
-    result.components = sorted(names.values())
+    components = sorted(names.values())
+    gaps: list[Gap] = []
     owned = {owner for owner, _ in modules.values()}
-    for name in result.components:
+    for name in components:
         if name not in owned:
-            result.gaps.append(Gap(name, "no_source_evidence", name))
+            gaps.append(Gap(name, "no_source_evidence", name))
     functions: dict[str, tuple[str | None, str]] = {}
     for row in db.execute("SELECT name,body FROM element WHERE kind='function'"):
         body = _body(row["body"])
@@ -286,13 +283,13 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
         source, target = str(body.get("source_module")), str(body.get("target_module"))
         consumer, provider = modules.get(source, (None, ""))[0], modules.get(target, (None, ""))[0]
         if consumer is None:
-            result.gaps.append(Gap("(no owner)", "unowned_module", source))
+            gaps.append(Gap("(no owner)", "unowned_module", source))
             continue
         if resolution != "local":
-            result.gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
+            gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
             continue
         if provider is None:
-            result.gaps.append(Gap(consumer, "unowned_module", target))
+            gaps.append(Gap(consumer, "unowned_module", target))
             continue
         if provider == consumer:
             continue
@@ -307,17 +304,19 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
         if body.get("route_complete") is True and found is not None and found[0] == provider:
             consumers[(provider, found[1])].add(consumer)
         else:
-            result.gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{symbol}"))
-    result.edges = [
-        Edge(consumer, provider, tuple(sorted(places)))
-        for (consumer, provider), places in sorted(edges.items())
-    ]
-    result.operations = [
-        Operation(provider, binding, tuple(sorted(users)))
-        for (provider, binding), users in sorted(consumers.items())
-    ]
-    result.gaps = sorted(set(result.gaps), key=lambda gap: (gap.component, gap.cause, gap.subject))
-    return result
+            gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{symbol}"))
+    return Derived(
+        edges=[
+            Edge(consumer, provider, tuple(sorted(places)))
+            for (consumer, provider), places in sorted(edges.items())
+        ],
+        operations=[
+            Operation(provider, binding, tuple(sorted(users)))
+            for (provider, binding), users in sorted(consumers.items())
+        ],
+        gaps=sorted(set(gaps), key=lambda gap: (gap.component, gap.cause, gap.subject)),
+        components=components,
+    )
 
 
 def sidecar(derived: Derived) -> dict[str, object]:
@@ -357,25 +356,41 @@ def sidecar(derived: Derived) -> dict[str, object]:
     }
 
 
-def _write(out: Path, texts: dict[str, str], language: str, namespace: str) -> list[str]:
-    """Create each file where none exists, all or none: a contract of the user is never replaced."""
-    taken = sorted(path for path in texts if (out / path).exists())
+def create_contract(out: Path, plan: Skeleton) -> list[str]:
+    """Create `archkeel.toml` and the contract through the Core's one writer; replace nothing.
+
+    The writer writes draft intent and authorizes nothing: the review of the revision does.
+    """
+    taken = sorted(name for name in (CONFIG, NODE) if (out / name).exists())
     if taken:
         raise FileExistsError(f"{out} holds {', '.join(taken)} already; init replaces none")
-    plan = Draft(
-        tuple(File(path, text) for path, text in sorted(texts.items())), language, namespace, ()
-    )
-    return write_missing(out, plan)
-
-
-def write_skeleton(out: Path, plan: Skeleton) -> list[str]:
-    """Check each document against the frozen schema, then write the skeleton."""
-    for path, node in plan.nodes.items():
-        check_node6(node, root=path == NODE)
-    texts = {path: json.dumps(node, indent=2) + "\n" for path, node in plan.nodes.items()}
-    return _write(out, texts, plan.language, plan.namespace)
+    binary = locate_core()
+    files = write_missing(out, (File(CONFIG, plan.config),))
+    revision = "none"
+    edits: list[dict[str, object]] = [
+        {"op": "init_contract", "id": plan.root_id, "responsibilities": [_OPEN]},
+    ]
+    edits += [
+        {
+            "op": "add_component",
+            "directory": directory,
+            "id": identifier,
+            "responsibilities": [_OPEN],
+        }
+        for directory, identifier in plan.components
+    ]
+    for edit in edits:
+        result = run_edit(out, binary, revision, edit)
+        if not result.applied or result.revision is None:
+            hint = "; the files written so far remain: " + ", ".join(files) if files else ""
+            raise CoreError(f"the writer refused {edit['op']}: {result.message}{hint}")
+        revision = result.revision
+        files += result.files
+    return files
 
 
 def write_sidecar(out: Path, derived: Derived) -> list[str]:
     """Write the sidecar into `out`; the skeleton that may be there stays."""
-    return _write(out, {SIDECAR: json.dumps(sidecar(derived), indent=2) + "\n"}, "", "")
+    if (out / SIDECAR).exists():
+        raise FileExistsError(f"{out} holds {SIDECAR} already; init replaces none")
+    return write_missing(out, (File(SIDECAR, json.dumps(sidecar(derived), indent=2) + "\n"),))

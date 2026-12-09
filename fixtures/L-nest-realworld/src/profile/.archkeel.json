@@ -1,0 +1,24 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "profile",
+  "responsibilities": [
+    "Profile and follow."
+  ],
+  "modules": [
+    "nestjs.realworld.src.profile.profile_x2e_module_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "account",
+      "rationale": "Profile and follow directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.user.auth_x2e_middleware_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_decorator_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_entity_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_module_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_repository_x2e_ts"
+      ]
+    }
+  ]
+}

@@ -12,13 +12,12 @@ use crate::engine::tests::{golden_profile, golden_reply};
 fn request() -> Value {
     let reply = golden_reply();
     json!({
-        "protocol": "archkeel-dual-run-5", "case": "c", "root": "/r", "config": "archkeel.toml",
-        "baseline": null, "collector_argv": null,
-        "contracts": {"architecture-contract.json":
-            r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#},
+        "protocol": "archkeel-dual-run-6", "case": "c", "root": "/r", "config": "archkeel.toml",
+        "collector_argv": null,
+        "contracts": crate::engine::tests::node_texts(&crate::engine::tests::no_rules_contract()),
         "reply": {"hex": reply.iter().map(|b| format!("{b:02x}")).collect::<String>()},
         "sections": [], "namespace": "shop", "profile": golden_profile(),
-        "standard_library": [], "insides": [], "roots": [],
+        "standard_library": [], "roots": [],
     })
 }
 
@@ -29,7 +28,6 @@ fn the_process_writes_exactly_one_frame_or_none() {
     assert_eq!((code, message), (3, None));
     // Two frames in a row are no JSON value: `from_slice` refuses the trailing bytes.
     let response: Value = serde_json::from_slice(&out).unwrap_or(Value::Null);
-    assert!(response.get("html").is_none());
     assert_eq!(
         response["frame"]["status"],
         "UNKNOWN",

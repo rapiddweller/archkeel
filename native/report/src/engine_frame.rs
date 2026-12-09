@@ -12,19 +12,18 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::html::{self, HtmlPage};
+use crate::verification::Verification;
 
 /// The object of one engine frame. Only `Ruling::frame` makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EngineFrame {
     document: Map<String, Value>,
-    html: Option<HtmlPage>,
 }
 
 impl EngineFrame {
-    /// The frame to publish and its optional HTML presentation.
-    pub fn into_parts(self) -> (Map<String, Value>, Option<HtmlPage>) {
-        (self.document, self.html)
+    /// The frame to publish.
+    pub fn into_document(self) -> Map<String, Value> {
+        self.document
     }
 }
 
@@ -63,26 +62,21 @@ fn object(value: Result<Value, serde_json::Error>) -> Result<Map<String, Value>,
     }
 }
 
-/// The page of a frame that the core joined itself: a system frame (AD-618). The page reads the
-/// frame and decides nothing.
-pub fn page(frame: &Map<String, Value>) -> HtmlPage {
-    html::render(frame)
-}
-
 /// The frame of a ruling (`Ruling::frame`): the keys of the ruling, its `unsupported.rules`
 /// and the parts of the core. A part that holds a key of the ruling is refused.
 pub(crate) fn write<P: Serialize>(
     ruling: Result<Value, serde_json::Error>,
     reasons: Result<Value, serde_json::Error>,
     parts: &P,
-    html: bool,
+    verification: Option<Verification>,
 ) -> Result<EngineFrame, FrameError> {
-    let ruling = object(ruling)?;
-    let mut parts = object(serde_json::to_value(parts))?;
-    let part_of = parts.remove("part_of");
-    if parts.contains_key("html") {
-        return Err(FrameError::RulingKey("html".to_owned()));
+    let mut ruling = object(ruling)?;
+    if let Some(verification) = verification {
+        let value = serde_json::to_value(verification)
+            .map_err(|error| FrameError::Encode(error.to_string()))?;
+        ruling.insert("verification".to_owned(), value);
     }
+    let mut parts = object(serde_json::to_value(parts))?;
     if let Some(key) = parts.keys().find(|key| ruling.contains_key(*key)) {
         return Err(FrameError::RulingKey(key.clone()));
     }
@@ -104,22 +98,5 @@ pub(crate) fn write<P: Serialize>(
     frame.extend(ruling);
     frame.extend(parts);
     frame.insert("unsupported".to_owned(), Value::Object(merged));
-    let html = if html {
-        // E4: the system of a part is an input of the page only; the frame does not carry it.
-        let rendered = match part_of {
-            Some(link) => {
-                let mut input = frame.clone();
-                input.insert("part_of".to_owned(), link);
-                html::render(&input)
-            }
-            None => html::render(&frame),
-        };
-        Some(rendered)
-    } else {
-        None
-    };
-    Ok(EngineFrame {
-        document: frame,
-        html,
-    })
+    Ok(EngineFrame { document: frame })
 }
