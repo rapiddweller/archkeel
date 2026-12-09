@@ -4017,7 +4017,21 @@
           "items": {
             "type": "string"
           },
-          "description": "The selectors that an import of the pair must pass through; empty when the entry names none."
+          "description": "The explicitly granted selectors that an import of the pair must pass through; empty when the entry names none."
+        },
+        "granted_operations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The declared `interface.operation` names from `grant.through`."
+        },
+        "type_bindings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The auto-granted provider type and constant bindings."
         }
       },
       "required": [

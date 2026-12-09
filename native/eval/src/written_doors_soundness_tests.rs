@@ -13,7 +13,7 @@
 
 use archkeel_contract::testing::{node, tree};
 use archkeel_facts::data::{GapData, GapEffect};
-use archkeel_facts::door::{Site, Use};
+use archkeel_facts::door::{Binding, Site, Use};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::record::Record;
@@ -418,4 +418,75 @@ fn mixed_python_and_rust_scoped_inventory_and_state_gaps_hold_unknown() {
     );
     assert_eq!(verdict(&o_ext, "REQUIRES").0, "UNKNOWN");
     assert_eq!(verdict(&o_ext, "INTERFACE").0, "UNKNOWN");
+}
+
+#[test]
+fn eval_permits_auto_granted_type_bindings_and_rejects_ungranted_operations() {
+    let (mut root, mut provider, mut consumer) = (node("sys"), node("provider"), node("consumer"));
+    root["rules"] = json!(door_rules());
+    provider["provides"] = json!([{"id": "api", "operations": [
+        {"name": "allowed_op", "binding": "native.provider:allowed_op"},
+        {"name": "denied_op", "binding": "native.provider:denied_op"}
+    ]}]);
+    provider["types"] = json!([{"kind": "opaque", "name": "AllowedType", "binding": "native.provider:AllowedType"}]);
+    consumer["requires"] = json!([{"component": "provider", "rationale": "Call allowed_op and name provider types.", "through": ["api.allowed_op"]}]);
+    let root_bytes = root.to_string().into_bytes();
+    let built = tree(&[
+        ("", root),
+        ("rs/provider", provider),
+        ("rs/consumer", consumer),
+    ])
+    .expect("tree");
+    let eval_with = |name: &str| {
+        let graph = rust_single_graph(
+            &[
+                ("FILE-p", "rs/provider/lib.rs", "native.provider", "native"),
+                ("FILE-c", "rs/consumer/lib.rs", "native.consumer", "native"),
+            ],
+            vec!["rs".to_owned()],
+            &root_bytes,
+            |reply| {
+                reply
+                    .facts
+                    .evidence
+                    .push(evidence_for("EVD-cross", "rs/consumer/lib.rs"));
+                if let Some(written) = &mut reply.facts.written_sites {
+                    let identity = format!("native.provider::{name}");
+                    let cfg = &mut written.configurations[0];
+                    cfg.bindings.push(Binding {
+                        module: "native.provider".into(),
+                        name: name.into(),
+                        identity: identity.clone(),
+                        exposed: true,
+                    });
+                    cfg.sites.push(Site {
+                        source: "native.consumer".into(),
+                        target_kind: None,
+                        other_crate: true,
+                        evidence: "EVD-cross".into(),
+                        identity: None,
+                        used: Use::Entry {
+                            module: "native.provider".into(),
+                            name: Some(name.into()),
+                            identity,
+                            prefix: false,
+                            origin: None,
+                        },
+                    });
+                }
+            },
+            Producer::Trusted,
+        );
+        crate::evaluate(
+            &Model::of_directories(built.comparison(), graph, None)
+                .map_err(|r| r.1)
+                .expect("model"),
+            None,
+        )
+    };
+    // Positive controls: explicitly granted operation and auto-granted provider type both PASS.
+    assert_eq!(verdict(&eval_with("allowed_op"), "REQUIRES").0, "PASS");
+    assert_eq!(verdict(&eval_with("AllowedType"), "REQUIRES").0, "PASS");
+    // Negative control: ungranted operation fails REQUIRES even when provider types are granted.
+    assert_eq!(verdict(&eval_with("denied_op"), "REQUIRES").0, "FAIL");
 }

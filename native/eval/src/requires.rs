@@ -21,10 +21,7 @@ pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
 fn symbol_port(source: &Component, target: &Component) -> bool {
     source.requires().iter().flatten().any(|entry| {
         entry.component() == target.label()
-            && entry
-                .through()
-                .iter()
-                .any(|port| port.as_text().contains(':'))
+            && entry.effective_selectors().any(|port| port.contains(':'))
     })
 }
 
@@ -41,9 +38,13 @@ fn may_publish(
 }
 
 fn symbol_port_above(source: &Component, module: &str) -> bool {
-    let mut ports = source.requires().iter().flatten().flat_map(|e| e.through());
+    let mut ports = source
+        .requires()
+        .iter()
+        .flatten()
+        .flat_map(|e| e.effective_selectors());
     ports.any(|port| {
-        let at = port.as_text().split_once(':');
+        let at = port.split_once(':');
         at.is_some_and(|(published, _)| in_scope(module, published))
     })
 }

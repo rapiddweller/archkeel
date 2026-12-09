@@ -52,6 +52,11 @@ fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
         for (position, entry) in component.requires().iter().flatten().enumerate() {
             let pointer = format!("/components/{index}/requires/{position}/through");
             found.list(&pointer, entry.through().iter().map(|p| p.as_text()));
+            let type_pointer = format!("/components/{index}/requires/{position}/type_bindings");
+            found.list(
+                &type_pointer,
+                entry.type_bindings().iter().map(String::as_str),
+            );
         }
     }
     for (index, rule) in contract.rules().iter().enumerate() {

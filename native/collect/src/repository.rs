@@ -11,12 +11,16 @@
 
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
+#[cfg(test)]
+use crate::repository_root::{disk_text, local_path};
+pub use crate::repository_root::{DirectoryReadError, Over};
+pub(crate) use crate::repository_root::{Root, MAX_ENTRIES};
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::request::Snapshot;
 use archkeel_snapshot::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
 use std::io::Read;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[cfg(feature = "test-prep-count")]
@@ -39,28 +43,97 @@ pub(crate) fn root_resolution_count() -> usize {
     crate::prep_counter::get(&ROOT_RESOLUTION_COUNT)
 }
 
-#[cfg(unix)]
-#[path = "repository_directory_unix.rs"]
-mod directory;
-#[cfg(not(unix))]
-#[path = "repository_directory.rs"]
-mod directory;
-pub use directory::{ContractDirectories, DirectoryReadError};
+/// Controlled directory reads for one operation, with cumulative entry and byte limits.
+pub struct ContractDirectories {
+    #[cfg(unix)]
+    unix: crate::repository_directory_unix::UnixDirectories,
+    #[cfg(not(unix))]
+    fallback: crate::repository_directory::FallbackDirectories,
+}
+
+impl ContractDirectories {
+    fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
+        #[cfg(unix)]
+        return Ok(Self {
+            unix: crate::repository_directory_unix::UnixDirectories::new(root, bytes)?,
+        });
+        #[cfg(not(unix))]
+        return Ok(Self {
+            fallback: crate::repository_directory::FallbackDirectories::new(root, bytes)?,
+        });
+    }
+
+    /// The physical name of the repository root, when it has a directory name.
+    pub fn root_name(&self) -> Option<&str> {
+        self.root().path().file_name()?.to_str()
+    }
+
+    /// The resolved canonical repository root owned by this directory handle.
+    pub(crate) fn root(&self) -> &Root {
+        #[cfg(unix)]
+        return self.unix.root();
+        #[cfg(not(unix))]
+        return self.fallback.root();
+    }
+
+    /// The observed Git head and dirty state. They do not authorize any file.
+    pub fn git_state(&self) -> (Option<String>, Option<bool>) {
+        let path = self.root().path();
+        if crate::git::root(path).is_err() {
+            return (None, None);
+        }
+        (crate::git::head(path).ok(), crate::git::dirty(path).ok())
+    }
+
+    /// Read a regular file. Only a missing file gives `None`.
+    pub fn read(&self, path: &str) -> Result<Option<Vec<u8>>, DirectoryReadError> {
+        #[cfg(unix)]
+        return self.unix.read(path);
+        #[cfg(not(unix))]
+        return self.fallback.read(path);
+    }
+
+    /// Hold the one advisory lock of the contract root while `work` runs.
+    pub fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+        #[cfg(unix)]
+        return self.unix.exclusive(work);
+        #[cfg(not(unix))]
+        return self.fallback.exclusive(work);
+    }
+
+    /// Run a read of the contract under the advisory lock on Unix, or unguarded without it.
+    pub fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+        #[cfg(unix)]
+        return self.unix.guarded(work);
+        #[cfg(not(unix))]
+        return self.fallback.guarded(work);
+    }
+
+    /// Replace or create a regular file below the root without following links.
+    pub fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
+        #[cfg(unix)]
+        return self.unix.write(path, bytes);
+        #[cfg(not(unix))]
+        return self.fallback.write(path, bytes);
+    }
+
+    /// List immediate real directories as repository-relative paths. `""` names the root.
+    pub fn child_dirs(&self, path: &str) -> Result<Vec<String>, DirectoryReadError> {
+        #[cfg(unix)]
+        return self.unix.child_dirs(path);
+        #[cfg(not(unix))]
+        return self.fallback.child_dirs(path);
+    }
+}
 
 /// The largest configuration file that the core reads.
 pub(crate) const MAX_CONFIG_BYTES: u64 = 1 << 20;
-/// The work budget of the survey: the most directory entries below the root (AD-406, #1099).
-const MAX_ENTRIES: usize = 100_000;
 /// The most directory entries below the proven cache directories of the root (AD-432).
 const MAX_CACHE_ENTRIES: usize = 1_000_000;
 /// The deepest directory below the root that the survey enters.
 const MAX_DEPTH: usize = 256;
 /// The most bytes of all regular files below the root.
 const MAX_TOTAL_BYTES: u64 = 1 << 30;
-
-/// The repository root: a canonical absolute directory.
-#[derive(Clone, Debug)]
-pub(crate) struct Root(PathBuf);
 
 #[derive(Debug)]
 struct ContractState {
@@ -174,194 +247,6 @@ impl ContractFiles {
         self.state.root.read(path, budget)
     }
 }
-
-/// Only disk paths with ordinary Win32 names can lose their verbatim prefix (AD-442).
-#[cfg(any(windows, test))]
-fn disk_text(text: &str) -> Option<&str> {
-    let plain = text.strip_prefix(r"\\?\").unwrap_or(text);
-    let bytes = plain.as_bytes();
-    if !matches!(bytes, [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic()) {
-        return None;
-    }
-    let rest = plain.get(3..)?;
-    (rest.is_empty() || rest.split('\\').all(ordinary_name)).then_some(plain)
-}
-
-#[cfg(any(windows, test))]
-fn ordinary_name(name: &str) -> bool {
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .trim_end_matches(' ')
-        .to_uppercase();
-    let device = matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || ["COM", "LPT"].iter().any(|prefix| {
-        stem.strip_prefix(prefix).is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    });
-    !name.is_empty()
-        && !name.ends_with(['.', ' '])
-        && !name
-            .chars()
-            .any(|ch| ch < ' ' || r#"/:<>"|?*"#.contains(ch))
-        && !device
-}
-
-/// Keep one form for the request, the reported root and the contained reads.
-fn local_path(path: &Path) -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        use std::path::Prefix;
-        match path.components().next()? {
-            Component::Prefix(prefix)
-                if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) =>
-            {
-                disk_text(path.to_str()?).map(PathBuf::from)
-            }
-            _ => None,
-        }
-    }
-    #[cfg(not(windows))]
-    Some(path.to_path_buf())
-}
-
-impl Root {
-    /// The root of `text`. It must be absolute and canonical, as the shell resolves it, so the
-    /// root of the request and the snapshot root of the collector are one path.
-    pub(crate) fn of(text: &str) -> Result<Root, String> {
-        let path = Path::new(text);
-        if !path.is_absolute() {
-            return Err(format!("the root {text} is not an absolute path"));
-        }
-        let path = local_path(path).ok_or_else(|| {
-            format!("the root {text} is not canonical or not a supported local disk path")
-        })?;
-        let canonical = fs::canonicalize(&path)
-            .map_err(|error| format!("the root {text} cannot be resolved: {error}"))?;
-        let canonical = local_path(&canonical)
-            .ok_or_else(|| format!("the root {text} resolves to an unsupported path"))?;
-        // The text, not the `Path`: `Path` equality skips a `.` part.
-        if canonical.as_os_str() != path.as_os_str() {
-            return Err(format!(
-                "the root {text} is not canonical; it resolves to {}",
-                canonical.display()
-            ));
-        }
-        if !canonical.is_dir() {
-            return Err(format!("the root {text} is not a directory"));
-        }
-        Ok(Root(canonical))
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.0
-    }
-
-    /// The real path of `relative` when it resolves inside the root, else `None`.
-    fn contained(&self, relative: &str) -> Option<PathBuf> {
-        let target = local_path(&fs::canonicalize(self.0.join(relative)).ok()?)?;
-        target.starts_with(&self.0).then_some(target)
-    }
-
-    pub(crate) fn absent(&self, relative: &str) -> bool {
-        let (parent, name) = relative.rsplit_once('/').unwrap_or((".", relative));
-        if name.is_empty() || matches!(name, "." | "..") {
-            return false;
-        }
-        self.contained(parent).is_some_and(|folder| {
-            folder.is_dir()
-                && fs::symlink_metadata(folder.join(name))
-                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-        })
-    }
-
-    /// The repository-relative POSIX path of a contained real path.
-    pub(crate) fn identity(&self, target: &Path) -> Option<String> {
-        let rest = target.strip_prefix(&self.0).ok()?;
-        let parts: Option<Vec<&str>> = rest
-            .components()
-            .map(|part| match part {
-                Component::Normal(name) => name.to_str(),
-                _ => None,
-            })
-            .collect();
-        Some(parts?.join("/"))
-    }
-
-    /// `read_inside` of the shell: the identity and the bytes of a contained file, `None` when
-    /// the path is missing, not a file or outside the root, and an error over `budget` bytes.
-    pub(crate) fn read(
-        &self,
-        relative: &str,
-        budget: u64,
-    ) -> Result<Option<(String, Vec<u8>)>, Over> {
-        let Some(target) = self.contained(relative) else {
-            return Ok(None);
-        };
-        let Some(identity) = self.identity(&target) else {
-            return Ok(None);
-        };
-        if !target.is_file() {
-            return Ok(None);
-        }
-        let Ok(file) = fs::File::open(&target) else {
-            return Ok(None);
-        };
-        let mut bytes = Vec::new();
-        if file
-            .take(budget.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .is_err()
-        {
-            return Ok(None);
-        }
-        if bytes.len() as u64 > budget {
-            return Err(Over(relative.to_owned()));
-        }
-        Ok(Some((identity, bytes)))
-    }
-
-    /// `load_config`: the path is a contained directory, or a file when `file_too`.
-    /// The names of a directory as a listing input records them (AD-538): the sorted names of its
-    /// files and directories (a link counts as what it resolves to), one for each line. `None`
-    /// when the directory cannot be read.
-    pub(crate) fn names_of(&self, relative: &str) -> Option<String> {
-        let path = self.contained(relative.trim_end_matches('/'))?;
-        let mut names = Vec::new();
-        for entry in std::fs::read_dir(path).ok()? {
-            let entry = entry.ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            let kind = std::fs::metadata(entry.path()).ok()?;
-            if kind.is_file() || kind.is_dir() {
-                names.push(name);
-            }
-        }
-        names.sort();
-        Some(names.join("\n"))
-    }
-
-    pub(crate) fn is_dir_or_file(&self, relative: &str, file_too: bool) -> bool {
-        self.contained(relative)
-            .is_some_and(|target| target.is_dir() || (file_too && target.is_file()))
-    }
-
-    /// `load_config`: the path is a contained file.
-    pub(crate) fn is_file(&self, relative: &str) -> bool {
-        self.contained(relative)
-            .is_some_and(|target| target.is_file())
-    }
-}
-
-/// A file over the byte budget of its read.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Over(pub String);
 
 /// Whether a tag proves `directory` as a cache: a regular file, not a link, with the signature.
 fn is_cache(directory: &Path) -> bool {

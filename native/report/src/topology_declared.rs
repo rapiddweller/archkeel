@@ -18,6 +18,8 @@ use serde::Serialize;
 pub(crate) struct Declared {
     pub(crate) rationale: String,
     pub(crate) through: Vec<String>,
+    pub(crate) granted_operations: Vec<String>,
+    pub(crate) type_bindings: Vec<String>,
     pub(crate) contract_digest: String,
 }
 
@@ -31,8 +33,14 @@ pub(crate) struct Require {
     pub(crate) imports: usize,
     /// Why the contract allows the pair.
     pub(crate) rationale: String,
-    /// The selectors that an import of the pair must pass through; empty when the entry names none.
+    /// The explicitly granted selectors that an import of the pair must pass through; empty when the entry names none.
     pub(crate) through: Vec<String>,
+    /// The declared `interface.operation` names from `grant.through`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) granted_operations: Vec<String>,
+    /// The auto-granted provider type and constant bindings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) type_bindings: Vec<String>,
 }
 
 /// The layers of one `layer_order` rule, from the inner layer to the outer layer.
@@ -65,6 +73,8 @@ pub(crate) fn pairs(models: &ModelTree) -> BTreeMap<(String, String), Declared> 
                         .iter()
                         .map(|s| s.as_text().to_owned())
                         .collect(),
+                    granted_operations: entry.granted_operations().clone(),
+                    type_bindings: entry.type_bindings().clone(),
                 };
                 let key = (
                     component.id().as_text().to_owned(),
@@ -94,6 +104,8 @@ pub(crate) fn requires(
             contract_digest: declared.contract_digest,
             rationale: declared.rationale,
             through: declared.through,
+            granted_operations: declared.granted_operations,
+            type_bindings: declared.type_bindings,
         })
         .collect()
 }

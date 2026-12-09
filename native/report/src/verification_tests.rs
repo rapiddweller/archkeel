@@ -175,7 +175,7 @@ fn malformed_verification_parts_return_explicit_error_and_non_verification_retur
         .unwrap();
     assert!(matches!(
         Verification::of(&run, &malformed),
-        Err(crate::engine_frame::FrameError::Encode(_))
+        Err(ref message) if message.contains("malformed verification parts")
     ));
 }
 

@@ -274,7 +274,8 @@ impl Ruling {
                 excluded_sources: &self.excluded_sources,
             },
             parts_map,
-        )?;
+        )
+        .map_err(FrameError::Encode)?;
         crate::engine_frame::write(ruling, reasons, &parts_json, verification)
     }
 }

@@ -468,3 +468,15 @@ fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
         (&json!("FAIL"), &json!("UNKNOWN"), &json!("UNKNOWN"))
     );
 }
+
+#[test]
+fn a_broken_root_contract_refuses_system_with_human_readable_reason() {
+    let root = repo("system-broken-root");
+    fs::write(root.join(".archkeel.json"), "{not-valid-json").unwrap();
+    let frame = system(&root);
+    assert_eq!(frame["outcome"], "refused", "{frame}");
+    let reason = frame["reason"].as_str().unwrap();
+    assert!(reason.contains("directory contract"), "{reason}");
+    assert!(!reason.contains("archkeel-core-refusal-1"), "{reason}");
+    assert!(!reason.contains("{\"protocol\""), "{reason}");
+}

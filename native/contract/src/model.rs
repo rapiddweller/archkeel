@@ -73,13 +73,31 @@ record!(
         component: ComponentLabel,
         /// Why the item exists, as the contract states it.
         rationale: String,
-        /// The selectors that the import must pass through.
+        /// The explicitly granted operation bindings and module ports that the import must pass through.
         through: Vec<Selector>,
+        /// The declared `interface.operation` names from `grant.through`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        granted_operations: Vec<String>,
+        /// The auto-granted provider type and constant bindings.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        type_bindings: Vec<String>,
         /// Who decided it.
         #[serde(skip_serializing_if = "Option::is_none")]
         decided_by: Option<DecidedBy>,
     }
 );
+
+impl Requirement {
+    /// Every effective selector permitted by this grant: explicitly granted operation and module
+    /// selectors (`through`) together with auto-granted provider type and constant bindings
+    /// (`type_bindings`).
+    pub fn effective_selectors(&self) -> impl Iterator<Item = &str> + '_ {
+        self.through
+            .iter()
+            .map(Selector::as_text)
+            .chain(self.type_bindings.iter().map(String::as_str))
+    }
+}
 
 record!(
     pub(crate),

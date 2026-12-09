@@ -93,11 +93,12 @@ pub(crate) fn grant_covers(
         .flatten()
         .filter(|entry| entry.component() == target.label())
     {
-        if entry.through().is_empty() {
+        let mut ports = entry.effective_selectors().peekable();
+        if ports.peek().is_none() {
             return Some(true);
         }
-        for port in entry.through() {
-            match assess(port.as_text()) {
+        for port in ports {
+            match assess(port) {
                 Some(true) => return Some(true),
                 Some(false) => {}
                 None => undecided = true,

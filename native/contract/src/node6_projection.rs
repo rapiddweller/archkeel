@@ -318,16 +318,26 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
     })
 }
 
-/// The permission of one grant, as the selectors that the existing rules read: the bindings of the
-/// listed operations, of the listed module ports and of every type of the provider (a grant lets the
-/// consumer name the provider's types). An operation without an explicit binding cannot be selected.
-/// `check` has refused an operation that the provider does not declare (SM3), so only the binding is judged here.
+/// Separated selectors of one grant: explicit operation/module ports, declared `interface.operation`
+/// names, and auto-granted provider type/constant bindings.
+struct ProjectedGrant {
+    through: Vec<String>,
+    granted_operations: Vec<String>,
+    type_bindings: Vec<String>,
+}
+
+/// The permission of one grant, separating explicitly granted operation bindings and module ports
+/// (`through`) from declared operation names (`granted_operations`) and auto-granted provider
+/// type/constant bindings (`type_bindings`). An operation without an explicit binding cannot be
+/// selected. `check` has refused an operation that the provider does not declare (SM3), so only
+/// the binding is judged here.
 fn grant_selectors(
     grant: &Grant,
     provider: &Surface,
     who: &str,
-) -> Result<Vec<String>, ParseError> {
-    let mut selected = Vec::new();
+) -> Result<ProjectedGrant, ParseError> {
+    let mut through = Vec::new();
+    let mut granted_operations = Vec::new();
     for entry in &grant.through.0 {
         let binding = provider
             .operations
@@ -339,31 +349,39 @@ fn grant_selectors(
                 entry.as_str()
             )));
         };
-        selected.push(binding.clone());
+        through.push(binding.clone());
+        granted_operations.push(entry.as_str().to_owned());
     }
-    selected.extend(
+    through.extend(
         grant
             .modules
             .iter()
             .flat_map(|ports| ports.0.iter())
             .map(|port| port.as_str().to_owned()),
     );
-    selected.extend(
-        provider
-            .named
-            .iter()
-            .filter(|name| name.contains(':'))
-            .cloned(),
-    );
-    // A binding shared by a type and a constant must appear once in Requirement.through so
-    // UML permission checks do not reject duplicate projected selectors.
-    let mut seen = BTreeSet::new();
-    selected.retain(|item| seen.insert(item.clone()));
-    Ok(selected)
+    let mut seen_through = BTreeSet::new();
+    through.retain(|item| seen_through.insert(item.clone()));
+
+    let mut type_bindings: Vec<String> = provider
+        .named
+        .iter()
+        .filter(|name| name.contains(':'))
+        .cloned()
+        .collect();
+    // Deduplicate provider type/constant bindings (e.g. a shared type and constant binding)
+    // while keeping them strictly separate from explicitly granted operations in `through`.
+    let mut seen_types = BTreeSet::new();
+    type_bindings.retain(|item| seen_types.insert(item.clone()));
+
+    Ok(ProjectedGrant {
+        through,
+        granted_operations,
+        type_bindings,
+    })
 }
 
 /// Rewrite the grants of every node against the surface of its providers. A grant that reaches no
-/// selectable item is dropped: it permits nothing.
+/// selectable item (neither explicit port nor provider type binding) is dropped: it permits nothing.
 pub(crate) fn grants(
     node: &Node6,
     surfaces: &BTreeMap<String, Surface>,
@@ -378,14 +396,16 @@ pub(crate) fn grants(
                 grant.component.as_str()
             ))
         })?;
-        let through = grant_selectors(grant, provider, p.id)?;
-        if through.is_empty() {
+        let projected = grant_selectors(grant, provider, p.id)?;
+        if projected.through.is_empty() && projected.type_bindings.is_empty() {
             continue;
         }
         requires.push(Requirement {
             component: ComponentLabel::wrap(grant.component.as_str().to_owned()),
             rationale: grant.rationale.as_str().to_owned(),
-            through: wrap_all(through),
+            through: wrap_all(projected.through),
+            granted_operations: projected.granted_operations,
+            type_bindings: projected.type_bindings,
             decided_by: grant.decided_by.as_ref().map(|by| match by {
                 node6::DecidedBy::Architect => DecidedBy::Architect,
                 node6::DecidedBy::Agent => DecidedBy::Agent,

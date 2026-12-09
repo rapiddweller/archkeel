@@ -43,8 +43,8 @@ fn prepare_system_parts(
 ) -> Result<(Usable, Vec<(String, LanguagePrepared)>), String> {
     let directories =
         ContractFiles::directory(identity, MAX_BYTES).map_err(|refusal| refusal.to_string())?;
-    let (directories, auth) =
-        scan_contracts::load_authoritative_tree(directories).map_err(|error| error.to_string())?;
+    let (directories, auth) = scan_contracts::load_authoritative_tree(directories)
+        .map_err(|error| error.reason().to_owned())?;
     let AuthoritativeTree {
         usable,
         root_bytes,
@@ -84,7 +84,7 @@ fn prepare_system_parts(
             format!("part {}: {reason}", part.id)
         })?;
         scan_contracts::bind_part_capabilities(&mut collector, &usable)
-            .map_err(|error| format!("part {}: {error}", part.id))?;
+            .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;
         prepared.push((part.id.clone(), collector));
     }
     for (id, collector) in &prepared {

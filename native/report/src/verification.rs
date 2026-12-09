@@ -62,7 +62,6 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::assumed::Premise;
-use crate::engine_frame::FrameError;
 use crate::rule_publication::RulePublication;
 use crate::violation_detail::ViolationDetail;
 use archkeel_eval::RunScope;
@@ -117,10 +116,7 @@ pub(crate) struct Run<'a> {
 
 impl Verification {
     /// Count and group what the ruling and the parts of the core already hold. Nothing runs again.
-    pub(crate) fn of(
-        run: &Run<'_>,
-        parts: &Map<String, Value>,
-    ) -> Result<Option<Self>, FrameError> {
+    pub(crate) fn of(run: &Run<'_>, parts: &Map<String, Value>) -> Result<Option<Self>, String> {
         let Run {
             status,
             scope,
@@ -132,18 +128,14 @@ impl Verification {
             Some(Value::String(mode)) => mode.as_str(),
             None => "verification",
             Some(_) => {
-                return Err(FrameError::Encode(
-                    "verification part field `mode` must be a string".to_owned(),
-                ))
+                return Err("verification part field `mode` must be a string".to_owned());
             }
         };
         if mode != "verification" {
             return Ok(None);
         }
-        let parts: Parts =
-            serde_json::from_value(Value::Object(parts.clone())).map_err(|error| {
-                FrameError::Encode(format!("malformed verification parts: {error}"))
-            })?;
+        let parts: Parts = serde_json::from_value(Value::Object(parts.clone()))
+            .map_err(|error| format!("malformed verification parts: {error}"))?;
         let mode = mode.to_owned();
         let audit: Vec<&AuditRow> = parts
             .explain

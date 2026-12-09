@@ -112,5 +112,55 @@
     }
   ],
   "decided_by": "architect",
-  "layer": "core"
+  "layer": "core",
+  "provides": [
+    {
+      "id": "core-protocol",
+      "operations": [
+        {
+          "name": "scan",
+          "binding": "native.archkeel_core.scan:operation"
+        },
+        {
+          "name": "contract",
+          "binding": "native.archkeel_core.contract_operation:read"
+        },
+        {
+          "name": "contract_edit",
+          "binding": "native.archkeel_core.contract_edit:edit"
+        },
+        {
+          "name": "rules",
+          "binding": "native.archkeel_core.rule_catalog:write"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "ContractResult",
+      "binding": "native.archkeel_core.contract_result:ContractResult"
+    },
+    {
+      "kind": "opaque",
+      "name": "EditResult",
+      "binding": "native.archkeel_core.contract_edit:EditResult"
+    },
+    {
+      "kind": "opaque",
+      "name": "Refusal",
+      "binding": "native.archkeel_core.refusal:Refusal"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScanRequest",
+      "binding": "native.archkeel_core.scan.decision:ScanRequest"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScanResult",
+      "binding": "native.archkeel_core.scan:ScanResult"
+    }
+  ]
 }

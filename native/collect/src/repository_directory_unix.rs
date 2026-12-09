@@ -30,26 +30,7 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
-use super::{Root, MAX_ENTRIES};
-
-/// Why a controlled repository read failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DirectoryReadError {
-    /// The named path could not be read.
-    Unreadable,
-    /// The path escapes the root or follows a link.
-    Escape,
-    /// The read exceeds the repository work budget.
-    TooMany,
-    /// A write found the target or a parent directory changed between the check and the rename.
-    Changed,
-    /// The write failed, and what it made (the temporary file or a directory) could not be removed.
-    Residue,
-    /// The rename succeeded, but the file is not at its path from the root: a directory moved in the window.
-    Misplaced,
-    /// The write is done; earlier temporary files of this file could not be removed.
-    Leftover,
-}
+use crate::repository_root::{DirectoryReadError, Root, MAX_ENTRIES};
 
 use DirectoryReadError::{Changed, Escape, Leftover, Misplaced, Residue, TooMany, Unreadable};
 
@@ -58,16 +39,16 @@ const DIR_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
 
-/// Controlled directory reads for one operation, with cumulative entry and byte limits.
-pub struct ContractDirectories {
+/// Controlled directory reads for one operation on Unix, with cumulative entry and byte limits.
+pub(crate) struct UnixDirectories {
     root: Root,
     handle: OwnedFd,
     entries_left: Cell<usize>,
     bytes_left: Cell<u64>,
 }
 
-impl ContractDirectories {
-    pub(super) fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
+impl UnixDirectories {
+    pub(crate) fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
         let mut handle = open("/", DIR_FLAGS, Mode::empty()).map_err(|_| Unreadable)?;
         for component in root.path().components() {
             match component {
@@ -87,27 +68,13 @@ impl ContractDirectories {
         })
     }
 
-    /// The physical name of the repository root, when it has a directory name.
-    pub fn root_name(&self) -> Option<&str> {
-        self.root.path().file_name()?.to_str()
-    }
-
     /// The resolved canonical repository root owned by this directory handle.
     pub(crate) fn root(&self) -> &Root {
         &self.root
     }
 
-    /// The observed Git head and dirty state. They do not authorize any file.
-    pub fn git_state(&self) -> (Option<String>, Option<bool>) {
-        let path = self.root.path();
-        if crate::git::root(path).is_err() {
-            return (None, None);
-        }
-        (crate::git::head(path).ok(), crate::git::dirty(path).ok())
-    }
-
     /// Read a regular file. Only a missing file gives `None`.
-    pub fn read(&self, path: &str) -> Result<Option<Vec<u8>>, DirectoryReadError> {
+    pub(crate) fn read(&self, path: &str) -> Result<Option<Vec<u8>>, DirectoryReadError> {
         if path.is_empty() || !relative(path) {
             return Err(Escape);
         }
@@ -138,7 +105,7 @@ impl ContractDirectories {
     /// it, so two edits do not interleave. The lock is `flock` on the open root directory: no lock file exists,
     /// so nothing is created in the repository and no ignore rule is needed. Each store opens its own root
     /// handle, so two stores conflict. The lock is advisory: a process that does not ask for it is not stopped.
-    pub fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+    pub(crate) fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
         flock(&self.handle, FlockOperation::LockExclusive).map_err(|_| Unreadable)?;
         let result = work();
         // The lock also ends when the handle closes; an explicit release lets this store lock again.
@@ -148,7 +115,7 @@ impl ContractDirectories {
 
     /// Run a read of the contract under the advisory lock, so a cooperative writer cannot change the files
     /// between its reads. The platforms without the lock run the same read unguarded (`repository_directory.rs`).
-    pub fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+    pub(crate) fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
         self.exclusive(work)
     }
 
@@ -161,7 +128,7 @@ impl ContractDirectories {
     ///
     /// Limit: between the last check and the rename another process, which does not take the lock, can
     /// still move a directory. The check narrows that window; it does not close it.
-    pub fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
+    pub(crate) fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
         self.write_with(path, bytes, (|| {}, || {}, false))
     }
 
@@ -275,7 +242,7 @@ impl ContractDirectories {
     }
 
     /// List immediate real directories as repository-relative paths. `""` names the root.
-    pub fn child_dirs(&self, path: &str) -> Result<Vec<String>, DirectoryReadError> {
+    pub(crate) fn child_dirs(&self, path: &str) -> Result<Vec<String>, DirectoryReadError> {
         let handle = self.directory(path)?;
         let mut entries = Dir::read_from(&handle).map_err(|_| Unreadable)?;
         let mut children = Vec::new();

@@ -185,3 +185,64 @@ fn what_no_check_reads_is_named_as_a_hold_so_no_pass_can_rest_on_it() {
         "{holds:?}"
     );
 }
+
+#[test]
+fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
+    let types: Vec<Value> = (1..=20)
+        .map(|i| {
+            json!({
+                "kind": "opaque",
+                "name": format!("Type{i}"),
+                "binding": format!("app.provider:Type{i}")
+            })
+        })
+        .collect();
+    let docs = json!({
+        "": {
+            "schema": "archkeel-contract-6",
+            "id": "root",
+            "responsibilities": ["Own the system."]
+        },
+        "provider": {
+            "schema": "archkeel-contract-6",
+            "id": "provider",
+            "responsibilities": ["Provide operations and types."],
+            "provides": [{
+                "id": "api",
+                "operations": [
+                    {"name": "op1", "binding": "app.provider:op1"},
+                    {"name": "op2", "binding": "app.provider:op2"},
+                    {"name": "op3", "binding": "app.provider:op3"}
+                ]
+            }],
+            "types": types
+        },
+        "consumer": {
+            "schema": "archkeel-contract-6",
+            "id": "consumer",
+            "responsibilities": ["Consume two provider operations."],
+            "requires": [{
+                "component": "provider",
+                "rationale": "Call op1 and op2 while naming provider types.",
+                "through": ["api.op1", "api.op2"]
+            }]
+        }
+    });
+    let root = repository("grant-projection-split", &docs);
+    let response = read(&root);
+    let result = contract(&response);
+    assert_eq!(result["outcome"], "completed", "{result}");
+    let requires = result["requires"].as_array().unwrap();
+    assert_eq!(requires.len(), 1);
+    let grant = &requires[0];
+    assert_eq!(
+        grant["through"],
+        json!(["app.provider:op1", "app.provider:op2"])
+    );
+    assert_eq!(grant["granted_operations"], json!(["api.op1", "api.op2"]));
+    let type_bindings = grant["type_bindings"].as_array().unwrap();
+    assert_eq!(type_bindings.len(), 20);
+    assert!(type_bindings
+        .iter()
+        .all(|entry| entry.as_str().unwrap().starts_with("app.provider:Type")));
+}

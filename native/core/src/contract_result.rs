@@ -114,6 +114,10 @@ pub(crate) struct Require {
     pub(crate) target: String,
     pub(crate) rationale: String,
     pub(crate) through: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) granted_operations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) type_bindings: Vec<String>,
     #[schemars(with = "Option<String>")]
     pub(crate) decided_by: Option<DecidedBy>,
 }

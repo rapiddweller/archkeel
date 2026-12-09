@@ -33,6 +33,7 @@ use std::collections::HashSet;
 use archkeel_contract::{Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
+use crate::profiles::{component_evidence, component_in_evidence, target_in_profile_scope};
 use crate::selection::layer_components;
 use archkeel_model::{Graph, Model};
 
@@ -49,12 +50,11 @@ pub(crate) enum Limit {
 /// `profile_failures`: a symbol entry of a component (a rule that reads it is held by
 /// `rule_limit`). No declaration is left that no rule reads (AD-3431).
 pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
-    let symbols = |subject: &str| symbol_limit(graph, subject);
     let mut found = Vec::new();
     for component in contract.components() {
         let id = component.id().as_text();
-        if has_symbol_public(component) || has_symbol_port(component) {
-            found.extend(symbols(id));
+        if has_symbol_public(component) || has_symbol_port(component, None) {
+            found.extend(symbol_limit(graph, id));
         }
     }
     found
@@ -140,39 +140,6 @@ fn signature_evidence(model: &Model) -> Vec<&Graph> {
             .map(|binding| binding.split(':').next().unwrap_or(binding))
     });
     evidence_under_all(graph, prefixes)
-}
-
-fn push_graph<'g>(found: &mut Vec<&'g Graph>, evidence: &'g Graph) {
-    if found.iter().all(|known| !std::ptr::eq(*known, evidence)) {
-        found.push(evidence);
-    }
-}
-
-fn component_evidence<'g>(
-    model: &'g Model,
-    cid: archkeel_model::ComponentId,
-    component: &Component,
-    found: &mut Vec<&'g Graph>,
-) -> bool {
-    let graph = model.graph();
-    let mut any = false;
-    let owned_modules = graph
-        .module_rows()
-        .filter(|(mid, module)| {
-            model.owner(*mid) == Some(cid) || archkeel_model::claims(component, module.name())
-        })
-        .filter_map(|(_, module)| graph.evidence_of(module.name()));
-    for evidence in owned_modules {
-        any = true;
-        push_graph(found, evidence);
-    }
-    for exact in component.exact_modules() {
-        any = true;
-        for evidence in graph.evidence_under(exact.as_text()) {
-            push_graph(found, evidence);
-        }
-    }
-    any
 }
 
 fn cycle_evidence<'g>(
@@ -361,24 +328,6 @@ pub(crate) fn stated_holds(model: &Model, rule: &Rule) -> Vec<String> {
     held
 }
 
-/// Whether `component` owns modules in `evidence` in a mixed-profile graph.
-/// Unobserved components stay conservative so a missing scan never yields a false PASS.
-fn component_in_evidence(model: &Model, component: &Component, evidence: &Graph) -> bool {
-    if !model.graph().is_mixed() {
-        return true;
-    }
-    let Some((cid, _)) = model
-        .components()
-        .iter()
-        .find(|(_, item)| item.id() == component.id())
-    else {
-        return true;
-    };
-    let mut found = Vec::new();
-    let matched = component_evidence(model, cid, component, &mut found);
-    !matched || found.is_empty() || found.iter().any(|graph| std::ptr::eq(*graph, evidence))
-}
-
 fn rule_in_evidence(model: &Model, other: &Rule, evidence: &Graph) -> bool {
     !model.graph().is_mixed()
         || rule_evidence(model, other)
@@ -417,21 +366,13 @@ fn symbol_readers_for(
     rule: &Rule,
     scope: Option<(&Model, &Graph)>,
 ) -> Vec<String> {
-    let pick = |wanted: fn(&Component) -> bool| {
-        contract
-            .components()
-            .iter()
-            .filter(|c| wanted(c) && scope.is_none_or(|(m, ev)| component_in_evidence(m, c, ev)))
-            .map(|c| c.id().as_text().to_owned())
-            .collect::<Vec<_>>()
-    };
     match reads(rule) {
         Reads::OwnSymbol | Reads::Published => {
             vec![archkeel_contract::head_of(rule).id().as_text().to_owned()]
         }
-        Reads::Ports => pick(has_symbol_port),
+        Reads::Ports => matching_symbol_components(contract, scope, true),
         Reads::Interface => {
-            let mut found = pick(has_symbol_public);
+            let mut found = matching_symbol_components(contract, scope, false);
             found.extend(selectors_in(contract, scope));
             found
         }
@@ -439,21 +380,39 @@ fn symbol_readers_for(
     }
 }
 
+fn matching_symbol_components(
+    contract: &Contract,
+    scope: Option<(&Model, &Graph)>,
+    ports: bool,
+) -> Vec<String> {
+    contract
+        .components()
+        .iter()
+        .filter(|c| {
+            let wanted = if ports {
+                has_symbol_port(c, scope)
+            } else {
+                has_symbol_public(c)
+            };
+            wanted && scope.is_none_or(|(m, ev)| component_in_evidence(m, c, ev))
+        })
+        .map(|c| c.id().as_text().to_owned())
+        .collect()
+}
+
 fn has_symbol_public(component: &Component) -> bool {
     component
         .public()
         .iter()
         .flatten()
-        .any(|entry| entry.as_text().contains(':'))
+        .any(|e| e.as_text().contains(':'))
 }
 
-fn has_symbol_port(component: &Component) -> bool {
-    component
-        .requires()
-        .iter()
-        .flatten()
-        .flat_map(|required| required.through())
-        .any(|entry| entry.as_text().contains(':'))
+fn has_symbol_port(component: &Component, scope: Option<(&Model, &Graph)>) -> bool {
+    component.requires().iter().flatten().any(|required| {
+        required.effective_selectors().any(|e| e.contains(':'))
+            && target_in_profile_scope(component, required.component().as_text(), scope)
+    })
 }
 
 fn selectors_in<'a>(
