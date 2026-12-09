@@ -280,8 +280,15 @@ impl Graph {
         let (module_edges, package_edges) = edges::of_names(&module_names, &imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings);
         let module_profiles = module_profiles_of(&groups);
+        let facade_modules: HashSet<&str> = groups
+            .iter()
+            .filter(|group| group.observed().analysis().static_facade_reexports)
+            .flat_map(|group| group.modules.iter().map(|(_, module)| module.name()))
+            .collect();
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, |module| {
+            facade_modules.contains(module)
+        });
         let (named, builtins) = names_and_builtins(&groups);
         Ok(Graph {
             modules,
@@ -365,7 +372,9 @@ impl Graph {
         let (module_edges, package_edges) = edges::of_names(&names, &imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings);
+        let static_facades = parts[0].observed().analysis().static_facade_reexports;
+        let cycles =
+            cycles::from_imports(&modules, &packages, &imports, &settings, |_| static_facades);
         let observed = joined_observed(&parts);
         // The system is linked only when every part is: one saved reply cannot lend its coverage to the others.
         let linked = parts.iter().all(Graph::linked);

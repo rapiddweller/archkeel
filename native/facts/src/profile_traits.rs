@@ -74,6 +74,9 @@ pub struct AnalysisCapabilities {
     pub pair_gap_drop: PairGapDrop,
     /// How the model reads the target marks of import records.
     pub target_marks: TargetMarks,
+    /// Whether intra-crate parent-to-child re-exports are compile-time namespace facades with no
+    /// runtime module initialization (true for Rust, false for Python/TypeScript/Dart).
+    pub static_facade_reexports: bool,
 }
 
 impl crate::envelope::Facts {
@@ -102,6 +105,7 @@ impl Profile {
             explicit_item_route_end: self == Self::Rust,
             pair_gap_drop: self.pair_gap_drop(),
             target_marks: self.target_marks(),
+            static_facade_reexports: self == Self::Rust,
         }
     }
 

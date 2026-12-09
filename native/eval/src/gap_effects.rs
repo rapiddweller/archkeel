@@ -143,7 +143,7 @@ pub(crate) fn window_ids<'m, 'r>(
     rule: &'r Rule,
 ) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
     let reads = move |module: Option<&str>| reads(model, rule, module);
-    crate::limits::non_written_evidence(model, rule)
+    crate::limits::rule_evidence(model, rule)
         .into_iter()
         .flat_map(|graph| graph.observed().effects())
         .filter(move |(id, effect)| {

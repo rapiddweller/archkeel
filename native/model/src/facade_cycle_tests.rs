@@ -30,7 +30,7 @@ fn settings() -> Settings {
 
 fn module_cycles(files: &[FileFact], imports: &[Import]) -> Vec<Vec<String>> {
     let (modules, packages) = tables(files).expect("module tables");
-    from_imports(&modules, &packages, imports, &settings())
+    from_imports(&modules, &packages, imports, &settings(), |_| true)
         .into_iter()
         .filter(|cycle| cycle.level() == Level::Module)
         .map(|cycle: Cycle| cycle.members().to_vec())
@@ -361,4 +361,24 @@ fn rust_written_sites_project_reexports_deterministically_for_cycle_resolution()
         module_cycles(&facts.files, &cyclic_projected),
         vec![vec!["native.pkg".to_owned(), "native.pkg.child".to_owned()]]
     );
+}
+
+#[test]
+fn non_rust_parent_child_reexport_cycle_is_never_omitted() {
+    // In Python (`src/app/__init__.py` importing `app.child`), a re-export executes the submodule
+    // at runtime and MUST still be detected as a cycle (no false PASS).
+    let files = vec![file("app", "app"), file("app.child", "app")];
+    let mut parent_to_child = reexport("i1", "app", "app.child", "child");
+    parent_to_child.published.chain = vec!["app.child.child".to_owned()];
+    parent_to_child.published.complete = true;
+    let imports = vec![parent_to_child, import("i2", "app.child", "app")];
+    let (modules, packages) = tables(&files).expect("module tables");
+    let py_settings = Settings::new("app".to_owned(), "python".to_owned(), Vec::new());
+    let found: Vec<Vec<String>> =
+        from_imports(&modules, &packages, &imports, &py_settings, |_| false)
+            .into_iter()
+            .filter(|cycle| cycle.level() == Level::Module)
+            .map(|cycle| cycle.members().to_vec())
+            .collect();
+    assert_eq!(found, vec![vec!["app".to_owned(), "app.child".to_owned()]]);
 }

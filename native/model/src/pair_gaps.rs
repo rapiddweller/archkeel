@@ -4,7 +4,7 @@
 
 //! Assign unresolved import pairs and measure their possible cycles (AD-384).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use archkeel_contract::Component;
@@ -55,11 +55,23 @@ fn endpoints<'g>(
     gaps: &'g [ObservedPairGap],
     imports: &'g [Import],
     modules: &'g HashSet<&'g str>,
+    module_packages: &'g HashMap<&'g str, &'g str>,
+    is_rust_facade: bool,
 ) -> impl Iterator<Item = (&'g str, &'g str)> {
     imports
         .iter()
         .filter_map(move |import| {
-            let target = crate::edges::semantic_target(import, |name| modules.contains(name))?;
+            let target = crate::edges::semantic_target(
+                import,
+                |name| modules.contains(name),
+                is_rust_facade,
+                |a, b| {
+                    module_packages
+                        .get(a)
+                        .zip(module_packages.get(b))
+                        .is_some_and(|(pa, pb)| pa == pb)
+                },
+            )?;
             Some((import.source_module(), target))
         })
         .chain(
@@ -72,12 +84,18 @@ fn endpoints<'g>(
 pub(crate) fn measure_module_cycles(
     gaps: &mut [ObservedPairGap],
     modules: &HashSet<&str>,
+    files: &[archkeel_facts::envelope::FileFact],
     imports: &[Import],
+    is_rust_facade: bool,
 ) {
     if gaps.is_empty() {
         return;
     }
-    let edges = endpoints(gaps, imports, modules).collect();
+    let module_packages: HashMap<&str, &str> = files
+        .iter()
+        .map(|file| (file.module.as_str(), file.package.as_str()))
+        .collect();
+    let edges = endpoints(gaps, imports, modules, &module_packages, is_rust_facade).collect();
     let cycles = cycles(&edges, |name| {
         modules.contains(name).then(|| name.to_owned())
     });
@@ -109,7 +127,8 @@ pub(crate) fn pairs(components: &Table<ComponentId, Component>, graph: &Graph) -
             .entry(name)
             .or_insert_with(|| owner_of(components, name))
     };
-    let component_edges = endpoints(gaps, graph.imports(), &modules)
+    let empty_packages: HashMap<&str, &str> = HashMap::new();
+    let component_edges = endpoints(gaps, graph.imports(), &modules, &empty_packages, false)
         .filter_map(|(from, to)| Some((owner(from)?, owner(to)?)))
         .filter(|(from, to)| from != to)
         .collect();

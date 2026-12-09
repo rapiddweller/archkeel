@@ -145,6 +145,7 @@ impl Graph {
         let (module_edges, package_edges) = edges::both(&facts.files, &split.imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
+        let static_facades = analysis.static_facade_reexports;
         let cycles = if let Some(configurations) = &configuration_imports {
             cycles::compiled(
                 &modules,
@@ -154,9 +155,12 @@ impl Graph {
                 configurations
                     .iter()
                     .map(|range| &split.imports[range.clone()]),
+                |_| static_facades,
             )
         } else {
-            cycles::from_imports(&modules, &packages, &split.imports, &settings)
+            cycles::from_imports(&modules, &packages, &split.imports, &settings, |_| {
+                static_facades
+            })
         };
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
@@ -168,7 +172,13 @@ impl Graph {
             Producer::Trusted | Producer::External => None,
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
-        crate::pair_gaps::measure_module_cycles(&mut observed.pair_gaps, &names, &split.imports);
+        crate::pair_gaps::measure_module_cycles(
+            &mut observed.pair_gaps,
+            &names,
+            &facts.files,
+            &split.imports,
+            static_facades,
+        );
         let windows = if settings.door_rules() {
             crate::gaps::windows(facts, &classes, |name| names.contains(name))
         } else {

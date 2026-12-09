@@ -113,19 +113,21 @@ impl Edge {
     }
 }
 
-/// Resolve the authoritative target module of an import for semantic dependency / cycle analysis.
+/// Resolve the authoritative target module of an import for intra-crate Rust module-cycle analysis.
 ///
-/// - Resolves a complete, unambiguous re-export chain (`reexport_chain`) to its authoritative
-///   defining module when that module is a descendant of the written facade (`in_scope`) and is
-///   present in `known_modules`.
-/// - Returns `None` for a parent-to-child module-containment facade re-export (`pub use child::X;`
-///   with a complete route where the resolved target lies strictly under `source_module`), because
-///   re-exporting a submodule's symbol is module containment rather than a semantic dependency.
-/// - Otherwise returns `Some(resolved_target)`.
+/// Only Rust `pub use` facade re-exports within the same crate are pure compile-time namespace
+/// visibility without runtime module initialization. For Python, TypeScript, Dart, and all
+/// cross-package imports, this returns `Some(import.target_module())` unchanged so genuine runtime
+/// import cycles and cross-component/cross-crate dependencies are never omitted.
 pub(crate) fn semantic_target(
     import: &Import,
     known_modules: impl Fn(&str) -> bool,
+    is_rust_facade: bool,
+    same_package: impl Fn(&str, &str) -> bool,
 ) -> Option<&str> {
+    if !is_rust_facade {
+        return Some(import.target_module());
+    }
     let resolved_target = if import.route_complete() {
         import
             .reexport_chain()
@@ -133,7 +135,9 @@ pub(crate) fn semantic_target(
             .and_then(|hop| hop.rsplit_once('.'))
             .map(|(module, _)| module)
             .filter(|module| {
-                known_modules(module) && crate::ownership::in_scope(module, import.target_module())
+                known_modules(module)
+                    && crate::ownership::in_scope(module, import.target_module())
+                    && same_package(module, import.target_module())
             })
             .unwrap_or(import.target_module())
     } else {
@@ -143,6 +147,7 @@ pub(crate) fn semantic_target(
         && import.route_complete()
         && resolved_target != import.source_module()
         && crate::ownership::in_scope(resolved_target, import.source_module())
+        && same_package(import.source_module(), resolved_target)
     {
         return None;
     }
@@ -159,6 +164,11 @@ pub(crate) fn both(
     of_names(&names, imports, settings)
 }
 
+struct CycleContext<'a, F> {
+    packages: &'a HashMap<&'a str, &'a str>,
+    is_facade: F,
+}
+
 /// The module edges and the package edges over the module names of a reply, or of a joined system.
 pub(crate) fn of_names(
     names: &HashSet<&str>,
@@ -166,17 +176,18 @@ pub(crate) fn of_names(
     settings: &crate::settings::Settings,
 ) -> (Vec<Edge>, Vec<Edge>) {
     (
-        edges(imports, Level::Module, names, settings, None),
-        edges(imports, Level::Package, names, settings, None),
+        edges::<fn(&str) -> bool>(imports, Level::Module, names, settings, None),
+        edges::<fn(&str) -> bool>(imports, Level::Package, names, settings, None),
     )
 }
 
-/// The module and package edges for cycle analysis, resolving facade re-exports deterministically
-/// via `semantic_target` without introducing a second graph engine.
+/// The module and package edges for cycle analysis, resolving intra-crate Rust facade re-exports
+/// deterministically via `semantic_target` without introducing a second graph engine.
 pub(crate) fn for_cycles(
     module_packages: &HashMap<&str, &str>,
     imports: &[Import],
     settings: &crate::settings::Settings,
+    is_rust_module: impl Fn(&str) -> bool,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let names: HashSet<&str> = module_packages.keys().copied().collect();
     (
@@ -185,30 +196,48 @@ pub(crate) fn for_cycles(
             Level::Module,
             &names,
             settings,
-            Some(module_packages),
+            Some(CycleContext {
+                packages: module_packages,
+                is_facade: &is_rust_module,
+            }),
         ),
         edges(
             imports,
             Level::Package,
             &names,
             settings,
-            Some(module_packages),
+            Some(CycleContext {
+                packages: module_packages,
+                is_facade: &is_rust_module,
+            }),
         ),
     )
 }
 
 /// The edges of one level, in the order of their (source, target) pairs, with their ranks.
-fn edges(
+fn edges<F: Fn(&str) -> bool>(
     imports: &[Import],
     level: Level,
     modules: &HashSet<&str>,
     settings: &crate::settings::Settings,
-    cycle_packages: Option<&HashMap<&str, &str>>,
+    cycle_context: Option<CycleContext<'_, F>>,
 ) -> Vec<Edge> {
     let mut buckets: BTreeMap<(&str, &str), (Vec<&str>, usize)> = BTreeMap::new();
     for import in imports {
-        let (source, target) = if let Some(module_packages) = cycle_packages {
-            let Some(target_module) = semantic_target(import, |m| modules.contains(m)) else {
+        let (source, target) = if let Some(ref context) = cycle_context {
+            let module_packages = context.packages;
+            let same_package = |a: &str, b: &str| {
+                module_packages
+                    .get(a)
+                    .zip(module_packages.get(b))
+                    .is_some_and(|(pa, pb)| pa == pb)
+            };
+            let Some(target_module) = semantic_target(
+                import,
+                |m| modules.contains(m),
+                (context.is_facade)(import.source_module()),
+                same_package,
+            ) else {
                 continue;
             };
             match level {
