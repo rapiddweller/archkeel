@@ -127,8 +127,12 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
-    scoped(
-        model,
+    let evidence = crate::limits::rule_evidence(model, rule);
+    let effects = evidence
+        .into_iter()
+        .flat_map(|graph| graph.observed().effects());
+    scoped_iter(
+        effects,
         |id| !model.graph().windows().contains_key(id),
         |module| reads(model, rule, module),
     )
@@ -139,8 +143,9 @@ pub(crate) fn window_ids<'m, 'r>(
     rule: &'r Rule,
 ) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
     let reads = move |module: Option<&str>| reads(model, rule, module);
-    model
-        .effects()
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .flat_map(|graph| graph.observed().effects())
         .filter(move |(id, effect)| {
             model.graph().windows().contains_key(*id) && !met(effect, &reads).is_empty()
         })
@@ -163,12 +168,11 @@ pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
         .collect()
 }
 
-/// True when `rule` reads only the files and the layout of the modules (`L`): `root_layout` and
-/// `complete_assignment`. An unresolved import that no gap names is an unknown edge. It leaves the
-/// files and their owners known, as a resolution gap does (`gap_class.rs`).
-pub(crate) fn reads_layout_only(model: &Model, rule: &Rule) -> bool {
-    let read = reads(model, rule, None);
-    read.layout && !read.any()
+/// True when `rule` reads import edges or module code (`UnknownImports` can affect it).
+/// Rules that read only layout (`root_layout`, `complete_assignment`) or contract declarations
+/// (`layer_order`, `file_size`, `signature_conformity`) return false.
+pub(crate) fn reads_edges_or_code(model: &Model, rule: &Rule) -> bool {
+    reads(model, rule, None).any()
 }
 
 pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
@@ -192,20 +196,23 @@ pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
 pub(crate) fn every(model: &Model) -> Option<Scoped> {
-    scoped(model, |_| true, |_| ReadSet::ALL)
+    scoped_iter(model.effects(), |_| true, |_| ReadSet::ALL)
 }
 
-fn scoped(
-    model: &Model,
+fn scoped_iter<'a>(
+    effects: impl Iterator<Item = (&'a str, &'a GapEffect)>,
     include: impl Fn(&str) -> bool,
     reads: impl Fn(Option<&str>) -> ReadSet,
 ) -> Option<Scoped> {
     let mut ids = Vec::new();
+    let mut seen = BTreeSet::new();
     let mut doubts = BTreeSet::new();
-    for (id, effect) in model.effects().filter(|(id, _)| include(id)) {
+    for (id, effect) in effects.filter(|(id, _)| include(id)) {
         let met = met(effect, &reads);
         if !met.is_empty() {
-            ids.push(id.to_owned());
+            if seen.insert(id) {
+                ids.push(id.to_owned());
+            }
             doubts.extend(met);
         }
     }

@@ -11,7 +11,7 @@ use archkeel_model::Model;
 
 use crate::gap_effects::{self, effect_window_kinds, WindowKind};
 use crate::pair_reads::{intersects, reads, reads_dispatch_windows};
-use crate::scope_receipt::{dynamic_imports, reads_dynamic_imports};
+use crate::scope_receipt::{dynamic_imports, pair_in_evidence, reads_dynamic_imports};
 
 /// Possible window links of a rule kind, before a concrete rule and scan narrow them.
 pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind> {
@@ -30,11 +30,12 @@ pub(crate) fn rule_windows(model: &Model, rule: &Rule) -> Vec<String> {
     if graph.windows().is_empty() || matches!(rule, Rule::FileSize(_)) {
         return Vec::new();
     }
+    let evidence = crate::limits::rule_evidence(model, rule);
     let reading = reads(rule, model);
     let pair_ids = model
         .pairs()
         .iter()
-        .filter(|gap| intersects(gap, &reading))
+        .filter(|gap| pair_in_evidence(model, &evidence, gap) && intersects(gap, &reading))
         .map(|gap| gap.id.as_str());
     let declared = gap_effects::assumed(model, rule)
         .into_iter()

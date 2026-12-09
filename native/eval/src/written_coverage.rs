@@ -32,7 +32,7 @@ fn profile_gap(graph: &Graph) -> Option<String> {
 /// compiler's inventory holds the rule when its own inventory is missing or incomplete.
 pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
     let mut holds: Vec<Reason> = Vec::new();
-    for evidence in model.graph().evidence_all() {
+    for evidence in crate::limits::rule_evidence(model, rule) {
         for hold in profile_holds(model, rule, evidence) {
             if !holds.contains(&hold) {
                 holds.push(hold);
@@ -50,6 +50,8 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
             | Rule::RootLayout(_)
             | Rule::FileSize(_)
             | Rule::ForbiddenConstruct(_)
+            | Rule::LayerOrder(_)
+            | Rule::SignatureConformity(_)
     ) {
         return Vec::new();
     }
@@ -81,6 +83,16 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                         .iter()
                         .any(|member| in_scope(source, member.as_text())),
                     Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
+                    Rule::ExternalDependencyScope(rule) => {
+                        !(rule
+                            .exact_sources()
+                            .iter()
+                            .any(|exact| exact.as_text() == source)
+                            || rule
+                                .allowed_sources()
+                                .iter()
+                                .any(|allowed| in_scope(source, allowed.as_text())))
+                    }
                     _ => true,
                 }
             });

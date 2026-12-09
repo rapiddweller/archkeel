@@ -13,22 +13,50 @@ use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::{
-    in_scope, owner_of, Cause, Held, Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
+    in_scope, owner_of, Cause, Graph, Held, Incomplete, Model, PairGap, Part, Reason, Roots,
+    Unsupported,
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
     (&gap.source, &gap.target, &gap.id)
 }
 
+/// True when `gap` belongs to a profile in `evidence` (or has an unobserved source module that
+/// cannot be attributed to any excluded profile).
+pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap) -> bool {
+    let graph = model.graph();
+    if !graph.is_mixed() {
+        return true;
+    }
+    if evidence.is_empty() {
+        return false;
+    }
+    let in_ev = |profile: &str| {
+        evidence
+            .iter()
+            .any(|g| g.settings().profile_name() == profile)
+    };
+    match graph.profile_of(&gap.source) {
+        Some(source_profile) => {
+            in_ev(source_profile) || graph.profile_of(&gap.target).is_some_and(in_ev)
+        }
+        None => true,
+    }
+}
+
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
 pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
+    let evidence = crate::limits::rule_evidence(model, rule);
     let reading = reads(rule, model);
     let pairs = model.pairs();
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
-        && pairs.iter().any(|gap| gap.observed && gap.dispatch);
+        && pairs
+            .iter()
+            .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed && gap.dispatch);
     let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
     let held = pairs
         .iter()
+        .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
             if gap.execution {
@@ -48,6 +76,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let kept = hold(&reading, held, named);
     let dropped = pairs
         .iter()
+        .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| pair_dropped(model, gap))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
@@ -259,11 +288,9 @@ pub(crate) fn dynamic_imports<'m, 'r>(
         }
         other => reads_dynamic_imports(kind_of(other)),
     };
-    model
-        .graph()
-        .observed()
-        .dynamic_imports()
-        .iter()
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .flat_map(|graph| graph.observed().dynamic_imports())
         .filter(move |limit| {
             // `dynamic_dependency_limits(source_modules=...)`: a mount reads only the limits of
             // its domain. A limit without a source module stops the reference engine.

@@ -36,6 +36,7 @@ use archkeel_model::{
 pub(crate) struct Scope {
     pub(crate) holds: Vec<Reason>,
     pub(crate) unread: Vec<Part>,
+    contract_holds: Vec<Reason>,
 }
 
 impl Scope {
@@ -51,10 +52,61 @@ impl Scope {
             _ => true,
         })
     }
+
+    /// Observation holds for `rule`, scoped to the profile(s) in `limits::rule_evidence`.
+    pub(crate) fn rule_state(
+        &self,
+        model: &Model,
+        rule: &Rule,
+        reads_edges_or_code: bool,
+    ) -> (Vec<Reason>, Vec<Part>) {
+        if !model.graph().is_mixed() && !matches!(rule, Rule::LayerOrder(_)) {
+            return (
+                self.rule_holds(!reads_edges_or_code).cloned().collect(),
+                self.unread.clone(),
+            );
+        }
+        collect_rule_state(model, rule, reads_edges_or_code, &self.contract_holds)
+    }
 }
 
-fn state_with(model: &Model, graph: &Graph) -> Scope {
+fn push_unique<T: PartialEq>(items: &mut Vec<T>, item: T) {
+    if !items.contains(&item) {
+        items.push(item);
+    }
+}
+
+fn collect_rule_state(
+    model: &Model,
+    rule: &Rule,
+    reads_edges_or_code: bool,
+    contract_holds: &[Reason],
+) -> (Vec<Reason>, Vec<Part>) {
     let contract = model.contract();
+    let mut holds = Vec::new();
+    let mut unread = Vec::new();
+    for evidence in limits::rule_evidence(model, rule) {
+        let (ev_holds, ev_unread) = profile_state(contract, evidence);
+        for reason in ev_holds {
+            let unknown_imports = matches!(
+                reason,
+                Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
+            );
+            if reads_edges_or_code || !unknown_imports {
+                push_unique(&mut holds, reason);
+            }
+        }
+        for part in ev_unread {
+            push_unique(&mut unread, part);
+        }
+    }
+    for reason in contract_holds {
+        push_unique(&mut holds, reason.clone());
+    }
+    (holds, unread)
+}
+
+fn profile_state(contract: &Contract, graph: &Graph) -> (Vec<Reason>, Vec<Part>) {
     let mut holds = Vec::new();
     let mut unread = Vec::new();
     holds.extend(graph.incomplete().iter().copied().map(Reason::Incomplete));
@@ -69,17 +121,29 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
     if graph.settings().producer() != Producer::Trusted {
         holds.push(Cause::Producer.into());
     }
+    holds.extend(split_owner(contract.components(), graph));
+    (holds, unread)
+}
+
+fn state_with(model: &Model, graph: &Graph) -> Scope {
+    let contract = model.contract();
+    let (mut holds, unread) = profile_state(contract, graph);
+    let mut contract_holds = Vec::new();
     // AD-450 review: the reference engine refuses a contract that names a module outside the
     // namespace, so no rule of such a run passes here.
-    holds.extend(
+    contract_holds.extend(
         outside_namespace(contract, graph.settings())
             .into_iter()
             .map(|reference| Cause::OutsideNamespace(reference).into()),
     );
     let all = names(model);
-    holds.extend(rule_failures(contract, &all));
-    holds.extend(split_owner(contract.components(), graph));
-    Scope { holds, unread }
+    contract_holds.extend(rule_failures(contract, &all));
+    holds.extend(contract_holds.iter().cloned());
+    Scope {
+        holds,
+        unread,
+        contract_holds,
+    }
 }
 
 /// Each file without a module of its own whose path module and owner module have other
@@ -137,17 +201,16 @@ fn names(model: &Model) -> Names<'_> {
 /// that the collector states as unsupported and that the rule reads (AD-500). `Scope::complete`
 /// reads it after the state of the scope.
 pub(crate) fn hold_rule(
-    contract: &Contract,
-    graph: &Graph,
+    model: &Model,
     rule: &Rule,
     holds: &mut Vec<Reason>,
     unread: &mut Vec<Part>,
 ) {
-    for limit in limits::rule_limit(contract, rule, graph) {
+    for limit in limits::rule_limit(model, rule) {
         hold(limit, holds, unread);
     }
     holds.extend(
-        limits::stated_holds(contract, rule, graph)
+        limits::stated_holds(model, rule)
             .into_iter()
             .map(|subject| Cause::ProfileLimit(subject).into()),
     );

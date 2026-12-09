@@ -34,7 +34,7 @@ use archkeel_contract::{Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
 use crate::selection::layer_components;
-use archkeel_model::Graph;
+use archkeel_model::{Graph, Model};
 
 /// A part of the contract that a profile limit can hold back.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,9 +61,10 @@ pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
 }
 
 /// The profile limits that hold one rule: its own capability and any symbol capability it reads.
-pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<Limit> {
+pub(crate) fn rule_limit(model: &Model, rule: &Rule) -> Vec<Limit> {
+    let contract = model.contract();
     let mut limits = Vec::new();
-    for evidence in rule_evidence(rule, graph) {
+    for evidence in rule_evidence(model, rule) {
         let mut found = own_limit(rule, evidence);
         found.extend(
             symbol_readers(contract, rule)
@@ -79,13 +80,82 @@ pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec
     limits
 }
 
-/// The graph of each profile that the rule reads: the profiles of the modules under the source of a rule over one,
-/// else every profile. A profile that the rule does not range over holds nothing back.
-pub(crate) fn rule_evidence<'g>(rule: &Rule, graph: &'g Graph) -> Vec<&'g Graph> {
+/// The graph of each profile that the rule reads: the profiles of the modules in the rule's
+/// subject scope, empty for contract-only or git-file-size rules, else every profile.
+///
+/// Never narrow `ExternalDependencyScope` to `allowed_sources` or `exact_sources`: unauthorized
+/// dependencies outside them must still be detected across the complete subject scope.
+pub(crate) fn rule_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph> {
+    let graph = model.graph();
     match rule {
+        Rule::FileSize(_) | Rule::LayerOrder(_) => Vec::new(),
+        Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
+            graph.evidence_under(rule.source().as_text())
+        }
         Rule::ForbiddenConstruct(rule) => graph.evidence_under(rule.source().as_text()),
         Rule::UnusedPublic(rule) => graph.evidence_under(rule.source().as_text()),
-        _ => graph.evidence_all(),
+        Rule::RootLayout(rule) => graph.evidence_under(rule.root().as_text()),
+        Rule::SiblingIsolation(rule) => {
+            evidence_under_all(graph, rule.members().iter().map(|member| member.as_text()))
+        }
+        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+            graph.evidence_under(rule.source().as_text())
+        }
+        Rule::NoComponentCycles(rule) => cycle_evidence(model, rule),
+        Rule::ForbiddenDependency(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteRequires(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SignatureConformity(_) => graph.evidence_all(),
+    }
+}
+
+fn cycle_evidence<'g>(
+    model: &'g Model,
+    rule: &archkeel_contract::NoComponentCycles,
+) -> Vec<&'g Graph> {
+    let graph = model.graph();
+    let Some(labels) = rule.components() else {
+        return graph.evidence_all();
+    };
+    if !graph.is_mixed() {
+        return vec![graph];
+    }
+    let mut prefixes = Vec::new();
+    for (_, component) in model.components().iter() {
+        if !labels.contains(component.label()) {
+            continue;
+        }
+        let exact = component.exact_modules();
+        if exact.is_empty() {
+            return graph.evidence_all();
+        }
+        prefixes.extend(exact.iter().map(|entry| entry.as_text()));
+    }
+    evidence_under_all(graph, prefixes)
+}
+
+fn evidence_under_all<'g, 'p>(
+    graph: &'g Graph,
+    prefixes: impl IntoIterator<Item = &'p str>,
+) -> Vec<&'g Graph> {
+    if !graph.is_mixed() {
+        return vec![graph];
+    }
+    let mut found: Vec<&'g Graph> = Vec::new();
+    let mut any = false;
+    for prefix in prefixes {
+        any = true;
+        for evidence in graph.evidence_under(prefix) {
+            if found.iter().all(|known| !std::ptr::eq(*known, evidence)) {
+                found.push(evidence);
+            }
+        }
+    }
+    if !any || found.is_empty() {
+        graph.evidence_all()
+    } else {
+        found
     }
 }
 
@@ -202,9 +272,10 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
 }
 
 /// The subjects held when the linked collector cannot supply dependency symbols (AD-500).
-pub(crate) fn stated_holds(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<String> {
+pub(crate) fn stated_holds(model: &Model, rule: &Rule) -> Vec<String> {
+    let contract = model.contract();
     let mut held: Vec<String> = Vec::new();
-    for evidence in rule_evidence(rule, graph) {
+    for evidence in rule_evidence(model, rule) {
         let stated = evidence
             .observed()
             .profile_limits()

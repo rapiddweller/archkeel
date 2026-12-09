@@ -276,27 +276,25 @@ fn interface_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
 fn state(model: &Model, subject: Subject<'_>, carry: &mut Carry, scope: &Scope) {
     match subject {
         Subject::Rule(rule) => {
-            let layout = crate::gap_effects::reads_layout_only(model, rule);
-            for reason in scope.rule_holds(layout) {
-                retain_reason(model, rule, reason.clone(), &mut carry.holds);
+            let reads_edges_or_code = crate::gap_effects::reads_edges_or_code(model, rule);
+            let (holds, unread) = scope.rule_state(model, rule, reads_edges_or_code);
+            for reason in holds {
+                retain_reason(model, rule, reason, &mut carry.holds);
             }
+            carry.unread.extend(unread);
         }
-        Subject::Run(_) => carry.holds.extend(scope.holds.iter().cloned()),
+        Subject::Run(_) => {
+            carry.holds.extend(scope.holds.iter().cloned());
+            carry.unread.extend(scope.unread.iter().cloned());
+        }
     }
-    carry.unread.extend(scope.unread.iter().cloned());
 }
 
 // AD-500, AD-644: a profile limit holds the subject when it reads the part that it limits.
 fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     match subject {
         Subject::Rule(rule) => {
-            proof::hold_rule(
-                model.contract(),
-                model.graph(),
-                rule,
-                &mut carry.holds,
-                &mut carry.unread,
-            );
+            proof::hold_rule(model, rule, &mut carry.holds, &mut carry.unread);
         }
         Subject::Run(..) => {
             proof::hold_run(
@@ -393,7 +391,7 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     };
     // After the receipt of the kind: a more specific reason (no subjects, a gap) comes first, the coverage after.
     // A joined graph lacks the authority that exists only per part: name each one that this kind reads.
-    let evidence = crate::limits::rule_evidence(rule, model.graph());
+    let evidence = crate::limits::rule_evidence(model, rule);
     let lost = |authority| evidence.iter().any(|graph| graph.authority_lost(authority));
     let joined: Vec<Reason> = crate::needed::authorities(rule)
         .iter()
