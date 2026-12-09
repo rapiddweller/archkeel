@@ -4,13 +4,13 @@ export function publicCount(item: StudioItem) {
   return item.public_names?.length ?? item.public?.length;
 }
 
-export function cardDetails(item: StudioItem): string[] {
+export function cardDetails(item: StudioItem, observed = false): string[] {
   switch (item.kind) {
     case "component": {
       const published = publicCount(item);
       const planned = Array.isArray(item.planned) ? item.planned.length : 0;
       return [
-        ...(published === undefined ? [] : [`${published} public`]),
+        ...(published === undefined ? [] : [`${published} ${observed ? "observed pub" : "public"}`]),
         ...(planned ? [`${planned} planned`] : []),
         ...(item.module_count === null ? ["not measured"]
           : item.module_count === undefined ? []
@@ -46,17 +46,74 @@ export function itemName(item: StudioItem) {
   return item.display_name ?? item.name;
 }
 
+const FILE_EXTENSIONS = new Set(["ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "dart"]);
+const MAX_RELATIVE_LABEL = 24;
+
+function moduleTokens(name: string): string[] {
+  const parts = name.split(".");
+  if (parts.length >= 2 && FILE_EXTENSIONS.has(parts[parts.length - 1])) {
+    return [...parts.slice(0, -2), `${parts[parts.length - 2]}.${parts[parts.length - 1]}`];
+  }
+  return parts;
+}
+
+// Scope-relative module labels: strip the shared dot-prefix of the open scope (keeping file extensions
+// intact) and use the shortest unique suffix when a relative name is still long or collides.
 export function moduleLabels(items: readonly StudioItem[]) {
   const modules = items.filter(item => item.kind === "module");
-  const names = modules.map(itemName);
-  const root = names.reduce((shortest, name) => !shortest || name.length < shortest.length ? name : shortest, "");
   const labels = new Map<string, string>();
-  if (!root || names.length <= 1 || names.some(name => name !== root && !name.startsWith(`${root}.`))) {
+  if (modules.length === 0) return labels;
+  const tokenized = modules.map(item => ({ id: item.id, tokens: moduleTokens(itemName(item)) }));
+  if (tokenized.length === 1) {
+    const [{ id, tokens }] = tokenized;
+    if (tokens.length > 1) labels.set(id, tokens[tokens.length - 1]);
     return labels;
   }
-  for (const item of modules) {
-    const name = itemName(item);
-    labels.set(item.id, name === root ? root.split(".").at(-1) ?? root : name.slice(root.length + 1));
+  const first = tokenized[0].tokens;
+  let prefixLen = first.length;
+  for (const { tokens } of tokenized.slice(1)) {
+    let i = 0;
+    while (i < prefixLen && i < tokens.length && first[i] === tokens[i]) i++;
+    prefixLen = i;
+    if (prefixLen === 0) return labels;
   }
+  const entries = tokenized.map(({ id, tokens }) => {
+    const rest = tokens.slice(prefixLen);
+    const relative = rest.length > 0 ? rest : [tokens[tokens.length - 1]];
+    return { id, tokens, relative, text: relative.join(".") };
+  });
+  const suffixLengths = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.text.length > MAX_RELATIVE_LABEL && entry.relative.length > 1) {
+      suffixLengths.set(entry.id, 1);
+    }
+  }
+  const textOf = (entry: typeof entries[number]) => {
+    const len = suffixLengths.get(entry.id);
+    return len === undefined ? entry.text : entry.tokens.slice(-len).join(".");
+  };
+  // Disambiguate any collisions by expanding the suffix length until every label in scope is unique.
+  for (let step = 0; step < 16; step++) {
+    const groups = new Map<string, typeof entries>();
+    for (const entry of entries) {
+      const label = textOf(entry);
+      const list = groups.get(label) ?? [];
+      list.push(entry);
+      groups.set(label, list);
+    }
+    let collided = false;
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      for (const entry of group) {
+        const current = suffixLengths.get(entry.id) ?? entry.relative.length;
+        if (current < entry.tokens.length) {
+          suffixLengths.set(entry.id, current + 1);
+          collided = true;
+        }
+      }
+    }
+    if (!collided) break;
+  }
+  for (const entry of entries) labels.set(entry.id, textOf(entry));
   return labels;
 }

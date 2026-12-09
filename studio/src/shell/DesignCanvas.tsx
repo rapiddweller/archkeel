@@ -3,15 +3,6 @@ import type { DesignBoardProps } from "../design-model/contracts.js";
 import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 
-const authoring = "Authoring needs the Contract Writer. Not available in this build.";
-const edits = [
-  { label: "Add component", icon: "⊞" },
-  { label: "Add dependency", icon: "↗" },
-  { label: "Add interface", icon: "⊢" },
-  { label: "Add note", icon: "▤" },
-  { label: "Undo", icon: "↶" },
-  { label: "Redo", icon: "↷" },
-];
 type CanvasTool = "select" | "pan";
 
 export function DesignCanvas({ board, dropped, skipped }: {
@@ -28,9 +19,6 @@ export function DesignCanvas({ board, dropped, skipped }: {
         onClick={() => setTool("select")}>↖</button>
       <button type="button" aria-label="Pan" title="Pan" aria-pressed={tool === "pan"}
         onClick={() => setTool("pan")}>✥</button>
-      <hr />
-      {edits.map(({ label, icon }) =>
-        <button key={label} type="button" aria-label={label} title={authoring} disabled>{icon}</button>)}
     </div>
     {board ? <div className="studio-canvas-view" style={{ transform: `translate(${position.x}px, ${position.y}px)` }}>
       <UmlBoard {...board} />

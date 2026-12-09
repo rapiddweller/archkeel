@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureScope } from "../explorer_uml_scope.js";
-import { buildUmlLayout, publicSurface } from "../../studio/src/uml/uml-layout.js";
+import { buildUmlLayout, dependencyLabel, publicSurface } from "../../studio/src/uml/uml-layout.js";
+import { UML_CARD_METRICS, classifierSize, conciseSummary, dataTypeSize } from "../../studio/src/uml/uml-geometry.js";
+import { moduleLabels } from "../../studio/src/whiteboard/card-details.js";
 
 test("test_design_layout_uses_published_records", () => {
 
@@ -11,7 +13,8 @@ test("test_design_layout_uses_published_records", () => {
   assert.deepEqual([...drawing.cards.values()].map(({ item }) => item.name).sort(),
     ["core", "report-explorer", "shell", "studio"]);
   assert.deepEqual(drawing.lines.map(({ label }) => label).sort(),
-    ["contract, verify", "http", "published_frame"]);
+    ["2 ops", "http", "published_frame"]);
+  assert.deepEqual(drawing.lines[0].dependency.through, system.dependencies[0].through);
   assert.equal(drawing.lines[0].dependency, system.dependencies[0]);
   assert.equal(drawing.dropped, 0);
   assert.equal(drawing.note, undefined);
@@ -68,4 +71,47 @@ test("test_design_layout_uses_published_records", () => {
     provider: { ...scope.provider, public_names: undefined, public: ["not published as a name"] },
   });
   assert.deepEqual(noPublicNames.operations, []);
+});
+
+test("compact edge labels, shared card metrics, concise summaries, and scope-relative module labels", () => {
+  assert.equal(dependencyLabel([], "dependency"), "");
+  assert.equal(dependencyLabel([], "usage"), "no operation list published");
+  assert.equal(dependencyLabel(["http"], "dependency"), "http");
+  assert.equal(dependencyLabel(["public.sha256_hex"], "dependency"), "1 op");
+  assert.equal(dependencyLabel(["a", "b", "c"], "dependency"), "3 ops");
+
+  const ops = Array.from({ length: 16 }, (_, i) => `+ operation_${i} · signature not declared`);
+  const box = classifierSize(ops);
+  const expectedHeight = UML_CARD_METRICS.border
+    + UML_CARD_METRICS.classifierHeadHeight
+    + UML_CARD_METRICS.classifierSigPadY * 2
+    + ops.length * UML_CARD_METRICS.classifierSigRowHeight
+    + (ops.length - 1) * UML_CARD_METRICS.classifierSigGap;
+  assert.equal(box.height, expectedHeight);
+  assert.ok(box.width >= UML_CARD_METRICS.classifierMinWidth);
+  assert.ok(dataTypeSize("shop.Order", ["id: text", "total: integer"]).height >= 100);
+
+  assert.equal(
+    conciseSummary("Hold the Rust workspace of the core process: the collectors, the model, the evaluator, the report publication and the core."),
+    "Hold the Rust workspace of the core process.",
+  );
+  assert.equal(conciseSummary("Use the api."), "Use the api.");
+  assert.equal(conciseSummary("First sentence. Second sentence."), "First sentence.");
+
+  const workspaceModules = [
+    { id: "1", name: "studio.studio.src.workspace.contracts.ts", kind: "module" },
+    { id: "2", name: "studio.studio.src.workspace.design-data.ts", kind: "module" },
+    { id: "3", name: "studio.studio.src.workspace.architecture-tree.ts", kind: "module" },
+  ];
+  assert.deepEqual([...moduleLabels(workspaceModules)], [
+    ["1", "contracts.ts"],
+    ["2", "design-data.ts"],
+    ["3", "architecture-tree.ts"],
+  ]);
+  const colliding = [
+    { id: "a", name: "studio.studio.src.alpha.very.deep.nested.path.index.ts", kind: "module" },
+    { id: "b", name: "studio.studio.src.beta.very.deep.nested.path.index.ts", kind: "module" },
+  ];
+  const disambiguated = [...moduleLabels(colliding).values()];
+  assert.equal(new Set(disambiguated).size, 2);
 });

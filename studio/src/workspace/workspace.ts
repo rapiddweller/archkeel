@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, Workspace } from "./contracts.js";
-import { fetchSearch } from "../api/studio-api.js";
+import type { FacetId, VerificationSummary, Workspace } from "./contracts.js";
+import { fetchSearch, fetchVerification } from "../api/studio-api.js";
 import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
@@ -23,11 +23,52 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeRequest, setTreeRequest] = useState(0);
   const [positions, setPositions] = useState<CardPositions>(new Map());
+  const [verificationSummary, setVerificationSummary] = useState<VerificationSummary | null>(null);
   const {
     request, lookup, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, entity, reveal, back,
     revealError,
   } = state;
   const loading = status === "loading";
+  const snapshotId = response?.snapshot ?? null;
+  const observedOnly = response?.coverage?.observed_only === true;
+
+  useEffect(() => {
+    if (!active || kind !== "verification" || !snapshotId || observedOnly) {
+      setVerificationSummary(null);
+      return;
+    }
+    let current = true;
+    const parts = (artifact.identity?.parts ?? [])
+      .map(entry => entry.part)
+      .filter((part): part is string => typeof part === "string" && part.length > 0);
+    void fetchVerification().then(
+      page => {
+        if (!current) return;
+        const v = page.verification;
+        if (page.kind === "discovery" || v === null) {
+          setVerificationSummary(null);
+          return;
+        }
+        const evaluated = v.revision.contract_revision ?? null;
+        const unknownIdentity = !page.identity_known || !evaluated;
+        const shownKind = unknownIdentity && page.kind === "current" ? "historical" : page.kind;
+        setVerificationSummary({
+          status: v.status,
+          kind: shownKind,
+          freshness: page.freshness,
+          scope: v.scope,
+          parts,
+          contractRevision: evaluated,
+          snapshot: snapshotId,
+          counts: v.counts,
+          findingsCount: v.findings_count,
+          gapsCount: v.gaps_count,
+        });
+      },
+      () => { if (current) setVerificationSummary(null); },
+    );
+    return () => { current = false; };
+  }, [active, artifact.identity, kind, observedOnly, snapshotId]);
 
   useEffect(() => {
     if (!active || tree) return;
@@ -90,7 +131,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const design = useDesignData({ mode, response, scope, tree, treeError, view, revision });
 
   return {
-    artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
+    artifact: kind, revision, verificationSummary, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
     design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,

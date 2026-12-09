@@ -94,8 +94,12 @@ def test_whiteboard_relation_list_marks_not_drawn(
         page.evaluate("document.querySelector('.ak-wb-outside summary').click()")
         summary = page.evaluate("document.querySelector('.ak-wb-summary').innerText")
         assert "Outside scope · 1" in summary and "Boundary" in summary
-        assert "1 underlying relations not drawn" in summary
-        assert "1 drawn" in page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
+        assert "1 relation not drawn on canvas (all facets)" in summary
+        page_count = page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
+        assert "1 drawn" in page_count
+        assert "1 not drawn in this facet" in page_count
+        page.evaluate("document.querySelector('.ak-wb-undrawn summary').click()")
+        assert "boundary" in page.evaluate("document.querySelector('.ak-wb-undrawn').innerText")
 
 
 @pytest.mark.usefixtures("studio_assets")

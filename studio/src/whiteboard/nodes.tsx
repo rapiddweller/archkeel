@@ -53,15 +53,21 @@ function InternalRelations({ bundles }: { bundles: readonly EdgeBundle[] }) {
 
 function MapCard({ data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
   const onKeyDown = useItemKeys(item);
-  const details = cardDetails(item);
+  const details = cardDetails(item, observed);
   const name = itemName(item);
+  const compartmentTitle = item.kind === "component"
+    ? (observed
+      ? "Observed public symbols read from source (not a declared contract API)"
+      : "Declared public bindings (operations and types in the contract); open Inspector for observed pub")
+    : undefined;
   return <div className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     <CardHandles vertical={vertical} />
     <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.kind}`}
       aria-pressed={selected} title={name} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className="ak-wb-name">{label ?? name}</strong>
-      {details.length > 0 && <span className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
+      {details.length > 0 && <span title={compartmentTitle}
+        className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}
       </span>}
     </button>
@@ -83,7 +89,7 @@ function GroupCard({ data: { item, observed, vertical, count, countLabel, layer,
       </button>
       <div className="ak-wb-group-tools">
         <span>{countLabel} › {count.toLocaleString()}</span>
-        {layer && <span>{layer.publicCount.toLocaleString()} public in total</span>}
+        {layer && <span>{layer.publicCount.toLocaleString()} {observed ? "observed pub" : "declared public"} in total</span>}
         <button type="button" className="nodrag nopan" aria-label={`Open ${name}`} onClick={(event) => {
           event.stopPropagation();
           actions?.onOpen(item);

@@ -35,10 +35,26 @@ export interface DesignData {
   retry(): void;
 }
 
+// Published verification summary for the active snapshot, shown prominently in Explore mode.
+// Values come straight from the published verification query and overview identity; nothing is inferred.
+export interface VerificationSummary {
+  status: "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
+  kind: "current" | "historical" | "discovery";
+  freshness: "fresh" | "stale" | "unknown";
+  scope: string;
+  parts: readonly string[];
+  contractRevision: string | null;
+  snapshot: string;
+  counts: Readonly<Record<"PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL", number>>;
+  findingsCount: number;
+  gapsCount: number;
+}
+
 // The Workspace owns navigation state and the request order. It has no DOM and no layout.
 export interface Workspace {
   artifact: ArtifactKind;
   revision: string | undefined;
+  verificationSummary: VerificationSummary | null;
   mode: StudioMode;
   view: UmlView;
   tree: ArchitectureTree | null;

@@ -4,6 +4,7 @@ import {
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
+import { facets } from "../workspace/workspace-state.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
@@ -38,9 +39,15 @@ function InitialView() {
     setDone(true);
     const bounds = getNodesBounds(top);
     const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, fitViewOptions.padding);
-    void setViewport(fitted.zoom >= READABLE_ZOOM ? fitted : {
-      x: VIEW_MARGIN - bounds.x * READABLE_ZOOM, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM,
-    });
+    if (fitted.zoom >= READABLE_ZOOM) {
+      void setViewport(fitted);
+      return;
+    }
+    const scaledWidth = bounds.width * READABLE_ZOOM;
+    const x = scaledWidth <= width - 2 * VIEW_MARGIN
+      ? (width - scaledWidth) / 2 - bounds.x * READABLE_ZOOM
+      : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
+    void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM });
   }, [done, getNodes, height, initialized, setViewport, width]);
   return null;
 }
@@ -95,6 +102,7 @@ function Diagram({
   }, [internal, items, key, layers, layout, observed, positions, response.groups, response.items, response.stubs, vertical]);
   const [nodes, , onNodesChange] = useNodesState<MapNode>(initial);
   const [hovered, setHovered] = useState<string | null>(null);
+  const [showMiniMap, setShowMiniMap] = useState(false);
   // The Workspace owns the selected relation. A single-relation line has the id of its relation.
   const selectedEdge = bundle ? bundleId(bundle) : edge?.id ?? null;
   const [fitView, setFitView] = useState<ReactFlowInstance<MapNode>["fitView"]>();
@@ -162,8 +170,13 @@ function Diagram({
       <Controls showInteractive={false}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
           aria-label="Fit selection and connected items" title="Fit selection and connected items">◎</button>}
+        {(nodes.length > 40 || relations.length > denseRelationLimit) &&
+          <button className="react-flow__controls-button" type="button" aria-pressed={showMiniMap}
+            onClick={() => setShowMiniMap(open => !open)}
+            aria-label={showMiniMap ? "Hide minimap" : "Show minimap"}
+            title={showMiniMap ? "Hide minimap" : "Show minimap"}>🗺</button>}
       </Controls>
-      {(nodes.length > 40 || relations.length > denseRelationLimit) &&
+      {showMiniMap && (nodes.length > 40 || relations.length > denseRelationLimit) &&
         <MiniMap pannable zoomable nodeColor="#52718b" maskColor="#101923b3" style={{ width: 150, height: 100 }} />}
     </ReactFlow>
   </NodeActions.Provider>;
@@ -185,20 +198,19 @@ export function MapDiagram(props: PageProps) {
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = (layers || lines.length > denseRelationLimit) && page.groups.length > 1;
+  const facetLabel = facets.find(entry => entry.id === facet)?.label ?? facet;
   return <>
     <div className="ak-wb-page-count">
       <span>
-        {drawn.length.toLocaleString()} {grouped
-          ? facet === "declared" ? "permitted dependencies" : "relations in this facet"
-          : layout || empty
-            ? `${drawn.length === 1 ? "relation" : "relations"} drawn`
-            : `${drawn.length === 1 ? "relation" : "relations"} in this facet`}
-        {grouped && layout && ` · ${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"}`}
-        {" · "}{notDrawn.otherFacet.toLocaleString()} {notDrawn.otherFacet === 1 ? "relation" : "relations"} outside this facet
+        {facetLabel} facet: {drawn.length.toLocaleString()} {grouped
+          ? facet === "declared" ? "permitted dependencies" : "in this facet"
+          : layout || empty ? "drawn" : "in this facet"}
+        {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
+        {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} with an endpoint off this page`}
       </span>
       {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
-        <summary>{notDrawn.publisher.toLocaleString()} {notDrawn.publisher === 1 ? "relation" : "relations"} not shown in this facet</summary>
+        <summary>{notDrawn.publisher.toLocaleString()} not drawn in this facet</summary>
         <dl>{Array.from(undrawnReasons, ([reason, count]) => <div key={reason}>
           <dt>{reason}</dt><dd>{count.toLocaleString()}</dd>
         </div>)}</dl>

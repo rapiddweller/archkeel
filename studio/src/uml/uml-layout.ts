@@ -2,7 +2,9 @@ import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { DeclaredEntity, StudioItem } from "../model/studio-model.js";
 import { memberLines, signatureLine } from "../design-model/contracts.js";
 import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
-import { edgeLabelSize } from "./uml-geometry.js";
+import {
+  UML_CARD_METRICS, classifierSize, dataTypeSize, edgeLabelSize, surfaceSize,
+} from "./uml-geometry.js";
 
 type Operation = { identity: string; name: string; consumers: readonly DesignDependency[] };
 
@@ -43,9 +45,19 @@ export type UmlLine = { id: string; source: string; target: string; label: strin
 
 export type UmlDrawing = { cards: Map<string, UmlCard>; lines: UmlLine[]; graph: ElkNode; dropped: number };
 
-const cardWidth = 224;
-const cardHeight = 112;
+const cardWidth = UML_CARD_METRICS.componentWidth;
+const cardHeight = UML_CARD_METRICS.componentHeight;
 const componentId = (id: string) => `component-card:${id}`;
+
+// Keep canvas edge labels compact so ELK does not stretch dense graphs; full `through` lists stay in Inspector.
+export function dependencyLabel(through: readonly string[], kind: "dependency" | "usage"): string {
+  if (through.length === 0) return kind === "usage" ? "no operation list published" : "";
+  if (through.length === 1) {
+    const [single] = through;
+    return single.length <= 18 && !single.includes(".") ? single : "1 op";
+  }
+  return `${through.length} ops`;
+}
 
 export function cardName(card: UmlCard) {
   const { kind } = card;
@@ -70,14 +82,14 @@ export function buildUmlLayout(
   function component(item: StudioItem, outside: boolean): ElkNode {
     const id = componentId(item.id);
     cards.set(id, { id, kind: "component", item, context: outside });
-    const height = scope.view === "components" ? 92 : cardHeight;
-    return { id, width: outside ? 184 : cardWidth, height };
+    const height = scope.view === "components" ? UML_CARD_METRICS.componentCompactHeight : cardHeight;
+    return { id, width: outside ? UML_CARD_METRICS.componentContextWidth : cardWidth, height };
   }
 
   function addLine(dependency: DesignDependency, kind: "dependency" | "usage", target: string) {
     lines.push({
       id: `dependency:${dependency.edge.id}`, source: componentId(dependency.source.id), target, kind, dependency,
-      label: dependency.through.join(", ") || (kind === "usage" ? "no operation list published" : ""),
+      label: dependencyLabel(dependency.through, kind),
     });
   }
 
@@ -101,11 +113,7 @@ export function buildUmlLayout(
       }
       addLine(dependency, "usage", id);
     }
-    children.push({
-      id,
-      width: Math.max(cardWidth, ...operations.map(({ name }) => name.length * 8 + 44)),
-      height: Math.max(cardHeight, 108 + 21 * operations.length),
-    }, providerCard);
+    children.push({ id, ...surfaceSize(operations) }, providerCard);
     lines.push({ id: "surface-link", kind: "surface-link", source: providerCard.id, target: id, label: "" });
   } else if (scope.view !== "interface") {
     const inside = Array.from(members.values(), item => component(item, false));
@@ -145,17 +153,32 @@ export function buildUmlLayout(
     }
   }
 
+  const denseComponents = scope.view === "components" && (children.length > 6 || lines.length > 8);
   const edges: ElkExtendedEdge[] = lines.map(({ id, source, target, kind, label }) => {
     // The provider stays to the right of its public surface. The renderer restores the direction of the line.
     if (kind === "surface-link") return { id, sources: [target], targets: [source] };
-    return {
-      id, sources: [source], targets: [target],
-      labels: label ? [{ id: `${id}:label`, text: label, ...edgeLabelSize(label) }] : undefined,
-    };
+    // Dense component diagrams place compact labels post-layout via `placeEdgeLabel` so ELK keeps cards legible.
+    const elkLabels = !denseComponents && label ? [{ id: `${id}:label`, text: label, ...edgeLabelSize(label) }] : undefined;
+    return { id, sources: [source], targets: [target], labels: elkLabels };
   });
   const graph: ElkNode = {
     id: "uml-board",
-    layoutOptions: {
+    layoutOptions: denseComponents ? {
+      "elk.algorithm": "layered",
+      "elk.edgeRouting": "ORTHOGONAL",
+      "elk.direction": "DOWN",
+      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+      "elk.separateConnectedComponents": "false",
+      "elk.aspectRatio": "1.6",
+      "elk.layered.layering.strategy": "COFFMAN_GRAHAM",
+      "elk.layered.layering.coffmanGraham.layerBound": "4",
+      "elk.layered.mergeEdges": "true",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "42",
+      "elk.layered.spacing.edgeEdgeBetweenLayers": "6",
+      "elk.layered.spacing.edgeNodeBetweenLayers": "8",
+      "elk.spacing.nodeNode": "22",
+      "elk.spacing.portPort": "6",
+    } : {
       "elk.algorithm": "layered",
       "elk.edgeRouting": "ORTHOGONAL",
       "elk.direction": scope.view === "components" ? "DOWN" : "RIGHT",
@@ -212,7 +235,11 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     function component(item: StudioItem, kind: "provider" | "consumer"): ElkNode {
       const key = id(kind, item.id);
       cards.set(key, { id: key, kind: "component", item, context: context.has(item.id) });
-      return { id: key, width: 244, height: 110 };
+      return {
+        id: key,
+        width: UML_CARD_METRICS.interfaceComponentWidth,
+        height: UML_CARD_METRICS.interfaceComponentHeight,
+      };
     }
 
     const sockets: Socket[] = [];
@@ -263,8 +290,7 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
       const key = id("type", dataType.id);
       cards.set(key, { id: key, kind: "type", dataType });
       const lines = memberLines(dataType);
-      const widest = Math.max(dataType.qualifiedName.length, ...lines.map(line => line.length));
-      return { id: key, width: Math.max(193, widest * 7 + 24), height: 76 + lines.length * 18 };
+      return { id: key, ...dataTypeSize(dataType.qualifiedName, lines) };
     });
     const detail = id("detail");
     lines.push({ id: detail, kind: "classifier-link", source: row, target: classifier, joint, label: "" });
@@ -274,8 +300,8 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
       edges.push({ id: key, sources: [classifier], targets: [node.id] });
       lines.push({ id: key, kind: "type-reference", source: classifier, target: node.id, label: "" });
     }
-    const classifierWidth = Math.max(620, ...operations.map(operation => operation.length * 10 + 32),
-      typeCards.reduce((sum, node) => sum + node.width + 26, -26));
+    const minTypesWidth = typeCards.reduce((sum, node) => sum + node.width + 26, -26);
+    const classifierBox = classifierSize(operations, minTypesWidth);
     cards.set(classifier, { id: classifier, kind: "classifier", definition, operations });
     groups.push({
       id: id("diagram"), layoutOptions: { ...interfaceLayering, "elk.direction": "DOWN" }, edges,
@@ -284,7 +310,7 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
           id: row, children: rowCards, edges: rowEdges,
           layoutOptions: { ...interfaceLayering, "elk.direction": "RIGHT", "elk.padding": "[top=4,left=0,bottom=12,right=0]" },
         },
-        { id: classifier, width: classifierWidth, height: Math.max(116, 95 + operations.length * 24) },
+        { id: classifier, ...classifierBox },
         ...typeCards,
       ],
     });

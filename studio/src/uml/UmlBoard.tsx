@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import "./uml.css";
 import type { Placement, Route } from "./placement.js";
 import { usePlacement } from "./use-placement.js";
-import { interfaceItems, interfaceNotice, type DesignBoardProps } from "../design-model/contracts.js";
+import { interfaceItems, interfaceNotice, type DeclaredHold, type DesignBoardProps } from "../design-model/contracts.js";
 import { CardActions, type BoardActions } from "./board-actions.js";
 import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
 import { placeEdgeLabel, rectanglesOverlap, routeHitsCard, routesShareSegment, shiftRoute, type Rectangle } from "./uml-geometry.js";
@@ -12,7 +12,7 @@ import { buildInterfaceLayout, buildUmlLayout, cardName, type UmlCard, type UmlD
 
 type Layout = Placement;
 const noPositions: ReadonlyMap<string, XYPosition> = new Map();
-const fitOptions = { padding: 0.18, maxZoom: 1.15 };
+const fitOptions = { padding: 0.1, maxZoom: 1.15 };
 const zero = { x: 0, y: 0 };
 
 function relationDescription(line: UmlLine, source: string, target: string) {
@@ -194,33 +194,35 @@ export function PlacedBoard({ drawing, layout, named, behavior, positions, onMov
     clear();
     actions.onSelect?.(null);
   }
-  return <div className="ak-uml-stage" onKeyDown={event => {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    clearSelection();
-  }}>
-    <Markers id={marker} />
-    <CardActions.Provider value={actions}>
-      <ReactFlow nodes={shownNodes} edges={edges} nodeTypes={boardNodeTypes} edgeTypes={boardEdgeTypes}
-        onNodesChange={updatePositions} nodesConnectable={false} nodesFocusable={false} deleteKeyCode={null}
-        zIndexMode="manual" fitView fitViewOptions={fitOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
-        onNodeClick={(_, node) => {
-          const { card } = node.data;
-          if (card.kind === "component" || card.kind === "surface") actions.onSelect?.(card.item.id);
-        }}
-        onNodeDoubleClick={(_, { data: { card } }) => {
-          if (card.kind === "component" && card.item.has_children) actions.onOpenComponent?.(card.item);
-        }}
-        onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
-        onPaneClick={clearSelection}>
-        <Background gap={19} color="#30343b" />
-        <Panel position="top-left"><span className="ak-uml-title">{title}</span></Panel>
-        <Controls showInteractive={false} fitViewOptions={fitOptions} />
-        {legend && <Panel position="bottom-right"><Legend /></Panel>}
-        {notes}
-      </ReactFlow>
-    </CardActions.Provider>
-  </div>;
+  return <>
+    {title ? <div className="ak-uml-bar"><span className="ak-uml-title">{title}</span></div> : null}
+    <div className="ak-uml-stage" onKeyDown={event => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      clearSelection();
+    }}>
+      <Markers id={marker} />
+      <CardActions.Provider value={actions}>
+        <ReactFlow nodes={shownNodes} edges={edges} nodeTypes={boardNodeTypes} edgeTypes={boardEdgeTypes}
+          onNodesChange={updatePositions} nodesConnectable={false} nodesFocusable={false} deleteKeyCode={null}
+          zIndexMode="manual" fitView fitViewOptions={fitOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
+          onNodeClick={(_, node) => {
+            const { card } = node.data;
+            if (card.kind === "component" || card.kind === "surface") actions.onSelect?.(card.item.id);
+          }}
+          onNodeDoubleClick={(_, { data: { card } }) => {
+            if (card.kind === "component" && card.item.has_children) actions.onOpenComponent?.(card.item);
+          }}
+          onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
+          onPaneClick={clearSelection}>
+          <Background gap={19} color="#30343b" />
+          <Controls showInteractive={false} fitViewOptions={fitOptions} />
+          {legend && <Panel position="bottom-right"><Legend /></Panel>}
+          {notes}
+        </ReactFlow>
+      </CardActions.Provider>
+    </div>
+  </>;
 }
 
 function boardTitle({ view, owner, provider, interfaces }: DesignBoardProps["scope"]) {
@@ -261,6 +263,36 @@ function designBehavior(props: DesignBoardProps, named: boolean): BoardBehavior 
   };
 }
 
+function groupHolds(holds: readonly DeclaredHold[]) {
+  const groups = new Map<string, DeclaredHold[]>();
+  for (const hold of holds) {
+    const list = groups.get(hold.capability) ?? [];
+    list.push(hold);
+    groups.set(hold.capability, list);
+  }
+  return [...groups.entries()];
+}
+
+function HoldsDetails({ holds }: { holds: readonly DeclaredHold[] }) {
+  const groups = useMemo(() => groupHolds(holds), [holds]);
+  if (holds.length === 0) return null;
+  return <details className="ak-uml-count ak-uml-holds" data-holds={holds.length}>
+    <summary>{holds.length} declared {holds.length === 1 ? "item is" : "items are"} not yet checked by this version</summary>
+    <div className="ak-uml-holds-panel">
+      <p className="ak-uml-holds-intro">
+        Published declarations read from the contract that this build cannot verify yet. Grouped by capability.
+      </p>
+      {groups.map(([capability, entries]) => <section key={capability} className="ak-uml-holds-group">
+        <h4><strong>{capability}</strong> <span>({entries.length} {entries.length === 1 ? "item" : "items"} · held until {capability})</span></h4>
+        <ul>{entries.map(hold => <li key={[hold.capability, hold.component, hold.item, hold.field].join("|")}>
+          <code>{hold.component}</code> · <code>{hold.item}</code> <span className="ak-uml-hold-field">({hold.field})</span>
+          <span className="ak-uml-hold-reason"> — held until {hold.capability}</span>
+        </li>)}</ul>
+      </section>)}
+    </div>
+  </details>;
+}
+
 export function UmlBoard(props: DesignBoardProps) {
   const { view, owner, members, context, dependencies, provider, interfaces } = props.scope;
   const items = interfaceItems(interfaces);
@@ -273,28 +305,30 @@ export function UmlBoard(props: DesignBoardProps) {
   const layout = usePlacement(empty ? null : drawing.graph);
   const storageKey = `${owner.id}:${view}`;
   const noRoute = layout ? drawing.lines.filter(line => !layout.routes.has(line.id)).length : 0;
-  return <section className="ak-uml-board" aria-label={boardTitle(props.scope)}>
+  const title = boardTitle(props.scope);
+  const notice = view === "interface" ? interfaceNotice(interfaces) : null;
+  const showBar = Boolean(layout) || notice !== null || props.scope.holds.length > 0 || drawing.dropped > 0 || noRoute > 0;
+  return <section className="ak-uml-board" aria-label={title}>
+    {showBar && <div className="ak-uml-bar">
+      {layout && !empty && <span className="ak-uml-title">{title}</span>}
+      <HoldsDetails holds={props.scope.holds} />
+      {notice !== null &&
+        <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{notice}</p>}
+      {drawing.dropped > 0 && <p className="ak-uml-count" role="status">
+        {named
+          ? `${drawing.dropped} interface ${drawing.dropped === 1 ? "participant has" : "participants have"} no component card.`
+          : `${drawing.dropped} ${drawing.dropped === 1 ? "dependency has" : "dependencies have"} an endpoint outside this diagram.`}
+      </p>}
+      {noRoute > 0 && <p className="ak-uml-count" role="status">
+        ELK did not route {noRoute} {noRoute === 1 ? "line" : "lines"}.
+      </p>}
+    </div>}
     {empty ? <p role="status">No components in this diagram.</p>
       : layout === undefined ? <p role="status">Arranging the diagram…</p>
       : layout ? <PlacedBoard key={storageKey} drawing={drawing} layout={layout} named={named}
-        behavior={designBehavior(props, named)} positions={props.positions.get(storageKey) ?? noPositions}
+        behavior={{ ...designBehavior(props, named), title: "" }}
+        positions={props.positions.get(storageKey) ?? noPositions}
         onMove={(card, point) => props.onMove(storageKey, card, point)} />
       : <p role="alert">The diagram layout failed.</p>}
-    {view === "interface" && interfaceNotice(interfaces) !== null &&
-      <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{interfaceNotice(interfaces)}</p>}
-    {props.scope.holds.length > 0 && <details className="ak-uml-count" data-holds={props.scope.holds.length}>
-      <summary>{props.scope.holds.length} declared {props.scope.holds.length === 1 ? "item is" : "items are"} not yet checked by this version</summary>
-      <ul>{props.scope.holds.map(hold => <li key={[hold.capability, hold.component, hold.item, hold.field].join("|")}>
-        {hold.component} · {hold.item} ({hold.field}): held until {hold.capability}
-      </li>)}</ul>
-    </details>}
-    {drawing.dropped > 0 && <p className="ak-uml-count" role="status">
-      {named
-        ? `${drawing.dropped} interface ${drawing.dropped === 1 ? "participant has" : "participants have"} no component card.`
-        : `${drawing.dropped} ${drawing.dropped === 1 ? "dependency has" : "dependencies have"} an endpoint outside this diagram.`}
-    </p>}
-    {noRoute > 0 && <p className="ak-uml-count" role="status">
-      ELK did not route {noRoute} {noRoute === 1 ? "line" : "lines"}.
-    </p>}
   </section>;
 }
