@@ -142,6 +142,19 @@
       "decided_by": "agent"
     },
     {
+      "id": "EXTERNAL-RUSTIX",
+      "kind": "external_dependency_scope",
+      "dependency": "rustix",
+      "allowed_sources": [
+        "native.archkeel_collect"
+      ],
+      "rationale": "Only native-collect owns POSIX directory-handle operations (O_NOFOLLOW, flock, openat, renameat) for safe repository traversal and contract writes on Unix.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
       "id": "EXTERNAL-SAPHYR",
       "kind": "external_dependency_scope",
       "dependency": "saphyr",

@@ -40,6 +40,14 @@ impl Error {
     pub(crate) fn contract(reason: impl Into<String>) -> Self {
         Self::Refused(archkeel_collect::Refusal::contract(reason))
     }
+
+    /// The human-readable reason without JSON protocol wrapping.
+    pub(crate) fn reason(&self) -> &str {
+        match self {
+            Self::Request(reason) => reason,
+            Self::Refused(refusal) => &refusal.reason,
+        }
+    }
 }
 
 impl std::fmt::Display for Error {

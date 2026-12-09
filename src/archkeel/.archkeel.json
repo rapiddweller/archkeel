@@ -17,11 +17,47 @@
       "id": "studio-http",
       "operations": [
         {
-          "name": "map",
-          "binding": "archkeel.explorer_queries:query",
-          "async": true
+          "name": "query",
+          "binding": "archkeel.explorer_queries:query"
+        },
+        {
+          "name": "contract",
+          "binding": "archkeel.cli.core_contract:read_tree"
+        },
+        {
+          "name": "contract_revision",
+          "binding": "archkeel.cli.core_contract:read_revision"
+        },
+        {
+          "name": "contract_edit",
+          "binding": "archkeel.cli.core_contract:run_edit"
+        },
+        {
+          "name": "rescan",
+          "binding": "archkeel.cli.core_explorer_runs:attach_rescan"
+        },
+        {
+          "name": "stories",
+          "binding": "archkeel.explorer_stories:list_stories"
+        },
+        {
+          "name": "story",
+          "binding": "archkeel.explorer_stories:read_story"
         }
       ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "native-core",
+      "rationale": "Cross-process JSON-over-stdio protocol boundary (archkeel-core-scan-2): the Python shell launches archkeel-core via subprocess for scans, contract reads, contract edits, and rule catalog queries; never a static source import.",
+      "through": [
+        "core-protocol.scan",
+        "core-protocol.contract",
+        "core-protocol.contract_edit",
+        "core-protocol.rules"
+      ],
+      "decided_by": "agent"
     }
   ],
   "modules": [

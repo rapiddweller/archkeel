@@ -9,38 +9,19 @@ use std::fs::{self, File, Metadata};
 use std::io::{ErrorKind, Read};
 use std::path::PathBuf;
 
-use super::{local_path, Root, MAX_ENTRIES};
-
-/// Why a controlled repository read failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DirectoryReadError {
-    /// The named path could not be read.
-    Unreadable,
-    /// The path escapes the root or follows a link.
-    Escape,
-    /// The read exceeds the repository work budget.
-    TooMany,
-    /// A write found the target or a parent directory changed between the check and the rename.
-    Changed,
-    /// The write failed, and the temporary file of the writer could not be removed.
-    Residue,
-    /// The rename succeeded, but the file is not at its path from the root.
-    Misplaced,
-    /// The write is done; earlier temporary files of this file could not be removed.
-    Leftover,
-}
+use crate::repository_root::{local_path, DirectoryReadError, Root, MAX_ENTRIES};
 
 use DirectoryReadError::{Escape, TooMany, Unreadable};
 
-/// Controlled directory reads for one operation, with cumulative entry and byte limits.
-pub struct ContractDirectories {
+/// Controlled directory reads for one operation on non-Unix platforms, with cumulative entry and byte limits.
+pub(crate) struct FallbackDirectories {
     root: Root,
     entries_left: Cell<usize>,
     bytes_left: Cell<u64>,
 }
 
-impl ContractDirectories {
-    pub(super) fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
+impl FallbackDirectories {
+    pub(crate) fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
         Ok(Self {
             root,
             entries_left: Cell::new(MAX_ENTRIES),
@@ -48,27 +29,13 @@ impl ContractDirectories {
         })
     }
 
-    /// The physical name of the repository root, when it has a directory name.
-    pub fn root_name(&self) -> Option<&str> {
-        self.root.path().file_name()?.to_str()
-    }
-
     /// The resolved canonical repository root owned by this directory handle.
     pub(crate) fn root(&self) -> &Root {
         &self.root
     }
 
-    /// The observed Git head and dirty state, when available. They do not authorize any file.
-    pub fn git_state(&self) -> (Option<String>, Option<bool>) {
-        let path = self.root.path();
-        if crate::git::root(path).is_err() {
-            return (None, None);
-        }
-        (crate::git::head(path).ok(), crate::git::dirty(path).ok())
-    }
-
     /// Read a regular file. Only a missing file gives `None`.
-    pub fn read(&self, path: &str) -> Result<Option<Vec<u8>>, DirectoryReadError> {
+    pub(crate) fn read(&self, path: &str) -> Result<Option<Vec<u8>>, DirectoryReadError> {
         if path.is_empty() || !relative(path) {
             return Err(Escape);
         }
@@ -102,24 +69,24 @@ impl ContractDirectories {
     }
 
     /// Contract writes need open directory handles and a lock; this platform has none in this build.
-    pub fn exclusive<T>(&self, _work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+    pub(crate) fn exclusive<T>(&self, _work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
         Err(Unreadable)
     }
 
     /// Run a read of the contract. This platform has no advisory lock and no writer in this build (every write
     /// is refused), so no cooperative writer exists to exclude: the read runs unguarded. The Unix store holds
     /// the lock here; the revision of the answer comes from the same assembled tree on both (AD-3405).
-    pub fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+    pub(crate) fn guarded<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
         Ok(work())
     }
 
     /// Contract writes need open directory handles; this platform has none in this build.
-    pub fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), DirectoryReadError> {
+    pub(crate) fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), DirectoryReadError> {
         Err(Unreadable)
     }
 
     /// List immediate real directories as repository-relative paths. `""` names the root.
-    pub fn child_dirs(&self, dir: &str) -> Result<Vec<String>, DirectoryReadError> {
+    pub(crate) fn child_dirs(&self, dir: &str) -> Result<Vec<String>, DirectoryReadError> {
         let path = self.directory(dir)?;
         let mut children = Vec::new();
         let prefix = if dir.is_empty() {
@@ -174,6 +141,7 @@ fn same_file(before: &Metadata, after: &Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::FallbackDirectories as ContractDirectories;
     use super::*;
     use crate::repository::tests::scratch;
 

@@ -96,6 +96,8 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
             target: require.component().as_text().to_owned(),
             rationale: require.rationale().clone(),
             through: selectors(require.through()),
+            granted_operations: require.granted_operations().clone(),
+            type_bindings: require.type_bindings().clone(),
             decided_by: *require.decided_by(),
         }));
     }

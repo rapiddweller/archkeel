@@ -38,6 +38,11 @@ mod project_detect;
 mod python;
 mod refusal;
 mod repository;
+#[cfg(not(unix))]
+mod repository_directory;
+#[cfg(unix)]
+mod repository_directory_unix;
+mod repository_root;
 mod run;
 mod rustc_facts;
 mod rustc_facts_analysis_cache;

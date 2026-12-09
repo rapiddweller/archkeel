@@ -267,14 +267,14 @@ pub(crate) fn outside_namespace(
                 .requires()
                 .iter()
                 .flatten()
-                .flat_map(|required| required.through());
+                .flat_map(|required| required.effective_selectors());
             component
                 .exact_modules()
                 .iter()
                 .map(|entry| entry.as_text())
                 .chain(component.public().iter().flatten().map(|e| e.as_text()))
                 .chain(component.planned().iter().flatten().map(|e| e.as_text()))
-                .chain(through.map(|e| e.as_text()))
+                .chain(through)
                 .collect::<Vec<&str>>()
         })
         .map(|entry| entry.split(':').next().unwrap_or(entry))

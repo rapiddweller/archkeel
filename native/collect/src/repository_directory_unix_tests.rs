@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use super::UnixDirectories as ContractDirectories;
 use super::*;
 use crate::repository::tests::scratch;
 #[cfg(target_os = "linux")]

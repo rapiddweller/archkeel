@@ -114,8 +114,18 @@
   "types": [
     {
       "kind": "opaque",
+      "name": "ContractDirectories",
+      "binding": "native.archkeel_collect:ContractDirectories"
+    },
+    {
+      "kind": "opaque",
       "name": "ContractFiles",
       "binding": "native.archkeel_collect:ContractFiles"
+    },
+    {
+      "kind": "opaque",
+      "name": "DirectoryReadError",
+      "binding": "native.archkeel_collect:DirectoryReadError"
     },
     {
       "kind": "opaque",

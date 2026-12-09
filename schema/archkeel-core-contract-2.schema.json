@@ -322,10 +322,24 @@
           "type": "string"
         },
         "through": {
-          "description": "The selectors that the import must pass through.",
+          "description": "The explicitly granted operation bindings and module ports that the import must pass through.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Selector"
+          }
+        },
+        "granted_operations": {
+          "description": "The declared `interface.operation` names from `grant.through`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "type_bindings": {
+          "description": "The auto-granted provider type and constant bindings.",
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "decided_by": {
@@ -3039,6 +3053,18 @@
           "type": "string"
         },
         "through": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "granted_operations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "type_bindings": {
           "type": "array",
           "items": {
             "type": "string"

@@ -194,8 +194,8 @@ fn symbol_ports(contracts: &[&Contract], namespace: &str) -> Vec<String> {
                 .requires()
                 .iter()
                 .flatten()
-                .flat_map(|required| required.through())
-                .any(|port| port.as_text().contains(':') && in_namespace(port.as_text(), namespace))
+                .flat_map(|required| required.effective_selectors())
+                .any(|port| port.contains(':') && in_namespace(port, namespace))
         }) {
             found.push("symbol-level through port".to_owned());
         }
