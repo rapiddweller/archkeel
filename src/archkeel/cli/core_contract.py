@@ -27,7 +27,6 @@ CAUSES are a separate field: stale, invalid, unsafe, store, exists.
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from collections.abc import Sequence
@@ -36,6 +35,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
+from .core_arguments import ContractOptions, parse_contract
 from .core_binary import confirm, locate_core
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
 from .core_schema import schema_file
@@ -303,43 +303,23 @@ def apply_edit(
     return parse_answer(raw)
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="archkeel contract",
-        description=f"Edit the marker-6 contract through the Core. An edit {AUTHORIZATION}.",
-        epilog=OUTCOME_TABLE
-        + ". A new Contract starts with the edit init_contract and the revision none.",
-    )
-    sub = parser.add_subparsers(dest="action", required=True)
-    for name, text in (
-        ("revision", "Print the revision that the next edit must carry."),
-        ("edit", f"Send one typed edit. It {AUTHORIZATION}."),
-    ):
-        action = sub.add_parser(name, help=text, description=text)
-        action.add_argument("--root", type=Path, default=Path.cwd())
-    edit = sub.choices["edit"]
-    edit.add_argument("--expected-revision", required=True)
-    source = edit.add_mutually_exclusive_group(required=True)
-    source.add_argument("--edit", help="the typed edit as JSON")
-    source.add_argument("--edit-file", type=Path, help="a file that holds the typed edit")
-    return parser
-
-
-def _read_edit(options: argparse.Namespace) -> dict[str, object]:
+def _read_edit(options: ContractOptions) -> dict[str, object]:
     if options.edit is not None:
         text = options.edit
-    else:
+    elif options.edit_file is not None:
         with options.edit_file.open("rb") as handle:
             data = handle.read(MAX_EDIT_BYTES + 1)
         if len(data) > MAX_EDIT_BYTES:
             raise EditTooLarge(f"the edit file is over {MAX_EDIT_BYTES} bytes; it was not sent")
         text = data.decode("utf-8")
+    else:
+        raise CoreError("an edit requires --edit or --edit-file")
     return as_object(json.loads(text, object_pairs_hook=unique_fields), "edit")
 
 
 def run(argv: Sequence[str]) -> int:
     """Run `archkeel contract ...`; the exit codes are in the module text."""
-    options = _parser().parse_args(list(argv))
+    options = parse_contract(argv, authorization=AUTHORIZATION, outcome_table=OUTCOME_TABLE)
     root = options.root.resolve()
     try:
         binary = locate_core()

@@ -8,7 +8,6 @@ import json
 import os
 import stat
 import sys
-import tomllib
 from pathlib import Path
 
 from archkeel.explorer_store import SnapshotIdentity
@@ -20,8 +19,6 @@ from .native_scan import identity, tracked_and_unignored
 
 # The name of the switch in `native/collect/src/typescript_declarations.rs` (AD-3420).
 ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
-
-_DEFAULT_TSCONFIG = "tsconfig.json"
 
 
 def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
@@ -100,23 +97,12 @@ def _compiler_version(project: ProjectRoot) -> str:
     The provider resolves the package from the folder of the configured tsconfig with the rules
     of Node: `node_modules` of that folder, then of each folder above it.
     """
-    start = (project.path / _tsconfig_of(project)).parent
+    start = (project.path / project.tsconfig()).parent
     for folder in (start, *start.parents):
         manifest = folder / "node_modules" / "typescript" / "package.json"
         if manifest.is_file():
             return hashlib.sha256(manifest.read_bytes()).hexdigest()
     return "none"
-
-
-def _tsconfig_of(project: ProjectRoot) -> str:
-    """The `[scan] tsconfig` of the configuration (`config.rs`), or its default."""
-    try:
-        with (project.path / project.config).open("rb") as handle:
-            scan = tomllib.load(handle).get("scan", {})
-    except (OSError, tomllib.TOMLDecodeError):
-        return _DEFAULT_TSCONFIG
-    value = scan.get("tsconfig") if isinstance(scan, dict) else None
-    return value if isinstance(value, str) and value else _DEFAULT_TSCONFIG
 
 
 def current_identity(

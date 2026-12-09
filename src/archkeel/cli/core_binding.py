@@ -48,6 +48,7 @@ def _work_tree_top(path: Path) -> Path | None:
 
 
 _CONFIG = "archkeel.toml"
+_DEFAULT_TSCONFIG = "tsconfig.json"
 
 
 class RootMode(StrEnum):
@@ -141,6 +142,16 @@ class ProjectRoot:
         if self.path.is_relative_to(here):
             root = self.path.relative_to(here)
         return str(root), str(root / self.config)
+
+    def tsconfig(self) -> str:
+        """The `[scan] tsconfig` of the configuration (`config.rs`), or its default."""
+        # Binding owns TOML configuration reads (SHELL-ONLY-BINDING-READS-CONFIGURATION).
+        try:
+            scan = parse_scan_toml((self.path / self.config).read_bytes()).get("scan")
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+            return _DEFAULT_TSCONFIG
+        value = scan.get("tsconfig") if isinstance(scan, dict) else None
+        return value if isinstance(value, str) and value else _DEFAULT_TSCONFIG
 
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:

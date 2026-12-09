@@ -144,3 +144,15 @@ def test_an_unreadable_explicit_configuration_is_not_called_absent(
         target.chmod(0o644) if kind == "unreadable" else None
     assert "does not exist" not in message
     assert ("is a folder" if kind == "folder" else "cannot be read") in message
+
+
+def test_project_root_reads_configured_tsconfig_with_bom_and_defaults(tmp_path: Path) -> None:
+    project = ProjectRoot(tmp_path, RootMode.EXPLICIT)
+    assert project.tsconfig() == "tsconfig.json"
+    config = tmp_path / "archkeel.toml"
+    config.write_bytes('\ufeff[scan]\ntsconfig = "web/tsconfig.app.json"\n'.encode())
+    assert project.tsconfig() == "web/tsconfig.app.json"
+    config.write_text('[scan]\ntsconfig = ""\n', encoding="utf-8")
+    assert project.tsconfig() == "tsconfig.json"
+    config.write_text("not = [valid toml", encoding="utf-8")
+    assert project.tsconfig() == "tsconfig.json"

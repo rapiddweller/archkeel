@@ -14,6 +14,7 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
@@ -300,3 +301,57 @@ def parse(argv: Sequence[str]) -> Options:
     if options.target and options.config_given:
         raise ValueError("--target reads the contract tree; omit --config")
     return options
+
+
+@dataclass(frozen=True, slots=True)
+class ContractOptions:
+    """The typed command-line options of `archkeel contract revision` or `... edit`."""
+
+    action: str
+    root: Path
+    expected_revision: str = ""
+    edit: str | None = None
+    edit_file: Path | None = None
+
+
+class _ContractNamespace(argparse.Namespace):
+    """Typed argparse namespace for `parse_contract`."""
+
+    action: str = ""
+    root: Path = Path()
+    expected_revision: str = ""
+    edit: str | None = None
+    edit_file: Path | None = None
+
+
+def parse_contract(
+    argv: Sequence[str], *, authorization: str, outcome_table: str
+) -> ContractOptions:
+    """Parse `archkeel contract ...` arguments inside the command-arguments boundary."""
+    # Command-line argument parsing stays in core_arguments (SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS).
+    parser = argparse.ArgumentParser(
+        prog="archkeel contract",
+        description=f"Edit the marker-6 contract through the Core. An edit {authorization}.",
+        epilog=outcome_table
+        + ". A new Contract starts with the edit init_contract and the revision none.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name, text in (
+        ("revision", "Print the revision that the next edit must carry."),
+        ("edit", f"Send one typed edit. It {authorization}."),
+    ):
+        action = sub.add_parser(name, help=text, description=text)
+        action.add_argument("--root", type=Path, default=Path.cwd())
+    edit = sub.choices["edit"]
+    edit.add_argument("--expected-revision", required=True)
+    source = edit.add_mutually_exclusive_group(required=True)
+    source.add_argument("--edit", help="the typed edit as JSON")
+    source.add_argument("--edit-file", type=Path, help="a file that holds the typed edit")
+    options = parser.parse_args(list(argv), _ContractNamespace())
+    return ContractOptions(
+        action=options.action,
+        root=options.root,
+        expected_revision=options.expected_revision,
+        edit=options.edit,
+        edit_file=options.edit_file,
+    )
