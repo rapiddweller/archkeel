@@ -15,7 +15,7 @@ fn assert_capability_refusal(request: &Value, expected: &str, language: &str) {
     let decisions = crate::scan_contracts::CAPABILITY_DECISIONS.get();
     let mut out = Vec::new();
     let (code, error) =
-        crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
+        crate::write_response(crate::scan_answer(request.to_string().as_bytes()), &mut out);
     assert_eq!(code, 3, "{expected}: {error:?}");
     assert!(error.is_none(), "{error:?}");
     let response: Value = serde_json::from_slice(&out).unwrap();

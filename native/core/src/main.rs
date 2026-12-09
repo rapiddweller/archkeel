@@ -94,24 +94,10 @@ fn main() -> ExitCode {
     // (#1095): no caller of a release binary can make a producer trusted.
     match arguments.as_slice() {
         #[cfg(any(test, feature = "harness"))]
-        [kind] if kind == "dual-run" => respond_with(
-            |input, out| {
-                write_response(
-                    |bytes| dual_run::answer(bytes).map_err(Into::into),
-                    input,
-                    out,
-                )
-            },
-            REPLY_REQUEST_LIMIT,
-        ),
+        [kind] if kind == "dual-run" => respond_with(RequestKind::DualRun, REPLY_REQUEST_LIMIT),
         #[cfg(any(test, feature = "harness"))]
-        [kind] if kind == "check" => respond_with(
-            |input, out| {
-                write_response(|bytes| check::answer(bytes).map_err(Into::into), input, out)
-            },
-            REPLY_REQUEST_LIMIT,
-        ),
-        [kind] if kind == "scan" => respond_with(write_scan, SCAN_REQUEST_LIMIT),
+        [kind] if kind == "check" => respond_with(RequestKind::Check, REPLY_REQUEST_LIMIT),
+        [kind] if kind == "scan" => respond_with(RequestKind::Scan, SCAN_REQUEST_LIMIT),
         _ => {
             eprintln!(
                 "usage: archkeel-core scan (JSON on stdin) | rules [--text] | prepare-rustc-facts"
@@ -121,10 +107,15 @@ fn main() -> ExitCode {
     }
 }
 
-fn respond_with(
-    write: impl FnOnce(&[u8], &mut dyn Write) -> (u8, Option<refusal::Error>),
-    limit: u64,
-) -> ExitCode {
+enum RequestKind {
+    #[cfg(any(test, feature = "harness"))]
+    DualRun,
+    #[cfg(any(test, feature = "harness"))]
+    Check,
+    Scan,
+}
+
+fn respond_with(kind: RequestKind, limit: u64) -> ExitCode {
     let input = match read_request(io::stdin().lock(), limit) {
         Ok(input) => input,
         Err(Unread::Over) => {
@@ -137,7 +128,16 @@ fn respond_with(
         }
     };
     let beating = heartbeat::start();
-    let (code, message) = write(&input, &mut io::stdout().lock());
+    let mut out = io::stdout().lock();
+    let (code, message) = match kind {
+        #[cfg(any(test, feature = "harness"))]
+        RequestKind::DualRun => {
+            write_response(dual_run::answer(&input).map_err(Into::into), &mut out)
+        }
+        #[cfg(any(test, feature = "harness"))]
+        RequestKind::Check => write_response(check::answer(&input).map_err(Into::into), &mut out),
+        RequestKind::Scan => write_scan(&input, &mut out),
+    };
     beating.stop();
     if let Some(message) = message {
         eprintln!("{message}");
@@ -156,11 +156,13 @@ fn check_build_tree(native: &Path) -> ExitCode {
     }
 }
 
-fn write_scan(input: &[u8], out: &mut dyn Write) -> (u8, Option<refusal::Error>) {
+fn write_scan(input: &[u8], out: &mut impl Write) -> (u8, Option<refusal::Error>) {
     let started = std::cell::OnceCell::new();
     let now = || started.get_or_init(std::time::Instant::now).elapsed();
     match scan::operation(input, &now) {
-        Ok(scan::ScanResult::Measured(answer)) => write_response(|_| Ok(*answer), input, out),
+        Ok(scan::ScanResult::Measured(answer)) => {
+            write_response(Ok::<_, refusal::Error>(*answer), out)
+        }
         Ok(scan::ScanResult::Contract(result)) => match serde_json::to_writer(out, &result) {
             Ok(()) => (0, None),
             Err(error) => (1, Some(error.to_string().into())),
@@ -250,17 +252,16 @@ mod heartbeat {
 /// Answer one dual-run request (the tests of the frame bytes call this).
 #[cfg(test)]
 fn respond(input: &[u8], out: &mut impl Write) -> (u8, Option<String>) {
-    write_response(dual_run::answer, input, out)
+    write_response(dual_run::answer(input), out)
 }
 
 /// Answer one request: the frame is written one time to `out`, or no frame and a message. The
 /// first value is the exit code.
 fn write_response<E: From<String>>(
-    answer: impl FnOnce(&[u8]) -> Result<dual_run::Answered, E>,
-    input: &[u8],
-    out: &mut (impl Write + ?Sized),
+    answered: Result<dual_run::Answered, E>,
+    out: &mut impl Write,
 ) -> (u8, Option<E>) {
-    let answered = match answer(input) {
+    let answered = match answered {
         Ok(answered) => answered,
         Err(message) => return (2, Some(message)),
     };

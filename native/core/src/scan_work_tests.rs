@@ -15,7 +15,7 @@ fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
     let before = COLLECTION_STARTS.get();
     let mut out = Vec::new();
     let (code, reason) =
-        crate::write_response(crate::scan_answer, request.to_string().as_bytes(), &mut out);
+        crate::write_response(crate::scan_answer(request.to_string().as_bytes()), &mut out);
     assert_eq!(code, 3, "{expected}: {reason:?}");
     assert!(reason.is_none(), "{reason:?}");
     let response: Value = serde_json::from_slice(&out).unwrap();
@@ -108,8 +108,7 @@ fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     std::fs::write(root.join("src/deep.ts"), text).unwrap();
     let mut out = Vec::new();
     let (code, reason) = crate::write_response(
-        crate::scan_answer,
-        request(&root).to_string().as_bytes(),
+        crate::scan_answer(request(&root).to_string().as_bytes()),
         &mut out,
     );
     assert_eq!(code, 3, "{reason:?}");
