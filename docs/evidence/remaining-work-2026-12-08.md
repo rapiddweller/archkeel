@@ -1,6 +1,71 @@
-# Remaining work register (2026-12-08)
+# Remaining work register (2026-12-08; updated 2026-12-09)
 
-## Current verified snapshot
+## Current verified snapshot (2026-12-09, candidate `dcf77e3d9`)
+
+Authoritative integration branch: `origin/cutover/v6` at `dcf77e3d959d0d89b842bcd2500ab17c16848e83` (PR `#2527` -> `release/5.0`).
+Contract revision: `61dceb0285db438a15c13d30466902465337fe3299bc012068db5b42a9e3ef9e` (`contract_digest`: `ae1c1eb3b09c952dd24a919c9d3b3d1c62b618796aa45056685348c98c811f30`).
+
+| Item | Current state |
+|---|---|
+| Integrated cutover | All Compiler, Studio, Python, Legacy, E2E, Harness, and Self-Contract closure commits are integrated into `origin/cutover/v6` (`dcf77e3d9`). Marker-5 contract formats, M0 migration bridge, and legacy HTML report are removed. |
+| Hosted functional & wheel CI | On `dcf77e3d9` (run `48244462173`): **12/12** area, Rust checks/tests, Windows typecheck, and macOS-arm64 installed-wheel E2E jobs **PASSED**. `tools/rule_catalog.py` and static checks **PASSED**. Hosted `make self-check` matches local bit-for-bit (`84` violations, `6` cycles, `78` windows, `194` gaps, `37` waiting rules, `0` files > 500 lines — all 56 hosted-only `Unresolved module` gaps eliminated). |
+| Local Self-Check (`dcf77e3d9`) | `system FAIL (exit 1)` — `4 PASS` (`LAYERS`, `NATIVE-FILE-SIZE`, `SHELL-FILE-SIZE`, `SHELL-ASSIGNMENT-COMPLETE`), `2 FAIL` (`NATIVE-NO-MODULE-CYCLES`, `WINDOWS-ACCEPTED`), `37 UNKNOWN`. Violations: **84** (down from 8,970 -> 198 -> 136 -> 100 -> **84**). Files > 500 lines: **0**. `REQUIRES` crossings: **0**. Evidence gaps: **194** (down from 1,919 -> 420 -> 219 -> **194**). Unresolved written compiler sites: `3,151`. |
+| Hosted Self-Check parity | `.github/workflows/pr-gate.yml` and `.github/workflows/ci.yml` now install locked Studio dependencies (`npm ci --prefix studio --ignore-scripts --no-audit --no-fund`) before `make self-check` so hosted scans match local Studio resolution (eliminating the 56 hosted-only `Unresolved module` gaps). |
+| Rule catalog (`docs/rules.md`) | Regenerated via `tools/rule_catalog.py --write` (includes `signature_conformity`). `tools/rule_catalog.py` exits 0 locally. |
+| Public interfaces & encapsulation | Model reduced to 16 genuine API operations, Eval to 5 genuine API operations; typed v6 signatures declared on both; `test_provider_interface_shows_signature_types_and_consumers` passing; progressive disclosure in Studio Interface view. Rust signature conformity is NOT enforced (Python-only per D2). |
+| Studio visual & Verification parity | Full-system Chrome capture via `archkeel studio --system --config native/archkeel.toml` (`ARCHKEEL_ALLOW_BUILD=1`) verified in `ef83895a1` (bounded `.studio-more-items` / `.verification-panel` wrapping; exact parity with `make self-check`). |
+| Governance decision (`AD-3433`) | `docs/architecture/decisions/ad-3433-controlled-internal-cutover-integration-for-v6.md` drafted as **Proposed** for explicit owner authorization of controlled internal integration (Option B) of `#2527 -> release/5.0`. Does not weaken `make self-check`, AD-2260 verdict semantics, or `main` branch protection. |
+| 19 Root rules (`decided_by: "agent"`) | Intent accepted by owner on 2026-12-09 (`LAYERS`, `EXTERNAL-COMPLETE`, 13 parser/collector crates, `EXTERNAL-SHA2` [3 crates], `SERDE`, `SCHEMARS`, `SERDE-JSON`). All 19 rationales updated in `.archkeel.json` to state architectural intent. `decided_by` remains `"agent"` until formal authorization via protected Git review. |
+
+### Residual findings on `dcf77e3d9` (for `#2458` release acceptance)
+
+1. **6 Rust parent-child facade/re-export cycles (`NATIVE-NO-MODULE-CYCLES`, 0 peer cycles; FACTS 12-member cycle closed in `dcf77e3d9`):**
+   - `native.archkeel_collect` (9 members incl. `lib.rs`, loc `native/collect/src/lib.rs:290`)
+   - `native.archkeel_model.graph` (3 members: `graph` <-> `graph.profiles` <-> `pair_gaps`, loc `native/model/src/graph/profiles.rs:190`)
+   - `native.archkeel_contract` (43 members incl. `lib.rs`, loc `native/contract/src/graph_check.rs:249`)
+   - `native.archkeel_core.scan` (2 members: `scan` <-> `scan.parts_part`, loc `native/core/src/scan_parts.rs:14`)
+   - `native.archkeel_python_collector.survey.uses` (5 members incl. `uses`, loc `native/python/src/survey/uses_own_state.rs:39`)
+   - `native.archkeel_model` (6 members incl. `lib.rs`, loc `native/model/src/component_cycles.rs:87`)
+   - **Owner:** Compiler / Model. **Release acceptance (`#2458`):** Resolve re-exports deterministically to authoritative symbol owner (distinguishing containment and re-exports from genuine mutual semantic dependencies without globally ignoring `lib.rs`/`mod.rs`), with positive and negative controls.
+
+2. **78 unapproved runtime windows (`WINDOWS-ACCEPTED`, down from 93 -> 78 after freezing 15 immutable Python DTOs in `dcf77e3d9`):**
+   - **49 AJV-generated TypeScript validators:** `studio/src/design-interface/contract-validate.ts:3` (39), `studio/src/api/map-page-validate.ts:3` (10). **Owner:** Owner decision + Studio/Contract. **Acceptance (`#2458`):** Explicit owner-authorized verification scope for reproducibly generated validators (pinned generator, authoritative schemas, reproducible output, no manual edits, full import/boundary checking preserved, visible limitation — no AJV heuristics or blanket approvals).
+   - **25 legitimate stateful Python own-state writes (accepted limit KL-3):** `src/archkeel/cli/core_explorer_http.py` (11: lines 80-84, 86, 88, 90-92, 95), `src/archkeel/cli/core_explorer_runs.py` (5: lines 50, 61-63, 66), `src/archkeel/explorer_map.py` (4: lines 57-59, 63), `src/archkeel/cli/core_arguments.py:81` (1), `src/archkeel/cli/core_contract.py:111` (1), `src/archkeel/cli/core_json.py:47` (1), `src/archkeel/cli/core_target.py:149` (1), `src/archkeel/explorer_store.py:90` (1). **Owner:** Shell + Owner approval. **Acceptance (`#2458`):** Named individual approvals for uniquely identified legitimate stateful operations.
+   - **1 legitimate Studio React `useRef` write:** `studio/src/application/useContractDraft.ts:31`. **Owner:** Studio + Owner approval. **Acceptance (`#2458`):** Named individual approval.
+   - **3 Rust test-feature `thread_local!` instrumentation sites:** `native/contract/src/contract.rs:17`, `native/eval/src/construct_match.rs:28`, `native/eval/src/lib.rs:254`. **Owner:** Compiler / Core. **Acceptance (`#2458`):** Separate test-feature instrumentation cleanly from production self-check measurement.
+
+3. **37 `UNKNOWN` rules (`194` gaps, `3,151` unresolved written compiler sites):**
+   - Held by 4 root causes: (a) native whole-scan gaps (remaining `cfg_attr`, internal `macro_rules!`, `thread_local!`, `#[schemars(!default)]`; `scan_parts.rs` and `graph/join.rs` wildcard prelude gaps eliminated in `dcf77e3d9`), (b) 2 `sys.path` gaps (`fixtures/K-python-realworld/app/db/migrations/env.py:8`, `tools/select_areas.py:21`), (c) `3,151` unresolved written compiler sites (`2,768` `missing_compiler_binding`, `139` `generic_or_virtual`, `219` `unresolved_binding`, `19` `missing_module_binding`, `3` `outside_configuration`, `3` `outside_module_tree`), (d) `unused_public` undecided / `external_users`.
+   - **Owner:** Eval + Compiler. **Acceptance (`#2458`):** Rule-specific minimal evidence scoping in Eval (`native/eval/src/limits.rs`) + producer fixes only where required deterministic evidence is genuinely defective, verified with multi-language positive/negative controls (no speculative analysis).
+
+### Finite remaining-work packages (`#2527` vs `#2458`)
+
+| Blocker / Package | Finding IDs | Owner | Affected code | Dependencies | Gate | Acceptance evidence |
+|---|---|---|---|---|---|---|
+| Formal owner authorization of AD-3433 & PR `#2527` review | CI-04, AUTH-01 | OWNER | `docs/architecture/decisions/ad-3433-controlled-internal-cutover-integration-for-v6.md`, PR `#2527` | Hosted PR gate on `dcf77e3d9`: 12/12 functional/native/wheel jobs green + `docs/rules.md` green | **PR (#2527 -> release/5.0)** | Owner Git approval of AD-3433 and `#2527`; `#2458` becomes sole active release PR |
+| Formal authorization of 19 root rules (`decided_by`) | AUTH-01 | OWNER | `.archkeel.json` | Protected Git review | **REL (#2458 -> main)** | Owner-authorized commit updating `decided_by` after review |
+| Rust facade re-export cycle semantics (6 remaining cycles) | CI-04 | Compiler / Model | `native/model`, `native/rust` | `#2527` merged | **REL (#2458 -> main)** | Idiomatic facade passes; genuine mutual/parent semantic cycle fails; `NATIVE-NO-MODULE-CYCLES` PASS |
+| Runtime windows closure (49 AJV scope + 26 named approvals + 3 Rust test features) | SIM-01, CI-04 | OWNER / Studio / Shell / Compiler | `.archkeel.json`, `native/contract`, `native/eval`, `studio/src` | `#2527` merged | **REL (#2458 -> main)** | `WINDOWS-ACCEPTED` PASS or CONDITIONAL PASS with visible scope & zero heuristics |
+| Rule-specific minimal evidence scoping (37 `UNKNOWN` rules) | CI-04 | Eval / Compiler | `native/eval/src/limits.rs`, `native/rust` | `#2527` merged | **REL (#2458 -> main)** | Multi-language controls pass; `0 UNKNOWN` on self-check & DATAMIMIC CE (`AD-991`) |
+| Architecture Complexity Budgets (contract-only rules) | Product 5.0 | Contract / Eval / Studio / MCP | `native/contract`, `native/eval`, `native/report`, `studio/src` | `#2527` merged | **REL (#2458 -> main)** | Calibrated budgets in `.archkeel.json`; boundary, multi-interface, duplicate-ID, broad-grant, CLI/MCP/Studio parity tests |
+| Optional `archkeel.toml` & decoupled system parts | Product 5.0 | Core / Collect / Contract | `native/core/src/part.rs`, `native/collect` | `#2527` merged | **REL (#2458 -> main)** | Discovery & Verification without TOML; multi-part equivalence; invalid explicit config refused; cache/snapshot identity verified |
+| `Endpoint` value-object refactoring (Option A) | Product 5.0 | Report / Shell / Studio | `native/report`, `src/archkeel`, `studio/src` | `#2527` merged | **REL (#2458 -> main)** | Identity separated from presentation across wire/Shared Query/Studio without universal nullable type |
+| `native-model` `serde_json` cleanup in `symbols::parse` & remaining Studio polish | ARC-01, DX-01, MEA-01 | Model / Studio | `native/model/src/symbols*`, `native/typescript`, `studio/src` | `#2527` merged | **REL (#2458 -> main)** | `native-model` drops `serde_json` prod dependency; `MEA-01` and `DX-01` closed |
+
+### Gate history
+
+| Run | Head | Result |
+|---|---|---|
+| `48050518742` | `757f53b1f` | Failed collectors, reports, CLI/core, PR base checks, and PR gate. |
+| `48056392951` | `c8cafa3ae` | Failed collectors, CLI/core, PR base checks, and PR gate; reports passed. |
+| `48061303050` | `222a9a35a` | Historical snapshot (superseded). |
+| `48101692604` | `2e3debb53` | 7 passed, 5 failed, 1 cancelled (historical). |
+| `48237197475` | `444fdfe15` | **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; only `PR base checks` failed (Self-Check FAIL 100 violations / 273 gaps + `docs/rules.md` stale). |
+| `48244462173` | `dcf77e3d9` | **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; static checks and `tools/rule_catalog.py` PASSED; ONLY `PR base checks` failed on the honest `make self-check` verdict (`FAIL`, exit 1: `84` violations [`6` cycles, `78` windows], `194` gaps [local/hosted parity], `37` waiting rules, `0` files > 500 lines). |
+
+---
+
+## Historical verified snapshot (2026-12-08, `222a9a35a` — preserved for traceability)
 
 Evidence checked on the source branch heads and against `cutover/v6` at `222a9a35a`.
 
