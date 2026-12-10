@@ -29,6 +29,9 @@ class Plant(NamedTuple):
     links: tuple[tuple[str, str], ...] = ()
 
 
+OUTSIDE_LINK = Plant("link out of the snapshot in the directory", CONTROL, links=(("out", "/usr"),))
+
+
 def plants() -> list[Plant]:
     importer = {"app/service.py": "import colorsys\nimport docs\nimport x\n"}
     plants = [
@@ -63,7 +66,6 @@ def plants() -> list[Plant]:
             "R2",
         ),
         Plant("dangling link in the directory", CONTROL, links=(("gone", "nowhere"),)),
-        Plant("link out of the snapshot in the directory", CONTROL, links=(("out", "/usr"),)),
     ]
     # R4: the module-like entries.
     for entry in [

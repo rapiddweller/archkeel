@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from corpus_support import commit_tree
-from python_syspath_plants import CONTROL, Plant, plants
+from python_syspath_plants import CONTROL, OUTSIDE_LINK, Plant, plants
 from test_cli_native_python_imports import RULE, project, rows, rules, verdict
 from v6_tree import node
 
@@ -320,9 +320,22 @@ def test_each_other_write_keeps_the_gap_of_the_whole_run(
     # AD-2260: the edge rules decide their doors; the window rule and the run fail for the write.
     assert {found[name] for name in ("CYCLES", "FORBID")} <= {"PASS", "FAIL"}, (plant.name, found)
     assert_the_window_fails_the_run(result)
-    # A second gap without an effect (a link out of the snapshot) holds the rule on the files too.
-    why = result["frame"]["explained"].get("ASSIGN", "")
-    assert found["ASSIGN"] != "UNKNOWN" or "coverage gap" in why, (plant.name, found, why)
+    assert found["ASSIGN"] == "PASS", (plant.name, found)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a symbolic link")
+def test_a_resolver_link_outside_the_snapshot_holds_written_rules(
+    release_core: Path, tmp_path: Path
+) -> None:
+    result = verdict(release_core, tree(tmp_path, OUTSIDE_LINK))
+    assert_the_window_fails_the_run(result)
+    found = rows(result)
+    assert {found[name] for name in ("ASSIGN", "CYCLES", "FORBID")} == {"UNKNOWN"}, found
+    assert "coverage gap" in result["frame"]["explained"]["ASSIGN"]
+    assert any(
+        gap["reason"] == "unreadable_source: Resolver symlink outside snapshot"
+        for gap in result["frame"]["collection_gaps"]
+    )
 
 
 @pytest.mark.skipif(os.name == "nt", reason="needs a symbolic link")
