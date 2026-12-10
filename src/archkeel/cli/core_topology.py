@@ -65,7 +65,7 @@ class _Module:
     path: str
     component: str | None
     ownership: _Ownership
-    language: str
+    language: str | None
     fact_id: str | None = None
     evidence_id: str | None = None
     part: str | None = None
@@ -174,7 +174,7 @@ def _module(value: object) -> _Module:
         as_text(row["path"], "path"),
         component,
         ownership,
-        as_text(row["language"], "language"),
+        _optional(row["language"]),
         _optional(row.get("fact_id")),
         _optional(row.get("evidence_id")),
         as_text(row["part"], "topology.module.part") if "part" in row else None,
