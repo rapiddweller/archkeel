@@ -181,8 +181,8 @@ fn warm_receipts_changed_during_cargo_are_not_complete() {
         .map_err(|error| error.describe())
         .unwrap();
     assert!(first.analysis.runs.iter().all(|run| run.complete));
-    let checked = crate::rustc_facts::recheck_published(&mut first, &dir);
-    let verified = crate::rustc_facts::accept_published(&mut first, checked);
+    let checked = crate::rustc_facts_preparation::recheck_published(&mut first, &dir);
+    let verified = crate::rustc_facts_preparation::accept_published(&mut first, checked);
     assert!(
         crate::rustc_facts::read_indirect(Some(&first), &facts, &dir, &verified)
             .0
@@ -190,19 +190,19 @@ fn warm_receipts_changed_during_cargo_are_not_complete() {
     );
     std::fs::write(&asset, [0xfe]).unwrap();
     assert_partial(&first, &facts, &dir, &verified);
-    crate::rustc_facts::recheck_published(&mut first, &dir);
+    crate::rustc_facts_preparation::recheck_published(&mut first, &dir);
     assert!(first.analysis.runs.iter().all(|run| !run.complete));
     std::fs::write(&asset, [0xff]).unwrap();
     let mut mixed = tools
         .produce(&dir, &manifest, &cache)
         .map_err(|error| error.describe())
         .unwrap();
-    let checked = crate::rustc_facts::recheck_published(&mut mixed, &dir);
+    let checked = crate::rustc_facts_preparation::recheck_published(&mut mixed, &dir);
     let failed = &mixed.analysis.runs[0].run;
     let receipt = failed.dir.join(format!("{}.jsonl", failed.units[0]));
     let text = std::fs::read_to_string(&receipt).unwrap();
     std::fs::write(receipt, text.replacen('\n', " \n", 1)).unwrap();
-    let verified = crate::rustc_facts::accept_published(&mut mixed, checked);
+    let verified = crate::rustc_facts_preparation::accept_published(&mut mixed, checked);
     assert!(!mixed.analysis.runs[0].complete);
     assert!(mixed.analysis.runs[1..].iter().all(|run| run.complete));
     assert_partial(&mixed, &facts, &dir, &verified);
@@ -219,6 +219,8 @@ fn warm_receipts_changed_during_cargo_are_not_complete() {
     )
     .unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Change the input asset so the warm cache misses and triggers a warm Cargo rebuild during which `wrapper` mutates it.
+    std::fs::write(&asset, [0xfe]).unwrap();
     let made = FactsTools { rustup: wrapper }
         .produce(&dir, &manifest, &cache)
         .map_err(|error| error.describe())
@@ -271,6 +273,8 @@ fn a_binary_changed_during_a_cold_build_cannot_give_complete_receipts() {
     )
     .unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Change the input asset so the warm cache misses and triggers a warm Cargo rebuild during which `wrapper` mutates it.
+    std::fs::write(&asset, [0xfe]).unwrap();
     let made = FactsTools { rustup: wrapper }
         .produce(&dir, &dir.join("Cargo.toml"), &cache)
         .map_err(|error| error.describe())

@@ -5,15 +5,20 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::refusal::{refused, Refusal};
+use crate::rustc_facts_analysis_cache::{read_index_receipts, SourceDigestCache};
 use crate::rustc_facts_command::WorkspaceMetadata;
+use crate::rustc_facts_records::load;
 use crate::{repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
+use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
-use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause};
+use archkeel_facts::type_reach::{CompilerReceipts, Config, FactsRefusal, RefusalCause};
 use archkeel_rust_collector::WorkspaceMembers;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// AD-1130: the one operator permission to compile the scanned repository. Only the process
 /// environment can grant it. No file of the repository can, and the sealed Cargo run does not inherit it.
@@ -131,11 +136,8 @@ impl RustInputs {
             .as_mut()
             .and_then(|facts| facts.receipts.as_mut())
         {
-            let checked = rustc_facts::recheck_published(
-                receipts,
-                std::path::Path::new(&request.snapshot.root),
-            );
-            rustc_facts::accept_published(receipts, checked)
+            let checked = recheck_published(receipts, std::path::Path::new(&request.snapshot.root));
+            accept_published(receipts, checked)
         } else {
             Vec::new()
         };
@@ -241,4 +243,114 @@ fn prepare_compiler_receipts(
         receipts,
         check_refusal,
     })
+}
+
+pub(crate) struct CheckedAnalysis {
+    analysis: (Config, BTreeMap<String, String>),
+    stamps: Vec<(PathBuf, u64, SystemTime)>,
+}
+
+pub(crate) fn recheck_published(
+    receipts: &mut CompilerReceipts,
+    root: &Path,
+) -> Vec<CheckedAnalysis> {
+    let mut verified = Vec::new();
+    let mut source_cache = SourceDigestCache::default();
+    for entry in &mut receipts.analysis.runs {
+        let was_complete = entry.complete;
+        let index = read_index_receipts(&entry.run.dir.with_extension("index"));
+        let mut stamps = Vec::new();
+        let units: Option<BTreeMap<_, _>> = if entry.complete
+            && !entry.run.units.is_empty()
+            && index
+                .as_ref()
+                .is_some_and(|map| map.len() == entry.run.units.len())
+        {
+            entry
+                .run
+                .units
+                .iter()
+                .map(|unit| {
+                    let (text, stamp) = checked_unit(
+                        &entry.run.dir,
+                        unit,
+                        index.as_ref()?,
+                        root,
+                        &mut source_cache,
+                    )?;
+                    stamps.push(stamp);
+                    Some((unit.clone(), text))
+                })
+                .collect()
+        } else {
+            None
+        };
+        entry.complete &= units.is_some();
+        if let Some(units) = units {
+            verified.push(CheckedAnalysis {
+                analysis: (entry.run.config.clone(), units),
+                stamps,
+            });
+        }
+        if was_complete && !entry.complete {
+            eprintln!(
+                "rustc facts: {} published receipts or inputs changed or are unreadable",
+                entry.run.config.cfg_name()
+            );
+        }
+    }
+    verified
+}
+
+fn checked_unit(
+    dir: &Path,
+    unit: &str,
+    receipts: &BTreeMap<String, String>,
+    root: &Path,
+    source_cache: &mut SourceDigestCache,
+) -> Option<(String, (PathBuf, u64, SystemTime))> {
+    let name = format!("{unit}.jsonl");
+    let path = dir.join(&name);
+    let before = std::fs::metadata(&path).ok()?;
+    let stamp = (before.len(), before.modified().ok()?);
+    let bytes = std::fs::read(&path).ok()?;
+    let after = std::fs::metadata(&path).ok()?;
+    if stamp != (after.len(), after.modified().ok()?)
+        || receipts.get(&name) != Some(&sha256_hex(&bytes))
+    {
+        return None;
+    }
+    let text = String::from_utf8(bytes).ok()?;
+    let (header, _, decoded) = load(&text)?;
+    (decoded && source_cache.sources_match(&header, root))
+        .then_some((text, (path, stamp.0, stamp.1)))
+}
+
+pub(crate) fn accept_published(
+    receipts: &mut CompilerReceipts,
+    checked: Vec<CheckedAnalysis>,
+) -> Vec<(Config, BTreeMap<String, String>)> {
+    checked
+        .into_iter()
+        .filter_map(|item| {
+            let unchanged = item.stamps.iter().all(|(path, length, modified)| {
+                std::fs::metadata(path).ok().is_some_and(|metadata| {
+                    metadata.len() == *length && metadata.modified().ok().as_ref() == Some(modified)
+                })
+            });
+            if !unchanged {
+                if let Some(entry) = receipts
+                    .analysis
+                    .runs
+                    .iter_mut()
+                    .find(|entry| entry.run.config == item.analysis.0)
+                {
+                    entry.complete = false;
+                }
+                eprintln!("rustc facts: published receipt changed after validation");
+                return None;
+            }
+            Some(item.analysis)
+        })
+        .collect()
 }

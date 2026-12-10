@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_command::{sealed, WorkspaceMetadata};
 use crate::rustc_facts_job::Job;
@@ -27,7 +28,6 @@ use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
 
 #[path = "rustc_facts_indirect.rs"]
 mod indirect;
-pub(super) use crate::rustc_facts_analysis_cache::{accept_published, recheck_published};
 pub(super) use indirect::read as read_indirect;
 
 /// Each file of `tools/rustc-facts` that a build needs, with its path inside that crate.
@@ -282,52 +282,43 @@ fn run_check(
     config: &Config,
     raw: &Path,
     force_clean: bool,
+    source_cache: &mut analysis_cache::SourceDigestCache,
 ) -> Result<Option<BTreeSet<String>>, std::io::Error> {
     let Some(base) = raw.parent() else {
         return Ok(None);
     };
+    if analysis_cache::remove_index(raw).is_none() {
+        return Ok(None);
+    }
     let target = job.work.join("target");
-    let fresh = !force_clean
-        && crate::rustc_facts_analysis_cache::check_raw_fresh(raw, job, &config.cfg_name());
-    if !fresh {
-        let mut clean = sealed(job.rustup, job.channel, "clean");
-        clean
-            .args([
-                "--workspace",
-                "--profile",
-                "dev",
-                "--locked",
-                "--manifest-path",
-            ])
+    let cargo = |subcommand| {
+        let mut cmd = sealed(job.rustup, job.channel, subcommand);
+        cmd.args(["--workspace", "--locked", "--manifest-path"])
             .arg(job.manifest)
             .current_dir(job.manifest.parent().unwrap_or(job.manifest));
-        if !cache::clean_workspace(&target, clean)? {
-            return Ok(None);
-        }
-        if raw.try_exists()? {
-            std::fs::remove_dir_all(raw)?;
-        }
+        cmd
+    };
+    let mut clean = cargo("clean");
+    clean.args(["--profile", "dev"]);
+    if !cache::clean_workspace(&target, clean)? {
+        return Ok(None);
+    }
+    if raw.try_exists()? {
+        std::fs::remove_dir_all(raw)?;
     }
     if std::fs::create_dir_all(raw).is_err() {
         return Ok(None);
     }
-    let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
+    let log_path = base.join("cargo.log");
+    let Ok(log) = std::fs::File::create(&log_path) else {
         return Ok(None);
     };
-    let mut cmd = sealed(job.rustup, job.channel, "check");
-    cmd.args([
-        "--workspace",
-        "--all-targets",
-        "--locked",
-        "--message-format=json",
-    ])
-    .args(flags(config))
-    .arg("--manifest-path")
-    .arg(job.manifest)
-    .current_dir(job.manifest.parent().unwrap_or(job.manifest))
-    .env("CARGO_TARGET_DIR", &target)
-    .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
-    .stderr(log);
+    let mut cmd = cargo("check");
+    cmd.args(["--all-targets", "--message-format=json"])
+        .args(flags(config))
+        .env("CARGO_TARGET_DIR", &target)
+        .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
+        .stderr(log);
     let base_vars = [
         ("AK_FACTS_DIR", raw.display().to_string()),
         ("AK_FACTS_CFG", config.cfg_name()),
@@ -342,8 +333,9 @@ fn run_check(
     if set_driver_vars(&mut cmd, base, job.members, &base_vars).is_none() {
         return Ok(None);
     }
-    let log_path = base.join("cargo.log");
     let output = crate::progress::output(&mut cmd, Some(&log_path))?;
+    // Cargo ran: discard pre-check source digests so later configs or Pass 2 read live disk bytes.
+    source_cache.clear();
     let text = String::from_utf8_lossy(&output.stdout);
     let units = output
         .status
@@ -355,17 +347,35 @@ fn run_check(
             .iter()
             .any(|unit| !raw.join(format!("{unit}.jsonl")).is_file());
         if missing && !force_clean {
-            return run_check(job, config, raw, true);
+            return run_check(job, config, raw, true, source_cache);
         }
     }
     Ok(units)
 }
 
-/// Run `cargo check` for one configuration.
-fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
+/// Run `cargo check` for one configuration, reusing sealed `raw` receipts when current.
+fn check(
+    job: &Job<'_>,
+    config: Config,
+    manifests_sha: &str,
+    source_cache: &mut analysis_cache::SourceDigestCache,
+) -> Result<CompilerRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let raw = base.join("raw");
-    let units = match run_check(job, &config, &raw, false) {
+    let dir = job.published.join(config.dir_name());
+    if let Some((units, files)) =
+        analysis_cache::valid_check_raw(&raw, job, &config.cfg_name(), manifests_sha, source_cache)
+    {
+        analysis_cache::publish_verified(&dir, &units, &files).ok_or_else(|| {
+            Unavailable::Cache(std::io::Error::other(
+                "cannot publish cached check receipts",
+            ))
+        })?;
+        // Truncate any prior run's `cargo.log` so diagnostics reflect zero Cargo starts on hit.
+        let _ = std::fs::write(base.join("cargo.log"), b"");
+        return Ok(CompilerRun { config, dir, units });
+    }
+    let units = match run_check(job, &config, &raw, false, source_cache) {
         Ok(Some(units)) => units,
         Ok(None) => return Err(Unavailable::CargoCheckFailed(config)),
         Err(error) => {
@@ -376,8 +386,8 @@ fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
         }
     };
     let units: Vec<_> = units.into_iter().collect();
-    let dir = job.published.join(config.dir_name());
     cache::copy_units(&raw, &dir, &units)?;
+    let _ = analysis_cache::seal_check_raw(&raw, job, &config.cfg_name(), &units, manifests_sha);
     Ok(CompilerRun { config, dir, units })
 }
 
@@ -454,17 +464,19 @@ pub(super) fn produce_for_scan(
         cause: Box::new(Unavailable::CargoCheckFailed(Config::Default)),
         error,
     })?;
+    let manifests_sha = analysis_cache::manifests_sha256(&members).unwrap_or_default();
+    let mut source_cache = analysis_cache::SourceDigestCache::default();
     let checked = |_| {
         configs(&members)?
             .into_iter()
-            .map(|config| check(&job, config))
+            .map(|config| check(&job, config, &manifests_sha, &mut source_cache))
             .collect::<Result<Vec<_>, _>>()
     };
     let (runs, check_failure) = match written_excludes_tests.map(checked).transpose() {
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let analysis = indirect::build(&job, !runs.is_empty());
+    let analysis = indirect::build(&job, !runs.is_empty(), &manifests_sha, &mut source_cache);
     drop(work_guard);
     cache::prune_work(&work);
     let receipts = CompilerReceipts {

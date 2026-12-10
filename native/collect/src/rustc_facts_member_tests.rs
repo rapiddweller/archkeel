@@ -109,8 +109,8 @@ fn sites(calls: &IndirectCalls) -> BTreeSet<Site> {
 
 fn read(made: &mut CompilerReceipts, dir: &Path) -> IndirectCalls {
     let facts = source_facts(dir);
-    let checked = crate::rustc_facts::recheck_published(made, dir);
-    let verified = crate::rustc_facts::accept_published(made, checked);
+    let checked = crate::rustc_facts_preparation::recheck_published(made, dir);
+    let verified = crate::rustc_facts_preparation::accept_published(made, checked);
     crate::rustc_facts::read_indirect(Some(made), &facts, dir, &verified).0
 }
 

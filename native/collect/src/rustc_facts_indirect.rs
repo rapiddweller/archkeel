@@ -5,6 +5,7 @@
 //! Collect the compiler analysis receipt of Rust indirect call sites (AD-2260, AD-3415).
 
 use crate::rustc_facts_analysis_cache as analysis_cache;
+use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
@@ -24,18 +25,32 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-pub(super) fn build(job: &Job<'_>, wants_written: bool) -> AnalysisReceipts {
+struct PassCtx<'a> {
+    manifests_sha: &'a str,
+    source_cache: &'a mut analysis_cache::SourceDigestCache,
+}
+
+pub(super) fn build(
+    job: &Job<'_>,
+    wants_written: bool,
+    manifests_sha: &str,
+    source_cache: &mut analysis_cache::SourceDigestCache,
+) -> AnalysisReceipts {
     let start = Instant::now();
     // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
     // More features than the cap give no configurations, and the receipt is then incomplete.
     let matrix = configs(job.members);
     let complete = matrix.is_ok();
+    let mut ctx = PassCtx {
+        manifests_sha,
+        source_cache,
+    };
     let runs = matrix
         .into_iter()
         .flatten()
         .map(|config| {
             let (dir, units, complete) =
-                build_receipt(job, &config, wants_written, false).unwrap_or_default();
+                build_receipt(job, &config, wants_written, false, &mut ctx).unwrap_or_default();
             AnalysisRun {
                 run: CompilerRun { config, dir, units },
                 complete,
@@ -54,96 +69,107 @@ fn build_receipt(
     config: &Config,
     wants_written: bool,
     force: bool,
+    ctx: &mut PassCtx<'_>,
 ) -> Option<(PathBuf, Vec<String>, bool)> {
     let base = job.work.join("indirect-analysis").join(config.dir_name());
     let raw = base.join("raw");
     let published = job.published.join("indirect").join(config.dir_name());
+    let cfg = config.cfg_name();
+    // Valid receipts that cover the request stay: publish the verified bytes directly without
+    // deleting `.index` or re-running `cargo check --release`.
+    if !force {
+        if let Some(hit) = analysis_cache::valid(
+            &raw,
+            job,
+            &cfg,
+            wants_written,
+            ctx.manifests_sha,
+            ctx.source_cache,
+        ) {
+            analysis_cache::publish_verified(&published, &hit.units, &hit.files)?;
+            std::fs::write(published.with_extension("index"), &hit.index_bytes).ok()?;
+            // Truncate any prior run's `cargo.log` so diagnostics reflect zero Cargo starts on hit.
+            let _ = std::fs::write(base.join("cargo.log"), b"");
+            return Some((published, hit.units, true));
+        }
+    }
+    analysis_cache::remove_index(&raw)?;
+    let output = run_release_check(job, config, &base, &raw, wants_written)?;
+    // Cargo ran: discard pre-check source digests so post-build checks read live disk bytes.
+    ctx.source_cache.clear();
+    let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
+    if output.status.success() && !matched && !force {
+        eprintln!("rustc facts: {cfg} has missing or incomplete receipts; analyzing again");
+        return build_receipt(job, config, wants_written, true, ctx);
+    }
+    if !(output.status.success() && matched) {
+        analysis_cache::publish(&raw, &published, &units)?;
+        return Some((published, units, false));
+    }
+    let Some(scanned) =
+        analysis_cache::receipt_hashes_with_bytes(&raw, job, &cfg, ctx.source_cache)
+    else {
+        eprintln!("rustc facts: {cfg} receipt validation failed");
+        return (!force)
+            .then(|| build_receipt(job, config, wants_written, true, ctx))
+            .flatten();
+    };
+    if analysis_cache::publish_and_seal(
+        &raw,
+        &published,
+        &units,
+        job,
+        &scanned.held,
+        &scanned.files,
+        ctx.manifests_sha,
+    )
+    .is_none()
+    {
+        eprintln!("rustc facts: {cfg} receipt seal failed");
+        return None;
+    }
+    Some((published, units, true))
+}
+
+fn run_release_check(
+    job: &Job<'_>,
+    config: &Config,
+    base: &Path,
+    raw: &Path,
+    wants_written: bool,
+) -> Option<std::process::Output> {
     // Share one Cargo target across Pass 1 (debug) and Pass 2 (release) configs so external
     // third-party crates compile once instead of per configuration.
     let target = job.work.join("target");
-    let run = |subcommand| {
+    let manifest_dir = job.manifest.parent().unwrap_or(job.manifest);
+    let cargo = |subcommand| {
         let mut cmd = sealed(job.rustup, job.channel, subcommand);
-        cmd.args(["--workspace", "--locked", "--manifest-path"])
+        cmd.args(["--workspace", "--release", "--locked", "--manifest-path"])
             .arg(job.manifest)
-            .current_dir(job.manifest.parent().unwrap_or(job.manifest))
-            .env("CARGO_TARGET_DIR", &target);
+            .current_dir(manifest_dir);
         cmd
     };
-    // Valid receipts that cover the request stay: a request for fewer facts than they hold is met by
-    // them. The run then keeps their written property, so the index still describes the files.
-    let held_written = (!force)
-        .then(|| analysis_cache::valid(&raw, job, &config.cfg_name(), wants_written))
-        .flatten();
-    let hit = held_written.is_some();
-    let keep_written = held_written.unwrap_or(wants_written);
-    match std::fs::remove_file(raw.with_extension("index")) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    if !cache::clean_workspace(&target, cargo("clean")).ok()? {
+        return None;
     }
-    if !hit {
-        if target.is_dir()
-            && !run("clean")
-                .args(["--release", "--target-dir"])
-                .arg(&target)
-                .output()
-                .ok()?
-                .status
-                .success()
-        {
-            return None;
-        }
-        if raw.try_exists().ok()? {
-            std::fs::remove_dir_all(&raw).ok()?;
-        }
+    if raw.try_exists().ok()? {
+        std::fs::remove_dir_all(raw).ok()?;
     }
-    std::fs::create_dir_all(&base).ok()?;
-    std::fs::create_dir_all(&raw).ok()?;
+    std::fs::create_dir_all(raw).ok()?;
     let log = base.join("cargo.log");
-    let mut cmd = run("check");
-    cmd.args(["--release", "--message-format=json"])
+    let mut cmd = cargo("check");
+    cmd.arg("--message-format=json")
         .args(flags(config))
+        .env("CARGO_TARGET_DIR", &target)
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
         .stderr(std::fs::File::create(&log).ok()?);
     set_driver_vars(
         &mut cmd,
-        &base,
+        base,
         job.members,
-        &job.analysis_vars(config, &raw, keep_written),
+        &job.analysis_vars(config, raw, wants_written),
     )?;
-    let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
-    let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
-    if output.status.success() && !matched && !force {
-        eprintln!(
-            "rustc facts: {} has missing or incomplete receipts; analyzing again",
-            config.cfg_name()
-        );
-        return build_receipt(job, config, wants_written, true);
-    }
-    let complete = output.status.success() && matched;
-    let sealed = complete
-        .then(|| analysis_cache::receipt_hashes_with_bytes(&raw, job, &config.cfg_name()))
-        .flatten();
-    if sealed.is_none() && (hit || complete) {
-        eprintln!(
-            "rustc facts: {} receipt validation failed",
-            config.cfg_name()
-        );
-        return if force {
-            None
-        } else {
-            build_receipt(job, config, wants_written, true)
-        };
-    }
-    if let Some((held, files)) = &sealed {
-        if analysis_cache::publish_and_seal(&raw, &published, &units, job, held, files).is_none() {
-            eprintln!("rustc facts: {} receipt seal failed", config.cfg_name());
-            return None;
-        }
-    } else {
-        analysis_cache::publish(&raw, &published, &units)?;
-    }
-    Some((published, units, complete))
+    crate::progress::output(&mut cmd, Some(&log)).ok()
 }
 
 /// Cargo reports target roots even when the final artifact name has no metadata suffix.
@@ -214,17 +240,9 @@ pub(crate) fn read(
     root: &Path,
     verified_analysis: &[(Config, BTreeMap<String, String>)],
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
-    receipts
-        .map(|receipts| verified(receipts, facts, root, verified_analysis))
-        .unwrap_or_default()
-}
-
-fn verified(
-    receipts: &CompilerReceipts,
-    facts: &Facts,
-    root: &Path,
-    verified_analysis: &[(Config, BTreeMap<String, String>)],
-) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
+    let Some(receipts) = receipts else {
+        return Default::default();
+    };
     let inventory = &receipts.analysis;
     let mut complete = inventory.complete && !inventory.runs.is_empty();
     let mut sites = BTreeMap::<_, ObservedSite>::new();
@@ -251,7 +269,9 @@ fn verified(
         let snapshot = verified_analysis.iter().find(|item| item.0 == run.config);
         for unit in &run.units {
             if unit.is_empty()
-                || !unit.bytes().all(unit_byte)
+                || !unit
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
                 || !names.insert((name.clone(), unit))
             {
                 complete = false;
@@ -273,12 +293,12 @@ fn verified(
                 continue;
             };
             digests.extend(files);
-            record_configured(
-                &mut configured,
-                &analysis_name,
-                &observed,
-                config_valid && *run_complete && finished,
-            );
+            if config_valid && *run_complete && finished {
+                configured
+                    .entry(analysis_name.clone())
+                    .or_default()
+                    .extend(observed.keys().cloned());
+            }
             for (site, seen) in observed {
                 let entry = sites.entry(site).or_default();
                 entry.kinds.extend(seen.kinds);
@@ -399,24 +419,6 @@ fn read_unit(
     let mut observed = BTreeMap::new();
     let finished = observe(&rows, &mut observed);
     Some((files, observed, decoded && finished))
-}
-
-fn record_configured(
-    configured: &mut BTreeMap<String, BTreeSet<IndirectSite>>,
-    name: &str,
-    observed: &BTreeMap<IndirectSite, ObservedSite>,
-    verified: bool,
-) {
-    if verified {
-        configured
-            .entry(name.to_owned())
-            .or_default()
-            .extend(observed.keys().cloned());
-    }
-}
-
-fn unit_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
 }
 
 fn observe(rows: &[Value], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> bool {

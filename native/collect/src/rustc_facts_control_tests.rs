@@ -127,8 +127,8 @@ fn the_controls_of_the_compiler_analysis() {
         .unwrap();
     assert!(made.analysis.runs.iter().all(|run| run.complete));
     let facts = source_facts(&dir);
-    let checked = crate::rustc_facts::recheck_published(&mut made, &dir);
-    let verified = crate::rustc_facts::accept_published(&mut made, checked);
+    let checked = crate::rustc_facts_preparation::recheck_published(&mut made, &dir);
+    let verified = crate::rustc_facts_preparation::accept_published(&mut made, checked);
     let (calls, _) = crate::rustc_facts::read_indirect(Some(&made), &facts, &dir, &verified);
     // Coverage is the compiler units: Cargo reported one unit for the member, and one receipt names it.
     for run in &made.analysis.runs {
