@@ -18,7 +18,7 @@ use crate::source_input::is_window_name;
 
 #[path = "outside_sites.rs"]
 mod sites;
-pub(crate) use sites::{global_accesses, runtime_site};
+pub(crate) use sites::{global_accesses, runtime_site, runtime_sites};
 
 /// A written operation and the span of its target.
 pub(crate) struct Found {

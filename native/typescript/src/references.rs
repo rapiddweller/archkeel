@@ -7,6 +7,8 @@
 //! One query finds the nodes. A reference inside a region that the parser had to repair is not
 //! a fact, so it is dropped (`parse._in_error`).
 
+use std::collections::HashMap;
+
 use archkeel_facts::vocab::Kind;
 use tree_sitter::Node;
 
@@ -69,21 +71,6 @@ fn has_type_keyword(node: Node) -> bool {
         .any(|child| child.kind() == "type")
 }
 
-/// `parse._in_error`: the node holds a repair, or lies inside one.
-pub(crate) fn in_error(node: Node) -> bool {
-    if node.has_error() {
-        return true;
-    }
-    let mut parent = node.parent();
-    while let Some(current) = parent {
-        if current.is_error() {
-            return true;
-        }
-        parent = current.parent();
-    }
-    false
-}
-
 /// `parse._literal`: the module text of a string without escapes or substitutions.
 pub(crate) fn literal(node: Option<Node>, source: &Source) -> Option<String> {
     let node = node.filter(|node| matches!(node.kind(), "string" | "template_string"))?;
@@ -109,16 +96,11 @@ fn type_only(statement: Node, specifiers: &[Node], default: bool) -> bool {
     has_type_keyword(statement) || (marked && !default)
 }
 
-fn top_level(node: Node) -> bool {
-    node.parent()
-        .is_some_and(|parent| parent.kind() == "program")
-}
-
 fn mode_override(node: Node, source: &Source) -> bool {
     source.text(node).contains("resolution-mode")
 }
 
-fn import(node: Node, source: &Source) -> Reference {
+fn import(node: Node, source: &Source, module_level: bool) -> Reference {
     let clause = children(Some(node), "import_clause").into_iter().next();
     let required = children(Some(node), "import_require_clause")
         .into_iter()
@@ -137,20 +119,20 @@ fn import(node: Node, source: &Source) -> Reference {
         },
         specifier: literal(string, source),
         type_only: type_only(node, &named, !children(clause, "identifier").is_empty()),
-        module_level: top_level(node),
+        module_level,
         mode_override: mode_override(node, source),
         span: source.span(node, None),
     }
 }
 
-fn export(node: Node, source: &Source) -> Reference {
+fn export(node: Node, source: &Source, module_level: bool) -> Reference {
     let clause = children(Some(node), "export_clause").into_iter().next();
     let string = children(Some(node), "string").into_iter().next();
     Reference {
         form: Form::Reexport,
         specifier: literal(string, source),
         type_only: type_only(node, &children(clause, "export_specifier"), false),
-        module_level: top_level(node),
+        module_level,
         mode_override: mode_override(node, source),
         span: source.span(node, None),
     }
@@ -172,42 +154,112 @@ const TYPE_PARENTS: [&str; 7] = [
     "implements_clause",
 ];
 
-/// `parse._in_type`: a module named in a type is a type-only reference.
-fn in_type(node: Node) -> bool {
-    let (mut child, mut parent) = (node, node.parent());
-    while let Some(current) = parent {
-        if TYPE_PARENTS.contains(&current.kind()) {
-            return true;
-        }
-        // `value as T` and `value satisfies T` start with the value; only what follows is a type.
-        if matches!(current.kind(), "as_expression" | "satisfies_expression")
-            && child.start_byte() > current.start_byte()
-        {
-            return true;
-        }
-        (child, parent) = (current, current.parent());
-    }
-    false
+#[derive(Clone, Copy, Default)]
+struct NodeContext<'t> {
+    ancestor_in_error: bool,
+    in_type: bool,
+    top_level: bool,
+    query_start: Option<Node<'t>>,
 }
 
-/// The `typeof` query that an import type opens, which the compiler counts as part of it.
-fn query_start(node: Node) -> Option<Node> {
-    let mut parent = node.parent();
-    while let Some(current) = parent {
-        let chain = matches!(
-            current.kind(),
-            "member_expression" | "call_expression" | "subscript_expression"
-        );
-        if !(chain && current.start_byte() == node.start_byte()) {
+#[derive(Clone, Copy)]
+struct Frame<'t> {
+    node: Node<'t>,
+    ctx: NodeContext<'t>,
+}
+
+fn child_context<'t>(parent: &Frame<'t>, child: Node<'t>) -> NodeContext<'t> {
+    let p = parent.node;
+    let p_kind = p.kind();
+    // `value as T` and `value satisfies T` start with the value; only what follows is a type.
+    let in_type = parent.ctx.in_type
+        || TYPE_PARENTS.contains(&p_kind)
+        || (matches!(p_kind, "as_expression" | "satisfies_expression")
+            && child.start_byte() > p.start_byte());
+    // The `typeof` query that an import type opens, which the compiler counts as part of it.
+    let query_start = if p_kind == "type_query" {
+        Some(p)
+    } else if matches!(
+        p_kind,
+        "member_expression" | "call_expression" | "subscript_expression"
+    ) && child.start_byte() == p.start_byte()
+    {
+        parent.ctx.query_start
+    } else {
+        None
+    };
+    NodeContext {
+        ancestor_in_error: parent.ctx.ancestor_in_error || p.is_error(),
+        in_type,
+        top_level: p_kind == "program",
+        query_start,
+    }
+}
+
+/// Compute ancestor context for all candidate nodes in one iterative AST walk.
+/// WHY: tree-sitter's `Node::parent()` descends from root on each call, turning repeated
+/// ancestor walks (`in_error`, `in_type`, `query_start`) into O(depth^2) on deep call chains.
+fn collect_contexts<'t>(root: Node<'t>, scan: &Scan<'t>) -> HashMap<usize, NodeContext<'t>> {
+    let mut targets: HashMap<usize, Option<NodeContext<'t>>> = HashMap::new();
+    for node in scan
+        .imports
+        .iter()
+        .chain(&scan.exports)
+        .chain(&scan.dynamic)
+        .chain(&scan.requires)
+    {
+        targets.insert(node.id(), None);
+    }
+    let mut remaining = targets.len();
+    if remaining == 0 {
+        return HashMap::new();
+    }
+    let mut cursor = root.walk();
+    let mut stack: Vec<Frame<'t>> = Vec::new();
+    let mut current_ctx = NodeContext::default();
+    loop {
+        let node = cursor.node();
+        if let Some(slot @ None) = targets.get_mut(&node.id()) {
+            *slot = Some(current_ctx);
+            remaining -= 1;
+            if remaining == 0 {
+                break;
+            }
+        }
+        if cursor.goto_first_child() {
+            let parent = Frame {
+                node,
+                ctx: current_ctx,
+            };
+            current_ctx = child_context(&parent, cursor.node());
+            stack.push(parent);
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return finalize_contexts(targets);
+            }
+            stack.pop();
+        }
+        let Some(parent) = stack.last() else {
             break;
-        }
-        parent = current.parent();
+        };
+        current_ctx = child_context(parent, cursor.node());
     }
-    parent.filter(|node| node.kind() == "type_query")
+    finalize_contexts(targets)
 }
 
-fn dynamic(node: Node, source: &Source) -> Reference {
-    let typed = in_type(node);
+fn finalize_contexts<'t>(
+    targets: HashMap<usize, Option<NodeContext<'t>>>,
+) -> HashMap<usize, NodeContext<'t>> {
+    targets
+        .into_iter()
+        .filter_map(|(id, ctx)| ctx.map(|ctx| (id, ctx)))
+        .collect()
+}
+
+fn dynamic<'t>(node: Node<'t>, source: &Source, ctx: NodeContext<'t>) -> Reference {
+    let typed = ctx.in_type;
     Reference {
         form: if typed {
             Form::ImportType
@@ -218,7 +270,7 @@ fn dynamic(node: Node, source: &Source) -> Reference {
         type_only: typed,
         module_level: false,
         mode_override: mode_override(node, source),
-        span: source.span(node, typed.then(|| query_start(node)).flatten()),
+        span: source.span(node, typed.then_some(ctx.query_start).flatten()),
     }
 }
 
@@ -240,16 +292,40 @@ pub(crate) struct Extracted {
 
 /// The trusted references of a file, in the order of their position.
 pub(crate) fn trusted(source: &Source, root: Node, scan: &Scan) -> Extracted {
-    let mut candidates: Vec<(Node, Reference)> = Vec::new();
-    candidates.extend(scan.imports.iter().map(|n| (*n, import(*n, source))));
-    candidates.extend(scan.exports.iter().map(|n| (*n, export(*n, source))));
-    candidates.extend(scan.dynamic.iter().map(|n| (*n, dynamic(*n, source))));
-    candidates.extend(scan.requires.iter().map(|n| (*n, require(*n, source))));
+    if scan.imports.is_empty()
+        && scan.exports.is_empty()
+        && scan.dynamic.is_empty()
+        && scan.requires.is_empty()
+    {
+        return Extracted {
+            trusted: Vec::new(),
+        };
+    }
+    let contexts = collect_contexts(root, scan);
+    let ctx_of = |node: Node<'_>| contexts.get(&node.id()).copied().unwrap_or_default();
+    let mut candidates: Vec<(Node, NodeContext, Reference)> = Vec::new();
+    candidates.extend(scan.imports.iter().map(|n| {
+        let ctx = ctx_of(*n);
+        (*n, ctx, import(*n, source, ctx.top_level))
+    }));
+    candidates.extend(scan.exports.iter().map(|n| {
+        let ctx = ctx_of(*n);
+        (*n, ctx, export(*n, source, ctx.top_level))
+    }));
+    candidates.extend(scan.dynamic.iter().map(|n| {
+        let ctx = ctx_of(*n);
+        (*n, ctx, dynamic(*n, source, ctx))
+    }));
+    candidates.extend(
+        scan.requires
+            .iter()
+            .map(|n| (*n, ctx_of(*n), require(*n, source))),
+    );
     let broken = root.has_error();
     let mut kept: Vec<Reference> = candidates
         .into_iter()
-        .filter(|(node, _)| !(broken && in_error(*node)))
-        .map(|(_, reference)| reference)
+        .filter(|(node, ctx, _)| !(broken && (node.has_error() || ctx.ancestor_in_error)))
+        .map(|(_, _, reference)| reference)
         .collect();
     kept.sort_by(|left, right| {
         let key = |item: &Reference| (item.span.line, item.span.column, item.form.as_str());
@@ -257,3 +333,7 @@ pub(crate) fn trusted(source: &Source, root: Node, scan: &Scan) -> Extracted {
     });
     Extracted { trusted: kept }
 }
+
+#[cfg(test)]
+#[path = "references_tests.rs"]
+mod tests;

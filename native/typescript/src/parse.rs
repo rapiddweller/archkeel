@@ -235,13 +235,7 @@ fn runtime_sites<'a>(
         .collect();
     spans.sort_by_key(|span| (span.bytes.start, span.bytes.end));
     spans.dedup_by_key(|span| (span.bytes.start, span.bytes.end));
-    spans
-        .into_iter()
-        .filter_map(|span| {
-            let site = crate::outside_forms::runtime_site(root, span, data, rel)?;
-            Some(((span.bytes.start, span.bytes.end), site))
-        })
-        .collect()
+    crate::outside_forms::runtime_sites(root, &spans, data, rel)
 }
 
 pub(crate) fn brackets_too_deep(root: tree_sitter::Node<'_>, limit: usize) -> bool {
