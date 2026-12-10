@@ -6,6 +6,7 @@ import { EntityCard } from "./EntityCard.js";
 import { UML_CARD_METRICS, conciseSummary, type Rectangle } from "./uml-geometry.js";
 import { verificationLabel } from "../design-model/contracts.js";
 import { memberLines } from "../design-model/contracts.js";
+import { typeKindExplanation } from "../model/studio-model.js";
 import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
 
 // Bind CSS custom properties from UML_CARD_METRICS so rendered box sizes stay aligned with ELK geometry.
@@ -103,9 +104,10 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     </div>;
   }
   if (kind === "type") {
+    const help = typeKindExplanation(card.dataType.kind);
     return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`} style={dataTypeMetricsStyle}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
-      <span>«{card.dataType.kind}»</span><strong>{name}</strong><small>{card.dataType.qualifiedName}</small>
+      <span title={help?.summary}>«{card.dataType.kind}»</span><strong>{name}</strong><small>{card.dataType.qualifiedName}</small>
       {memberLines(card.dataType).map(line => <code key={line} className="ak-uml-member">{line}</code>)}
     </div>;
   }

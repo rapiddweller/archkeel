@@ -26,9 +26,15 @@ const VIEW_MARGIN = 24;
 // The first view of a page. A scope that fits at the readable zoom is centred at the largest zoom that shows it.
 // A larger scope keeps the readable zoom and starts at its top-left corner, the root of the layout, so that nothing
 // is cut off from the start: the rest is reached by pan, zoom or the minimap.
-function InitialView() {
+function InitialView({
+  viewport,
+  onViewportChange,
+}: {
+  viewport?: { x: number; y: number; zoom: number } | null;
+  onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
+}) {
   const initialized = useNodesInitialized();
-  const { getNodes, setViewport } = useReactFlow();
+  const { getNodes, setViewport, getViewport } = useReactFlow();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const [done, setDone] = useState(false);
@@ -37,24 +43,29 @@ function InitialView() {
     const top = getNodes().filter(node => !node.parentId);
     if (!top.length) return;
     setDone(true);
+    if (viewport) {
+      void setViewport(viewport);
+      return;
+    }
     const bounds = getNodesBounds(top);
     const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, fitViewOptions.padding);
     if (fitted.zoom >= READABLE_ZOOM) {
-      void setViewport(fitted);
+      void setViewport(fitted).then(() => onViewportChange?.(getViewport()));
       return;
     }
     const scaledWidth = bounds.width * READABLE_ZOOM;
     const x = scaledWidth <= width - 2 * VIEW_MARGIN
       ? (width - scaledWidth) / 2 - bounds.x * READABLE_ZOOM
       : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
-    void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM });
-  }, [done, getNodes, height, initialized, setViewport, width]);
+    void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM })
+      .then(() => onViewportChange?.(getViewport()));
+  }, [done, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
   return null;
 }
 
 function Diagram({
   layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove, edge, bundle, onFitGroup,
+  positions, onMove, edge, bundle, onFitGroup, viewport, onViewportChange,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
@@ -63,6 +74,7 @@ function Diagram({
   onFitGroup: (fit: ((id: string) => void) | null) => void;
 }) {
   const key = `${response.snapshot}:${response.parent}`;
+  const layoutKey = `explore:${response.parent}`;
   const items = useMemo(() => pageItems(response), [response]);
   const packed = packMap(response, relations.length);
   const initial = useMemo(() => {
@@ -79,7 +91,7 @@ function Diagram({
       if (!item) return [];
       const group = groups.has(id);
       const layer = layers?.get(id);
-      const saved = positions.get(key)?.get(id);
+      const saved = positions.get(layoutKey)?.get(id);
       const holder = parentId === undefined ? undefined : placed.get(parentId);
       const bounded = saved && holder ? {
         x: Math.max(0, Math.min(holder.width - width, saved.x)),
@@ -99,7 +111,7 @@ function Diagram({
           item, observed, vertical, outside: outside.has(id), internal: internal.get(id), label: labels?.get(id),
         } }];
     });
-  }, [internal, items, key, layers, layout, observed, positions, response.groups, response.items, response.stubs, vertical]);
+  }, [internal, items, layoutKey, layers, layout, observed, positions, response.groups, response.items, response.stubs, vertical]);
   const [nodes, setNodes, onNodesChange] = useNodesState<MapNode>(initial);
   useEffect(() => {
     setNodes(initial);
@@ -166,10 +178,11 @@ function Diagram({
       onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
-      onNodeDragStop={(_, node) => onMove(key, node.id, node.position)}
+      onNodeDragStop={(_, node) => onMove(layoutKey, node.id, node.position)}
+      onMoveEnd={(_, nextViewport) => onViewportChange?.(nextViewport)}
       onPaneClick={() => onSelect(null)}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
-      <InitialView key={`${key}:${facet}:${layout.nodes.length}`} />
+      <InitialView key={`${key}:${facet}:${layout.nodes.length}`} viewport={viewport} onViewportChange={onViewportChange} />
       <Background gap={20} color="var(--wb-dot, #344557)" />
       <Controls showInteractive={false}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}

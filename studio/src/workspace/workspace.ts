@@ -1,12 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, VerificationRows, VerificationSummary, Workspace } from "./contracts.js";
-import { fetchPreviousVerification, fetchSearch, fetchVerification } from "../api/studio-api.js";
+import type { FacetId, Workspace } from "./contracts.js";
+import { fetchSearch } from "../api/studio-api.js";
 import { loadArchitectureTree, publishedRoot, treeFromContract, type ArchitectureTree } from "./architecture-tree.js";
+import {
+  collectDeclaredLayoutPositions, layoutStorageKey, loadPersistedContext, loadSavedPositions, nearestValidParent,
+  projectStorageKey, reconcileDesignState, reconcileExploreState, savePersistedContext, savePositionsStore,
+  type PersistedContext, type ViewportState,
+} from "./context-persistence.js";
+
+export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
+import { useVerificationState } from "./verification-state.js";
 import {
   applyReveal, beginScope, canOpenScope, choose, failReveal, failScope, facetRefusal, finishLookup, finishScope, initialScope,
   startLookup, system, visibleFacet,
@@ -14,33 +22,39 @@ import {
 
 const searchLimit = 50;
 const definitionFailed = "Could not open the published type definition.";
-const emptyVerificationRows: VerificationRows = {
-  findings: [], gaps: [], unknown: [], premises: [], rules: [],
-};
-type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
 
 export function useWorkspace(
   artifact: StudioArtifact,
   active: boolean,
   contractSnapshot: ContractDocumentSnapshot | null = null,
   rescanning = false,
+  artifactVersion = 0,
+  onPersistLayout?: (positions: CardPositions) => void,
 ): Workspace {
   const { kind, contract_revision: revision } = artifact;
-  const [state, setState] = useState(initialScope);
-  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(null);
-  const [mode, setMode] = useState(() => modeFor(kind));
+  const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
+  const layoutKey = useMemo(() => layoutStorageKey(artifact), [artifact]);
+  const persistedRef = useRef<PersistedContext>(loadPersistedContext(projectKey));
+  const restoredRef = useRef(false);
+  const viewportsRef = useRef<Record<string, ViewportState>>({ ...(persistedRef.current.viewports ?? {}) });
+  const [state, setState] = useState(() => {
+    const base = initialScope();
+    const savedView = persistedRef.current.view;
+    return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
+  });
+  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persistedRef.current.facet ?? null);
+  const [mode, setMode] = useState(() => {
+    const saved = persistedRef.current.mode;
+    return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
+  });
   const [tree, setTree] = useState<ArchitectureTree | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeRequest, setTreeRequest] = useState(0);
-  const [positions, setPositions] = useState<CardPositions>(new Map());
-  const [verificationHead, setVerificationHead] = useState<VerificationPage | null>(null);
-  const [verificationRows, setVerificationRows] = useState<VerificationRows>(emptyVerificationRows);
-  const [verificationNext, setVerificationNext] = useState<string | null>(null);
-  const [verificationPrevious, setVerificationPrevious] = useState<VerificationPage | null>(null);
-  const [verificationError, setVerificationError] = useState<string | null>(null);
-  const [verificationRequest, setVerificationRequest] = useState<{
-    snapshot: string; cursor: string; attempt: number;
-  } | null>(null);
+  const loadedTreeKeyRef = useRef<string | null>(null);
+  const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
+  const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
+  const handledArtifactVersionRef = useRef(artifactVersion);
+  const refreshMapOnRescanRef = useRef(false);
   const {
     request, lookup, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, entity, reveal, back,
     revealError,
@@ -48,135 +62,38 @@ export function useWorkspace(
   const loading = status === "loading";
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
-
-  // One verification fetch per snapshot id; toggling Story <-> Explore keeps the loaded result.
-  useEffect(() => {
-    setVerificationHead(null);
-    setVerificationRows(emptyVerificationRows);
-    setVerificationNext(null);
-    setVerificationPrevious(null);
-    setVerificationError(null);
-    if (kind !== "verification" || !snapshotId || observedOnly) {
-      setVerificationRequest(null);
-      return;
-    }
-    setVerificationRequest({ snapshot: snapshotId, cursor: "", attempt: 0 });
-  }, [kind, observedOnly, snapshotId]);
-
-  useEffect(() => {
-    if (!verificationRequest) return;
-    let current = true;
-    const { cursor } = verificationRequest;
-    setVerificationError(null);
-    void fetchVerification(cursor || undefined).then(
-      page => {
-        if (!current) return;
-        if (!cursor) setVerificationHead(page);
-        const more = page.verification;
-        setVerificationRows(previous => ({
-          findings: [...(cursor ? previous.findings : []), ...(more?.findings ?? [])],
-          gaps: [...(cursor ? previous.gaps : []), ...(more?.gaps ?? [])],
-          unknown: [...(cursor ? previous.unknown : []), ...(more?.unknown ?? [])],
-          premises: [...(cursor ? previous.premises : []), ...(more?.premises ?? [])],
-          rules: [...(cursor ? previous.rules : []), ...(more?.rules ?? [])],
-        }));
-        setVerificationNext(page.next_cursor);
-      },
-      (reason: unknown) => {
-        if (current) setVerificationError(reason instanceof Error ? reason.message : "The verification request failed.");
-      },
-    );
-    return () => { current = false; };
-  }, [verificationRequest]);
-
-  // The run before this one stays inspectable as history only when the server reports a previous run.
-  useEffect(() => {
-    if (!verificationHead?.has_previous) {
-      setVerificationPrevious(null);
-      return;
-    }
-    let current = true;
-    void fetchPreviousVerification().then(
-      page => { if (current) setVerificationPrevious(page); },
-      () => { if (current) setVerificationPrevious(null); },
-    );
-    return () => { current = false; };
-  }, [verificationHead]);
-
-  const verificationSummary = useMemo<VerificationSummary | null>(() => {
-    if (kind !== "verification" || !snapshotId || observedOnly || !verificationHead) return null;
-    const v = verificationHead.verification;
-    if (verificationHead.kind === "discovery" || v === null) return null;
-    const evaluated = v.revision.contract_revision ?? null;
-    const loadedRevision = contractSnapshot?.architectureRevision ?? null;
-    const contractChanged = loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated;
-    const outdated = rescanning || contractChanged;
-    const unknownIdentity = !verificationHead.identity_known || !evaluated;
-    const shownKind = (outdated || unknownIdentity) && verificationHead.kind === "current"
-      ? "historical"
-      : verificationHead.kind;
-    const parts = (artifact.identity?.parts ?? [])
-      .map(entry => entry.part)
-      .filter((part): part is string => typeof part === "string" && part.length > 0);
-    return {
-      status: v.status,
-      kind: shownKind,
-      freshness: verificationHead.freshness,
-      scope: v.scope,
-      parts,
-      contractRevision: evaluated,
-      contractChanged,
-      rescanning,
-      snapshot: snapshotId,
-      counts: v.counts,
-      declaredRulesCount: v.declared_rules_count ?? null,
-      builtinChecksCount: v.builtin_checks_count ?? null,
-      evaluatedRulesCount: v.evaluated_rules_count ?? null,
-      findingsCount: v.findings_count,
-      gapsCount: v.gaps_count,
-    };
-  }, [artifact.identity, contractSnapshot?.architectureRevision, kind, observedOnly, rescanning, snapshotId, verificationHead]);
-
-  const loadMoreVerification = useCallback(() => {
-    if (!snapshotId || !verificationNext) return;
-    setVerificationRequest(previous => ({
-      snapshot: snapshotId, cursor: verificationNext, attempt: (previous?.attempt ?? 0) + 1,
-    }));
-  }, [snapshotId, verificationNext]);
-
-  const retryVerification = useCallback(() => {
-    if (!snapshotId || kind !== "verification" || observedOnly) return;
-    setVerificationRequest(previous => ({
-      snapshot: snapshotId, cursor: "", attempt: (previous?.attempt ?? 0) + 1,
-    }));
-  }, [kind, observedOnly, snapshotId]);
-
-  const verification = useMemo(() => ({
-    head: verificationHead,
-    rows: verificationRows,
-    nextCursor: verificationNext,
-    previous: verificationPrevious,
-    error: verificationError,
-    loadMore: loadMoreVerification,
-    retry: retryVerification,
-  }), [
-    verificationHead, verificationRows, verificationNext, verificationPrevious,
-    verificationError, loadMoreVerification, retryVerification,
-  ]);
+  const { verification, verificationSummary } = useVerificationState({
+    artifact, snapshotId, observedOnly, contractSnapshot, rescanning, artifactVersion,
+  });
 
   const systemName = artifact.identity?.system_name ?? null;
+  const treeLoadKey = `${artifactVersion}:${treeRequest}:${systemName ?? ""}`;
   useEffect(() => {
-    if (!active || tree) return;
+    if (!active || loadedTreeKeyRef.current === treeLoadKey) return;
     let current = true;
     void loadArchitectureTree(() => current, systemName).then(
-      tree => { if (tree && current) setTree(tree); },
+      loaded => {
+        if (loaded && current) {
+          loadedTreeKeyRef.current = treeLoadKey;
+          setTree(loaded);
+          setTreeError(null);
+        }
+      },
       (error: unknown) => {
         if (current) setTreeError(error instanceof Error ? error.message : "The architecture tree request failed.");
         current = false;
       },
     );
     return () => { current = false; };
-  }, [active, tree, treeRequest, systemName]);
+  }, [active, treeLoadKey, systemName]);
+
+  // Reload the current scope in place when a rescan produces a new server snapshot without remounting Studio.
+  useEffect(() => {
+    if (artifactVersion === handledArtifactVersionRef.current) return;
+    handledArtifactVersionRef.current = artifactVersion;
+    refreshMapOnRescanRef.current = true;
+    setState(previous => beginScope(previous, previous.target, previous.view, null, true));
+  }, [artifactVersion]);
 
   const designTree = useMemo(
     () => (contractSnapshot ? treeFromContract(contractSnapshot, tree) : tree),
@@ -187,8 +104,8 @@ export function useWorkspace(
   useEffect(() => {
     if (!active || !loading) return;
     // In Design mode on a Verification artifact, navigate the live ContractTree without querying `/api/v1/map`
-    // so newly added contract components work immediately without running a source scan.
-    if (mode === "design" && kind === "verification" && designTree) {
+    // unless a source rescan just produced a new snapshot whose id/verification must be refreshed.
+    if (mode === "design" && kind === "verification" && designTree && !refreshMapOnRescanRef.current) {
       const owner = target.id === system.id ? designTree.root : (designTree.items.get(target.id) ?? designTree.root);
       const chain = designTree.chain(owner.id);
       setState(previous => previous.request !== request ? previous : {
@@ -197,22 +114,51 @@ export function useWorkspace(
         scope: chain.length ? chain : [owner],
         view: previous.requestedView,
         status: "ready",
-        selection: previous.after,
-        interfaceId: null,
-        edge: null,
-        bundle: null,
-        entity: null,
+        selection: previous.after ?? (previous.preserveSelection ? previous.selection : null),
+        interfaceId: previous.preserveSelection && previous.after === null ? previous.interfaceId : null,
+        edge: previous.preserveSelection && previous.after === null ? previous.edge : null,
+        bundle: previous.preserveSelection && previous.after === null ? previous.bundle : null,
+        entity: previous.preserveSelection && previous.after === null ? previous.entity : null,
         error: null,
         after: null,
         reveal: null,
         back: null,
         revealError: null,
+        preserveSelection: false,
       });
       return;
     }
     let current = true;
     async function readScope() {
       try {
+        if (mode === "design" && kind === "verification" && designTree) {
+          const page = await loadMapScope(system, () => current);
+          if (page && current) {
+            refreshMapOnRescanRef.current = false;
+            const owner = target.id === system.id ? designTree.root : (designTree.items.get(target.id) ?? designTree.root);
+            const chain = designTree.chain(owner.id);
+            setState(previous => previous.request !== request ? previous : {
+              ...previous,
+              target: owner,
+              scope: chain.length ? chain : [owner],
+              response: page,
+              view: previous.requestedView,
+              status: "ready",
+              selection: previous.after ?? (previous.preserveSelection ? previous.selection : null),
+              interfaceId: previous.preserveSelection && previous.after === null ? previous.interfaceId : null,
+              edge: previous.preserveSelection && previous.after === null ? previous.edge : null,
+              bundle: previous.preserveSelection && previous.after === null ? previous.bundle : null,
+              entity: previous.preserveSelection && previous.after === null ? previous.entity : null,
+              error: null,
+              after: null,
+              reveal: null,
+              back: null,
+              revealError: null,
+              preserveSelection: false,
+            });
+          }
+          return;
+        }
         let page = await loadMapScope(target, () => current);
         let owner = target;
         if (page && mode === "design" && target.id === system.id) {
@@ -220,18 +166,55 @@ export function useWorkspace(
           if (owner.id !== system.id) page = await loadMapScope(owner, () => current);
         }
         if (page && current) {
+          refreshMapOnRescanRef.current = false;
           const completed = page;
-          setState(state => finishScope(state, request, completed, owner));
+          setState(previous => {
+            const hadPreserve = previous.preserveSelection === true && previous.after === null;
+            const prevSelection = previous.selection;
+            const prevEdge = previous.edge;
+            const prevBundle = previous.bundle;
+            const prevEntity = previous.entity;
+            const finished = finishScope(previous, request, completed, owner);
+            if (!hadPreserve || finished.status !== "ready" || !finished.response) return finished;
+            const reconciled = reconcileExploreState({
+              response: finished.response,
+              tree: activeTree,
+              scope: finished.scope,
+              selection: prevSelection,
+              edge: prevEdge,
+              bundle: prevBundle,
+              entity: prevEntity,
+            });
+            if (reconciled.notice) setReconciliationNotice(reconciled.notice);
+            return {
+              ...finished,
+              selection: reconciled.selection,
+              edge: reconciled.edge,
+              bundle: reconciled.bundle,
+              entity: reconciled.entity,
+            };
+          });
         }
       } catch (error) {
-        if (current) setState(state => failScope(
-          state, request, error instanceof Error ? error.message : "The map request failed.",
-        ));
+        if (current) {
+          setState(previous => {
+            if (previous.preserveSelection && previous.target.id !== system.id) {
+              const fallback = nearestValidParent(previous.target, previous.scope, activeTree, system);
+              const name = previous.target.display_name ?? previous.target.name;
+              const fallbackName = fallback.display_name ?? fallback.name;
+              setReconciliationNotice(`${name} is no longer available after rescan; showing ${fallbackName}.`);
+              return beginScope(previous, fallback, fallback.id === system.id ? "system" : previous.view);
+            }
+            return failScope(
+              previous, request, error instanceof Error ? error.message : "The map request failed.",
+            );
+          });
+        }
       }
     }
     void readScope();
     return () => { current = false; };
-  }, [active, loading, mode, kind, designTree, request, target]);
+  }, [active, loading, mode, kind, designTree, activeTree, request, target]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -257,11 +240,104 @@ export function useWorkspace(
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
 
+  // Restore saved working context once on reload, then reconcile Design selection on live contract updates.
+  useEffect(() => {
+    if (!active || !activeTree || status === "loading") return;
+    if (!restoredRef.current) {
+      restoredRef.current = true;
+      const saved = persistedRef.current;
+      if (!saved.targetId && !saved.selectionId && !saved.interfaceId && !saved.edgeRef) return;
+      const resolvedTarget = saved.targetId
+        ? (saved.targetId === system.id ? activeTree.root : activeTree.items.get(saved.targetId) ?? null)
+        : activeTree.root;
+      const fallbackTarget = resolvedTarget ?? activeTree.root;
+      const savedView = saved.view ?? view;
+      const savedItem = saved.selectionId ? (activeTree.items.get(saved.selectionId) ?? null) : null;
+      if (mode === "design" && kind === "verification") {
+        const reconciled = reconcileDesignState({
+          tree: activeTree,
+          target: fallbackTarget,
+          scope: activeTree.chain(fallbackTarget.id),
+          view: savedView,
+          selection: savedItem,
+          interfaceId: saved.interfaceId ?? null,
+          edge: saved.edgeRef ? {
+            id: saved.edgeRef.id, source: saved.edgeRef.source, target: saved.edgeRef.target,
+            kind: saved.edgeRef.kind, resolution: "declared", scope_class: "internal", origin: "declared", drawn: true,
+          } : null,
+          designScope: design.scope,
+        });
+        setState(previous => ({
+          ...previous,
+          target: reconciled.target,
+          scope: reconciled.scope,
+          view: reconciled.view,
+          requestedView: reconciled.view,
+          selection: reconciled.selection,
+          interfaceId: reconciled.interfaceId,
+          edge: reconciled.edge,
+        }));
+        if (reconciled.notice) setReconciliationNotice(reconciled.notice);
+      } else if (fallbackTarget.id !== target.id || savedView !== view) {
+        setState(previous => beginScope(previous, fallbackTarget, savedView, savedItem, false));
+      } else if (savedItem) {
+        setState(previous => choose(previous, savedItem));
+      }
+      return;
+    }
+    if (mode !== "design" || !designTree) return;
+    const readyScope = !design.loading ? design.scope : null;
+    const reconciled = reconcileDesignState({
+      tree: designTree,
+      target,
+      scope,
+      view,
+      selection,
+      interfaceId,
+      edge,
+      designScope: readyScope,
+    });
+    const changed = reconciled.target.id !== target.id ||
+      reconciled.view !== view ||
+      reconciled.selection !== selection ||
+      reconciled.interfaceId !== interfaceId ||
+      reconciled.edge !== edge;
+    if (changed) {
+      setState(previous => ({
+        ...previous,
+        target: reconciled.target,
+        scope: reconciled.scope,
+        view: reconciled.view,
+        requestedView: reconciled.view,
+        selection: reconciled.selection,
+        interfaceId: reconciled.interfaceId,
+        edge: reconciled.edge,
+      }));
+    }
+    if (reconciled.notice) setReconciliationNotice(reconciled.notice);
+  }, [active, activeTree, design.loading, design.scope, designTree, edge, interfaceId, kind, mode, scope, selection, status, target, view]);
+
+  // Persist working context to sessionStorage once initial restoration has completed.
+  useEffect(() => {
+    if (!restoredRef.current || status === "loading") return;
+    savePersistedContext(projectKey, {
+      mode,
+      view,
+      facet: chosenFacet ?? undefined,
+      targetId: target.id,
+      selectionId: selection?.id ?? null,
+      interfaceId,
+      edgeRef: edge ? { id: edge.id, source: edge.source, target: edge.target, kind: edge.kind } : null,
+    });
+  }, [chosenFacet, edge, interfaceId, mode, projectKey, selection, status, target.id, view]);
+
   return {
     artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
     design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
+    reconciliationNotice,
+    dismissReconciliationNotice() { setReconciliationNotice(null); },
     facet: response ? visibleFacet(response, kind, chosenFacet) : "structure",
     open(item) {
       if (mode === "design" && activeTree) {
@@ -335,7 +411,35 @@ export function useWorkspace(
       setState(state => choose(state, item));
     },
     movePosition(page, card, point) {
-      setPositions(previous => new Map(previous).set(page, new Map(previous.get(page)).set(card, point)));
+      setPositions(previous => {
+        const next = new Map(previous).set(page, new Map(previous.get(page)).set(card, point));
+        savePositionsStore(layoutKey, next);
+        onPersistLayout?.(next);
+        return next;
+      });
+    },
+    resetPositions(page) {
+      setPositions(previous => {
+        const next = page ? new Map(previous) : new Map<string, ReadonlyMap<string, { x: number; y: number }>>();
+        if (page) next.delete(page);
+        savePositionsStore(layoutKey, next);
+        onPersistLayout?.(next);
+        return next;
+      });
+    },
+    getViewport(scopeKey) {
+      return viewportsRef.current[scopeKey] ?? null;
+    },
+    setViewport(scopeKey, viewport) {
+      viewportsRef.current = { ...viewportsRef.current, [scopeKey]: viewport };
+      savePersistedContext(projectKey, { viewports: { [scopeKey]: viewport } });
+    },
+    clearViewport(scopeKey) {
+      if (!(scopeKey in viewportsRef.current)) return;
+      const next = { ...viewportsRef.current };
+      delete next[scopeKey];
+      viewportsRef.current = next;
+      savePersistedContext(projectKey, { viewports: next });
     },
     openDefinition(id) {
       if (selection) setState(state => ({ ...state, reveal: { id, from: selection }, revealError: null }));
@@ -362,6 +466,7 @@ export function useWorkspace(
       setState(state => beginScope(state, state.target));
     },
     retryTree() {
+      loadedTreeKeyRef.current = null;
       setTreeError(null);
       setTreeRequest(request => request + 1);
     },

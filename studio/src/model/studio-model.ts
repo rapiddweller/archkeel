@@ -141,3 +141,34 @@ export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<
 >;
 export type DeclaredEntity = NonNullable<DeclaredUml["entities"]>[number];
 export type DeclaredRelationship = NonNullable<DeclaredUml["relationships"]>[number];
+
+export type DeclaredTypeKind = "opaque" | "record" | "enumeration";
+
+export interface TypeKindExplanation {
+  readonly title: string;
+  readonly summary: string;
+}
+
+// Single source of truth for concise plain-language explanations of declared contract type kinds (UX-05).
+export const TYPE_KIND_EXPLANATIONS: Readonly<Record<DeclaredTypeKind, TypeKindExplanation>> = {
+  opaque: {
+    title: "Opaque",
+    summary: "Nominal/encapsulated type whose internal fields stay hidden across component boundaries.",
+  },
+  record: {
+    title: "Record",
+    summary: "Structured value/DTO type whose named fields are part of the public boundary contract.",
+  },
+  enumeration: {
+    title: "Enumeration",
+    summary: "Closed finite set of named variants or cases.",
+  },
+};
+
+export function typeKindExplanation(kind: string): TypeKindExplanation | null {
+  const normalized = kind.toLowerCase();
+  if (normalized === "opaque" || normalized === "record" || normalized === "enumeration") {
+    return TYPE_KIND_EXPLANATIONS[normalized];
+  }
+  return null;
+}

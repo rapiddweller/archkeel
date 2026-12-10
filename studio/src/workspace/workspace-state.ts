@@ -72,6 +72,8 @@ interface ScopeState {
   /** The item to return to after `reveal` opened a type definition. */
   back: { from: StudioItem; to: string } | null;
   revealError: { item: string; text: string } | null;
+  /** When true, finishScope reconciles prior selection instead of clearing it (rescan refresh). */
+  preserveSelection?: boolean;
 }
 
 // `text` set: find the endpoint of a relation by name. `text` absent: open the definition with this id.
@@ -92,10 +94,14 @@ export function initialScope(): ScopeState {
 
 export function beginScope(
   state: ScopeState, target: StudioItem, requestedView = state.requestedView, after: StudioItem | null = null,
+  preserveSelection = false,
 ): ScopeState {
   // A pending reveal belongs to the context that this request leaves. Its reply must not select an item while the
   // scope loads, nor after the scope change failed.
-  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after, lookup: state.lookup + 1, reveal: null, revealError: null };
+  return {
+    ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after,
+    lookup: state.lookup + 1, reveal: null, revealError: null, preserveSelection,
+  };
 }
 
 export function finishScope(
@@ -115,8 +121,13 @@ export function finishScope(
   }
   return {
     ...state, target, scope, response, view: state.requestedView, status: "ready",
-    selection: state.after, interfaceId: null, edge: null, bundle: null, entity: null, error: null,
-    after: null, reveal: null, back: null, revealError: null,
+    selection: state.after ?? (state.preserveSelection ? state.selection : null),
+    interfaceId: state.preserveSelection && state.after === null ? state.interfaceId : null,
+    edge: state.preserveSelection && state.after === null ? state.edge : null,
+    bundle: state.preserveSelection && state.after === null ? state.bundle : null,
+    entity: state.preserveSelection && state.after === null ? state.entity : null,
+    error: null,
+    after: null, reveal: null, back: null, revealError: null, preserveSelection: false,
   };
 }
 

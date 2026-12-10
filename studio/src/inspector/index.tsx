@@ -1,5 +1,6 @@
 import "./inspector.css";
 import type { InspectorProps } from "../workspace/contracts.js";
+import { typeKindExplanation } from "../model/studio-model.js";
 import { errorType } from "../model/type-shape.js";
 import { Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
@@ -53,10 +54,23 @@ export function Inspector({
       </details> : null}
       {typeDefinition ? <section><h3>Type definition</h3>
         <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
-        {item.enum_members !== undefined ? <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p>
-          : item.property_names !== undefined ? <p>Fields: <code>{item.property_names.join(", ") || "none"}</code>
+        {item.enum_members !== undefined ? <>
+          <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p>
+          <p className="inspector-muted" title={typeKindExplanation("enumeration")?.summary}>
+            Enumeration: {typeKindExplanation("enumeration")?.summary}
+          </p>
+        </> : item.property_names !== undefined ? <>
+          <p>Fields: <code>{item.property_names.join(", ") || "none"}</code>
             {item.members_complete === false ? " (the list is incomplete)" : null}</p>
-          : <p className="inspector-muted">Fields: not published</p>}
+          <p className="inspector-muted" title={typeKindExplanation("record")?.summary}>
+            Record: {typeKindExplanation("record")?.summary}
+          </p>
+        </> : <>
+          <p className="inspector-muted">Fields: not published</p>
+          <p className="inspector-muted" title={typeKindExplanation("opaque")?.summary}>
+            Opaque: {typeKindExplanation("opaque")?.summary}
+          </p>
+        </>}
       </section> : null}
       {callable || typeDefinition ? <section><h3>Used by</h3>
         {typeDefinition ? <>

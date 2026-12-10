@@ -105,6 +105,9 @@ export interface Workspace {
   back: StudioItem | null;
   /** Why the last request to open an item failed, for the selected item. */
   revealError: string | null;
+  /** Non-intrusive status message when a contract/source change reconciled or removed a prior selection. */
+  reconciliationNotice: string | null;
+  dismissReconciliationNotice(): void;
   open(item: StudioItem): void;
   /** Move the map to a search result: its own scope when it has one, else its owner with the result selected. */
   showResult(item: StudioItem): void;
@@ -114,6 +117,10 @@ export interface Workspace {
   setMode(mode: StudioMode): void;
   select(item: StudioItem | null): void;
   movePosition(page: string, card: string, point: Point): void;
+  resetPositions(page?: string): void;
+  getViewport(scopeKey: string): { x: number; y: number; zoom: number } | null;
+  setViewport(scopeKey: string, viewport: { x: number; y: number; zoom: number }): void;
+  clearViewport(scopeKey: string): void;
   /** Select the published definition with this id. The Workspace offers `goBack` afterwards. */
   openDefinition(id: string): void;
   /** Select the endpoint of a relation of the selected item. */
@@ -144,6 +151,8 @@ export interface WhiteboardProps {
   onSelectBundle(bundle: EdgeBundle): void;
   positions: CardPositions;
   onMove(page: string, card: string, point: Point): void;
+  viewport?: { x: number; y: number; zoom: number } | null;
+  onViewportChange?(viewport: { x: number; y: number; zoom: number }): void;
 }
 
 // The Inspector explains one selection. It reads more evidence through the Architecture Client.

@@ -1,4 +1,5 @@
-import type { DesignDependency } from "../../design-model/contracts.js";
+import { memberLines, type DesignDependency } from "../../design-model/contracts.js";
+import { typeKindExplanation } from "../../model/studio-model.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
 import { itemName } from "./view-model.js";
 import type { ComponentModel, InterfaceModel } from "./view-model.js";
@@ -87,13 +88,24 @@ export function InterfacePanel({ model, onSelect }: SelectProps & { model: Inter
     </Section>
     <Section title="Data types">
       {model.dataTypes.length === 0 ? <Muted>No data types published.</Muted> : <ul className="di-rows">
-        {model.dataTypes.map(row => <li key={row.type.id} className="di-row">
-          <span className="di-chip">{row.type.name}</span> <span className="di-note">{row.type.kind}</span>
-          <code className="di-mono di-path">{row.type.qualifiedName}</code>
-          <small className="di-note">
-            {row.referencedBy.length ? `referenced by ${row.referencedBy.join(", ")}` : "referenced by: none published"}
-          </small>
-        </li>)}
+        {model.dataTypes.map(row => {
+          const help = typeKindExplanation(row.type.kind);
+          const members = memberLines(row.type);
+          return <li key={row.type.id} className="di-row">
+            <span className="di-chip">{row.type.name}</span>{" "}
+            <span className="di-chip di-kind-badge" title={help?.summary} tabIndex={help ? 0 : undefined}
+              data-type-kind={row.type.kind}>
+              {help?.title ?? row.type.kind}
+              {help ? <span className="di-kind-tooltip" role="tooltip">{help.summary}</span> : null}
+            </span>
+            <code className="di-mono di-path">{row.type.qualifiedName}</code>
+            {help ? <small className="di-note di-type-help">{help.summary}</small> : null}
+            {members.length > 0 ? <code className="di-mono">{members.join(" · ")}</code> : null}
+            <small className="di-note">
+              {row.referencedBy.length ? `referenced by ${row.referencedBy.join(", ")}` : "referenced by: none published"}
+            </small>
+          </li>;
+        })}
       </ul>}
     </Section>
     <Section title="Consumers">

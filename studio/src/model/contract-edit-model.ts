@@ -23,7 +23,8 @@ export type ContractEdit =
   | { op: "remove_grant"; component: string; provider: string }
   | { op: "remove_interface"; component: string; id: string }
   | { op: "remove_operation"; component: string; interface: string; name: string }
-  | { op: "remove_type"; component: string; name: string };
+  | { op: "remove_type"; component: string; name: string }
+  | { op: "set_layout"; positions: readonly { id: string; x: number; y: number }[] };
 
 // An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit
 // (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
@@ -105,6 +106,7 @@ export function describeEdit(edit: ContractEdit): string {
     case "remove_interface": return `${edit.component}: remove interface ${edit.id}`;
     case "remove_operation": return `${edit.component}: remove operation ${edit.name} of ${edit.interface}`;
     case "remove_type": return `${edit.component}: remove type ${edit.name}`;
+    case "set_layout": return `Save diagram layout (${edit.positions.length} positions)`;
   }
 }
 

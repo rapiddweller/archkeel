@@ -3,6 +3,7 @@ import {
   describeOperation, mergeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument,
   type WrittenOperation,
 } from "../model/contract-edit-model.js";
+import { typeKindExplanation } from "../model/studio-model.js";
 import { Choose, Field } from "./ContractFields.js";
 
 interface Props { component: string; document: NodeDocument; ids: readonly string[]; all: readonly NodeDocument[];
@@ -83,11 +84,18 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
       Add new interface with this operation</button>
 
     <h3>Data types</h3>
-    <ul id="ce-types">{(document.types ?? []).map(type => <li key={type.name}>{type.name} ({type.kind}){" "}
-      <button type="button" onClick={() => stage({ op: "remove_type", component, name: type.name })}>
-        Remove {type.name}</button></li>)}</ul>
+    <ul id="ce-types">{(document.types ?? []).map(type => {
+      const help = typeKindExplanation(type.kind);
+      return <li key={type.name}>{type.name}{" "}
+        <span title={help?.summary}>({help?.title ?? type.kind})</span>{" "}
+        <button type="button" onClick={() => stage({ op: "remove_type", component, name: type.name })}>
+          Remove {type.name}</button></li>;
+    })}</ul>
     <Choose id="ce-type-kind" label="Kind" value={typeKind} options={["opaque", "record"]}
       onChange={next => setTypeKind(next === "record" ? "record" : "opaque")} />
+    <p id="ce-type-kind-help" className="ce-note" title={typeKindExplanation(typeKind)?.summary}>
+      <strong>{typeKindExplanation(typeKind)?.title ?? typeKind}:</strong> {typeKindExplanation(typeKind)?.summary}
+    </p>
     <Field id="ce-type-name" label="Type name" value={typeName} onChange={setTypeName} />
     {typeKind === "record" ? <Field id="ce-type-fields" label="Fields (name: Type per line)" value={typeFields}
       onChange={setTypeFields} multiline /> : null}

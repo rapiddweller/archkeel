@@ -39,9 +39,6 @@ export function DesignCanvas({ board, dropped, authoring }: {
   authoring?: DesignAuthoringProps;
 }) {
   const [tool, setTool] = useState<CanvasTool>("select");
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  // Where the pointer grabbed the canvas, relative to its position, while a drag runs.
-  const [grab, setGrab] = useState<{ x: number; y: number } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [newId, setNewId] = useState("");
   const [newDir, setNewDir] = useState("");
@@ -192,22 +189,10 @@ export function DesignCanvas({ board, dropped, authoring }: {
         <button type="button" onClick={cancelConnect}>Cancel</button>
       </div>
     </form> : null}
-    {wrappedBoard ? <div className="studio-canvas-view" style={{ transform: `translate(${position.x}px, ${position.y}px)` }}>
-      <UmlBoard {...wrappedBoard} />
+    {wrappedBoard ? <div className="studio-canvas-view">
+      <UmlBoard {...wrappedBoard} panMode={tool === "pan"} />
       {wrappedBoard.scope.members.length === 0 ? <p className="studio-canvas-note">No components in this scope.</p> : null}
     </div> : null}
-    {tool === "pan" ? <div className="studio-pan-overlay" aria-hidden="true"
-      onPointerDown={event => {
-        if (event.button !== 0 || !event.isPrimary) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        setGrab({ x: event.clientX - position.x, y: event.clientY - position.y });
-      }}
-      onPointerMove={event => {
-        if (grab && event.currentTarget.hasPointerCapture(event.pointerId)) {
-          setPosition({ x: event.clientX - grab.x, y: event.clientY - grab.y });
-        }
-      }}
-      onLostPointerCapture={() => setGrab(null)} /> : null}
     {dropped ? <p className="studio-dependency-notice" role="note">
       {dropped} {dropped === 1 ? "dependency has" : "dependencies have"} an unknown end and cannot be drawn.
     </p> : null}

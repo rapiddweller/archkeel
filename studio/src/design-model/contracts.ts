@@ -178,6 +178,12 @@ export interface DesignScope {
   holds: readonly DeclaredHold[];
 }
 
+export interface BoardViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface DesignBoardProps {
   scope: DesignScope;
   selectedId: string | null;
@@ -189,6 +195,11 @@ export interface DesignBoardProps {
   onSelectDependency(dependency: DesignDependency): void;
   positions: CardPositions;
   onMove(page: string, card: string, point: Point): void;
+  panMode?: boolean;
+  viewport?: BoardViewport | null;
+  onViewportChange?(viewport: BoardViewport): void;
+  onAutoArrange?(page: string): void;
+  onResetLayout?(page: string): void;
 }
 
 export interface DesignInspectorProps {

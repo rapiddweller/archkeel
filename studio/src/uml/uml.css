@@ -75,6 +75,28 @@
   flex: 1;
   min-height: 0;
 }
+.ak-uml-stage.ak-uml-pan-mode .react-flow__pane,
+.ak-uml-stage.ak-uml-pan-mode .ak-uml-card { cursor: grab; }
+.ak-uml-stage.ak-uml-pan-mode .react-flow__pane:active,
+.ak-uml-stage.ak-uml-pan-mode .ak-uml-card:active { cursor: grabbing; }
+.ak-uml-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.ak-uml-action {
+  padding: 4px 9px;
+  border: 1px solid var(--uml-line);
+  border-radius: 5px;
+  background: var(--uml-bg);
+  color: var(--uml-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ak-uml-action:hover:not(:disabled) { border-color: var(--uml-amber); color: var(--uml-amber); }
+.ak-uml-action:disabled { opacity: 0.45; cursor: not-allowed; }
 .ak-uml-board > p { padding: .8rem; }
 .ak-uml-count {
   position: relative;

@@ -17,11 +17,14 @@ import { useStory } from "../story/use-story.js";
 import type { StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
+import { ExploreControls, ExportButton, LiveRefreshButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
-import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
-import { useWorkspace } from "../workspace/workspace.js";
+import { canOpenScope } from "../workspace/workspace-state.js";
+import {
+  collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext, useWorkspace,
+} from "../workspace/workspace.js";
 
 type ArtifactRequest =
   | { status: "loading" }
@@ -32,21 +35,30 @@ type ContractSnapshotArg = Parameters<typeof useWorkspace>[2];
 
 export function App() {
   const [request, setRequest] = useState<ArtifactRequest>({ status: "loading" });
-  const [round, setRound] = useState(0);
+  const [artifactVersion, setArtifactVersion] = useState(0);
   const [tab, setTab] = useState<InspectorTab>("inspector");
   const [activeMode, setActiveMode] = useState<StudioMode | null>(null);
   const [manualRescanning, setManualRescanning] = useState(false);
+  const artifactEpochRef = useRef(0);
 
-  const artifactKind = request.status === "ready" ? request.artifact.kind : null;
+  const artifactReady = request.status === "ready" ? request.artifact : null;
+  const projectKey = useMemo(
+    () => (artifactReady ? projectStorageKey(artifactReady) : null),
+    [artifactReady],
+  );
+  const artifactKind = artifactReady ? artifactReady.kind : null;
   const resolvedMode = activeMode ?? (artifactKind ? modeFor(artifactKind) : null);
   // Load the live contract tree whenever Design mode, Edit/Changes tabs, or Target mode need it.
   const contractNeeded =
     tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
 
   const runRescan = useCallback(async () => {
+    const epoch = ++artifactEpochRef.current;
     await rescanViews();
-    setRequest({ status: "ready", artifact: await fetchArtifact() });
-    setRound(previous => previous + 1);
+    const nextArtifact = await fetchArtifact();
+    if (epoch !== artifactEpochRef.current) return;
+    setRequest({ status: "ready", artifact: nextArtifact });
+    setArtifactVersion(previous => previous + 1);
   }, []);
 
   // In Design mode on a Verification snapshot, saving updates the live ContractTree without running a source scan;
@@ -55,7 +67,27 @@ export function App() {
     () => (artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan),
     [artifactKind, resolvedMode, runRescan],
   );
-  const draft = useContractDraft(onPersisted, contractNeeded);
+  // Auto-applied external edits in Target mode re-project Target views (no source scan);
+  // in Verification Design mode, ContractTree updates live without rescanning source.
+  const onExternalApplied = useMemo(
+    () => (artifactKind === "target" ? runRescan : undefined),
+    [artifactKind, runRescan],
+  );
+  const draft = useContractDraft(onPersisted, contractNeeded, onExternalApplied);
+
+  const restoredAppPrefsRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!projectKey || restoredAppPrefsRef.current === projectKey) return;
+    restoredAppPrefsRef.current = projectKey;
+    const saved = loadPersistedContext(projectKey);
+    if (saved.tab) setTab(saved.tab);
+    if (typeof saved.liveRefresh === "boolean") draft.setLiveRefresh(saved.liveRefresh);
+  }, [projectKey, draft]);
+
+  useEffect(() => {
+    if (!projectKey || restoredAppPrefsRef.current !== projectKey) return;
+    savePersistedContext(projectKey, { tab, liveRefresh: draft.liveRefresh });
+  }, [projectKey, tab, draft.liveRefresh]);
 
   const reloadContract = useCallback(async () => {
     const reloaded = await draft.reload();
@@ -75,10 +107,11 @@ export function App() {
   useEffect(() => {
     if (request.status !== "loading") return;
     let active = true;
+    const epoch = ++artifactEpochRef.current;
     void fetchArtifact().then(
-      artifact => { if (active) setRequest({ status: "ready", artifact }); },
+      artifact => { if (active && epoch === artifactEpochRef.current) setRequest({ status: "ready", artifact }); },
       (error: unknown) => {
-        if (active) setRequest({
+        if (active && epoch === artifactEpochRef.current) setRequest({
           status: "error", message: error instanceof Error ? error.message : "The artifact request failed.",
         });
       },
@@ -87,7 +120,8 @@ export function App() {
   }, [request]);
 
   if (request.status === "ready") {
-    return <Studio key={round} artifact={request.artifact} draft={draft} tab={tab} onTab={setTab}
+    return <Studio artifact={request.artifact} artifactVersion={artifactVersion} projectKey={projectKey!}
+      draft={draft} tab={tab} onTab={setTab}
       onModeChange={setActiveMode} onReloadContract={reloadContract}
       onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
   }
@@ -102,28 +136,10 @@ const kindLabel: Record<ArtifactKind, string> = {
   target: "Target", discovery: "Discovery", verification: "Verification",
 };
 
-// The download link is a rendered element, so the button only asks it to click.
-function ExportButton({ text, refusal }: { text: string | null; refusal: string }) {
-  const link = useRef<HTMLAnchorElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (text === null) return;
-    const next = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    setUrl(next);
-    return () => {
-      URL.revokeObjectURL(next);
-      setUrl(null);
-    };
-  }, [text]);
-  return <>
-    <button type="button" className="studio-control studio-export" disabled={text === null}
-      title={text === null ? refusal : undefined} onClick={() => link.current?.click()}>Export contract tree</button>
-    {url ? <a ref={link} href={url} download="archkeel-contract-tree.json" hidden tabIndex={-1}>Contract tree</a> : null}
-  </>;
-}
-
-function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onReloadContract, onRescanSource, rescanning }: {
+function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, tab, onTab, onModeChange, onReloadContract, onRescanSource, rescanning }: {
   artifact: StudioArtifact;
+  artifactVersion: number;
+  projectKey: string;
   draft: ContractDraft;
   tab: InspectorTab;
   onTab(next: InspectorTab): void;
@@ -133,15 +149,20 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
   rescanning: boolean;
 }) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
+  const initialPrefs = useMemo(() => loadPersistedContext(projectKey), [projectKey]);
   // The theme is state of this component and an attribute of the shell. Nothing writes to the document.
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [showTree, setShowTree] = useState(false);
-  const [showInspector, setShowInspector] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => initialPrefs.theme ?? "dark");
+  const [showTree, setShowTree] = useState(() => initialPrefs.showTree ?? false);
+  const [showInspector, setShowInspector] = useState(() => initialPrefs.showInspector ?? false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [verificationOpen, setVerificationOpen] = useState(false);
-  const [verificationVerdict, setVerificationVerdict] = useState<VerdictWord | "">("");
+  const [verificationOpen, setVerificationOpen] = useState(() => initialPrefs.verificationOpen ?? false);
+  const [verificationVerdict, setVerificationVerdict] = useState<VerdictWord | "">(() => initialPrefs.verificationVerdict ?? "");
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
+
+  useEffect(() => {
+    savePersistedContext(projectKey, { theme, showTree, showInspector, verificationOpen, verificationVerdict });
+  }, [projectKey, theme, showTree, showInspector, verificationOpen, verificationVerdict]);
 
   const openVerification = useCallback((verdict: VerdictWord | "") => {
     setVerificationVerdict(verdict);
@@ -156,7 +177,18 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
     } : null
   ), [contractDraft.tree]);
 
-  const workspace = useWorkspace(artifact, !storyActive, contractSnapshot, rescanning);
+  const persistLayoutCallback = useCallback((nextPositions: Parameters<typeof collectDeclaredLayoutPositions>[0]) => {
+    if (!contractDraft.tree || contractDraft.draft.length > 0) return;
+    const declaredIds = new Set(
+      Object.values(contractDraft.tree.documents)
+        .map(doc => doc.id)
+        .filter((id): id is string => typeof id === "string"),
+    );
+    const layoutPlaces = collectDeclaredLayoutPositions(nextPositions, declaredIds);
+    if (layoutPlaces.length > 0) void contractDraft.persistLayout(layoutPlaces);
+  }, [contractDraft]);
+
+  const workspace = useWorkspace(artifact, !storyActive, contractSnapshot, rescanning, artifactVersion, persistLayoutCallback);
   const verification = workspace.verification.head;
   const violations = useMemo(
     () => verification ? violatingPairs(verification, workspace.verification.rows.findings) : new Set<string>(),
@@ -278,9 +310,10 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
         </span>
       </div>
       {target ? <>
+        <LiveRefreshButton draft={contractDraft} />
         <button type="button" id="studio-check-revision" className="studio-control"
           title="Check whether the contract changed on disk"
-          onClick={() => void contractDraft.checkRevision()}>Check revision</button>
+          onClick={() => void contractDraft.checkRevision(true)}>Check revision</button>
         <button type="button" id="studio-reload-design" className="studio-control"
           disabled={contractDraft.busy}
           title="Reload contract from disk without scanning source"
@@ -345,6 +378,10 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
           setShowInspector(true);
           return true;
         }} />
+      {workspace.reconciliationNotice ? <div id="studio-reconcile-notice" className="studio-reconcile-notice" role="status">
+        <span>{workspace.reconciliationNotice}</span>
+        <button type="button" id="studio-reconcile-dismiss" onClick={workspace.dismissReconciliationNotice}>Dismiss</button>
+      </div> : null}
       <p id="architecture-notice" role="status" data-scope-state={scopeState}>
         {!activeError && loading ? "Loading scope…" : null}
         {error ? <>{error} <button type="button" onClick={workspace.retry}>Retry</button></> : null}
@@ -372,6 +409,16 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
               onOpenComponent: open,
               onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
               positions: workspace.positions, onMove: workspace.movePosition,
+              viewport: workspace.getViewport(`design:${designScope.owner.id}:${designScope.view}`),
+              onViewportChange: vp => workspace.setViewport(`design:${designScope.owner.id}:${designScope.view}`, vp),
+              onAutoArrange: page => {
+                workspace.resetPositions(page);
+                workspace.clearViewport(`design:${designScope.owner.id}:${designScope.view}`);
+              },
+              onResetLayout: page => {
+                workspace.resetPositions(page);
+                workspace.clearViewport(`design:${designScope.owner.id}:${designScope.view}`);
+              },
             }} />
             : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
@@ -379,7 +426,9 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
               onSelect={workspace.select} onOpen={open}
               onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
-              positions={workspace.positions} onMove={workspace.movePosition} /> : null}
+              positions={workspace.positions} onMove={workspace.movePosition}
+              viewport={workspace.getViewport(`explore:${response.parent}`)}
+              onViewportChange={vp => workspace.setViewport(`explore:${response.parent}`, vp)} /> : null}
         </section>
         <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <DesignInspector scope={designScope} selectedId={selectedId}
@@ -405,21 +454,4 @@ function Studio({ artifact, draft: contractDraft, tab, onTab, onModeChange, onRe
       <button type="button" onClick={story.error.retry}>Retry Story</button> : null}</p> : null}
     <StoryScreen story={story} />
   </div></ViolationContext.Provider>;
-}
-
-function ExploreControls({ workspace, observedOnly }: { workspace: Workspace; observedOnly: boolean }) {
-  const edges = workspace.response?.edges ?? [];
-  return <div id="map-facets" role="group" aria-label="Relations shown on the map">
-    {facets.map(({ id, label, kinds }) => {
-      const refusal = facetRefusal(id, workspace.artifact, observedOnly);
-      const count = kinds.length
-        ? edges.filter(edge => edge.drawn === true && edge.target !== null && kinds.includes(edge.kind)).length
-        : null;
-      return <button type="button" key={id} data-facet={id} aria-pressed={workspace.facet === id}
-        title={refusal ?? (count === null ? "Show containment and layout only" : `Show ${label.toLowerCase()} relations (${count} in this scope)`)}
-        disabled={refusal !== null} onClick={() => workspace.setFacet(id)}>
-        {label}{count !== null && workspace.response ? ` (${count})` : ""}
-      </button>;
-    })}
-  </div>;
 }

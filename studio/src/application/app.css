@@ -332,8 +332,12 @@
   font-size: 17px;
 }
 .studio-tools hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--studio-line); }
-.studio-pan-overlay { position: absolute; inset: 0; z-index: 4; cursor: grab; touch-action: none; }
-.studio-pan-overlay:active { cursor: grabbing; }
+.studio-live-control { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--studio-line); background: var(--studio-sub); font-size: 11px; color: var(--studio-text); cursor: pointer; white-space: nowrap; }
+.studio-live-control[data-live-state="live"] { border-color: var(--studio-green); color: var(--studio-green); }
+.studio-live-control[data-live-state="paused_dirty"] { border-color: var(--studio-amber); color: var(--studio-amber); }
+.studio-live-control[data-live-state="paused_off"] { color: var(--studio-muted); }
+.studio-reconcile-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 16px; background: var(--studio-active); color: var(--studio-amber); border-bottom: 1px solid var(--studio-line); font-size: 12px; }
+.studio-reconcile-notice button { padding: 2px 7px; border: 1px solid var(--studio-line); border-radius: 4px; background: var(--studio-panel); color: var(--studio-text); cursor: pointer; font-size: 11px; }
 .studio-dependency-notice {
   position: absolute;
   inset: auto 16px 14px 62px;

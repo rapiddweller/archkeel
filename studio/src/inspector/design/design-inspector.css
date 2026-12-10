@@ -34,3 +34,23 @@
 .di-badge { border-color: var(--unknown); color: var(--unknown-text); font-family: var(--font-sans); }
 .di-basis { margin: 5px 0 0; font-family: var(--font-sans); color: var(--ink-muted); }
 .di-row > .di-basis { display: inline-block; margin-inline-start: 6px; }
+.di-kind-badge { position: relative; font-family: var(--font-sans); color: var(--ink-muted); cursor: help; }
+.di-kind-tooltip {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  width: min(260px, 70vw);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-0);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  box-shadow: 0 4px 12px #00000050;
+}
+.di-kind-badge:is(:hover, :focus-visible) .di-kind-tooltip { display: block; }
+.di-type-help { color: var(--ink-muted); }
