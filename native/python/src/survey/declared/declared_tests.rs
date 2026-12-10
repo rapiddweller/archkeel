@@ -298,6 +298,53 @@ fn a_decorated_nested_function_stays_unresolved() {
     assert_eq!(data.status, archkeel_facts::vocab::Status::Unresolved);
 }
 
+type SiteRows = Vec<(String, archkeel_facts::vocab::Status, Vec<String>)>;
+
+fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
+    let module = crate::test_module(source, 12);
+    let binders = Binders::of(&module.tree);
+    let mut evidence = EvidenceMap::new();
+    let found = records(
+        &module,
+        &binders,
+        &Bound::of(&module.tree.body),
+        None,
+        (&mut evidence, &Project::empty()),
+    );
+    let none = std::collections::HashSet::new();
+    let mut context = Context::collect(
+        std::slice::from_ref(&found),
+        &[],
+        (&none, &none),
+        (&[], &none),
+    );
+    context.attach_class_fields(std::slice::from_ref(&module));
+    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
+    let calls = sites
+        .calls
+        .iter()
+        .filter_map(|record| match &record.data {
+            archkeel_facts::CallFact::Calls(data) => {
+                Some((data.expression.clone(), data.status, data.targets.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let attrs = sites
+        .references
+        .iter()
+        .filter_map(|record| match &record.data {
+            archkeel_facts::ReferenceFact::References(data)
+                if data.use_ == archkeel_facts::vocab::Use::Attribute =>
+            {
+                Some((data.expression.clone(), data.status, data.targets.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    (calls, attrs)
+}
+
 #[test]
 fn member_calls_and_attributes_resolve_deterministically_and_keep_unproven_unresolved() {
     let source = "\
@@ -319,72 +366,66 @@ def use_members(order: Order, untyped) -> int:
     bad = untyped.missing
     return val
 ";
-    let module = crate::test_module(source, 12);
-    let binders = Binders::of(&module.tree);
-    let mut evidence = EvidenceMap::new();
-    let found = records(
-        &module,
-        &binders,
-        &Bound::of(&module.tree.body),
-        None,
-        (&mut evidence, &Project::empty()),
-    );
-    let none = std::collections::HashSet::new();
-    let mut context = Context::collect(
-        std::slice::from_ref(&found),
-        &[],
-        (&none, &none),
-        (&[], &none),
-    );
-    context.attach_class_fields(std::slice::from_ref(&module));
-    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
-
-    let calls: Vec<(&str, archkeel_facts::vocab::Status, Vec<String>)> = sites
-        .calls
-        .iter()
-        .filter_map(|record| match &record.data {
-            archkeel_facts::CallFact::Calls(data) => {
-                Some((data.expression.as_str(), data.status, data.targets.clone()))
-            }
-            _ => None,
-        })
-        .collect();
+    let (calls, attrs) = collect_module_sites(source);
     assert!(calls.contains(&(
-        "Order.from_dict",
+        "Order.from_dict".to_owned(),
         archkeel_facts::vocab::Status::Resolved,
         vec!["app.probe.Order.from_dict".to_owned()]
     )));
     assert!(calls.contains(&(
-        "built.total",
+        "built.total".to_owned(),
         archkeel_facts::vocab::Status::Resolved,
         vec!["app.probe.Order.total".to_owned()]
     )));
-
-    let attrs: Vec<(&str, archkeel_facts::vocab::Status, Vec<String>)> = sites
-        .references
-        .iter()
-        .filter_map(|record| match &record.data {
-            archkeel_facts::ReferenceFact::References(data)
-                if data.use_ == archkeel_facts::vocab::Use::Attribute =>
-            {
-                Some((data.expression.as_str(), data.status, data.targets.clone()))
-            }
-            _ => None,
-        })
-        .collect();
     assert!(attrs.contains(&(
-        "built.total().cents",
+        "built.total().cents".to_owned(),
         archkeel_facts::vocab::Status::Resolved,
         vec!["app.probe.Money.cents".to_owned()]
     )));
     assert!(attrs.contains(&(
-        "order.order_id",
+        "order.order_id".to_owned(),
         archkeel_facts::vocab::Status::Resolved,
         vec!["app.probe.Order.order_id".to_owned()]
     )));
     assert!(attrs.contains(&(
-        "untyped.missing",
+        "untyped.missing".to_owned(),
         archkeel_facts::vocab::Status::Unresolved,
         Vec::new()
     )));
+}
+
+#[test]
+fn staticmethod_and_undeclared_attributes_preserve_soundness() {
+    let source = "\
+class Order:
+    order_id: str
+    def total(self) -> int:
+        return 1
+    @staticmethod
+    def check(order: Order) -> int:
+        return order.total()
+    @staticmethod
+    def unannotated(x):
+        return x.total()
+    def peek(self, order: Order):
+        return (self._secret, order._secret, Order._secret)
+";
+    let (calls, attrs) = collect_module_sites(source);
+    assert!(calls.contains(&(
+        "order.total".to_owned(),
+        archkeel_facts::vocab::Status::Resolved,
+        vec!["app.probe.Order.total".to_owned()]
+    )));
+    assert!(calls.contains(&(
+        "x.total".to_owned(),
+        archkeel_facts::vocab::Status::Unresolved,
+        Vec::new()
+    )));
+    for expr in ["self._secret", "order._secret", "Order._secret"] {
+        assert!(attrs.contains(&(
+            expr.to_owned(),
+            archkeel_facts::vocab::Status::Unresolved,
+            Vec::new()
+        )));
+    }
 }

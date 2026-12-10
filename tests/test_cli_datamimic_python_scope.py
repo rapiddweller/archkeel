@@ -187,6 +187,7 @@ def test_scan_exclude_positive_and_negative_outside_controls_and_member_pass(
     assert code in (0, 2), doc_ok
     assert _rule_status(doc_ok, "REQUIRES-COMPLETE") == "PASS"
     assert _rule_status(doc_ok, "INTERFACE-BOUNDARY") == "PASS"
+    assert doc_ok["frame"].get("measures") is not None
     assert not doc_ok["frame"].get("rule_holds")
     assert not any(
         "tests_ce" in json.dumps(gap) or "outside_file_withholds_symbols" in json.dumps(gap)
@@ -271,3 +272,48 @@ def test_member_unauthorized_internal_import_and_unresolved_controls(
     code, doc_unk = _cli(release_core, monkeypatch, "validate", "--root", str(repo_unk))
     assert code == 2, doc_unk
     assert _rule_status(doc_unk, "REQUIRES-COMPLETE") == "UNKNOWN"
+
+    # 4. Undeclared/dynamic attribute reads (`runner._secret`, `self._secret`) stay Unresolved.
+    repo_dyn = _datamimic_like_tree(
+        tmp_path / "dynamic_attr",
+        extra_files={
+            "datamimic_ce/engine/test_result_exporter.py": (
+                "from datamimic_ce.interfaces.data_mimic_test import TestRunner\n\n"
+                "class LocalReader:\n"
+                "    def peek(self) -> object:\n"
+                "        return self._secret\n\n"
+                "def read_secret(runner: TestRunner) -> object:\n"
+                "    return runner._secret\n"
+            )
+        },
+    )
+    _write_datamimic_contract(repo_dyn, exclude=["tests_ce"], members=["summary"])
+    code, doc_dyn = _cli(release_core, monkeypatch, "validate", "--root", str(repo_dyn))
+    assert code == 2, doc_dyn
+    assert _rule_status(doc_dyn, "REQUIRES-COMPLETE") == "UNKNOWN"
+
+    # 5. `@staticmethod` explicit parameter annotation resolves `runner.summary()` cleanly,
+    #    catching unauthorized member use as FAIL and preserving `frame.measures` on PASS.
+    static_src = {
+        "datamimic_ce/engine/test_result_exporter.py": (
+            "from datamimic_ce.interfaces.data_mimic_test import TestRunner\n\n"
+            "class Exporter:\n"
+            "    @staticmethod\n"
+            "    def check(runner: TestRunner) -> str:\n"
+            "        return runner.summary()\n"
+        )
+    }
+    repo_static_fail = _datamimic_like_tree(tmp_path / "static_fail", extra_files=static_src)
+    _write_datamimic_contract(repo_static_fail, exclude=["tests_ce"], members=["internal_reset"])
+    code, doc_sf = _cli(release_core, monkeypatch, "validate", "--root", str(repo_static_fail))
+    assert code == 1, doc_sf
+    assert _rule_status(doc_sf, "REQUIRES-COMPLETE") == "FAIL"
+
+    repo_static_ok = _datamimic_like_tree(tmp_path / "static_ok", extra_files=static_src)
+    _write_datamimic_contract(repo_static_ok, exclude=["tests_ce"], members=["summary"])
+    code, doc_so = _cli(release_core, monkeypatch, "validate", "--root", str(repo_static_ok))
+    assert code in (0, 2), doc_so
+    assert _rule_status(doc_so, "REQUIRES-COMPLETE") == "PASS"
+    assert _rule_status(doc_so, "INTERFACE-BOUNDARY") == "PASS"
+    assert not doc_so["frame"].get("rule_holds")
+    assert doc_so["frame"].get("measures") is not None

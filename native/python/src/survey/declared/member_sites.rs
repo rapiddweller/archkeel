@@ -10,17 +10,11 @@
 
 use std::collections::HashSet;
 
-use archkeel_facts::data::ReferenceData;
-use archkeel_facts::ids::{FactId, ModuleName};
-use archkeel_facts::nullable::Nullable;
-use archkeel_facts::vocab::{Area, ReferenceContext, Status, Use};
-use archkeel_facts::{Record, ReferenceFact};
 use ruff_python_ast::{Expr, ExprAttribute};
 use ruff_text_size::{Ranged, TextSize};
 
-use super::super::reader::Reader;
 use super::member_index::{builtin_type_name, container_kind, ModuleBinding, TypeRef};
-use super::member_scope::{record, AttributeUses, Context, LocalBindings};
+use super::member_scope::{AttributeUses, Context, LocalBindings};
 
 /// Resolve deterministic member accesses and method calls within one function source.
 pub(super) struct MemberResolver<'a> {
@@ -33,51 +27,73 @@ pub(super) struct MemberResolver<'a> {
     pub attr_uses: &'a AttributeUses<'a>,
 }
 
-/// Build an `AttributeReference` fact for a non-call `ExprAttribute` read.
-pub(super) fn build_attribute_reference(
-    reader: &mut Reader<'_, '_>,
-    resolver: &MemberResolver<'_>,
-    source: (&str, &str),
-    scope: (ModuleName, String),
-    attr: &ExprAttribute,
-) -> Record<ReferenceFact> {
-    let expression = reader
-        .module
-        .source_of(attr)
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()));
-    let resolved = resolver.resolve_attr(attr, false);
-    let status = if resolved.is_some() {
-        Status::Resolved
-    } else {
-        Status::Unresolved
-    };
-    let targets: Vec<String> = resolved.into_iter().collect();
-    let mut data = ReferenceData::new(expression.clone(), scope, (status, Use::Attribute), targets);
-    data.source_definition_id = Nullable::Value(FactId::new(source.0));
-    data.reference_context = Some(ReferenceContext::Value);
-    data.reason = Some(if status == Status::Resolved {
-        "attribute access with a deterministic receiver type or binding".to_owned()
-    } else {
-        "attribute receiver type or binding is not proven".to_owned()
-    });
-    let mut built = record(
-        reader,
-        source,
-        attr,
-        (expression, ReferenceFact::References(data)),
-    );
-    built.area = Area::Source;
-    built
+/// Target provenance of a deterministically resolved Python attribute access.
+pub(super) enum ResolvedAttr {
+    Local(String),
+    NonLocal(String),
+}
+
+impl ResolvedAttr {
+    pub(super) fn into_target(self) -> String {
+        match self {
+            Self::Local(target) | Self::NonLocal(target) => target,
+        }
+    }
+}
+
+enum ResolvedModule {
+    Local(String),
+    External(String),
+}
+
+impl ResolvedModule {
+    fn local_name(&self) -> Option<&str> {
+        match self {
+            Self::Local(name) => Some(name),
+            Self::External(_) => None,
+        }
+    }
 }
 
 impl MemberResolver<'_> {
+    /// True when `cls` declares `member` as a method, attribute, enum literal, or typed field.
+    fn has_declared_member(&self, cls: &str, member: &str) -> bool {
+        self.context
+            .members
+            .class_methods
+            .get(cls)
+            .is_some_and(|map| map.contains_key(member))
+            || self
+                .context
+                .members
+                .class_attributes
+                .get(cls)
+                .is_some_and(|set| set.contains(member))
+            || self
+                .context
+                .members
+                .class_field_types
+                .get(cls)
+                .is_some_and(|map| map.contains_key(member))
+    }
+
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
     /// constructor, typed binding, literal, or unshadowed `self` receiver.
-    pub(super) fn resolve_attr(&self, attr: &ExprAttribute, is_call: bool) -> Option<String> {
+    pub(super) fn resolve_attr(&self, attr: &ExprAttribute) -> Option<ResolvedAttr> {
         let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
-            return Some(format!("{module_ref}.{member}"));
+            return match module_ref {
+                ResolvedModule::Local(module_name) => {
+                    let fqn = format!("{module_name}.{member}");
+                    self.context
+                        .symbols
+                        .contains_key(&fqn)
+                        .then_some(ResolvedAttr::Local(fqn))
+                }
+                ResolvedModule::External(module_name) => {
+                    Some(ResolvedAttr::NonLocal(format!("{module_name}.{member}")))
+                }
+            };
         }
         if let Expr::Name(base) = &*attr.value {
             if let Some(target) = self.resolve_named_attr_prefix(base.id.as_str(), member) {
@@ -87,26 +103,22 @@ impl MemberResolver<'_> {
         let mut seen = HashSet::new();
         let receiver = self.infer_expr_type(&attr.value, &mut seen)?;
         match receiver {
-            TypeRef::Named(cls) => {
-                if is_call {
-                    let methods = self.context.members.class_methods.get(&cls);
-                    let attrs = self.context.members.class_attributes.get(&cls);
-                    let known = methods.is_some_and(|map| map.contains_key(member))
-                        || attrs.is_some_and(|set| set.contains(member));
-                    known.then(|| format!("{cls}.{member}"))
-                } else {
-                    Some(format!("{cls}.{member}"))
-                }
+            TypeRef::Named(cls) => self
+                .has_declared_member(&cls, member)
+                .then(|| ResolvedAttr::Local(format!("{cls}.{member}"))),
+            TypeRef::Builtin(builtin) => Some(ResolvedAttr::NonLocal(format!(
+                "builtins.{builtin}.{member}"
+            ))),
+            TypeRef::Container { kind, .. } => {
+                Some(ResolvedAttr::NonLocal(format!("builtins.{kind}.{member}")))
             }
-            TypeRef::Builtin(builtin) => Some(format!("builtins.{builtin}.{member}")),
-            TypeRef::Container { kind, .. } => Some(format!("builtins.{kind}.{member}")),
             TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
-                Some(format!("{ext}.{member}"))
+                Some(ResolvedAttr::NonLocal(format!("{ext}.{member}")))
             }
         }
     }
 
-    fn resolve_module_expr(&self, expr: &Expr) -> Option<String> {
+    fn resolve_module_expr(&self, expr: &Expr) -> Option<ResolvedModule> {
         match expr {
             Expr::Name(name) if !self.hidden.contains(name.id.as_str()) => {
                 match self
@@ -116,16 +128,25 @@ impl MemberResolver<'_> {
                     .get(self.module)?
                     .get(name.id.as_str())?
                 {
-                    ModuleBinding::LocalModule(module) | ModuleBinding::ExternalModule(module) => {
-                        Some(module.clone())
+                    ModuleBinding::LocalModule(module) => {
+                        Some(ResolvedModule::Local(module.clone()))
+                    }
+                    ModuleBinding::ExternalModule(module) => {
+                        Some(ResolvedModule::External(module.clone()))
                     }
                     ModuleBinding::ExternalSymbol(_) => None,
                 }
             }
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_expr(&attr.value)?;
-                Some(format!("{prefix}.{}", attr.attr.as_str()))
-            }
+            Expr::Attribute(attr) => match self.resolve_module_expr(&attr.value)? {
+                ResolvedModule::Local(prefix) => Some(ResolvedModule::Local(format!(
+                    "{prefix}.{}",
+                    attr.attr.as_str()
+                ))),
+                ResolvedModule::External(prefix) => Some(ResolvedModule::External(format!(
+                    "{prefix}.{}",
+                    attr.attr.as_str()
+                ))),
+            },
             _ => None,
         }
     }
@@ -158,13 +179,13 @@ impl MemberResolver<'_> {
         if let Some(iter) = self.attr_uses.comp_iters.get(&pos) {
             return self.unwrap_element_type(iter, seen);
         }
+        if let Some(ann) = self.bindings.param_annotations.get(name) {
+            return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
+        }
         if self.bindings.first_param == Some(name) {
             if let Some(cls) = self.enclosing_class {
                 return Some(TypeRef::Named(cls.to_owned()));
             }
-        }
-        if let Some(ann) = self.bindings.param_annotations.get(name) {
-            return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
         }
         if let Some(ann) = self.bindings.local_annotations.get(name) {
             return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
@@ -198,10 +219,13 @@ impl MemberResolver<'_> {
                 .context
                 .resolve(name.id.as_str(), self.module, self.hidden)
                 .is_some_and(|(_, sym)| sym.class),
-            Expr::Attribute(attr) => self.resolve_module_expr(&attr.value).is_some_and(|m| {
-                let fqn = format!("{m}.{}", attr.attr.as_str());
-                self.context.symbols.get(&fqn).is_some_and(|sym| sym.class)
-            }),
+            Expr::Attribute(attr) => self
+                .resolve_module_expr(&attr.value)
+                .and_then(|m| {
+                    let fqn = format!("{}.{}", m.local_name()?, attr.attr.as_str());
+                    self.context.symbols.get(&fqn).map(|sym| sym.class)
+                })
+                .unwrap_or(false),
             _ => false,
         }
     }
@@ -286,7 +310,8 @@ impl MemberResolver<'_> {
     fn infer_attr_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
         let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
-            let fqn = format!("{module_ref}.{member}");
+            let module_name = module_ref.local_name()?;
+            let fqn = format!("{module_name}.{member}");
             if self.context.symbols.get(&fqn).is_some_and(|sym| sym.class)
                 && !self.context.members.unconstructible.contains(&fqn)
             {
@@ -403,13 +428,15 @@ impl MemberResolver<'_> {
         )
     }
 
-    fn resolve_named_attr_prefix(&self, name: &str, member: &str) -> Option<String> {
+    fn resolve_named_attr_prefix(&self, name: &str, member: &str) -> Option<ResolvedAttr> {
         if self.hidden.contains(name) {
             return None;
         }
         if let Some((class_name, sym)) = self.context.resolve(name, self.module, self.hidden) {
             if sym.class {
-                return Some(format!("{class_name}.{member}"));
+                return self
+                    .has_declared_member(&class_name, member)
+                    .then(|| ResolvedAttr::Local(format!("{class_name}.{member}")));
             }
         }
         let ModuleBinding::ExternalSymbol(ext) = self
@@ -421,11 +448,14 @@ impl MemberResolver<'_> {
         else {
             return None;
         };
-        Some(format!("{ext}.{member}"))
+        Some(ResolvedAttr::NonLocal(format!("{ext}.{member}")))
     }
 
-    fn infer_module_attr_call(&self, module_ref: &str, member: &str) -> Option<TypeRef> {
-        let fqn = format!("{module_ref}.{member}");
+    fn infer_module_attr_call(&self, module_ref: &ResolvedModule, member: &str) -> Option<TypeRef> {
+        let ResolvedModule::Local(module_name) = module_ref else {
+            return None;
+        };
+        let fqn = format!("{module_name}.{member}");
         let sym = self.context.symbols.get(&fqn)?;
         if sym.class && !self.context.members.unconstructible.contains(&fqn) {
             return Some(TypeRef::Named(fqn));

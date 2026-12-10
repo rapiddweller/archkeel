@@ -18,10 +18,10 @@ use archkeel_facts::{
     ids::{FactId, ModuleName},
     nested::Construction,
     nullable::Nullable,
-    vocab::{ReferenceContext, Status, Use},
+    vocab::{Area, ReferenceContext, Status, Use},
     CallFact, Record, ReferenceFact,
 };
-use ruff_python_ast::{Expr, ExprCall, ExprName};
+use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprName};
 use ruff_text_size::Ranged;
 
 #[path = "member_index.rs"]
@@ -41,7 +41,7 @@ pub(crate) use member_index::Sym;
 use member_index::{is_unshadowed_non_local_call, result_binding};
 pub(crate) use member_scope::Context;
 use member_scope::{record, AttributeUses, LocalBindings};
-use member_sites::{build_attribute_reference, MemberResolver};
+use member_sites::{MemberResolver, ResolvedAttr};
 
 pub(crate) struct Sites {
     pub calls: Vec<Record<CallFact>>,
@@ -71,7 +71,8 @@ pub(crate) fn site_records(
         let mut hidden = Bound::of(&source.node.body).names();
         hidden.extend(params.iter().cloned());
         let attr_uses = AttributeUses::of(source.node);
-        let local_bindings = LocalBindings::of(source.node, &params, source.class_names.is_some());
+        let local_bindings =
+            LocalBindings::of(source.node, &params, source.class_names.is_some(), binders);
         let mut annotation_hidden = source.class_names.clone().unwrap_or_default();
         annotation_hidden.extend(scope::type_names(source.node));
         let reading = Reading {
@@ -97,7 +98,10 @@ pub(crate) fn site_records(
             ) {
                 continue;
             }
-            let record = call_record(&mut reader, &reading, (call, *dead), &stored);
+            let Some(attr_resolved) = resolve_call_site(&reading, &call.func, *dead) else {
+                continue;
+            };
+            let record = call_record(&mut reader, &reading, (call, *dead), &stored, attr_resolved);
             if *dead {
                 dead_sites.extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
             } else if let (true, Expr::Name(name)) = (
@@ -128,6 +132,63 @@ pub(crate) fn site_records(
         dead: dead_sites,
         direct,
     }
+}
+
+/// Resolve an attribute callee when live; returns `None` to omit non-local stdlib/builtin calls
+/// that `call_count.rs` tracks outside `calls_resolved`.
+fn resolve_call_site(
+    reading: &Reading<'_>,
+    func: &Expr,
+    dead: bool,
+) -> Option<Option<Option<ResolvedAttr>>> {
+    let Expr::Attribute(attr) = func else {
+        return Some(None);
+    };
+    if dead {
+        return Some(None);
+    }
+    let resolved = reading.member_resolver().resolve_attr(attr);
+    if matches!(resolved, Some(ResolvedAttr::NonLocal(_))) {
+        return None;
+    }
+    Some(Some(resolved))
+}
+
+fn build_attribute_reference(
+    reader: &mut Reader<'_, '_>,
+    resolver: &MemberResolver<'_>,
+    source: (&str, &str),
+    scope: (ModuleName, String),
+    attr: &ExprAttribute,
+) -> Record<ReferenceFact> {
+    let expression = reader
+        .module
+        .source_of(attr)
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()));
+    let resolved = resolver.resolve_attr(attr).map(ResolvedAttr::into_target);
+    let status = if resolved.is_some() {
+        Status::Resolved
+    } else {
+        Status::Unresolved
+    };
+    let targets: Vec<String> = resolved.into_iter().collect();
+    let mut data = ReferenceData::new(expression.clone(), scope, (status, Use::Attribute), targets);
+    data.source_definition_id = Nullable::Value(FactId::new(source.0));
+    data.reference_context = Some(ReferenceContext::Value);
+    data.reason = Some(if status == Status::Resolved {
+        "attribute access with a deterministic receiver type or binding".to_owned()
+    } else {
+        "attribute receiver type or binding is not proven".to_owned()
+    });
+    let mut built = record(
+        reader,
+        source,
+        attr,
+        (expression, ReferenceFact::References(data)),
+    );
+    built.area = Area::Source;
+    built
 }
 
 /// What the sites of one source read.
@@ -190,6 +251,7 @@ fn call_record(
     reading: &Reading<'_>,
     (call, dead): (&ExprCall, bool),
     stored: &HashMap<ruff_text_size::TextSize, Stored<'_>>,
+    attr_resolved: Option<Option<ResolvedAttr>>,
 ) -> Record<CallFact> {
     let expression = reader
         .text(Some(&call.func))
@@ -206,14 +268,17 @@ fn call_record(
             let names: Vec<String> = found.into_iter().map(|(target, _)| target).collect();
             (names, is_class, None)
         }
-        Expr::Attribute(attr) if !dead => {
-            let resolved = reading.member_resolver().resolve_attr(attr, true);
-            let reason = if resolved.is_some() {
+        Expr::Attribute(_) if !dead => {
+            let local = attr_resolved.flatten().and_then(|res| match res {
+                ResolvedAttr::Local(target) => Some(target),
+                ResolvedAttr::NonLocal(_) => None,
+            });
+            let reason = if local.is_some() {
                 "member call with a deterministic receiver type or binding"
             } else {
                 "callee receiver type or binding is not proven"
             };
-            (resolved.into_iter().collect(), false, Some(reason))
+            (local.into_iter().collect(), false, Some(reason))
         }
         _ => (Vec::new(), false, None),
     };

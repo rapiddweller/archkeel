@@ -10,16 +10,18 @@ use std::collections::{HashMap, HashSet};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::vocab::{Area, EvidenceClass};
+use archkeel_facts::vocab::{Area, EvidenceClass, MethodKind};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextSize};
 
 use super::super::found::Found;
+use super::super::members::method_kind;
 use super::super::reader::Reader;
 use super::member_index::{direct_import, resolve_reexports, top_level, MemberIndex, Sym};
 use crate::module::Module;
+use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 
 /// The symbols of every module by qualified name, and the plain imports that bring one.
@@ -372,7 +374,12 @@ pub(super) struct LocalBindings<'a> {
 
 impl<'a> LocalBindings<'a> {
     /// Collect parameter annotations and sole top-level local/loop bindings in `node`.
-    pub(super) fn of(node: &'a StmtFunctionDef, params: &HashSet<String>, is_method: bool) -> Self {
+    pub(super) fn of(
+        node: &'a StmtFunctionDef,
+        params: &HashSet<String>,
+        is_method: bool,
+        binders: &Binders,
+    ) -> Self {
         let mut param_annotations = HashMap::new();
         let all_params = node
             .parameters
@@ -390,7 +397,8 @@ impl<'a> LocalBindings<'a> {
         }
         let bound = Bound::of(&node.body);
         let bound_names = bound.names();
-        let first_param = if is_method {
+        let bind_receiver = is_method && !is_static_method(node, binders);
+        let first_param = if bind_receiver {
             node.parameters
                 .posonlyargs
                 .first()
@@ -465,4 +473,19 @@ fn record_sole_stmt_binding<'a>(
         }
         _ => {}
     }
+}
+
+fn is_static_method(node: &StmtFunctionDef, binders: &Binders) -> bool {
+    if matches!(method_kind(node, binders), Some(MethodKind::Static)) {
+        return true;
+    }
+    node.decorator_list
+        .iter()
+        .any(|decorator| match &decorator.expression {
+            Expr::Name(name) => {
+                name.id.as_str() == "staticmethod" && binders.builtin_visible("staticmethod")
+            }
+            Expr::Attribute(attr) => attr.attr.as_str() == "staticmethod",
+            _ => false,
+        })
 }

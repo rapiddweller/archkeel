@@ -145,9 +145,7 @@ impl<'a> Visitor<'a> for Calls<'_> {
                 .get(id.as_str())
                 .and_then(|site| match &site.data {
                     CallFact::Calls(data)
-                        if matches!(&*call.func, Expr::Name(_))
-                            && data.status == Status::Resolved
-                            && !data.targets.is_empty() =>
+                        if data.status == Status::Resolved && !data.targets.is_empty() =>
                     {
                         Some(data)
                     }
