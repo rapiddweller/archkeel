@@ -47,7 +47,7 @@ fn members(data: &DataType) -> BTreeSet<&str> {
     own.chain(more).collect()
 }
 
-fn names<'a>(expr: &'a TypeExpr, out: &mut Vec<&'a str>) {
+pub(crate) fn names<'a>(expr: &'a TypeExpr, out: &mut Vec<&'a str>) {
     match expr {
         TypeExpr::Name(name) => out.push(name.as_str()),
         TypeExpr::Optional(inner) => names(&inner.optional, out),

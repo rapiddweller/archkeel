@@ -53,7 +53,7 @@ pub struct DeclaredSignature {
     pub is_async: bool,
 }
 
-fn declared_type(expr: &TypeExpr) -> DeclaredType {
+pub(crate) fn declared_type(expr: &TypeExpr) -> DeclaredType {
     let boxed = |inner: &TypeExpr| Box::new(declared_type(inner));
     match expr {
         TypeExpr::Name(name) => DeclaredType::Name(name.as_str().to_owned()),
@@ -69,7 +69,11 @@ fn declared_type(expr: &TypeExpr) -> DeclaredType {
     }
 }
 
-fn of_operation(component: &str, place: &str, operation: &Operation) -> Option<DeclaredSignature> {
+pub(crate) fn of_operation(
+    component: &str,
+    place: &str,
+    operation: &Operation,
+) -> Option<DeclaredSignature> {
     let signature = operation.signature.as_ref()?;
     Some(DeclaredSignature {
         component: component.to_owned(),

@@ -24,6 +24,12 @@ record!(
         /// The signatures that the marker-6 nodes declare. The Model relates them to the observed signatures.
         #[serde(skip)]
         signatures: Vec<crate::node6_signatures::DeclaredSignature>,
+        /// The data types that the marker-6 nodes declare, projected for Eval.
+        #[serde(skip)]
+        declared_types: Vec<crate::node6_declarations::DeclaredTypeSpec>,
+        /// The constants that the marker-6 nodes declare, projected for Eval.
+        #[serde(skip)]
+        declared_constants: Vec<crate::node6_declarations::DeclaredConstant>,
     }
 );
 

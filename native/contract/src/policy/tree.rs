@@ -66,6 +66,12 @@ record!(
         /// The signatures that the marker-6 nodes declare (the interface to the conformity of Eval).
         #[serde(skip)]
         signatures: Vec<crate::node6_signatures::DeclaredSignature>,
+        /// The data types that the marker-6 nodes declare, projected for Eval.
+        #[serde(skip)]
+        declared_types: Vec<crate::node6_declarations::DeclaredTypeSpec>,
+        /// The constants that the marker-6 nodes declare, projected for Eval.
+        #[serde(skip)]
+        declared_constants: Vec<crate::node6_declarations::DeclaredConstant>,
         /// The directories that the root `scan.exclude` takes out of the node walk, sorted.
         #[serde(skip)]
         excluded: Vec<String>,
@@ -144,6 +150,8 @@ pub(crate) fn finish(
         documents: BTreeMap::new(),
         holds: Vec::new(),
         signatures: Vec::new(),
+        declared_types: Vec::new(),
+        declared_constants: Vec::new(),
         excluded: Vec::new(),
         skipped_node_files: 0,
     }

@@ -8,17 +8,14 @@
 //! The permission of a type-only grant is expressed as the bindings of the provider's types; a grant that reaches
 //! no item with a binding is dropped, so it permits nothing.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use crate::error::{invalid, ParseError};
 use crate::macros::{wrap_all, Wrap};
-use crate::model::{
-    Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Requirement, Selector,
-};
+use crate::model::{Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Selector};
 use crate::model_declarations::Declarations;
-use crate::node6::{self, DataType, Grant, Interface};
+use crate::node6;
+pub(crate) use crate::node6_grants::{grants, present, surface, Surface};
 use crate::node6_parse::Node6;
-use crate::node6_semantic::parts_view::{parts, Parts};
+use crate::node6_semantic::parts_view::parts;
 use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 
@@ -144,78 +141,6 @@ pub(crate) fn held(field: &str) -> Option<&'static str> {
         })
 }
 
-/// What a provider offers, as the bindings that the existing rules read.
-#[derive(Default)]
-pub(crate) struct Surface {
-    /// `interface.operation` to its explicit binding, when it has one.
-    operations: BTreeMap<String, Option<String>>,
-    /// The bindings of the types and constants, and the module ports.
-    named: Vec<String>,
-    /// The bindings of the planned items.
-    planned: Vec<String>,
-}
-
-fn operations(interfaces: &[Interface], surface: &mut Surface) {
-    for interface in interfaces {
-        for operation in &interface.operations.0 {
-            let key = format!("{}.{}", interface.id.as_str(), operation.name.as_str());
-            let binding = operation.binding.as_ref().map(|b| b.as_str().to_owned());
-            if operation.lifecycle.is_some() {
-                surface.planned.extend(binding.clone());
-            }
-            surface.operations.insert(key, binding);
-        }
-    }
-}
-
-fn data_type(data: &DataType) -> (Option<&str>, bool) {
-    let (binding, lifecycle) = match data {
-        DataType::Record {
-            binding, lifecycle, ..
-        }
-        | DataType::Enumeration {
-            binding, lifecycle, ..
-        }
-        | DataType::Opaque {
-            binding, lifecycle, ..
-        } => (binding, lifecycle),
-    };
-    (binding.as_ref().map(|b| b.as_str()), lifecycle.is_some())
-}
-
-/// The surface of one node.
-pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
-    let mut surface = Surface::default();
-    operations(parts.provides, &mut surface);
-    let types = parts.types.iter().map(data_type);
-    let constants = parts.constants.iter().map(|c| {
-        (
-            c.binding.as_ref().map(|b| b.as_str()),
-            c.lifecycle.is_some(),
-        )
-    });
-    for (binding, planned) in types.chain(constants) {
-        if let Some(binding) = binding {
-            let list = if planned {
-                &mut surface.planned
-            } else {
-                &mut surface.named
-            };
-            list.push(binding.to_owned());
-        }
-    }
-    surface
-        .named
-        .extend(parts.modules.iter().map(|m| m.as_str().to_owned()));
-    surface
-}
-
-fn present(surface: &Surface) -> Vec<String> {
-    let mut all: Vec<String> = surface.operations.values().flatten().cloned().collect();
-    all.extend(surface.named.iter().cloned());
-    all
-}
-
 /// What Model and Eval read of one validated marker-6 node: its component (grants not yet resolved), and, for the
 /// root, its rules and declarations.
 pub(crate) struct NodeRead {
@@ -317,101 +242,4 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
         rules,
         declarations,
     })
-}
-
-/// Separated selectors of one grant: explicit operation/module ports, declared `interface.operation`
-/// names, and auto-granted provider type/constant bindings.
-struct ProjectedGrant {
-    through: Vec<String>,
-    granted_operations: Vec<String>,
-    type_bindings: Vec<String>,
-}
-
-/// The permission of one grant, separating explicitly granted operation bindings and module ports
-/// (`through`) from declared operation names (`granted_operations`) and auto-granted provider
-/// type/constant bindings (`type_bindings`). An operation without an explicit binding cannot be
-/// selected. `check` has refused an operation that the provider does not declare (SM3), so only
-/// the binding is judged here.
-fn grant_selectors(
-    grant: &Grant,
-    provider: &Surface,
-    who: &str,
-) -> Result<ProjectedGrant, ParseError> {
-    let mut through = Vec::new();
-    let mut granted_operations = Vec::new();
-    for entry in &grant.through.0 {
-        let binding = provider
-            .operations
-            .get(entry.as_str())
-            .and_then(Option::as_ref);
-        let Some(binding) = binding else {
-            return Err(invalid(format!(
-                "SM14: {who} may call {:?}, which has no explicit binding",
-                entry.as_str()
-            )));
-        };
-        through.push(binding.clone());
-        granted_operations.push(entry.as_str().to_owned());
-    }
-    through.extend(
-        grant
-            .modules
-            .iter()
-            .flat_map(|ports| ports.0.iter())
-            .map(|port| port.as_str().to_owned()),
-    );
-    let mut seen_through = BTreeSet::new();
-    through.retain(|item| seen_through.insert(item.clone()));
-
-    let mut type_bindings: Vec<String> = provider
-        .named
-        .iter()
-        .filter(|name| name.contains(':'))
-        .cloned()
-        .collect();
-    // Deduplicate provider type/constant bindings (e.g. a shared type and constant binding)
-    // while keeping them strictly separate from explicitly granted operations in `through`.
-    let mut seen_types = BTreeSet::new();
-    type_bindings.retain(|item| seen_types.insert(item.clone()));
-
-    Ok(ProjectedGrant {
-        through,
-        granted_operations,
-        type_bindings,
-    })
-}
-
-/// Rewrite the grants of every node against the surface of its providers. A grant that reaches no
-/// selectable item (neither explicit port nor provider type binding) is dropped: it permits nothing.
-pub(crate) fn grants(
-    node: &Node6,
-    surfaces: &BTreeMap<String, Surface>,
-) -> Result<Option<Vec<Requirement>>, ParseError> {
-    let p = parts(node);
-    let mut requires = Vec::new();
-    for grant in p.requires {
-        let provider = surfaces.get(grant.component.as_str()).ok_or_else(|| {
-            invalid(format!(
-                "component {:?} requires {:?}, which no node declares",
-                p.id,
-                grant.component.as_str()
-            ))
-        })?;
-        let projected = grant_selectors(grant, provider, p.id)?;
-        if projected.through.is_empty() && projected.type_bindings.is_empty() {
-            continue;
-        }
-        requires.push(Requirement {
-            component: ComponentLabel::wrap(grant.component.as_str().to_owned()),
-            rationale: grant.rationale.as_str().to_owned(),
-            through: wrap_all(projected.through),
-            granted_operations: projected.granted_operations,
-            type_bindings: projected.type_bindings,
-            decided_by: grant.decided_by.as_ref().map(|by| match by {
-                node6::DecidedBy::Architect => DecidedBy::Architect,
-                node6::DecidedBy::Agent => DecidedBy::Agent,
-            }),
-        });
-    }
-    Ok((!requires.is_empty()).then_some(requires))
 }

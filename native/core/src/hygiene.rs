@@ -5,7 +5,6 @@
 //! Supply provenance documents to Eval and publish its contract hygiene rows (AD-466).
 
 use std::collections::BTreeMap;
-use std::iter;
 
 use archkeel_contract::{policy, Contract};
 use archkeel_facts::reason::GapKind;
@@ -25,10 +24,6 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    fn of(_usable: Option<&Usable>) -> Found {
-        Found::default()
-    }
-
     fn defect(
         &mut self,
         place: &str,
@@ -60,7 +55,7 @@ impl Found {
 
 /// A request without provenance documents cannot supply the hygiene inputs.
 pub(crate) fn unread(usable: Option<&Usable>) -> Found {
-    let mut found = Found::of(usable);
+    let mut found = Found::default();
     if usable.is_some() {
         let reason = Reason::Unsupported(Unsupported::HygieneInput);
         found.rules.insert("hygiene:request".to_owned(), reason);
@@ -68,7 +63,7 @@ pub(crate) fn unread(usable: Option<&Usable>) -> Found {
     found
 }
 
-/// Pass the root and mount inputs to Eval, then publish the returned rows.
+/// Pass the contract inputs to Eval, then publish the returned rows.
 pub(crate) fn check(
     documents: &Documents,
     usable: Option<&Usable>,
@@ -77,7 +72,7 @@ pub(crate) fn check(
     sdk: &[String],
     path: &str,
 ) -> Found {
-    let mut found = Found::of(usable);
+    let mut found = Found::default();
     let Some(usable) = usable else {
         return found;
     };
@@ -85,29 +80,26 @@ pub(crate) fn check(
     if let Err(detail) = provenance(documents, &usable.root, models.is_some()) {
         found.provenance_gap(path, detail);
     }
-    let contracts = iter::once((path, &usable.root));
     let owners = if usable.directories {
         archkeel_eval::Owners::Model
     } else {
         archkeel_eval::Owners::Declared
     };
-    for (place, contract) in contracts {
-        let rows = archkeel_eval::contract_hygiene(
-            contract,
-            archkeel_eval::HygieneScope { namespaces, sdk },
-            models,
-            owners,
-        );
-        for (finding, action) in rows.findings {
-            found.defect(place, finding, action);
-        }
-        for (family, codes) in rows.unread {
-            found.gap(place, family, codes);
-        }
-        // An allowance inspection needs the same model as its rule (AD-1070).
-        if models.is_some() {
-            found.allowance_paths.push(place.to_owned());
-        }
+    let rows = archkeel_eval::contract_hygiene(
+        &usable.root,
+        archkeel_eval::HygieneScope { namespaces, sdk },
+        models,
+        owners,
+    );
+    for (finding, action) in rows.findings {
+        found.defect(path, finding, action);
+    }
+    for (family, codes) in rows.unread {
+        found.gap(path, family, codes);
+    }
+    // An allowance inspection needs the same model as its rule (AD-1070).
+    if models.is_some() {
+        found.allowance_paths.push(path.to_owned());
     }
     // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
     // A `signature_conformity` rule decides the declared signatures: its own row holds them when it cannot.

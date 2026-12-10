@@ -78,9 +78,15 @@ record!(
         /// The declared `interface.operation` names from `grant.through`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         granted_operations: Vec<String>,
-        /// The auto-granted provider type and constant bindings.
+        /// The narrowed provider type bindings permitted by this grant.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         type_bindings: Vec<String>,
+        /// The declared provider type members that the consumer may use (`grant.uses`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        uses: Vec<crate::MemberUse>,
+        /// True when the grant carries `obligation: "required"`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        required: bool,
         /// Who decided it.
         #[serde(skip_serializing_if = "Option::is_none")]
         decided_by: Option<DecidedBy>,
@@ -89,8 +95,7 @@ record!(
 
 impl Requirement {
     /// Every effective selector permitted by this grant: explicitly granted operation and module
-    /// selectors (`through`) together with auto-granted provider type and constant bindings
-    /// (`type_bindings`).
+    /// selectors (`through`) together with narrowed provider type bindings (`type_bindings`).
     pub fn effective_selectors(&self) -> impl Iterator<Item = &str> + '_ {
         self.through
             .iter()

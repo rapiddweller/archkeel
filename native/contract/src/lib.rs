@@ -40,6 +40,8 @@ mod model_uml;
 mod names;
 mod node;
 mod node6;
+mod node6_declarations;
+mod node6_grants;
 mod node6_names;
 mod node6_parse;
 mod node6_projection;
@@ -55,6 +57,9 @@ mod node6_rules;
 mod node6_schema;
 mod node6_semantic;
 mod node6_signatures;
+pub use node6_declarations::{
+    DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant, MemberUse,
+};
 pub use node6_parse::NODE6_SCHEMA;
 pub use node6_projection::SIGNATURE_CAPABILITY;
 pub use node6_semantic::Hold;
