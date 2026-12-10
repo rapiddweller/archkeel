@@ -1,6 +1,7 @@
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
 } from "../model/studio-model.js";
+import type { CanonicalFindingsPage, GroupedFindingsPage } from "../model/review-model.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
@@ -8,8 +9,10 @@ import {
   isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
   isStringList, optionalString, optionalStrings,
 } from "./studio-api-records.js";
+import { decodeCanonicalFindingsPage, decodeGroupedFindingsPage } from "./studio-api-review.js";
 import { isVerificationPage, joinRowParts } from "./studio-api-verification.js";
 export { EditRejected, isEditAnswer, readContract, readContractRevision, rescanViews, sendEdit } from "./studio-api-contract.js";
+export { fetchReview, type ReviewQueryArgs } from "./studio-api-review.js";
 import type { VerificationPage } from "../model/verification-model.js";
 
 export interface Page<T> {
@@ -281,6 +284,24 @@ export async function fetchFindings(rule: string, cursor?: string): Promise<Find
     throw new Error("Invalid findings reply.");
   }
   return { items: value.items, next_cursor: value.next_cursor };
+}
+
+export interface FindingsFilterArgs {
+  readonly rule?: string;
+  readonly component?: string;
+  readonly consumer?: string;
+  readonly provider?: string;
+  readonly cause?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export async function fetchGroupedFindings(args: FindingsFilterArgs = {}): Promise<GroupedFindingsPage> {
+  return decodeGroupedFindingsPage(await request("findings", { ...args, group_by: "pair_cause" }));
+}
+
+export async function fetchCanonicalFindings(args: FindingsFilterArgs = {}): Promise<CanonicalFindingsPage> {
+  return decodeCanonicalFindingsPage(await request("findings", { ...args }));
 }
 
 export async function fetchStories(): Promise<StorySummary[]> {

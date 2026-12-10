@@ -1,4 +1,5 @@
-import type { CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
+import type { ReviewResponse } from "../model/review-model.js";
+import type { ArtifactKind, CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
 export type UmlView = "system" | "components" | "internal" | "interface";
@@ -197,9 +198,16 @@ export interface DesignBoardProps {
   onMove(page: string, card: string, point: Point): void;
   panMode?: boolean;
   viewport?: BoardViewport | null;
+  viewportRestoreKey?: number;
   onViewportChange?(viewport: BoardViewport): void;
   onAutoArrange?(page: string): void;
   onResetLayout?(page: string): void;
+}
+
+export interface DesignReviewContext {
+  readonly status: "idle" | "loading" | "ready" | "error";
+  readonly data: ReviewResponse | null;
+  readonly error: string | null;
 }
 
 export interface DesignInspectorProps {
@@ -207,6 +215,8 @@ export interface DesignInspectorProps {
   selectedId: string | null;
   selectedInterfaceId?: string | null;
   selectedDependency: DesignDependency | null;
+  artifact?: ArtifactKind;
+  review?: DesignReviewContext;
   onSelect(id: string): void;
   onSelectInterface?(id: string | null): void;
 }

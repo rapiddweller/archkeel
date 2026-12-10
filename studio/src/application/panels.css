@@ -2,18 +2,32 @@
 .verification-drawer {
   flex-shrink: 0;
   background: var(--studio-panel);
-  border-bottom: 1px solid var(--studio-line);
+  border-top: 1px solid var(--studio-line);
   font-size: 12px;
 }
 .verification-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   cursor: pointer;
-  padding: 5px 16px;
+  padding: 4px 16px;
   color: var(--studio-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
   user-select: none;
+}
+.verification-close-btn {
+  padding: 1px 8px;
+  border: 1px solid var(--studio-line);
+  border-radius: 4px;
+  background: var(--studio-sub);
+  color: var(--studio-text);
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
 }
 .verification-drawer > summary:hover {
   color: var(--studio-text);
@@ -22,16 +36,48 @@
   border-bottom: 1px solid var(--studio-line);
   color: var(--studio-text);
 }
+.verification-resize-handle {
+  height: 7px;
+  cursor: row-resize;
+  background: linear-gradient(to bottom, transparent 2px, var(--studio-line) 3px, transparent 4px);
+  touch-action: none;
+}
+.verification-resize-handle:focus-visible, .verification-resize-handle:hover {
+  background: linear-gradient(to bottom, transparent 2px, var(--studio-amber) 3px, transparent 4px);
+  outline: none;
+}
 .verification-panel {
   white-space: normal;
   overflow-wrap: anywhere;
-  max-height: min(46vh, 460px);
+  height: min(168px, 14dvh);
   overflow: auto;
   box-sizing: border-box;
   display: grid;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 10px 16px;
 }
+.verification-grouped ul, .verification-canonical-list {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+}
+.verification-grouped-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.verification-pair-btn {
+  text-align: left;
+  padding: 2px 7px;
+  border: 1px solid var(--studio-line);
+  border-radius: 4px;
+  background: var(--studio-sub);
+  color: var(--studio-text);
+  cursor: pointer;
+}
+.verification-pair-btn:hover { border-color: var(--studio-amber); }
 .verification-origin {
   display: inline-block;
   margin-inline-start: 8px;

@@ -35,9 +35,9 @@ export function Whiteboard(props: WhiteboardProps) {
         <details className="ak-wb-outside">
           <summary>Outside scope · {format(outside)}</summary>
           <dl>
-            <dt>Boundary</dt><dd>{format(counts.boundary.underlying)}</dd>
-            <dt>External</dt><dd>{format(counts.external.underlying)}</dd>
-            <dt>No linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
+            <dt>Boundary (underlying sites)</dt><dd>{format(counts.boundary.underlying)}</dd>
+            <dt>External (underlying sites)</dt><dd>{format(counts.external.underlying)}</dd>
+            <dt>Unresolved / no linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
           </dl>
         </details>
         <span title="Scope total across all facets of relations not drawn on the canvas (overlaps outside-scope relations)">
@@ -46,10 +46,10 @@ export function Whiteboard(props: WhiteboardProps) {
         <span className="ak-wb-count-note"
           title="Component cards show declared public contract bindings (or observed pub on discovery scans); open Inspector to compare observed pub vs declared API">
           {artifact === "discovery" || response.coverage?.observed_only === true
-            ? "Card counts: observed pub" : "Card counts: declared public (Inspector: observed pub)"}
+            ? "Card counts: observed pub symbols" : "Card counts: declared public bindings (Inspector: observed pub)"}
         </span>
-        {(!response.scope_complete || response.coverage?.complete === false) &&
-          <strong className="ak-wb-incomplete">Incomplete scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
+        {(!response.scope_complete || response.coverage?.complete === false || response.coverage?.truncated === true) &&
+          <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </header>
       <MapDiagram {...props} observed={artifact === "discovery" || response.coverage?.observed_only === true} />
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}

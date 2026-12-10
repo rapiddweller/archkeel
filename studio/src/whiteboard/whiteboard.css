@@ -234,6 +234,19 @@
   stroke-width: 2.4;
   opacity: 1;
 }
+.ak-wb-edge-inbound .react-flow__edge-path { stroke-linecap: round; }
+.ak-wb-edge-outbound .react-flow__edge-path { stroke-dasharray: 8 3; }
+.ak-wb-expand {
+  display: inline-block;
+  margin: 4px 8px 6px;
+  padding: 2px 7px;
+  border: 1px solid var(--wb-control-border);
+  border-radius: 4px;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  font-size: 11px;
+}
+.ak-wb-expand:hover { border-color: var(--wb-focus); }
 .ak-wb .react-flow__edge-text { fill: var(--wb-text); }
 .ak-wb .react-flow__edge-textbg { fill: var(--wb-card); }
 .ak-wb .react-flow__controls-button {

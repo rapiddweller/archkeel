@@ -94,9 +94,10 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
 }
 
 function ViewportSync({
-  viewport, onViewportChange, fitTrigger,
+  viewport, viewportRestoreKey = 0, onViewportChange, fitTrigger,
 }: {
   viewport?: BoardViewport | null;
+  viewportRestoreKey?: number;
   onViewportChange?: (viewport: BoardViewport) => void;
   fitTrigger: number;
 }) {
@@ -106,6 +107,11 @@ function ViewportSync({
   const height = useStore(state => state.height);
   const didInitRef = useRef(false);
   const lastFitRef = useRef(fitTrigger);
+
+  useEffect(() => {
+    if (!initialized || !viewport || viewportRestoreKey === 0) return;
+    void setViewport(viewport);
+  }, [initialized, setViewport, viewport, viewportRestoreKey]);
 
   useEffect(() => {
     if (!initialized || didInitRef.current || width === 0 || height === 0) return;
@@ -150,12 +156,14 @@ type PlacedProps = {
   onMove(card: string, point: XYPosition): void;
   panMode?: boolean;
   viewport?: BoardViewport | null;
+  viewportRestoreKey?: number;
   onViewportChange?(viewport: BoardViewport): void;
   fitTrigger?: number;
 };
 
 export function PlacedBoard({
-  drawing, layout, named, behavior, positions, onMove, panMode = false, viewport, onViewportChange, fitTrigger = 0,
+  drawing, layout, named, behavior, positions, onMove, panMode = false, viewport, viewportRestoreKey = 0,
+  onViewportChange, fitTrigger = 0,
 }: PlacedProps) {
   const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
@@ -207,11 +215,15 @@ export function PlacedBoard({
       selected: lineMayShow && selectedLine === id, zIndex: 2,
       ariaRole: line.dependency ? "button" : "img",
       ariaLabel: relationDescription(line, cardName(from), cardName(to)),
-      domAttributes: { onKeyDown: event => {
-        if (event.key !== "Enter" || !line.dependency) return;
-        event.preventDefault();
-        selectLine(line);
-      } },
+      domAttributes: {
+        tabIndex: line.dependency ? 0 : undefined,
+        onKeyDown: event => {
+          if ((event.key !== "Enter" && event.key !== " ") || !line.dependency) return;
+          event.preventDefault();
+          event.stopPropagation();
+          selectLine(line);
+        },
+      },
       data: { line, route, marker, labelBox: labels.get(id) },
     }];
   });
@@ -249,7 +261,8 @@ export function PlacedBoard({
           }}
           onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
           onPaneClick={clearSelection}>
-          <ViewportSync viewport={viewport} onViewportChange={onViewportChange} fitTrigger={fitTrigger} />
+          <ViewportSync viewport={viewport} viewportRestoreKey={viewportRestoreKey}
+            onViewportChange={onViewportChange} fitTrigger={fitTrigger} />
           <Background gap={19} color="#30343b" />
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
           {legend && <Panel position="bottom-right"><Legend /></Panel>}
@@ -397,6 +410,7 @@ export function UmlBoard(props: DesignBoardProps) {
         onMove={(card, point) => props.onMove(storageKey, card, point)}
         panMode={props.panMode}
         viewport={props.viewport}
+        viewportRestoreKey={props.viewportRestoreKey}
         onViewportChange={props.onViewportChange}
         fitTrigger={fitTrigger} />
       : <p role="alert">The diagram layout failed.</p>}

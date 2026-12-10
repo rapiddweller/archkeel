@@ -32,6 +32,9 @@ export interface ComponentModel {
   providers: readonly DependencyLink[];
   consumers: readonly DependencyLink[];
   providedInterfaces: readonly InterfaceRef[];
+  providedInterfaceDetails: readonly InterfaceModel[];
+  hasTypedInterfaces: boolean;
+  hasPublishedSignaturesOrTypes: boolean;
   requiredInterfaces: readonly InterfaceRef[];
   /** Why the interface list is not a full answer, or null. An empty list never hides it. */
   interfaceNotice: string | null;
@@ -240,6 +243,12 @@ export function componentModel(scope: DesignScope, item: StudioItem): ComponentM
   const fields = nodeFields(contract);
   const nodeId = fields?.id;
   const requires = fields?.requires;
+  const providedModels = interfacesOf(scope)
+    .filter(declared => declared.providerId === item.id)
+    .map(declared => interfaceModel(scope, declared));
+  const hasPublishedSignaturesOrTypes = providedModels.some(
+    model => model.operations.some(op => op.signed) || model.dataTypes.length > 0,
+  );
   return {
     item,
     name: itemName(item),
@@ -251,6 +260,9 @@ export function componentModel(scope: DesignScope, item: StudioItem): ComponentM
     providers,
     consumers: consumersOf(scope, item.id),
     providedInterfaces: providedInterfaces(scope, item.id),
+    providedInterfaceDetails: providedModels,
+    hasTypedInterfaces: providedModels.length > 0,
+    hasPublishedSignaturesOrTypes,
     requiredInterfaces: requiredInterfaces(scope, item.id),
     interfaceNotice: interfaceNotice(scope.interfaces),
     interfaceState: scope.interfaces.state,

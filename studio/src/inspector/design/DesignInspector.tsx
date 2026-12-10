@@ -1,5 +1,6 @@
 import "./design-inspector.css";
-import type { DesignInspectorProps } from "../../design-model/contracts.js";
+import type { DesignInspectorProps, DesignReviewContext } from "../../design-model/contracts.js";
+import type { ArtifactKind } from "../../model/studio-model.js";
 import { ComponentPanel, DependencyPanel, InterfacePanel, ScopePanel } from "./Panels.js";
 import { Muted } from "./parts.js";
 import { panelHead, resolveSelection } from "./view-model.js";
@@ -9,23 +10,26 @@ export { ContractJsonView } from "./ContractJson.js";
 
 interface BodyProps {
   selection: Selection;
+  artifact?: ArtifactKind;
+  review?: DesignReviewContext;
   onSelect(id: string): void;
   onSelectInterface?(id: string | null): void;
 }
 
-function Body({ selection, onSelect, onSelectInterface }: BodyProps) {
+function Body({ selection, artifact, review, onSelect, onSelectInterface }: BodyProps) {
   switch (selection.kind) {
     case "dependency": return <DependencyPanel dependency={selection.dependency} onSelect={onSelect} />;
     case "interface": return <InterfacePanel model={selection.model} onSelect={onSelect} />;
-    case "component": return <ComponentPanel model={selection.model} onSelect={onSelect} onSelectInterface={onSelectInterface} />;
+    case "component": return <ComponentPanel model={selection.model} onSelect={onSelect}
+      onSelectInterface={onSelectInterface} artifact={artifact} review={review} />;
     case "scope": return <ScopePanel model={selection.model} />;
     case "missing": return <Muted>Select an item of the current view.</Muted>;
   }
 }
 
-export function DesignInspector(
-  { scope, selectedId, selectedInterfaceId = null, selectedDependency, onSelect, onSelectInterface }: DesignInspectorProps,
-) {
+export function DesignInspector({
+  scope, selectedId, selectedInterfaceId = null, selectedDependency, artifact, review, onSelect, onSelectInterface,
+}: DesignInspectorProps) {
   const selection = resolveSelection(scope, selectedId, selectedDependency, selectedInterfaceId);
   const head = panelHead(selection);
   return <section className="di" aria-label="Design inspector">
@@ -38,7 +42,7 @@ export function DesignInspector(
       <p className="di-muted">{head.note}</p>
     </header>
     <div className="di-body">
-      <Body selection={selection} onSelect={onSelect} onSelectInterface={onSelectInterface} />
+      <Body selection={selection} artifact={artifact} review={review} onSelect={onSelect} onSelectInterface={onSelectInterface} />
     </div>
   </section>;
 }

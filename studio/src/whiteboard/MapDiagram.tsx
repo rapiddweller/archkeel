@@ -13,7 +13,7 @@ import { buildLayoutGraph, denseRelationLimit, packMap, packedRoute, pageItems }
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
-import { bundleId, bundleRelations, selectRelations } from "./relations.js";
+import { bundleId, bundleMatchesContext, bundleRelations, selectRelations } from "./relations.js";
 
 type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean };
 type Layout = Placement;
@@ -28,9 +28,11 @@ const VIEW_MARGIN = 24;
 // is cut off from the start: the rest is reached by pan, zoom or the minimap.
 function InitialView({
   viewport,
+  viewportRestoreKey = 0,
   onViewportChange,
 }: {
   viewport?: { x: number; y: number; zoom: number } | null;
+  viewportRestoreKey?: number;
   onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
 }) {
   const initialized = useNodesInitialized();
@@ -38,6 +40,10 @@ function InitialView({
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!initialized || !viewport || viewportRestoreKey === 0) return;
+    void setViewport(viewport);
+  }, [initialized, setViewport, viewport, viewportRestoreKey]);
   useEffect(() => {
     if (!initialized || done || width === 0 || height === 0) return;
     const top = getNodes().filter(node => !node.parentId);
@@ -65,7 +71,7 @@ function InitialView({
 
 function Diagram({
   layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove, edge, bundle, onFitGroup, viewport, onViewportChange,
+  positions, onMove, edge, bundle, relationshipContext, neighborFocus = "all", onFitGroup, viewport, viewportRestoreKey, onViewportChange,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
@@ -130,6 +136,25 @@ function Diagram({
     else onSelectBundle(bundle);
   }, [onSelectBundle, onSelectEdge]);
   const violations = useContext(ViolationContext);
+  const stubIds = useMemo(() => new Set(response.stubs.map(stub => stub.id)), [response.stubs]);
+  const directionFor = useCallback((candidate: EdgeBundle): "in" | "out" | null => {
+    if (selectedId) {
+      if (candidate.target.id === selectedId) return "in";
+      if (candidate.source.id === selectedId) return "out";
+      return null;
+    }
+    if (stubIds.has(candidate.source.id)) return "in";
+    if (stubIds.has(candidate.target.id)) return "out";
+    return null;
+  }, [selectedId, stubIds]);
+  const visibleRelations = useMemo(() => {
+    if (neighborFocus === "all") return relations;
+    return relations.filter(candidate => {
+      const dir = directionFor(candidate);
+      if (!dir) return false;
+      return neighborFocus === "both" || neighborFocus === dir;
+    });
+  }, [directionFor, neighborFocus, relations]);
   const edges = useMemo(() => {
     const moved = new Set<string>();
     const placed = new Map(layout.nodes.map(node => [node.id, node]));
@@ -138,20 +163,24 @@ function Diagram({
       if (current?.x !== position.x || current?.y !== position.y || (parentId && moved.has(parentId))) moved.add(id);
     }
     const active = selectedId ?? hovered;
-    return relations.map((bundle, index) => {
+    return visibleRelations.map((bundle, index) => {
       const { source, target } = bundle;
       const id = bundleId(bundle);
-      const focused = id === selectedEdge || source.id === active || target.id === active;
+      const matchesContext = Boolean(relationshipContext && bundleMatchesContext(bundle, relationshipContext, items));
+      const focused = id === selectedEdge || matchesContext || source.id === active || target.id === active;
       const start = placed.get(source.id);
       const end = placed.get(target.id);
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
       else if (packed && start && end) route = packedRoute(start, end, index);
-      const muted = !focused && ((active !== null && relations.length > denseRelationLimit) ||
-        (!layers && relations.length > denseRelationLimit));
-      return mapEdge(bundle, route, focused, muted, inspect, violations.has(`${source.id}\u0000${target.id}`));
+      const muted = !focused && ((active !== null && visibleRelations.length > denseRelationLimit) ||
+        (!layers && visibleRelations.length > denseRelationLimit));
+      return mapEdge(
+        bundle, route, focused, muted, inspect,
+        violations.has(`${source.id}\u0000${target.id}`), directionFor(bundle),
+      );
     });
-  }, [byId, hovered, inspect, layers, layout, packed, relations, selectedEdge, selectedId, violations]);
+  }, [byId, directionFor, hovered, inspect, items, layers, layout, packed, relationshipContext, selectedEdge, selectedId, violations, visibleRelations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
   const focusSelected = () => {
     if (!selected || !fitView) return;
@@ -182,7 +211,8 @@ function Diagram({
       onMoveEnd={(_, nextViewport) => onViewportChange?.(nextViewport)}
       onPaneClick={() => onSelect(null)}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
-      <InitialView key={`${key}:${facet}:${layout.nodes.length}`} viewport={viewport} onViewportChange={onViewportChange} />
+      <InitialView key={`${key}:${facet}:${layout.nodes.length}`} viewport={viewport}
+        viewportRestoreKey={viewportRestoreKey} onViewportChange={onViewportChange} />
       <Background gap={20} color="var(--wb-dot, #344557)" />
       <Controls showInteractive={false}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
@@ -226,17 +256,41 @@ export function MapDiagram(props: PageProps) {
     : facet === "imports" ? "no static import edges between visible items in this scope"
     : facet === "calls" ? "no resolved call edges between visible items in this scope"
     : "no declared inter-part interface edges in this scope";
+  const underlyingSites = drawn.reduce((total, edge) => total + (edge.count ?? 1), 0);
+  const unresolvedSites = response.edges.reduce((total, edge) => (
+    edge.target === null || edge.resolution === "unresolved" || edge.resolution === "unknown"
+      ? total + (edge.count ?? 1)
+      : total
+  ), 0);
+  const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
+  const focusMode = props.neighborFocus ?? "all";
+  const focusMatches = focusMode === "all" ? lines.length : lines.filter(line => {
+    if (props.selectedId) {
+      if (focusMode === "both") return line.source.id === props.selectedId || line.target.id === props.selectedId;
+      if (focusMode === "in") return line.target.id === props.selectedId;
+      return line.source.id === props.selectedId;
+    }
+    const stubSet = new Set(page.stubs.map(stub => stub.id));
+    if (focusMode === "both") return stubSet.has(line.source.id) || stubSet.has(line.target.id);
+    if (focusMode === "in") return stubSet.has(line.source.id);
+    return stubSet.has(line.target.id);
+  }).length;
+  const omittedByFilter = Math.max(0, lines.length - focusMatches);
   return <>
     <div className="ak-wb-page-count">
       <span>
-        {facetLabel} facet: {zeroHint ?? <>
+        {facetLabel} facet ({response.parent === "system" ? "system scope" : "component scope"}): {zeroHint ?? <>
           {drawn.length.toLocaleString()} {grouped
-            ? facet === "declared" ? "permitted dependencies" : "in this facet"
-            : layout || empty ? "drawn" : "in this facet"}
+            ? facet === "declared" ? "permitted dependencies" : "drawn relationships"
+            : layout || empty ? "drawn relationships" : "in this facet"}
+          {` (${underlyingSites.toLocaleString()} underlying sites)`}
           {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
         </>}
+        {omittedByFilter > 0 && ` · ${omittedByFilter.toLocaleString()} omitted by ${focusMode} filter`}
         {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
-        {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} with an endpoint off this page`}
+        {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}
+        {unresolvedSites > 0 && ` · ${unresolvedSites.toLocaleString()} unresolved sites`}
+        {truncatedScope && " · truncated"}
       </span>
       {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
         <summary>{notDrawn.publisher.toLocaleString()} not drawn in this facet</summary>

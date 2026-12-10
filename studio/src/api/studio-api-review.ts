@@ -1,0 +1,130 @@
+import type {
+  CanonicalFindingsPage, GroupedFindingsPage, ReviewCondition, ReviewFreshness, ReviewLocation,
+  ReviewObservedAccess, ReviewResponse,
+} from "../model/review-model.js";
+import { isCount, isRecord, isStringList } from "./studio-api-records.js";
+import { isLineNumber } from "./studio-api-source.js";
+
+const CONDITIONS = new Set<ReviewCondition>(["covered", "uncovered", "planned_unobserved", "undecided"]);
+const FRESHNESS = new Set<ReviewFreshness>(["fresh", "stale", "unknown"]);
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isFreshness(value: unknown): value is ReviewFreshness {
+  return typeof value === "string" && FRESHNESS.has(value as ReviewFreshness);
+}
+
+function isCondition(value: unknown): value is ReviewCondition {
+  return typeof value === "string" && CONDITIONS.has(value as ReviewCondition);
+}
+
+function isReviewLocation(value: unknown): value is ReviewLocation {
+  return isRecord(value) && typeof value.path === "string" && isLineNumber(value.line) &&
+    (value.reference === undefined || isNullableString(value.reference));
+}
+
+function isObservedAccess(value: unknown): value is ReviewObservedAccess {
+  return isRecord(value) && typeof value.relation_id === "string" && typeof value.kind === "string" &&
+    isNullableString(value.source_component) && isNullableString(value.target_component) &&
+    typeof value.binding === "string" && isCondition(value.condition) &&
+    Array.isArray(value.locations) && value.locations.every(isReviewLocation) &&
+    isStringList(value.evidence_ids);
+}
+
+function isRationales(value: unknown): value is Record<string, string | { text: string }> {
+  return isRecord(value) && Object.values(value).every(
+    entry => typeof entry === "string" || (isRecord(entry) && typeof entry.text === "string"),
+  );
+}
+
+function isFindingsList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(row =>
+    isRecord(row) && typeof row.rule === "string" && typeof row.cause === "string" &&
+    typeof row.source === "string" && isNullableString(row.target) &&
+    isNullableString(row.source_component) && isNullableString(row.target_component) &&
+    Array.isArray(row.locations) && row.locations.every(isReviewLocation));
+}
+
+export function decodeReviewResponse(value: unknown): ReviewResponse {
+  if (!isRecord(value) || typeof value.snapshot !== "string" || typeof value.snapshot_id !== "string" ||
+      typeof value.verification_mode !== "string" || typeof value.verification_evidence_present !== "boolean" ||
+      !isNullableString(value.missing_verification_evidence) ||
+      !isNullableString(value.live_contract_revision) || !isNullableString(value.evaluated_contract_revision) ||
+      !isNullableString(value.source_commit) || !isNullableString(value.source_digest) ||
+      !isFreshness(value.input_freshness) || typeof value.stored_integrity !== "string" ||
+      typeof value.stored_integrity_reason !== "string" ||
+      !Array.isArray(value.contract_grants) || !Array.isArray(value.planned_declarations) ||
+      !Array.isArray(value.migration_candidates) ||
+      !Array.isArray(value.observed_accesses) || !value.observed_accesses.every(isObservedAccess) ||
+      !isStringList(value.known_targets) ||
+      !Array.isArray(value.unresolved_sites) || !value.unresolved_sites.every(isObservedAccess) ||
+      !isFindingsList(value.findings) || !Array.isArray(value.coverage_gaps)) {
+    throw new Error("Invalid relationship review reply.");
+  }
+  const cond = isRecord(value.condition_counts) ? value.condition_counts : null;
+  const counts = isRecord(value.counts) ? value.counts : null;
+  const boundary = value.component_boundary;
+  if (!cond || !(["covered", "uncovered", "planned_unobserved", "undecided"] as const).every(k => isCount(cond[k])) ||
+      !counts || !isCount(counts.drawn_relationships) ||
+      !(counts.underlying_sites === null || isCount(counts.underlying_sites)) ||
+      !isCount(counts.omitted_relationships) ||
+      !(counts.unresolved_sites === null || isCount(counts.unresolved_sites)) ||
+      typeof counts.unit !== "string" || typeof counts.scope !== "string" ||
+      typeof value.truncated !== "boolean" || !isNullableString(value.next_cursor) ||
+      (boundary !== null && (!isRecord(boundary) ||
+        typeof boundary.component !== "string" ||
+        !isCount(boundary.inbound_grants) ||
+        !isCount(boundary.outbound_grants)))) {
+    throw new Error("Invalid relationship review reply.");
+  }
+  return value as unknown as ReviewResponse;
+}
+
+export function decodeGroupedFindingsPage(value: unknown): GroupedFindingsPage {
+  if (!isRecord(value) || typeof value.snapshot !== "string" || !isFreshness(value.freshness) ||
+      value.group_by !== "pair_cause" || !Array.isArray(value.items) ||
+      !value.items.every(row =>
+        isRecord(row) && isNullableString(row.consumer) && isNullableString(row.provider) &&
+        typeof row.cause === "string" && isCount(row.count) &&
+        isStringList(row.sample_finding_ids) && isStringList(row.rule_ids)) ||
+      !isRationales(value.rationales) || !isCount(value.total) || !isCount(value.total_findings) ||
+      typeof value.truncated !== "boolean" || !isNullableString(value.next_cursor)) {
+    throw new Error("Invalid grouped findings reply.");
+  }
+  return value as unknown as GroupedFindingsPage;
+}
+
+export function decodeCanonicalFindingsPage(value: unknown): CanonicalFindingsPage {
+  if (!isRecord(value) || typeof value.snapshot !== "string" || !isFreshness(value.freshness) ||
+      !isFindingsList(value.items) || !isRationales(value.rationales) ||
+      !isCount(value.total) || typeof value.truncated !== "boolean" || !isNullableString(value.next_cursor)) {
+    throw new Error("Invalid canonical findings reply.");
+  }
+  return value as unknown as CanonicalFindingsPage;
+}
+
+export interface ReviewQueryArgs {
+  readonly consumer?: string;
+  readonly provider?: string;
+  readonly component?: string;
+  readonly direction?: "" | "both" | "in" | "out";
+  readonly scope_only?: boolean;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export async function fetchReview(args: ReviewQueryArgs): Promise<ReviewResponse> {
+  const query = new URLSearchParams();
+  if (args.consumer) query.set("consumer", args.consumer);
+  if (args.provider) query.set("provider", args.provider);
+  if (args.component) query.set("component", args.component);
+  if (args.direction) query.set("direction", args.direction);
+  if (args.scope_only !== undefined) query.set("scope_only", args.scope_only ? "true" : "false");
+  if (args.cursor) query.set("cursor", args.cursor);
+  if (args.limit !== undefined) query.set("limit", String(args.limit));
+  const response = await fetch("/api/v1/review?" + query);
+  if (!response.ok) throw new Error(await response.text());
+  return decodeReviewResponse(await response.json());
+}

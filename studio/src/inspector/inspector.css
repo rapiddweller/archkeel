@@ -13,3 +13,37 @@
 .inspector summary { cursor: pointer; }
 .inspector .marked { color: var(--ink); background: var(--surface-2); }
 .inspector .ak-wb-uml-selection { position: static; max-width: none; max-height: none; padding: 0; border: 0; background: transparent; }
+.inspector-review { display: grid; gap: 10px; margin-bottom: 12px; }
+.inspector-review-endpoints { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); font-size: 12px; }
+.inspector-review-disclosure { margin: 0; padding: 8px 10px; border: 1px solid var(--unknown); border-radius: 6px; background: var(--unknown-subtle); color: var(--unknown-text); font-size: 12px; }
+.inspector-review-conditions { display: flex; flex-wrap: wrap; gap: 6px; }
+.inspector-condition-chip, .inspector-condition-badge {
+  display: inline-block; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-2); font: 11px var(--font-mono);
+}
+.inspector-condition-chip[data-condition="covered"], .inspector-condition-badge[data-condition="covered"] {
+  border-color: var(--pass); color: var(--pass-text); background: var(--pass-subtle);
+}
+.inspector-condition-chip[data-condition="uncovered"], .inspector-condition-badge[data-condition="uncovered"] {
+  border-color: var(--fail); color: var(--fail-text); background: var(--fail-subtle);
+}
+.inspector-condition-chip[data-condition="planned_unobserved"], .inspector-condition-badge[data-condition="planned_unobserved"] {
+  border-color: var(--unknown); color: var(--unknown-text); background: var(--unknown-subtle);
+}
+.inspector-condition-chip[data-condition="undecided"], .inspector-condition-badge[data-condition="undecided"] {
+  border-color: var(--unknown); color: var(--ink); background: var(--surface-2);
+}
+.inspector-review-section { border-top: 1px solid var(--line); padding-top: 8px; }
+.inspector-review-section > summary { font-weight: 600; }
+.inspector-review-list, .inspector-review-locations { margin: 6px 0 0; padding-inline-start: 16px; display: grid; gap: 6px; }
+.inspector-review-locations { list-style: none; padding-inline-start: 0; }
+.inspector-review-item { display: grid; gap: 3px; }
+.inspector-review-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.inspector-review-candidate { padding: 8px; border: 1px dashed var(--unknown); border-radius: 6px; background: var(--surface-0); display: grid; gap: 6px; }
+.inspector-source-trigger {
+  padding: 2px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2);
+  color: var(--ink); font: 11px var(--font-mono); cursor: pointer;
+}
+.inspector-source-trigger:hover { border-color: var(--focus); }
+.inspector-call-split { padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); margin-bottom: 6px; }
+

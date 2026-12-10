@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
-import { Inspector } from "../inspector/index.js";
+import { Inspector, RelationshipReview } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
 import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
-import { DesignCanvas, type DesignAuthoringProps } from "../shell/DesignCanvas.js";
+import { DesignCanvas } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ChangesView } from "./ChangesView.js";
 import { ContractEditor } from "./ContractEditor.js";
@@ -19,6 +19,7 @@ import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { ExploreControls, ExportButton, LiveRefreshButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
+import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
@@ -172,11 +173,6 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     savePersistedContext(projectKey, { theme, showTree, showInspector, verificationOpen, verificationVerdict });
   }, [projectKey, theme, showTree, showInspector, verificationOpen, verificationVerdict]);
 
-  const openVerification = useCallback((verdict: VerdictWord | "") => {
-    setVerificationVerdict(verdict);
-    setVerificationOpen(true);
-  }, []);
-
   const contractSnapshot = useMemo<ContractSnapshotArg>(() => (
     contractDraft.tree ? {
       revision: contractDraft.tree.revision,
@@ -238,42 +234,18 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const loading = status === "loading" || (target && design.loading);
   const scopeState = activeError ? "partial" : loading ? "loading" : "complete";
   const designScope = design.scope;
+  const activeViewportKey = target && designScope
+    ? `design:${designScope.owner.id}:${designScope.view}`
+    : response ? `explore:${response.parent}` : null;
+  const { viewportRestoreKey, openVerification } = useVerificationDrawerFocus({
+    verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
+  });
   const selectedId = selection?.id ?? (edge ? null : designScope?.owner.id ?? null);
   const targetLabel = artifact.kind === "verification"
     ? `Design (declared intent) · ${liveRevision ? `contract rev ${liveRevision} · ` : ""}snapshot ${response ? response.snapshot.slice(0, 8) : "loaded"}${snapshotHistorical ? " (stale/historical)" : ""}`
     : `Target · ${liveRevision ? `contract revision ${liveRevision} · ` : ""}not verified`;
 
-  const authoring = useMemo<DesignAuthoringProps>(() => {
-    const documents = Object.values(contractDraft.tree?.documents ?? {});
-    return {
-      available: contractDraft.tree !== null,
-      providerOperations(providerContractId) {
-        const doc = documents.find(candidate => candidate.id === providerContractId);
-        if (!doc?.provides) return [];
-        return doc.provides.flatMap(iface => iface.operations.map(op => `${iface.id}.${op.name}`));
-      },
-      existingGrant(consumerContractId, providerContractId) {
-        const doc = documents.find(candidate => candidate.id === consumerContractId);
-        const found = doc?.requires?.find(entry => entry.component === providerContractId);
-        if (!found) return null;
-        return { through: found.through ?? [], rationale: found.rationale ?? "" };
-      },
-      onAddComponent({ id, directory, responsibilities }) {
-        contractDraft.stage({ op: "add_component", directory, id, responsibilities });
-        onTab("changes");
-        setShowInspector(true);
-      },
-      onStageGrant({ consumerId, providerId, through, rationale, existing }) {
-        contractDraft.stage({
-          op: existing ? "set_grant" : "add_grant",
-          component: consumerId,
-          grant: { component: providerId, rationale, through },
-        });
-        onTab("changes");
-        setShowInspector(true);
-      },
-    };
-  }, [contractDraft, onTab]);
+  const authoring = useDesignAuthoring(contractDraft, onTab, setShowInspector);
 
   function open(item: StudioItem) {
     workspace.open(item);
@@ -380,18 +352,6 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         <button type="button" id="inspector-toggle" className="studio-mobile-toggle" aria-pressed={showInspector}
           aria-controls="selection-details" onClick={() => { setShowInspector(!showInspector); setShowTree(false); }}>Inspector</button>
       </ScopeBar>
-      <VerificationPanel available={verified} verification={workspace.verification}
-        loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
-        open={verificationOpen} onOpenChange={setVerificationOpen}
-        verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
-        onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
-        onDependency={(from, to) => {
-          const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
-          if (!found) return false;
-          workspace.selectEdge(found);
-          setShowInspector(true);
-          return true;
-        }} />
       {workspace.reconciliationNotice ? <div id="studio-reconcile-notice" className="studio-reconcile-notice" role="status">
         <span>{workspace.reconciliationNotice}</span>
         <button type="button" id="studio-reconcile-dismiss" onClick={workspace.dismissReconciliationNotice}>Dismiss</button>
@@ -424,6 +384,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
               positions: workspace.positions, onMove: workspace.movePosition,
               viewport: workspace.getViewport(`design:${designScope.owner.id}:${designScope.view}`),
+              viewportRestoreKey,
               onViewportChange: vp => workspace.setViewport(`design:${designScope.owner.id}:${designScope.view}`, vp),
               onAutoArrange: page => {
                 workspace.resetPositions(page);
@@ -436,20 +397,28 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             }} />
             : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
-              edge={edge} bundle={bundle} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
+              edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
+              neighborFocus={workspace.neighborFocus} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
               onSelect={workspace.select} onOpen={open}
               onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition}
               viewport={workspace.getViewport(`explore:${response.parent}`)}
+              viewportRestoreKey={viewportRestoreKey}
               onViewportChange={vp => workspace.setViewport(`explore:${response.parent}`, vp)} /> : null}
         </section>
         <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
-          inspector={target ? designScope ? <DesignInspector scope={designScope} selectedId={selectedId}
-            selectedInterfaceId={workspace.interfaceId} onSelectInterface={workspace.selectInterface}
-            selectedDependency={designScope.dependencies.find(dependency => dependency.edge.id === edge?.id) ?? null}
-            onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} /> : null
-            : response ? <Inspector item={selection} edge={edge} bundle={bundle} entity={workspace.entity} artifact={artifact.kind}
+          inspector={target ? designScope ? <>
+            <DesignInspector scope={designScope} selectedId={selectedId}
+              selectedInterfaceId={workspace.interfaceId} onSelectInterface={workspace.selectInterface}
+              selectedDependency={designScope.dependencies.find(dependency => dependency.edge.id === edge?.id) ?? null}
+              artifact={artifact.kind} review={workspace.review}
+              onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} />
+            {(workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair" /> : null}
+          </> : null
+            : response ? <Inspector item={selection} edge={edge} bundle={bundle}
+              relationshipContext={workspace.relationshipContext} review={workspace.review}
+              entity={workspace.entity} artifact={artifact.kind}
               response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={workspace.selectEntity}
               backTo={workspace.back} revealError={workspace.revealError}
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
@@ -457,6 +426,30 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
           changes={<ChangesView draft={contractDraft} />} pending={contractDraft.draft.length} />
       </div>
+      <VerificationPanel available={verified} verification={workspace.verification}
+        loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
+        open={verificationOpen} onOpenChange={setVerificationOpen}
+        verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
+        onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
+        onActivateRelationship={({ consumer, provider, sourceElement, targetElement }) => {
+          workspace.selectRelationship({
+            sourceId: sourceElement ?? (consumer ? `component:${consumer}` : ""),
+            targetId: targetElement ?? (provider ? `component:${provider}` : null),
+            sourceComponentId: sourceElement ?? (consumer ? `component:${consumer}` : null),
+            targetComponentId: targetElement ?? (provider ? `component:${provider}` : null),
+            consumer: consumer ?? "",
+            provider: provider ?? "",
+            scopeId: workspace.scope.at(-1)?.id ?? null,
+          });
+          setShowInspector(true);
+        }}
+        onDependency={(from, to) => {
+          const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
+          if (!found) return false;
+          workspace.selectEdge(found);
+          setShowInspector(true);
+          return true;
+        }} />
       <footer className="studio-footer">
         <span className="studio-status-kind">● {kind}</span>
         {liveRevision ? <span title={contractDraft.tree?.revision ?? artifact.contract_revision}>Contract revision {liveRevision}</span> : null}

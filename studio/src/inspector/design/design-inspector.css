@@ -54,3 +54,6 @@
 }
 .di-kind-badge:is(:hover, :focus-visible) .di-kind-tooltip { display: block; }
 .di-type-help { color: var(--ink-muted); }
+.di-disclosures { display: grid; gap: 6px; margin-top: 8px; }
+.di-disclosure { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-0); }
+.di-disclosure > summary { cursor: pointer; font-weight: 600; color: var(--ink); }

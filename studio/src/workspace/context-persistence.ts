@@ -2,7 +2,7 @@ import { interfaceItems, type DesignScope, type UmlView } from "../design-model/
 import type {
   CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationKind, StudioArtifact, StudioItem,
 } from "../model/studio-model.js";
-import type { ArchitectureTree, EdgeBundle, FacetId, StudioMode, VerdictKey } from "./contracts.js";
+import type { ArchitectureTree, EdgeBundle, FacetId, NeighborFocus, RelationshipContext, StudioMode, VerdictKey } from "./contracts.js";
 import { viewOwner } from "./design-navigation.js";
 import { system } from "./workspace-state.js";
 
@@ -27,6 +27,8 @@ export interface PersistedContext {
   readonly selectionId?: string | null;
   readonly interfaceId?: string | null;
   readonly edgeRef?: PersistedEdgeRef | null;
+  readonly relationshipContext?: RelationshipContext | null;
+  readonly neighborFocus?: NeighborFocus;
   readonly tab?: "inspector" | "contract" | "edit" | "changes";
   readonly showTree?: boolean;
   readonly showInspector?: boolean;

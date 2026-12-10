@@ -1,5 +1,5 @@
-import { memberLines, type DesignDependency } from "../../design-model/contracts.js";
-import { typeKindExplanation } from "../../model/studio-model.js";
+import { memberLines, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
+import { typeKindExplanation, type ArtifactKind } from "../../model/studio-model.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
 import { itemName } from "./view-model.js";
 import type { ComponentModel, InterfaceModel } from "./view-model.js";
@@ -10,13 +10,21 @@ interface SelectProps {
 
 interface InterfaceSelectProps extends SelectProps {
   onSelectInterface?(id: string | null): void;
+  artifact?: ArtifactKind;
+  review?: DesignReviewContext;
 }
 
 function Operations({ model }: { model: ComponentModel }) {
-  if (model.operations.length === 0) return <Muted>No public operations declared.</Muted>;
+  if (model.operations.length === 0) return <Muted>No raw flat bindings declared.</Muted>;
   return <>
-    <Chips names={model.operations.map(operation => operation.name)} label="Provided public operations" />
-    <Muted>{`Declared by the public list of ${model.contractPath ?? "the component contract"}. No signatures or data types are published. This is not an interface.`}</Muted>
+    <Chips names={model.operations.map(operation => operation.name)} label="Raw flat bindings (public list)" />
+    <Muted>
+      {model.hasPublishedSignaturesOrTypes
+        ? `Raw flat bindings from ${model.contractPath ?? "the component contract"}. See Provided interfaces above for published typed signatures and data types.`
+        : model.hasTypedInterfaces
+          ? `Raw flat bindings from ${model.contractPath ?? "the component contract"}. Typed interface declarations are listed in Provided interfaces above.`
+          : `Declared by the public list of ${model.contractPath ?? "the component contract"}. No signatures or data types are published. This is not an interface.`}
+    </Muted>
   </>;
 }
 
@@ -37,30 +45,123 @@ function InterfaceNotice({ model }: { model: ComponentModel }) {
   return <p className="di-muted" role="status" data-interface-state={model.interfaceState}>{model.interfaceNotice}</p>;
 }
 
-export function ComponentPanel({ model, onSelect, onSelectInterface }: InterfaceSelectProps & { model: ComponentModel }) {
+function ProvidedInterfaceDisclosures({ details }: { details: readonly InterfaceModel[] }) {
+  if (details.length === 0) return null;
+  return <div className="di-disclosures">
+    {details.map(iface => (
+      <details key={iface.declared.id} className="di-disclosure">
+        <summary>
+          {iface.name}: signatures ({iface.operations.length}) &amp; data types ({iface.dataTypes.length})
+        </summary>
+        {iface.operations.length > 0 ? (
+          <ul className="di-rows">
+            {iface.operations.map(entry => (
+              <li key={entry.operation.id} className="di-row">
+                <code className="di-signature">{entry.line}</code>
+                {entry.signed ? null : <span className="di-muted">No signature published.</span>}
+              </li>
+            ))}
+          </ul>
+        ) : <Muted>No operations published.</Muted>}
+        {iface.dataTypes.length > 0 ? (
+          <ul className="di-rows">
+            {iface.dataTypes.map(row => {
+              const members = memberLines(row.type);
+              return (
+                <li key={row.type.id} className="di-row">
+                  <span className="di-chip">{row.type.name}</span>{" "}
+                  <span className="di-muted">{row.type.kind}</span>
+                  {members.length > 0 ? (
+                    <details>
+                      <summary>Members ({members.length})</summary>
+                      <code className="di-signature">{members.join("\n")}</code>
+                    </details>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </details>
+    ))}
+  </div>;
+}
+
+export function ComponentPanel({
+  model, onSelect, onSelectInterface, artifact, review,
+}: InterfaceSelectProps & { model: ComponentModel }) {
+  const resp = model.responsibilities;
+  const totalRespChars = resp ? resp.reduce((sum, line) => sum + line.length, 0) : 0;
+  const hasLongResp = Boolean(resp && (resp.length > 3 || totalRespChars > 240));
+  const shownResp = hasLongResp && resp ? [resp[0]] : resp;
+  const reviewData = artifact !== "target" && review?.data?.verification_evidence_present ? review.data : null;
   return <>
-    <Declared title="Responsibility" lines={model.responsibilities} none="None declared" />
-    <Declared title="Forbidden responsibilities" lines={model.forbiddenResponsibilities} none="None declared" />
-    <Section title="Component ID">
-      <p className="di-mono">{model.componentId}</p>
-      <p className="di-mono di-path">{model.contractPath ?? "No contract path published"}</p>
+    <Section title="Purpose">
+      {shownResp === null ? <Muted>Not published.</Muted>
+        : shownResp.length ? <TextList lines={shownResp} /> : <Muted>None declared</Muted>}
+      <details className="di-disclosure">
+        <summary>{hasLongResp ? `All responsibilities (${resp?.length ?? 0}), forbidden boundaries & identity` : "Forbidden boundaries & component identity"}</summary>
+        {hasLongResp && resp ? <TextList lines={resp} /> : null}
+        <h4 className="di-sublabel">Forbidden responsibilities</h4>
+        {model.forbiddenResponsibilities === null ? <Muted>Not published.</Muted>
+          : model.forbiddenResponsibilities.length ? <TextList lines={model.forbiddenResponsibilities} /> : <Muted>None declared</Muted>}
+        <h4 className="di-sublabel">Component ID</h4>
+        <p className="di-mono">{model.componentId}</p>
+        <p className="di-mono di-path">{model.contractPath ?? "No contract path published"}</p>
+      </details>
     </Section>
-    <Section title="Provided public operations"><Operations model={model} /></Section>
-    {model.interfaceNotice !== null ? <Section title="Interfaces"><InterfaceNotice model={model} /></Section> : null}
-    {model.providedInterfaces.length ? <Section title="Provided interfaces">
-      <InterfaceRows rows={model.providedInterfaces} onSelectInterface={onSelectInterface} />
-    </Section> : null}
-    {model.requiredInterfaces.length ? <Section title="Required interfaces">
-      <InterfaceRows rows={model.requiredInterfaces} onSelectInterface={onSelectInterface} />
-    </Section> : null}
-    <Section title="Required providers">
+    <Section title="Provided interfaces">
+      {model.providedInterfaces.length ? (
+        <>
+          <InterfaceRows rows={model.providedInterfaces} onSelectInterface={onSelectInterface} />
+          <ProvidedInterfaceDisclosures details={model.providedInterfaceDetails} />
+        </>
+      ) : model.interfaceNotice !== null ? <InterfaceNotice model={model} /> : <Muted>No interfaces published.</Muted>}
+      {model.operations.length > 0 ? (
+        <details className="di-disclosure">
+          <summary>Raw flat bindings ({model.operations.length})</summary>
+          <Operations model={model} />
+        </details>
+      ) : null}
+    </Section>
+    <Section title="Consumer components">
+      <LinkRows links={model.consumers} onSelect={onSelect} empty="No declared consumers." />
+    </Section>
+    <Section title="Required dependencies">
+      {model.requiredInterfaces.length ? (
+        <InterfaceRows rows={model.requiredInterfaces} onSelectInterface={onSelectInterface} />
+      ) : null}
       <LinkRows links={model.providers} onSelect={onSelect} empty="No declared dependencies." />
       <OutsideView count={model.providersOutsideView} />
     </Section>
-    <Section title="Consumers">
-      <LinkRows links={model.consumers} onSelect={onSelect} empty="No declared consumers." />
-    </Section>
-    <Muted>Observed usage: not measured. A Target has no source verification.</Muted>
+    {reviewData ? (
+      <Section title="Relevant verification findings">
+        {reviewData.component_boundary ? (
+          <Muted>
+            Boundary: {reviewData.component_boundary.inbound_grants} inbound grants ·{" "}
+            {reviewData.component_boundary.outbound_grants} outbound grants ·{" "}
+            {reviewData.component_boundary.cross_component_relationships ?? "not measured"} cross-component relationships
+          </Muted>
+        ) : null}
+        {reviewData.findings.length === 0 ? <Muted>No Eval findings for this component.</Muted> : (
+          <ul className="di-rows">
+            {reviewData.findings.map((finding, idx) => (
+              <li key={finding.id ?? `${finding.rule}:${idx}`} className="di-row">
+                <strong>{finding.id ?? "finding"}</strong> · <code>{finding.rule}</code>
+                <small className="di-note">{finding.cause}</small>
+                {finding.observed_binding ? <code className="di-mono">{finding.observed_binding}</code> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    ) : artifact === "target" ? (
+      <Muted>Observed usage: not measured. A Target has no source verification.</Muted>
+    ) : (
+      <Section title="Relevant verification findings">
+        <Muted>{review?.status === "loading" ? "Loading verification findings…" : "No verification findings loaded."}</Muted>
+      </Section>
+    )}
   </>;
 }
 

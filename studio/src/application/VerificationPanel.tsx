@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchSearch } from "../api/studio-api.js";
+import type { ReviewLocation } from "../model/review-model.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { selectFindings, shownStatus, type VerdictWord } from "../model/verification-model.js";
 import type { VerificationState } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
+import { Source } from "../inspector/index.js";
+import { GroupedFindings } from "./GroupedFindings.js";
 
 const WORDS: readonly VerdictWord[] = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"];
 const label = (word: VerdictWord) => word.replace("_", " ");
@@ -18,14 +21,13 @@ function Target({ name, element, onGo }: { name: string; element: string | null;
   return element ? <button type="button" onClick={() => onGo(element)}>{name}</button> : <span>{name}</span>;
 }
 
-// Which section a verdict filter keeps: a finding is a proven violation (FAIL); a gap or an undecided rule is UNKNOWN;
-// a premise belongs to a rule that passed under it.
 const SECTIONS = {
   findings: ["FAIL"], unknown: ["UNKNOWN"], gaps: ["UNKNOWN"], premises: ["PASS", "CONDITIONAL_PASS"],
 } as const;
 
-// The published verification of the stored snapshot. The view reads it and decides nothing: counts, rows and words
-// are the ones of the core. `useWorkspace` owns the single verification fetch for the active snapshot.
+const MIN_DRAWER_HEIGHT = 96;
+const MAX_DRAWER_RATIO = 0.7;
+
 export function VerificationPanel({
   available,
   verification: state,
@@ -38,20 +40,29 @@ export function VerificationPanel({
   onSelect,
   onOpen,
   onDependency,
+  onActivateRelationship,
 }: {
-  // The revision of the Contract on disk, and whether the scan of a saved edit runs: the result is then historical.
   loadedRevision: string | null; rescanning: boolean;
   available: boolean; verification: VerificationState;
   open: boolean; onOpenChange(open: boolean): void;
   verdict: VerdictWord | ""; onVerdictChange(verdict: VerdictWord | ""): void;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
-  // Select the drawn dependency between two snapshot elements; false when this scope does not draw it.
   onDependency(source: string, target: string): boolean;
+  onActivateRelationship?(input: {
+    consumer: string | null;
+    provider: string | null;
+    sourceElement?: string | null;
+    targetElement?: string | null;
+    location?: ReviewLocation | null;
+  }): void;
 }) {
   const { head, rows, nextCursor, previous, error, loadMore, retry } = state;
   const [rule, setRule] = useState("");
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
+  const [panelHeight, setPanelHeight] = useState<number | null>(null);
+  const dragStartRef = useRef<{ y: number; height: number } | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
   const findings = useMemo(() => shown("findings")
@@ -65,6 +76,31 @@ export function VerificationPanel({
   const components = useMemo(() => [...new Set(rows.findings.flatMap(row =>
     [row.source_component, row.target_component].flatMap(id => id === null ? [] : [id])))].sort(), [rows.findings]);
 
+  function maxDrawerHeight(): number {
+    return typeof window !== "undefined" ? Math.max(240, Math.round(window.innerHeight * MAX_DRAWER_RATIO)) : 640;
+  }
+
+  function clampHeight(next: number): number {
+    return Math.max(MIN_DRAWER_HEIGHT, Math.min(maxDrawerHeight(), Math.round(next)));
+  }
+
+  function beginResize(startY: number) {
+    const current = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 168;
+    dragStartRef.current = { y: startY, height: current };
+    const onMove = (event: PointerEvent) => {
+      if (!dragStartRef.current) return;
+      const delta = dragStartRef.current.y - event.clientY;
+      setPanelHeight(clampHeight(dragStartRef.current.height + delta));
+    };
+    const onUp = () => {
+      dragStartRef.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
   function go(id: string, scope: boolean) {
     setLookup(null);
     void fetchSearch({ id, limit: 1 }).then(page => {
@@ -76,8 +112,6 @@ export function VerificationPanel({
   }
 
   const verification = head?.verification ?? null;
-  // Drain paginated verification rows while the panel is open until all evaluated rules are loaded,
-  // so clicking a verdict filter (e.g. FAIL) never shows an empty rule list when page 0 only held 1 rule.
   const expectedRules = verification
     ? verification.evaluated_rules_count
       ?? (verification.counts.PASS + verification.counts.CONDITIONAL_PASS + verification.counts.UNKNOWN + verification.counts.FAIL)
@@ -92,8 +126,7 @@ export function VerificationPanel({
     setRequestedCursor(nextCursor);
     loadMore();
   }, [open, nextCursor, error, rows.rules.length, expectedRules, requestedCursor, loadMore]);
-  // The revision that this run evaluated, as its own frame names it (`revision.contract_revision`). No revision is calculated here. A result of an older
-  // revision, or one that waits for the scan of a saved edit, is historical at once: nothing is evaluated here.
+
   const evaluated = verification?.revision.contract_revision ?? null;
   const outdated = rescanning || (loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated);
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
@@ -108,10 +141,50 @@ export function VerificationPanel({
     head.freshness_reason ?? null,
     head.action ?? null,
   ].filter(Boolean).join(" · ") : "";
+
   return <details id="verification" className="verification-drawer" hidden={!available} open={open}
+    onKeyDown={event => {
+      if (event.key === "Escape" && open) {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenChange(false);
+      }
+    }}
     onToggle={event => onOpenChange(event.currentTarget.open)}>
-    <summary>Verification details</summary>
-    <div className="verification-panel">
+    <summary className="verification-drawer-summary">
+      <span>Verification details</span>
+      {open ? (
+        <button type="button" id="verification-close" className="verification-close-btn"
+          aria-label="Close verification panel"
+          onClick={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenChange(false);
+          }}>Close</button>
+      ) : null}
+    </summary>
+    {open ? (
+      <div className="verification-resize-handle" role="separator" aria-orientation="horizontal"
+        aria-label="Resize verification panel" aria-valuemin={MIN_DRAWER_HEIGHT}
+        aria-valuemax={maxDrawerHeight()} aria-valuenow={panelHeight ?? 168} tabIndex={0}
+        onPointerDown={event => {
+          event.preventDefault();
+          beginResize(event.clientY);
+        }}
+        onKeyDown={event => {
+          const step = event.shiftKey ? 48 : 20;
+          const current = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 168;
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setPanelHeight(clampHeight(current + step));
+          } else if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setPanelHeight(clampHeight(current - step));
+          }
+        }} />
+    ) : null}
+    <div ref={panelRef} className="verification-panel"
+      style={panelHeight !== null ? { height: `${panelHeight}px` } : undefined}>
       {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={head.freshness}>
         {KIND_TEXT[shownKind]}{head.freshness !== "fresh" ? ` · ${head.freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
       </p> : null}
@@ -162,6 +235,12 @@ export function VerificationPanel({
           </select></label>
         </div>
         {lookup ? <p role="alert">{lookup}</p> : null}
+        {shown("findings") && verification.findings_count > 0 ? (
+          <GroupedFindings open={open} available={available}
+            snapshot={head ? verification.revision.contract_revision ?? verification.scope : null}
+            rule={rule} component={component}
+            onActivateFinding={input => onActivateRelationship?.(input)} />
+        ) : null}
         <section aria-label="Rules">
           <h3>Rules and their verdicts</h3>
           <ul id="verification-rules">{rows.rules.filter(row =>
@@ -182,8 +261,22 @@ export function VerificationPanel({
         </section>
         <section aria-label="Findings" hidden={!shown("findings")}>
           <h3>Proven violations</h3>
-          {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map(row =>
-            <li key={row.id ?? `${row.rule}:${row.source}:${row.target}`} data-rule={row.rule}>
+          {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map(row => {
+            const activate = () => {
+              if (onActivateRelationship) {
+                onActivateRelationship({
+                  consumer: row.source_component,
+                  provider: row.target_component,
+                  sourceElement: row.source_element,
+                  targetElement: row.target_element,
+                  location: row.locations[0] ?? null,
+                });
+              } else if (row.source_element && row.target_element) {
+                setLookup(onDependency(row.source_element, row.target_element)
+                  ? null : "This dependency is not drawn in the scope that is open.");
+              }
+            };
+            return <li key={row.id ?? `${row.rule}:${row.source}:${row.target}`} data-rule={row.rule}>
               <details><summary>{row.rule}: {row.cause}</summary>
                 <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
                 <p>Rationale: {head?.rationales[row.rule] ?? "none published for this rule"}</p>
@@ -193,15 +286,25 @@ export function VerificationPanel({
               {row.source_component ? <Target name={row.source_component} element={row.source_element} onGo={id => go(id, true)} /> : null}
               {row.target_component ? <> → <Target name={row.target_component} element={row.target_element} onGo={id => go(id, true)} /></> : null}
               {row.source_element && row.target_element ? <button type="button"
-                onClick={() => setLookup(onDependency(row.source_element!, row.target_element!)
-                  ? null : "This dependency is not drawn in the scope that is open.")}>Dependency</button> : null}
+                aria-label={`Highlight dependency ${row.source_component ?? row.source_element} to ${row.target_component ?? row.target_element}`}
+                onClick={activate}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    activate();
+                  }
+                }}>Dependency</button> : null}
               {row.source_module_element
                 ? <button type="button" onClick={() => go(row.source_module_element!, false)}>Source {row.source}</button>
                 : <span>Source {row.source}</span>}
               {row.locations.length
-                ? row.locations.map(place => <small key={`${place.path}:${place.line}`}> {place.path}:{place.line}</small>)
+                ? row.locations.map(place => (
+                  <Source key={`${place.path}:${place.line}`} path={place.path} line={place.line}
+                    label={`${place.path}:${place.line}`} />
+                ))
                 : <small> site not published</small>}
-            </li>)}</ul>}
+            </li>;
+          })}</ul>}
         </section>
         <section aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>

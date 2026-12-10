@@ -1,6 +1,45 @@
-import type { EdgeBundle, FacetId } from "../workspace/contracts.js";
+import type { EdgeBundle, FacetId, RelationshipContext } from "../workspace/contracts.js";
 import { facets } from "../workspace/workspace-state.js";
 import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
+
+function ownerComponentId(id: string, entries: ReadonlyMap<string, StudioItem>): string | null {
+  const seen = new Set<string>();
+  let current = entries.get(id);
+  while (current && !seen.has(current.id)) {
+    if (current.kind === "component" || current.kind === "part") return current.id;
+    seen.add(current.id);
+    current = current.parent ? entries.get(current.parent) : undefined;
+  }
+  return id.startsWith("component:") || id.startsWith("part:") ? id : null;
+}
+
+function componentKey(item: StudioItem): string {
+  if (item.id.startsWith("component:")) return item.id.slice("component:".length);
+  if (item.id.startsWith("part:")) return item.id.slice("part:".length);
+  return item.name;
+}
+
+export function bundleMatchesContext(
+  bundle: EdgeBundle,
+  context: RelationshipContext,
+  entries: ReadonlyMap<string, StudioItem>,
+): boolean {
+  if (bundle.source.id === context.sourceId && bundle.target.id === context.targetId) return true;
+  if (
+    context.sourceComponentId &&
+    context.targetComponentId &&
+    ownerComponentId(bundle.source.id, entries) === context.sourceComponentId &&
+    ownerComponentId(bundle.target.id, entries) === context.targetComponentId
+  ) {
+    return true;
+  }
+  return (
+    Boolean(context.consumer) &&
+    Boolean(context.provider) &&
+    componentKey(bundle.source) === context.consumer &&
+    componentKey(bundle.target) === context.provider
+  );
+}
 
 type DrawnRelation = MapEdge & { target: string };
 

@@ -42,6 +42,19 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
     return () => { active = false; };
   }, [request]);
   const listed = mapEdges?.length ? mapEdges : edges;
+  const partialOrUnresolvedCalls = kind === "call"
+    ? listed.filter(e => e.resolution === "partially_resolved" || e.resolution === "unresolved" || e.resolution === "unknown" || e.target === null)
+    : [];
+  const knownCallTargets = kind === "call"
+    ? listed.filter(e => e.target !== null && (e.resolution === "resolved" || e.resolution === "partially_resolved" || e.resolution === "local"))
+    : [];
+  const unresolvedCallSitesCount = kind === "call"
+    ? listed.reduce((total, e) => {
+      if (e.target === null || e.resolution === "unresolved" || e.resolution === "unknown") return total + (e.count ?? 1);
+      if (e.resolution === "partially_resolved") return total + Math.max(1, (e.count ?? 1) - 1);
+      return total;
+    }, 0)
+    : 0;
   const state = sectionState({ loaded: onMap || loaded, loading, failed: error !== null, count: listed.length,
     hasMore: cursor !== null, complete: coverage?.complete === true && coverage.truncated !== true,
     reason: artifact === "target" && kind !== "requires" && kind !== "interface" ? "Target has no source verification." :
@@ -52,7 +65,13 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
     const id = direction === "in" ? edge.source : edge.target;
     const name = (direction === "in" ? (edge.source_display_name ?? edge.source_name) : (edge.target_display_name ?? edge.target_name)) ?? id;
     return <>
-      {id && name && <button onClick={() => onOpenRelated(id, name)}>Select {name}</button>}
+      {id && name && <button type="button" onClick={() => onOpenRelated(id, name)}>Select {name}</button>}
+      {kind === "call" && edge.resolution === "partially_resolved" && (
+        <div className="inspector-muted">
+          Known resolved target: {edge.target_display_name ?? edge.target_name ?? edge.target ?? "none"}
+          {edge.candidate_count != null ? ` · Unresolved/candidate sites: ${edge.candidate_count}` : " · Contains unresolved sites"}
+        </div>
+      )}
       {kind === "call" && direction === "out" && edge.reason && <div className="inspector-muted">{edge.reason}</div>}
       {kind === "call" && direction === "in" && <>
         <CallSites edge={edge} missing="Caller location is not published." />
@@ -64,8 +83,19 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
   return <details open={initiallyOpen} onToggle={event => {
     if (event.currentTarget.open && !onMap && (declared || observed) && !loaded && !loading && !error) load();
   }}>
-    <summary>{title}{listed.length > 0 && ` (${listed.length.toLocaleString()} ${onMap ? "on this map" : "loaded"})`}</summary>
+    <summary>{title}{listed.length > 0 && ` (${listed.length.toLocaleString()} ${onMap ? "drawn on map" : "loaded"})`}</summary>
     <p className="inspector-muted">{state.label}{state.reason && `: ${state.reason}`}</p>
+    {kind === "call" && partialOrUnresolvedCalls.length > 0 && (
+      <div className="inspector-call-split" role="region" aria-label="Known targets vs unresolved call sites">
+        <p className="inspector-muted">
+          Known resolved targets ({knownCallTargets.length.toLocaleString()}):{" "}
+          {knownCallTargets.length > 0
+            ? knownCallTargets.map(e => e.target_display_name ?? e.target_name ?? e.target).filter(Boolean).slice(0, 6).join(", ")
+            : "none"}
+        </p>
+        <p className="inspector-muted">Unresolved sites: {unresolvedCallSitesCount.toLocaleString()} sites</p>
+      </div>
+    )}
     {loading && <p>Loading…</p>}
     {groupConnections(listed).map(group => <ConnectionGroup key={group.id}
       title={`${direction === "in" ? "Incoming" : "Outgoing"} ${group.label} × ${group.count.toLocaleString()} · ${group.resolution}`}

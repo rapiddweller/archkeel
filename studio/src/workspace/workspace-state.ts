@@ -1,5 +1,5 @@
 import type { ArtifactKind, DeclaredEntity, MapEdge, MapResponse, RelationKind, StudioItem } from "../model/studio-model.js";
-import type { EdgeBundle, FacetId, Workspace } from "./contracts.js";
+import type { EdgeBundle, FacetId, RelationshipContext, Workspace } from "./contracts.js";
 import type { UmlView } from "../design-model/contracts.js";
 
 export const system: StudioItem = { id: "system", name: "System", kind: "system" };
@@ -61,6 +61,7 @@ interface ScopeState {
   interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  relationshipContext: RelationshipContext | null;
   /** A declared UML entity of the contract. It is no published map element, so it has its own slot in the one selection. */
   entity: DeclaredEntity | null;
   /** The item to select when the requested scope has loaded: the owner of a search result opens first. */
@@ -87,7 +88,7 @@ export function initialScope(): ScopeState {
   return {
     request: 0, target: system, scope: [system], response: null,
     view: "system", requestedView: "system",
-    status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, entity: null,
+    status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
     after: null, lookup: 0, reveal: null, back: null, revealError: null,
   };
 }
@@ -125,6 +126,7 @@ export function finishScope(
     interfaceId: state.preserveSelection && state.after === null ? state.interfaceId : null,
     edge: state.preserveSelection && state.after === null ? state.edge : null,
     bundle: state.preserveSelection && state.after === null ? state.bundle : null,
+    relationshipContext: state.preserveSelection && state.after === null ? state.relationshipContext : null,
     entity: state.preserveSelection && state.after === null ? state.entity : null,
     error: null,
     after: null, reveal: null, back: null, revealError: null, preserveSelection: false,
@@ -134,7 +136,7 @@ export function finishScope(
 // A new choice replaces the selection and drops everything that belonged to the previous one.
 export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
   return {
-    ...state, selection, interfaceId: null, edge: null, bundle: null, entity: null,
+    ...state, selection, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
     lookup: state.lookup + 1, reveal: null, revealError: null, ...patch,
   };
 }
@@ -166,4 +168,35 @@ export function failReveal(state: ScopeState, reveal: Reveal, text: string): Sco
 
 export function failScope(state: ScopeState, request: number, error: string): ScopeState {
   return request === state.request ? { ...state, status: "error", error } : state;
+}
+
+export function readyScopeState(
+  previous: ScopeState,
+  request: number,
+  owner: StudioItem,
+  chain: readonly StudioItem[],
+  response?: MapResponse,
+): ScopeState {
+  if (previous.request !== request) return previous;
+  const keep = previous.preserveSelection && previous.after === null;
+  return {
+    ...previous,
+    target: owner,
+    scope: chain.length ? chain : [owner],
+    ...(response ? { response } : {}),
+    view: previous.requestedView,
+    status: "ready",
+    selection: previous.after ?? (previous.preserveSelection ? previous.selection : null),
+    interfaceId: keep ? previous.interfaceId : null,
+    edge: keep ? previous.edge : null,
+    bundle: keep ? previous.bundle : null,
+    relationshipContext: keep ? previous.relationshipContext : null,
+    entity: keep ? previous.entity : null,
+    error: null,
+    after: null,
+    reveal: null,
+    back: null,
+    revealError: null,
+    preserveSelection: false,
+  };
 }

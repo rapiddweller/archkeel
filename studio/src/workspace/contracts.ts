@@ -1,7 +1,8 @@
 import type { fetchVerification } from "../api/studio-api.js";
 import type { DesignScope, UmlView } from "../design-model/contracts.js";
+import type { ReviewResponse } from "../model/review-model.js";
 import type {
-  ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationOrigin, StudioItem,
+  ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationKind, RelationOrigin, StudioItem,
 } from "../model/studio-model.js";
 
 type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
@@ -28,6 +29,28 @@ export interface ArchitectureTree {
 // One facet selects published relation kinds. It never computes a relation.
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces";
 export type StudioMode = "explore" | "design";
+export type NeighborFocus = "all" | "both" | "in" | "out";
+
+// Addressable directional relationship identity preserved across Explore facets, Design, and Verification.
+export interface RelationshipContext {
+  readonly sourceId: string;
+  readonly targetId: string | null;
+  readonly sourceComponentId: string | null;
+  readonly targetComponentId: string | null;
+  readonly consumer: string;
+  readonly provider: string;
+  readonly relationId?: string | null;
+  readonly kind?: RelationKind | null;
+  readonly scopeId?: string | null;
+}
+
+export interface ReviewState {
+  readonly status: "idle" | "loading" | "ready" | "error";
+  readonly data: ReviewResponse | null;
+  readonly error: string | null;
+  loadMore(): void;
+  retry(): void;
+}
 
 // A bundle draws many published relations as one line between two groups. It never replaces them:
 // `relations` holds the published edges unchanged, so the Inspector can show each one with its evidence.
@@ -97,6 +120,10 @@ export interface Workspace {
   interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  /** Directional published relationship identity preserved across view and mode switches. */
+  relationshipContext: RelationshipContext | null;
+  neighborFocus: NeighborFocus;
+  review: ReviewState;
   /** A declared UML entity. It shares the one selection slot with `selection`, `edge` and `bundle`. */
   entity: DeclaredEntity | null;
   design: DesignData;
@@ -113,6 +140,7 @@ export interface Workspace {
   showResult(item: StudioItem): void;
   up(index: number): void;
   setFacet(facet: FacetId): void;
+  setNeighborFocus(focus: NeighborFocus): void;
   setView(view: UmlView): void;
   setMode(mode: StudioMode): void;
   select(item: StudioItem | null): void;
@@ -129,6 +157,7 @@ export interface Workspace {
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
+  selectRelationship(context: RelationshipContext | null): void;
   selectEntity(entity: DeclaredEntity | null): void;
   retry(): void;
   retryTree(): void;
@@ -143,6 +172,8 @@ export interface WhiteboardProps {
   /** The selected relation. The Whiteboard marks its line and holds no copy of it. */
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  relationshipContext?: RelationshipContext | null;
+  neighborFocus?: NeighborFocus;
   entity: DeclaredEntity | null;
   onSelect(item: StudioItem | null): void;
   onSelectEntity(entity: DeclaredEntity | null): void;
@@ -152,6 +183,7 @@ export interface WhiteboardProps {
   positions: CardPositions;
   onMove(page: string, card: string, point: Point): void;
   viewport?: { x: number; y: number; zoom: number } | null;
+  viewportRestoreKey?: number;
   onViewportChange?(viewport: { x: number; y: number; zoom: number }): void;
 }
 
@@ -160,6 +192,8 @@ export interface InspectorProps {
   item: StudioItem | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  relationshipContext?: RelationshipContext | null;
+  review?: ReviewState;
   entity: DeclaredEntity | null;
   artifact: ArtifactKind;
   response: MapResponse;

@@ -1,0 +1,284 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Browser E2E tests for #2532 D3/D4/Target-disclosure review usability."""
+
+from __future__ import annotations
+
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+from explorer_support import browser
+from studio_dataset import READY, open_studio, publish, studio
+from test_explorer_review_query import node, scan_repo
+from test_studio_review_comparison_browser import write_review_repo
+
+from archkeel.cli import core_target
+from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer_store import SnapshotIdentity
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
+
+def test_studio_io_boundary_packages_neighbors_and_component_inspector(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo_io"
+    write_review_repo(root)
+    snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    server = _ExplorerServer(snap, root, 0, fingerprint=fp, core=lambda: release_core)
+    with (
+        server,
+        ThreadPoolExecutor() as pool,
+        browser(tmp_path / "chrome", width=1440, height=1000) as page,
+    ):
+        running = pool.submit(server.serve_forever)
+        try:
+            page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+            page.wait(READY, timeout=30)
+            io_btn = '[data-id="component:io"] .ak-wb-card-button'
+            app_btn = '[data-id="component:app"] .ak-wb-card-button'
+            page.wait(f"document.querySelector({json.dumps(app_btn)}) !== null", timeout=15)
+            page.evaluate(
+                f"document.querySelector({json.dumps(app_btn)})"
+                ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
+            )
+            page.wait(f"document.querySelector({json.dumps(io_btn)}) !== null", timeout=15)
+
+            # D3: IO boundary grants + neighbor focus filter + unit-labeled counts.
+            page.evaluate(f"document.querySelector({json.dumps(io_btn)}).click()")
+            page.wait(
+                "document.querySelector('#selection-details"
+                ' [data-review-section="boundary"]\') !== null',
+                timeout=15,
+            )
+            boundary_text = page.evaluate(
+                "document.querySelector('#selection-details"
+                ' [data-review-section="boundary"]\').innerText'
+            )
+            assert "Inbound grants" in boundary_text and "1 declared grants" in boundary_text
+            assert "Declared (0)" not in boundary_text
+
+            page.evaluate("document.querySelector('#map-facets [data-facet=\"imports\"]').click()")
+            page.evaluate(
+                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"in\"]').click()"
+            )
+            page.wait("document.querySelectorAll('.ak-wb-edge-inbound').length >= 1", timeout=10)
+            assert page.evaluate("document.querySelectorAll('.ak-wb-edge-outbound').length") == 0
+            page_count = page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
+            assert "drawn relationships" in page_count and "underlying sites" in page_count
+
+            # D3: Drill into IO and expand existing package/directory without new components.
+            page.evaluate(
+                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"all\"]').click()"
+            )
+            page.evaluate(
+                f"document.querySelector({json.dumps(io_btn)})"
+                ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
+            )
+            page.wait(
+                "document.querySelector('#scope-breadcrumbs')"
+                ".innerText.toLowerCase().includes('io')",
+                timeout=15,
+            )
+            if page.evaluate("document.querySelector('.ak-wb-expand') !== null"):
+                page.evaluate("document.querySelector('.ak-wb-expand').click()")
+                page.wait(READY, timeout=15)
+
+            # Return to app scope and switch to Design -> Component Inspector on IO.
+            page.evaluate(
+                "[...document.querySelectorAll('#scope-breadcrumbs button')]"
+                ".find(b => b.textContent.trim().toLowerCase() === 'app').click()"
+            )
+            page.wait(f"document.querySelector({json.dumps(io_btn)}) !== null", timeout=15)
+
+            # D4: Section order + NO contradictory "No signatures or data types" text on IO!
+            page.evaluate("document.getElementById('mode-design').click()")
+            page.wait("document.getElementById('mode-design').ariaPressed === 'true'", timeout=15)
+            io_card = '[data-id="component-card:component:io"]'
+            page.wait(f"document.querySelector({json.dumps(io_card)}) !== null", timeout=15)
+            page.evaluate(f"document.querySelector({json.dumps(io_card)}).click()")
+            page.wait(
+                "document.querySelector('#selection-details .di-section') !== null", timeout=15
+            )
+            sections = page.evaluate(
+                "[...document.querySelectorAll('#selection-details .di-section > .di-label')]"
+                ".map(el => el.textContent.trim().toLowerCase())"
+            )
+            assert sections[:4] == [
+                "purpose",
+                "provided interfaces",
+                "consumer components",
+                "required dependencies",
+            ], sections
+            assert "relevant verification findings" in sections
+            has_raw_details = page.evaluate(
+                "[...document.querySelectorAll('#selection-details details')]"
+                ".some(d => d.textContent.includes('Raw flat bindings'))"
+            )
+            di_text = page.evaluate("document.querySelector('#selection-details').textContent")
+            assert (
+                "No signatures or data types are published. This is not an interface."
+                not in di_text
+            )
+            assert has_raw_details is True
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+def test_studio_partial_call_list_and_target_missing_verification_disclosure(
+    tmp_path: Path, release_core: Path
+) -> None:
+    # Part 1: Partially resolved call list separates known targets from unresolved sites.
+    topo = {
+        "version": 1,
+        "system_parts": [],
+        "layers": [],
+        "components": [
+            {"id": "caller", "name": "caller", "parent": None, "layer": None},
+            {"id": "callee", "name": "callee", "parent": None, "layer": None},
+        ],
+        "requires": [],
+        "interfaces": [],
+        "modules": [
+            {
+                "id": "module:app.caller",
+                "name": "app.caller",
+                "component": "caller",
+                "path": "src/caller.py",
+            },
+            {
+                "id": "module:app.callee",
+                "name": "app.callee",
+                "component": "callee",
+                "path": "src/callee.py",
+            },
+        ],
+        "edges": [],
+        "explorer": [
+            {
+                "part": None,
+                "language": "python",
+                "files": [],
+                "symbols": [
+                    {
+                        "id": "callee_fn",
+                        "name": "app.callee.fn",
+                        "kind": "function",
+                        "module": "app.callee",
+                        "visibility": "public",
+                    }
+                ],
+                "calls": [
+                    {
+                        "id": "CALL-partial",
+                        "source_module": "app.caller",
+                        "target_definition_id": "callee_fn",
+                        "targets": ["app.callee.fn"],
+                        "expression": "fn()",
+                        "status": "partially_resolved",
+                        "count": 3,
+                        "candidate_count": 2,
+                        "evidence_ids": ["EVD-1"],
+                    }
+                ],
+                "imports": [],
+            }
+        ],
+        "locations": {"EVD-1": {"path": "src/caller.py", "line": 4}},
+    }
+    snap = publish(tmp_path, topo)
+    with studio(tmp_path, snap) as (page, url):
+        open_studio(page, url)
+        caller_btn = '[data-id="component:caller"] .ak-wb-card-button'
+        mod_btn = '[data-id="module:app.caller"] .ak-wb-card-button'
+        page.wait(f"document.querySelector({json.dumps(caller_btn)}) !== null", timeout=15)
+        page.evaluate(
+            f"document.querySelector({json.dumps(caller_btn)})"
+            ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
+        )
+        page.wait(f"document.querySelector({json.dumps(mod_btn)}) !== null", timeout=10)
+        page.evaluate(f"document.querySelector({json.dumps(mod_btn)}).click()")
+        page.wait("document.querySelector('#selection-details') !== null", timeout=10)
+        page.evaluate(
+            "[...document.querySelectorAll('#selection-details summary')]"
+            ".find(s => s.textContent.includes('Observed calls')).click()"
+        )
+        split_sel = "#selection-details details[open] .inspector-call-split"
+        page.wait(f"document.querySelector({json.dumps(split_sel)}) !== null", timeout=10)
+        split_text = page.evaluate(f"document.querySelector({json.dumps(split_sel)}).innerText")
+        assert "Known resolved targets" in split_text
+        assert "Unresolved sites:" in split_text
+
+    # Part 2: Target mode discloses missing verification without PASS/FAIL/UNKNOWN/findings.
+    target_root = tmp_path / "target_repo"
+    (target_root / "provider").mkdir(parents=True)
+    (target_root / "consumer").mkdir(parents=True)
+    (target_root / ".archkeel.json").write_text(json.dumps(node("app")), encoding="utf-8")
+    (target_root / "provider" / ".archkeel.json").write_text(
+        json.dumps(
+            node(
+                "provider",
+                provides=[
+                    {
+                        "id": "api",
+                        "operations": [
+                            {"name": "fetch", "binding": "app.provider:fetch"},
+                            {
+                                "name": "future",
+                                "binding": "app.provider:future",
+                                "lifecycle": "planned",
+                            },
+                        ],
+                    }
+                ],
+            )
+        ),
+        encoding="utf-8",
+    )
+    (target_root / "consumer" / ".archkeel.json").write_text(
+        json.dumps(
+            node(
+                "consumer",
+                requires=[
+                    {"component": "provider", "rationale": "Use API.", "through": ["api.fetch"]}
+                ],
+            )
+        ),
+        encoding="utf-8",
+    )
+    contract = core_target.read_contract(target_root.resolve(), release_core)
+    t_snap = tmp_path / "target.sqlite3"
+    core_target.publish_target(
+        t_snap, target_root, SnapshotIdentity(contract.revision.digest, "p", "target"), contract
+    )
+    t_server = _ExplorerServer(t_snap, target_root, 0)
+    with (
+        t_server,
+        ThreadPoolExecutor() as pool,
+        browser(tmp_path / "target_chrome", width=1440, height=900) as page,
+    ):
+        running = pool.submit(t_server.serve_forever)
+        try:
+            page.send("Page.navigate", url=f"http://127.0.0.1:{t_server.server_port}/")
+            page.wait(READY, timeout=30)
+            page.wait(
+                "document.querySelectorAll('.ak-uml-stage .react-flow__edge').length >= 1",
+                timeout=15,
+            )
+            page.evaluate("document.querySelector('.ak-uml-stage .react-flow__edge').focus()")
+            page.press("Enter")
+            page.wait(
+                "document.querySelector('[data-missing-verification=\"true\"]') !== null",
+                timeout=15,
+            )
+            body = page.evaluate("document.body.innerText")
+            assert "Target snapshot holds declared contract intent without a source scan" in body
+            assert not re.search(r"\b(?:PASS|FAIL|UNKNOWN)\b|coverage|findings|windows", body, re.I)
+        finally:
+            t_server.shutdown()
+            running.result(timeout=5)

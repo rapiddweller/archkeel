@@ -7,15 +7,21 @@ import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
 import { classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
 import { Relations } from "./Relations.js";
+import { RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
 import { Source } from "./Source.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
+export { RelationshipReview, Source };
+
 export function Inspector({
-  item, edge, bundle, entity, artifact, response, backTo, revealError, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
+  item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
+  onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
 }: InspectorProps) {
-  if (!item && !edge && !bundle && !entity) return <aside aria-label="Inspector">Select an item or relation.</aside>;
+  if (!item && !edge && !bundle && !relationshipContext && !entity) {
+    return <aside aria-label="Inspector">Select an item or relation.</aside>;
+  }
   const details = item ? identity(item) : null;
   const source = item?.source || item?.declaration_evidence?.[0]?.reference;
   const callable = item ? isCallable(item) : false;
@@ -26,18 +32,34 @@ export function Inspector({
   const scoped = item && (item.kind === "component" || item.kind === "part" ||
     response.groups.some(group => group.id === item.id));
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
+  const relTitle = bundle
+    ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}`
+    : edge
+      ? `${edge.source_display_name ?? edge.source_name ?? edge.source} → ${edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved"}`
+      : relationshipContext
+        ? `${relationshipContext.consumer || relationshipContext.sourceId} → ${relationshipContext.provider || relationshipContext.targetId || "unresolved"}`
+        : null;
+  const isRelationship = Boolean(bundle || edge || relationshipContext);
   return <aside aria-label="Inspector" className="inspector">
     <header>
-      <strong>{entity ? `«${entity.kind}»` : bundle ? bundle.kind : edge ? edge.kind : item && classifierLabel(item)}</strong>
-      <h2>{entity ? entity.qualified_name : bundle ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}` :
-        edge ? `${edge.source_display_name ?? edge.source_name ?? edge.source} → ${edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved"}` : item?.display_name ?? item?.name}</h2>
+      <strong>
+        {entity ? `«${entity.kind}»`
+          : bundle ? bundle.kind
+          : edge ? edge.kind
+          : relationshipContext ? "relationship"
+          : item && classifierLabel(item)}
+      </strong>
+      <h2>{entity ? entity.qualified_name : relTitle ?? item?.display_name ?? item?.name}</h2>
     </header>
     {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
       <button type="button" onClick={() => onSelectEntity(null)}>Close</button>
       <strong>{entity.qualified_name}</strong>
       <pre>{JSON.stringify(entity, null, 2)}</pre>
-    </aside> : bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> :
-      edge ? <Edge key={`${response.snapshot}:${edge.id}`} edge={edge} origin={edge.origin} /> : item && <div key={`${response.snapshot}:${item.id}`}>
+    </aside> : isRelationship ? <div key={`${response.snapshot}:${relationshipContext?.consumer ?? ""}:${relationshipContext?.provider ?? ""}:${edge?.id ?? ""}`}>
+      {review ? <RelationshipReview review={review} mode="pair" /> : null}
+      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> : null}
+      {!bundle && edge ? <Edge key={`${response.snapshot}:${edge.id}`} edge={edge} origin={edge.origin} /> : null}
+    </div> : item && <div key={`${response.snapshot}:${item.id}`}>
       {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
       {revealError ? <p role="alert">{revealError}</p> : null}
       {callable ? <details open><summary>Operation</summary>
@@ -78,30 +100,36 @@ export function Inspector({
           <p>Owning module: <code>{item.module ?? "not published"}</code></p>
         </> : <Relations item={item} kind="call" direction="in" title="Observed callers" {...relationProps} />}
       </section> : null}
-      {!callable && !typeDefinition ? <details open><summary>Responsibilities</summary>
+      {!callable && !typeDefinition ? <section aria-label="Purpose"><h3>Purpose</h3>
         {item.responsibilities === undefined ? <p className="inspector-muted">Unknown: Responsibilities are not published.</p> :
           item.responsibilities.length ? <ul>{item.responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
-        <h4>Forbidden responsibilities</h4>
-        {item.forbidden_responsibilities === undefined ? <p className="inspector-muted">Unknown: Forbidden responsibilities are not published.</p> :
-          item.forbidden_responsibilities.length ? <ul>{item.forbidden_responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
-      </details> : null}
-      <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={onOpenDefinition} />
-      {(item.kind === "component" || item.kind === "part") && <section><h3>Provided interfaces</h3>
+        <details><summary>Forbidden responsibilities</summary>
+          {item.forbidden_responsibilities === undefined ? <p className="inspector-muted">Unknown: Forbidden responsibilities are not published.</p> :
+            item.forbidden_responsibilities.length ? <ul>{item.forbidden_responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
+        </details>
+      </section> : null}
+      {(item.kind === "component" || item.kind === "part") && <section aria-label="Provided interfaces"><h3>Provided interfaces</h3>
+        <Relations item={item} kind="interface" direction="in" title="Declared interfaces provided" projected={connections?.incoming} {...relationProps} />
         <Surface item={item} />
         {Array.isArray(item.planned) && <Planned names={item.planned} />}
-        <Relations item={item} kind="interface" direction="in" title="Declared interfaces provided" projected={connections?.incoming} {...relationProps} />
       </section>}
-      {!typeDefinition ? <section><h3>Required dependencies</h3>
-        <Relations item={item} kind="requires" direction="out" title="Permitted dependencies" projected={connections?.outgoing} {...relationProps} />
-        <Relations item={item} kind="import" direction="out" title="Observed imports" projected={connections?.outgoing} {...relationProps} />
-        <Relations item={item} kind="call" direction="out" title="Observed calls" projected={connections?.outgoing} {...relationProps} />
-      </section> : null}
-      {!callable && !typeDefinition ? <section><h3>Consumers</h3>
+      {!callable && !typeDefinition ? <section aria-label="Consumer components"><h3>Consumer components</h3>
         <Relations item={item} kind="requires" direction="in" title="Permitted consumers" projected={connections?.incoming} {...relationProps} />
         <Relations item={item} kind="import" direction="in" title="Observed importers" projected={connections?.incoming} {...relationProps} />
         <Relations item={item} kind="call" direction="in" title="Observed callers" projected={connections?.incoming} {...relationProps} />
       </section> : null}
-      {!callable && !typeDefinition ? <details open><summary>Exchanged types</summary>
+      {!typeDefinition ? <section aria-label="Required dependencies"><h3>Required dependencies</h3>
+        <Relations item={item} kind="requires" direction="out" title="Permitted dependencies" projected={connections?.outgoing} {...relationProps} />
+        <Relations item={item} kind="import" direction="out" title="Observed imports" projected={connections?.outgoing} {...relationProps} />
+        <Relations item={item} kind="call" direction="out" title="Observed calls" projected={connections?.outgoing} {...relationProps} />
+      </section> : null}
+      {(item.kind === "component" || item.kind === "part") && review ? (
+        <section aria-label="Relevant verification findings"><h3>Relevant verification findings</h3>
+          <RelationshipReview review={review} mode="component" />
+        </section>
+      ) : null}
+      <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={onOpenDefinition} />
+      {!callable && !typeDefinition ? <details><summary>Exchanged types</summary>
         <p className="inspector-muted">Unknown: Member types are not published.</p>
       </details> : null}
       <details open><summary>Evidence</summary>
@@ -109,7 +137,9 @@ export function Inspector({
         {item.recorded_calls === null ? <p>Calls: {count(item.recorded_calls)}</p> :
           item.unresolved_calls != null && item.recorded_calls !== undefined ? <p>{item.unresolved_calls.toLocaleString()} of {item.recorded_calls.toLocaleString()} indexed call sites have no linked target</p> :
           callable && <p className="inspector-muted">Indexed call-site counts are not published.</p>}
-        {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map(site => <li key={site.evidence_id}>{site.path}:{site.line}</li>)}</ul> :
+        {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map(site => <li key={site.evidence_id}>
+          <Source reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
+        </li>)}</ul> :
           <p className="inspector-muted">Declaration evidence is not published.</p>}
         {source ? <Source reference={source} /> : <p className="inspector-muted">Source reference is not published.</p>}
       </details>
