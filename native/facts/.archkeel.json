@@ -374,7 +374,6 @@
         {
           "name": "pinned_names",
           "binding": "native.archkeel_facts:pinned_names",
-          "lifecycle": "planned",
           "signature": {
             "parameters": [
               {

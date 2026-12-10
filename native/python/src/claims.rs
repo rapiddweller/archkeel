@@ -16,7 +16,7 @@ use archkeel_facts::envelope::{Evidence, Facts, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::NavigationBinding;
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::{CallFact, ImportFact, Section, SymbolFact};
+use archkeel_facts::{pinned_names, CallFact, ImportFact, Section, SymbolFact};
 
 /// The claims of the survey that the model reads for a decision.
 pub fn check(facts: &Facts) -> Result<(), String> {
@@ -26,8 +26,10 @@ pub fn check(facts: &Facts) -> Result<(), String> {
         .iter()
         .map(|file| first_part(file.module.as_str()))
         .collect();
-    let standard = standard_library(&facts.validation.standard_library)
-        .ok_or("the Python target has no standard library table")?;
+    let standard: HashSet<_> = pinned_names(&facts.validation.standard_library)
+        .ok_or("the Python target has no standard library table")?
+        .into_iter()
+        .collect();
     for target in &facts.imports {
         match target {
             Target::Builtin { name, .. } => {
@@ -157,16 +159,6 @@ fn binding_matches(
     }
 }
 
-/// The pinned list of the key of the reply (`archkeel-python-analyzer@3.12`), or none when the
-/// key has no list.
-fn standard_library(key: &str) -> Option<HashSet<&'static str>> {
-    let names: HashSet<&'static str> =
-        archkeel_facts::owner_table_rows(archkeel_facts::STANDARD_LIBRARY)
-            .filter_map(|(owner, name)| (owner == key).then_some(name))
-            .collect();
-    (!names.is_empty()).then_some(names)
-}
-
 /// A Python import is an import statement, or a literal import call (AD-536), with known symbols,
 /// no specifier and no type flag. A whole-module import statement whose module object escapes has
 /// names that the collector does not read (AD-708).
@@ -196,11 +188,5 @@ mod tests {
     fn the_first_part_names_the_package() {
         assert_eq!(first_part("os.path"), "os");
         assert_eq!(first_part("app"), "app");
-    }
-
-    #[test]
-    fn a_key_without_a_list_has_no_standard_library() {
-        assert!(standard_library("archkeel-python-analyzer@3.12").is_some_and(|n| n.contains("os")));
-        assert!(standard_library("archkeel-python-analyzer@3.10").is_none());
     }
 }

@@ -5,7 +5,9 @@
 //! The Python requirement of the scanned project, as `runtime.python_requirement` reads it:
 //! `project.requires-python`, else the `python` dependency of Poetry with its caret written out.
 
+use archkeel_facts::envelope::validation::versioned_owner;
 use archkeel_facts::envelope::{RequirementState, TargetSource};
+use archkeel_facts::pinned_names;
 use archkeel_facts::request::{Interpreter, PythonRequest, PythonSettings};
 use archkeel_snapshot::Snapshot;
 use toml::value::{Datetime, Offset};
@@ -84,16 +86,16 @@ fn target(
         );
         return Err(format!("Python target {wanted} is unsupported or unread; the collector supports Python 3.11–3.14; set python = \"3.13\" in [scan]"));
     };
-    let owner = format!("archkeel-python-analyzer@3.{minor}");
-    let stdlib_module_names = archkeel_facts::owner_table_rows(archkeel_facts::STANDARD_LIBRARY)
-        .filter_map(|(key, name)| (key == owner).then_some(name.to_owned()))
-        .collect::<Vec<_>>();
-    if stdlib_module_names.is_empty() {
-        return Err(format!("Python 3.{minor} has no standard-library table"));
-    }
+    let version = format!("3.{minor}.{patch}");
+    let owner = versioned_owner("archkeel-python-analyzer", &version);
+    let stdlib_module_names = pinned_names(&owner)
+        .ok_or_else(|| format!("Python 3.{minor} has no standard-library table"))?
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     Ok((
         Interpreter {
-            version: format!("3.{minor}.{patch}").try_into()?,
+            version: version.try_into()?,
             stdlib_module_names,
             builtin_module_names: Vec::new(),
         },
