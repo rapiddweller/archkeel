@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import GAP_ACTIONS, kind_label, plain, readable
+from .core_words import GAP_ACTIONS, kind_label, plain, readable, unknown_cause
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -29,14 +29,6 @@ LABELS: Final = {
 }
 _COLOURS: Final = {"PASS": "32", "CONDITIONAL_PASS": "33", "UNKNOWN": "33", "FAIL": "31"}
 LISTED: Final = 20
-#: Why the core left a rule UNKNOWN, in words (the enum of `WhyUnknown`).
-WHY: Final = {
-    "scope_incomplete": "the scope of the run is not complete",
-    "no_receipt": "no receipt proves the pass",
-    "undecided": "some assessments are not decided",
-    "ownership_blocker": "a module with no owner blocks the rule",
-    "no_decided_rule": "no rule of the kind decides",
-}
 GITHUB_SUMMARY: Final = "GITHUB_STEP_SUMMARY"
 
 
@@ -195,28 +187,61 @@ class _Writer:
             out.extend(f"  {_text(path)}" for path in excluded)
         return out
 
+    def _finding_bullet(self, row: Mapping[str, object], *, include_rationale: bool) -> list[str]:
+        declared_by = ", ".join(str(d) for d in _items(row.get("declared_by")))
+        evidence_items = [str(e) for e in _items(row.get("evidence"))]
+        observed_raw = row.get("observed_binding")
+        observed = (
+            f"observed: {_text(observed_raw)}"
+            if observed_raw and str(observed_raw) != str(row.get("target") or "")
+            else ""
+        )
+        decl = row.get("contract_declaration")
+        rationale = row.get("rationale") if include_rationale else None
+        steps = [s for s in _items(row.get("path")) if isinstance(s, Mapping)]
+        source_line = (
+            _text(f"{row.get('source')} -> {row.get('target')}")
+            if row.get("target")
+            else _text(row.get("source"))
+        )
+        return self.bullet(
+            self.tag("FAIL"),
+            f"{row.get('rule')}  {_ends(row)}  {_place(row.get('locations'))}",
+            source_line,
+            f"reason: {_text(row.get('cause'))}",
+            observed,
+            f"declaration: {_text(decl)}" if decl else "",
+            *_path_lines(steps),
+            "evidence: " + ", ".join(evidence_items) if evidence_items else "",
+            f"rationale: {_text(rationale)}" if rationale else "",
+            f"guidance: {row['guidance']}" if row.get("guidance") else "",
+            f"from a declared reach (declared by {declared_by})" if declared_by else "",
+        )
+
     def findings(self) -> list[str]:
-        rows, more = self.cut(self.rows("findings"))
+        all_rows = self.rows("findings")
+        rows, more = self.cut(all_rows)
         if not rows:
             return []
         out = self.section("Findings", int(str(self.result.get("findings_count", len(rows)))))
+        totals: dict[tuple[str, str, str], int] = {}
+        for row in all_rows:
+            totals[_finding_group_key(row)] = totals.get(_finding_group_key(row), 0) + 1
+        grouped: dict[tuple[str, str, str], list[Mapping[str, object]]] = {}
         for row in rows:
-            guidance = f"guidance: {row['guidance']}" if row.get("guidance") else ""
-            declared_by = ", ".join(str(d) for d in _items(row.get("declared_by")))
-            declared = f"from a declared reach (declared by {declared_by})" if declared_by else ""
-            steps = [s for s in _items(row.get("path")) if isinstance(s, Mapping)]
-            out += self.bullet(
-                self.tag("FAIL"),
-                f"{row.get('rule')}  {_ends(row)}  {_place(row.get('locations'))}",
-                _text(f"{row.get('source')} -> {row.get('target')}")
-                if row.get("target")
-                else _text(row.get("source")),
-                f"reason: {_text(row.get('cause'))}",
-                *_path_lines(steps),
-                "evidence: " + ", ".join(str(e) for e in _items(row.get("evidence"))),
-                guidance,
-                declared,
-            )
+            grouped.setdefault(_finding_group_key(row), []).append(row)
+        for (rule, ends, cause), group in grouped.items():
+            total = totals[(rule, ends, cause)]
+            is_group = total > 1
+            if is_group:
+                shown_note = f" ({len(group)} shown)" if len(group) < total else ""
+                heading = f"{total} x {rule}  {ends}: {_text(cause)}{shown_note}"
+                out.append(f"- **{heading}**" if self.style is Style.MARKDOWN else f"  {heading}")
+                if rationale := group[0].get("rationale"):
+                    pad = "  " if self.style is Style.MARKDOWN else "      "
+                    out.append(f"{pad}rationale: {_text(rationale)}")
+            for row in group:
+                out += self._finding_bullet(row, include_rationale=not is_group)
         return out + self.more(more, "findings")
 
     def windows(self) -> list[str]:
@@ -224,9 +249,17 @@ class _Writer:
         rules = [r for r in self.rows("window_rules") if r.get("windows") or r.get("patterns")]
         if not rules:
             return []
-        out = self.section("Windows", sum(int(str(r.get("windows", 0))) for r in rules))
         rows = self.rows("windows")
-        for rule in rules:
+        count = len(rows) if rows else sum(int(str(r.get("windows", 0))) for r in rules)
+        out = self.section("Windows", count)
+        by_rule: dict[str, list[Mapping[str, object]]] = {}
+        for row in rows:
+            by_rule.setdefault(str(row.get("rule") or ""), []).append(row)
+        # WHY: render rules that own concrete window sites first so summary truncation never hides
+        # actionable site lines behind dozens of rule-level window counters.
+        ordered = sorted(rules, key=lambda r: 0 if by_rule.get(str(r.get("rule") or "")) else 1)
+        shown_rules, more_rules = self.cut(ordered)
+        for rule in shown_rules:
             out.append(
                 f"  {rule.get('rule')}: windows: {rule.get('windows')}, open: {rule.get('open')}"
             )
@@ -236,24 +269,11 @@ class _Writer:
                         f"    {pattern.get('pattern_id')}: {pattern.get('accepted')} accepted, "
                         f"{pattern.get('expected')} expected"
                     )
-            mine = [row for row in rows if row.get("rule") == rule.get("rule")]
+            mine = by_rule.get(str(rule.get("rule") or ""), [])
             shown, more = self.cut(mine)
-            for window in shown:
-                approval = window.get("approval")
-                state = (
-                    f"approved by {approval.get('approved_by')} [{approval.get('pattern_id')}]"
-                    if isinstance(approval, Mapping)
-                    else f"open: {window.get('action')}"
-                )
-                diagnosis = (
-                    f" [Diagnosis: {window['diagnosis']}]" if window.get("diagnosis") else ""
-                )
-                at = (
-                    _place(window.get("locations")) if window.get("locations") else window.get("id")
-                )
-                out.append("    " + _text(f"{at}{diagnosis}: {window.get('cause')}. {state}"))
+            out.extend(_window_line(window) for window in shown)
             out += self.more(more, "windows")
-        return out
+        return out + self.more(more_rules, "window rules")
 
     def unknown(self) -> list[str]:
         rows, more = self.cut(self.rows("unknown"))
@@ -261,11 +281,16 @@ class _Writer:
             return []
         out = self.section("Unknown rules: evidence is missing", len(self.rows("unknown")))
         for row in rows:
+            missing_text = _text(row.get("missing") or "the core names no text")
             holds = [
                 f"hold: {_text(h.get('reason'))}"
                 for h in _items(row.get("holds"))
                 if isinstance(h, Mapping)
             ]
+            # WHY: omit a single hold line when it repeats `missing` verbatim; keep multi-hold lists
+            # intact so `--all` truncation counts match Core's published hold count.
+            if len(holds) == 1 and holds[0] == f"hold: {missing_text}":
+                holds = []
             shown_holds = holds if self.limit is None else holds[:HOLDS_SHOWN]
             extra_holds: list[str] = []
             if hidden := len(holds) - len(shown_holds):
@@ -274,8 +299,8 @@ class _Writer:
             guidance = f"guidance: {_text(row['guidance'])}" if row.get("guidance") else ""
             out += self.bullet(
                 self.tag("UNKNOWN"),
-                f"{row.get('rule')}  ({WHY.get(str(row.get('why')), 'evidence is missing')})",
-                f"missing: {_text(row.get('missing') or 'the core names no text')}",
+                f"{row.get('rule')}  ({unknown_cause(row.get('why'))})",
+                f"missing: {missing_text}",
                 *shown_holds,
                 *extra_holds,
                 guidance,
@@ -365,17 +390,56 @@ class _Writer:
     def more(self, count: int, noun: str) -> list[str]:
         return [f"  and {count} more {noun}; use --all or --json"] if count else []
 
+    def guidance(self) -> list[str]:
+        """Actionable CLI next steps derived strictly from the published verification state."""
+        if self.style is Style.MARKDOWN:
+            return []
+        status = str(self.result.get("status") or "")
+        findings_count = int(str(self.result.get("findings_count", 0) or 0))
+        gaps_count = int(str(self.result.get("gaps_count", 0) or 0))
+        if status == "PASS" and findings_count == 0 and gaps_count == 0:
+            return []
+        has_draft_gaps = any(
+            row.get("kind") in {"responsibility.missing", "rationale.placeholder"}
+            for row in self.rows("gaps")
+        )
+        flags = "--all or --json" if self.limit is not None else "--json"
+        action = (
+            "complete open draft fields in .archkeel.json (or via `archkeel contract edit --help`)"
+            " and inspect in `archkeel studio`"
+            if has_draft_gaps
+            else "inspect evidence in `archkeel studio`"
+        )
+        return ["", f"Guidance: {action}; run with {flags} for full details."]
+
     def text(self) -> str:
-        lines = [
-            *self.head(),
-            *self.notes(),
-            *self.findings(),
-            *self.windows(),
-            *self.unknown(),
-            *self.premises(),
-            *self.gaps(),
-        ]
-        return "\n".join(lines)
+        sections = (
+            self.head(),
+            self.notes(),
+            self.findings(),
+            self.windows(),
+            self.unknown(),
+            self.premises(),
+            self.gaps(),
+            self.guidance(),
+        )
+        return "\n".join(line for lines in sections for line in lines)
+
+
+def _window_line(window: Mapping[str, object]) -> str:
+    approval = window.get("approval")
+    state = (
+        f"approved by {approval.get('approved_by')} [{approval.get('pattern_id')}]"
+        if isinstance(approval, Mapping)
+        else f"open: {window.get('action')}"
+    )
+    diag = f" [Diagnosis: {window['diagnosis']}]" if window.get("diagnosis") else ""
+    at = _place(window.get("locations")) if window.get("locations") else window.get("id")
+    return "    " + _text(f"{at}{diag}: {window.get('cause')}. {state}")
+
+
+def _finding_group_key(row: Mapping[str, object]) -> tuple[str, str, str]:
+    return (str(row.get("rule") or ""), _ends(row), str(row.get("cause") or ""))
 
 
 def _action(code: str) -> str:

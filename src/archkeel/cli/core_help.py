@@ -113,6 +113,7 @@ Press Ctrl-C to stop the server.
   --discovery    Collect observations without reading a contract or giving a verdict.
   --target       Show the declared contract tree without collecting source or giving a verdict.
   --json         Print one JSON object with the local URL.
+  --text         Print the local URL and snapshot path as plain text.
 
 The command exits 0 after the Explorer stops, or 2 if it cannot start.
 """

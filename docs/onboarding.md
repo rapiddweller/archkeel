@@ -57,7 +57,7 @@ layout does not have refuses the draft and writes nothing.
 **Current limit.** `archkeel init` drafts Cargo workspaces and Python projects through the Core's
 one writer (`init_contract`, then `add_component` per physical directory; no `decided_by` and no
 `requires`). It refuses TypeScript, Dart, and single-crate Rust layouts by name and writes nothing.
-After adopting the skeleton and running `archkeel explore`, run
+After adopting the skeleton and running `archkeel studio`, run
 `archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>` to write `.archkeel.draft.json` with
 proposed grants, proven operations, and gaps.
 
@@ -67,9 +67,10 @@ If the repository has several language areas (a Python backend and a Dart app; a
 and two TypeScript apps; a Cargo workspace), the draft is a **system** (AD-660): the file
 `docs/architecture/architecture-system.json` with one part for each area, and for each part its own
 `archkeel.toml`, contract and page in `docs/architecture/<part>/`. `validate` and `report` take that
-document when there is no `archkeel.toml`; `archkeel report --output report.html` then draws the
-system: one box for each part with its language, and the components inside it. If you have an
-`archkeel.toml`, it wins: run `archkeel report --config docs/architecture/architecture-system.json`.
+document when there is no `archkeel.toml`; `archkeel report --output report.md --format markdown`
+writes a Markdown guide of the components, requirements, and layer orders (or open `archkeel studio`
+to inspect the system). If you have an `archkeel.toml`, it wins: run
+`archkeel report --config docs/architecture/architecture-system.json`.
 
 Each part states what it is responsible for, what it is not, and what it gives (all `TODO` first).
 An interface between two parts needs a schema file (OpenAPI, proto, ...): the draft names one only
@@ -148,8 +149,8 @@ archkeel validate --text
   the decision on purpose.
 - **UNKNOWN** (exit 2): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
 
-Commit the three files. Run `archkeel validate` in CI; `archkeel report --output report.html` writes
-one page for people.
+Commit the contract and configuration files. Run `archkeel validate --summary` in CI;
+`archkeel report --output report.md --format markdown` writes a Markdown report.
 
 The planned final 5.0 release gate also requires decided doors and closed windows in two pinned
 frames. See the [AD-991 amendment](architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md#amendment-2026-11-29-two-frames-doors-and-windows-owner-decision-d3).

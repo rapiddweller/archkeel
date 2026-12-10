@@ -101,7 +101,7 @@ the agent’s request from the MCP server into the snapshot query. Pause on a st
 From a project with a commit, run:
 
 ```sh
-archkeel init                         # draft a contract for a supported project layout
+archkeel init                         # draft a contract (Cargo workspace or Python project)
 archkeel validate --summary           # check the decisions you put in the contract
 archkeel report --output report.json  # write a JSON report (add --format markdown for Markdown)
 ```

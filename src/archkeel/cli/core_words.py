@@ -21,10 +21,17 @@ from .core_json import GapAction
 UNKNOWN_CAUSES: Final = {
     "scope_incomplete": "the scan has gaps, so the rule cannot be proven",
     "no_receipt": "the core has no proof for the rule",
-    "undecided": "the core does not decide this kind of rule yet",
+    "undecided": "some assessments are not decided",
     "ownership_blocker": "a module has no single owner",
     "no_decided_rule": "the contract has no rule that the core decides",
 }
+
+
+def unknown_cause(why: object) -> str:
+    """Plain explanation for a core `WhyUnknown` key (SPOT shared with `core_verdict_view`)."""
+    return UNKNOWN_CAUSES.get(str(why), "evidence is missing")
+
+
 #: What a reader can do about a gap whose kind has more than one answer (#1963).
 GAP_ACTIONS: Final = {
     GapAction.NO_IMPORT_FOUND: "no import found: delete the entry or name the importer",
@@ -111,7 +118,10 @@ def _refused_part(message: str) -> _RefusedPart | None:
 
 #: What to do for a refusal of a part of the scan.
 PART_FIXES: Final = {
-    _RefusedPart.CONFIG: "create archkeel.toml (`archkeel init` drafts one) or pass --config PATH.",
+    _RefusedPart.CONFIG: (
+        "create archkeel.toml (`archkeel init` drafts one), pass --config PATH, "
+        "or run `archkeel studio --discovery`."
+    ),
     _RefusedPart.ROOT: "run inside a Git work tree, or pass --root PATH to one.",
     _RefusedPart.CONTRACT: ("check that the root node `.archkeel.json` exists below the root."),
     _RefusedPart.SYSTEM: "check the part configurations of the system and its contract tree.",
@@ -185,6 +195,13 @@ def fix_for(kind: str, message: str) -> str | None:
         for words, fix in CAUSE_WORD_FIXES:
             if words in lowered:
                 return fix
+    if kind == "io_error" and "init replaces none" in message:
+        # WHY: existing-contract refusals from `init` carry `IO_ERROR` because of `FileExistsError`,
+        # so telling the user to check write permissions misleads them away from `--out`.
+        return (
+            "review or remove the existing files in that folder, "
+            "or pass --out FOLDER to draft into another folder."
+        )
     return FIXES.get(kind)
 
 
@@ -200,7 +217,6 @@ REASON_WORDS: Final = {
     ),
 }
 _NOT_FOUND: Final = re.compile(r"project_module_not_found: (\S+)")
-NOT_FOUND_PREFIX: Final = "project_module_not_found: "
 _HYGIENE: Final = re.compile(r"contract hygiene [a-z_.]+: ")
 _NUMBERS: Final = re.compile(r"\s*\((?:#|AD-)\d+(?:[^)]*)\)|\bAD-\d+\b|\s#\d+\b")
 _PREFIXES: Final = ("collect: unsupported: ", "unsupported: ")

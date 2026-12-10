@@ -110,3 +110,14 @@ def test_contract_help_lists_typed_edit_operations_and_identifier_formats(
         "interface.operation",
     ):
         assert expected in text, (argv, expected, text)
+
+
+def test_studio_and_common_help_document_text_no_color_and_discovery(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert core_only.run(["studio", "--help"]) == 0
+    studio_help = capsys.readouterr().out
+    assert "--text" in studio_help and "--json" in studio_help
+    assert core_only.run(["validate", "--help"]) == 0
+    validate_help = capsys.readouterr().out
+    assert "--no-color" in validate_help and "archkeel studio --discovery" in validate_help

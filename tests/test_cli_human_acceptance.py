@@ -252,3 +252,46 @@ def test_real_cli_init_edit_and_validate_lifecycle(
     )
     assert core_only.run(["validate", "--root", str(h_viol), "--text"]) == 1
     assert "ArchKeel verification: [FAIL]" in capsys.readouterr().out
+
+
+def test_windows_orders_site_owning_rules_first_and_bounds_summary_rules() -> None:
+    many_rules = [
+        {"rule": f"A-RULE-{n:02d}", "windows": 1, "open": 1, "patterns": []} for n in range(25)
+    ]
+    many_rules.append({"rule": "WINDOWS-ACCEPTED", "windows": 1, "open": 1, "patterns": []})
+    data = result(
+        "FAIL",
+        {"FAIL": 1},
+        findings_count=0,
+        gaps_count=0,
+        window_rules=many_rules,
+        windows=[
+            {
+                "rule": "WINDOWS-ACCEPTED",
+                "id": "W-1",
+                "cause": "escaped_write",
+                "diagnosis": "runtime_selection",
+                "action": "Make it a door.",
+                "locations": [{"path": "shop/repo.py", "line": 12, "column": 4}],
+                "approval": None,
+                "open": True,
+            }
+        ],
+    )
+    summary_text = render(data, Style.PLAIN, show_all=False)
+    assert "Windows (1)" in summary_text
+    assert "WINDOWS-ACCEPTED: windows: 1, open: 1" in summary_text
+    assert "shop/repo.py:12:4" in summary_text
+    assert "and 6 more window rules; use --all or --json" in summary_text
+
+    full_text = render(data, Style.PLAIN, show_all=True)
+    assert "A-RULE-24: windows: 1, open: 1" in full_text
+    assert "more window rules" not in full_text
+
+
+def test_refusal_fixes_cover_existing_init_files_and_missing_config() -> None:
+    existing_fix = fix_for("io_error", "demo holds .archkeel.json already; init replaces none")
+    assert existing_fix is not None and "--out FOLDER" in existing_fix
+    cfg_fix = fix_for("collection_refused", "config: cannot read archkeel.toml")
+    assert cfg_fix is not None
+    assert "archkeel init" in cfg_fix and "archkeel studio --discovery" in cfg_fix

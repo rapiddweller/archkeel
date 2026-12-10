@@ -188,3 +188,107 @@ def test_the_rationale_of_a_rule_is_published_per_rule_and_per_finding_and_never
     assert published["findings"] and all(
         row["rationale"] == stated[row["rule"]] for row in published["findings"]
     )
+
+
+def test_findings_group_by_rule_component_and_cause_with_counts_and_rationale() -> None:
+    grouped_result = {
+        **RESULT,
+        "findings_count": 25,
+        "findings": [
+            {
+                "id": f"VIO-{n}",
+                "rule": "REQUIRES",
+                "status": "FAIL",
+                "source_component": "app",
+                "target_component": "store",
+                "source": f"app.m{n}",
+                "target": "app.store.repo",
+                "observed_binding": "app.store.repo:save",
+                "contract_declaration": "app/.archkeel.json#requires",
+                "cause": "undeclared component dependency",
+                "rationale": "App must not import store directly.",
+                "evidence": [],
+                "locations": [{"path": f"src/app/m{n}.py", "line": n + 1, "column": 1}],
+                "origin": "observed",
+                "guidance": None,
+                "from_declared_reach": False,
+            }
+            for n in range(25)
+        ],
+    }
+    summary_text = render(grouped_result, Style.PLAIN, show_all=False)
+    assert "25 x REQUIRES  app -> store: undeclared component dependency (20 shown)" in summary_text
+    assert summary_text.count("rationale: App must not import store directly.") == 1
+    assert "observed: app.store.repo:save" in summary_text
+    assert "declaration: app/.archkeel.json#requires" in summary_text
+    assert "evidence: " not in summary_text
+
+    full_text = render(grouped_result, Style.PLAIN, show_all=True)
+    assert "25 x REQUIRES  app -> store: undeclared component dependency\n" in full_text
+    assert "(20 shown)" not in full_text
+
+
+def test_unknown_uses_core_words_and_omits_duplicate_single_hold() -> None:
+    data = {
+        **RESULT,
+        "findings": [],
+        "findings_count": 0,
+        "gaps": [],
+        "gaps_count": 0,
+        "unknown": [
+            {
+                "rule": "R-NO-PROOF",
+                "why": "no_receipt",
+                "missing": "incomplete scope: missing receipt",
+                "holds": [{"kind": "other", "reason": "incomplete scope: missing receipt"}],
+            },
+            {
+                "rule": "R-UNDECIDED",
+                "why": "undecided",
+                "missing": "open decision",
+                "holds": [],
+            },
+        ],
+    }
+    text = render(data, Style.PLAIN)
+    assert "R-NO-PROOF  (the core has no proof for the rule)" in text
+    assert "R-UNDECIDED  (some assessments are not decided)" in text
+    assert "hold: incomplete scope: missing receipt" not in text
+
+
+def test_guidance_footer_reflects_state_style_and_flags() -> None:
+    clean_pass = {
+        "kind": "current",
+        "mode": "verification",
+        "status": "PASS",
+        "scope": "complete",
+        "revision": {"git_head": "a" * 40, "dirty": False, "contract_revision": "b" * 64},
+        "counts": {"PASS": 1, "CONDITIONAL_PASS": 0, "UNKNOWN": 0, "FAIL": 0},
+        "findings_count": 0,
+        "gaps_count": 0,
+        "findings": [],
+        "gaps": [],
+        "unknown": [],
+        "premises": [],
+    }
+    assert "Guidance:" not in render(clean_pass, Style.PLAIN)
+    assert "Guidance:" in render(RESULT, Style.PLAIN, show_all=False)
+    assert "--all or --json" in render(RESULT, Style.PLAIN, show_all=False)
+    assert "--all or --json" not in render(RESULT, Style.PLAIN, show_all=True)
+    assert "--json" in render(RESULT, Style.PLAIN, show_all=True)
+    assert "Guidance:" not in render(RESULT, Style.MARKDOWN)
+    draft_unknown = {
+        **clean_pass,
+        "status": "UNKNOWN",
+        "gaps_count": 1,
+        "gaps": [
+            {
+                "id": "hygiene:responsibility.missing:0",
+                "source": "contract",
+                "kind": "responsibility.missing",
+                "rule": None,
+                "reason": "TODO",
+            }
+        ],
+    }
+    assert "archkeel contract edit --help" in render(draft_unknown, Style.PLAIN)
