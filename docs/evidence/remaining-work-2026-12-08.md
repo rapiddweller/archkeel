@@ -1,10 +1,26 @@
-# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `cc51abd20`)
+# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `accca887b`)
 
-## Current verified snapshot (2026-12-10, `release/5.0` @ `cc51abd20`)
+## Current verified snapshot (2026-12-10, `release/5.0` @ `accca887b`)
 
-Authoritative release branch: `origin/release/5.0` at `cc51abd2081c944b37034f86052cdbd6065bc253` (PR `#2458` -> `main` is the **sole active release PR**). Native wheel built and checked: `dist/native/archkeel-4.0.2.dev3176+gcc51abd20-py3-none-macosx_11_0_arm64.whl`. Architecture acceptance is NOT yet granted.
+Authoritative release branch: `origin/release/5.0` at `accca887bc0ca728ec80f59385e26c75cfedffdd` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-P1A`/`W3-Perf-Rustc`/`W3-Studio-UX`/`W3-P0C`. Architecture acceptance is NOT yet granted.
 
-### Candidate Progression (`117b331ad` -> `f32151fb7`)
+### Candidate Progression (`cc51abd20` -> `accca887b`)
+
+12. **W3-P1C (`5200db856`, reviewed `APPROVE`):**
+    - Consolidated `WhyUnknown` display strings into `core_words.UNKNOWN_CAUSES`, dropped duplicate `WHY` & `NOT_FOUND_PREFIX`, grouped findings by Core `(rule, ends, cause)`, bounded `windows()`, fixed `init` existing-file refusal, aligned `README.md`/`docs/onboarding.md`, captured 13 live CLI transcripts (`w3_cli_transcripts.md`).
+    - **LOCAL VERIFIED:** `ruff`/`mypy` 0 errors, `281` targeted pytests passed.
+13. **W3-P0A (`1f33e4275`, reviewed `APPROVE`):**
+    - Broke 2-member `native/eval` cycle (`annotation_core.rs`, `0` cycles across `native/eval`); removed `crossing::grant_covers` & `has_grants` empty-selector wildcards (`empty_grant_selectors_permit_nothing`); cleared syntactic TS symbols when `typescript_declarations = true` opts into compiler declarations; aligned all 14 CLI/collector regressions from Run `48494369106`.
+    - **LOCAL VERIFIED:** `archkeel-eval` `299 passed + 4 doc-tests`, `archkeel-collect` `164 passed`, `84/84` targeted pytests. Closed `#2276`.
+14. **W3-P1B (`6b76d907d`, reviewed `APPROVE`):**
+    - Isolated `CARGO_TARGET_DIR` per temp repo in `native/core/src/{scan_tests,scan_attribute_tests}.rs` (`2,215` parallel Rust workspace tests + `15` doc-tests = `0` failures); eliminated $O(N^2)$ `utf8_text`/span scans in `native/typescript/src/` (`200k` TS debug ~2.7–2.9× faster; `test_cli_native_core_scan_large.py` `42 passed in 45.18s`); profiled `eval` (`25.78s`) & warm `rustc-facts` (`46.89s`).
+    - **HOSTED CI (`48510473740` on `6b76d907d`):** **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASS** (incl. Linux 200k TS controls; closed `#2529`); `PR base checks` & `PR gate` remain red pre-`W3-P0C`.
+15. **W3-P0B (`33e7e8b72` + `accca887b`, reviewed `APPROVE`):**
+    - Honored explicit `scan.exclude` in `init_areas.py` + `discover.rs` (`is_excluded_path` bypasses heuristic `test_*.py`/`*_test.py` exclusion when configured -> recovers DATAMIMIC CE production modules `test_result_exporter.py` & `data_mimic_test.py` without blanket directory heuristics); forwarded `usable.node_walk.excluded` out-of-band to `survey/outside.rs` (zero protocol `10.0.0` change, zero `tests_ce/conftest.py` false holds while preserving `outside_file_withholds_symbols` on included scripts); wired `Need::GrantUses` + `Symbols::join` + deterministic Python member sites (`sites.rs`, `member_index.rs`, `member_scope.rs`, `member_sites.rs`, `call_count.rs` aligned).
+    - **LOCAL VERIFIED (`accca887b`):** `ruff`/`mypy` 0 errors, `cargo fmt`/`clippy` 0 warnings, `archkeel-python-collector` (`423`), `archkeel-model` (`160` + `4` doc-tests), `archkeel-collect` (`164` + `7` isolated), `archkeel-core` (`225`), `278` pytests (`17.24s`), plus DATAMIMIC CE (`RandomSource` `PASS`/`FAIL`, `StrEnum` `UNKNOWN`, `484` DATAMIMIC unit tests).
+16. **Active Wave 3 Tracks (unintegrated at snapshot):** `W3-Perf-Rustc` (`1b324b686` in independent review: `prepare.producer` `52.96s -> 3.61s`, `-93.2%`), `W3-P1A` (Wave 3 Blueprint/`D15`/`eval` dedup), `W3-Studio-UX` (`#2531`, `UX-01`–`UX-05` + 11-scenario DATAMIMIC CE browser acceptance), followed by `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment).
+
+### Earlier Candidate Progression (`117b331ad` -> `cc51abd20`)
 
 8. **D3 Dogfooding Integration (`055371bbd` + `91db66c79`):**
    - Merged frozen target architecture contract (`055371bbd`) and refactored `native-model`, `native-eval`, and consumers (`91db66c79`) directly into `release/5.0` (closing `NATIVE-NEUTRAL-EVAL-NO-PROFILE` and `NATIVE-NO-MODULE-CYCLES` introduced at `8c14786b0`, reducing findings `243 -> 70`).
