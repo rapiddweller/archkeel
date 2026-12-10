@@ -283,18 +283,12 @@ pub(crate) fn outside_namespace(
         .collect()
 }
 
-/// The rule failures of one contract, `rule_subject_failures` (with the layer metadata of
-/// each `layer_order` rule). The profile limits of
-/// `root_limits` and `inside_limits` hold only what reads them (AD-644, `limits::rule_limit`).
+/// The rule failures of one contract, `rule_subject_failures`. Layer metadata gaps belong to each
+/// `layer_order` rule's own receipt (`scope_receipt.rs`) so they do not hold unrelated rules.
 fn rule_failures(contract: &Contract, names: &Names<'_>) -> Vec<Reason> {
     let mut holds = Vec::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
-        if let Rule::LayerOrder(order) = rule {
-            if !limits::layer_gaps(contract, order).is_empty() {
-                holds.push(Cause::LayerMetadata(id.to_owned()).into());
-            }
-        }
         if subjects::check(rule, names) == Subjects::Missing {
             holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
         }

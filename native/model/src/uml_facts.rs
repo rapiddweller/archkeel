@@ -154,11 +154,7 @@ mod tests {
 
     #[test]
     fn import_only_profiles_surface_named_symbol_gaps_instead_of_empty_tables() {
-        for (profile, lang) in [
-            (Profile::TypeScript, "typescript"),
-            (Profile::Dart, "dart"),
-            (Profile::Rust, "rust"),
-        ] {
+        for (profile, lang) in [(Profile::TypeScript, "typescript"), (Profile::Dart, "dart")] {
             let (symbols, sites) = uml_facts_for(profile);
             assert_eq!(
                 symbols,
@@ -169,6 +165,13 @@ mod tests {
                 Err(format!("the {lang} collector states no symbol sites"))
             );
         }
+        // Rust states structural symbol facts without symbol site edges.
+        let (rust_symbols, rust_sites) = uml_facts_for(Profile::Rust);
+        assert_eq!(rust_symbols, Ok(true));
+        assert_eq!(
+            rust_sites,
+            Err("the rust collector states no symbol sites".to_owned())
+        );
         // Positive control: Python still derives a symbol table and symbol sites.
         let (symbols, sites) = uml_facts_for(Profile::Python);
         assert_eq!(symbols, Ok(true));

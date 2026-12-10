@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
+use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, VisibilityDetail};
+use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, MethodKind, SymbolCategory,
 };
@@ -68,40 +69,61 @@ fn place(module: &str, defs: &[Definition]) -> Vec<Option<Place>> {
         .collect()
 }
 
-fn detail(def: &Definition) -> VisibilityDetail {
-    let (kind, basis, spelling) = match &def.access {
+fn visibility_detail(access: &Access, name: &str) -> VisibilityDetail {
+    let (kind, basis, spelling) = match access {
         Access::Public => ("public", "declared", "pub".to_owned()),
         Access::Package(text) => ("package", "declared", text.clone()),
-        Access::Private => ("private", "language", def.name.clone()),
+        Access::Private => ("private", "language", name.to_owned()),
     };
     VisibilityDetail {
         basis: basis.to_owned(),
         kind: kind.to_owned(),
-        spelling: spelling.to_owned(),
+        spelling,
     }
 }
 
-/// The member receipts of a class-like definition. Both are partial: another module, a macro or a
-/// field that the scan does not read may add a member (AD-351). The methods are those found here.
-fn inventories(methods: &[FactId]) -> Vec<MemberInventory> {
-    let receipt = |kind, ids: Vec<FactId>, reason: &str| MemberInventory {
-        definition_ids: ids,
-        kind,
-        reason: Some(reason.to_owned()),
+fn detail(def: &Definition) -> VisibilityDetail {
+    visibility_detail(&def.access, &def.name)
+}
+
+/// The member receipts of a class-like definition. Method inventories stay partial because another
+/// module or macro may add inherent methods (AD-351); struct field inventories are complete when
+/// all named fields are read without non-inert attributes.
+fn inventories(
+    attributes: &[FactId],
+    fields_partial: Option<&str>,
+    methods: &[FactId],
+) -> Vec<MemberInventory> {
+    let attr_receipt = MemberInventory {
+        definition_ids: attributes.to_vec(),
+        kind: MemberKind::Attribute,
+        reason: fields_partial.map(str::to_owned),
+        schema_version: "1.0.0".to_owned(),
+        status: if fields_partial.is_none() {
+            InventoryStatus::Complete
+        } else {
+            InventoryStatus::Partial
+        },
+    };
+    let method_receipt = MemberInventory {
+        definition_ids: methods.to_vec(),
+        kind: MemberKind::Method,
+        reason: Some(
+            "Members of an impl block in another module and members that a macro generates are not read"
+                .to_owned(),
+        ),
         schema_version: "1.0.0".to_owned(),
         status: InventoryStatus::Partial,
     };
-    vec![
-        receipt(MemberKind::Attribute, Vec::new(), "Fields are not read"),
-        receipt(
-            MemberKind::Method,
-            methods.to_vec(),
-            "Members of an impl block in another module and members that a macro generates are not read",
-        ),
-    ]
+    vec![attr_receipt, method_receipt]
 }
 
-fn fact(def: &Definition, header: Declared, methods: &[FactId]) -> SymbolFact {
+fn fact(
+    def: &Definition,
+    header: Declared,
+    attributes: Vec<AttributeDeclaration>,
+    methods: &[FactId],
+) -> SymbolFact {
     let value = |category| ValueData::declared(header.clone(), category);
     match def.form {
         Form::Function if def.owner == Owner::Module => {
@@ -117,6 +139,9 @@ fn fact(def: &Definition, header: Declared, methods: &[FactId]) -> SymbolFact {
             };
             let mut data = CallableData::declared(header, Some(kind));
             data.is_async = def.is_async.then_some(true);
+            if def.receiver {
+                data.receiver_parameter = Nullable::Value("self".to_owned());
+            }
             SymbolFact::Method(data)
         }
         Form::Struct | Form::Enum | Form::Trait => {
@@ -126,7 +151,12 @@ fn fact(def: &Definition, header: Declared, methods: &[FactId]) -> SymbolFact {
                 _ => ClassKind::Protocol,
             };
             let mut data = ClassData::declared(header, kind);
-            data.member_inventories = inventories(methods);
+            let field_ids: Vec<FactId> = attributes
+                .iter()
+                .map(|field| field.definition_id.clone())
+                .collect();
+            data.member_inventories = inventories(&field_ids, def.fields_partial, methods);
+            data.attribute_declarations = attributes;
             if def.form == Form::Enum {
                 data.enum_members = Some(def.variants.clone());
             }
@@ -195,7 +225,13 @@ impl Builder {
             };
             let signature = def.signature.as_ref().filter(|_| header.unique);
             let evidence = self.cite(&module.rel, &def.site);
-            let mut data = fact(def, header, methods.get(&index).map_or(&[], Vec::as_slice));
+            let attributes = self.struct_attributes(module, &at.qualified, def);
+            let mut data = fact(
+                def,
+                header,
+                attributes,
+                methods.get(&index).map_or(&[], Vec::as_slice),
+            );
             if let (Some(signature), SymbolFact::Function(call) | SymbolFact::Method(call)) =
                 (signature, &mut data)
             {
@@ -212,6 +248,43 @@ impl Builder {
                 data,
             });
         }
+    }
+
+    fn struct_attributes(
+        &mut self,
+        module: &Module,
+        owner_qualified: &str,
+        def: &Definition,
+    ) -> Vec<AttributeDeclaration> {
+        def.fields
+            .iter()
+            .map(|field| {
+                let qualified = format!("{owner_qualified}.{}", field.name);
+                let field_id = stable_id(
+                    "RSFLD",
+                    &[
+                        Part::Text(&module.module),
+                        Part::Text(&qualified),
+                        Part::Number(field.site.line),
+                        Part::Number(field.site.column),
+                    ],
+                );
+                let evd = self.cite(&module.rel, &field.site);
+                AttributeDeclaration {
+                    annotation: field.ty.clone(),
+                    constant: Nullable::Absent,
+                    decorator_evidence_ids: None,
+                    decorators: None,
+                    definition_id: FactId::new(field_id),
+                    evidence_ids: vec![EvidenceId::new(evd)],
+                    inferred_builtin_type: None,
+                    literal_value: None,
+                    name: field.name.clone(),
+                    is_static: None,
+                    visibility: visibility_detail(&field.access, &field.name),
+                }
+            })
+            .collect()
     }
 
     fn write_signature(
@@ -309,6 +382,8 @@ impl Builder {
                 owner: Owner::Module,
                 site: call.site.clone(),
                 variants: Vec::new(),
+                fields: Vec::new(),
+                fields_partial: Some("Macro-generated fields are not read"),
                 receiver: false,
                 is_async: false,
                 signature: None,
@@ -331,7 +406,7 @@ impl Builder {
             };
             let identity = id(&module.module, &format!("{qualified}!{kind}"), &def);
             let data = match form {
-                Some(_) => fact(&def, header, &[]),
+                Some(_) => fact(&def, header, Vec::new(), &[]),
                 None => SymbolFact::DynamicBinding(ValueData::declared(header, None)),
             };
             let evidence = self.cite(&module.rel, &call.site);

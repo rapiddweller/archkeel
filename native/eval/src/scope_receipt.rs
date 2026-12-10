@@ -185,8 +185,12 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
                 .any(|member| in_scope(module.name(), member.as_text()))
         }),
         // `_layer_order_evaluation_facts`: the selected components; the receipt cites the
-        // contract file (`_layer_order_evidence`). The layer gaps are a cause of the state.
+        // contract file (`_layer_order_evidence`). Layer gaps hold only this `layer_order` rule,
+        // never unrelated rules in the contract.
         Rule::LayerOrder(rule) => {
+            if !crate::limits::layer_gaps(model.contract(), rule).is_empty() {
+                holds.push(Cause::LayerMetadata(rule.head().id().as_text().to_owned()).into());
+            }
             let digest = model.contract().digest().as_text();
             if model.graph().settings().contract_evidence(digest).is_none() {
                 holds.push(Part::ContractSource.into());

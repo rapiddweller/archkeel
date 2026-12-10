@@ -2,18 +2,18 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `signature_conformity`: the declared signature of an operation agrees with the Python signature text that
+//! `signature_conformity`: the declared signature of an operation agrees with the signature text that
 //! the collector measured. Eval compares the written text. It does not prove run-time types.
 
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
-    Hygiene, Model, Reason, RelatedSignature, SignatureRelation, SymbolEntity, SymbolReceiver,
-    SymbolSignature,
+    Graph, Hygiene, Model, Reason, RelatedSignature, SignatureRelation, SymbolEntity,
+    SymbolReceiver, SymbolSignature,
 };
 
-use crate::signature_annotation::{compare, text, Compared, MismatchedSignature};
+use crate::signature_annotation::{compare_for, text, Compared, Language, MismatchedSignature};
 use crate::violation::{Check, Violation};
 
 /// What one comparison found.
@@ -34,12 +34,14 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
     let declared = model.declared_signatures();
     let mut check = Check::default();
     for related in model.related_signatures(declared) {
-        let found = of(&related);
+        let language = binding_language(model, related.declared.binding.as_deref());
+        let found = of(&related, language);
         let operation = &related.declared.operation;
         let evidence = match &related.relation {
             SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
                 entity.evidence.clone()
             }
+            SignatureRelation::NoObserved { evidence, .. } => evidence.clone(),
             _ => Vec::new(),
         };
         for (place, declared, observed) in found.differences {
@@ -83,33 +85,64 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
     check
 }
 
-fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    let language = binding
-        .and_then(|value| value.split(':').next())
+fn binding_module<'a>(graph: &'a Graph, binding: &str) -> Option<&'a str> {
+    let left = binding.split(':').next()?;
+    if let Some((_, module)) = graph.module_rows().find(|(_, row)| row.name() == left) {
+        return Some(module.name());
+    }
+    graph
+        .module_rows()
+        .map(|(_, row)| row.name())
+        .filter(|name| left.strip_prefix(name).is_some_and(|r| r.starts_with('.')))
+        .max_by_key(|name| name.len())
+}
+
+fn binding_analysis<'a>(
+    model: &'a Model,
+    binding: Option<&str>,
+) -> Option<&'a archkeel_facts::profile_traits::AnalysisCapabilities> {
+    binding
+        .and_then(|value| binding_module(model.graph(), value))
         .and_then(|module| model.graph().analysis_of(module))
-        .map(|analysis| analysis.display_name)
         .or_else(|| {
-            let parts = model.graph().evidence_all();
-            let first = parts.first()?.observed().analysis().display_name;
-            parts
-                .iter()
-                .all(|graph| graph.observed().analysis().display_name == first)
+            let all = model.graph().evidence_all();
+            let first = all.first()?.observed().analysis();
+            all.iter()
+                .all(|graph| graph.observed().analysis().language == first.language)
                 .then_some(first)
-        });
-    match language {
+        })
+}
+
+fn binding_language(model: &Model, binding: Option<&str>) -> Option<Language> {
+    match binding_analysis(model, binding)?.language {
+        "python" => Some(Language::Python),
+        "rust" => Some(Language::Rust),
+        _ => None,
+    }
+}
+
+fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
+    match binding_analysis(model, binding).map(|analysis| analysis.display_name) {
         Some(name) => format!("{name} signature text not compared"),
         None => "Signature text not compared".to_owned(),
     }
 }
 
-fn of(related: &RelatedSignature<'_>) -> Found {
+fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
     let mut found = Found::default();
     match &related.relation {
         SignatureRelation::BindingMissing => found.unmeasured.push("binding missing".to_owned()),
         SignatureRelation::NoSymbolTable => found
             .unmeasured
             .push("the collector states no signature evidence for this language".to_owned()),
-        SignatureRelation::NoObserved => found
+        SignatureRelation::NoObserved {
+            complete_coverage: true,
+            ..
+        } => found.differ("definition", "defined".to_owned(), "missing"),
+        SignatureRelation::NoObserved {
+            complete_coverage: false,
+            ..
+        } => found
             .unmeasured
             .push("no observed definition has the binding".to_owned()),
         SignatureRelation::Ambiguous(_) => found
@@ -118,9 +151,14 @@ fn of(related: &RelatedSignature<'_>) -> Found {
         SignatureRelation::ObservedIncomplete(_) => found
             .unmeasured
             .push("the collector did not read the whole signature".to_owned()),
-        SignatureRelation::Matched(entity) => match &entity.signature {
-            Some(observed) => compare_signature(related.declared, entity, observed, &mut found),
-            None => found
+        SignatureRelation::Matched(entity) => match (&entity.signature, language) {
+            (Some(observed), Some(lang)) => {
+                compare_signature(lang, related.declared, entity, observed, &mut found)
+            }
+            (Some(_), None) => found
+                .unmeasured
+                .push("signature comparison not supported for this language".to_owned()),
+            (None, _) => found
                 .unmeasured
                 .push("the collector did not read the whole signature".to_owned()),
         },
@@ -129,16 +167,25 @@ fn of(related: &RelatedSignature<'_>) -> Found {
 }
 
 fn compare_signature(
+    language: Language,
     declared: &DeclaredSignature,
     entity: &SymbolEntity,
     observed: &SymbolSignature,
     found: &mut Found,
 ) {
     let is_async = entity.modifiers.contains(&ModifierKind::Async);
-    compare_parts(declared, is_async, &entity.receiver, observed, found);
+    compare_parts(
+        language,
+        declared,
+        is_async,
+        &entity.receiver,
+        observed,
+        found,
+    );
 }
 
 fn compare_parts(
+    language: Language,
     declared: &DeclaredSignature,
     is_async: bool,
     receiver: &SymbolReceiver,
@@ -168,15 +215,19 @@ fn compare_parts(
                         .to_owned(),
                 );
             } else {
-                parameters_of(declared, parameters, found);
+                parameters_of(language, declared, parameters, found);
             }
         }
     }
-    match observed.returns.as_deref() {
-        None => found
+    match (language, observed.returns.as_deref()) {
+        // In Rust, an omitted return type on a complete signature is unit `()`, never a missing annotation.
+        (Language::Rust, None) => annotation_of(language, "return", &declared.returns, "()", found),
+        (_, None) => found
             .unmeasured
             .push("annotation missing: return".to_owned()),
-        Some(annotation) => annotation_of("return", &declared.returns, annotation, found),
+        (_, Some(annotation)) => {
+            annotation_of(language, "return", &declared.returns, annotation, found)
+        }
     }
 }
 
@@ -191,6 +242,7 @@ fn default_word(has: bool) -> &'static str {
 
 /// One parameter: the default and the annotation.
 fn parameter_of(
+    language: Language,
     declared: &archkeel_contract::DeclaredParameter,
     observed: &archkeel_model::SymbolParam,
     found: &mut Found,
@@ -212,7 +264,7 @@ fn parameter_of(
         None => found
             .unmeasured
             .push(format!("annotation missing: {}", declared.name)),
-        Some(annotation) => annotation_of(&place, &declared.ty, annotation, found),
+        Some(annotation) => annotation_of(language, &place, &declared.ty, annotation, found),
     }
 }
 
@@ -230,6 +282,7 @@ fn receiver_skip(receiver: &SymbolReceiver, observed: &SymbolSignature) -> Optio
 }
 
 fn parameters_of(
+    language: Language,
     declared: &DeclaredSignature,
     observed: &[archkeel_model::SymbolParam],
     found: &mut Found,
@@ -245,17 +298,18 @@ fn parameters_of(
         return;
     }
     for (declared, observed) in declared.parameters.iter().zip(observed) {
-        parameter_of(declared, observed, found);
+        parameter_of(language, declared, observed, found);
     }
 }
 
 fn annotation_of(
+    language: Language,
     place: &str,
     declared: &archkeel_contract::DeclaredType,
     annotation: &str,
     found: &mut Found,
 ) {
-    match compare(declared, annotation) {
+    match compare_for(language, declared, annotation) {
         Compared::Same => {}
         Compared::Differ => found.differ(place, text(declared), annotation),
         Compared::Unmapped => found.unmeasured.push(format!(
@@ -328,7 +382,14 @@ mod tests {
             SymbolReceiver::Parameter("this".to_owned()),
         ] {
             let mut found = Found::default();
-            compare_parts(&declared, false, &receiver, &observed, &mut found);
+            compare_parts(
+                crate::signature_annotation::Language::Python,
+                &declared,
+                false,
+                &receiver,
+                &observed,
+                &mut found,
+            );
             assert!(found.differences.is_empty());
             assert_eq!(found.unmeasured, ["receiver not measured"]);
             let reason = Reason::Hygiene(Hygiene::keyed(
@@ -357,26 +418,16 @@ mod tests {
         let mut root = node("sys");
         root["rules"] = json!([rule("SIG", "signature_conformity", json!({}))]);
         let mut provider = node("provider");
-        provider["provides"] = json!([{
-            "id": "api",
-            "operations": [{
-                "name": "charge",
-                "binding": "native.provider:charge",
-                "signature": {"parameters": [], "returns": "bool"}
-            }]
-        }]);
+        provider["provides"] = json!([{"id": "api", "operations": [{"name": "charge", "binding": "native.provider:charge", "signature": {"parameters": [], "returns": "bool"}}]}]);
         let root_bytes = root.to_string().into_bytes();
         let built = tree(&[("", root), ("crates/provider", provider)]).expect("tree");
-        let reply = base_reply(
-            Profile::Rust,
-            "crates",
-            &[(
-                "FILE-lib",
-                "crates/provider/src/lib.rs",
-                "native.provider",
-                "native",
-            )],
-        );
+        let files = [(
+            "FILE-lib",
+            "crates/provider/src/lib.rs",
+            "native.provider",
+            "native",
+        )];
+        let reply = base_reply(Profile::Rust, "crates", &files);
         let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
         let settings = Settings::new(
             "native".to_owned(),
@@ -395,5 +446,49 @@ mod tests {
         let text = checked.holds[0].to_string();
         assert!(text.contains("Rust signature text not compared"), "{text}");
         assert!(!text.contains("Python"), "{text}");
+    }
+
+    #[test]
+    fn rust_type_annotations_map_deterministically_and_keep_unmapped_forms_unknown() {
+        use crate::signature_annotation::{compare_for, Compared as C, Language::Rust};
+        let n = |s: &str| DeclaredType::Name(s.to_owned());
+        let ok = |d, rs| assert_eq!(compare_for(Rust, &d, rs), C::Same, "{rs}");
+        let res = DeclaredType::Result(Box::new(n("Order")), Box::new(n("Err")));
+        for (d, rs) in [
+            ("bool", "bool"),
+            ("integer", "i64"),
+            ("integer", "usize"),
+            ("number", "f64"),
+            ("text", "&'a mut str"),
+            ("text", "std::string::String"),
+            ("bytes", "&[u8]"),
+            ("bytes", "Vec<u8>"),
+            ("unit", "()"),
+            ("Order", "&'a crate::model::Order"),
+        ] {
+            ok(n(d), rs);
+        }
+        ok(DeclaredType::Optional(Box::new(n("text"))), "Option<&str>");
+        ok(DeclaredType::List(Box::new(n("integer"))), "Vec<u32>");
+        ok(DeclaredType::List(Box::new(n("text"))), "&[String]");
+        ok(
+            DeclaredType::Tuple(vec![n("bool"), n("text")]),
+            "(bool, &str)",
+        );
+        ok(
+            DeclaredType::Map(Box::new(n("text")), Box::new(n("integer"))),
+            "std::collections::BTreeMap<String, i32>",
+        );
+        ok(res.clone(), "Result<Order, Err>");
+        assert_eq!(compare_for(Rust, &n("integer"), "String"), C::Differ);
+        assert_eq!(compare_for(Rust, &n("Order"), "String"), C::Differ);
+        for (d, rs) in [
+            (n("text"), "impl Display"),
+            (n("Order"), "&dyn Trait"),
+            (n("bytes"), "[u8; 32]"),
+            (res, "anyhow::Result<Order>"),
+        ] {
+            assert_eq!(compare_for(Rust, &d, rs), C::Unmapped, "{rs}");
+        }
     }
 }

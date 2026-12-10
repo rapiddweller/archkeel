@@ -11,11 +11,12 @@
 //! cases. A gap would make the whole scan incomplete, so the limit is in the member receipts of
 //! each class (`symbols.rs`) and in AD-351.
 
+use syn::spanned::Spanned;
 use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::gates::{inert, type_inert};
 use super::state::Walker;
-use crate::definitions::{Access, Definition, Form, Holder, Owner};
+use crate::definitions::{Access, Definition, Form, Holder, Owner, StructField};
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -82,7 +83,17 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
     };
     let mut found = definition(walker, form, ident, access(vis));
     match item {
-        Item::Enum(e) => found.variants = e.variants.iter().map(|v| plain(&v.ident)).collect(),
+        Item::Struct(s) => {
+            let (fields, partial) = struct_fields(walker, s);
+            found.fields = fields;
+            found.fields_partial = partial;
+        }
+        Item::Union(_) => found.fields_partial = Some("Union fields are not read"),
+        Item::Enum(e) => {
+            found.variants = e.variants.iter().map(|v| plain(&v.ident)).collect();
+            found.fields_partial = Some("Enum variant fields are not read");
+        }
+        Item::Trait(_) => found.fields_partial = Some("Trait associated types are not read"),
         Item::Fn(f) => {
             found.is_async = f.sig.asyncness.is_some();
             found.signature = super::signature::read(&f.sig);
@@ -92,6 +103,44 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
         _ => {}
     }
     walker.out.definitions.push(found);
+}
+
+fn struct_fields(
+    walker: &Walker<'_>,
+    item: &syn::ItemStruct,
+) -> (Vec<StructField>, Option<&'static str>) {
+    match &item.fields {
+        syn::Fields::Named(named) => {
+            let fields = named
+                .named
+                .iter()
+                .filter_map(|field| {
+                    let ident = field.ident.as_ref()?;
+                    let ty = crate::site::Site::exact(field.ty.span()).map(|s| s.excerpt);
+                    Some(StructField {
+                        name: plain(ident),
+                        access: access(&field.vis),
+                        site: walker.site(ident.span()),
+                        ty,
+                    })
+                })
+                .collect();
+            let partial = if !type_inert(&item.attrs) {
+                Some("An attribute on the struct may rewrite or add fields")
+            } else if named.named.iter().any(|field| !inert(&field.attrs)) {
+                Some("A field attribute may gate or rewrite fields")
+            } else {
+                None
+            };
+            (fields, partial)
+        }
+        syn::Fields::Unit => {
+            let partial = (!type_inert(&item.attrs))
+                .then_some("An attribute on the struct may rewrite or add fields");
+            (Vec::new(), partial)
+        }
+        syn::Fields::Unnamed(_) => (Vec::new(), Some("Tuple struct fields are not read")),
+    }
 }
 
 pub(super) fn definition(
@@ -108,6 +157,8 @@ pub(super) fn definition(
         owner: Owner::Module,
         site: walker.site(ident.span()),
         variants: Vec::new(),
+        fields: Vec::new(),
+        fields_partial: Some("Fields are not read"),
         receiver: false,
         is_async: false,
         signature: None,

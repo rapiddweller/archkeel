@@ -176,7 +176,7 @@ impl Model {
         &'a self,
         declared: &'a [archkeel_contract::DeclaredSignature],
     ) -> Vec<crate::signature_relation::RelatedSignature<'a>> {
-        crate::signature_relation::relate(declared, self.graph.symbols())
+        crate::signature_relation::relate_in_graph(declared, &self.graph)
     }
 
     /// The window of this contract, including its page load boundary.

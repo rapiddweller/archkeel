@@ -114,8 +114,7 @@ fn check_direct_item(
     let Some(component) = model.component_by_id(cid) else {
         return;
     };
-    if publishes_nothing(component)
-        || published_path(component, &item.module, Some(&item.name), false, true)
+    if published_path(component, &item.module, Some(&item.name), false, true)
         || reexports_published_item(model, cid, component, item)
     {
         return;
@@ -417,5 +416,72 @@ mod tests {
             ),
         ]);
         assert_eq!(verdict(&unread_macro, "BOUNDARY").0, "UNKNOWN");
+    }
+
+    /// Empty public interface negative control: a component with NO declared `provides`/`public`
+    /// publishes nothing, so an externally reachable `pub fn` at `lib.rs` MUST FAIL `BOUNDARY`.
+    #[test]
+    fn empty_public_interface_rejects_externally_reachable_pub_item() {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("BOUNDARY", "interface_boundary", json!({}))]);
+        let internal = node("internal_crate");
+        let root_bytes = root.to_string().into_bytes();
+        let built = tree(&[("", root), ("crates/internal", internal)]).expect("tree");
+        let mut reply = base_reply(
+            Profile::Rust,
+            "crates",
+            &[(
+                "FILE-lib",
+                "crates/internal/src/lib.rs",
+                "native.internal",
+                "native",
+            )],
+        );
+        reply
+            .facts
+            .evidence
+            .push(evidence_for("EVD-fn", "crates/internal/src/lib.rs"));
+        reply
+            .facts
+            .sections
+            .retain(|section| !matches!(section, Section::Symbols(_)));
+        reply.facts.sections.push(Section::Symbols(vec![rust_fn(
+            "SYM-1",
+            "native.internal",
+            "leaked_op",
+            "public",
+            "declared",
+            "EVD-fn",
+        )]));
+        let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+        let settings = Settings::new(
+            "native".to_owned(),
+            Profile::Rust.as_str().to_owned(),
+            Vec::new(),
+        )
+        .with_roots(vec!["crates".to_owned()])
+        .with_producer(Producer::Trusted)
+        .with_contract_source(CONTRACT_PATH, &root_bytes);
+        let graph = Graph::derive_for(
+            &ingested,
+            settings,
+            &Needs::from_reasons([Need::InterfaceBoundary]),
+            Default::default(),
+        )
+        .expect("graph");
+        let model = Model::of_directories(built.comparison(), graph, None)
+            .map_err(|r| r.1)
+            .expect("model");
+        let out = crate::evaluate(&model, None);
+        assert_eq!(verdict(&out, "BOUNDARY").0, "FAIL");
+        let leaked: Vec<String> = out
+            .iter()
+            .flat_map(|o| o.violations())
+            .filter_map(|v| match v {
+                Violation::Publication(p) => Some(format!("{}:{}", p.cited.source_module, p.name)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(leaked, ["native.internal:leaked_op"]);
     }
 }

@@ -152,8 +152,8 @@ impl Profile {
     /// never reads a missing section as an empty one (AD-512).
     pub fn symbol_facts(self) -> bool {
         match self {
-            Profile::Python => true,
-            Profile::TypeScript | Profile::Dart | Profile::Rust => false,
+            Profile::Python | Profile::Rust => true,
+            Profile::TypeScript | Profile::Dart => false,
         }
     }
 

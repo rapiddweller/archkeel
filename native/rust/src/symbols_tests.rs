@@ -343,3 +343,88 @@ fn an_excluded_test_child_does_not_make_a_production_package() {
         .unwrap();
     assert_eq!(file.package.as_str(), "ns.app");
 }
+
+#[test]
+fn struct_named_fields_and_receiver_parameters_are_measured() {
+    use archkeel_facts::nullable::Nullable;
+    use archkeel_facts::vocab::{InventoryStatus, MemberKind};
+
+    let source = "\
+pub struct Order {
+    pub id: u64,
+    pub(crate) label: String,
+    secret: Vec<u8>,
+}
+impl Order {
+    pub fn total(&self, scale: i64) -> i64 { scale }
+    pub fn empty() -> Order { Order { id: 0, label: String::new(), secret: Vec::new() } }
+}
+pub struct Pair(pub i32, i32);
+";
+    let facts = run(
+        &[
+            ("crates/Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("crates/src/lib.rs", source),
+        ],
+        false,
+    );
+    let order = facts
+        .symbols
+        .iter()
+        .find_map(|r| match &r.data {
+            SymbolFact::Class(c) if c.name == "Order" => Some(c),
+            _ => None,
+        })
+        .expect("Order class");
+    let got: Vec<(&str, &str, Option<&str>)> = order
+        .attribute_declarations
+        .iter()
+        .map(|a| {
+            (
+                a.name.as_str(),
+                a.visibility.kind.as_str(),
+                a.annotation.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("id", "public", Some("u64")),
+            ("label", "package", Some("String")),
+            ("secret", "private", Some("Vec<u8>")),
+        ]
+    );
+    let attrs_inv = order
+        .member_inventories
+        .iter()
+        .find(|i| i.kind == MemberKind::Attribute)
+        .expect("attribute inventory");
+    assert_eq!(attrs_inv.status, InventoryStatus::Complete);
+    assert_eq!(attrs_inv.definition_ids.len(), 3);
+
+    let pair = facts
+        .symbols
+        .iter()
+        .find_map(|r| match &r.data {
+            SymbolFact::Class(c) if c.name == "Pair" => Some(c),
+            _ => None,
+        })
+        .expect("Pair tuple struct");
+    let pair_inv = pair
+        .member_inventories
+        .iter()
+        .find(|i| i.kind == MemberKind::Attribute)
+        .expect("pair attr inv");
+    assert_eq!(pair_inv.status, InventoryStatus::Partial);
+
+    for r in &facts.symbols {
+        if let SymbolFact::Method(m) = &r.data {
+            if m.name == "total" {
+                assert_eq!(m.receiver_parameter, Nullable::Value("self".to_owned()));
+            } else if m.name == "empty" {
+                assert_eq!(m.receiver_parameter, Nullable::Absent);
+            }
+        }
+    }
+}

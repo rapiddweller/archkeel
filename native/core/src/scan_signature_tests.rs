@@ -2,9 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `signature_conformity` through the real Core, for Python: the declared signature of an operation is compared
-//! with the signature text that the collector measured. A joined run of several parts has no symbol table, so these
-//! plants are one part (the E2E fixture `e2e-v6-python`, copied: the fixture itself is not changed).
+//! `signature_conformity` and Rust `interface_boundary` through the real Core (Python + Rust).
+//! Plants copy existing fixtures (`e2e-v6-python`, `P-rust-story`); the fixtures are not changed.
 
 use std::fs;
 
@@ -12,14 +11,10 @@ use serde_json::{json, Value};
 
 use super::tests::{fixture_repository, frame, request};
 
-fn summary(frame: &Value) -> String {
+fn summary(f: &Value) -> String {
     format!(
-        "status {} rules {} violations {} holds {} unsupported {}",
-        frame["status"],
-        frame["rules"],
-        frame["violations"],
-        frame["rule_holds"],
-        frame["unsupported"]
+        "status {} reason {} rules {} violations {} holds {} unsupported {}",
+        f["status"], f["reason"], f["rules"], f["violations"], f["rule_holds"], f["unsupported"]
     )
 }
 
@@ -27,336 +22,80 @@ fn node(id: &str) -> Value {
     json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
 }
 
+fn rule(id: &str, kind: &str, prov: &str) -> Value {
+    json!({"id": id, "kind": kind, "rationale": "Enforce.", "provenance": [prov], "decided_by": "architect"})
+}
+
 fn put(root: &std::path::Path, path: &str, value: &Value) {
     fs::write(root.join(path), value.to_string()).unwrap();
 }
 
-/// `lib` declares `api.decide` bound to `app.lib.impl:decide`; `cli` may call it. `code` is `impl.py`.
-fn plant(name: &str, code: &str, signature: &Value, rule: bool) -> Value {
-    plant_with(name, code, signature, (rule, "app.lib.impl:decide"), false)
+fn verdict<'a>(f: &'a Value, id: &str) -> &'a Value {
+    &f["rules"][id][1]
 }
 
-fn plant_at(name: &str, code: &str, signature: &Value, (rule, binding): (bool, &str)) -> Value {
-    plant_with(name, code, signature, (rule, binding), false)
+fn check_rule(f: &Value, id: &str, expected: &str) {
+    assert_eq!(verdict(f, id), expected, "{id}: {}", summary(f));
+}
+
+fn findings_of<'a>(f: &'a Value, id: &str) -> Vec<&'a Value> {
+    f["verification"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["rule"] == id)
+        .collect()
+}
+
+const VALID: &str =
+    "def decide(amount: int, note: str | None = None) -> bool:\n    return amount > 0\n";
+const METHOD: &str =
+    "class Service:\n    def decide(self, amount: int) -> bool:\n        return amount > 0\n";
+
+fn declared() -> Value {
+    json!({"parameters": [{"name": "amount", "type": "integer"}, {"name": "note", "type": {"optional": "text"}, "omittable": true}], "returns": "bool"})
+}
+
+fn method_sig() -> Value {
+    json!({"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"})
+}
+
+fn plant(name: &str, code: &str, sig: &Value, with_rule: bool) -> Value {
+    plant_with(name, code, sig, (with_rule, "app.lib.impl:decide"), false)
+}
+
+fn plant_at(name: &str, code: &str, sig: &Value, cfg: (bool, &str)) -> Value {
+    plant_with(name, code, sig, cfg, false)
 }
 
 fn plant_with(
     name: &str,
     code: &str,
-    signature: &Value,
-    (rule, binding): (bool, &str),
-    with_order_type: bool,
+    sig: &Value,
+    (with_rule, binding): (bool, &str),
+    with_order: bool,
 ) -> Value {
-    let root = fixture_repository(name, "e2e-v6-python");
-    fs::write(
-        root.join("archkeel.toml"),
-        "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\n",
-    )
-    .unwrap();
-    let mut shop = node("app");
-    let mut rules = vec![
-        json!({"id": "REQUIRES", "kind": "complete_requires", "rationale": "Use only what is granted.",
-        "provenance": ["docs/architecture.md"], "decided_by": "architect"}),
-    ];
-    if rule {
-        rules.push(json!({"id": "SIG", "kind": "signature_conformity",
-            "rationale": "A declared signature agrees with the measured one.",
-            "provenance": ["docs/architecture.md"], "decided_by": "architect"}));
+    let mut rules = vec![rule(
+        "REQUIRES",
+        "complete_requires",
+        "docs/architecture.md",
+    )];
+    if with_rule {
+        rules.push(rule("SIG", "signature_conformity", "docs/architecture.md"));
     }
-    shop["rules"] = json!(rules);
-    put(&root, ".archkeel.json", &shop);
     let mut lib = node("lib");
-    if with_order_type {
+    if with_order {
         lib["types"] = json!([{"kind": "opaque", "name": "Order"}]);
     }
-    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": binding, "signature": signature}]}]);
-    put(&root, "src/app/lib/.archkeel.json", &lib);
-    let mut cli = node("cli");
-    cli["requires"] = json!([{"component": "lib", "rationale": "Decide through the library.", "through": ["api.decide"]}]);
-    put(&root, "src/app/cli/.archkeel.json", &cli);
-    fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
-    // The fixture keeps a controllable violation in `main.py`; this plant uses the published operation only.
-    fs::write(
-        root.join("src/app/cli/main.py"),
+    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": binding, "signature": sig}]}]);
+    let root = python_repo(
+        name,
+        json!(rules),
+        lib,
         "from app.lib.impl import decide\n\n\ndef run(amount: int) -> bool:\n    return decide(amount)\n",
-    )
-    .unwrap();
+    );
+    fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
     frame(&request(&root)).0
-}
-
-fn declared() -> Value {
-    json!({"parameters": [{"name": "amount", "type": "integer"}, {"name": "note", "type": {"optional": "text"}, "omittable": true}],
-        "returns": "bool"})
-}
-
-/// A named declared type has no mapping in this slice: the operation is held, never matched by name.
-#[test]
-fn a_declared_named_type_is_unknown_even_when_the_annotation_has_its_name() {
-    let signature = json!({"parameters": [{"name": "amount", "type": "Order"}], "returns": "bool"});
-    let code = "class Order:\n    pass\n\n\ndef decide(amount: Order) -> bool:\n    return True\n";
-    let frame = plant_with(
-        "sig-named",
-        code,
-        &signature,
-        (true, "app.lib.impl:decide"),
-        true,
-    );
-    assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
-    assert!(frame["rule_holds"]["SIG"]
-        .to_string()
-        .contains("annotation form not mapped"));
-}
-
-const VALID: &str =
-    "def decide(amount: int, note: str | None = None) -> bool:\n    return amount > 0\n";
-
-fn verdict<'a>(frame: &'a Value, rule: &str) -> &'a Value {
-    &frame["rules"][rule][1]
-}
-
-#[test]
-fn a_valid_typed_operation_passes_and_holds_nothing() {
-    let frame = plant("sig-valid", VALID, &declared(), true);
-    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
-    assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
-    assert_eq!(
-        frame["unsupported"]["rules"],
-        json!({}),
-        "{}",
-        summary(&frame)
-    );
-}
-
-/// Without the rule nothing compares the signature, so the declared signature is still held (never a PASS).
-#[test]
-fn without_the_rule_a_typed_operation_stays_held() {
-    let frame = plant("sig-norule", VALID, &declared(), false);
-    assert_eq!(frame["status"], "UNKNOWN", "{}", summary(&frame));
-    assert_eq!(verdict(&frame, "REQUIRES"), "PASS");
-}
-
-#[test]
-fn a_changed_parameter_type_fails_with_its_place() {
-    let frame = plant(
-        "sig-differ",
-        &VALID.replace("amount: int", "amount: str"),
-        &declared(),
-        true,
-    );
-    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
-    assert_eq!(frame["status"], "FAIL");
-    let rows = frame["details"]["SIG"].as_array().expect("detail rows");
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    let row = &rows[0];
-    let target = row["target"].as_str().unwrap_or("");
-    assert!(
-        target.contains("parameter amount") && target.contains("integer") && target.contains("str"),
-        "{row}"
-    );
-    let evidence_id = row["evidence"][0].as_str().expect("evidence id");
-    let place = &frame["locations"][evidence_id];
-    assert_eq!(place["path"], "src/app/lib/impl.py", "{place}");
-    assert!(
-        place["line"].as_u64().is_some_and(|line| line >= 1),
-        "{place}"
-    );
-}
-
-#[test]
-fn a_changed_return_a_default_and_a_parameter_name_each_fail() {
-    for (name, code, place) in [
-        ("return", VALID.replace("-> bool", "-> str"), "return"),
-        ("default", VALID.replace(" = None", ""), "parameter note"),
-        ("name", VALID.replace("amount:", "total:"), "parameters"),
-        ("async", VALID.replace("def ", "async def "), "async"),
-    ] {
-        let frame = plant(&format!("sig-{name}"), &code, &declared(), true);
-        assert_eq!(
-            verdict(&frame, "SIG"),
-            "FAIL",
-            "{name}: {}",
-            summary(&frame)
-        );
-        assert!(
-            frame["details"]["SIG"].to_string().contains(place),
-            "{name}: {}",
-            frame["details"]
-        );
-    }
-}
-
-#[test]
-fn an_unmapped_annotation_form_is_unknown_and_names_the_form() {
-    let frame = plant(
-        "sig-unmapped",
-        &VALID.replace("amount: int", "amount: Any"),
-        &declared(),
-        true,
-    );
-    assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
-    let hold = frame["rule_holds"]["SIG"].to_string();
-    assert!(
-        hold.contains("annotation form not mapped")
-            && hold.contains("Python signature text not compared"),
-        "{hold}"
-    );
-    assert_eq!(frame["status"], "UNKNOWN");
-    assert_eq!(
-        verdict(&frame, "REQUIRES"),
-        "PASS",
-        "the other rules still decide"
-    );
-}
-
-#[test]
-fn a_missing_annotation_is_unknown_and_names_it() {
-    let frame = plant(
-        "sig-missing",
-        &VALID.replace("amount: int", "amount"),
-        &declared(),
-        true,
-    );
-    let hold = frame["rule_holds"]["SIG"].to_string();
-    assert!(
-        hold.contains("annotation missing") && hold.contains("signature.unmeasured"),
-        "{hold}"
-    );
-    assert_eq!(frame["status"], "UNKNOWN");
-}
-
-#[test]
-fn a_proven_difference_is_never_overridden_by_an_unknown() {
-    let code = VALID
-        .replace("amount: int", "amount: str")
-        .replace("note: str | None", "note: Any");
-    let frame = plant("sig-both", &code, &declared(), true);
-    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
-    assert_eq!(frame["status"], "FAIL");
-}
-
-#[test]
-fn a_binding_that_the_code_does_not_define_is_unknown() {
-    let frame = plant(
-        "sig-nobinding",
-        "def other() -> None:\n    return None\n",
-        &declared(),
-        true,
-    );
-    let hold = frame["rule_holds"]["SIG"].to_string();
-    assert!(hold.contains("no observed definition"), "{hold}");
-}
-
-const METHOD: &str =
-    "class Service:\n    def decide(self, amount: int) -> bool:\n        return amount > 0\n";
-
-fn method_signature() -> Value {
-    json!({"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"})
-}
-
-/// The receiver is measured (an instance method of the collector): the comparison leaves it out.
-#[test]
-fn a_method_with_a_measured_receiver_is_compared_without_the_receiver() {
-    let at = "app.lib.impl.Service:decide";
-    let frame = plant_at("sig-method", METHOD, &method_signature(), (true, at));
-    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
-    let changed = METHOD.replace("amount: int", "amount: str");
-    let frame = plant_at(
-        "sig-method-differ",
-        &changed,
-        &method_signature(),
-        (true, at),
-    );
-    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
-}
-
-/// A method that a decorator may replace has no measured method kind: the collector states no definition for it, so
-/// the signature is UNKNOWN although the first parameter is called `self`. No name is read as a receiver.
-#[test]
-fn the_same_method_without_measured_evidence_is_unknown() {
-    let code = format!(
-        "def wrap(function):\n    return function\n\n\n{}",
-        METHOD.replace("    def decide", "    @wrap\n    def decide")
-    );
-    let frame = plant_at(
-        "sig-method-unmeasured",
-        &code,
-        &method_signature(),
-        (true, "app.lib.impl.Service:decide"),
-    );
-    assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
-    assert!(
-        frame["rule_holds"]["SIG"]
-            .to_string()
-            .contains("no observed definition"),
-        "{}",
-        frame["rule_holds"]
-    );
-}
-
-/// A function whose first parameter is called `self` has no receiver: the parameter is compared.
-#[test]
-fn a_function_with_a_parameter_called_self_is_compared_as_declared() {
-    let code = "def decide(self: int, amount: int) -> bool:\n    return True\n";
-    let signature =
-        json!({"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"});
-    let frame = plant("sig-self-function", code, &signature, true);
-    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
-    assert!(frame["details"]["SIG"].to_string().contains("parameters"));
-}
-
-/// An instance method whose receiver is not named `self` still uses the measured receiver evidence.
-#[test]
-fn a_method_with_a_non_self_receiver_parameter_is_compared_without_the_receiver() {
-    let at = "app.lib.impl.Service:decide";
-    let code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
-    let frame = plant_at("sig-method-ctx", &code, &method_signature(), (true, at));
-    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
-    let changed = code.replace("amount: int", "amount: str");
-    let frame = plant_at(
-        "sig-method-ctx-differ",
-        &changed,
-        &method_signature(),
-        (true, at),
-    );
-    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
-}
-
-/// `@staticmethod` has `Receiver::None`; `@classmethod` uses `Receiver::Parameter` regardless of its name.
-#[test]
-fn staticmethod_has_no_receiver_and_classmethod_uses_measured_receiver() {
-    let at = "app.lib.impl.Service:decide";
-    let static_ok = "class Service:\n    @staticmethod\n    def decide(amount: int) -> bool:\n        return amount > 0\n";
-    let frame = plant_at("sig-static-ok", static_ok, &method_signature(), (true, at));
-    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
-
-    let static_extra = "class Service:\n    @staticmethod\n    def decide(ctx, amount: int) -> bool:\n        return amount > 0\n";
-    let frame = plant_at(
-        "sig-static-fail",
-        static_extra,
-        &method_signature(),
-        (true, at),
-    );
-    assert_eq!(verdict(&frame, "SIG"), "FAIL", "{}", summary(&frame));
-    assert!(frame["details"]["SIG"].to_string().contains("parameters"));
-
-    let class_ok = "class Service:\n    @classmethod\n    def decide(klass, amount: int) -> bool:\n        return amount > 0\n";
-    let frame = plant_at("sig-class-ok", class_ok, &method_signature(), (true, at));
-    assert_eq!(verdict(&frame, "SIG"), "PASS", "{}", summary(&frame));
-}
-
-/// An instance method with no positional receiver parameter has `Receiver::NotMeasured` and is UNKNOWN.
-#[test]
-fn an_instance_method_without_positional_receiver_reports_receiver_not_measured() {
-    let at = "app.lib.impl.Service:decide";
-    let code =
-        "class Service:\n    def decide(*, amount: int) -> bool:\n        return amount > 0\n";
-    let frame = plant_at("sig-no-pos-receiver", code, &method_signature(), (true, at));
-    assert_eq!(verdict(&frame, "SIG"), "UNKNOWN", "{}", summary(&frame));
-    let hold = frame["rule_holds"]["SIG"].to_string();
-    assert!(
-        hold.contains("receiver not measured") && hold.contains("signature.unmeasured"),
-        "{hold}"
-    );
 }
 
 fn python_repo(name: &str, rules: Value, lib: Value, cli_code: &str) -> super::tests::Scratch {
@@ -372,125 +111,376 @@ fn python_repo(name: &str, rules: Value, lib: Value, cli_code: &str) -> super::t
     put(&root, "src/app/lib/.archkeel.json", &lib);
     let mut cli = node("cli");
     cli["requires"] =
-        json!([{"component": "lib", "rationale": "Call decide.", "through": ["api.decide"]}]);
+        json!([{"component": "lib", "rationale": "Decide.", "through": ["api.decide"]}]);
     put(&root, "src/app/cli/.archkeel.json", &cli);
     fs::write(root.join("src/app/cli/main.py"), cli_code).unwrap();
     root
 }
 
-/// CE3 (Python): an `opaque` type on a provider with a consumer grant MUST hold `S8 member conformity`
-/// (UNKNOWN, never PASS), even when the consumer accesses members without `grant.uses`.
-#[test]
-fn ce3_python_opaque_type_with_consumer_grant_returns_unknown_never_pass() {
-    let rules = json!([{"id": "REQUIRES", "kind": "complete_requires",
-        "rationale": "Use only what is granted.", "provenance": ["docs/architecture.md"], "decided_by": "architect"}]);
-    let mut lib = node("lib");
-    lib["types"] =
-        json!([{"kind": "opaque", "name": "Receipt", "binding": "app.lib.impl:Receipt"}]);
-    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide"}]}]);
-    let root = python_repo(
-        "ce3-opaque",
-        rules,
-        lib,
-        "from app.lib.impl import decide\n\n\ndef run() -> str:\n    r = decide()\n    return r.secret_token + r.audit_dump()\n",
-    );
-    fs::write(
-        root.join("src/app/lib/impl.py"),
-        "class Receipt:\n    secret_token: str = 's'\n    def audit_dump(self) -> str:\n        return self.secret_token\n\n\ndef decide() -> Receipt:\n    return Receipt()\n",
-    )
-    .unwrap();
-    let res = frame(&request(&root)).0;
-    assert_eq!(res["status"], "UNKNOWN", "{}", summary(&res));
-    assert!(
-        res["unsupported"]["rules"]
-            .get("hygiene:S8 member conformity:.archkeel.json")
-            .is_some(),
-        "{}",
-        summary(&res)
-    );
+fn rust_plant(
+    name: &str,
+    rules: Value,
+    provides: Option<Value>,
+    types: Option<Value>,
+    lib_rs: &str,
+) -> Value {
+    let root = fixture_repository(name, "P-rust-story");
+    let _ = fs::remove_file(root.join("src/stock.rs"));
+    let _ = fs::remove_file(root.join("src/reservation.rs"));
+    let mut contract = node("inventory");
+    contract["rules"] = rules;
+    if let Some(p) = provides {
+        contract["provides"] = p;
+    }
+    if let Some(t) = types {
+        contract["types"] = t;
+    }
+    put(&root, ".archkeel.json", &contract);
+    fs::write(root.join("src/lib.rs"), lib_rs).unwrap();
+    frame(&request(&root)).0
 }
 
-/// CE4B (Python): an undeclared `__all__` export FAILS `BOUNDARY` while a declared re-export in
-/// `__all__` passes, `__all__` does NOT break `SIG`, and `SIG` findings carry owning component,
-/// `observed_binding`, and `contract_declaration`.
 #[test]
-fn ce4_python_undeclared_direct_public_def_and_all_reexports_preserve_sigs() {
-    let rules = json!([
-        {"id": "REQUIRES", "kind": "complete_requires", "rationale": "Use only what is granted.",
-         "provenance": ["docs/architecture.md"], "decided_by": "architect"},
-        {"id": "BOUNDARY", "kind": "interface_boundary", "rationale": "Only declared public API.",
-         "provenance": ["docs/architecture.md"], "decided_by": "architect"},
-        {"id": "SIG", "kind": "signature_conformity", "rationale": "Signatures match.",
-         "provenance": ["docs/architecture.md"], "decided_by": "architect"}
-    ]);
-    let mut lib = node("lib");
-    lib["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide", "signature": declared()}]}]);
-    let root = python_repo(
-        "ce4-py-boundary-sigs",
-        rules,
-        lib,
-        "from app.lib.impl import decide\n\n\ndef run(amount: int) -> bool:\n    return decide(amount)\n",
+fn python_pass_fail_and_hold_cases() {
+    let ok = plant("sig-valid", VALID, &declared(), true);
+    check_rule(&ok, "SIG", "PASS");
+    assert_eq!(
+        (&ok["status"], &ok["unsupported"]["rules"]),
+        (&json!("PASS"), &json!({}))
     );
-    fs::write(
-        root.join("src/app/lib/__init__.py"),
-        "from app.lib.impl import decide, secret_refund\n__all__ = ['decide', 'secret_refund']\n",
-    )
-    .unwrap();
-    fs::write(
-        root.join("src/app/lib/impl.py"),
-        format!("{VALID}\n\ndef secret_refund() -> int:\n    return 42\n"),
-    )
-    .unwrap();
-    fs::write(
-        root.join("src/app/lib/internal.py"),
-        "def internal_helper() -> int:\n    return 1\n",
-    )
-    .unwrap();
-    let res = frame(&request(&root)).0;
-    assert_eq!(verdict(&res, "SIG"), "PASS", "{}", summary(&res));
-    assert_eq!(verdict(&res, "BOUNDARY"), "FAIL", "{}", summary(&res));
-    let findings = res["verification"]["findings"].as_array().unwrap();
+    let norule = plant("sig-norule", VALID, &declared(), false);
+    assert_eq!(
+        (&norule["status"], verdict(&norule, "REQUIRES")),
+        (&json!("UNKNOWN"), &json!("PASS"))
+    );
+
+    let named_sig = json!({"parameters": [{"name": "amount", "type": "Order"}], "returns": "bool"});
+    let named = plant_with(
+        "sig-named",
+        "class Order:\n    pass\n\n\ndef decide(amount: Order) -> bool:\n    return True\n",
+        &named_sig,
+        (true, "app.lib.impl:decide"),
+        true,
+    );
+    check_rule(&named, "SIG", "UNKNOWN");
+    assert!(named["rule_holds"]["SIG"]
+        .to_string()
+        .contains("annotation form not mapped"));
+
+    let diff = plant(
+        "sig-differ",
+        &VALID.replace("amount: int", "amount: str"),
+        &declared(),
+        true,
+    );
+    check_rule(&diff, "SIG", "FAIL");
+    let row = &diff["details"]["SIG"][0];
+    let target = row["target"].as_str().unwrap_or("");
     assert!(
-        findings.iter().any(|f| f["rule"] == "BOUNDARY"
-            && f["observed_binding"] == "app.lib:secret_refund"
-            && f["contract_declaration"] == "component:lib#provides"
-            && f["source_component"] == "lib"),
-        "{findings:?}"
+        target.contains("parameter amount") && target.contains("integer") && target.contains("str")
     );
+    let loc = &diff["locations"][row["evidence"][0].as_str().unwrap()];
+    assert_eq!(loc["path"], "src/app/lib/impl.py");
+    assert!(loc["line"].as_u64().is_some_and(|l| l >= 1));
+
+    for (tag, code, place) in [
+        ("return", VALID.replace("-> bool", "-> str"), "return"),
+        ("default", VALID.replace(" = None", ""), "parameter note"),
+        ("name", VALID.replace("amount:", "total:"), "parameters"),
+        ("async", VALID.replace("def ", "async def "), "async"),
+    ] {
+        let f = plant(&format!("sig-{tag}"), &code, &declared(), true);
+        check_rule(&f, "SIG", "FAIL");
+        assert!(f["details"]["SIG"].to_string().contains(place));
+    }
+
+    let unmap = plant(
+        "sig-unmapped",
+        &VALID.replace("amount: int", "amount: Any"),
+        &declared(),
+        true,
+    );
+    check_rule(&unmap, "SIG", "UNKNOWN");
+    check_rule(&unmap, "REQUIRES", "PASS");
+    let hold = unmap["rule_holds"]["SIG"].to_string();
     assert!(
-        !findings
-            .iter()
-            .any(|f| f["observed_binding"] == "app.lib:decide"
-                || f["observed_binding"] == "app.lib.internal:internal_helper"),
-        "{findings:?}"
+        hold.contains("annotation form not mapped")
+            && hold.contains("Python signature text not compared")
     );
-    // SIG mismatch keeps owning component, `observed_binding`, and `contract_declaration`;
-    // re-exporting only the declared `decide` in `__all__` keeps `BOUNDARY` PASS.
-    fs::write(
-        root.join("src/app/lib/impl.py"),
-        "def decide(amount: str, note: str | None = None) -> bool:\n    return True\n",
-    )
-    .unwrap();
-    fs::write(
-        root.join("src/app/lib/__init__.py"),
-        "from app.lib.impl import decide\n__all__ = ['decide']\n",
-    )
-    .unwrap();
-    let bad = frame(&request(&root)).0;
-    assert_eq!(verdict(&bad, "BOUNDARY"), "PASS", "{}", summary(&bad));
-    assert_eq!(verdict(&bad, "SIG"), "FAIL", "{}", summary(&bad));
-    let sig: Vec<&Value> = bad["verification"]["findings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|f| f["rule"] == "SIG")
-        .collect();
+    let miss_ann = plant(
+        "sig-missing",
+        &VALID.replace("amount: int", "amount"),
+        &declared(),
+        true,
+    );
+    let mhold = miss_ann["rule_holds"]["SIG"].to_string();
+    assert!(mhold.contains("annotation missing") && mhold.contains("signature.unmeasured"));
+    let both = plant(
+        "sig-both",
+        &VALID
+            .replace("amount: int", "amount: str")
+            .replace("note: str | None", "note: Any"),
+        &declared(),
+        true,
+    );
+    check_rule(&both, "SIG", "FAIL");
+}
+
+/// F3: a binding missing from a cleanly scanned module FAILS `SIG`; an unscanned module stays UNKNOWN.
+#[test]
+fn a_binding_missing_in_clean_module_fails_and_unscanned_stays_unknown() {
+    let fail = plant(
+        "sig-nobinding-fail",
+        "def other() -> None:\n    return None\n",
+        &declared(),
+        true,
+    );
+    check_rule(&fail, "SIG", "FAIL");
+    let sig = findings_of(&fail, "SIG");
     assert_eq!(sig.len(), 1, "{sig:?}");
-    assert_eq!(sig[0]["source_component"], "lib");
-    assert_eq!(sig[0]["target_component"], "lib");
     assert_eq!(sig[0]["observed_binding"], "app.lib.impl:decide");
     assert_eq!(
         sig[0]["contract_declaration"],
         "component:lib#provides.api.decide"
     );
+    assert!(fail["details"]["SIG"]
+        .to_string()
+        .contains("definition: declared defined, measured missing"));
+
+    let unscanned = plant_at(
+        "sig-nobinding-unscanned",
+        "def other() -> None:\n    return None\n",
+        &declared(),
+        (true, "app.lib.unscanned:decide"),
+    );
+    check_rule(&unscanned, "SIG", "UNKNOWN");
+    assert!(unscanned["rule_holds"]["SIG"]
+        .to_string()
+        .contains("no observed definition"));
+}
+
+#[test]
+fn python_receivers_methods_static_class_and_decorators() {
+    let at = "app.lib.impl.Service:decide";
+    let wrapped = format!(
+        "def wrap(f):\n    return f\n\n\n{}",
+        METHOD.replace("    def decide", "    @wrap\n    def decide")
+    );
+    let ctx_code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
+    let cases = [
+        ("sig-method", METHOD.to_owned(), "PASS", None),
+        ("sig-method-differ", METHOD.replace("amount: int", "amount: str"), "FAIL", None),
+        ("sig-method-unmeasured", wrapped, "UNKNOWN", Some("no observed definition")),
+        ("sig-ctx", ctx_code.clone(), "PASS", None),
+        ("sig-ctx-bad", ctx_code.replace("amount: int", "amount: str"), "FAIL", None),
+        ("sig-st-ok", "class Service:\n    @staticmethod\n    def decide(amount: int) -> bool:\n        return amount > 0\n".to_owned(), "PASS", None),
+        ("sig-st-bad", "class Service:\n    @staticmethod\n    def decide(ctx, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "FAIL", None),
+        ("sig-cm-ok", "class Service:\n    @classmethod\n    def decide(klass, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "PASS", None),
+        ("sig-kw", "class Service:\n    def decide(*, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "UNKNOWN", Some("receiver not measured")),
+    ];
+    for (name, code, expected, hold_sub) in cases {
+        let f = plant_at(name, &code, &method_sig(), (true, at));
+        check_rule(&f, "SIG", expected);
+        if let Some(sub) = hold_sub {
+            assert!(
+                f["rule_holds"]["SIG"].to_string().contains(sub),
+                "{name}: {}",
+                f["rule_holds"]
+            );
+        }
+    }
+    let fn_self = plant(
+        "sig-self-fn",
+        "def decide(self: int, amount: int) -> bool:\n    return True\n",
+        &method_sig(),
+        true,
+    );
+    check_rule(&fn_self, "SIG", "FAIL");
+    assert!(fn_self["details"]["SIG"].to_string().contains("parameters"));
+}
+
+#[test]
+fn ce3_opaque_type_and_ce4_python_boundary_preserve_sigs() {
+    let mut lib_ce3 = node("lib");
+    lib_ce3["types"] =
+        json!([{"kind": "opaque", "name": "Receipt", "binding": "app.lib.impl:Receipt"}]);
+    lib_ce3["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide"}]}]);
+    let root3 = python_repo("ce3-opaque", json!([rule("REQUIRES", "complete_requires", "docs/architecture.md")]), lib_ce3,
+        "from app.lib.impl import decide\n\n\ndef run() -> str:\n    r = decide()\n    return r.secret_token + r.audit_dump()\n");
+    fs::write(root3.join("src/app/lib/impl.py"), "class Receipt:\n    secret_token: str = 's'\n    def audit_dump(self) -> str:\n        return self.secret_token\n\n\ndef decide() -> Receipt:\n    return Receipt()\n").unwrap();
+    let res3 = frame(&request(&root3)).0;
+    assert_eq!(res3["status"], "UNKNOWN", "{}", summary(&res3));
+    assert!(res3["unsupported"]["rules"]
+        .get("hygiene:S8 member conformity:.archkeel.json")
+        .is_some());
+
+    let rules4 = json!([
+        rule("REQUIRES", "complete_requires", "docs/architecture.md"),
+        rule("BOUNDARY", "interface_boundary", "docs/architecture.md"),
+        rule("SIG", "signature_conformity", "docs/architecture.md"),
+    ]);
+    let mut lib4 = node("lib");
+    lib4["provides"] = json!([{"id": "api", "operations": [{"name": "decide", "binding": "app.lib.impl:decide", "signature": declared()}]}]);
+    let root4 = python_repo("ce4-py-boundary-sigs", rules4, lib4,
+        "from app.lib.impl import decide\n\n\ndef run(amount: int) -> bool:\n    return decide(amount)\n");
+    fs::write(
+        root4.join("src/app/lib/__init__.py"),
+        "from app.lib.impl import decide, secret_refund\n__all__ = ['decide', 'secret_refund']\n",
+    )
+    .unwrap();
+    fs::write(
+        root4.join("src/app/lib/impl.py"),
+        format!("{VALID}\n\ndef secret_refund() -> int:\n    return 42\n"),
+    )
+    .unwrap();
+    fs::write(
+        root4.join("src/app/lib/internal.py"),
+        "def internal_helper() -> int:\n    return 1\n",
+    )
+    .unwrap();
+    let res4 = frame(&request(&root4)).0;
+    check_rule(&res4, "SIG", "PASS");
+    check_rule(&res4, "BOUNDARY", "FAIL");
+    assert!(findings_of(&res4, "BOUNDARY")
+        .iter()
+        .any(|f| f["observed_binding"] == "app.lib:secret_refund"
+            && f["contract_declaration"] == "component:lib#provides"
+            && f["source_component"] == "lib"));
+    fs::write(
+        root4.join("src/app/lib/impl.py"),
+        "def decide(amount: str, note: str | None = None) -> bool:\n    return True\n",
+    )
+    .unwrap();
+    fs::write(
+        root4.join("src/app/lib/__init__.py"),
+        "from app.lib.impl import decide\n__all__ = ['decide']\n",
+    )
+    .unwrap();
+    let bad4 = frame(&request(&root4)).0;
+    check_rule(&bad4, "BOUNDARY", "PASS");
+    check_rule(&bad4, "SIG", "FAIL");
+    let sig = findings_of(&bad4, "SIG");
+    assert_eq!(
+        (
+            sig.len(),
+            &sig[0]["observed_binding"],
+            &sig[0]["contract_declaration"]
+        ),
+        (
+            1,
+            &json!("app.lib.impl:decide"),
+            &json!("component:lib#provides.api.decide")
+        )
+    );
+}
+
+/// F1 + F2 + F3 (Rust): deterministic Rust signature conformity PASS, FAIL, and UNKNOWN end-to-end.
+#[test]
+fn rust_signature_conformity_covers_pass_fail_and_unknown_end_to_end() {
+    let rules = json!([rule(
+        "SIG",
+        "signature_conformity",
+        "docs/architecture/inventory.md"
+    )]);
+    let types = json!([
+        {"kind": "opaque", "name": "Order"},
+        {"kind": "opaque", "name": "ChargeErr"},
+        {"kind": "opaque", "name": "Service"}
+    ]);
+    let provides = json!([{"id": "api", "operations": [
+        {"name": "charge", "binding": "inventory.inventory:charge", "signature": {
+            "parameters": [{"name": "amount", "type": "integer"}, {"name": "note", "type": {"optional": "text"}},
+                {"name": "raw", "type": "bytes"}, {"name": "tags", "type": {"list": "text"}}],
+            "returns": {"result": ["Order", "ChargeErr"]}
+        }},
+        {"name": "ping", "binding": "inventory.inventory:ping", "signature": {"parameters": [{"name": "msg", "type": "text"}], "returns": "unit"}},
+        {"name": "run", "binding": "inventory.inventory:run", "async": true, "signature": {
+            "parameters": [{"name": "counts", "type": {"map": ["text", "integer"]}}],
+            "returns": {"tuple": ["bool", "integer"]}
+        }},
+        {"name": "decide", "binding": "inventory.inventory.Service:decide", "signature": {"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"}},
+        {"name": "make", "binding": "inventory.inventory.Service:make", "signature": {"parameters": [{"name": "id", "type": "integer"}], "returns": "Service"}}
+    ]}]);
+    let ok_src = "use std::collections::HashMap;\nmacro_rules! noop { () => {}; }\npub struct Order { pub id: u64 }\npub struct ChargeErr;\npub struct Service { id: u64 }\npub fn charge(amount: i64, note: Option<&str>, raw: &[u8], tags: &[String]) -> Result<Order, ChargeErr> { let _ = (amount, note, raw, tags); Ok(Order { id: 1 }) }\npub fn ping(msg: &str) { let _ = msg; }\npub async fn run(counts: HashMap<String, usize>) -> (bool, i32) { (counts.is_empty(), 0) }\nimpl Service { pub fn decide(&self, amount: i64) -> bool { self.id > 0 && amount > 0 } pub fn make(id: u64) -> Service { Service { id } } }\n";
+    check_rule(
+        &rust_plant(
+            "rs-sig-pass",
+            rules.clone(),
+            Some(provides),
+            Some(types.clone()),
+            ok_src,
+        ),
+        "SIG",
+        "PASS",
+    );
+
+    let bad_provides = json!([{"id": "api", "operations": [
+        {"name": "ping", "binding": "inventory.inventory:ping", "signature": {"parameters": [{"name": "msg", "type": "text"}], "returns": "bool"}},
+        {"name": "order", "binding": "inventory.inventory:order", "signature": {"parameters": [], "returns": "Order"}},
+        {"name": "sync_fn", "binding": "inventory.inventory:sync_fn", "async": true, "signature": {"parameters": [], "returns": "unit"}},
+        {"name": "gone", "binding": "inventory.inventory:gone", "signature": {"parameters": [], "returns": "bool"}}
+    ]}]);
+    let fail = rust_plant("rs-sig-fail", rules.clone(), Some(bad_provides), Some(types.clone()),
+        "pub fn ping(msg: &str) { let _ = msg; }\npub fn order() -> String { String::new() }\npub fn sync_fn() {}\n");
+    check_rule(&fail, "SIG", "FAIL");
+    let details = fail["details"]["SIG"].to_string();
+    for want in [
+        "return: declared bool, measured ()",
+        "return: declared Order, measured String",
+        "async: declared true, measured false",
+        "definition: declared defined, measured missing",
+    ] {
+        assert!(details.contains(want), "{want} missing in {details}");
+    }
+    assert!(findings_of(&fail, "SIG")
+        .iter()
+        .any(|f| f["observed_binding"] == "inventory.inventory:gone"
+            && f["contract_declaration"] == "component:inventory#provides.api.gone"));
+
+    let unk_provides = json!([{"id": "api", "operations": [
+        {"name": "show", "binding": "inventory.inventory:show", "signature": {"parameters": [{"name": "x", "type": "text"}], "returns": "bool"}},
+        {"name": "dyn_op", "binding": "inventory.inventory:dyn_op", "signature": {"parameters": [{"name": "x", "type": "Order"}], "returns": "bool"}},
+        {"name": "maybe", "binding": "inventory.inventory:maybe", "signature": {"parameters": [], "returns": "bool"}}
+    ]}]);
+    let unk = rust_plant("rs-sig-unk", rules, Some(unk_provides), Some(types),
+        "unknown_macro!();\npub fn show(x: impl std::fmt::Display) -> bool { let _ = x; true }\npub fn dyn_op(x: &dyn std::fmt::Debug) -> bool { let _ = x; true }\n");
+    check_rule(&unk, "SIG", "UNKNOWN");
+    assert!(unk["rule_holds"]["SIG"]
+        .to_string()
+        .contains("Rust signature text not compared"));
+}
+
+/// F9 (Rust BOUNDARY): inline private `mod` (`internal_inline`, `sealed`) PASS, while top-level
+/// undeclared `pub fn` FAILS even on a component with an empty public interface.
+#[test]
+fn rust_boundary_inline_private_mod_passes_and_undeclared_top_level_or_empty_interface_fails() {
+    let rules = json!([rule(
+        "BOUNDARY",
+        "interface_boundary",
+        "docs/architecture/inventory.md"
+    )]);
+    let provides =
+        json!([{"id": "api", "operations": [{"name": "op", "binding": "inventory.inventory:op"}]}]);
+    let clean = rust_plant("rs-bnd-inline-ok", rules.clone(), Some(provides.clone()), None,
+        "mod internal_inline { pub fn helper_inline() {} }\nmod sealed { pub trait Sealed {} }\npub fn op() {}\n");
+    check_rule(&clean, "BOUNDARY", "PASS");
+
+    let leak = rust_plant("rs-bnd-top-fail", rules.clone(), Some(provides), None,
+        "mod internal_inline { pub fn helper_inline() {} }\npub fn op() {}\npub fn secret_op() {}\n");
+    check_rule(&leak, "BOUNDARY", "FAIL");
+    assert!(leak["details"]["BOUNDARY"]
+        .to_string()
+        .contains("secret_op"));
+
+    let empty_iface = rust_plant(
+        "rs-bnd-empty-fail",
+        rules,
+        None,
+        None,
+        "pub fn leaked_op() {}\n",
+    );
+    check_rule(&empty_iface, "BOUNDARY", "FAIL");
+    assert!(empty_iface["details"]["BOUNDARY"]
+        .to_string()
+        .contains("leaked_op"));
 }

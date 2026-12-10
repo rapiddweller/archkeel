@@ -98,9 +98,6 @@ impl ViolationDetail {
             self.target_component.as_deref(),
         )
     }
-    pub(super) fn target_component(&self) -> Option<&str> {
-        self.target_component.as_deref()
-    }
     pub(crate) fn ends(&self) -> (&str, Option<&str>) {
         (&self.source, self.target.as_deref())
     }
@@ -275,6 +272,11 @@ impl ViolationDetail {
         component_id: impl Fn(&str) -> Option<String>,
     ) -> Self {
         let owner = component_id(&row.component).unwrap_or_else(|| row.component.clone());
+        let cause = if row.place == "definition" && row.observed == "missing" {
+            "declared operation binding has no observed definition in the scanned module"
+        } else {
+            "signature text compared (errors are not compared): it differs from the declared signature"
+        };
         Self {
             source_component: Some(owner.clone()),
             target_component: Some(owner),
@@ -285,7 +287,7 @@ impl ViolationDetail {
                     "{}: declared {}, measured {}",
                     row.place, row.declared, row.observed
                 )),
-                "Python signature text compared (errors are not compared): it differs from the declared signature",
+                cause,
                 &row.evidence,
             )
         }

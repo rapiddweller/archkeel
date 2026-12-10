@@ -8,8 +8,10 @@
 //! (`module:Name`) points at and whether that entity has a recorded signature. It maps no type and
 //! compares nothing; Eval decides a verdict from the pairs.
 
-use archkeel_contract::DeclaredSignature;
+use archkeel_contract::{DeclaredSignature, EntityKind};
 
+use crate::graph::Graph;
+use crate::modules::Module;
 use crate::symbols::{Entity, Symbols};
 
 /// What the symbol table holds for the binding of one declared signature.
@@ -20,7 +22,15 @@ pub enum SignatureRelation<'a> {
     /// The reply has no usable symbol table (none, or one that the reference engine refuses).
     NoSymbolTable,
     /// No defined entity has the qualified name of the binding.
-    NoObserved,
+    /// `complete_coverage` is true only when the target module was cleanly scanned with usable
+    /// symbol facts and no collection gap, unread macro, or incomplete member inventory can hide
+    /// the definition.
+    NoObserved {
+        /// True when absence is proven from complete declaration coverage of the target module.
+        complete_coverage: bool,
+        /// Evidence IDs citing the scanned target module or owning type when available.
+        evidence: Vec<String>,
+    },
     /// Several defined entities have the qualified name: the Model does not choose one.
     Ambiguous(Vec<&'a Entity>),
     /// The one entity has no recorded signature (`signature_complete` is false).
@@ -38,7 +48,22 @@ pub struct RelatedSignature<'a> {
     pub relation: SignatureRelation<'a>,
 }
 
-/// Relate each declared signature, in the order given.
+/// Relate each declared signature against a graph (supporting both single- and multi-profile runs).
+pub(crate) fn relate_in_graph<'a>(
+    declared: &'a [DeclaredSignature],
+    graph: &'a Graph,
+) -> Vec<RelatedSignature<'a>> {
+    declared
+        .iter()
+        .map(|declared| RelatedSignature {
+            declared,
+            relation: relation_in_graph(declared.binding.as_deref(), graph),
+        })
+        .collect()
+}
+
+/// Relate each declared signature against a bare symbol table without module coverage context.
+#[cfg(test)]
 pub(crate) fn relate<'a>(
     declared: &'a [DeclaredSignature],
     symbols: Option<&'a Symbols>,
@@ -47,12 +72,53 @@ pub(crate) fn relate<'a>(
         .iter()
         .map(|declared| RelatedSignature {
             declared,
-            relation: relation_of(declared.binding.as_deref(), symbols),
+            relation: relation_of(declared.binding.as_deref(), symbols, None),
         })
         .collect()
 }
 
-fn relation_of<'a>(binding: Option<&str>, symbols: Option<&'a Symbols>) -> SignatureRelation<'a> {
+fn evidence_for_binding<'a>(graph: &'a Graph, binding: &str) -> Option<&'a Graph> {
+    if !graph.is_mixed() {
+        return Some(graph);
+    }
+    let left = binding.split(':').next()?;
+    if let Some(ev) = graph.evidence_of(left) {
+        return Some(ev);
+    }
+    let module = graph
+        .module_rows()
+        .map(|(_, m)| m.name())
+        .filter(|name| left.strip_prefix(name).is_some_and(|r| r.starts_with('.')))
+        .max_by_key(|name| name.len())?;
+    graph.evidence_of(module)
+}
+
+fn relation_in_graph<'a>(binding: Option<&str>, graph: &'a Graph) -> SignatureRelation<'a> {
+    let Some(binding) = binding else {
+        return SignatureRelation::BindingMissing;
+    };
+    let Some(evidence) = evidence_for_binding(graph, binding) else {
+        let any_table = graph
+            .evidence_all()
+            .into_iter()
+            .any(|g| g.symbols().is_some_and(|table| table.broken.is_none()));
+        return if any_table {
+            SignatureRelation::NoObserved {
+                complete_coverage: false,
+                evidence: Vec::new(),
+            }
+        } else {
+            SignatureRelation::NoSymbolTable
+        };
+    };
+    relation_of(Some(binding), evidence.symbols(), Some(evidence))
+}
+
+fn relation_of<'a>(
+    binding: Option<&str>,
+    symbols: Option<&'a Symbols>,
+    evidence: Option<&'a Graph>,
+) -> SignatureRelation<'a> {
     let Some(binding) = binding else {
         return SignatureRelation::BindingMissing;
     };
@@ -68,11 +134,123 @@ fn relation_of<'a>(binding: Option<&str>, symbols: Option<&'a Symbols>) -> Signa
         .filter(|entity| entity.defined)
         .collect();
     match found.as_slice() {
-        [] => SignatureRelation::NoObserved,
+        [] => {
+            let (complete_coverage, ev) = evidence
+                .map(|graph| missing_coverage(graph, symbols, binding))
+                .unwrap_or((false, Vec::new()));
+            SignatureRelation::NoObserved {
+                complete_coverage,
+                evidence: ev,
+            }
+        }
         [one] if one.signature.is_some() => SignatureRelation::Matched(one),
         [one] => SignatureRelation::ObservedIncomplete(one),
         _ => SignatureRelation::Ambiguous(found),
     }
+}
+
+fn find_module<'a>(graph: &'a Graph, name: &str) -> Option<&'a Module> {
+    graph
+        .module_rows()
+        .find(|(_, row)| row.name() == name)
+        .map(|(_, row)| row)
+}
+
+/// True when `module` has complete declaration coverage: usable symbol facts, no file read failure,
+/// no coverage gap, no unread macro expansion, and no wildcard re-export/import hiding names.
+fn module_declarations_complete(evidence: &Graph, symbols: &Symbols, module: &str) -> bool {
+    if !evidence.observed().analysis().symbol_facts || !evidence.observed().inventory_complete() {
+        return false;
+    }
+    let has_gap = evidence.coverage_gaps().iter().any(|gap| {
+        gap.whole || gap.module.as_deref() == Some(module) || gap.source.as_deref() == Some(module)
+    });
+    if has_gap {
+        return false;
+    }
+    let has_macro_body = evidence
+        .macro_bodies()
+        .iter()
+        .any(|(source, _)| source == module);
+    if has_macro_body || symbols.has_macro_call(module) {
+        return false;
+    }
+    let has_unnamed_pub = evidence
+        .published()
+        .unwrap_or(&[])
+        .iter()
+        .any(|item| !item.named && item.module == module);
+    if has_unnamed_pub {
+        return false;
+    }
+    let has_wildcard = evidence
+        .imports()
+        .iter()
+        .any(|imp| imp.source_module() == module && imp.symbol() == Some("*"));
+    !has_wildcard
+}
+
+fn missing_coverage(evidence: &Graph, symbols: &Symbols, binding: &str) -> (bool, Vec<String>) {
+    let Some((left, right)) = binding.split_once(':') else {
+        return (false, Vec::new());
+    };
+    if let Some(mod_row) = find_module(evidence, left) {
+        if !right.contains('.') {
+            let complete = module_declarations_complete(evidence, symbols, left);
+            return (complete, vec![mod_row.evidence().to_owned()]);
+        }
+        let Some((owner_rel, _)) = right.rsplit_once('.') else {
+            return (false, Vec::new());
+        };
+        let owner_qual = format!("{left}.{owner_rel}");
+        let owners: Vec<&Entity> = symbols
+            .matching(&owner_qual)
+            .into_iter()
+            .map(|i| &symbols.entities[i])
+            .filter(|e| e.defined)
+            .collect();
+        return match owners.as_slice() {
+            [] if !owner_rel.contains('.') => (
+                module_declarations_complete(evidence, symbols, left),
+                vec![mod_row.evidence().to_owned()],
+            ),
+            [owner] => {
+                let complete = module_declarations_complete(evidence, symbols, left)
+                    && symbols
+                        .check_member_inventory(&owner.id, &[EntityKind::Method])
+                        .is_ok();
+                (complete, owner.evidence.clone())
+            }
+            _ => (false, Vec::new()),
+        };
+    }
+    // `module.Type:method`: prove absence only when `left` is a defined owner in a cleanly scanned
+    // module whose method inventory is complete.
+    let owners: Vec<&Entity> = symbols
+        .matching(left)
+        .into_iter()
+        .map(|i| &symbols.entities[i])
+        .filter(|e| e.defined)
+        .collect();
+    let [owner] = owners.as_slice() else {
+        return (false, Vec::new());
+    };
+    let Some(mod_row) = evidence
+        .module_rows()
+        .map(|(_, m)| m)
+        .filter(|m| {
+            left.strip_prefix(m.name())
+                .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|m| m.name().len())
+    else {
+        return (false, Vec::new());
+    };
+    let complete = module_declarations_complete(evidence, symbols, mod_row.name())
+        && symbols
+            .check_member_inventory(&owner.id, &[EntityKind::Method])
+            .is_ok();
+    (complete, owner.evidence.clone())
 }
 
 #[cfg(test)]

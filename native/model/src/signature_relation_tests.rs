@@ -42,7 +42,7 @@ fn kind(binding: Option<&str>, symbols: Option<&Symbols>) -> String {
     match &related[0].relation {
         SignatureRelation::BindingMissing => "binding-missing",
         SignatureRelation::NoSymbolTable => "no-table",
-        SignatureRelation::NoObserved => "no-observed",
+        SignatureRelation::NoObserved { .. } => "no-observed",
         SignatureRelation::Ambiguous(_) => "ambiguous",
         SignatureRelation::ObservedIncomplete(_) => "incomplete",
         SignatureRelation::Matched(_) => "matched",
@@ -115,5 +115,104 @@ fn the_pairs_keep_the_order_of_the_declaration() {
     assert_eq!(
         order,
         [Some("app:run".to_owned()), None, Some("app:x".to_owned())]
+    );
+}
+
+#[test]
+fn missing_definition_coverage_distinguishes_clean_scanned_module_from_gapped_or_unscanned() {
+    use crate::edges::tests::golden;
+    use crate::{Graph, Need, Needs, Producer, Settings, TrojanHorses};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_facts::{GapFact, Record};
+
+    let build = |with_gap: bool| {
+        let mut reply = golden().expect("fixture reply");
+        reply.facts.profile = Profile::Rust;
+        reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
+        if with_gap {
+            let mod_name = reply.facts.files[0].module.as_str().to_owned();
+            reply.facts.coverage.full_scope = false;
+            let gap: Record<GapFact> = Record {
+                id: archkeel_facts::ids::FactId::new("GAP-test-1"),
+                evidence_class: archkeel_facts::vocab::EvidenceClass::Unknown,
+                area: archkeel_facts::vocab::Area::Source,
+                title: "unread macro".to_owned(),
+                subjects: vec![mod_name.clone()],
+                evidence_ids: Vec::new(),
+                fact_ids: Vec::new(),
+                data: GapFact::collection("unread macro", &mod_name),
+            };
+            reply.facts.coverage.gaps.push(gap.clone());
+            if let Some(archkeel_facts::Section::Unknowns(records)) = reply
+                .facts
+                .sections
+                .iter_mut()
+                .find(|s| matches!(s, archkeel_facts::Section::Unknowns(_)))
+            {
+                records.push(gap);
+            } else {
+                reply
+                    .facts
+                    .sections
+                    .push(archkeel_facts::Section::Unknowns(vec![gap]));
+            }
+        }
+        let mod_name = reply.facts.files[0].module.as_str().to_owned();
+        let ingested = archkeel_store::ingest_typed(reply).expect("ingests");
+        let settings = Settings::new("shop".to_owned(), Profile::Rust.as_str().to_owned(), vec![])
+            .with_roots(vec!["src".to_owned()])
+            .with_producer(Producer::Trusted);
+        let graph = Graph::derive_for(
+            &ingested,
+            settings,
+            &Needs::from_reasons([Need::SignatureConformity]),
+            TrojanHorses::default(),
+        )
+        .expect("graph");
+        (graph, mod_name)
+    };
+
+    let (clean, mod_name) = build(false);
+    let absent_in_scanned = [declared(Some(&format!("{mod_name}:does_not_exist")))];
+    let rel = super::relate_in_graph(&absent_in_scanned, &clean);
+    assert!(
+        matches!(
+            rel[0].relation,
+            SignatureRelation::NoObserved {
+                complete_coverage: true,
+                ..
+            }
+        ),
+        "{:?}",
+        rel[0].relation
+    );
+
+    let absent_unscanned = [declared(Some("shop.unscanned_mod:does_not_exist"))];
+    let rel_unscanned = super::relate_in_graph(&absent_unscanned, &clean);
+    assert!(
+        matches!(
+            rel_unscanned[0].relation,
+            SignatureRelation::NoObserved {
+                complete_coverage: false,
+                ..
+            }
+        ),
+        "{:?}",
+        rel_unscanned[0].relation
+    );
+
+    let (gapped, mod_name_gap) = build(true);
+    let absent_in_gapped = [declared(Some(&format!("{mod_name_gap}:does_not_exist")))];
+    let rel_gap = super::relate_in_graph(&absent_in_gapped, &gapped);
+    assert!(
+        matches!(
+            rel_gap[0].relation,
+            SignatureRelation::NoObserved {
+                complete_coverage: false,
+                ..
+            }
+        ),
+        "{:?}",
+        rel_gap[0].relation
     );
 }

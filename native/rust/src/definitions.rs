@@ -41,6 +41,15 @@ pub(crate) enum Owner {
     Trait(String),
 }
 
+/// One named field of a struct declaration.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StructField {
+    pub name: String,
+    pub access: Access,
+    pub site: Site,
+    pub ty: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Definition {
     pub form: Form,
@@ -52,6 +61,10 @@ pub(crate) struct Definition {
     pub site: Site,
     /// The variants of an enum.
     pub variants: Vec<String>,
+    /// The named fields of a struct.
+    pub fields: Vec<StructField>,
+    /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
+    pub fields_partial: Option<&'static str>,
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,

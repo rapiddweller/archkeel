@@ -314,16 +314,31 @@ fn a_construct_rule_without_a_module_or_symbol_subject_is_unknown() {
 }
 
 #[test]
-fn a_layer_order_with_a_component_without_its_layer_is_a_fact() {
-    let rule = with(head("LAYERS", "layer_order"), json!({"layers": ["base"]}));
-    let change = |c: &mut Vec<(&'static str, Value)>| {
-        add_rule(c, rule);
-    };
-    let found = decided(change, unchanged, shop_settings());
-    all_unknown(
-        found,
-        &not_complete(Cause::LayerMetadata("LAYERS".to_owned())),
+fn a_layer_order_with_a_component_without_its_layer_holds_only_that_rule() {
+    let broken = with(head("LAYERS", "layer_order"), json!({"layers": ["base"]}));
+    let contract = contract(|c| add_rule(c, broken)).expect("contract");
+    let reply = reply(unchanged).expect("reply");
+    let model = Model::derive(&contract, &reply, shop_settings()).expect("model");
+    let outcomes = evaluate(&model, None);
+    // Positive control: the layer_order rule whose component lacks a layer holds UNKNOWN with LayerMetadata.
+    let layers = outcomes
+        .iter()
+        .find(|o| o.rule() == "LAYERS")
+        .expect("LAYERS outcome");
+    assert_eq!(layers.decision().verdict(), &Verdict::Unknown);
+    assert_eq!(
+        layers.decision().reason(),
+        Some(&not_complete(Cause::LayerMetadata("LAYERS".to_owned())))
     );
+    // Negative control: unrelated rules are NOT held by LAYERS's LayerMetadata gap and still PASS.
+    for id in DECIDED {
+        let outcome = outcomes.iter().find(|o| o.rule() == id).expect(id);
+        assert!(
+            matches!(outcome.decision().verdict(), Verdict::Pass(_)),
+            "unrelated rule {id} must not inherit LayerMetadata from LAYERS: {:?}",
+            outcome.decision()
+        );
+    }
 }
 
 #[test]

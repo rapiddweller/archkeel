@@ -10,7 +10,7 @@
 //! kinds of the contract. A record that 4.0.1 refuses (`ValueError`) makes the table broken, and
 //! a broken table decides nothing (`Symbols::broken`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{EntityKind, ModifierKind, ParameterKind};
 use archkeel_contract::{ResolutionKind, VisibilityBasis, VisibilityKind};
@@ -40,6 +40,8 @@ pub struct Symbols {
     pub(crate) bases: HashMap<String, bool>,
     /// The member inventories of each class, by the id of the class (AD-747).
     inventories: HashMap<String, Vec<crate::symbol_inventory::Inventory>>,
+    /// Modules with an unread macro-call symbol (`visibility_detail.basis == "macro_call"`).
+    macro_call_modules: HashSet<String>,
     /// Why 4.0.1 refuses these records, when it does.
     pub(crate) broken: Option<String>,
 }
@@ -138,12 +140,21 @@ impl Symbols {
         }
     }
 
+    /// True when the module holds an unread macro-call symbol whose expansion was not fully named.
+    pub(crate) fn has_macro_call(&self, module: &str) -> bool {
+        self.macro_call_modules.contains(module)
+    }
+
     /// Add the entities of the symbol records.
     pub(crate) fn symbols(&mut self, records: &[Record<SymbolFact>]) {
         let mut ids_of: HashMap<&str, Vec<&str>> = HashMap::new();
         for record in records {
             if let Some(name) = record.data.fields().qualified_name {
                 ids_of.entry(name).or_default().push(record.id.as_str());
+            }
+            if visibility_basis(&record.data) == Some("macro_call") {
+                self.macro_call_modules
+                    .extend(record.data.fields().module.flatten().map(str::to_owned));
             }
         }
         for record in records {
@@ -267,7 +278,15 @@ fn value(data: &SymbolFact) -> Option<&ValueData> {
     }
 }
 
-/// `_symbol`: the entity kind of a record, or `None` when 4.0.1 has no kind for it.
+fn visibility_basis(data: &SymbolFact) -> Option<&str> {
+    match data {
+        SymbolFact::Class(d) => Some(&d.visibility_detail.basis),
+        SymbolFact::Function(d) | SymbolFact::Method(d) => Some(&d.visibility_detail.basis),
+        other => value(other).map(|d| d.visibility_detail.basis.as_str()),
+    }
+}
+
+/// `_symbol`: the entity kind of a record, or `None` when the model has no kind for it.
 fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
     let category = match &record.data {
         SymbolFact::Class(data) => Some(data.symbol_category),
@@ -275,8 +294,7 @@ fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
         other => value(other).and_then(|data| data.symbol_category),
     };
     let kind = match category {
-        // The 4.0.1 graph has no macro kind.
-        Some(SymbolCategory::Macro) => return None,
+        Some(SymbolCategory::Macro) => EntityKind::Macro,
         Some(SymbolCategory::Attribute) => EntityKind::Attribute,
         Some(SymbolCategory::Class) => EntityKind::Class,
         Some(SymbolCategory::Constant) => EntityKind::Constant,
@@ -289,7 +307,7 @@ fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
             // Re-export aliases (Python `__all__` / `as X`, TypeScript `export { X }`) are module bindings,
             // not unknown kinds that invalidate the whole symbol table.
             SymbolFact::DynamicBinding(_) | SymbolFact::Alias(_) => EntityKind::Binding,
-            SymbolFact::Macro(_) => return None,
+            SymbolFact::Macro(_) => EntityKind::Macro,
             other => parse(other.kind().as_str())?,
         },
     };

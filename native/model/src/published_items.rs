@@ -59,13 +59,23 @@ pub(crate) fn items(facts: &Facts) -> Vec<PublicItem> {
 }
 
 /// The module, name, parent and visibility of a symbol record, whatever its kind: the parent is
-/// reduced to whether the symbol is at module level.
+/// reduced to whether the symbol is at module level (not inside an inline module or type).
 fn fields(fact: &SymbolFact) -> (&str, &str, bool, &str, &str) {
-    let (module, name, parent, visibility) = match fact {
-        SymbolFact::Class(d) => (&d.module, &d.name, &d.parent, &d.visibility_detail),
-        SymbolFact::Function(d) | SymbolFact::Method(d) => {
-            (&d.module, &d.name, &d.parent, &d.visibility_detail)
-        }
+    let (module, name, qualified_name, parent, visibility) = match fact {
+        SymbolFact::Class(d) => (
+            &d.module,
+            &d.name,
+            &d.qualified_name,
+            &d.parent,
+            &d.visibility_detail,
+        ),
+        SymbolFact::Function(d) | SymbolFact::Method(d) => (
+            &d.module,
+            &d.name,
+            &d.qualified_name,
+            &d.parent,
+            &d.visibility_detail,
+        ),
         SymbolFact::Constant(d)
         | SymbolFact::TypeAlias(d)
         | SymbolFact::Binding(d)
@@ -73,12 +83,24 @@ fn fields(fact: &SymbolFact) -> (&str, &str, bool, &str, &str) {
         | SymbolFact::DynamicBinding(d)
         | SymbolFact::StaticConstant(d)
         | SymbolFact::Macro(d)
-        | SymbolFact::Attribute(d) => (&d.module, &d.name, &d.parent, &d.visibility_detail),
+        | SymbolFact::Attribute(d) => (
+            &d.module,
+            &d.name,
+            &d.qualified_name,
+            &d.parent,
+            &d.visibility_detail,
+        ),
     };
+    let top = parent.is_none()
+        && (visibility.basis == "macro_call"
+            || qualified_name
+                .strip_prefix(module.as_str())
+                .and_then(|rest| rest.strip_prefix('.'))
+                == Some(name.as_str()));
     (
         module.as_str(),
         name,
-        parent.is_none(),
+        top,
         &visibility.kind,
         &visibility.basis,
     )
@@ -118,4 +140,101 @@ fn item(record: &Record<SymbolFact>) -> Option<PublicItem> {
             .map(|id| id.as_str().to_owned())
             .collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use archkeel_facts::data::{CallableData, ClassData, Declared};
+    use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+    use archkeel_facts::nested::VisibilityDetail;
+    use archkeel_facts::vocab::{Area, ClassKind, EvidenceClass};
+    use archkeel_facts::{Record, SymbolFact};
+
+    use super::item;
+
+    fn record(
+        id: &str,
+        module: &str,
+        name: &str,
+        qualified_name: &str,
+        basis: &str,
+        class: bool,
+    ) -> Record<SymbolFact> {
+        let header = Declared {
+            module: ModuleName::new(module),
+            package: PackageName::new("native"),
+            name: name.to_owned(),
+            qualified_name: qualified_name.to_owned(),
+            parent: None,
+            lexical_parent_id: None,
+            unique: true,
+            visibility: VisibilityDetail {
+                basis: basis.to_owned(),
+                kind: "public".to_owned(),
+                spelling: "pub".to_owned(),
+            },
+        };
+        Record {
+            id: FactId::new(id),
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: format!("{qualified_name} declaration"),
+            subjects: vec![qualified_name.to_owned()],
+            evidence_ids: vec![EvidenceId::new("EVD-1")],
+            fact_ids: Vec::new(),
+            data: if class {
+                SymbolFact::Class(ClassData::declared(header, ClassKind::Protocol))
+            } else {
+                SymbolFact::Function(CallableData::declared(header, None))
+            },
+        }
+    }
+
+    #[test]
+    fn inline_private_mod_items_are_not_module_level_while_top_level_and_macro_calls_stay() {
+        let inline_fn = record(
+            "SYM-1",
+            "native.provider",
+            "helper_inline",
+            "native.provider.internal_inline.helper_inline",
+            "declared",
+            false,
+        );
+        assert!(item(&inline_fn).is_none());
+
+        let sealed_trait = record(
+            "SYM-2",
+            "native.store",
+            "Sealed",
+            "native.store.sealed.Sealed",
+            "declared",
+            true,
+        );
+        assert!(item(&sealed_trait).is_none());
+
+        let top_fn = record(
+            "SYM-3",
+            "native.provider",
+            "secret_op",
+            "native.provider.secret_op",
+            "declared",
+            false,
+        );
+        let found = item(&top_fn).expect("top-level pub fn");
+        assert_eq!(
+            (found.module.as_str(), found.name.as_str(), found.named),
+            ("native.provider", "secret_op", true)
+        );
+
+        let macro_item = record(
+            "SYM-4",
+            "native.provider",
+            "$n",
+            "native.provider.inner.$n",
+            "macro_call",
+            false,
+        );
+        let found_macro = item(&macro_item).expect("unread macro_call item stays");
+        assert!(!found_macro.named);
+    }
 }
