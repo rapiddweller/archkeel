@@ -1,10 +1,10 @@
-# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `cb91c44ac`)
+# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `dee5344c8`)
 
-## Current verified snapshot (2026-12-10, `release/5.0` @ `cb91c44ac`)
+## Current verified snapshot (2026-12-10, `release/5.0` @ `dee5344c8`)
 
-Authoritative release branch: `origin/release/5.0` at `cb91c44acc2911dbffbb49b18eba36e62b84ea36` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-P0C` and `#2532` workstreams (`B`/`C`/`A+D`). Architecture acceptance is NOT yet granted.
+Authoritative release branch: `origin/release/5.0` at `dee5344c8d9d8b58b5f716536f7a0db9ffa75a89` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-P0C` and `#2532` workstreams (`B`/`A+D`). Architecture acceptance is NOT yet granted.
 
-### Candidate Progression (`cc51abd20` -> `cb91c44ac`)
+### Candidate Progression (`cc51abd20` -> `dee5344c8`)
 
 12. **W3-P1C (`5200db856`, reviewed `APPROVE`):**
     - Consolidated `WhyUnknown` display strings into `core_words.UNKNOWN_CAUSES`, dropped duplicate `WHY` & `NOT_FOUND_PREFIX`, grouped findings by Core `(rule, ends, cause)`, bounded `windows()`, fixed `init` existing-file refusal, aligned `README.md`/`docs/onboarding.md`, captured 13 live CLI transcripts (`w3_cli_transcripts.md`).
@@ -27,7 +27,10 @@ Authoritative release branch: `origin/release/5.0` at `cb91c44acc2911dbffbb49b18
 18. **W3-Studio-UX (`90ddb2f70` + `cb91c44ac`, reviewed `APPROVE`, [#2531](https://github.com/rapiddweller/archkeel/issues/2531)):**
     - Replaced `<Studio key={round}>` remount with `artifactVersion` (`App.tsx`), seeded persisted mode synchronously, waited on `contractSnapshot` before `design` restore (zero false fallback on planned-only reloads), reconciled removed selections to nearest parent (`#studio-reconcile-notice`); added pure `positionsRef` + `.archkeel.layout.json` clearing on Reset/Auto arrange (`workspace.ts`, `useContractDraft.ts`); enabled ~3s/focus live refresh when clean with dirty guard (`#studio-revision-banner`, `StudioControls.tsx`); enabled node dragging (`UmlBoard.tsx`, `MapDiagram.tsx`), pan isolation (`DesignCanvas.tsx`), and `Opaque`/`Record`/`Enumeration` tooltips (`studio-model.ts`, `inspector/**`).
     - **LOCAL VERIFIED (`cb91c44ac`):** `make studio-ui-generate && make studio-ui-check`, `ruff`, **61/61** Studio tests (`28.93s`), **101 passed, 2 skipped (wheel)** Explorer browser tests (`57.79s`), plus 11/11 DATAMIMIC CE Chrome scenarios (`#2531` stays open until installed-wheel E2E + CI).
-19. **Active Wave 3 / `#2532` Tracks (unintegrated at snapshot):** `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment), `#2532` Workstream B (`relationship_review` + `findings(group_by="pair_cause")`), `#2532` Workstream C (MCP-first docs/skills, `explorer_mcp_diagnostics`, real stdio transport tests), followed by `#2532` Workstream A+D in Studio.
+19. **Workstream C (`dee5344c8`, reviewed `APPROVE`, [#2532](https://github.com/rapiddweller/archkeel/issues/2532)):**
+    - Added `src/archkeel/explorer_mcp_diagnostics.py` (`session_diagnostics` / `diagnose_host_setup` / all 7 diagnostic classes / `contract_edit_schema_summary` derived from `archkeel-edit-outcomes-1.json`, `archkeel-contract-6.schema.json`, `core_contract`, and `CONTRACT_OPERATIONS`), updated `explorer_mcp_session.py` (`mode`, `config`, `system`, `binary`), updated `skills/archkeel/SKILL.md` (+ symlinked `cli/assets/SKILL.md`), `README.md`, `docs/explorer.md`, `docs/onboarding.md` for MCP-first agent workflow + pinned Codex setup + 10-step `contract_edit` flow, and added real `StdioTransport` workflow tests (`tests/test_mcp_transport_workflow.py`).
+    - **LOCAL VERIFIED (`dee5344c8`):** `ruff check`/`format`, `mypy` (`65` files), and **`98/98` passed in `9.95s`** (with `studio_assets` built). `register_session_diagnostics` hook ready for `explorer_mcp.py` wiring alongside Workstream B.
+20. **Active Wave 3 / `#2532` Tracks (unintegrated at snapshot):** `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment), `#2532` Workstream B (`relationship_review` + `findings(group_by="pair_cause")`), followed by `#2532` Workstream A+D in Studio.
 
 ### Earlier Candidate Progression (`117b331ad` -> `cc51abd20`)
 
