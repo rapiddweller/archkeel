@@ -146,17 +146,19 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
         async with fastmcp.Client(transport) as client:
             tools = {tool.name for tool in await client.list_tools()}
             assert set(explorer_mcp_diagnostics.EXISTING_MCP_TOOLS) <= tools
+            assert {"relationship_review", "session_info"} <= tools
 
-            # Step 2: inspect active session/overview (and session_info when wired).
+            # Step 2: inspect active session/overview and session_info over live stdio.
             overview = (await client.call_tool("overview", {"limit": 10})).structured_content
             assert overview["artifact"]["kind"] == "verification"
-            if "session_info" in tools:
-                info = (
-                    await client.call_tool("session_info", {"expected_root": str(root)})
-                ).structured_content
-                assert info["session_mode"] == "live_part"
-                assert info["fresh_measurement_supported"] is True
-                assert info["worktree_match"] is True
+            info = (
+                await client.call_tool("session_info", {"expected_root": str(root)})
+            ).structured_content
+            assert info["session_mode"] == "live_part"
+            assert info["fresh_measurement_supported"] is True
+            assert info["worktree_match"] is True
+            assert "relationship_review" in info["available_tools"]
+            assert "session_info" in info["available_tools"]
 
             # Step 3: read contract and revision.
             read_before = (await client.call_tool("contract_read", {})).structured_content

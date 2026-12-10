@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from .cli.core_binary import installed_version
 from .cli.core_catalog import rule_catalog
 from .cli.core_help import CONTRACT_OPERATIONS
+from .explorer_mcp_diagnostics import EXISTING_MCP_TOOLS, register_session_diagnostics
 from .explorer_mcp_session import (
     _contract_edit_call,
     _contract_read_call,
@@ -397,6 +398,13 @@ def main() -> None:
         _verdict_tools(server, active, root, fingerprint)
         _story_tools(server, active, root)
         _contract_tools(server, root)
+        register_session_diagnostics(
+            server,
+            active,
+            root,
+            fingerprint,
+            registered_tools=(*EXISTING_MCP_TOOLS, "relationship_review"),
+        )
         server.run(transport="stdio")
 
 
