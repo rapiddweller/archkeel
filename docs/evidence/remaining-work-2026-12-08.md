@@ -1,10 +1,10 @@
-# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `accca887b`)
+# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `c934a45a2`)
 
-## Current verified snapshot (2026-12-10, `release/5.0` @ `accca887b`)
+## Current verified snapshot (2026-12-10, `release/5.0` @ `c934a45a2`)
 
-Authoritative release branch: `origin/release/5.0` at `accca887bc0ca728ec80f59385e26c75cfedffdd` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-P1A`/`W3-Perf-Rustc`/`W3-Studio-UX`/`W3-P0C`. Architecture acceptance is NOT yet granted.
+Authoritative release branch: `origin/release/5.0` at `c934a45a24e0bee522d9a083f4250fefaab54d64` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-Studio-UX` & `W3-P0C`. Architecture acceptance is NOT yet granted.
 
-### Candidate Progression (`cc51abd20` -> `accca887b`)
+### Candidate Progression (`cc51abd20` -> `c934a45a2`)
 
 12. **W3-P1C (`5200db856`, reviewed `APPROVE`):**
     - Consolidated `WhyUnknown` display strings into `core_words.UNKNOWN_CAUSES`, dropped duplicate `WHY` & `NOT_FOUND_PREFIX`, grouped findings by Core `(rule, ends, cause)`, bounded `windows()`, fixed `init` existing-file refusal, aligned `README.md`/`docs/onboarding.md`, captured 13 live CLI transcripts (`w3_cli_transcripts.md`).
@@ -18,7 +18,13 @@ Authoritative release branch: `origin/release/5.0` at `accca887bc0ca728ec80f5938
 15. **W3-P0B (`33e7e8b72` + `accca887b`, reviewed `APPROVE`):**
     - Honored explicit `scan.exclude` in `init_areas.py` + `discover.rs` (`is_excluded_path` bypasses heuristic `test_*.py`/`*_test.py` exclusion when configured -> recovers DATAMIMIC CE production modules `test_result_exporter.py` & `data_mimic_test.py` without blanket directory heuristics); forwarded `usable.node_walk.excluded` out-of-band to `survey/outside.rs` (zero protocol `10.0.0` change, zero `tests_ce/conftest.py` false holds while preserving `outside_file_withholds_symbols` on included scripts); wired `Need::GrantUses` + `Symbols::join` + deterministic Python member sites (`sites.rs`, `member_index.rs`, `member_scope.rs`, `member_sites.rs`, `call_count.rs` aligned).
     - **LOCAL VERIFIED (`accca887b`):** `ruff`/`mypy` 0 errors, `cargo fmt`/`clippy` 0 warnings, `archkeel-python-collector` (`423`), `archkeel-model` (`160` + `4` doc-tests), `archkeel-collect` (`164` + `7` isolated), `archkeel-core` (`225`), `278` pytests (`17.24s`), plus DATAMIMIC CE (`RandomSource` `PASS`/`FAIL`, `StrEnum` `UNKNOWN`, `484` DATAMIMIC unit tests).
-16. **Active Wave 3 Tracks (unintegrated at snapshot):** `W3-Perf-Rustc` (`1b324b686` in independent review: `prepare.producer` `52.96s -> 3.61s`, `-93.2%`), `W3-P1A` (Wave 3 Blueprint/`D15`/`eval` dedup), `W3-Studio-UX` (`#2531`, `UX-01`–`UX-05` + 11-scenario DATAMIMIC CE browser acceptance), followed by `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment).
+16. **W3-P1A (`0d5bfe267`, reviewed `APPROVE`):**
+    - Removed `ModelTree` (`native/model/src/tree.rs`), `HygieneScope`, `RunScope`, unmounted `native/report/src/report.rs`, fixed `D15` pre-eval `Named`/`Ruling` coupling (`core/{engine,dual_run,rules}.rs` -> post-eval `eval::decide_run`), narrowed `capability.rs` (`-7`) and crate exports (`contract`, `model`, `eval`, `report`, `core`, `facts`), fixed `door_match::sites_of` silent fallback & `IndirectWindow::anchor` (`Option<String>` + regenerated `archkeel-core-frame-2.schema.json`), and deduplicated `written_coverage::holds` (`evaluate` `26.815s -> 18.993s`, `-29.2%`). Net `-94` lines (`78` files).
+    - **LOCAL VERIFIED (`0d5bfe267`):** `ruff`/`mypy`/`cargo fmt`/`cargo clippy` 0 issues; full Rust workspace (`164+122+155+6+298+57+160+423+53+277+38+40+148+38+5+225` unit + `4+4+7` doc tests) + `144` pytests (`17.16s`).
+17. **W3-Perf-Rustc (`00c960f99` + `c934a45a2`, reviewed `APPROVE`):**
+    - Short-circuited Pass-1 (`CheckDev`/`CheckIndex`) & Pass-2 (`CheckRelease`) warm `rustc-facts` cache hits without deleting `raw.index` or invoking Cargo (`prepare.producer` `52.957s -> 3.612s` median, `-93.2%`, `14.7x` faster; `100%` cold/warm frame parity), hashed deduplicated `job.manifest` + `members.manifests` (`manifests_sha256`), and shared `SourceDigestCache` across configs while keeping uncached disk TOCTOU hashing on seal.
+    - **LOCAL VERIFIED (`c934a45a2`):** `cargo fmt`/`clippy` 0 warnings, `archkeel-collect` (`164` + `7` isolated), `archkeel-core` (`225`), and `--ignored` controls (`virtual_workspace_root_manifest_edit_invalidates_both_caches`, `warm_receipts_changed_during_cargo_are_not_complete`) + `make core` passed.
+18. **Active Wave 3 Tracks (unintegrated at snapshot):** `W3-Studio-UX` (`#2531`, `UX-01`–`UX-05`, 11/11 DATAMIMIC CE browser scenarios passing locally, independent review pending) and `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment).
 
 ### Earlier Candidate Progression (`117b331ad` -> `cc51abd20`)
 
