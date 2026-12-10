@@ -112,7 +112,7 @@ pub(crate) fn parse_for(
     let source = Source::new(data);
     let root = tree.root_node();
     let (global_writes, global_accesses, dynamic_operations) =
-        runtime_effects(root, data, measure_runtime);
+        runtime_effects(root, &source, measure_runtime);
     let cx = Cx {
         kinds: &grammar.map,
         source: &source,
@@ -185,7 +185,7 @@ pub(crate) fn parse_for(
 
 fn runtime_effects(
     root: tree_sitter::Node<'_>,
-    data: &[u8],
+    source: &Source<'_>,
     measure: bool,
 ) -> (
     Vec<crate::source::Span>,
@@ -195,8 +195,8 @@ fn runtime_effects(
     if !measure {
         return (Vec::new(), Vec::new(), Vec::new());
     }
-    let writes = crate::outside_forms::writes_of(root, data, false);
-    let mut accesses = crate::outside_forms::global_accesses(root, data, |node| {
+    let writes = crate::outside_forms::writes_of_with_source(root, source, false);
+    let mut accesses = crate::outside_forms::global_accesses_with_source(root, source, |node| {
         writes.iter().any(|write| {
             node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
         })

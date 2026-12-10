@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use tree_sitter::{Node, TreeCursor};
 
-use crate::outside_names::all_nodes;
 use crate::source::{Source, Span};
 
 /// Global-object references whose effect the collector does not resolve.
@@ -19,18 +18,42 @@ pub(crate) fn global_accesses(
     covered: impl Fn(&Node) -> bool,
 ) -> Vec<Span> {
     let source = Source::new(bytes);
-    all_nodes(root)
-        .into_iter()
-        .filter(|node| {
-            node.kind() == "identifier"
+    global_accesses_with_source(root, &source, covered)
+}
+
+/// Global-object references using an existing `Source`, streaming with one cursor.
+/// WHY: avoids materializing `all_nodes(root)` (800k+ Vec/cursor allocs on deep chains)
+/// and avoids rebuilding `Source::new(bytes)` when `parse_for` already computed line starts.
+pub(crate) fn global_accesses_with_source(
+    root: Node,
+    source: &Source,
+    covered: impl Fn(&Node) -> bool,
+) -> Vec<Span> {
+    let mut found = Vec::new();
+    let identifier_id = root.language().id_for_node_kind("identifier", true);
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
+        if node.is_named() {
+            if node.kind_id() == identifier_id
                 && matches!(
-                    node.utf8_text(bytes),
-                    Ok("globalThis" | "window" | "self" | "global")
+                    source.data.get(node.byte_range()),
+                    Some(b"globalThis" | b"window" | b"self" | b"global")
                 )
-                && !covered(node)
-        })
-        .map(|node| source.span(node, None))
-        .collect()
+                && !covered(&node)
+            {
+                found.push(source.span(node, None));
+            }
+            if cursor.goto_first_child() {
+                continue;
+            }
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return found;
+            }
+        }
+    }
 }
 
 pub(crate) fn runtime_site(
@@ -120,6 +143,48 @@ fn build_site(items: &[&ItemSpan<'_>], expression: &str, path: &str) -> Option<R
     RuntimeSite::exact(path, "", anchor, expression)
 }
 
+#[derive(Clone, Copy)]
+struct ItemKinds {
+    class_declaration: u16,
+    class: u16,
+    function_declaration: u16,
+    function_expression: u16,
+    generator_function: u16,
+    generator_function_declaration: u16,
+    method_definition: u16,
+    arrow_function: u16,
+    internal_module: u16,
+}
+
+impl ItemKinds {
+    fn new(language: &tree_sitter::Language) -> Self {
+        let named = |name: &str| language.id_for_node_kind(name, true);
+        Self {
+            class_declaration: named("class_declaration"),
+            class: named("class"),
+            function_declaration: named("function_declaration"),
+            function_expression: named("function_expression"),
+            generator_function: named("generator_function"),
+            generator_function_declaration: named("generator_function_declaration"),
+            method_definition: named("method_definition"),
+            arrow_function: named("arrow_function"),
+            internal_module: named("internal_module"),
+        }
+    }
+
+    fn contains(self, id: u16) -> bool {
+        id == self.class_declaration
+            || id == self.class
+            || id == self.function_declaration
+            || id == self.function_expression
+            || id == self.generator_function
+            || id == self.generator_function_declaration
+            || id == self.method_definition
+            || id == self.arrow_function
+            || id == self.internal_module
+    }
+}
+
 fn is_item_kind(kind: &str) -> bool {
     matches!(
         kind,
@@ -154,22 +219,24 @@ struct ItemSpan<'a> {
 
 fn collect_items<'t, 'a>(root: Node<'t>, bytes: &'a [u8]) -> Vec<ItemSpan<'a>> {
     let mut items = Vec::new();
+    let item_kinds = ItemKinds::new(&root.language());
     let mut cursor = root.walk();
     let mut parents: Vec<Node<'t>> = Vec::new();
     loop {
         let node = cursor.node();
-        let kind = node.kind();
-        if is_item_kind(kind) {
-            items.push(ItemSpan {
-                start: node.start_byte(),
-                end: node.end_byte(),
-                kind,
-                name: item_name(node, parents.last().copied(), bytes),
-            });
-        }
-        if cursor.goto_first_child() {
-            parents.push(node);
-            continue;
+        if node.is_named() {
+            if item_kinds.contains(node.kind_id()) {
+                items.push(ItemSpan {
+                    start: node.start_byte(),
+                    end: node.end_byte(),
+                    kind: node.kind(),
+                    name: item_name(node, parents.last().copied(), bytes),
+                });
+            }
+            if cursor.goto_first_child() {
+                parents.push(node);
+                continue;
+            }
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {

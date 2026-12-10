@@ -20,8 +20,13 @@ pub(crate) fn calls(entries: &[NodeEntry<'_>], bytes: &[u8]) -> Vec<(usize, bool
                 _ => None,
             }
             .map(unwrapped)?;
-            let name = callee.utf8_text(bytes).ok()?;
-            if callee.kind() == "identifier" && name == "eval" && node.kind() == "call_expression" {
+            // Check node kind before reading text: on deep chains `callee` is a `member_expression`
+            // spanning up to the whole chain, so reading its text unconditionally is O(N^2).
+            let callee_kind = callee.kind();
+            if callee_kind == "identifier"
+                && node.kind() == "call_expression"
+                && callee.utf8_text(bytes) == Ok("eval")
+            {
                 return Some((idx, true));
             }
             let global_name = global_callee(callee, bytes);
@@ -29,7 +34,7 @@ pub(crate) fn calls(entries: &[NodeEntry<'_>], bytes: &[u8]) -> Vec<(usize, bool
                 true
             } else if matches!(global_name, Some("setTimeout" | "setInterval")) {
                 argument(node).is_some_and(|arg| !function_value(arg, entries, bytes))
-            } else if callee.kind() == "member_expression" {
+            } else if callee_kind == "member_expression" {
                 document_write(callee, bytes)
             } else {
                 false

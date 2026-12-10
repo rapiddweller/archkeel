@@ -290,6 +290,18 @@ fn lock(root: &Path) {
     );
 }
 
+/// Check the generated scratch workspace with isolated `CARGO_TARGET_DIR` so parallel tests
+/// compiling `crates/mac` never collide on a shared target directory from the outer build.
+pub(super) fn check_crates(root: &Path) -> std::process::Output {
+    std::process::Command::new(env!("CARGO"))
+        .args(["check", "--offline", "--quiet"])
+        .env("PATH", env!("PATH"))
+        .env("CARGO_TARGET_DIR", root.join("crates/target"))
+        .current_dir(root.join("crates"))
+        .output()
+        .unwrap()
+}
+
 #[test]
 fn an_attribute_expansion_with_an_unseen_edge_cannot_pass() {
     let _path = with_path();
@@ -303,12 +315,7 @@ fn an_attribute_expansion_with_an_unseen_edge_cannot_pass() {
         assert_eq!(gap["rules"]["NO-HIDDEN"][1], "UNKNOWN", "{gap}");
         assert_eq!(gap["status"], "UNKNOWN");
         // No external dependencies: check each probe against the compiler without a registry.
-        let checked = std::process::Command::new(env!("CARGO"))
-            .args(["check", "--offline", "--quiet"])
-            .env("PATH", env!("PATH"))
-            .current_dir(root.join("crates"))
-            .output()
-            .unwrap();
+        let checked = check_crates(&root);
         assert!(
             checked.status.success(),
             "{}",

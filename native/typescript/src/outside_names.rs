@@ -6,6 +6,20 @@
 
 use tree_sitter::Node;
 
+pub(crate) fn opaque_target(target: Node) -> bool {
+    matches!(unwrapped(target).kind(), "object_pattern" | "array_pattern")
+}
+
+pub(crate) fn write_target<'t>(node: Node<'t>, k: u16, ids: [u16; 3]) -> Option<Node<'t>> {
+    if k == ids[0] || k == ids[1] {
+        node.child_by_field_name("left")
+    } else if k == ids[2] {
+        node.child_by_field_name("argument")
+    } else {
+        None
+    }
+}
+
 pub(crate) fn target_root(target: Node) -> Node {
     let mut root = unwrapped(target);
     while let Some(object) = matches!(root.kind(), "member_expression" | "subscript_expression")
@@ -103,61 +117,148 @@ pub(crate) fn unwrapped(node: Node) -> Node {
             | "satisfies_expression"
             | "type_assertion"
     ) {
-        match named_children(at).first() {
-            Some(inner) => at = *inner,
+        match at.named_child(0) {
+            Some(inner) => at = inner,
             None => break,
         }
     }
     at
 }
 
-/// The nodes of the tree in document order, without a recursion.
+/// The named nodes of the tree in document order, using one iterative cursor.
+/// WHY: per-node `node.walk()` + `named_children().collect()` creates O(N) heap Vecs/cursors.
 pub(crate) fn all_nodes(root: Node) -> Vec<Node> {
-    let mut found = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        found.push(node);
-        let mut cursor = node.walk();
-        let mut children: Vec<_> = node.named_children(&mut cursor).collect();
-        children.reverse();
-        pending.extend(children);
+    let mut found = vec![root];
+    let mut cursor = root.walk();
+    if !cursor.goto_first_child() {
+        return found;
     }
-    found
+    loop {
+        let node = cursor.node();
+        if node.is_named() {
+            found.push(node);
+            if cursor.goto_first_child() {
+                continue;
+            }
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return found;
+            }
+        }
+    }
 }
 
-/// The kinds that pass a declared name up to its declaration.
-const PATTERNS: [&str; 9] = [
-    "object_pattern",
-    "array_pattern",
-    "pair_pattern",
-    "assignment_pattern",
-    "object_assignment_pattern",
-    "rest_pattern",
-    "required_parameter",
-    "optional_parameter",
-    "formal_parameters",
-];
+/// Kind-id table for `collect_tree`, avoiding 30+ FFI string comparisons per visited node.
+#[derive(Clone, Copy)]
+struct TreeKinds {
+    program: u16,
+    with_statement: u16,
+    variable_declarator: u16,
+    function_declaration: u16,
+    generator_function_declaration: u16,
+    class_declaration: u16,
+    abstract_class_declaration: u16,
+    function_expression: u16,
+    generator_function: u16,
+    class: u16,
+    arrow_function: u16,
+    method_definition: u16,
+    catch_clause: u16,
+    import_specifier: u16,
+    namespace_import: u16,
+    import_clause: u16,
+    enum_declaration: u16,
+    internal_module: u16,
+    formal_parameters: u16,
+    for_in_statement: u16,
+    object_pattern: u16,
+    array_pattern: u16,
+    pair_pattern: u16,
+    assignment_pattern: u16,
+    object_assignment_pattern: u16,
+    rest_pattern: u16,
+    required_parameter: u16,
+    optional_parameter: u16,
+}
 
-/// The kinds that declare the name below them.
-const DECLARERS: [&str; 17] = [
-    "variable_declarator",
-    "function_declaration",
-    "generator_function_declaration",
-    "class_declaration",
-    "abstract_class_declaration",
-    "function_expression",
-    "generator_function",
-    "class",
-    "arrow_function",
-    "catch_clause",
-    "import_specifier",
-    "namespace_import",
-    "import_clause",
-    "enum_declaration",
-    "internal_module",
-    "formal_parameters",
-    "for_in_statement",
-];
+impl TreeKinds {
+    fn new(language: &tree_sitter::Language) -> Self {
+        let named = |name: &str| language.id_for_node_kind(name, true);
+        Self {
+            program: named("program"),
+            with_statement: named("with_statement"),
+            variable_declarator: named("variable_declarator"),
+            function_declaration: named("function_declaration"),
+            generator_function_declaration: named("generator_function_declaration"),
+            class_declaration: named("class_declaration"),
+            abstract_class_declaration: named("abstract_class_declaration"),
+            function_expression: named("function_expression"),
+            generator_function: named("generator_function"),
+            class: named("class"),
+            arrow_function: named("arrow_function"),
+            method_definition: named("method_definition"),
+            catch_clause: named("catch_clause"),
+            import_specifier: named("import_specifier"),
+            namespace_import: named("namespace_import"),
+            import_clause: named("import_clause"),
+            enum_declaration: named("enum_declaration"),
+            internal_module: named("internal_module"),
+            formal_parameters: named("formal_parameters"),
+            for_in_statement: named("for_in_statement"),
+            object_pattern: named("object_pattern"),
+            array_pattern: named("array_pattern"),
+            pair_pattern: named("pair_pattern"),
+            assignment_pattern: named("assignment_pattern"),
+            object_assignment_pattern: named("object_assignment_pattern"),
+            rest_pattern: named("rest_pattern"),
+            required_parameter: named("required_parameter"),
+            optional_parameter: named("optional_parameter"),
+        }
+    }
+
+    fn is_exec_scope(self, id: u16) -> bool {
+        id == self.program
+            || id == self.function_declaration
+            || id == self.function_expression
+            || id == self.generator_function
+            || id == self.generator_function_declaration
+            || id == self.arrow_function
+            || id == self.method_definition
+    }
+
+    fn is_declarer(self, id: u16) -> bool {
+        id == self.variable_declarator
+            || id == self.function_declaration
+            || id == self.generator_function_declaration
+            || id == self.class_declaration
+            || id == self.abstract_class_declaration
+            || id == self.function_expression
+            || id == self.generator_function
+            || id == self.class
+            || id == self.arrow_function
+            || id == self.catch_clause
+            || id == self.import_specifier
+            || id == self.namespace_import
+            || id == self.import_clause
+            || id == self.enum_declaration
+            || id == self.internal_module
+            || id == self.formal_parameters
+            || id == self.for_in_statement
+    }
+
+    fn is_pattern(self, id: u16) -> bool {
+        id == self.object_pattern
+            || id == self.array_pattern
+            || id == self.pair_pattern
+            || id == self.assignment_pattern
+            || id == self.object_assignment_pattern
+            || id == self.rest_pattern
+            || id == self.required_parameter
+            || id == self.optional_parameter
+            || id == self.formal_parameters
+    }
+}
 
 /// Collect all named nodes in document order with precomputed ancestor context.
 /// WHY: eliminates repeated `.parent()` climbs in `opaque_scope`, `execution_scope`,
@@ -167,13 +268,14 @@ pub(crate) fn collect_tree(root: Node<'_>) -> Vec<NodeEntry<'_>> {
     if !root.is_named() {
         return entries;
     }
+    let kinds = TreeKinds::new(&root.language());
     let mut cursor = root.walk();
     let mut stack: Vec<usize> = Vec::new();
     loop {
         let node = cursor.node();
         if node.is_named() {
             let parent = stack.last().copied();
-            let entry = make_entry(&entries, node, parent);
+            let entry = make_entry(&entries, node, parent, kinds);
             let idx = entries.len();
             entries.push(entry);
             if cursor.goto_first_child() {
@@ -194,6 +296,7 @@ fn make_entry<'tree>(
     entries: &[NodeEntry<'tree>],
     node: Node<'tree>,
     parent: Option<usize>,
+    kinds: TreeKinds,
 ) -> NodeEntry<'tree> {
     let Some(p) = parent.and_then(|idx| entries.get(idx).map(|entry| (idx, entry))) else {
         return NodeEntry {
@@ -205,16 +308,16 @@ fn make_entry<'tree>(
         };
     };
     let (p_idx, p_entry) = p;
-    let p_kind = p_entry.node.kind();
-    let exec_scope = if is_exec_scope(p_kind) {
+    let p_id = p_entry.node.kind_id();
+    let exec_scope = if kinds.is_exec_scope(p_id) {
         Some(p_idx)
     } else {
         p_entry.exec_scope
     };
-    let in_with = p_entry.in_with || p_kind == "with_statement";
-    let decl_target = if DECLARERS.contains(&p_kind) {
-        is_bound_child(p_entry.node, node).then_some(p_idx)
-    } else if PATTERNS.contains(&p_kind) && pattern_part(p_entry.node, node) {
+    let in_with = p_entry.in_with || p_id == kinds.with_statement;
+    let decl_target = if kinds.is_declarer(p_id) {
+        is_bound_child(p_entry.node, p_id, node, kinds).then_some(p_idx)
+    } else if kinds.is_pattern(p_id) && pattern_part(p_entry.node, p_id, node, kinds) {
         p_entry.decl_target
     } else {
         None
@@ -228,39 +331,30 @@ fn make_entry<'tree>(
     }
 }
 
-fn is_exec_scope(kind: &str) -> bool {
-    matches!(
-        kind,
-        "program"
-            | "function_declaration"
-            | "function_expression"
-            | "generator_function"
-            | "generator_function_declaration"
-            | "arrow_function"
-            | "method_definition"
-    )
-}
-
-fn is_bound_child(parent: Node, at: Node) -> bool {
+fn is_bound_child(parent: Node, p_id: u16, at: Node, kinds: TreeKinds) -> bool {
     let field = |name: &str| {
         parent
             .child_by_field_name(name)
             .is_some_and(|found| found.id() == at.id())
     };
-    match parent.kind() {
-        "variable_declarator"
-        | "function_declaration"
-        | "generator_function_declaration"
-        | "class_declaration"
-        | "abstract_class_declaration"
-        | "function_expression"
-        | "generator_function"
-        | "class"
-        | "enum_declaration"
-        | "internal_module" => field("name"),
-        "arrow_function" | "catch_clause" => field("parameter"),
-        "for_in_statement" => field("left") && parent.child_by_field_name("kind").is_some(),
-        _ => true,
+    if p_id == kinds.variable_declarator
+        || p_id == kinds.function_declaration
+        || p_id == kinds.generator_function_declaration
+        || p_id == kinds.class_declaration
+        || p_id == kinds.abstract_class_declaration
+        || p_id == kinds.function_expression
+        || p_id == kinds.generator_function
+        || p_id == kinds.class
+        || p_id == kinds.enum_declaration
+        || p_id == kinds.internal_module
+    {
+        field("name")
+    } else if p_id == kinds.arrow_function || p_id == kinds.catch_clause {
+        field("parameter")
+    } else if p_id == kinds.for_in_statement {
+        field("left") && parent.child_by_field_name("kind").is_some()
+    } else {
+        true
     }
 }
 
@@ -341,17 +435,20 @@ fn variable_binding_scope<'tree>(
 }
 
 /// `at` is the bound part of the pattern `parent`, not a default value or a key.
-fn pattern_part(parent: Node, at: Node) -> bool {
+fn pattern_part(parent: Node, p_id: u16, at: Node, kinds: TreeKinds) -> bool {
     let is = |name: &str| {
         parent
             .child_by_field_name(name)
             .is_some_and(|found| found.id() == at.id())
     };
-    match Node::kind(&parent) {
-        "assignment_pattern" | "object_assignment_pattern" => is("left"),
-        "required_parameter" | "optional_parameter" => is("pattern"),
-        "pair_pattern" => is("value"),
-        _ => true,
+    if p_id == kinds.assignment_pattern || p_id == kinds.object_assignment_pattern {
+        is("left")
+    } else if p_id == kinds.required_parameter || p_id == kinds.optional_parameter {
+        is("pattern")
+    } else if p_id == kinds.pair_pattern {
+        is("value")
+    } else {
+        true
     }
 }
 

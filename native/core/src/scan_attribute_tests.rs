@@ -23,12 +23,7 @@ fn shadowed_attribute(name: &str, source: &str, root_import: &str) {
     )
     .unwrap();
     fs::write(root.join("crates/example/src/b.rs"), source).unwrap();
-    let checked = std::process::Command::new(env!("CARGO"))
-        .args(["check", "--offline", "--quiet"])
-        .env("PATH", env!("PATH"))
-        .current_dir(root.join("crates"))
-        .output()
-        .unwrap();
+    let checked = check_crates(&root);
     if source.starts_with("use mac::*;") {
         assert!(!checked.status.success());
         assert!(String::from_utf8_lossy(&checked.stderr).contains("ambiguous"));

@@ -78,11 +78,16 @@ pub(crate) fn literal(node: Option<Node>, source: &Source) -> Option<String> {
     if text.contains('\\') {
         return None;
     }
-    if crate::tree::nodes::children(node)
-        .into_iter()
-        .any(|child| child.kind() == "template_substitution")
-    {
-        return None;
+    if node.kind() == "template_string" {
+        let mut has_sub = false;
+        crate::tree::nodes::each_child(node, |child| {
+            if child.kind() == "template_substitution" {
+                has_sub = true;
+            }
+        });
+        if has_sub {
+            return None;
+        }
     }
     let mut chars = text.chars();
     chars.next();
@@ -144,15 +149,61 @@ fn argument(call: Node) -> Option<Node> {
     arguments.named_child(0)
 }
 
-const TYPE_PARENTS: [&str; 7] = [
-    "type_annotation",
-    "type_arguments",
-    "type_query",
-    "type_alias_declaration",
-    "type_parameter",
-    "extends_type_clause",
-    "implements_clause",
-];
+#[derive(Clone, Copy)]
+struct ContextKinds {
+    program: u16,
+    import_statement: u16,
+    export_statement: u16,
+    call_expression: u16,
+    as_expression: u16,
+    satisfies_expression: u16,
+    type_query: u16,
+    member_expression: u16,
+    subscript_expression: u16,
+    type_annotation: u16,
+    type_arguments: u16,
+    type_alias_declaration: u16,
+    type_parameter: u16,
+    extends_type_clause: u16,
+    implements_clause: u16,
+}
+
+impl ContextKinds {
+    fn new(language: &tree_sitter::Language) -> Self {
+        let named = |name: &str| language.id_for_node_kind(name, true);
+        Self {
+            program: named("program"),
+            import_statement: named("import_statement"),
+            export_statement: named("export_statement"),
+            call_expression: named("call_expression"),
+            as_expression: named("as_expression"),
+            satisfies_expression: named("satisfies_expression"),
+            type_query: named("type_query"),
+            member_expression: named("member_expression"),
+            subscript_expression: named("subscript_expression"),
+            type_annotation: named("type_annotation"),
+            type_arguments: named("type_arguments"),
+            type_alias_declaration: named("type_alias_declaration"),
+            type_parameter: named("type_parameter"),
+            extends_type_clause: named("extends_type_clause"),
+            implements_clause: named("implements_clause"),
+        }
+    }
+
+    fn is_type_parent(self, id: u16) -> bool {
+        id == self.type_annotation
+            || id == self.type_arguments
+            || id == self.type_query
+            || id == self.type_alias_declaration
+            || id == self.type_parameter
+            || id == self.extends_type_clause
+            || id == self.implements_clause
+    }
+
+    fn is_candidate(self, id: u16) -> bool {
+        id == self.import_statement || id == self.export_statement || id == self.call_expression
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct NodeContext<'t> {
@@ -165,24 +216,25 @@ struct NodeContext<'t> {
 #[derive(Clone, Copy)]
 struct Frame<'t> {
     node: Node<'t>,
+    kind_id: u16,
     ctx: NodeContext<'t>,
 }
 
-fn child_context<'t>(parent: &Frame<'t>, child: Node<'t>) -> NodeContext<'t> {
+fn child_context<'t>(parent: &Frame<'t>, child: Node<'t>, kinds: ContextKinds) -> NodeContext<'t> {
     let p = parent.node;
-    let p_kind = p.kind();
+    let p_id = parent.kind_id;
     // `value as T` and `value satisfies T` start with the value; only what follows is a type.
     let in_type = parent.ctx.in_type
-        || TYPE_PARENTS.contains(&p_kind)
-        || (matches!(p_kind, "as_expression" | "satisfies_expression")
+        || kinds.is_type_parent(p_id)
+        || ((p_id == kinds.as_expression || p_id == kinds.satisfies_expression)
             && child.start_byte() > p.start_byte());
     // The `typeof` query that an import type opens, which the compiler counts as part of it.
-    let query_start = if p_kind == "type_query" {
+    let query_start = if p_id == kinds.type_query {
         Some(p)
-    } else if matches!(
-        p_kind,
-        "member_expression" | "call_expression" | "subscript_expression"
-    ) && child.start_byte() == p.start_byte()
+    } else if (p_id == kinds.member_expression
+        || p_id == kinds.call_expression
+        || p_id == kinds.subscript_expression)
+        && child.start_byte() == p.start_byte()
     {
         parent.ctx.query_start
     } else {
@@ -191,7 +243,7 @@ fn child_context<'t>(parent: &Frame<'t>, child: Node<'t>) -> NodeContext<'t> {
     NodeContext {
         ancestor_in_error: parent.ctx.ancestor_in_error || p.is_error(),
         in_type,
-        top_level: p_kind == "program",
+        top_level: p_id == kinds.program,
         query_start,
     }
 }
@@ -214,24 +266,31 @@ fn collect_contexts<'t>(root: Node<'t>, scan: &Scan<'t>) -> HashMap<usize, NodeC
     if remaining == 0 {
         return HashMap::new();
     }
+    let kinds = ContextKinds::new(&root.language());
     let mut cursor = root.walk();
     let mut stack: Vec<Frame<'t>> = Vec::new();
     let mut current_ctx = NodeContext::default();
     loop {
         let node = cursor.node();
-        if let Some(slot @ None) = targets.get_mut(&node.id()) {
+        let kind_id = node.kind_id();
+        if let Some(slot @ None) = kinds
+            .is_candidate(kind_id)
+            .then(|| targets.get_mut(&node.id()))
+            .flatten()
+        {
             *slot = Some(current_ctx);
             remaining -= 1;
             if remaining == 0 {
                 break;
             }
         }
-        if cursor.goto_first_child() {
+        if node.is_named() && cursor.goto_first_child() {
             let parent = Frame {
                 node,
+                kind_id,
                 ctx: current_ctx,
             };
-            current_ctx = child_context(&parent, cursor.node());
+            current_ctx = child_context(&parent, cursor.node(), kinds);
             stack.push(parent);
             continue;
         }
@@ -244,7 +303,7 @@ fn collect_contexts<'t>(root: Node<'t>, scan: &Scan<'t>) -> HashMap<usize, NodeC
         let Some(parent) = stack.last() else {
             break;
         };
-        current_ctx = child_context(parent, cursor.node());
+        current_ctx = child_context(parent, cursor.node(), kinds);
     }
     finalize_contexts(targets)
 }

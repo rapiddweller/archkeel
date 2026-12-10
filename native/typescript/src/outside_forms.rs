@@ -10,15 +10,15 @@ use std::collections::HashMap;
 use tree_sitter::Node;
 
 use crate::outside_names::{
-    all_nodes, binding, collect_tree, named_children, opaque_scope, shown_receiver, target_root,
-    unwrapped, Binding, NodeEntry,
+    all_nodes, binding, collect_tree, named_children, opaque_scope, opaque_target, shown_receiver,
+    target_root, unwrapped, write_target, Binding, NodeEntry,
 };
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
 #[path = "outside_sites.rs"]
 mod sites;
-pub(crate) use sites::{global_accesses, runtime_site, runtime_sites};
+pub(crate) use sites::{global_accesses, global_accesses_with_source, runtime_site, runtime_sites};
 
 /// A written operation and the span of its target.
 pub(crate) struct Found {
@@ -51,16 +51,23 @@ const REFLECTIVE: [(&str, &str); 7] = [
 ];
 
 struct Reader<'s, 'tree> {
-    source: Source<'s>,
+    source: &'s Source<'s>,
     bytes: &'s [u8],
-    declared: HashMap<String, Vec<Binding<'tree>>>,
-    reassigned: HashMap<String, Vec<Node<'tree>>>,
+    declared: HashMap<&'s str, Vec<Binding<'tree>>>,
+    reassigned: HashMap<&'s str, Vec<Node<'tree>>>,
 }
 
 /// Writes that replace a global, with module scope selected by syntax or the page.
 pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
+    let source = Source::new(bytes);
+    writes_of_with_source(root, &source, module)
+}
+
+/// Writes that replace a global using a prebuilt `Source`.
+pub(crate) fn writes_of_with_source(root: Node, source: &Source<'_>, module: bool) -> Vec<Found> {
+    let bytes = source.data;
     let mut reader = Reader {
-        source: Source::new(bytes),
+        source,
         bytes,
         declared: HashMap::new(),
         reassigned: HashMap::new(),
@@ -72,7 +79,20 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         .filter_map(|&(idx, eval)| eval.then(|| entries[idx].exec_scope).flatten())
         .map(|scope_idx| entries[scope_idx].node)
         .collect();
-    reader.record_declarations(&entries);
+    let lang = root.language();
+    let id = |name| lang.id_for_node_kind(name, true);
+    let assign_ids = [
+        id("assignment_expression"),
+        id("augmented_assignment_expression"),
+        id("update_expression"),
+    ];
+    let (id_for_in, id_call, id_ident, id_shorthand) = (
+        id("for_in_statement"),
+        id("call_expression"),
+        id("identifier"),
+        id("shorthand_property_identifier_pattern"),
+    );
+    reader.record_declarations(&entries, id_ident, id_shorthand, assign_ids);
     let mut found = Vec::new();
     for (idx, _) in calls {
         let node = entries[idx].node;
@@ -87,119 +107,114 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
     let module = module
         || named_children(root)
             .iter()
-            .any(|top| top_level_module(*top));
+            .any(|top| matches!(Node::kind(top), "import_statement" | "export_statement"));
     if !module {
         found.extend(reader.script_bindings(root));
     }
     for entry in &entries {
         let node = entry.node;
-        let script_var_loop = !module
-            && node.kind() == "for_in_statement"
-            && node
-                .child_by_field_name("kind")
-                .is_some_and(|kind| kind.kind() == "var")
-            && entry
-                .exec_scope
-                .is_some_and(|scope| entries[scope].node.kind() == "program");
-        let target = match Node::kind(&node) {
-            "assignment_expression" | "augmented_assignment_expression" => {
-                node.child_by_field_name("left")
-            }
-            "update_expression" => node.child_by_field_name("argument"),
-            "for_in_statement" if script_var_loop || node.child_by_field_name("kind").is_none() => {
-                node.child_by_field_name("left")
-            }
-            "call_expression" => {
+        let k = node.kind_id();
+        let (target, is_for_in, script_var_loop) =
+            if let Some(t) = write_target(node, k, assign_ids) {
+                (t, false, false)
+            } else if k == id_for_in {
+                let script_var = !module
+                    && node
+                        .child_by_field_name("kind")
+                        .is_some_and(|k| k.kind() == "var")
+                    && entry
+                        .exec_scope
+                        .is_some_and(|s| entries[s].node.kind() == "program");
+                let Some(t) = (script_var || node.child_by_field_name("kind").is_none())
+                    .then(|| node.child_by_field_name("left"))
+                    .flatten()
+                else {
+                    continue;
+                };
+                (t, true, script_var)
+            } else if k == id_call {
                 if let Some((mut write, uncertain)) = reader.reflective_call(node) {
                     write.opaque = uncertain || opaque_scope(entry, &eval_scopes);
                     found.push(write);
                 }
-                None
-            }
-            _ => None,
-        };
-        if let Some(target) = target.filter(|target| {
-            script_var_loop
-                || opaque_scope(entry, &eval_scopes)
-                || opaque_target(*target)
-                || (node.kind() == "for_in_statement" && reader.unknown_loop_target(*target))
-                || reader.uncertain_target(*target)
-                || reader.target(*target)
-        }) {
-            let span = reader.source.span(
-                if node.kind() == "for_in_statement" {
-                    target
-                } else {
-                    node
-                },
-                None,
-            );
+                continue;
+            } else {
+                continue;
+            };
+        let in_opaque = opaque_scope(entry, &eval_scopes);
+        let is_opaque_target = opaque_target(target);
+        let unknown_loop = is_for_in && reader.unknown_loop_target(target);
+        let uncertain = !(script_var_loop || in_opaque || is_opaque_target || unknown_loop)
+            && reader.uncertain_target(target);
+        if script_var_loop
+            || in_opaque
+            || is_opaque_target
+            || unknown_loop
+            || uncertain
+            || reader.target(target)
+        {
+            let span = reader
+                .source
+                .span(if is_for_in { target } else { node }, None);
             let mut write = Found::global(span, target);
             write.opaque = (script_var_loop && entry.parent != Some(0))
-                || opaque_scope(entry, &eval_scopes)
-                || opaque_target(target)
-                || (!script_var_loop
-                    && (node.kind() == "for_in_statement" && reader.unknown_loop_target(target)
-                        || reader.uncertain_target(target)));
-            Vec::push(&mut found, write);
+                || in_opaque
+                || is_opaque_target
+                || (!script_var_loop && (unknown_loop || uncertain));
+            found.push(write);
         }
     }
     found
 }
 
-fn opaque_target(target: Node) -> bool {
-    matches!(unwrapped(target).kind(), "object_pattern" | "array_pattern")
-}
-
-/// A top-level `import` or `export` makes a program a module.
-fn top_level_module(node: Node) -> bool {
-    matches!(Node::kind(&node), "import_statement" | "export_statement")
-}
-
-impl<'tree> Reader<'_, 'tree> {
-    fn record_declarations(&mut self, entries: &[NodeEntry<'tree>]) {
+impl<'s, 'tree> Reader<'s, 'tree> {
+    fn record_declarations(
+        &mut self,
+        entries: &[NodeEntry<'tree>],
+        id_ident: u16,
+        id_shorthand: u16,
+        assign_ids: [u16; 3],
+    ) {
         for entry in entries {
-            let node = entry.node;
-            let declared_decl = matches!(
-                node.kind(),
-                "identifier" | "shorthand_property_identifier_pattern"
-            )
-            .then_some(entry.decl_target)
-            .flatten();
-            if let Some(decl_idx) = declared_decl {
-                let name = self.text(node);
+            let (node, k) = (entry.node, entry.node.kind_id());
+            if let Some(decl_idx) = entry
+                .decl_target
+                .filter(|_| k == id_ident || k == id_shorthand)
+            {
                 self.declared
-                    .entry(name)
+                    .entry(self.str_of(node))
                     .or_default()
                     .push(binding(entries, decl_idx));
             }
-            let target = match node.kind() {
-                "assignment_expression" | "augmented_assignment_expression" => {
-                    node.child_by_field_name("left")
-                }
-                "update_expression" => node.child_by_field_name("argument"),
-                _ => None,
-            }
-            .map(unwrapped);
-            let names = target
-                .filter(|target| target.kind() == "identifier" || opaque_target(*target))
-                .map(all_nodes)
-                .unwrap_or_default();
-            for name in names.into_iter().filter(|node| node.kind() == "identifier") {
-                self.reassigned
-                    .entry(self.text(name))
-                    .or_default()
-                    .push(name);
+            let Some(target) = write_target(node, k, assign_ids).map(unwrapped) else {
+                continue;
+            };
+            self.record_reassigned(target, id_ident);
+        }
+    }
+
+    fn record_reassigned(&mut self, target: Node<'tree>, id_ident: u16) {
+        if target.kind_id() == id_ident {
+            self.reassigned
+                .entry(self.str_of(target))
+                .or_default()
+                .push(target);
+        } else if opaque_target(target) {
+            for n in all_nodes(target)
+                .into_iter()
+                .filter(|n| n.kind_id() == id_ident)
+            {
+                self.reassigned.entry(self.str_of(n)).or_default().push(n);
             }
         }
     }
 
-    fn text(&self, node: Node) -> String {
-        node.utf8_text(self.bytes).unwrap_or_default().to_owned()
+    fn str_of(&self, node: Node) -> &'s str {
+        node.utf8_text(self.bytes).unwrap_or_default()
     }
 
     fn binding(&self, node: Node) -> Option<bool> {
-        let Some(declarations) = self.declared.get(&self.text(node)) else {
+        let Some(declarations) = self.declared.get(self.str_of(node)) else {
             return Some(false);
         };
         let mut unknown = false;
@@ -231,14 +246,17 @@ impl<'tree> Reader<'_, 'tree> {
         if root.kind() != "identifier" {
             return false;
         }
-        if self.binding(root).is_none() {
+        let binding = self.binding(root);
+        if binding.is_none() {
             return true;
         }
+        let name = self.str_of(root);
         root.id() != unwrapped(target).id()
-            && self.binding(root) == Some(true)
-            && !self.declared.get(&self.text(root)).is_some_and(|bindings| {
-                shown_receiver(bindings, root, self.reassigned.get(&self.text(root)))
-            })
+            && binding == Some(true)
+            && !self
+                .declared
+                .get(name)
+                .is_some_and(|bindings| shown_receiver(bindings, root, self.reassigned.get(name)))
     }
 
     fn unknown_loop_target(&self, target: Node) -> bool {
@@ -265,9 +283,9 @@ impl<'tree> Reader<'_, 'tree> {
                 if self.binding(target) == Some(false) {
                     return false;
                 }
-                let name = self.text(target);
-                !self.declared.get(&name).is_some_and(|bindings| {
-                    shown_receiver(bindings, target, self.reassigned.get(&name))
+                let name = self.str_of(target);
+                !self.declared.get(name).is_some_and(|bindings| {
+                    shown_receiver(bindings, target, self.reassigned.get(name))
                 })
             }
             _ => true,
@@ -275,32 +293,37 @@ impl<'tree> Reader<'_, 'tree> {
     }
 
     /// A free name of the global object (`window`, `globalThis`, …).
+    /// Check node kind before reading UTF-8 text: on deep chains `node` can be a huge
+    /// `call_expression`/`member_expression` spanning the whole chain.
     fn window(&self, node: Node) -> bool {
         let node = unwrapped(node);
-        let name = Reader::text(self, node);
-        Node::kind(&node) == "identifier" && is_window_name(&name) && !self.declared_at(node)
+        Node::kind(&node) == "identifier"
+            && node.utf8_text(self.bytes).is_ok_and(is_window_name)
+            && !self.declared_at(node)
     }
 
     /// The name of a member: its property or a literal key; `None` for a run-time key.
-    fn member(&self, node: Node) -> Option<String> {
+    fn member(&self, node: Node) -> Option<&'s str> {
         match Node::kind(&node) {
             "member_expression" => node
                 .child_by_field_name("property")
-                .and_then(|p| plain(&Reader::text(self, p))),
+                .and_then(|p| plain(self.str_of(p))),
             _ => node
                 .child_by_field_name("index")
                 .and_then(|i| self.literal(i)),
         }
     }
 
-    fn literal(&self, node: Node) -> Option<String> {
-        let text = Reader::text(self, node);
-        let quoted = matches!(Node::kind(&node), "string" | "template_string")
-            && !named_children(node)
-                .iter()
-                .any(|c| Node::kind(c) == "template_substitution");
+    fn literal(&self, node: Node) -> Option<&'s str> {
+        if !matches!(Node::kind(&node), "string" | "template_string") {
+            return None;
+        }
+        let text = self.str_of(node);
+        let quoted = !named_children(node)
+            .iter()
+            .any(|c| Node::kind(c) == "template_substitution");
         quoted
-            .then(|| plain(text.get(1..str::len(&text).saturating_sub(1))?))
+            .then(|| plain(text.get(1..text.len().saturating_sub(1))?))
             .flatten()
     }
 
@@ -327,7 +350,7 @@ impl<'tree> Reader<'_, 'tree> {
             // `window.self.open = f` writes `open`: skip the window names after the root.
             return accessors
                 .iter()
-                .any(|at| self.member(*at).is_none_or(|name| !is_window_name(&name)));
+                .any(|at| self.member(*at).is_none_or(|name| !is_window_name(name)));
         }
         // A member patch of another global (`Math.max = f`, #1674): a call of the member runs the
         // value. A literal value can be no function.
@@ -349,7 +372,7 @@ impl<'tree> Reader<'_, 'tree> {
             .map(unwrapped) else {
                 return false;
             };
-            if !self.member(node).is_some_and(|name| is_window_name(&name)) {
+            if !self.member(node).is_some_and(is_window_name) {
                 return false;
             }
             node = inner;
@@ -359,12 +382,12 @@ impl<'tree> Reader<'_, 'tree> {
 
     /// The `Object` or `Reflect` owner of a reflective call, either bare or through a window chain
     /// (`window.Object`, `globalThis.Reflect`).
-    fn reflective_owner(&self, object: Node) -> Option<String> {
+    fn reflective_owner(&self, object: Node) -> Option<&'s str> {
         if self.window(object) {
             return None;
         }
         if Node::kind(&object) == "identifier" {
-            return Some(Reader::text(self, object));
+            return Some(self.str_of(object));
         }
         object
             .child_by_field_name("object")
@@ -378,15 +401,17 @@ impl<'tree> Reader<'_, 'tree> {
     /// receiver; only a provably fresh local receiver is exempt.
     fn reflective_call(&self, call: Node) -> Option<(Found, bool)> {
         let callee = call.child_by_field_name("function").map(unwrapped)?;
-        let method = self
-            .member(callee)
-            .filter(|_| Node::kind(&callee) != "identifier")?;
+        if Node::kind(&callee) == "identifier" {
+            return None;
+        }
+        let method = self.member(callee)?;
+        let is_getter = matches!(method, "__defineGetter__" | "__defineSetter__");
+        if !is_getter && !REFLECTIVE.iter().any(|(_, m)| *m == method) {
+            return None;
+        }
         let object = callee.child_by_field_name("object").map(unwrapped)?;
-        let span = self.source.span(call, None);
-        if matches!(
-            String::as_str(&method),
-            "__defineGetter__" | "__defineSetter__"
-        ) {
+        if is_getter {
+            let span = self.source.span(call, None);
             // `window.__defineGetter__('x', g)` writes `x`; `console.__defineGetter__('log', g)`
             // patches `console` (#1674); any unproven receiver can be a global.
             if self.free(object) {
@@ -396,9 +421,10 @@ impl<'tree> Reader<'_, 'tree> {
             return uncertain.then(|| (Found::global(span, call), true));
         }
         let owner = self.reflective_owner(object)?;
-        if !REFLECTIVE.contains(&(owner.as_str(), method.as_str())) {
+        if !REFLECTIVE.contains(&(owner, method)) {
             return None;
         }
+        let span = self.source.span(call, None);
         let arguments: Vec<Node> = call
             .child_by_field_name("arguments")
             .map(named_children)
@@ -416,7 +442,7 @@ impl<'tree> Reader<'_, 'tree> {
             return Some((Found::global(span, call), true));
         }
         let target = target.filter(|target| !owner_declared && self.free(*target))?;
-        let writes_members = !matches!(method.as_str(), "assign" | "defineProperties")
+        let writes_members = !matches!(method, "assign" | "defineProperties")
             || arguments
                 .iter()
                 .skip(1)
@@ -435,11 +461,15 @@ impl<'tree> Reader<'_, 'tree> {
     fn script_bindings(&self, root: Node) -> Vec<Found> {
         let mut found = Vec::new();
         for top in named_children(root) {
-            let operations: Vec<Node> = match Node::kind(&top) {
-                "lexical_declaration" | "variable_declaration" => named_children(top)
-                    .into_iter()
-                    .filter(|d| Node::kind(d) == "variable_declarator")
-                    .collect(),
+            match Node::kind(&top) {
+                "lexical_declaration" | "variable_declaration" => {
+                    found.extend(
+                        named_children(top)
+                            .into_iter()
+                            .filter(|d| Node::kind(d) == "variable_declarator")
+                            .map(|d| Found::global(self.source.span(d, None), d)),
+                    );
+                }
                 "function_declaration"
                 | "generator_function_declaration"
                 | "class_declaration"
@@ -447,15 +477,9 @@ impl<'tree> Reader<'_, 'tree> {
                 | "internal_module"
                     if top.child_by_field_name("name").is_some() =>
                 {
-                    vec![top]
+                    found.push(Found::global(self.source.span(top, None), top));
                 }
-                _ => Vec::new(),
-            };
-            for operation in operations {
-                Vec::push(
-                    &mut found,
-                    Found::global(self.source.span(operation, None), operation),
-                );
+                _ => {}
             }
         }
         found
@@ -463,8 +487,8 @@ impl<'tree> Reader<'_, 'tree> {
 }
 
 /// A name without escapes; a name with an escape is one that the reader does not read.
-fn plain(text: &str) -> Option<String> {
-    (!text.contains('\\')).then(|| text.to_owned())
+fn plain(text: &str) -> Option<&str> {
+    (!text.contains('\\')).then_some(text)
 }
 
 #[cfg(test)]

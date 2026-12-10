@@ -62,16 +62,18 @@ fn require_parents<'t>(root: Node<'t>, nodes: &[Node<'t>]) -> HashMap<usize, Opt
     let mut stack: Vec<Node<'t>> = Vec::new();
     loop {
         let node = cursor.node();
-        if let Some(slot @ None) = parents.get_mut(&node.id()) {
-            *slot = Some(stack.last().copied());
-            remaining -= 1;
+        if node.is_named() {
+            // `require_names` only holds 7-byte `require` nodes; filter by length before hashing.
+            let matched = node.end_byte().saturating_sub(node.start_byte()) == 7
+                && record_parent(&mut parents, node, &stack);
+            remaining -= usize::from(matched);
             if remaining == 0 {
                 break;
             }
-        }
-        if cursor.goto_first_child() {
-            stack.push(node);
-            continue;
+            if cursor.goto_first_child() {
+                stack.push(node);
+                continue;
+            }
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
@@ -81,6 +83,18 @@ fn require_parents<'t>(root: Node<'t>, nodes: &[Node<'t>]) -> HashMap<usize, Opt
         }
     }
     finalize_parents(parents)
+}
+
+fn record_parent<'t>(
+    parents: &mut HashMap<usize, Option<Option<Node<'t>>>>,
+    node: Node<'t>,
+    stack: &[Node<'t>],
+) -> bool {
+    let Some(slot @ None) = parents.get_mut(&node.id()) else {
+        return false;
+    };
+    *slot = Some(stack.last().copied());
+    true
 }
 
 fn finalize_parents<'t>(

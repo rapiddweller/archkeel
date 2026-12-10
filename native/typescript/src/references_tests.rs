@@ -10,22 +10,32 @@ use crate::scan::scan;
 use crate::source::Source;
 use crate::syntax::Parsers;
 
-#[test]
-fn two_hundred_thousand_link_call_chain_with_import_in_middle() {
+fn chain_with_middle(half: usize, mid: &str) -> String {
     let mut text = String::from("export const v = a");
-    for _ in 0..100_000 {
+    for _ in 0..half {
         text.push_str(".b()");
     }
-    text.push_str(".b(import('./other'))");
-    for _ in 0..99_999 {
+    text.push_str(mid);
+    for _ in 0..half.saturating_sub(1) {
         text.push_str(".b()");
     }
     text.push_str(";\n");
+    text
+}
 
+fn measure_parse(rel: &str, text: &str) -> (crate::parse::Parsed, std::time::Duration) {
     let mut parsers = Parsers::new();
     let started = Instant::now();
-    let parsed = parse(&mut parsers, "src/deep.ts", text.as_bytes());
-    let elapsed = started.elapsed();
+    let parsed = parse(&mut parsers, rel, text.as_bytes());
+    (parsed, started.elapsed())
+}
+
+#[test]
+fn two_hundred_thousand_link_call_chain_with_import_in_middle() {
+    let small = chain_with_middle(10_000, ".b(import('./other'))");
+    let (_, small_elapsed) = measure_parse("src/deep_20k.ts", &small);
+    let large = chain_with_middle(100_000, ".b(import('./other'))");
+    let (parsed, elapsed) = measure_parse("src/deep.ts", &large);
 
     assert!(parsed.first_error.is_none());
     assert_eq!(parsed.references.len(), 1);
@@ -35,28 +45,19 @@ fn two_hundred_thousand_link_call_chain_with_import_in_middle() {
     assert!(!reference.type_only);
     assert!(!reference.module_level);
     assert_eq!(reference.span.excerpt, "import('./other')");
+    let ratio = elapsed.as_secs_f64() / small_elapsed.as_secs_f64().max(0.05);
     assert!(
-        elapsed.as_secs_f64() < 10.0,
-        "200k-link chain with middle import took {elapsed:?}"
+        elapsed.as_secs_f64() < 10.0 && ratio < 25.0,
+        "200k-link chain with middle import took {elapsed:?} (20k={small_elapsed:?}, ratio={ratio:.1}x)"
     );
 }
 
 #[test]
 fn two_hundred_thousand_link_call_chain_with_require_in_middle() {
-    let mut text = String::from("export const v = a");
-    for _ in 0..100_000 {
-        text.push_str(".b()");
-    }
-    text.push_str(".b(require('./other'))");
-    for _ in 0..99_999 {
-        text.push_str(".b()");
-    }
-    text.push_str(";\n");
-
-    let mut parsers = Parsers::new();
-    let started = Instant::now();
-    let parsed = parse(&mut parsers, "src/deep_req.ts", text.as_bytes());
-    let elapsed = started.elapsed();
+    let small = chain_with_middle(10_000, ".b(require('./other'))");
+    let (_, small_elapsed) = measure_parse("src/deep_req_20k.ts", &small);
+    let large = chain_with_middle(100_000, ".b(require('./other'))");
+    let (parsed, elapsed) = measure_parse("src/deep_req.ts", &large);
 
     assert!(parsed.first_error.is_none());
     assert_eq!(parsed.references.len(), 1);
@@ -67,9 +68,10 @@ fn two_hundred_thousand_link_call_chain_with_require_in_middle() {
     assert!(parsed
         .runtime_site(&reference.span, "src/deep_req.ts")
         .is_some());
+    let ratio = elapsed.as_secs_f64() / small_elapsed.as_secs_f64().max(0.05);
     assert!(
-        elapsed.as_secs_f64() < 10.0,
-        "200k-link chain with middle require took {elapsed:?}"
+        elapsed.as_secs_f64() < 10.0 && ratio < 25.0,
+        "200k-link chain with middle require took {elapsed:?} (20k={small_elapsed:?}, ratio={ratio:.1}x)"
     );
 }
 
