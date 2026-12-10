@@ -53,7 +53,7 @@ pub(super) fn check(
         }
         if let Some(doors) = doors {
             check_written_uses(rule_id, model, doors, violations, holds);
-        } else if symbols.is_none() {
+        } else if !graph.observed().analysis().symbol_sites || symbols.is_none() {
             holds.push(
                 Cause::Receipt("collector states no member-access evidence for grant.uses").into(),
             );

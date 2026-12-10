@@ -5,10 +5,15 @@
 //! The declared data types, constants, and grant member-use entries of a marker-6 tree, projected
 //! as typed data for Eval. The Contract owns what is declared; Eval decides conformity.
 
-use crate::model::Lifecycle;
-use crate::node6::{self, Constant, DataType, EnumValue, Field};
-use crate::node6_semantic::{parts, Entry};
-use crate::node6_signatures::{declared_type, of_operation, DeclaredSignature, DeclaredType};
+use crate::node6_signatures::{DeclaredSignature, DeclaredType};
+
+closed_enum!(
+    /// A planned component or declaration owns no module yet.
+    Lifecycle {
+        /// The item is planned.
+        Planned,
+    }
+);
 
 /// One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
@@ -87,125 +92,6 @@ pub struct DeclaredConstant {
     pub ty: DeclaredType,
     /// The declared lifecycle, when planned (`None` when built).
     pub lifecycle: Option<Lifecycle>,
-}
-
-fn lifecycle(value: Option<&node6::Lifecycle>) -> Option<Lifecycle> {
-    value.map(|lifecycle| match lifecycle {
-        node6::Lifecycle::Planned => Lifecycle::Planned,
-    })
-}
-
-fn declared_field(field: &Field) -> DeclaredField {
-    DeclaredField {
-        name: field.name.as_str().to_owned(),
-        ty: declared_type(&field.ty),
-        omittable: field.omittable == Some(true),
-    }
-}
-
-fn of_data_type(component: &str, data: &DataType) -> DeclaredTypeSpec {
-    let type_name = data.name();
-    let methods = data
-        .methods()
-        .iter()
-        .filter_map(|method| of_operation(component, type_name, method))
-        .collect();
-    match data {
-        DataType::Record {
-            name,
-            binding,
-            lifecycle: lc,
-            fields,
-            ..
-        } => DeclaredTypeSpec {
-            component: component.to_owned(),
-            name: name.as_str().to_owned(),
-            binding: binding.as_ref().map(|b| b.as_str().to_owned()),
-            kind: DeclaredTypeKind::Record,
-            fields: fields.0.iter().map(declared_field).collect(),
-            variants: Vec::new(),
-            methods,
-            lifecycle: lifecycle(lc.as_ref()),
-        },
-        DataType::Enumeration {
-            name,
-            binding,
-            lifecycle: lc,
-            values,
-            ..
-        } => DeclaredTypeSpec {
-            component: component.to_owned(),
-            name: name.as_str().to_owned(),
-            binding: binding.as_ref().map(|b| b.as_str().to_owned()),
-            kind: DeclaredTypeKind::Enumeration,
-            fields: Vec::new(),
-            variants: values
-                .0
-                .iter()
-                .map(|value| match value {
-                    EnumValue::Plain(name) => DeclaredVariant {
-                        name: name.as_str().to_owned(),
-                        fields: Vec::new(),
-                    },
-                    EnumValue::Carrying(variant) => DeclaredVariant {
-                        name: variant.name.as_str().to_owned(),
-                        fields: variant.fields.0.iter().map(declared_field).collect(),
-                    },
-                })
-                .collect(),
-            methods,
-            lifecycle: lifecycle(lc.as_ref()),
-        },
-        DataType::Opaque {
-            name,
-            binding,
-            lifecycle: lc,
-            ..
-        } => DeclaredTypeSpec {
-            component: component.to_owned(),
-            name: name.as_str().to_owned(),
-            binding: binding.as_ref().map(|b| b.as_str().to_owned()),
-            kind: DeclaredTypeKind::Opaque,
-            fields: Vec::new(),
-            variants: Vec::new(),
-            methods,
-            lifecycle: lifecycle(lc.as_ref()),
-        },
-    }
-}
-
-fn of_constant(component: &str, constant: &Constant) -> DeclaredConstant {
-    DeclaredConstant {
-        component: component.to_owned(),
-        name: constant.name.as_str().to_owned(),
-        binding: constant.binding.as_ref().map(|b| b.as_str().to_owned()),
-        ty: declared_type(&constant.ty),
-        lifecycle: lifecycle(constant.lifecycle.as_ref()),
-    }
-}
-
-/// The declared data types of every node of the tree, in tree order.
-pub(crate) fn declared_types(entries: &[Entry<'_>]) -> Vec<DeclaredTypeSpec> {
-    let mut found = Vec::new();
-    for entry in entries {
-        let node = parts(entry.node);
-        for data in node.types {
-            found.push(of_data_type(node.id, data));
-        }
-    }
-    found
-}
-
-/// The declared constants of every node of the tree, in tree order.
-pub(crate) fn declared_constants(entries: &[Entry<'_>]) -> Vec<DeclaredConstant> {
-    let mut found = Vec::new();
-    for entry in entries {
-        let node = parts(entry.node);
-        for constant in node.constants {
-            found.push(of_constant(node.id, constant));
-        }
-    }
-    found
 }
 
 #[cfg(test)]

@@ -6,10 +6,9 @@
 //!
 //! A grant with explicit operations receives only the provider type bindings referenced (directly
 //! or transitively) by those operations' signatures and errors, plus any provider type named in
-//! `grant.uses`. A type-only grant (`through: []`, no `modules`) receives only `grant.uses` types
-//! when `uses` is stated, or the provider's active `opaque` data type bindings when `uses` is
-//! absent (structured `record` / `enumeration` types require explicit `through` operations or
-//! `grant.uses`). Provider constants are never auto-granted into `type_bindings`.
+//! `grant.uses`. A type-only grant (`through: []`, no `modules`) receives only the provider type
+//! bindings declared in `grant.uses` (and their transitive references). An omitted permission never
+//! blanket-grants provider types, and provider constants are never auto-granted into `type_bindings`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,8 +18,8 @@ use crate::model::{ComponentLabel, DecidedBy, Requirement};
 use crate::node6::{self, DataType, EnumValue, Grant, Interface, Operation};
 use crate::node6_declarations::MemberUse;
 use crate::node6_parse::Node6;
+use crate::node6_parts::{parts, Parts};
 use crate::node6_references::names as type_expr_names;
-use crate::node6_semantic::parts_view::{parts, Parts};
 
 /// One declared operation on a provider's surface.
 struct OperationSurface {
@@ -33,7 +32,6 @@ struct OperationSurface {
 struct TypeSurface {
     binding: Option<String>,
     planned: bool,
-    opaque: bool,
     /// Raw type names written in `fields`, carrying `variants`, and `methods`.
     referenced_types: Vec<String>,
 }
@@ -153,7 +151,6 @@ pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
             TypeSurface {
                 binding,
                 planned,
-                opaque: matches!(data, DataType::Opaque { .. }),
                 referenced_types: data_type_references(data),
             },
         ));
@@ -330,10 +327,6 @@ fn grant_selectors(
 
     let type_bindings = if !grant.through.0.is_empty() || !uses.is_empty() {
         transitive_type_bindings(provider, seed_types)
-    } else if grant.modules.is_none() {
-        // Pure type-only grant (`through: []`, no `uses`, no `modules`): active `opaque` types only.
-        // Record/enumeration types require explicit `through` ops or `uses` member permissions.
-        collect_type_bindings(provider, |_, ty| ty.opaque)
     } else {
         Vec::new()
     };

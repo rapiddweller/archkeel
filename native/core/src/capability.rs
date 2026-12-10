@@ -64,8 +64,9 @@ impl Capability {
         use Language::{Dart, Rust, TypeScript};
         use RuleKind as Kind;
         match (profile, kind) {
-            (Rust | Dart | TypeScript, Kind::ForbiddenConstruct)
-            | (Dart | TypeScript, Kind::UnusedPublic) => RuleSupport::Refused,
+            (Rust | Dart | TypeScript, Kind::ForbiddenConstruct) | (Dart, Kind::UnusedPublic) => {
+                RuleSupport::Refused
+            }
             (Dart | TypeScript, Kind::ForbiddenDependency) => RuleSupport::WithoutTargetSymbol,
             (
                 Rust,
@@ -86,8 +87,8 @@ impl Capability {
     pub fn contract_limits(profile: Language) -> &'static [ContractLimit] {
         use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
         match profile {
-            Language::Python => &[],
-            Language::Dart | Language::TypeScript => &[SymbolPortsRefused, SymbolUmlRefused],
+            Language::Python | Language::TypeScript => &[],
+            Language::Dart => &[SymbolPortsRefused, SymbolUmlRefused],
             Language::Rust => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
         }
     }

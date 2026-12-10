@@ -88,9 +88,12 @@ fn read_param(param: Node, source: &Source, default_kind: &'static str) -> Optio
     let ty_node = param.child_by_field_name("type");
     let annotation = ty_node.and_then(|ty| type_annotation_text(ty, source));
     let annotation_span = ty_node.map(|ty| type_inner_span(ty, source));
+    // TS `param?: T` is an `optional_parameter` with no `= value`; record `"?"` so downstream
+    // signature checks see `default.is_some()` (`omittable: true`) without altering `annotation`.
     let default = param
         .child_by_field_name("value")
-        .map(|val| source.text(val).trim().to_owned());
+        .map(|val| source.text(val).trim().to_owned())
+        .or_else(|| (param.kind() == "optional_parameter").then(|| "?".to_owned()));
     Some(ParamDecl {
         name,
         kind,

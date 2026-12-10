@@ -22,7 +22,13 @@
     {
       "component": "facts",
       "rationale": "Read coverage facts.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Coverage",
+          "members": []
+        }
+      ]
     }
   ]
 }

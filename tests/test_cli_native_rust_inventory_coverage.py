@@ -162,11 +162,13 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
             include_type_checking=True,
         ),
     )
-    prelude = "pub fn fixed() { base_crate::make(); }\n"
-    source = "pub fn probe(call: fn()) { call(); }\n"
+    # Keep `#[allow(dead_code)] fn ...` on the same line so line numbers (2 / 5) stay exact
+    # while `app` and `spare` avoid undeclared `pub fn` items under strict AD-608.
+    prelude = "#[allow(dead_code)] fn fixed() { base_crate::make(); }\n"
+    source = "#[allow(dead_code)] fn probe(call: fn()) { call(); }\n"
     if mixed:
         source = (
-            "pub fn probe(ptr: fn()) {\n"
+            "#[allow(dead_code)] fn probe(ptr: fn()) {\n"
             '    #[cfg(feature = "slot")] let call = base_crate::make;\n'
             '    #[cfg(not(feature = "slot"))] let call = ptr;\n'
             '    if cfg!(feature = "slot") { call(); }\n'
@@ -179,7 +181,7 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
             "crates/Cargo.toml": WORKSPACE.replace('"app"]', '"app", "spare"]'),
             "crates/spare/Cargo.toml": BASE.replace("base-crate", "spare")
             + '\n[dependencies]\nleaf = { path = "../../vendor/leaf" }\n',
-            "crates/spare/src/lib.rs": "pub fn spare() { leaf::call(); }\n",
+            "crates/spare/src/lib.rs": "#[allow(dead_code)] fn spare() { leaf::call(); }\n",
             "vendor/leaf/Cargo.toml": BASE.replace("base-crate", "leaf"),
             "vendor/leaf/src/lib.rs": "pub fn call() {}\n",
             "crates/app/Cargo.toml": APP + "\n[features]\nslot = []\n",

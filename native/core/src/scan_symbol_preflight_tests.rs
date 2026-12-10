@@ -10,7 +10,7 @@ use super::tests::{repository, request};
 use super::work_tests::{empty_contract, write_contract};
 use super::COLLECTION_STARTS;
 
-fn assert_capability_refusal(request: &Value, expected: &str, language: &str) {
+fn assert_capability_refusal(request: &Value, expected: &str, language: &str, import_level: bool) {
     let before = COLLECTION_STARTS.get();
     let decisions = crate::scan_contracts::CAPABILITY_DECISIONS.get();
     let mut out = Vec::new();
@@ -27,13 +27,33 @@ fn assert_capability_refusal(request: &Value, expected: &str, language: &str) {
     assert!(frame.get("rules").is_none());
     let reason = frame["reason"].as_str().unwrap();
     assert!(
-        reason.contains("contract") && reason.contains(expected) && reason.contains(language),
+        (!import_level || reason.contains("contract"))
+            && reason.contains(expected)
+            && reason.contains(language),
         "{reason}"
     );
     assert_eq!(COLLECTION_STARTS.get(), before, "{reason}");
     assert_eq!(
         crate::scan_contracts::CAPABILITY_DECISIONS.get(),
         decisions + 1
+    );
+}
+
+fn assert_preflight_admitted(request: &Value, case: &str) {
+    let before = COLLECTION_STARTS.get();
+    let decisions = crate::scan_contracts::CAPABILITY_DECISIONS.get();
+    let mut out = Vec::new();
+    let (code, error) =
+        crate::write_response(crate::scan_answer(request.to_string().as_bytes()), &mut out);
+    assert!(error.is_none(), "{case}: {error:?}");
+    let response: Value = serde_json::from_slice(&out).unwrap();
+    let frame = &response["frame"];
+    assert_ne!(frame["outcome"], "refused", "{case} ({code}): {frame}");
+    assert_eq!(COLLECTION_STARTS.get(), before + 1, "{case}");
+    assert_eq!(
+        crate::scan_contracts::CAPABILITY_DECISIONS.get(),
+        decisions + 1,
+        "{case}"
     );
 }
 
@@ -77,22 +97,38 @@ fn symbol_capabilities_are_refused_before_collection() {
     }});
     cases.push(("symbol-level UML target", vec![("", uml)]));
 
-    for (language, display) in [("typescript", "TypeScript"), ("dart", "Dart")] {
-        let tsconfig = if language == "typescript" {
-            "tsconfig = \"tsconfig.json\"\n"
+    std::fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"dart\"\nroots = [\"src\"]\nnamespace = \"shop\"\n",
+    )
+    .unwrap();
+    for (expected, nodes) in &cases {
+        write_nodes(&root, nodes);
+        assert_capability_refusal(&request(&root), expected, "Dart", true);
+    }
+
+    std::fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
+    )
+    .unwrap();
+    for (label, nodes) in &cases {
+        write_nodes(&root, nodes);
+        if *label == "SYMBOL" {
+            assert_capability_refusal(&request(&root), label, "TypeScript", false);
         } else {
-            ""
-        };
-        std::fs::write(
-            root.join("archkeel.toml"),
-            format!("[scan]\nlanguage = \"{language}\"\nroots = [\"src\"]\nnamespace = \"shop\"\n{tsconfig}"),
-        )
-        .unwrap();
-        for (expected, nodes) in &cases {
-            write_nodes(&root, nodes);
-            assert_capability_refusal(&request(&root), expected, display);
+            assert_preflight_admitted(&request(&root), label);
         }
     }
+
+    let mut construct = empty_contract();
+    construct["rules"] = json!([{
+        "id": "CONSTRUCT", "kind": "forbidden_construct", "source": "shop",
+        "constructs": ["assert"], "rationale": "No assert.", "provenance": ["README.md"],
+        "decided_by": "architect"
+    }]);
+    write_nodes(&root, &[("", construct)]);
+    assert_capability_refusal(&request(&root), "CONSTRUCT", "TypeScript", false);
 }
 
 /// Each node file below the directory of its key; the key `""` is the root.

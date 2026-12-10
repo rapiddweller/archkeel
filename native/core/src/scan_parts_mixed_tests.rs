@@ -278,15 +278,15 @@ fn a_part_configuration_naming_an_external_collector_refuses_the_run_by_its_part
 fn a_rule_that_a_profile_cannot_decide_is_refused_by_its_rule_id() {
     let root = fixture_repository("system-b4", "U-two-ts");
     let mut shop = node(&root, ".archkeel.json");
-    shop["rules"].as_array_mut().unwrap().push(json!({"id": "SYMBOL", "kind": "forbidden_dependency",
-        "source": "ua", "target": "ub", "target_symbol": "item", "include_type_checking": true,
-        "rationale": "Keep the boundary.", "provenance": ["docs/target.md"], "decided_by": "architect"}));
+    shop["rules"].as_array_mut().unwrap().push(json!({"id": "CONSTRUCT", "kind": "forbidden_construct",
+        "source": "ua", "constructs": ["assert"],
+        "rationale": "Keep constructs out.", "provenance": ["docs/target.md"], "decided_by": "architect"}));
     write(&root, ".archkeel.json", &shop);
     let mut asked = request(&root);
     asked["system"] = json!(true);
     asked["config"] = json!("alpha/src/a/archkeel.toml");
     let reason = refusal(&frame(&asked).0);
-    assert!(reason.contains("SYMBOL"), "{reason}");
+    assert!(reason.contains("CONSTRUCT"), "{reason}");
 }
 
 fn exclude(root: &Path, paths: Value) {

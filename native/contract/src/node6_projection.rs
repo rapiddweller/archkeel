@@ -12,10 +12,14 @@ use crate::error::{invalid, ParseError};
 use crate::macros::{wrap_all, Wrap};
 use crate::model::{Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Selector};
 use crate::model_declarations::Declarations;
-use crate::node6;
+use crate::node6::{self, Constant, DataType, EnumValue, Operation, TypeExpr};
+use crate::node6_declarations::{
+    DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant,
+};
 pub(crate) use crate::node6_grants::{grants, present, surface, Surface};
 use crate::node6_parse::Node6;
-use crate::node6_semantic::parts_view::parts;
+use crate::node6_parts::{parts, Entry};
+use crate::node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
 use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 
@@ -181,6 +185,178 @@ fn child_measuring_area(scan: &node6::ChildScan) -> ScanScope {
             .collect(),
         namespace: scan.namespace.clone(),
         tsconfig: scan.tsconfig.as_ref().map(|path| path.as_str().to_owned()),
+    }
+}
+
+/// The declared signatures, data types, and constants of every node of the tree, in tree order.
+pub(crate) fn declared_signatures(entries: &[Entry<'_>]) -> Vec<DeclaredSignature> {
+    let mut found = Vec::new();
+    for entry in entries {
+        let node = parts(entry.node);
+        for interface in node.provides {
+            for operation in &interface.operations.0 {
+                found.extend(of_operation(node.id, interface.id.as_str(), operation));
+            }
+        }
+        for data in node.types {
+            for method in data.methods() {
+                found.extend(of_operation(node.id, data.name(), method));
+            }
+        }
+    }
+    found
+}
+
+pub(crate) fn declared_types(entries: &[Entry<'_>]) -> Vec<DeclaredTypeSpec> {
+    let mut found = Vec::new();
+    for entry in entries {
+        let node = parts(entry.node);
+        for data in node.types {
+            found.push(of_data_type(node.id, data));
+        }
+    }
+    found
+}
+
+pub(crate) fn declared_constants(entries: &[Entry<'_>]) -> Vec<DeclaredConstant> {
+    let mut found = Vec::new();
+    for entry in entries {
+        let node = parts(entry.node);
+        for constant in node.constants {
+            found.push(of_constant(node.id, constant));
+        }
+    }
+    found
+}
+
+fn declared_type(expr: &TypeExpr) -> DeclaredType {
+    let boxed = |inner: &TypeExpr| Box::new(declared_type(inner));
+    match expr {
+        TypeExpr::Name(name) => DeclaredType::Name(name.as_str().to_owned()),
+        TypeExpr::Optional(inner) => DeclaredType::Optional(boxed(&inner.optional)),
+        TypeExpr::List(inner) => DeclaredType::List(boxed(&inner.list)),
+        TypeExpr::Map(pair) => DeclaredType::Map(boxed(&pair.map.0), boxed(&pair.map.1)),
+        TypeExpr::Result(pair) => {
+            DeclaredType::Result(boxed(&pair.result.0), boxed(&pair.result.1))
+        }
+        TypeExpr::Tuple(tuple) => {
+            DeclaredType::Tuple(tuple.tuple.0.iter().map(declared_type).collect())
+        }
+    }
+}
+
+fn of_operation(component: &str, place: &str, operation: &Operation) -> Option<DeclaredSignature> {
+    let signature = operation.signature.as_ref()?;
+    Some(DeclaredSignature {
+        component: component.to_owned(),
+        operation: format!("{place}.{}", operation.name.as_str()),
+        binding: operation.binding.as_ref().map(|b| b.as_str().to_owned()),
+        parameters: signature
+            .parameters
+            .iter()
+            .map(|parameter| DeclaredParameter {
+                name: parameter.name.as_str().to_owned(),
+                ty: declared_type(&parameter.ty),
+                omittable: parameter.omittable == Some(true),
+            })
+            .collect(),
+        returns: declared_type(&signature.returns),
+        is_async: operation.is_async == Some(true),
+    })
+}
+
+fn lifecycle(value: Option<&node6::Lifecycle>) -> Option<Lifecycle> {
+    value.map(|lifecycle| match lifecycle {
+        node6::Lifecycle::Planned => Lifecycle::Planned,
+    })
+}
+
+fn declared_field(field: &node6::Field) -> DeclaredField {
+    DeclaredField {
+        name: field.name.as_str().to_owned(),
+        ty: declared_type(&field.ty),
+        omittable: field.omittable == Some(true),
+    }
+}
+
+fn of_data_type(component: &str, data: &DataType) -> DeclaredTypeSpec {
+    let type_name = data.name();
+    let methods = data
+        .methods()
+        .iter()
+        .filter_map(|method| of_operation(component, type_name, method))
+        .collect();
+    match data {
+        DataType::Record {
+            name,
+            binding,
+            lifecycle: lc,
+            fields,
+            ..
+        } => DeclaredTypeSpec {
+            component: component.to_owned(),
+            name: name.as_str().to_owned(),
+            binding: binding.as_ref().map(|b| b.as_str().to_owned()),
+            kind: DeclaredTypeKind::Record,
+            fields: fields.0.iter().map(declared_field).collect(),
+            variants: Vec::new(),
+            methods,
+            lifecycle: lifecycle(lc.as_ref()),
+        },
+        DataType::Enumeration {
+            name,
+            binding,
+            lifecycle: lc,
+            values,
+            ..
+        } => DeclaredTypeSpec {
+            component: component.to_owned(),
+            name: name.as_str().to_owned(),
+            binding: binding.as_ref().map(|b| b.as_str().to_owned()),
+            kind: DeclaredTypeKind::Enumeration,
+            fields: Vec::new(),
+            variants: values
+                .0
+                .iter()
+                .map(|value| match value {
+                    EnumValue::Plain(name) => DeclaredVariant {
+                        name: name.as_str().to_owned(),
+                        fields: Vec::new(),
+                    },
+                    EnumValue::Carrying(variant) => DeclaredVariant {
+                        name: variant.name.as_str().to_owned(),
+                        fields: variant.fields.0.iter().map(declared_field).collect(),
+                    },
+                })
+                .collect(),
+            methods,
+            lifecycle: lifecycle(lc.as_ref()),
+        },
+        DataType::Opaque {
+            name,
+            binding,
+            lifecycle: lc,
+            ..
+        } => DeclaredTypeSpec {
+            component: component.to_owned(),
+            name: name.as_str().to_owned(),
+            binding: binding.as_ref().map(|b| b.as_str().to_owned()),
+            kind: DeclaredTypeKind::Opaque,
+            fields: Vec::new(),
+            variants: Vec::new(),
+            methods,
+            lifecycle: lifecycle(lc.as_ref()),
+        },
+    }
+}
+
+fn of_constant(component: &str, constant: &Constant) -> DeclaredConstant {
+    DeclaredConstant {
+        component: component.to_owned(),
+        name: constant.name.as_str().to_owned(),
+        binding: constant.binding.as_ref().map(|b| b.as_str().to_owned()),
+        ty: declared_type(&constant.ty),
+        lifecycle: lifecycle(constant.lifecycle.as_ref()),
     }
 }
 

@@ -44,6 +44,7 @@ mod node6_declarations;
 mod node6_grants;
 mod node6_names;
 mod node6_parse;
+mod node6_parts;
 mod node6_projection;
 mod node6_references;
 mod node6_rules;

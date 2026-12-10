@@ -275,20 +275,23 @@ fn f4_unsigned_op_grant_without_uses_attaches_no_type_or_constant_bindings() {
 
 #[test]
 fn f4_type_only_grant_semantics_with_uses_without_uses_and_with_modules() {
-    // 1. through: [] + uses -> strictly narrowed to uses (+ transitive), no unrelated types or constants.
+    // 1. through: [] + uses (both member-list and empty-members for opaque type) -> strictly narrowed.
     let mut with_uses = node("with-uses");
     with_uses["requires"] = json!([{
         "component": "provider",
-        "rationale": "Use UsedByGrant only.",
+        "rationale": "Use UsedByGrant and pass Input explicitly.",
         "through": [],
-        "uses": [{"type": "UsedByGrant", "members": ["extra"]}]
+        "uses": [
+            {"type": "UsedByGrant", "members": ["extra"]},
+            {"type": "Input", "members": []}
+        ]
     }]);
 
-    // 2. through: [] without uses and without modules -> active DataType bindings only, never constants or planned types.
+    // 2. through: [] without uses and without modules -> empty type_bindings (dropped: zero blanket grants).
     let mut pure_type_only = node("pure-type-only");
     pure_type_only["requires"] = json!([{
         "component": "provider",
-        "rationale": "Name provider types.",
+        "rationale": "Omit explicit uses and operations.",
         "through": []
     }]);
 
@@ -315,29 +318,33 @@ fn f4_type_only_grant_semantics_with_uses_without_uses_and_with_modules() {
     assert!(r_uses.through().is_empty());
     assert_eq!(
         r_uses.type_bindings(),
-        &["app.provider:UsedByGrant", "app.provider:UsedTransitive"]
+        &[
+            "app.provider:Input",
+            "app.provider:UsedByGrant",
+            "app.provider:UsedTransitive"
+        ]
     );
-
-    let r_pure = requirement_of(built.comparison(), "pure-type-only", "provider");
-    assert!(r_pure.through().is_empty());
-    assert!(r_pure
-        .type_bindings()
-        .iter()
-        .any(|b| b == "app.provider:Input"));
-    assert!(r_pure
+    assert!(!r_uses
         .type_bindings()
         .iter()
         .any(|b| b == "app.provider:SecretType"));
-    assert!(!r_pure
-        .type_bindings()
+
+    // Negative control (P0-1): through: [] without uses and without modules permits ZERO types (even opaque).
+    let pure_reqs = built
+        .comparison()
+        .components()
         .iter()
-        .any(|b| b == "app.provider:Output" || b == "app.provider:ErrInfo"));
-    assert!(!r_pure.type_bindings().iter().any(|b| b.contains("LIMIT")));
-    assert!(!r_pure
-        .type_bindings()
-        .iter()
-        .any(|b| b.contains("FutureType")));
-    assert!(!r_pure.type_bindings().iter().any(|b| b == "app.provider"));
+        .find(|c| c.id().as_text() == "pure-type-only")
+        .expect("pure-type-only")
+        .requires()
+        .as_deref()
+        .unwrap_or(&[]);
+    assert!(
+        pure_reqs
+            .iter()
+            .all(|r| r.component().as_text() != "provider"),
+        "type-only grant without uses or modules must never blanket-grant types: {pure_reqs:?}"
+    );
 
     let r_mod = requirement_of(built.comparison(), "module-port", "provider");
     assert_eq!(r_mod.through().len(), 1);

@@ -57,13 +57,7 @@ closed_enum!(
     }
 );
 
-closed_enum!(
-    /// A planned component owns no module yet.
-    Lifecycle {
-        /// The component is planned.
-        Planned,
-    }
-);
+pub use crate::node6_declarations::Lifecycle;
 
 record!(
     pub(crate),

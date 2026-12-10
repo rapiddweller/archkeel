@@ -219,8 +219,17 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
             assert!(detailed["locations"][id.as_str().unwrap()]["path"].is_string());
         }
     }
-    // TypeScript is import level in 5.0: the part states imports and files, and no symbols.
-    assert!(part["symbols"].as_array().is_none_or(Vec::is_empty));
+    // TypeScript emits structural symbols alongside imports and files.
+    let symbols = part["symbols"].as_array().unwrap();
+    assert!(!symbols.is_empty());
+    assert!(
+        symbols.iter().any(|row| {
+            row["qualified_name"]
+                .as_str()
+                .is_some_and(|name| name.contains("Invoice"))
+        }),
+        "{symbols:?}"
+    );
     assert!(!part["files"].as_array().unwrap().is_empty());
 }
 

@@ -113,11 +113,20 @@ mod tests {
                 .expect("the rule form exists")
         };
         assert!(rule(RuleKind::ForbiddenDependency).status["python"] == RuleSupport::Decided);
+        assert!(
+            rule(RuleKind::ForbiddenDependency).status["typescript"]
+                == RuleSupport::WithoutTargetSymbol
+        );
+        assert!(
+            rule(RuleKind::ForbiddenDependency).status["dart"] == RuleSupport::WithoutTargetSymbol
+        );
         for language in ["typescript", "dart"] {
             assert!(rule(RuleKind::ForbiddenConstruct).status[language] == RuleSupport::Refused);
         }
         assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == RuleSupport::Decided);
         assert!(rule(RuleKind::UnusedPublic).status["python"] == RuleSupport::Decided);
+        assert!(rule(RuleKind::UnusedPublic).status["typescript"] == RuleSupport::Decided);
+        assert!(rule(RuleKind::UnusedPublic).status["dart"] == RuleSupport::Refused);
         assert!(rule(RuleKind::UnusedPublic).status["rust"] == RuleSupport::CompilerFactsRequired);
         assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == RuleSupport::Refused);
         assert!(catalog.rules.iter().all(|entry| entry
@@ -152,18 +161,29 @@ mod tests {
         contract[0]["target_symbol"] = json!("item");
         let symbol = load(&contract);
 
-        for language in [Language::TypeScript, Language::Dart] {
-            assert_eq!(statuses[language.as_str()], "without_target_symbol");
-            assert_eq!(
-                catalog["contract_limits"][language.as_str()],
-                json!(["symbol_ports_refused", "symbol_uml_refused"])
-            );
-            let refused = Capability::requirements(language, &[&symbol.root], "").unwrap_err();
-            assert!(refused.contains("BOUNDARY"), "{refused}");
-            assert!(Capability::requirements(language, &[&import.root], "")
+        assert_eq!(statuses["typescript"], "without_target_symbol");
+        assert_eq!(catalog["contract_limits"]["typescript"], json!([]));
+        let ts_refused =
+            Capability::requirements(Language::TypeScript, &[&symbol.root], "").unwrap_err();
+        assert!(ts_refused.contains("BOUNDARY"), "{ts_refused}");
+        assert!(
+            Capability::requirements(Language::TypeScript, &[&import.root], "")
                 .unwrap()
-                .is_empty());
-        }
+                .is_empty()
+        );
+
+        assert_eq!(statuses["dart"], "without_target_symbol");
+        assert_eq!(
+            catalog["contract_limits"]["dart"],
+            json!(["symbol_ports_refused", "symbol_uml_refused"])
+        );
+        let refused = Capability::requirements(Language::Dart, &[&symbol.root], "").unwrap_err();
+        assert!(refused.contains("BOUNDARY"), "{refused}");
+        assert!(
+            Capability::requirements(Language::Dart, &[&import.root], "")
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(statuses["rust"], "compiler_facts_required");
         assert_eq!(
             catalog["contract_limits"]["rust"],

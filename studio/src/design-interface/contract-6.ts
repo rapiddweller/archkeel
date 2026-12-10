@@ -180,8 +180,5 @@ export interface Grant {
  */
 export interface Use {
   type: Name;
-  /**
-   * @minItems 1
-   */
-  members: [Name, ...Name[]];
+  members: Name[];
 }

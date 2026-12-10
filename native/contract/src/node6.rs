@@ -288,7 +288,7 @@ pub(crate) enum DecidedBy {
 pub(crate) struct Use {
     #[serde(rename = "type")]
     pub(crate) ty: Name,
-    pub(crate) members: Seq<Name, 1, true>,
+    pub(crate) members: Seq<Name, 0, true>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -19,7 +19,13 @@
     {
       "component": "facts",
       "rationale": "Read typed observation records.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Fact",
+          "members": []
+        }
+      ]
     }
   ]
 }

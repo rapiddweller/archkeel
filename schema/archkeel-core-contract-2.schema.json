@@ -423,10 +423,10 @@
       "type": "string"
     },
     "Lifecycle": {
-      "description": "A planned component owns no module yet.",
+      "description": "A planned component or declaration owns no module yet.",
       "oneOf": [
         {
-          "description": "The component is planned.",
+          "description": "The item is planned.",
           "type": "string",
           "const": "planned"
         }

@@ -129,7 +129,16 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
 def test_each_door_without_the_permission_is_unknown_with_its_cause(
     tmp_path: Path, release_core: Path, name: str, kind: str
 ) -> None:
-    root = repository(tmp_path / "off", release_core, rules=DOORS)
+    root = repository(
+        tmp_path / "off",
+        release_core,
+        {
+            "crates/app/src/lib.rs": (
+                "use base_crate::make;\n#[allow(dead_code)]\nfn run() { make(); }\n"
+            )
+        },
+        rules=DOORS,
+    )
     code, result = outcome(root, allow_build=False)
     assert code == 2, result
     assert result["frame"]["rules"][name][1] == "UNKNOWN", result["frame"]["rules"]
@@ -140,7 +149,16 @@ def test_each_door_without_the_permission_is_unknown_with_its_cause(
 def test_each_door_is_unknown_when_the_configured_compiler_fails(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = repository(tmp_path / "project", release_core, rules=DOORS)
+    root = repository(
+        tmp_path / "project",
+        release_core,
+        {
+            "crates/app/src/lib.rs": (
+                "use base_crate::make;\n#[allow(dead_code)]\nfn run() { make(); }\n"
+            )
+        },
+        rules=DOORS,
+    )
     monkeypatch.setenv("PATH", _without_rustup(tmp_path))
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     code, result = outcome(root)

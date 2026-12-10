@@ -8,7 +8,13 @@
     {
       "component": "support",
       "rationale": "Unit tests build their orders with the shared builders.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "OrderBuilder",
+          "members": []
+        }
+      ]
     }
   ]
 }

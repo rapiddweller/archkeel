@@ -616,7 +616,6 @@
           "items": {
             "$ref": "#/$defs/Name"
           },
-          "minItems": 1,
           "uniqueItems": true
         }
       },

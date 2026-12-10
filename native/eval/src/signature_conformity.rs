@@ -114,7 +114,7 @@ fn compare_parts(
         );
     }
     // The receiver comes from the measured evidence only (the entity kind and the method kind of the collector).
-    match receiver_skip(receiver, observed) {
+    match receiver_skip_for(language, receiver, observed) {
         None => found.unmeasured.push("receiver not measured".to_owned()),
         Some(skip) => {
             let parameters = &observed.parameters[skip..];
@@ -136,6 +136,13 @@ fn compare_parts(
     match (language, observed.returns.as_deref()) {
         // In Rust, an omitted return type on a complete signature is unit `()`, never a missing annotation.
         (Language::Rust, None) => annotation_of(language, "return", &declared.returns, "()", found),
+        (Language::TypeScript, Some(annotation)) if declared.is_async && is_async => {
+            let result = crate::signature_annotation::ts::compare_async_return(
+                &declared.returns,
+                annotation,
+            );
+            record_comparison("return", &declared.returns, annotation, result, found);
+        }
         (_, None) => found
             .unmeasured
             .push("annotation missing: return".to_owned()),
@@ -183,6 +190,26 @@ fn parameter_of(
 }
 
 /// How many leading parameters are the receiver, from the measured evidence only. `None`: not measured.
+fn receiver_skip_for(
+    language: Language,
+    receiver: &SymbolReceiver,
+    observed: &SymbolSignature,
+) -> Option<usize> {
+    match (language, receiver) {
+        // TypeScript instance methods and constructors use an implicit `this` receiver unless an
+        // explicit `this: Type` leading parameter is written in the signature.
+        (Language::TypeScript, SymbolReceiver::Parameter(name)) if name == "this" => {
+            let explicit = observed
+                .parameters
+                .first()
+                .is_some_and(|first| first.name == "this");
+            Some(usize::from(explicit))
+        }
+        _ => receiver_skip(receiver, observed),
+    }
+}
+
+/// How many leading parameters are the receiver, from the measured evidence only. `None`: not measured.
 fn receiver_skip(receiver: &SymbolReceiver, observed: &SymbolSignature) -> Option<usize> {
     match receiver {
         SymbolReceiver::None => Some(0),
@@ -223,7 +250,18 @@ fn annotation_of(
     annotation: &str,
     found: &mut Found,
 ) {
-    match compare_for(language, declared, annotation) {
+    let result = compare_for(language, declared, annotation);
+    record_comparison(place, declared, annotation, result, found);
+}
+
+fn record_comparison(
+    place: &str,
+    declared: &archkeel_contract::DeclaredType,
+    annotation: &str,
+    result: Compared,
+    found: &mut Found,
+) {
+    match result {
         Compared::Same => {}
         Compared::Differ => found.differ(place, text(declared), annotation),
         Compared::Unmapped => found.unmeasured.push(format!(

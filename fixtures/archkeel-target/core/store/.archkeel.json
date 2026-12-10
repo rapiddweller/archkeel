@@ -19,7 +19,17 @@
     {
       "component": "facts",
       "rationale": "Validate typed records.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Fact",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        }
+      ]
     }
   ]
 }

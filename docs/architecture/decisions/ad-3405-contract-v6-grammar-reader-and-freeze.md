@@ -19,6 +19,9 @@ reviewed on the branch `review/contract-minimal` and is frozen at its commit `06
    This refines AD-3247: the "needs by design" statement lives on the grant, so no second list restates the provider
    and no need can exist without a grant.
 3. `through` is required and has no default: `[]` allows no operation. A provider that gains an operation widens no grant.
+   A grant with `through: []` and no `uses` or `modules` grants nothing (`node6_grants.rs` removes any wildcard
+   opaque-type fallback). On `Grant.uses`, `Use.members` is `Seq<Name, 0, true>` (`minItems: 0`): `members: []` permits
+   type naming and transport only, with zero constructor, method, or field access.
 4. `omittable` (the key may be absent) and `optional<T>` (the value may be null) are different. `errors` says that the
    operation raises or rejects. `result<T, E>` says that it returns a result.
 5. `lifecycle: planned` marks a declaration that the code does not yet hold. A refinement of a source type is a
@@ -37,10 +40,24 @@ the generated schema. The test `node6_tests::the_generated_schema_is_the_frozen_
 hashes:
 
 - Current frozen schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,
-  AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and OD-4 `ChildScan` on `ChildNode`):
+  AD-3431 budget removals, `signature_conformity`, `scan.exclude`, OD-4 `ChildScan` on `ChildNode`, and the
+  owner-authorized AD-3405 amendment `Use.members: Seq<Name, 0, true>` with `minItems: 0`):
+  - `FROZEN_GRAMMAR_DIGEST`: `6305618b757505eb05f1667ed0fd60bc842c2142c66e74ae1f2988a877ce321c`
+  - `FROZEN_FILE_SHA256`: `5de14ea04bf77952b484caa7ea515c223db979ba44e9e875842e3a9e460ff5a3`
+- Previous frozen schema (`Use.members: Seq<Name, 1, true>`):
   - `FROZEN_GRAMMAR_DIGEST`: `6da683da1e76a75ef4f7fa1cb247c697bd8f7f71449024feedd0c8fda9b23226`
   - `FROZEN_FILE_SHA256`: `0f7013788da4c5b3921d3358f9568b8b005e05af22d93ce9bc6f2c34fc4a3875`
 - Initial review freeze (`068c980f8`): grammar digest `48dfee249c87c6867a28b39a3e8b239c32b21862b13bfe2d9041ffd08fa1f17d`.
+
+**Owner-authorized amendment (`Use.members: Seq<Name, 0, true>` and removal of wildcard opaque fallback).**
+Previously `node6_grants.rs` blanket-granted a provider's active `opaque` types whenever a grant stated
+`through: []`, no `uses`, and no `modules`. Removing that fallback enforces fail-closed grant narrowing: an empty
+`through` without `uses` or `modules` grants nothing, and `Use.members` accepts an empty list (`minItems: 0`) so
+consumers can name or pass a provider type (`members: []`) without gaining constructor, method, or field access.
+Semantic impact on previously implicit grants: 11 fixture grants across 10 files required explicit `uses` declarations
+(`fixtures/F-architecture/`: 7 grants across `shop/app`, `shop/render`, `shop/store`, `tests/integration` (2 grants),
+`tests/support`, `tests/unit`; `fixtures/archkeel-target/`: 4 grants across `core/model`, `core/model/coverage`,
+`core/model/inventory`, `core/store`).
 
 The files and hashes of the initial review freeze (`068c980f8`):
 
@@ -117,7 +134,10 @@ A marker-6 directory tree reaches Eval as one flat contract (`ContractTree::flat
 
 **Holds.** `Usable` carries the holds of the tree. `hygiene::check` turns each distinct capability into one named UNKNOWN (`Reason::Unsupported`, key `hygiene:<capability>:<path>`). Nothing in the scan launch reads a directory contract yet, so `contract::directory_usable` has no production caller (its dead-code expectation names the next slice).
 
-**Grants.** `through` maps to the provider's explicit bindings (item ports) and `modules` to module ports; an empty `through` without ports permits nothing. A provider whose items lack symbol evidence in the reply gives UNKNOWN, never PASS.
+**Grants.** `through` maps to the provider's explicit bindings (item ports) and `modules` to module ports; an empty
+`through` without `uses` or `modules` permits nothing (no wildcard opaque-type fallback). `uses` projects the listed
+provider types (`members: []` permits naming and transport only, with zero constructor, method, or field access). A
+provider whose items lack symbol evidence in the reply gives UNKNOWN, never PASS.
 
 ## The scan reads a directory contract (S9)
 

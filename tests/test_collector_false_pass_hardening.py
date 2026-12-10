@@ -226,7 +226,10 @@ def test_a_forbidden_typescript_construct_is_never_pass(
     node(root, "src/a/x.ts")
     done = command(release_core, root, "--json", verb="validate")
     assert done.returncode == 2, done.stdout
-    assert "TypeScript is supported at import level in 5.0" in done.stdout, done.stdout
+    assert (
+        "TypeScript does not support these rule kinds: CONSTRUCT (ForbiddenConstruct)"
+        in done.stdout
+    ), done.stdout
     assert "CONSTRUCT" in done.stdout, done.stdout
 
 

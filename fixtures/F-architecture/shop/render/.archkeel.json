@@ -19,7 +19,13 @@
     {
       "component": "model",
       "rationale": "Read the order values.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Order",
+          "members": []
+        }
+      ]
     }
   ]
 }

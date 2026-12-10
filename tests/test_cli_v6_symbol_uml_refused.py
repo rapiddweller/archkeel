@@ -3,9 +3,10 @@
 # SPDX-License-Identifier: MIT
 """A symbol-level UML target is refused for an import-level language (unsupported capability).
 
-TypeScript and Dart are import-level in 5.0: the core has no symbol facts for them, so it refuses a
-UML target that asks for a class or a member instead of holding it silently. The control is the same
-tree with a module-level target, which gives a verdict.
+Dart is import-level in 5.0: the core has no symbol facts for it, so it refuses a UML target that
+asks for a class or a member instead of holding it silently. TypeScript emits symbol facts and
+decides symbol-level UML targets. The control is the same tree with a module-level target, which
+gives a verdict.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ def _entity(kind: str, language: str, identity: str, parent: str | None = None) 
 
 
 @pytest.mark.parametrize("language", ["typescript", "dart"])
-def test_a_symbol_level_uml_target_is_refused_and_a_module_level_one_is_not(
+def test_a_symbol_level_uml_target_is_refused_for_dart_and_decided_for_typescript(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, language: str
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
@@ -50,12 +51,21 @@ def test_a_symbol_level_uml_target_is_refused_and_a_module_level_one_is_not(
     def uml(*entities: dict) -> dict:
         return {"uml": {"schema_version": "1.1.0", "entities": list(entities), "relationships": []}}
 
-    refused = project(
+    symbol_tree = project(
         tmp_path / "symbol", language, FILES[language], declarations=uml(module, symbol)
     )
-    code, envelope = run("validate", "--root", str(refused))
-    assert code == 2 and "frame" not in envelope, envelope
-    assert "symbol-level UML target" in json.dumps(envelope["refusal"]), envelope
+    code, envelope = run("validate", "--root", str(symbol_tree))
+    if language == "dart":
+        assert code == 2 and "frame" not in envelope, envelope
+        assert "symbol-level UML target" in json.dumps(envelope["refusal"]), envelope
+    else:
+        assert code == 0 and "refusal" not in envelope and "frame" in envelope, envelope
+        [uml_verdict] = [
+            value
+            for key, value in envelope["frame"]["rules"].items()
+            if key.startswith("UML-TARGET-")
+        ]
+        assert uml_verdict == ["uml_target", "PASS"], envelope["frame"]["rules"]
 
     allowed = project(tmp_path / "module", language, FILES[language], declarations=uml(module))
     code, envelope = run("validate", "--root", str(allowed))

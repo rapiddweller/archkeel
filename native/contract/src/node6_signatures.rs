@@ -5,9 +5,6 @@
 //! The declared signatures of a marker-6 tree, as typed data (the interface between the Contract and the
 //! conformity of Eval). The Contract owns what is declared. It states nothing about the code.
 
-use crate::node6::{Operation, TypeExpr};
-use crate::node6_semantic::{parts, Entry};
-
 /// A declared type: a builtin or a declared type by name (`Name` or `component.Name`), or a form of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclaredType {
@@ -51,63 +48,4 @@ pub struct DeclaredSignature {
     pub returns: DeclaredType,
     /// True when the operation is declared `async`.
     pub is_async: bool,
-}
-
-pub(crate) fn declared_type(expr: &TypeExpr) -> DeclaredType {
-    let boxed = |inner: &TypeExpr| Box::new(declared_type(inner));
-    match expr {
-        TypeExpr::Name(name) => DeclaredType::Name(name.as_str().to_owned()),
-        TypeExpr::Optional(inner) => DeclaredType::Optional(boxed(&inner.optional)),
-        TypeExpr::List(inner) => DeclaredType::List(boxed(&inner.list)),
-        TypeExpr::Map(pair) => DeclaredType::Map(boxed(&pair.map.0), boxed(&pair.map.1)),
-        TypeExpr::Result(pair) => {
-            DeclaredType::Result(boxed(&pair.result.0), boxed(&pair.result.1))
-        }
-        TypeExpr::Tuple(tuple) => {
-            DeclaredType::Tuple(tuple.tuple.0.iter().map(declared_type).collect())
-        }
-    }
-}
-
-pub(crate) fn of_operation(
-    component: &str,
-    place: &str,
-    operation: &Operation,
-) -> Option<DeclaredSignature> {
-    let signature = operation.signature.as_ref()?;
-    Some(DeclaredSignature {
-        component: component.to_owned(),
-        operation: format!("{place}.{}", operation.name.as_str()),
-        binding: operation.binding.as_ref().map(|b| b.as_str().to_owned()),
-        parameters: signature
-            .parameters
-            .iter()
-            .map(|parameter| DeclaredParameter {
-                name: parameter.name.as_str().to_owned(),
-                ty: declared_type(&parameter.ty),
-                omittable: parameter.omittable == Some(true),
-            })
-            .collect(),
-        returns: declared_type(&signature.returns),
-        is_async: operation.is_async == Some(true),
-    })
-}
-
-/// The declared signatures of every node of the tree, in tree order.
-pub(crate) fn declared(entries: &[Entry<'_>]) -> Vec<DeclaredSignature> {
-    let mut found = Vec::new();
-    for entry in entries {
-        let node = parts(entry.node);
-        for interface in node.provides {
-            for operation in &interface.operations.0 {
-                found.extend(of_operation(node.id, interface.id.as_str(), operation));
-            }
-        }
-        for data in node.types {
-            for method in data.methods() {
-                found.extend(of_operation(node.id, data.name(), method));
-            }
-        }
-    }
-    found
 }

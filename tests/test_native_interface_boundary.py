@@ -293,7 +293,7 @@ def test_import_equals_to_a_forbidden_component_fails(built: Path, tmp_path: Pat
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
 
 
-def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_is_refused(
+def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_decides(
     built: Path, release_core: Path, tmp_path: Path
 ) -> None:
     scan(built, tmp_path, 'import "./impl"; import { Published } from "./api";')
@@ -302,13 +302,12 @@ def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_is_refused(
     assert frame["scope"] == "complete", frame
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
     assert frame["status"] == "FAIL", frame
-    # AD-2390: a rule that needs a symbol fact is refused at load, so it cannot hide the import.
+    # TS `dependency_symbols` is unsupported, so `target_symbol` rules refuse at preflight.
     symbol = forbid(id="SYMBOL", target_symbol="Secret")
     edit(tmp_path, ROOT_NODE, lambda value: value["rules"].append(symbol))
-    # The shell maps the refusal of the one capability check to exit 2, as for Rust and Dart.
     done = command(release_core, tmp_path, "--json")
     assert done.returncode == 2, done.stdout
-    assert "TypeScript is supported at import level in 5.0" in done.stdout, done.stdout
+    assert "TypeScript does not support these rule kinds" in done.stdout, done.stdout
     assert "SYMBOL" in done.stdout, done.stdout
 
 
@@ -342,13 +341,16 @@ def test_rust_decides_the_rule_and_names_a_component_without_public(
 
 
 # An empty publication is the absent one in v6 (a node lists no operation), so the two flat `[]`
-# cases are the `None` cases.
+# cases are the `None` cases. Under strict AD-608, an empty public interface forbids `pub` items
+# at a library crate root (`lib.rs`), so `base` and `app` keep internal items non-public unless
+# declared.
 @pytest.mark.parametrize(
-    ("publication", "crossing", "expected"),
+    ("publication", "crossing", "base_public", "expected"),
     [
-        (None, True, "FAIL"),
-        (None, False, "PASS"),
-        (["native.base_crate:make"], True, "PASS"),
+        (None, True, True, "FAIL"),
+        (None, False, False, "PASS"),
+        (None, False, True, "FAIL"),
+        (["native.base_crate:make"], True, True, "PASS"),
     ],
 )
 def test_rust_publication_controls(
@@ -357,10 +359,20 @@ def test_rust_publication_controls(
     monkeypatch: pytest.MonkeyPatch,
     publication: list[str] | None,
     crossing: bool,
+    base_public: bool,
     expected: str,
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-    files = {} if crossing else {"crates/app/src/lib.rs": "pub fn run() {}\n"}
+    files = {
+        "crates/base/src/lib.rs": "pub fn make() {}\n"
+        if base_public
+        else "#[allow(dead_code)]\nfn make() {}\n",
+        "crates/app/src/lib.rs": (
+            "use base_crate::make;\n#[allow(dead_code)]\nfn run() { make(); }\n"
+        )
+        if crossing
+        else "#[allow(dead_code)]\nfn run() {}\n",
+    }
     root = repository(
         tmp_path / "project",
         built / "archkeel-core",
@@ -370,6 +382,12 @@ def test_rust_publication_controls(
     )
     frame = run_core(built, root)
     assert frame["rules"]["INTERFACE"][1] == expected, frame
+    if expected == "FAIL" and not crossing:
+        assert any(
+            row["target"] == "native.base_crate:make"
+            and row["cause"] == "publication outside the public interface"
+            for row in frame["details"]["INTERFACE"]
+        ), frame["details"]["INTERFACE"]
 
 
 @pytest.mark.parametrize("case", ["no_public", "same_component"])

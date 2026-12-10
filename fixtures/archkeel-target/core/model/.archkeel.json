@@ -38,7 +38,17 @@
     {
       "component": "facts",
       "rationale": "Read admitted observations.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Fact",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        }
+      ]
     },
     {
       "component": "contract",

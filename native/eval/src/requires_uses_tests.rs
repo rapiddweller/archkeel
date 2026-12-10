@@ -45,6 +45,14 @@ fn eval_python_requires(
     consumer_requires: Value,
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
+    eval_profile_requires(Profile::Python, consumer_requires, build)
+}
+
+fn eval_profile_requires(
+    profile: Profile,
+    consumer_requires: Value,
+    build: impl FnOnce(&mut Reply),
+) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut provider = node("provider");
@@ -83,7 +91,7 @@ fn eval_python_requires(
     .expect("tree");
 
     let mut reply = base_reply(
-        Profile::Python,
+        profile,
         "app",
         &[
             ("FILE-p", "app/provider/__init__.py", "app.provider", "app"),
@@ -91,15 +99,11 @@ fn eval_python_requires(
         ],
     );
     build(&mut reply);
-    let ingested = archkeel_store::ingest_typed(reply).expect("python reply ingests");
-    let settings = Settings::new(
-        "app".to_owned(),
-        Profile::Python.as_str().to_owned(),
-        Vec::new(),
-    )
-    .with_roots(vec!["app".to_owned()])
-    .with_producer(Producer::Trusted)
-    .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let ingested = archkeel_store::ingest_typed(reply).expect("reply ingests");
+    let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
+        .with_roots(vec!["app".to_owned()])
+        .with_producer(Producer::Trusted)
+        .with_contract_source(CONTRACT_PATH, &root_bytes);
     let graph = Graph::derive_for(
         &ingested,
         settings,
@@ -467,4 +471,28 @@ fn rust_written_doors_holds_unknown_when_grant_uses_cannot_identify_member() {
         .expect("model");
     let out = crate::evaluate(&model, None);
     assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
+}
+
+#[test]
+fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_uses() {
+    let uses_total = json!([{
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    }]);
+    let out = eval_profile_requires(
+        Profile::TypeScript,
+        uses_total,
+        push_python_provider_symbols,
+    );
+    let (status, reason) = verdict(&out, "REQ");
+    assert_eq!(status, "UNKNOWN");
+    assert!(
+        reason.as_ref().is_some_and(|why| {
+            why.to_string()
+                .contains("collector states no member-access evidence for grant.uses")
+        }),
+        "{reason:?}"
+    );
 }

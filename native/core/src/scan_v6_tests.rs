@@ -62,12 +62,17 @@ fn authorized() -> Vec<(&'static str, Value)> {
 }
 
 /// A copy of the H-typescript fixture whose contract is the marker-6 tree `nodes`.
-fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
+fn run_with_language(name: &str, language: &str, nodes: &[(&str, Value)]) -> Value {
     let repo = repository(name);
     let root: &Path = &repo;
+    let tsconfig = if language == "typescript" {
+        "tsconfig = \"tsconfig.json\"\n"
+    } else {
+        ""
+    };
     fs::write(
         root.join("archkeel.toml"),
-        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
+        format!("[scan]\nlanguage = \"{language}\"\nroots = [\"src\"]\nnamespace = \"shop\"\n{tsconfig}"),
     )
     .unwrap();
     for (path, value) in nodes {
@@ -78,6 +83,10 @@ fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
     let answered =
         crate::scan_answer(request(root).to_string().as_bytes()).expect("the scan answers");
     Value::Object(answered.frame)
+}
+
+fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
+    run_with_language(name, "typescript", nodes)
 }
 
 fn status_of(frame: &Value) -> (&str, &str) {
@@ -196,21 +205,23 @@ fn a_signature_conformity_rule_over_no_declared_signature_is_held_and_never_a_pa
 
 #[test]
 fn an_item_grant_that_needs_symbol_facts_is_refused_not_passed() {
-    let mut data = node("data");
-    data["provides"] = json!([{"id": "ports", "operations": [{"name": "run", "binding": format!("{LOCAL}:local")}]}]);
     let mut nodes = authorized();
-    nodes[2].1 = data;
+    nodes[2].1["provides"] = json!([{"id": "ports", "operations": [{"name": "run", "binding": format!("{LOCAL}:local")}]}]);
     nodes[0].1["requires"] = json!([{"component": "data", "rationale": "Use it.", "through": ["ports.run"]},
         grant("presentation", &[PAGE])]);
-    let frame = run("v6-symbol", &nodes);
-    assert_eq!(frame["outcome"], "refused");
+    let dart_frame = run_with_language("v6-symbol-dart", "dart", &nodes);
+    assert_eq!(dart_frame["outcome"], "refused");
     assert!(
-        frame["reason"]
+        dart_frame["reason"]
             .as_str()
             .is_some_and(|reason| reason.contains("symbol-level through port")),
         "{}",
-        frame["reason"]
+        dart_frame["reason"]
     );
+    let ts_frame = run("v6-symbol-ts", &nodes);
+    assert_eq!(ts_frame["outcome"], "completed", "{ts_frame}");
+    assert_eq!(ts_frame["violations"], json!({}), "{ts_frame}");
+    assert_ne!(ts_frame["rules"]["REQ"][1], "FAIL", "{ts_frame}");
 }
 
 /// The text of a refused scan: a frame with a reason, or an error.

@@ -15,7 +15,21 @@
     {
       "component": "model",
       "rationale": "The builders construct the order values.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Line",
+          "members": []
+        },
+        {
+          "type": "Money",
+          "members": []
+        },
+        {
+          "type": "Order",
+          "members": []
+        }
+      ]
     }
   ]
 }

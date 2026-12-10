@@ -48,7 +48,17 @@
     {
       "component": "model",
       "rationale": "Persist the model values.",
-      "through": []
+      "through": [],
+      "uses": [
+        {
+          "type": "Order",
+          "members": []
+        },
+        {
+          "type": "OrderPayload",
+          "members": []
+        }
+      ]
     },
     {
       "component": "backend",

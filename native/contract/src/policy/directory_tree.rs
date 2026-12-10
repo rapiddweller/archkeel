@@ -95,9 +95,9 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     tree.holds = holds(&entries);
-    tree.signatures = crate::node6_signatures::declared(&entries);
-    tree.declared_types = crate::node6_declarations::declared_types(&entries);
-    tree.declared_constants = crate::node6_declarations::declared_constants(&entries);
+    tree.signatures = crate::node6_projection::declared_signatures(&entries);
+    tree.declared_types = crate::node6_projection::declared_types(&entries);
+    tree.declared_constants = crate::node6_projection::declared_constants(&entries);
     // The contract that Eval reads carries them, so the Model can relate them.
     tree.comparison.signatures.clone_from(&tree.signatures);
     tree.comparison

@@ -11,20 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::node6::{DataType, EnumValue, Operation, Signature};
 use crate::node6_parse::Node6;
+use crate::node6_parts::Parts;
+pub(crate) use crate::node6_parts::{parts, Entry};
 use crate::node6_projection::{held, LIFECYCLE_CAPABILITY};
-
-#[path = "node6_parts.rs"]
-pub(crate) mod parts_view;
-pub(crate) use parts_view::parts;
-use parts_view::Parts;
-
-/// One node of the tree and the file that holds it.
-pub(crate) struct Entry<'a> {
-    /// The repository-relative file of the node.
-    pub(crate) file: &'a str,
-    /// The parsed node.
-    pub(crate) node: &'a Node6,
-}
 
 /// A declaration that this build reads but cannot check (AD-3405, projection table). A verdict must not rest on it.
 #[derive(Clone, Debug, PartialEq, Eq)]

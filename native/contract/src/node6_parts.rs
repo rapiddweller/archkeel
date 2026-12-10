@@ -8,6 +8,14 @@ use crate::node6::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle, O
 use crate::node6_names::{ModulePath, Text};
 use crate::node6_parse::Node6;
 
+/// One node of the tree and the file that holds it.
+pub(crate) struct Entry<'a> {
+    /// The repository-relative file of the node.
+    pub(crate) file: &'a str,
+    /// The parsed node.
+    pub(crate) node: &'a Node6,
+}
+
 /// The parts of a node that every node holds, root or not.
 pub(crate) struct Parts<'a> {
     pub(crate) id: &'a str,

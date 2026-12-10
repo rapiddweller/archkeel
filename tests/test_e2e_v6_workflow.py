@@ -458,7 +458,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
     [row] = frame["details"]["SIGNATURE"]
     assert row["source"] == "lib.api.decide", row
     assert row["target"] == "parameter amount: declared integer, measured str", row
-    assert "Python signature text compared" in row["cause"], row
+    assert "signature text compared" in row["cause"], row
     place = frame["locations"][row["evidence"][0]]
     assert place["path"] == IMPL and place["line"] >= 1, place
     assert frame["rules"]["REQUIRES"][1] == "PASS", "the other rules still decide"

@@ -14,6 +14,7 @@ use archkeel_contract::DeclaredType;
 pub(crate) enum Language {
     Python,
     Rust,
+    TypeScript,
 }
 
 /// A declared signature that differs from the measured one, at one place.
@@ -69,20 +70,17 @@ fn parse(text: &str) -> Option<Annotation> {
         .strip_prefix(['"', '\''])
         .and_then(|inner| inner.strip_suffix(['"', '\'']))
         .unwrap_or(text);
-    let parts = split(text, '|')?;
+    let parts = split_balanced(text, '|', Delims::Brackets)?;
     if parts.len() > 1 {
-        return parts
-            .iter()
-            .map(|part| parse(part))
-            .collect::<Option<Vec<_>>>()
-            .map(Annotation::Union);
+        let items: Vec<_> = parts.iter().map(|p| parse(p)).collect::<Option<_>>()?;
+        return Some(Annotation::Union(items));
     }
     if let Some((head, rest)) = text.split_once('[') {
         let inner = rest.strip_suffix(']')?;
-        let arguments = split(inner, ',')?
+        let arguments: Vec<_> = split_balanced(inner, ',', Delims::Brackets)?
             .iter()
-            .map(|part| parse(part))
-            .collect::<Option<Vec<_>>>()?;
+            .map(|p| parse(p))
+            .collect::<Option<_>>()?;
         return Some(Annotation::Subscript(last(head)?, arguments));
     }
     Some(Annotation::Name(last(text)?))
@@ -101,45 +99,56 @@ fn last(text: &str) -> Option<String> {
     }
     let bare = ["typing.", "builtins."]
         .iter()
-        .find_map(|prefix| name.strip_prefix(prefix))
+        .find_map(|p| name.strip_prefix(p))
         .unwrap_or(name);
     Some(bare.to_owned())
 }
 
-/// Split at a top-level separator (Python `[...]` or Rust `(...)`/`[...]`/`<...>`). `None` if unbalanced.
-fn split_balanced(text: &str, sep: char, rust: bool) -> Option<Vec<&str>> {
-    let (mut p, mut b, mut a, mut start, mut prev) = (0_i32, 0_i32, 0_i32, 0, ' ');
+#[derive(Clone, Copy)]
+pub(super) enum Delims {
+    Brackets,
+    Rust,
+    TypeScript,
+}
+
+/// Split at a top-level separator for Python (`Brackets`), Rust, or TypeScript. `None` if unbalanced.
+pub(super) fn split_balanced(text: &str, sep: char, mode: Delims) -> Option<Vec<&str>> {
+    let (mut p, mut b, mut c, mut a, mut start, mut prev) = (0_i32, 0_i32, 0_i32, 0_i32, 0, ' ');
+    let (parens, braces, arrow) = match mode {
+        Delims::Brackets => (false, false, ' '),
+        Delims::Rust => (true, false, '-'),
+        Delims::TypeScript => (true, true, '='),
+    };
     let mut parts = Vec::new();
     for (idx, ch) in text.char_indices() {
+        let track_angle = parens && (braces || (p == 0 && b == 0));
         match ch {
             '[' => b += 1,
             ']' => b -= 1,
-            '(' if rust => p += 1,
-            ')' if rust => p -= 1,
-            '<' if rust && p == 0 && b == 0 => a += 1,
-            '>' if rust && p == 0 && b == 0 && prev != '-' => a -= 1,
-            _ if ch == sep && p == 0 && b == 0 && a == 0 => {
+            '(' if parens => p += 1,
+            ')' if parens => p -= 1,
+            '{' if braces => c += 1,
+            '}' if braces => c -= 1,
+            '<' if track_angle => a += 1,
+            '>' if track_angle && prev != arrow => a -= 1,
+            _ if ch == sep && p == 0 && b == 0 && c == 0 && a == 0 => {
                 parts.push(&text[start..idx]);
                 start = idx + ch.len_utf8();
             }
             _ => {}
         }
-        if p < 0 || b < 0 || a < 0 {
+        if p < 0 || b < 0 || c < 0 || a < 0 {
             return None;
         }
         prev = ch;
     }
-    (p == 0 && b == 0 && a == 0).then(|| {
+    (p == 0 && b == 0 && c == 0 && a == 0).then(|| {
         parts.push(&text[start..]);
         parts
     })
 }
 
-fn split(text: &str, separator: char) -> Option<Vec<&str>> {
-    split_balanced(text, separator, false)
-}
-
-fn all(results: impl IntoIterator<Item = Compared>) -> Compared {
+pub(super) fn all(results: impl IntoIterator<Item = Compared>) -> Compared {
     let mut found = Compared::Same;
     for result in results {
         match result {
@@ -151,7 +160,7 @@ fn all(results: impl IntoIterator<Item = Compared>) -> Compared {
     found
 }
 
-fn builtin(name: &str) -> Option<&'static str> {
+pub(super) fn builtin(name: &str) -> Option<&'static str> {
     Some(match name {
         "bool" => "bool",
         "integer" => "int",
@@ -179,10 +188,7 @@ fn arguments(heads: &[&str], found: &Annotation, wanted: &[&DeclaredType]) -> Co
         Annotation::Subscript(head, items)
             if heads.contains(&head.as_str()) && items.len() == wanted.len() =>
         {
-            all(wanted
-                .iter()
-                .zip(items)
-                .map(|(want, item)| compare_in(want, item)))
+            all(wanted.iter().zip(items).map(|(w, i)| compare_in(w, i)))
         }
         Annotation::Subscript(head, _) if heads.contains(&head.as_str()) => Compared::Differ,
         Annotation::Name(name) if name == "None" || BUILTINS.contains(&name.as_str()) => {
@@ -246,6 +252,7 @@ pub(crate) fn compare_for(
         Language::Python => compare(declared, annotation),
         Language::Rust => parse_rust(annotation)
             .map_or(Compared::Unmapped, |found| compare_rust(declared, &found)),
+        Language::TypeScript => ts::compare(declared, annotation),
     }
 }
 
@@ -283,11 +290,7 @@ fn strip_rust_refs(mut text: &str) -> &str {
     text.trim()
 }
 
-fn split_rust(text: &str, sep: char) -> Option<Vec<&str>> {
-    split_balanced(text, sep, true)
-}
-
-fn wrapped_by(text: &str, open: char, close: char) -> bool {
+pub(super) fn wrapped_by(text: &str, open: char, close: char) -> bool {
     let mut depth = 0_i32;
     text.starts_with(open)
         && text.ends_with(close)
@@ -326,7 +329,7 @@ fn parse_rust(raw: &str) -> Option<RustType> {
     if text.is_empty()
         || text.starts_with('*')
         || bad
-        || split_rust(text, '+').is_none_or(|p| p.len() > 1)
+        || split_balanced(text, '+', Delims::Rust).is_none_or(|p| p.len() > 1)
     {
         return None;
     }
@@ -338,28 +341,25 @@ fn parse_rust(raw: &str) -> Option<RustType> {
         if inner.is_empty() {
             return Some(RustType::Unit);
         }
-        let mut parts = split_rust(inner, ',')?;
+        let mut parts = split_balanced(inner, ',', Delims::Rust)?;
         if parts.len() == 1 {
             return parse_rust(parts[0]);
         }
         if parts.last().is_some_and(|p| p.trim().is_empty()) {
             parts.pop();
         }
-        return parts
-            .into_iter()
-            .map(parse_rust)
-            .collect::<Option<Vec<_>>>()
-            .map(RustType::Tuple);
+        let items: Vec<_> = parts.into_iter().map(parse_rust).collect::<Option<_>>()?;
+        return Some(RustType::Tuple(items));
     }
     if wrapped_by(text, '[', ']') {
         let inner = text[1..text.len() - 1].trim();
-        return (split_rust(inner, ';')?.len() == 1)
+        return (split_balanced(inner, ';', Delims::Rust)?.len() == 1)
             .then(|| parse_rust(inner).map(|t| RustType::Slice(Box::new(t))))
             .flatten();
     }
     if let Some((head, rest)) = text.split_once('<') {
         let segments = parse_rust_path(head)?;
-        let mut parts = split_rust(rest.strip_suffix('>')?, ',')?;
+        let mut parts = split_balanced(rest.strip_suffix('>')?, ',', Delims::Rust)?;
         if parts.last().is_some_and(|p| p.trim().is_empty()) {
             parts.pop();
         }
@@ -407,10 +407,9 @@ fn rust_generic(heads: &[&str], found: &RustType, want: &[&DeclaredType]) -> Com
     match found {
         RustType::Path(segs, args) if std_last(segs).is_some_and(|h| heads.contains(&h)) => {
             if args.len() == want.len() {
-                all(want.iter().zip(args).map(|(w, a)| compare_rust(w, a)))
-            } else {
-                Compared::Unmapped
+                return all(want.iter().zip(args).map(|(w, a)| compare_rust(w, a)));
             }
+            Compared::Unmapped
         }
         _ => rust_other(found),
     }
@@ -443,22 +442,20 @@ fn compare_rust(declared: &DeclaredType, found: &RustType) -> Compared {
     match declared {
         DeclaredType::Name(name) if builtin(name).is_some() => {
             if rust_builtin(found) == Some(name.as_str()) {
-                Compared::Same
-            } else {
-                rust_other(found)
+                return Compared::Same;
             }
+            rust_other(found)
         }
         DeclaredType::Name(_) if rust_other(found) == Compared::Differ => Compared::Differ,
         DeclaredType::Name(name) => {
             let expected = name.rsplit('.').next().unwrap_or(name);
-            match found {
-                RustType::Path(s, a)
-                    if a.is_empty() && s.last().map(String::as_str) == Some(expected) =>
-                {
-                    Compared::Same
-                }
-                _ => Compared::Unmapped,
+            if matches!(
+                found,
+                RustType::Path(s, a) if a.is_empty() && s.last().map(String::as_str) == Some(expected)
+            ) {
+                return Compared::Same;
             }
+            Compared::Unmapped
         }
         DeclaredType::Optional(inner) => rust_generic(&["Option"], found, &[inner]),
         DeclaredType::List(inner) => match found {
@@ -492,6 +489,9 @@ pub(crate) fn text(declared: &DeclaredType) -> String {
         }
     }
 }
+
+#[path = "signature_annotation_ts.rs"]
+pub(crate) mod ts;
 
 #[cfg(test)]
 #[path = "signature_annotation_tests.rs"]

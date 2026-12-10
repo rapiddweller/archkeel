@@ -19,6 +19,16 @@ use crate::symbols_types::{
 };
 use crate::tree::nodes::{children, named_children};
 
+const ACCESSOR_FIELDS_PARTIAL: &str = "Getter and setter accessors define property-style members";
+
+fn accessor_kind_of(parts: &[Node]) -> Option<&'static str> {
+    parts.iter().find_map(|c| match c.kind() {
+        "get" => Some("get"),
+        "set" => Some("set"),
+        _ => None,
+    })
+}
+
 pub(crate) fn push_class(
     node: Node,
     source: &Source,
@@ -48,6 +58,7 @@ pub(crate) fn push_class(
                         source,
                         &mut methods,
                         &mut fields,
+                        &mut fields_partial,
                         &mut methods_partial,
                     );
                 }
@@ -117,26 +128,27 @@ fn read_class_method(
     source: &Source,
     methods: &mut Vec<MethodDecl>,
     fields: &mut Vec<FieldDecl>,
-    partial: &mut Option<&'static str>,
+    fields_partial: &mut Option<&'static str>,
+    methods_partial: &mut Option<&'static str>,
 ) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
     };
+    let parts = children(node);
+    let accessor_kind = accessor_kind_of(&parts);
+    if accessor_kind.is_some() {
+        // Getters/setters are emitted as methods, so the Attribute inventory cannot claim completeness.
+        fields_partial.get_or_insert(ACCESSOR_FIELDS_PARTIAL);
+    }
     if name_node.kind() == "computed_property_name" {
-        partial.get_or_insert("Computed member names are not statically enumerated");
+        methods_partial.get_or_insert("Computed member names are not statically enumerated");
         return;
     }
     let name = clean_member_name(name_node, source);
     let access = member_access(node, name_node, source);
-    let parts = children(node);
     let is_static = parts.iter().any(|c| c.kind() == "static");
     let is_async = parts.iter().any(|c| c.kind() == "async");
-    let accessor_kind = parts.iter().find_map(|c| match c.kind() {
-        "get" => Some("get"),
-        "set" => Some("set"),
-        _ => None,
-    });
-    let kind = if name == "constructor" && !is_static {
+    let kind = if name == "constructor" && !is_static && accessor_kind.is_none() {
         extract_constructor_fields(node, source, fields);
         MethodKind::Constructor
     } else if is_static {
@@ -222,7 +234,13 @@ pub(crate) fn push_interface(
                     read_interface_property(member, source, &mut fields, &mut fields_partial);
                 }
                 "method_signature" => {
-                    read_interface_method(member, source, &mut methods, &mut methods_partial);
+                    read_interface_method(
+                        member,
+                        source,
+                        &mut methods,
+                        &mut fields_partial,
+                        &mut methods_partial,
+                    );
                 }
                 "index_signature" => {
                     fields_partial.get_or_insert("Index signatures declare dynamic keys");
@@ -286,11 +304,17 @@ fn read_interface_method(
     member: Node,
     source: &Source,
     methods: &mut Vec<MethodDecl>,
+    fields_partial: &mut Option<&'static str>,
     methods_partial: &mut Option<&'static str>,
 ) {
     let Some(name_node) = member.child_by_field_name("name") else {
         return;
     };
+    let parts = children(member);
+    let accessor_kind = accessor_kind_of(&parts);
+    if accessor_kind.is_some() {
+        fields_partial.get_or_insert(ACCESSOR_FIELDS_PARTIAL);
+    }
     if name_node.kind() == "computed_property_name" {
         methods_partial.get_or_insert("Computed member names are not statically enumerated");
         return;
@@ -300,7 +324,7 @@ fn read_interface_method(
         access: MemberAccess::PublicDefault,
         kind: MethodKind::Instance,
         is_async: false,
-        accessor_kind: None,
+        accessor_kind,
         span: source.span(member, None),
         signature: extract_signature(member, source),
     });

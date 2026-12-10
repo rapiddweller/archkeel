@@ -125,6 +125,7 @@ pub(super) fn binding_language(model: &Model, binding: Option<&str>) -> Option<L
     match binding_analysis(model, binding)?.language {
         "python" => Some(Language::Python),
         "rust" => Some(Language::Rust),
+        "typescript" => Some(Language::TypeScript),
         _ => None,
     }
 }
