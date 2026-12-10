@@ -85,6 +85,7 @@ export interface Verification {
   evaluated_rules_count?: number;
   findings_count: number;
   gaps_count: number;
+  gap_breakdown?: { collection: number; contract: number };
   findings: readonly VerificationFinding[];
   gaps: readonly VerificationGap[];
   unknown: readonly VerificationUnknown[];
