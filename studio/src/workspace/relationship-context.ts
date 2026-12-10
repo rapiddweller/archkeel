@@ -200,21 +200,47 @@ export function designTargetForMode(
   currentTarget: StudioItem,
   designTree: ArchitectureTree | null,
   fallbackRoot: StudioItem,
-): { target: StudioItem; view: "system" | "components" } {
-  const found = designTree?.items.get(currentTarget.id);
-  if (found && (designTree?.children.get(found.id)?.length ?? 0) > 0) {
-    return { target: found, view: "components" };
+  currentScope: readonly StudioItem[] = [],
+  selection: StudioItem | null = null,
+): { target: StudioItem; view: "system" | "components"; select: StudioItem | null } {
+  const selected = selection ? designTree?.items.get(selection.id) ?? null : null;
+  for (const candidate of [currentTarget, ...currentScope.slice().reverse()]) {
+    if (candidate.id === "system" || candidate.id === fallbackRoot.id) continue;
+    const found = designTree?.items.get(candidate.id);
+    if (!found) continue;
+    if ((designTree?.children.get(found.id)?.length ?? 0) > 0) {
+      return { target: found, view: "components", select: selected && selected.id !== found.id ? selected : null };
+    }
+    const parent = found.parent ? designTree?.items.get(found.parent) : undefined;
+    if (parent && parent.id !== fallbackRoot.id && (designTree?.children.get(parent.id)?.length ?? 0) > 0) {
+      return { target: parent, view: "components", select: found };
+    }
+    return { target: fallbackRoot, view: "system", select: found };
   }
-  return { target: fallbackRoot, view: "system" };
+  return { target: fallbackRoot, view: "system", select: selected };
 }
 
 export function exploreTargetForMode(
   currentTarget: StudioItem,
   exploreTree: ArchitectureTree | null,
   systemRoot: StudioItem,
+  currentScope: readonly StudioItem[] = [],
 ): StudioItem {
-  if (!exploreTree || currentTarget.id === exploreTree.root.id || currentTarget.id === systemRoot.id) {
-    return systemRoot;
+  if (!exploreTree) return systemRoot;
+  for (const candidate of [currentTarget, ...currentScope.slice().reverse()]) {
+    if (candidate.id === exploreTree.root.id || candidate.id === systemRoot.id) return systemRoot;
+    const found = exploreTree.items.get(candidate.id);
+    if (found) return found;
   }
-  return exploreTree.items.get(currentTarget.id) ?? systemRoot;
+  return systemRoot;
+}
+
+export function exploreScopeForMode(
+  nextTarget: StudioItem,
+  exploreTree: ArchitectureTree | null,
+  systemRoot: StudioItem,
+): readonly StudioItem[] {
+  const exploreRoot = exploreTree?.root ?? systemRoot;
+  if (nextTarget.id === systemRoot.id) return [exploreRoot];
+  return exploreTree?.items.has(nextTarget.id) ? exploreTree.chain(nextTarget.id) : [exploreRoot, nextTarget];
 }

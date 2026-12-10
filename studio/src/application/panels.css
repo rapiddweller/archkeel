@@ -49,7 +49,7 @@
 .verification-panel {
   white-space: normal;
   overflow-wrap: anywhere;
-  height: min(168px, 14dvh);
+  height: min(132px, 11dvh);
   overflow: auto;
   box-sizing: border-box;
   display: grid;

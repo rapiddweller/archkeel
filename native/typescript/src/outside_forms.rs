@@ -10,15 +10,19 @@ use std::collections::HashMap;
 use tree_sitter::Node;
 
 use crate::outside_names::{
-    all_nodes, binding, collect_tree, named_children, opaque_scope, opaque_target, shown_receiver,
-    target_root, unwrapped, write_target, Binding, NodeEntry,
+    all_nodes, binding, collect_tree, named_children, opaque_scope, opaque_target, shown_react_ref,
+    shown_receiver, target_root, unwrapped, write_target, Binding, NodeEntry,
 };
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
+#[path = "outside_react.rs"]
+mod react;
 #[path = "outside_sites.rs"]
 mod sites;
-pub(crate) use sites::{global_accesses, global_accesses_with_source, runtime_site, runtime_sites};
+pub(crate) use sites::{
+    global_accesses, global_accesses_with_source, runtime_site, runtime_sites, script_bindings,
+};
 
 /// A written operation and the span of its target.
 pub(crate) struct Found {
@@ -93,6 +97,7 @@ pub(crate) fn writes_of_with_source(root: Node, source: &Source<'_>, module: boo
         id("shorthand_property_identifier_pattern"),
     );
     reader.record_declarations(&entries, id_ident, id_shorthand, assign_ids);
+    react::mark_react_ref_boxes(root, bytes, &mut reader.declared, &reader.reassigned);
     let mut found = Vec::new();
     for (idx, _) in calls {
         let node = entries[idx].node;
@@ -109,9 +114,36 @@ pub(crate) fn writes_of_with_source(root: Node, source: &Source<'_>, module: boo
             .iter()
             .any(|top| matches!(Node::kind(top), "import_statement" | "export_statement"));
     if !module {
-        found.extend(reader.script_bindings(root));
+        found.extend(script_bindings(root, source));
     }
     for entry in &entries {
+        reader.collect_entry_write(
+            entry,
+            &entries,
+            &eval_scopes,
+            module,
+            assign_ids,
+            id_for_in,
+            id_call,
+            &mut found,
+        );
+    }
+    found
+}
+
+impl<'s, 'tree> Reader<'s, 'tree> {
+    #[allow(clippy::too_many_arguments)]
+    fn collect_entry_write(
+        &self,
+        entry: &NodeEntry<'tree>,
+        entries: &[NodeEntry<'tree>],
+        eval_scopes: &[Node<'tree>],
+        module: bool,
+        assign_ids: [u16; 3],
+        id_for_in: u16,
+        id_call: u16,
+        found: &mut Vec<Found>,
+    ) {
         let node = entry.node;
         let k = node.kind_id();
         let (target, is_for_in, script_var_loop) =
@@ -129,31 +161,31 @@ pub(crate) fn writes_of_with_source(root: Node, source: &Source<'_>, module: boo
                     .then(|| node.child_by_field_name("left"))
                     .flatten()
                 else {
-                    continue;
+                    return;
                 };
                 (t, true, script_var)
             } else if k == id_call {
-                if let Some((mut write, uncertain)) = reader.reflective_call(node) {
-                    write.opaque = uncertain || opaque_scope(entry, &eval_scopes);
+                if let Some((mut write, uncertain)) = self.reflective_call(node) {
+                    write.opaque = uncertain || opaque_scope(entry, eval_scopes);
                     found.push(write);
                 }
-                continue;
+                return;
             } else {
-                continue;
+                return;
             };
-        let in_opaque = opaque_scope(entry, &eval_scopes);
+        let in_opaque = opaque_scope(entry, eval_scopes);
         let is_opaque_target = opaque_target(target);
-        let unknown_loop = is_for_in && reader.unknown_loop_target(target);
+        let unknown_loop = is_for_in && self.unknown_loop_target(target);
         let uncertain = !(script_var_loop || in_opaque || is_opaque_target || unknown_loop)
-            && reader.uncertain_target(target);
+            && self.uncertain_target(target);
         if script_var_loop
             || in_opaque
             || is_opaque_target
             || unknown_loop
             || uncertain
-            || reader.target(target)
+            || self.target(target)
         {
-            let span = reader
+            let span = self
                 .source
                 .span(if is_for_in { target } else { node }, None);
             let mut write = Found::global(span, target);
@@ -164,10 +196,7 @@ pub(crate) fn writes_of_with_source(root: Node, source: &Source<'_>, module: boo
             found.push(write);
         }
     }
-    found
-}
 
-impl<'s, 'tree> Reader<'s, 'tree> {
     fn record_declarations(
         &mut self,
         entries: &[NodeEntry<'tree>],
@@ -250,13 +279,16 @@ impl<'s, 'tree> Reader<'s, 'tree> {
         if binding.is_none() {
             return true;
         }
+        let unwrapped_target = unwrapped(target);
         let name = self.str_of(root);
-        root.id() != unwrapped(target).id()
+        root.id() != unwrapped_target.id()
             && binding == Some(true)
-            && !self
-                .declared
-                .get(name)
-                .is_some_and(|bindings| shown_receiver(bindings, root, self.reassigned.get(name)))
+            && !self.declared.get(name).is_some_and(|bindings| {
+                let assigned = self.reassigned.get(name);
+                shown_receiver(bindings, root, assigned)
+                    || (react::is_direct_current_member(unwrapped_target, root, self.bytes)
+                        && shown_react_ref(bindings, root, assigned))
+            })
     }
 
     fn unknown_loop_target(&self, target: Node) -> bool {
@@ -455,34 +487,6 @@ impl<'s, 'tree> Reader<'s, 'tree> {
                             .any(|part| part.kind() != "comment")
                 });
         writes_members.then(|| (Found::global(span, target), false))
-    }
-
-    /// The top-level bindings of a classic script: each one is a global of the page.
-    fn script_bindings(&self, root: Node) -> Vec<Found> {
-        let mut found = Vec::new();
-        for top in named_children(root) {
-            match Node::kind(&top) {
-                "lexical_declaration" | "variable_declaration" => {
-                    found.extend(
-                        named_children(top)
-                            .into_iter()
-                            .filter(|d| Node::kind(d) == "variable_declarator")
-                            .map(|d| Found::global(self.source.span(d, None), d)),
-                    );
-                }
-                "function_declaration"
-                | "generator_function_declaration"
-                | "class_declaration"
-                | "enum_declaration"
-                | "internal_module"
-                    if top.child_by_field_name("name").is_some() =>
-                {
-                    found.push(Found::global(self.source.span(top, None), top));
-                }
-                _ => {}
-            }
-        }
-        found
     }
 }
 

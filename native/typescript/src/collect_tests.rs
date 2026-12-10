@@ -184,7 +184,7 @@ fn an_enclosing_or_uncertain_binding_does_not_claim_a_global_write() {
         let parsed = crate::parse::parse(&mut parsers, "src/a.ts", source.as_bytes());
         assert!(parsed.first_error.is_none(), "{source}");
         assert!(parsed.global_writes.is_empty(), "{source}");
-        assert!(!parsed.global_accesses.is_empty(), "{source}");
+        assert!(!parsed.dynamic_operations.is_empty(), "{source}");
         parsers = crate::syntax::Parsers::new();
     }
 }
@@ -198,7 +198,7 @@ fn with_scope_keeps_the_write_unresolved() {
     assert_eq!(parsed.global_writes.len(), 1);
     assert!(parsed.global_writes[0].excerpt.starts_with("function f("));
     let assignment = parsed
-        .global_accesses
+        .dynamic_operations
         .iter()
         .find(|span| span.excerpt == "window.changed = 1")
         .expect("the assignment stays unresolved");
@@ -217,7 +217,7 @@ fn direct_eval_keeps_the_enclosing_scope_unresolved() {
         assert_eq!(parsed.global_writes.len(), 1);
         assert!(parsed.global_writes[0].excerpt.starts_with("function f("));
         let assignment = parsed
-            .global_accesses
+            .dynamic_operations
             .iter()
             .find(|span| span.excerpt == "window.changed = 1")
             .expect("the assignment stays unresolved");
@@ -249,7 +249,7 @@ fn unsupported_binding_scope_keeps_the_write_unresolved() {
         let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
         assert!(parsed.first_error.is_none());
         assert!(parsed.global_writes.is_empty());
-        assert!(!parsed.global_accesses.is_empty());
+        assert!(!parsed.dynamic_operations.is_empty());
     }
 }
 
@@ -263,7 +263,7 @@ fn destructuring_assignment_is_unresolved() {
     );
     assert!(parsed.first_error.is_none());
     assert!(parsed.global_writes.is_empty());
-    assert!(!parsed.global_accesses.is_empty());
+    assert!(!parsed.dynamic_operations.is_empty());
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn destructured_loop_target_is_unresolved() {
         let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
         assert!(parsed.first_error.is_none());
         assert!(parsed.global_writes.is_empty());
-        assert!(!parsed.global_accesses.is_empty());
+        assert!(!parsed.dynamic_operations.is_empty());
     }
 }
 
@@ -331,7 +331,7 @@ fn script_var_iteration_is_global_but_module_and_function_vars_are_not() {
     let nested = crate::parse::parse(&mut parsers, "script.js", b"{ for (var x of [1]) {} }");
     assert!(nested.first_error.is_none());
     assert!(nested.global_writes.is_empty());
-    assert!(!nested.global_accesses.is_empty());
+    assert!(!nested.dynamic_operations.is_empty());
 }
 
 #[test]
@@ -345,7 +345,7 @@ fn loop_member_of_a_local_parameter_has_unknown_object_identity() {
         .iter()
         .any(|span| span.excerpt == "target.x"));
     assert!(parsed
-        .global_accesses
+        .dynamic_operations
         .iter()
         .any(|span| span.excerpt == "target.x"));
 }

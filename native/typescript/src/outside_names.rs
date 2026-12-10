@@ -39,42 +39,61 @@ pub(crate) struct NodeEntry<'tree> {
     pub in_with: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReceiverProof {
+    None,
+    FreshValue,
+    ReactRefBox,
+}
+
 pub(crate) struct Binding<'tree> {
     pub scope: Option<Node<'tree>>,
-    pub shown: bool,
+    pub proof: ReceiverProof,
+    pub initializer: Option<Node<'tree>>,
 }
 
 pub(crate) fn binding<'tree>(entries: &[NodeEntry<'tree>], decl_idx: usize) -> Binding<'tree> {
     let decl = entries[decl_idx].node;
     // A function declaration or a function value is a fresh object that the binding names: a property write on
     // it cannot reach a global (a reassignment or a second declaration is refused by `shown_receiver`).
-    let shown = match decl.kind() {
+    let mut initializer = None;
+    let proof = match decl.kind() {
         // A destructuring pattern (`const { o } = { o: window }`) extracts a property of unknown
         // origin even when the right-hand side is a literal; only a bare identifier is fresh.
         "variable_declarator" => {
-            decl.child_by_field_name("name")
-                .is_some_and(|name| name.kind() == "identifier")
-                && decl
-                    .child_by_field_name("value")
-                    .map(unwrapped)
-                    .is_some_and(|value| {
-                        matches!(
-                            value.kind(),
-                            "object"
-                                | "array"
-                                | "class"
-                                | "arrow_function"
-                                | "function_expression"
-                                | "generator_function"
-                        )
-                    })
+            let bare = decl
+                .child_by_field_name("name")
+                .is_some_and(|name| name.kind() == "identifier");
+            let init = bare
+                .then(|| decl.child_by_field_name("value").map(unwrapped))
+                .flatten();
+            initializer = init;
+            let fresh = init.is_some_and(|value| {
+                matches!(
+                    value.kind(),
+                    "object"
+                        | "array"
+                        | "class"
+                        | "arrow_function"
+                        | "function_expression"
+                        | "generator_function"
+                )
+            });
+            if fresh {
+                ReceiverProof::FreshValue
+            } else {
+                ReceiverProof::None
+            }
         }
-        "class_declaration" | "function_declaration" | "generator_function_declaration" => true,
-        _ => false,
+        "class_declaration" | "function_declaration" | "generator_function_declaration" => {
+            ReceiverProof::FreshValue
+        }
+        _ => ReceiverProof::None,
     };
     Binding {
         scope: binding_scope(entries, decl_idx),
-        shown,
+        proof,
+        initializer,
     }
 }
 
@@ -82,6 +101,23 @@ pub(crate) fn shown_receiver(
     bindings: &[Binding],
     node: Node,
     assigned: Option<&Vec<Node>>,
+) -> bool {
+    proven_receiver(bindings, node, assigned, ReceiverProof::FreshValue)
+}
+
+pub(crate) fn shown_react_ref(
+    bindings: &[Binding],
+    node: Node,
+    assigned: Option<&Vec<Node>>,
+) -> bool {
+    proven_receiver(bindings, node, assigned, ReceiverProof::ReactRefBox)
+}
+
+fn proven_receiver(
+    bindings: &[Binding],
+    node: Node,
+    assigned: Option<&Vec<Node>>,
+    expected: ReceiverProof,
 ) -> bool {
     let mut found = false;
     for binding in bindings {
@@ -93,7 +129,7 @@ pub(crate) fn shown_receiver(
                 scope.start_byte() <= assignment.start_byte()
                     && assignment.end_byte() <= scope.end_byte()
             });
-            if found || !binding.shown || reassigned {
+            if found || binding.proof != expected || reassigned {
                 return false;
             }
             found = true;

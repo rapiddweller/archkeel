@@ -13,9 +13,9 @@ import { buildLayoutGraph, denseRelationLimit, packMap, packedRoute, pageItems }
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
-import { bundleId, bundleMatchesContext, bundleRelations, selectRelations } from "./relations.js";
+import { bundleId, bundleMatchesContext, bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
 
-type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean };
+type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean; hasScan: boolean };
 type Layout = Placement;
 // A fit never shrinks a card name below about 10 px (13 px at zoom 0.8): a large system is panned, not squeezed.
 // The person can still zoom out to 0.06.
@@ -247,21 +247,19 @@ export function MapDiagram(props: PageProps) {
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = (layers || lines.length > denseRelationLimit) && page.groups.length > 1;
   const facetLabel = facets.find(entry => entry.id === facet)?.label ?? facet;
-  const hasComponents = response.items.some(item => item.kind === "component" || item.kind === "part");
-  const zeroHint = drawn.length > 0 ? null
-    : facet === "structure" ? "containment and layout only (choose Declared, Imports, Calls or Interfaces for edges)"
-    : facet === "declared" ? (hasComponents
-      ? "no declared requires grants between visible components in this scope"
-      : "component-level grants (open System or a container to view declared grants)")
-    : facet === "imports" ? "no static import edges between visible items in this scope"
-    : facet === "calls" ? "no resolved call edges between visible items in this scope"
-    : "no declared inter-part interface edges in this scope";
   const underlyingSites = drawn.reduce((total, edge) => total + (edge.count ?? 1), 0);
   const unresolvedSites = response.edges.reduce((total, edge) => (
     edge.target === null || edge.resolution === "unresolved" || edge.resolution === "unknown"
       ? total + (edge.count ?? 1)
       : total
   ), 0);
+  const emptyInfo = drawn.length === 0
+    ? emptyFacetInfo(facet, response, props.hasScan, unresolvedSites, notDrawn.publisher)
+    : null;
+  const zeroHint = drawn.length > 0 ? null
+    : facet === "structure" ? "containment and layout only (choose Declared, Imports, Calls or Interfaces for edges)"
+    : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})`
+    : "no local edges";
   const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
   const focusMode = props.neighborFocus ?? "all";
   const focusMatches = focusMode === "all" ? lines.length : lines.filter(line => {
@@ -292,6 +290,8 @@ export function MapDiagram(props: PageProps) {
         {unresolvedSites > 0 && ` · ${unresolvedSites.toLocaleString()} unresolved sites`}
         {truncatedScope && " · truncated"}
       </span>
+      {emptyInfo?.actionTarget && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
+        onClick={() => props.onOpen(emptyInfo.actionTarget!)}>{emptyInfo.actionLabel}</button>}
       {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
         <summary>{notDrawn.publisher.toLocaleString()} not drawn in this facet</summary>
         <dl>{Array.from(undrawnReasons, ([reason, count]) => <div key={reason}>

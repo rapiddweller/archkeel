@@ -11,6 +11,33 @@ use tree_sitter::{Node, TreeCursor};
 
 use crate::source::{Source, Span};
 
+pub(crate) fn script_bindings(root: Node, source: &Source<'_>) -> Vec<super::Found> {
+    let mut found = Vec::new();
+    for top in super::named_children(root) {
+        match Node::kind(&top) {
+            "lexical_declaration" | "variable_declaration" => {
+                found.extend(
+                    super::named_children(top)
+                        .into_iter()
+                        .filter(|d| Node::kind(d) == "variable_declarator")
+                        .map(|d| super::Found::global(source.span(d, None), d)),
+                );
+            }
+            "function_declaration"
+            | "generator_function_declaration"
+            | "class_declaration"
+            | "enum_declaration"
+            | "internal_module"
+                if top.child_by_field_name("name").is_some() =>
+            {
+                found.push(super::Found::global(source.span(top, None), top));
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// Global-object references whose effect the collector does not resolve.
 pub(crate) fn global_accesses(
     root: Node,
@@ -40,6 +67,7 @@ pub(crate) fn global_accesses_with_source(
                     source.data.get(node.byte_range()),
                     Some(b"globalThis" | b"window" | b"self" | b"global")
                 )
+                && !is_typeof_operand(node, source.data)
                 && !covered(&node)
             {
                 found.push(source.span(node, None));
@@ -54,6 +82,28 @@ pub(crate) fn global_accesses_with_source(
             }
         }
     }
+}
+
+/// `typeof window` checks existence without reading properties or running code. Returning at the
+/// first non-wrapper parent keeps this O(1) even under deep member/call chains.
+fn is_typeof_operand(mut node: Node, bytes: &[u8]) -> bool {
+    while let Some(parent) = node.parent() {
+        match parent.kind() {
+            "parenthesized_expression"
+            | "as_expression"
+            | "non_null_expression"
+            | "satisfies_expression"
+            | "type_assertion" => node = parent,
+            "unary_expression" => {
+                return parent
+                    .child_by_field_name("operator")
+                    .and_then(|op| bytes.get(op.byte_range()))
+                    == Some(b"typeof");
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 pub(crate) fn runtime_site(

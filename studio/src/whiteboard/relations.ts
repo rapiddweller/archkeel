@@ -2,6 +2,90 @@ import type { EdgeBundle, FacetId, RelationshipContext } from "../workspace/cont
 import { facets } from "../workspace/workspace-state.js";
 import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
 
+export interface EmptyFacetInfo {
+  reason: "no local edges" | "grants cross this boundary" | "inter-part view" | "evidence missing or truncated";
+  detail: string;
+  actionTarget?: StudioItem;
+  actionLabel?: string;
+}
+
+export function emptyFacetInfo(
+  facet: FacetId,
+  response: Pick<MapResponse, "parent" | "items" | "edges" | "scope_counts" | "scope_chain" | "scope_complete" | "coverage">,
+  hasScan: boolean,
+  unresolvedSites: number,
+  notDrawnPublisher: number,
+): EmptyFacetInfo | null {
+  if (facet === "structure") return null;
+  const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
+  const hasComponents = response.items.some(item => item.kind === "component" || item.kind === "part");
+  const boundaryFacetCount = response.edges.filter(edge => kinds.includes(edge.kind) && edge.scope_class === "boundary").length;
+  const boundaryTotal = Math.max(boundaryFacetCount, response.scope_counts.boundary.underlying);
+  const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
+  const parentTarget = response.parent !== "system"
+    ? response.scope_chain.at(-2) ?? { id: "system", name: "System", kind: "system" }
+    : undefined;
+  const parentLabel = parentTarget ? (parentTarget.display_name ?? parentTarget.name) : "System";
+
+  if (truncatedScope) {
+    return { reason: "evidence missing or truncated", detail: "this scope response is truncated" };
+  }
+  if ((facet === "calls" || facet === "imports") && !hasScan) {
+    return { reason: "evidence missing or truncated", detail: "source scan evidence is required for this facet" };
+  }
+  if (facet === "declared" || facet === "interfaces") {
+    if (response.coverage?.observed_only && boundaryTotal === 0) {
+      return { reason: "evidence missing or truncated", detail: "this snapshot has no declared target grants" };
+    }
+    if (boundaryTotal > 0 && parentTarget) {
+      return {
+        reason: facet === "declared" ? "grants cross this boundary" : "inter-part view",
+        detail: facet === "declared"
+          ? `${boundaryTotal.toLocaleString()} boundary grant(s) reach outside this scope`
+          : `${boundaryTotal.toLocaleString()} boundary interface edge(s) cross this scope`,
+        actionTarget: parentTarget,
+        actionLabel: `Open ${parentLabel}`,
+      };
+    }
+    if (facet === "interfaces") {
+      return {
+        reason: "inter-part view",
+        detail: !hasComponents && parentTarget
+          ? "interfaces connect components or parts across boundaries"
+          : "no declared inter-part interfaces in this scope",
+        actionTarget: !hasComponents ? parentTarget : undefined,
+        actionLabel: !hasComponents && parentTarget ? `Open ${parentLabel}` : undefined,
+      };
+    }
+    if (!hasComponents && parentTarget) {
+      return {
+        reason: "grants cross this boundary",
+        detail: "component-level grants live on a parent container or System",
+        actionTarget: parentTarget,
+        actionLabel: `Open ${parentLabel}`,
+      };
+    }
+    return { reason: "no local edges", detail: "none declared between visible components in this scope" };
+  }
+  if (facet === "calls" && unresolvedSites > 0) {
+    return {
+      reason: "evidence missing or truncated",
+      detail: `no resolved local calls (${unresolvedSites.toLocaleString()} unresolved sites)`,
+      actionTarget: boundaryFacetCount > 0 ? parentTarget : undefined,
+      actionLabel: boundaryFacetCount > 0 && parentTarget ? `Open ${parentLabel}` : undefined,
+    };
+  }
+  if (boundaryFacetCount > 0 && parentTarget) {
+    return {
+      reason: "no local edges",
+      detail: `${boundaryFacetCount.toLocaleString()} edge(s) cross this boundary (${notDrawnPublisher.toLocaleString()} undrawn)`,
+      actionTarget: parentTarget,
+      actionLabel: `Open ${parentLabel}`,
+    };
+  }
+  return { reason: "no local edges", detail: "none recorded between visible items in this scope" };
+}
+
 function ownerComponentId(id: string, entries: ReadonlyMap<string, StudioItem>): string | null {
   const seen = new Set<string>();
   let current = entries.get(id);

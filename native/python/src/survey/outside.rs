@@ -356,6 +356,19 @@ fn has_cache_tag(snapshot: &mut Snapshot, names: &HashMap<&str, Entry>, director
             .is_some_and(|raw| is_cache_tag(&raw))
 }
 
+/// Outside fixture containers and malformed script fixtures (e.g. `*.scr.py`) hold test data,
+/// never production modules or importable scripts that alter scanned bindings.
+fn is_outside_fixture(rel: &str) -> bool {
+    let mut parts = rel
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".");
+    let Some(name) = parts.next_back() else {
+        return false;
+    };
+    name.ends_with(".scr.py")
+        || parts.any(|part| matches!(part, "fixtures" | "__fixtures__" | "testdata"))
+}
+
 /// The Python files and the compiled module files of the snapshot outside the scan modules.
 fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, excluded_paths: &[String]) -> Files {
     let mut files = Files::default();
@@ -379,14 +392,22 @@ fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, excluded_paths: &[Str
         }
         for (name, entry) in &entries {
             let rel = join(&directory, name);
-            if crate::discover::is_excluded_path(&rel, excluded_paths) {
+            let real = snapshot.real(&rel);
+            if crate::discover::is_excluded_path(&rel, excluded_paths)
+                || real
+                    .as_deref()
+                    .is_some_and(|r| crate::discover::is_excluded_path(r, excluded_paths))
+            {
                 continue;
             }
+            let skip_outside = is_test_source(&rel)
+                || is_outside_fixture(&rel)
+                || real
+                    .as_deref()
+                    .is_some_and(|r| is_test_source(r) || is_outside_fixture(r));
             match entry {
                 Entry::Directory if !SKIPPED.contains(&String::as_str(name)) => pending.push(rel),
-                Entry::File
-                    if !selected.contains(String::as_str(&rel)) && !is_test_source(&rel) =>
-                {
+                Entry::File if !selected.contains(String::as_str(&rel)) && !skip_outside => {
                     files.add(rel);
                 }
                 _ => {}

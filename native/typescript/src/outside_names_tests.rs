@@ -55,3 +55,34 @@ fn a_function_name_in_an_eval_scope_stays_a_window() {
     let (_, accesses, dynamic) = runtime_effects(source);
     assert!(accesses + dynamic > 0, "{source}");
 }
+
+#[test]
+fn react_use_ref_current_write_is_local_while_counter_examples_stay_windows() {
+    for safe in [
+        "import { useRef } from 'react'; export function f() { const r = useRef(0); r.current = 1; ++r.current; }",
+        "import { useRef as mk } from 'react'; export function f() { const r = mk<number>(0); r.current += 1; }",
+        "import React from 'react'; export function f() { const r = React.useRef<unknown>(null); r.current = {}; }",
+        "import * as React from 'react'; export function f() { const r = React.useRef(0); r.current = 2; }",
+    ] {
+        assert_eq!(runtime_effects(safe), (0, 0, 0), "{safe}");
+    }
+    for unsafe_write in [
+        // Writing deeper into `.current.x` can mutate a stored global/DOM object.
+        "import { useRef } from 'react'; export function f() { const r = useRef(window); r.current.evil = 1; }",
+        // Computed property or non-`.current` member on the ref object stays a window.
+        "import { useRef } from 'react'; export function f(k: string) { const r = useRef({}); r[k] = 1; }",
+        "import { useRef } from 'react'; export function f() { const r = useRef({}); (r as any).other = 1; }",
+        // Reflective mutation on `.current` stays a window.
+        "import { useRef } from 'react'; export function f() { const r = useRef({}); Object.assign(r.current, { a: 1 }); }",
+        // Reassigned ref, shadowed `useRef`, or non-react import stays a window.
+        "import { useRef } from 'react'; export function f() { let r = useRef(0); r = window as any; r.current = 1; }",
+        "import { useRef } from 'react'; export function f(useRef: any) { const r = useRef(0); r.current = 1; }",
+        "import { useRef } from './fake'; export function f() { const r = useRef(0); r.current = 1; }",
+        // Destructured `.current` or eval scope stays a window.
+        "import { useRef } from 'react'; export function f() { const { current } = useRef({} as any); current.x = 1; }",
+        "import { useRef } from 'react'; export function f() { eval('0'); const r = useRef(0); r.current = 1; }",
+    ] {
+        let (_, accesses, dynamic) = runtime_effects(unsafe_write);
+        assert!(accesses + dynamic > 0, "{unsafe_write}");
+    }
+}

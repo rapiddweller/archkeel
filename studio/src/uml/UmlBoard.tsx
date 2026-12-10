@@ -218,7 +218,7 @@ export function PlacedBoard({
       domAttributes: {
         tabIndex: line.dependency ? 0 : undefined,
         onKeyDown: event => {
-          if ((event.key !== "Enter" && event.key !== " ") || !line.dependency) return;
+          if ((event.key !== "Enter" && event.key !== " " && event.key !== "Space" && event.code !== "Space") || !line.dependency) return;
           event.preventDefault();
           event.stopPropagation();
           selectLine(line);

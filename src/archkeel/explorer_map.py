@@ -112,19 +112,37 @@ def _map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, li
     return "instr(lower(name),lower(?))>0", [text]
 
 
+_TWIN_CTES = (
+    "mods(id,name,path,parent) AS MATERIALIZED ("
+    "SELECT id,coalesce(json_extract(body,'$.name'),id),"
+    "coalesce(json_extract(body,'$.path'),''),parent FROM element WHERE kind='module'"
+    "), twin_map(src_id,twin_id) AS MATERIALIZED ("
+    "SELECT s.id,t.id FROM mods s JOIN mods t "
+    "ON t.parent='system' AND t.id!=s.id AND t.name=s.name AND t.path=s.path)"
+)
+
+
 def _projection(
     parent: str, visible: list[str], aliases: list[tuple[str, str]]
 ) -> tuple[str, tuple[str, str]]:
     # A more specific card owns its subtree, even when an ancestor also has a card.
-    sql = """
+    # Bridge `module:` owners to `module@` twins created per Explorer part so calls roll up.
+    sql = (
+        """
         WITH RECURSIVE seeds(visible,id) AS MATERIALIZED (
             SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
-        ), descendants(visible,id) AS (
+        ), """
+        + _TWIN_CTES
+        + """, descendants(visible,id) AS (
             SELECT visible,id FROM seeds
             UNION
             SELECT descendants.visible,element.id FROM descendants
             JOIN element ON element.parent=descendants.id
             WHERE NOT EXISTS (SELECT 1 FROM seeds WHERE seeds.id=element.id)
+            UNION
+            SELECT descendants.visible,twin_map.twin_id FROM descendants
+            JOIN twin_map ON twin_map.src_id=descendants.id
+            WHERE NOT EXISTS (SELECT 1 FROM seeds WHERE seeds.id=twin_map.twin_id)
         ), owners(visible,id) AS MATERIALIZED (
             SELECT visible,id FROM descendants
             UNION SELECT id,id FROM element WHERE id=?
@@ -150,6 +168,7 @@ def _projection(
             FROM sites WHERE origin_kind!='import_site' OR status='local'
         )
     """
+    )
     return sql, (json.dumps([*((item, item) for item in visible), *aliases]), parent)
 
 
@@ -209,9 +228,12 @@ def _call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
         where, args = _scoped_module_filter(db, element, "")
         seed = "SELECT id FROM element WHERE " + where
     return (
-        "source IN (WITH RECURSIVE owners(id) AS ("
+        "source IN (WITH RECURSIVE "
+        + _TWIN_CTES
+        + ", owners(id) AS ("
         + seed
-        + " UNION SELECT element.id FROM element JOIN owners ON element.parent=owners.id)"
+        + " UNION SELECT element.id FROM element JOIN owners ON element.parent=owners.id"
+        + " UNION SELECT twin_map.twin_id FROM owners JOIN twin_map ON twin_map.src_id=owners.id)"
         + " SELECT id FROM owners)",
         args,
     )

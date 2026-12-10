@@ -40,7 +40,7 @@ export function visibleFacet(response: MapResponse, artifact: ArtifactKind, chos
 
 export function canOpenScope(item: StudioItem): boolean {
   return item.open_target ? item.open_target === "map"
-    : ["part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
+    : ["system", "part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
 }
 
 export function mapScope(item: StudioItem, tree = false): "components" | "hierarchy" | "contents" {
@@ -95,12 +95,13 @@ export function initialScope(): ScopeState {
 
 export function beginScope(
   state: ScopeState, target: StudioItem, requestedView = state.requestedView, after: StudioItem | null = null,
-  preserveSelection = false,
+  preserveSelection = false, scopeOverride?: readonly StudioItem[],
 ): ScopeState {
   // A pending reveal belongs to the context that this request leaves. Its reply must not select an item while the
   // scope loads, nor after the scope change failed.
   return {
     ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after,
+    ...(scopeOverride ? { scope: scopeOverride } : {}),
     lookup: state.lookup + 1, reveal: null, revealError: null, preserveSelection,
   };
 }

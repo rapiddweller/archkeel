@@ -11,7 +11,7 @@ from typing import NotRequired, TypedDict
 
 from .cli.core_words import readable
 from .explorer_finding import _dict_list, _str_list
-from .explorer_hierarchy import _range_scope, _scope_id
+from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
 from .explorer_layers import _layer_of
 from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
 from .explorer_records import _OPEN_MODULE, _owned_elements
@@ -34,8 +34,13 @@ def _display_names(node: _MapNode) -> None:
 def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
     narrowed = _range_scope(parent)
     key = narrowed[0] if narrowed else parent
+    dir_nodes: list[_MapNode] = []
     if key.startswith("["):
-        _, key, _ = _scope_id(db, key)
+        kind, key, name = _scope_id(db, key)
+        if kind == "directory":
+            dir_nodes = _directory_chain(db, key, name)
+            for node in dir_nodes:
+                _display_names(node)
     chain = []
     seen = set()
     while key and key not in seen:
@@ -47,7 +52,7 @@ def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
         chain.append(node)
         seen.add(key)
         key = node["parent"]
-    return chain[::-1]
+    return chain[::-1] + dir_nodes
 
 
 class _ScopeClass(StrEnum):

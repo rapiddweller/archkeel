@@ -193,3 +193,31 @@ fn two_hundred_thousand_link_chain_batch_runtime_sites_handles_many_spans() {
         "batch 200k-link runtime_sites took {elapsed:?}"
     );
 }
+
+#[test]
+fn typeof_global_existence_guard_is_no_access_while_property_read_stays_unresolved() {
+    for safe in [
+        "export const hasWin = typeof window !== 'undefined';",
+        "export const hasWinParen = typeof (window) === 'undefined';",
+        "export const hasGlobal = typeof globalThis !== 'undefined';",
+    ] {
+        let mut parsers = Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.ts", safe.as_bytes());
+        assert!(parsed.first_error.is_none(), "{safe}");
+        assert!(
+            parsed.global_accesses.is_empty(),
+            "{safe}: {:?}",
+            parsed.global_accesses
+        );
+    }
+    for unsafe_read in [
+        "export const h = typeof window.innerHeight;",
+        "export const x = typeof window[k];",
+        "export const s = typeof window !== 'undefined' ? window.localStorage : null;",
+    ] {
+        let mut parsers = Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.ts", unsafe_read.as_bytes());
+        assert!(parsed.first_error.is_none(), "{unsafe_read}");
+        assert!(!parsed.global_accesses.is_empty(), "{unsafe_read}");
+    }
+}

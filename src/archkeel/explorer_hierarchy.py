@@ -93,7 +93,11 @@ def _groups(
 
 
 def _hierarchy_branch(
-    parent: str, nodes: list[_MapNode], forced: set[str] | None = None
+    parent: str,
+    nodes: list[_MapNode],
+    forced: set[str] | None = None,
+    *,
+    collapse_packages: bool = False,
 ) -> tuple[list[_MapNode], list[_MapNode], list[tuple[str, str]]]:
     children: dict[str, list[_MapNode]] = {}
     for node in nodes:
@@ -115,6 +119,7 @@ def _hierarchy_branch(
             threshold = 20 if kind == "layer" else 12
             collapsed = bool(underneath) and (
                 kind == "component"
+                or (collapse_packages and kind == "directory")
                 or max(len(underneath), count) > threshold
                 or (forced is not None and node["id"] in forced)
             )
@@ -139,9 +144,9 @@ def _hierarchy_branch(
 
 
 def _grouped_branch(
-    parent: str, nodes: list[_MapNode]
+    parent: str, nodes: list[_MapNode], *, collapse_packages: bool = False
 ) -> tuple[list[_MapNode], list[_MapNode], list[tuple[str, str]]]:
-    items, groups, aliases = _hierarchy_branch(parent, nodes)
+    items, groups, aliases = _hierarchy_branch(parent, nodes, collapse_packages=collapse_packages)
     if len(items) <= 36 or not groups:
         return items, groups, aliases
     parents = {group["id"]: group.get("layer_group", group["parent"]) for group in groups}
@@ -162,7 +167,11 @@ def _grouped_branch(
             visible -= len(newly_hidden) - 1
             if visible <= 36:
                 break
-    return _hierarchy_branch(parent, nodes, forced) if forced else (items, groups, aliases)
+    return (
+        _hierarchy_branch(parent, nodes, forced, collapse_packages=collapse_packages)
+        if forced
+        else (items, groups, aliases)
+    )
 
 
 def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[str, str, str]:
@@ -270,8 +279,39 @@ def _module_count(item: _MapNode) -> int:
     return 1 if item["kind"] == "module" else item.get("module_count") or 0
 
 
+def _directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[_MapNode]:
+    """Return ordered directory breadcrumb nodes from `owner`'s common package root to `folder`."""
+    rows = db.execute(
+        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'", (owner,)
+    ).fetchall()
+    paths = [PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)]
+    common = list(paths[0].parts) if paths else []
+    for path in paths[1:]:
+        while tuple(common) != path.parts[: len(common)]:
+            common.pop()
+    target = PurePosixPath(folder)
+    start = min(len(common) + 1, len(target.parts)) if len(paths) >= 2 else len(target.parts)
+    nodes: list[_MapNode] = []
+    parent_id = owner
+    for index in range(start, len(target.parts) + 1):
+        prefix = PurePosixPath(*target.parts[:index]).as_posix()
+        key = json.dumps(["directory", owner, prefix], separators=(",", ":"))
+        nodes.append(
+            {
+                "id": key,
+                "name": target.parts[index - 1],
+                "kind": "directory",
+                "parent": parent_id,
+                "owner": owner,
+                "path": prefix,
+            }
+        )
+        parent_id = key
+    return nodes
+
+
 def _module_hierarchy(
-    db: sqlite3.Connection, parent: str
+    db: sqlite3.Connection, parent: str, *, collapse_packages: bool = False
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
     """Build the complete grouping before bounding the visible cards."""
     narrowed = _range_scope(parent)
@@ -291,7 +331,9 @@ def _module_hierarchy(
         for node in nodes:
             if node["parent"] == owner:
                 node["parent"] = root
-    items, groups, aliases = _grouped_branch(root, nodes)
+    items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
+    if collapse_packages:
+        items.sort(key=lambda item: (item["kind"] != "directory", item["name"].lower(), item["id"]))
     if narrowed:
         _, first, last = narrowed
         items = [item.copy() for item in items if first <= item["id"] <= last]

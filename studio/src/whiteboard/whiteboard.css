@@ -193,7 +193,7 @@
   color: var(--wb-muted);
   white-space: nowrap;
 }
-.ak-wb-group-tools button, .ak-wb-views button, .ak-wb-uml-selection button, .ak-wb-fit-group {
+.ak-wb-group-tools button, .ak-wb-views button, .ak-wb-uml-selection button, .ak-wb-fit-group, .ak-wb-facet-link {
   padding: 3px 7px;
   background: var(--wb-canvas);
   color: var(--wb-text);

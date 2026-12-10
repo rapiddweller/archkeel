@@ -39,7 +39,7 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
       tabIndex: 0,
       "aria-selected": focused,
       onKeyDown: event => {
-        if (event.key !== "Enter" && event.key !== " ") return;
+        if (event.key !== "Enter" && event.key !== " " && event.key !== "Space" && event.code !== "Space") return;
         event.preventDefault();
         event.stopPropagation();
         activate(bundle);

@@ -196,7 +196,7 @@ fn runtime_effects(
         return (Vec::new(), Vec::new(), Vec::new());
     }
     let writes = crate::outside_forms::writes_of_with_source(root, source, false);
-    let mut accesses = crate::outside_forms::global_accesses_with_source(root, source, |node| {
+    let accesses = crate::outside_forms::global_accesses_with_source(root, source, |node| {
         writes.iter().any(|write| {
             node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
         })
@@ -204,11 +204,10 @@ fn runtime_effects(
     let mut globals = Vec::new();
     let mut dynamic = Vec::new();
     for write in writes {
-        if write.dynamic {
+        if write.dynamic || write.opaque {
+            // An opaque write already opens a RuntimeExport site; duplicating it into `accesses`
+            // emits an unapprovable MissingInput resolution gap for the same span.
             dynamic.push(write.span);
-        } else if write.opaque {
-            dynamic.push(write.span.clone());
-            accesses.push(write.span);
         } else {
             globals.push(write.span);
         }

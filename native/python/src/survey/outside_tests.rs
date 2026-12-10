@@ -263,3 +263,39 @@ fn scan_exclude_prevents_outside_hold_while_non_excluded_script_still_holds() {
         "non-excluded scripts/bootstrap.py must still emit an outside hold"
     );
 }
+
+#[test]
+fn out_of_scan_fixtures_omit_parse_gaps_while_in_scope_malformed_files_keep_them() {
+    // Positive control: malformed `.scr.py` / `fixtures/` files outside scan roots emit no whole-scope gap,
+    // both with `scan.exclude` and without it.
+    let tree_ok = Tree::new(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib.py", "def run() -> int:\n    return 1\n"),
+        (
+            "tests_ce/fixtures/script_error/indented_import.scr.py",
+            "    import json\n",
+        ),
+    ]);
+    let found_ok = surveyed_at(&tree_ok);
+    assert!(
+        !found_ok
+            .unknowns
+            .iter()
+            .any(|gap| gap.data.data().file.as_deref()
+                == Some("tests_ce/fixtures/script_error/indented_import.scr.py")),
+        "out-of-scan fixture must not emit a whole-scope parse gap: {:?}",
+        crate::survey::targets::tests::reasons(&found_ok)
+    );
+    assert!(found_ok.coverage.full_scope);
+
+    // Negative control: malformed in-scope file still emits an honest SyntaxError ExceptionGap.
+    let tree_bad = Tree::new(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/broken.py", "    import json\n"),
+    ]);
+    let found_bad = surveyed_at(&tree_bad);
+    assert!(found_bad.unknowns.iter().any(|gap| {
+        matches!(gap.data, GapFact::ExceptionGap { .. })
+            && gap.data.data().file.as_deref() == Some("src/app/broken.py")
+    }));
+}

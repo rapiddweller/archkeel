@@ -14,7 +14,7 @@ import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
 import {
-  designTargetForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
+  designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
   relationshipContextFromBundle, relationshipContextFromEdge,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
@@ -339,7 +339,8 @@ export function useWorkspace(
         else setState(state => choose(state, item));
         return;
       }
-      if (canOpenScope(item)) setState(state => beginScope(state, item));
+      const target = designTree && item.id === designTree.root.id && !tree?.items.has(item.id) ? system : item;
+      if (canOpenScope(target)) setState(state => beginScope(state, target));
       else setState(state => choose(state, item));
     },
     showResult(item) {
@@ -365,7 +366,11 @@ export function useWorkspace(
       setState(state => {
         const ancestor = state.scope[index];
         if (!ancestor) return state;
-        if (mode === "explore") return beginScope(state, ancestor);
+        if (mode === "explore") {
+          // Unwrapped Design roots (e.g. component:archkeel) do not exist in Explore's map; route to system.
+          const safe = designTree && ancestor.id === designTree.root.id && !tree?.items.has(ancestor.id) ? system : ancestor;
+          return beginScope(state, safe);
+        }
         const view = ancestor.id === activeTree?.root.id || ancestor.id === system.id ? "system" : "components";
         return beginScope(state, ancestor, view);
       });
@@ -395,15 +400,15 @@ export function useWorkspace(
       if (next === "design") {
         const root = (designTree ?? tree)?.root ?? system;
         setState(state => {
-          if (!state.relationshipContext) return beginScope(state, root, "system");
-          const nextTarget = designTargetForMode(state.target, designTree ?? tree, root);
-          return beginScope(state, nextTarget.target, nextTarget.view, null, true);
+          const nextTarget = designTargetForMode(state.target, designTree ?? tree, root, state.scope, state.selection);
+          const scoped = beginScope(state, nextTarget.target, nextTarget.view, null, Boolean(state.relationshipContext));
+          return nextTarget.select ? choose(scoped, nextTarget.select) : scoped;
         });
       } else if (next === "explore") {
         setState(state => {
-          if (!state.relationshipContext) return beginScope(state, system, "system");
-          const nextTarget = exploreTargetForMode(state.target, tree, system);
-          return beginScope(state, nextTarget, "system", null, true);
+          const nextTarget = exploreTargetForMode(state.target, tree, system, state.scope);
+          const exploreScope = exploreScopeForMode(nextTarget, tree, system);
+          return beginScope(state, nextTarget, "system", null, Boolean(state.relationshipContext), exploreScope);
         });
       }
     },

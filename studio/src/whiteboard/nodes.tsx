@@ -101,10 +101,10 @@ function GroupCard({ data: { item, observed, vertical, count, countLabel, layer,
       <div className="ak-wb-group-tools">
         <span>{countLabel} › {count.toLocaleString()}</span>
         {layer && <span>{layer.publicCount.toLocaleString()} {observed ? "observed pub" : "declared public"} in total</span>}
-        <button type="button" className="nodrag nopan" aria-label={`Open ${name}`} onClick={(event) => {
+        {!layer && item.kind !== "layer" && <button type="button" className="nodrag nopan" aria-label={`Open ${name}`} onClick={(event) => {
           event.stopPropagation();
           actions?.onOpen(item);
-        }} onDoubleClick={(event) => event.stopPropagation()}>Open</button>
+        }} onDoubleClick={(event) => event.stopPropagation()}>Open</button>}
       </div>
     </div>
     {internal && <InternalRelations bundles={internal} />}

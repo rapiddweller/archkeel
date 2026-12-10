@@ -61,7 +61,6 @@ export function VerificationPanel({
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
-  const dragStartRef = useRef<{ y: number; height: number } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
@@ -85,15 +84,11 @@ export function VerificationPanel({
   }
 
   function beginResize(startY: number) {
-    const current = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 168;
-    dragStartRef.current = { y: startY, height: current };
+    const startHeight = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 132;
     const onMove = (event: PointerEvent) => {
-      if (!dragStartRef.current) return;
-      const delta = dragStartRef.current.y - event.clientY;
-      setPanelHeight(clampHeight(dragStartRef.current.height + delta));
+      setPanelHeight(clampHeight(startHeight + (startY - event.clientY)));
     };
     const onUp = () => {
-      dragStartRef.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
@@ -166,14 +161,14 @@ export function VerificationPanel({
     {open ? (
       <div className="verification-resize-handle" role="separator" aria-orientation="horizontal"
         aria-label="Resize verification panel" aria-valuemin={MIN_DRAWER_HEIGHT}
-        aria-valuemax={maxDrawerHeight()} aria-valuenow={panelHeight ?? 168} tabIndex={0}
+        aria-valuemax={maxDrawerHeight()} aria-valuenow={panelHeight ?? 132} tabIndex={0}
         onPointerDown={event => {
           event.preventDefault();
           beginResize(event.clientY);
         }}
         onKeyDown={event => {
           const step = event.shiftKey ? 48 : 20;
-          const current = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 168;
+          const current = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 132;
           if (event.key === "ArrowUp") {
             event.preventDefault();
             setPanelHeight(clampHeight(current + step));

@@ -215,11 +215,8 @@ fn measure(
         let (part, mapped) = map(&write.span, spans, files)?;
         let site = crate::outside_forms::runtime_site(root, &write.span, source, &part.path);
         let file = files.get_mut(&part.path)?;
-        if write.dynamic {
+        if write.dynamic || write.opaque {
             file.dynamic.push((mapped, site));
-        } else if write.opaque {
-            file.dynamic.push((mapped.clone(), site));
-            file.unresolved.push(mapped);
         } else {
             file.writes.push((mapped, site));
         }

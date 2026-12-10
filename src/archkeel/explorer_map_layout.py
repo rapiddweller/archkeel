@@ -4,6 +4,7 @@
 """Choose the nodes and groups that one map scope shows."""
 
 import sqlite3
+from pathlib import PurePosixPath
 
 from .explorer_hierarchy import (
     _groups,
@@ -30,8 +31,13 @@ def _map_layout(
         or view == "hierarchy"
         and not has_parts
         and (scope is None or scope[0] == "component")
+        or view == "contents"
+        and scope is not None
+        and scope[0] == "component"
+        and _dense_multi_package_component(db, parent)
     ):
-        return _module_hierarchy(db, parent)
+        collapse = view == "contents"
+        return _module_hierarchy(db, parent, collapse_packages=collapse)
     if view not in {"components", "modules", "hierarchy", "contents"}:
         raise ValueError("invalid map view")
     if parent != "system" and scope is None and not layer_scope:
@@ -105,6 +111,20 @@ def _map_layout(
         "groups": groups,
         "total": len(items),
     }, aliases
+
+
+def _dense_multi_package_component(db: sqlite3.Connection, parent: str) -> bool:
+    if db.execute(
+        "SELECT 1 FROM element WHERE parent=? AND kind='component' LIMIT 1", (parent,)
+    ).fetchone():
+        return False
+    rows = db.execute(
+        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'",
+        (parent,),
+    ).fetchall()
+    if len(rows) <= 20:
+        return False
+    return len({PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)}) >= 2
 
 
 def _visible(items: list[_MapNode], groups: list[_MapNode]) -> list[str]:
