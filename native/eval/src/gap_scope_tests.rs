@@ -400,3 +400,64 @@ pub(crate) fn dropping_settings() -> Settings {
         .with_producer(archkeel_model::Producer::Trusted)
         .with_roots(vec!["src".to_owned()])
 }
+
+#[test]
+fn empty_target_keeps_unknown_source_and_indirect_scope() {
+    let normal = run(unchanged, gap(PAGE, ""), rooted()).unwrap_or_else(failed);
+    assert_eq!(word(&normal, "DOMAIN-NO-DATA"), "PASS");
+    let unseen = run(unchanged, gap("shop.unseen", ""), rooted()).unwrap_or_else(failed);
+    assert_eq!(word(&unseen, "DOMAIN-NO-DATA"), "UNKNOWN", "{:?}", unseen.0);
+    assert!(held(&unseen, "DOMAIN-NO-DATA", &["shop.unseen -> "]));
+    assert_eq!(word(&unseen, "LAYOUT"), "PASS");
+    let indirect = |contract: &mut Vec<(&'static str, Value)>| {
+        set_rule(contract, "DOMAIN-NO-DATA", "indirect", json!(true));
+    };
+    let found = run(indirect, gap(PAGE, ""), rooted()).unwrap_or_else(failed);
+    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "UNKNOWN", "{:?}", found.0);
+    assert!(held(
+        &found,
+        "DOMAIN-NO-DATA",
+        &["shop.src.presentation.page_x2e_ts -> "]
+    ));
+    assert_eq!(word(&found, "LAYOUT"), "PASS");
+}
+
+#[test]
+fn empty_target_respects_the_source_of_a_source_symbol_rule() {
+    let named = |contract: &mut Vec<(&'static str, Value)>| {
+        set_rule(
+            contract,
+            "DOMAIN-NO-DATA",
+            "target_symbol",
+            json!("missing"),
+        );
+        set_rule(
+            contract,
+            "DOMAIN-NO-DATA",
+            "source_symbol_only",
+            json!(true),
+        );
+    };
+    let related = run(named, gap(ORDER, ""), rooted()).unwrap_or_else(failed);
+    let unrelated = run(named, gap(PAGE, ""), rooted()).unwrap_or_else(failed);
+    assert_eq!(
+        word(&related, "DOMAIN-NO-DATA"),
+        "UNKNOWN",
+        "{:?}",
+        related.0
+    );
+    assert!(held(
+        &related,
+        "DOMAIN-NO-DATA",
+        &["shop.src.domain.order_x2e_ts -> "]
+    ));
+    assert!(!held(
+        &unrelated,
+        "DOMAIN-NO-DATA",
+        &["shop.src.presentation.page_x2e_ts -> "]
+    ));
+    assert_eq!(word(&unrelated, "DOMAIN-NO-DATA"), "UNKNOWN");
+}
+
+#[path = "pair_scope_mixed_tests.rs"]
+mod mixed_tests;
