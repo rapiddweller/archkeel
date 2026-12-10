@@ -348,6 +348,37 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             )
             assert after_key_h > after_drag_h, (after_drag_h, after_key_h)
 
+            # Cancelling a touch drag must stop later pointer movement from resizing the panel.
+            point = page.evaluate(
+                "(() => { const r = document.querySelector('.verification-resize-handle')"
+                ".getBoundingClientRect(); return {x: r.x + r.width / 2, "
+                "y: r.y + r.height / 2}; })()"
+            )
+            page.send("Input.dispatchTouchEvent", type="touchStart", touchPoints=[point])
+            page.send(
+                "Input.dispatchTouchEvent",
+                type="touchMove",
+                touchPoints=[{"x": point["x"], "y": point["y"] - 50}],
+            )
+            page.wait(
+                "document.querySelector('.verification-panel').getBoundingClientRect().height"
+                f" > {after_key_h + 20}",
+                timeout=5,
+            )
+            page.send("Input.dispatchTouchEvent", type="touchCancel", touchPoints=[])
+            cancelled_h = page.evaluate(
+                "document.querySelector('.verification-panel').getBoundingClientRect().height"
+            )
+            page.send(
+                "Input.dispatchMouseEvent", type="mouseMoved", x=point["x"], y=point["y"] + 30
+            )
+            assert (
+                page.evaluate(
+                    "document.querySelector('.verification-panel').getBoundingClientRect().height"
+                )
+                == cancelled_h
+            )
+
             # Expand grouped finding -> SourceExcerpt -> click finding -> highlights edge.
             page.evaluate(
                 "document.querySelector("

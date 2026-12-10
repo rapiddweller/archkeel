@@ -62,6 +62,7 @@ export function VerificationPanel({
   const [lookup, setLookup] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const resizeStart = useRef<{ pointerId: number; y: number; height: number } | null>(null);
 
   const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
   const findings = useMemo(() => shown("findings")
@@ -81,19 +82,6 @@ export function VerificationPanel({
 
   function clampHeight(next: number): number {
     return Math.max(MIN_DRAWER_HEIGHT, Math.min(maxDrawerHeight(), Math.round(next)));
-  }
-
-  function beginResize(startY: number) {
-    const startHeight = panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 132;
-    const onMove = (event: PointerEvent) => {
-      setPanelHeight(clampHeight(startHeight + (startY - event.clientY)));
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
   }
 
   function go(id: string, scope: boolean) {
@@ -163,8 +151,24 @@ export function VerificationPanel({
         aria-label="Resize verification panel" aria-valuemin={MIN_DRAWER_HEIGHT}
         aria-valuemax={maxDrawerHeight()} aria-valuenow={panelHeight ?? 132} tabIndex={0}
         onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          const previous = resizeStart.current;
+          if (previous && event.currentTarget.hasPointerCapture(previous.pointerId)) return;
           event.preventDefault();
-          beginResize(event.clientY);
+          event.currentTarget.setPointerCapture(event.pointerId);
+          resizeStart.current = {
+            pointerId: event.pointerId,
+            y: event.clientY,
+            height: panelHeight ?? panelRef.current?.getBoundingClientRect().height ?? 132,
+          };
+        }}
+        onPointerMove={event => {
+          const start = resizeStart.current;
+          if (start?.pointerId !== event.pointerId || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          setPanelHeight(clampHeight(start.height + start.y - event.clientY));
+        }}
+        onLostPointerCapture={event => {
+          if (resizeStart.current?.pointerId === event.pointerId) resizeStart.current = null;
         }}
         onKeyDown={event => {
           const step = event.shiftKey ? 48 : 20;
