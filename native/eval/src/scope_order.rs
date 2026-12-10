@@ -12,8 +12,7 @@ use crate::pair_reads::reads;
 use crate::proof::{self, Scope};
 use crate::receipts;
 use crate::scope_receipt::{
-    dynamic_imports, identity, pair_holds, pair_superseded_by_written_doors, receipt, rescued,
-    scan_roots_for,
+    dynamic_imports, identity, pair_holds, receipt, rescued, scan_roots_for,
 };
 use archkeel_model::{Cause, Held, Model, Part, Reason};
 
@@ -346,10 +345,7 @@ fn pair_gaps(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(
             let kept = model
                 .pairs()
                 .iter()
-                .filter(|gap| {
-                    !pair_superseded_by_written_doors(model, gap)
-                        && !crate::requires::pair_dropped(model, gap)
-                })
+                .filter(|gap| !crate::requires::pair_dropped(model, gap))
                 .map(identity);
             holds(kept, Cause::PairGaps)
         }
@@ -380,8 +376,7 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
         Subject::Run(_) => {
             let rules = model.contract().rules();
             let dropped = model.pairs().iter().filter(|gap| {
-                !pair_superseded_by_written_doors(model, gap)
-                    && crate::requires::pair_dropped(model, gap)
+                crate::requires::pair_dropped(model, gap)
                     && rules
                         .iter()
                         .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))

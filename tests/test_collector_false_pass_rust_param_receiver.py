@@ -317,3 +317,21 @@ def test_a_form_of_the_proof_review_keeps_its_gap(
     assert _verdict(result, "NO-A-TO-B") == to_b, claims(result)
     if "impl" in files.get("d.rs", ""):
         assert _verdict(result, "NO-A-TO-D") == to_d, claims(result)
+
+
+def test_unread_macro_scope(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unrelated = rule(
+        "UNRELATED",
+        "forbidden_dependency",
+        source="native.app.b",
+        target="native.app.a",
+        include_type_checking=True,
+    )
+    rules = (*CRATE_RULES, NO_A_TO_B, NO_A_TO_D, unrelated)
+    files = _review_sources(REVIEW_PLANTS["macro-of-dep-outside-roots"])
+    found = statuses(validate(repository(tmp_path, core_binary, files, rules=rules), capsys))
+    assert found["NO-A-TO-B"] == "UNKNOWN", found
+    assert found["NO-A-TO-D"] == "FAIL", found
+    assert found["UNRELATED"] == "PASS", found
