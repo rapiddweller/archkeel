@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MapEdge, StudioItem } from "../../studio/src/model/studio-model.js";
-import { bundleId, bundleRelations, emptyFacetInfo } from "../../studio/src/whiteboard/relations.js";
+import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "../../studio/src/whiteboard/relations.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
 const edge = (id: string, kind: MapEdge["kind"]): MapEdge => ({
@@ -43,4 +43,18 @@ test("empty facets count only their own boundary relations", () => {
     assert.equal(found?.actionLabel, "Open System");
   }
   assert.equal(emptyFacetInfo("interfaces", { ...page, scope_complete: false }, true, 0, 0)?.reason, "evidence missing or truncated");
+});
+
+
+test("a collector-resolved call without a linked definition explains why it is not drawn", () => {
+  const unlinked: MapEdge = { ...edge("call", "call"), target: null, scope_class: "untargeted", drawn: false };
+  const specific = { ...unlinked, id: "specific", reason: "Declaration not in checked scope" };
+  const unresolved = { ...unlinked, id: "unresolved", resolution: "unresolved" };
+  const result = selectRelations([unlinked, specific, unresolved], "calls", new Set([unlinked.source]));
+  assert.equal(result.drawn.length, 0);
+  assert.deepEqual([...result.undrawnReasons], [
+    ["No linked target definition", 1],
+    ["untargeted · Declaration not in checked scope", 1],
+    ["untargeted · unresolved", 1],
+  ]);
 });

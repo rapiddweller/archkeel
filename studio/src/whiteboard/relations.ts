@@ -142,7 +142,9 @@ export function selectRelations(edges: readonly MapEdge[], facet: FacetId, ids: 
     else if (edge.drawn !== true) {
       notDrawn.publisher++;
       const { scope_class, reason, resolution } = edge;
-      const label = [scope_class, reason ?? resolution].filter(Boolean).join(" · ");
+      const label = edge.kind === "call" && edge.target === null && resolution === "resolved" && reason == null
+        ? "No linked target definition"
+        : [scope_class, reason ?? resolution].filter(Boolean).join(" · ");
       undrawnReasons.set(label, (undrawnReasons.get(label) ?? 0) + 1);
     } else if (!hasTarget(edge) || !ids.has(edge.source) || !ids.has(edge.target)) notDrawn.missingEndpoint++;
     else drawn.push(edge);
