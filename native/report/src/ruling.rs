@@ -5,7 +5,7 @@
 //! `Ruling`: the decided head of the engine frame of the core (AD-388, #1073 item 4).
 //!
 //! Eval supplies the status of the run and the verdict of each rule. The frame keeps the
-//! rendered rows and the `Decided` mark. The core can supply named gaps.
+//! rendered rows. The core can supply named gaps after evaluation.
 
 #![deny(
     clippy::wildcard_enum_match_arm,
@@ -15,10 +15,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::{Evaluated, Outcome};
+use archkeel_eval::{Evaluated, Outcome, RunScope};
 use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectCalls};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
+use archkeel_model::{Cause, Model, Reason};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -30,32 +30,22 @@ use rows::{explain, Rows};
 use crate::{
     build_error::BuildError,
     engine_frame::{EngineFrame, FrameError},
-    head::{RuleVerdict, Status},
-    report::Decided,
-    rule_publication::PublishedWindow,
-    run_scope::{link_door, RunScope, ScopeHolds},
+    head::Status,
+    rule_publication::{PublishedWindow, RulePublication},
+    run_scope::{link_door, ScopeHolds},
 };
 
-pub use crate::rule_publication::RulePublication;
-
-/// The gaps that the core names next to the model. No field holds a verdict: each gap only
-/// holds back a PASS.
+/// The gaps that the core supplies to the report after evaluation. No field holds a verdict: each gap
+/// only explains an un-evaluated rule or contract refusal.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Named {
-    /// The reason of each rule that has no decision of the model (an inside rule, a UML target,
-    /// each rule of a run without a model).
+    /// The reason of each rule that has no decision of the model (each rule of a run without a model,
+    /// hygiene findings, allowance gaps).
     pub rules: BTreeMap<String, Reason>,
     /// Contract findings that do not decide an architecture rule.
     pub notes: BTreeMap<&'static str, String>,
-    /// One reason for the whole contract, such as a missing or refused contract.
-    pub contract: Option<String>,
-    /// The `GapKind` word of `contract` (AD-546). Empty text is the word `other`.
-    pub contract_kind: Option<archkeel_facts::reason::GapKind>,
-    /// A reason that holds back each PASS of the run (the scope of a contract tree).
-    pub hold: Option<Reason>,
-    /// The UML target row of the tree, by its id (AD-470): the target that the model compares,
-    /// or the cause that keeps the row UNKNOWN (AD-494).
-    pub uml: Option<(String, UmlTarget)>,
+    /// One reason and gap kind for the whole contract, such as a missing or refused contract.
+    pub contract: Option<(String, GapKind)>,
     /// The id of the core's fixed runtime load rule in a linked scan.
     pub fixed_runtime_load: Option<FixedRuntimeLoadRule>,
 }
@@ -80,13 +70,11 @@ impl RuleReasons {
     }
 }
 
-/// The decided head of the engine frame. The fields are private: only `rule` makes one.
+/// The decided head of the engine frame. The fields are private: only `render_ruling` makes one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Ruling {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
-    #[serde(skip)]
-    decided: Decided,
     status: Status,
     #[serde(flatten)]
     publication: RulePublication,
@@ -95,8 +83,6 @@ pub struct Ruling {
     /// Items that only another platform builds: listed, holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
-    #[serde(skip)]
-    fixed_runtime_load: Option<RuleVerdict>,
     /// Why the scope of the run is not complete, or `complete`.
     scope: RunScope,
     /// The one assumption that the collector states for its proofs (AD-540). The word of `scope`
@@ -121,7 +107,7 @@ pub struct Ruling {
 
 /// The compiler inventory shown in a scan frame or a system part.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-pub struct IndirectReport {
+pub(crate) struct IndirectReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     provenance: Option<CompilerProvenance>,
     complete: bool,
@@ -133,7 +119,7 @@ pub struct IndirectReport {
 struct IndirectWindow {
     #[serde(flatten)]
     call: IndirectCall,
-    anchor: String,
+    anchor: Option<String>,
     approval: Option<archkeel_eval::WindowDecision>,
     #[serde(skip_serializing_if = "Option::is_none")]
     window_id: Option<String>,
@@ -159,7 +145,7 @@ impl IndirectReport {
                 .sites
                 .iter()
                 .map(|call| IndirectWindow {
-                    anchor: archkeel_model::indirect_anchor(&call.site).unwrap_or_default(),
+                    anchor: archkeel_model::indirect_anchor(&call.site),
                     call: call.clone(),
                     approval: by_site
                         .get(&call.site)
@@ -198,11 +184,6 @@ impl Ruling {
         )
     }
 
-    /// The decided mark: the status, the run proof of a PASS and the Decision of each rule.
-    pub fn decided(&self) -> &Decided {
-        &self.decided
-    }
-
     /// The scope of the run: complete, or open with its reason.
     pub fn scope(&self) -> &RunScope {
         &self.scope
@@ -211,19 +192,6 @@ impl Ruling {
     /// The reasons of the rules without a decision.
     pub fn unsupported(&self) -> &RuleReasons {
         &self.unsupported
-    }
-
-    /// Each violation as the rule, the source and the target that it names. The baseline reads
-    /// these rows (AD-546).
-    pub fn violation_rows(&self) -> Vec<(&str, &str, Option<&str>)> {
-        self.publication
-            .details
-            .iter()
-            .flat_map(|(rule, rows)| {
-                rows.iter()
-                    .map(move |row| (rule.as_str(), row.source(), row.target()))
-            })
-            .collect()
     }
 
     /// The original facts cited by violation rows and their paths.
@@ -235,19 +203,9 @@ impl Ruling {
             .flat_map(|detail| detail.cited_facts())
     }
 
-    /// A baseline cannot accept this rule's FAIL.
-    pub fn fixed_runtime_load_failed(&self) -> bool {
-        self.fixed_runtime_load == Some(RuleVerdict::Fail)
-    }
-
     /// The typed reason of each rule without a decision (AD-546).
     pub fn causes(&self) -> &BTreeMap<String, Reason> {
         &self.causes
-    }
-
-    /// Additional eval holds for a rule with a primary reason.
-    pub fn secondary_holds(&self, rule: &str) -> &[Reason] {
-        self.explain.secondary_holds(rule)
     }
 
     /// The `GapKind` word of the reason of the whole contract, if one reason names it.
@@ -283,14 +241,14 @@ impl Ruling {
 /// Encode the verdicts and gaps. Include the rules whose FAIL rows cite each import identity
 /// when `keep_links` is set.
 pub fn render_ruling(
-    observed: Option<&ModelTree>,
+    observed: Option<&Model>,
     named: Named,
-    evaluated: Evaluated<'_>,
+    evaluated: &Evaluated<'_>,
     keep_links: bool,
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
-    let (evaluated, run) = evaluated.into_parts();
-    let (rule_rows, uml, builtins, approvals) = evaluated.into_parts();
-    let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
+    let eval_rows = evaluated.rows();
+    let run = evaluated.run();
+    let premise = observed.and_then(Model::scope_premise);
     let mut rows = Rows::default();
     let mut gaps = named.rules;
     let mut doors = BTreeMap::new();
@@ -298,33 +256,35 @@ pub fn render_ruling(
         .fixed_runtime_load
         .as_ref()
         .map(FixedRuntimeLoadRule::windows_id);
-    let edge_links = collect_rules(&mut rows, &rule_rows, &mut gaps, &mut doors, keep_links)?;
-    if let Some((id, uml)) = uml {
+    let edge_links = collect_rules(
+        &mut rows,
+        eval_rows.rules(),
+        &mut gaps,
+        &mut doors,
+        keep_links,
+    )?;
+    if let Some((id, uml)) = eval_rows.uml() {
         rows.uml(id, uml, &mut gaps)?;
     }
-    let mut fixed_runtime_load = None;
-    if let Some((rule, (inventory, load))) = named.fixed_runtime_load.zip(builtins) {
-        let model = observed.map(ModelTree::root).and_then(|model| {
-            approvals
-                .get(&model.serial())
+    if let Some((rule, (inventory, load))) = named.fixed_runtime_load.zip(eval_rows.builtins()) {
+        let model = observed.and_then(|model| {
+            eval_rows
+                .approvals(model)
                 .map(|approvals| (model, approvals))
         });
         rows.windows_accepted(&rule, model, inventory)?;
-        fixed_runtime_load = Some(rows.fixed_runtime_load(&rule, &load)?);
+        rows.fixed_runtime_load(&rule, load)?;
     }
     let reasons = record_gaps(&mut rows, gaps);
     let scope = run.scope().clone();
     let scope_holds = scope_holds(inventory, run.scope_holds(), observed, &rows, &doors);
-    let decided = Decided {
-        run,
-        rules: std::mem::take(&mut rows.decisions),
-    };
-    let contract_kind = named
-        .contract
-        .as_ref()
-        .map(|_| named.contract_kind.unwrap_or(GapKind::Other));
-    let unsupported = match named.contract {
-        Some(reason) => RuleReasons::All(reason),
+    let contract_gap = named.contract.or_else(|| {
+        run.no_rules()
+            .map(|reason| (reason.to_string(), archkeel_model::gap_kind(reason)))
+    });
+    let contract_kind = contract_gap.as_ref().map(|(_, kind)| *kind);
+    let unsupported = match contract_gap {
+        Some((reason, _)) => RuleReasons::All(reason),
         None => RuleReasons::Each(reasons),
     };
     let premises = crate::assumed::Premises::of(
@@ -334,12 +294,11 @@ pub fn render_ruling(
         named.notes,
     );
     let rust_indirect_calls = observed
-        .and_then(|tree| tree.root().rust_indirect_calls())
+        .and_then(Model::rust_indirect_calls)
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
     let ruling = Ruling {
         protocol: "archkeel-core-frame-2",
-        status: decided.status(),
-        decided,
+        status: run.status(),
         publication: RulePublication {
             declared_rules: rows.declared_rules,
             builtin_checks: rows.builtin_checks,
@@ -359,11 +318,16 @@ pub fn render_ruling(
         },
         rust_indirect_calls,
         platform_coverage: observed
-            .map(|tree| tree.root().platform_coverage().to_vec())
+            .map(|model| model.platform_coverage().to_vec())
             .unwrap_or_default(),
-        fixed_runtime_load,
         scope,
-        excluded_sources: observed.map_or_else(Vec::new, ModelTree::excluded_sources),
+        excluded_sources: observed.map_or_else(Vec::new, |model| {
+            model
+                .excluded_sources()
+                .iter()
+                .map(|file| file.path.clone())
+                .collect()
+        }),
         premise: premise.map(str::to_owned),
         unsupported,
         causes: rows.causes,
@@ -389,19 +353,19 @@ fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<Stri
 fn scope_holds(
     inventory: Option<String>,
     (reasons, complete): (&[Reason], bool),
-    models: Option<&ModelTree>,
+    model: Option<&Model>,
     rows: &Rows,
     doors: &BTreeMap<String, String>,
 ) -> BTreeMap<String, ScopeHolds> {
     let Some(id) = inventory else {
         return BTreeMap::new();
     };
-    let gaps = models.into_iter().flat_map(|tree| {
-        tree.root()
+    let gaps = model.into_iter().flat_map(|model| {
+        model
             .graph()
             .coverage_gaps()
             .iter()
-            .chain(tree.models().flat_map(|model| model.page_load_gaps()))
+            .chain(model.page_load_gaps())
     });
     BTreeMap::from([(
         id,

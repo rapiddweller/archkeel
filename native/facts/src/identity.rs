@@ -20,28 +20,55 @@ pub enum Part<'a> {
 }
 
 impl Part<'_> {
-    fn write(&self, out: &mut String) {
+    fn feed(&self, hasher: &mut Sha256) {
         match self {
-            Part::Text(text) => out.push_str(text),
-            Part::Number(number) => out.push_str(&number.to_string()),
-            Part::Flag(true) => out.push_str("True"),
-            Part::Flag(false) => out.push_str("False"),
-            Part::Nothing => out.push_str("None"),
+            Part::Text(text) => hasher.update(text.as_bytes()),
+            Part::Number(number) => {
+                use std::io::Write;
+                let mut buf = [0u8; 24];
+                let mut cursor = std::io::Cursor::new(&mut buf[..]);
+                let _ = write!(cursor, "{number}");
+                let len = cursor.position() as usize;
+                hasher.update(&buf[..len]);
+            }
+            Part::Flag(true) => hasher.update(b"True"),
+            Part::Flag(false) => hasher.update(b"False"),
+            Part::Nothing => hasher.update(b"None"),
         }
     }
 }
 
-/// `archkeel.ir.facts.stable_id`: the prefix and 16 hex digits of SHA-256 over the parts.
-pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
-    let mut payload = String::new();
+/// The 32-byte SHA-256 digest of `parts` joined by ASCII unit separator (`0x1f`).
+fn stable_digest(parts: &[Part<'_>]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
     for (index, part) in parts.iter().enumerate() {
         if index > 0 {
-            payload.push('\u{1f}');
+            hasher.update(b"\x1f");
         }
-        part.write(&mut payload);
+        part.feed(&mut hasher);
     }
-    let digest = sha256_hex(payload.as_bytes());
-    format!("{prefix}-{}", &digest[..16])
+    hasher.finalize().into()
+}
+
+/// `archkeel.ir.facts.stable_id`: the prefix and 16 hex digits of SHA-256 over the parts.
+pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
+    let digest = stable_digest(parts);
+    let mut out = String::with_capacity(prefix.len() + 1 + 16);
+    out.push_str(prefix);
+    out.push('-');
+    for byte in &digest[..8] {
+        use std::fmt::Write;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// The 64-bit big-endian prefix of `stable_id`, giving identical sort order without string formatting.
+pub fn stable_key(parts: &[Part<'_>]) -> u64 {
+    let digest = stable_digest(parts);
+    u64::from_be_bytes([
+        digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+    ])
 }
 
 /// The identity of one operation in a loaded script.

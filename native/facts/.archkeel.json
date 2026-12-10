@@ -59,6 +59,10 @@
           "binding": "native.archkeel_facts.identity:outside_script_id"
         },
         {
+          "name": "owner_table_rows",
+          "binding": "native.archkeel_facts:owner_table_rows"
+        },
+        {
           "name": "package_of",
           "binding": "native.archkeel_facts.identity:package_of"
         },
@@ -81,6 +85,10 @@
         {
           "name": "stable_id",
           "binding": "native.archkeel_facts.identity:stable_id"
+        },
+        {
+          "name": "stable_key",
+          "binding": "native.archkeel_facts.identity:stable_key"
         },
         {
           "name": "string",

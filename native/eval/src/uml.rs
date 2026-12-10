@@ -12,7 +12,7 @@ use archkeel_contract::{
 };
 use archkeel_facts::data::GapEffect;
 use archkeel_model::{
-    read_uml_tree, Cause, Doubt, Model, ModelTree, Reason, Scoped, UmlFacts, UmlGap, UmlTarget,
+    read_uml_tree, Cause, Doubt, Model, Reason, Scoped, UmlFacts, UmlGap, UmlTarget,
 };
 
 use crate::decide::{Conformity, RuleResult};
@@ -38,13 +38,12 @@ pub struct UmlResult {
 }
 
 pub(crate) fn decide_uml(
-    tree: &ModelTree,
+    model: &Model,
     target: &UmlTarget,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
     scope: &crate::proof::Scope,
 ) -> UmlResult {
-    let model = tree.root();
     let (comparison, holds, windows) = match target {
         UmlTarget::Compare(declared) => match read_uml_tree(declared) {
             Ok(target) => {
@@ -484,7 +483,7 @@ mod tests {
                     .map_err(|why| why.to_string())?;
             assert_eq!(reads_excluded(&model, target), affected);
             assert!(!reads_imports(target, subject));
-            let scope = crate::proof::Scope::of(&model, None);
+            let scope = crate::proof::Scope::of(&model);
             let (outcome, holds, windows) =
                 compare(&model, target, affected.then_some(&hold), &scope);
             assert_eq!(holds.contains(&hold), affected);

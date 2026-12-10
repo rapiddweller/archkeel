@@ -10,7 +10,7 @@ use archkeel_contract::Lifecycle;
 use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::Section;
-use archkeel_model::{claims, ComponentRelationship, Graph, Model, ModelTree, Reason};
+use archkeel_model::{claims, ComponentRelationship, Graph, Model, Reason};
 
 use crate::topology_declared as declared;
 use edge_rows::{finish, observed_target, Bucket, Edge, Key, Location, Resolution, MAX_EVIDENCE};
@@ -30,7 +30,7 @@ const MAX_LAYER_ORDERS: usize = 4_096;
 
 /// Project the observed and declared topology within the publication budgets.
 pub fn project_topology(
-    models: Result<&ModelTree, Reason>,
+    model: Result<&Model, Reason>,
     facts: &[&Facts],
     scope: &RunScope,
     links: &BTreeMap<String, BTreeSet<String>>,
@@ -50,18 +50,18 @@ pub fn project_topology(
     let mut component_edges = Vec::new();
     let mut requires = Vec::new();
     let mut layers = Vec::new();
-    match (models, facts.is_empty()) {
-        (Ok(models), false) => {
-            let relationships = models.observed_component_relationships(facts);
-            components = component_rows(models);
-            modules = module_rows(models, models.root().graph().language());
+    match (model, facts.is_empty()) {
+        (Ok(model), false) => {
+            let relationships = model.observed_component_relationships(facts);
+            components = component_rows(model);
+            modules = module_rows(model, model.graph().language());
             (edges, component_edges) =
-                edge_rows(models, facts, links, &modules, &relationships, explorer);
+                edge_rows(model, facts, links, &modules, &relationships, explorer);
             requires = declared::requires(
-                declared::pairs(models),
-                &models.observed_component_relationship_counts(&relationships),
+                declared::pairs(model),
+                &model.observed_component_relationship_counts(&relationships),
             );
-            layers = declared::layers(models);
+            layers = declared::layers(model);
         }
         (Err(reason), _) => {
             gaps.insert(reason.to_string());
@@ -111,50 +111,47 @@ pub fn project_topology(
     topology
 }
 
-fn component_rows(models: &ModelTree) -> Vec<Component> {
+fn component_rows(model: &Model) -> Vec<Component> {
     let mut rows = Vec::new();
-    for model in models.models() {
-        for component in Model::component_rows(model) {
-            let id = component.id().as_text().to_owned();
-            let name = component.label().as_text().to_owned();
-            rows.push(Component {
-                id,
-                contract_digest: model.contract().digest().as_text().to_owned(),
-                name,
-                parent: None,
-                part: None,
-                exact_modules: component
-                    .exact_modules()
-                    .iter()
-                    .map(|p| p.as_text().to_owned())
-                    .collect(),
-                planned: component.lifecycle() == &Some(Lifecycle::Planned),
-                layer: component.layer().clone(),
-                public: component
-                    .public()
-                    .iter()
-                    .flatten()
-                    .map(|p| p.as_text().to_owned())
-                    .collect(),
-                responsibilities: component.responsibilities().clone(),
-                forbidden_responsibilities: component.forbidden_responsibilities().clone(),
-                planned_public: component
-                    .planned()
-                    .iter()
-                    .flatten()
-                    .map(|p| p.as_text().to_owned())
-                    .collect(),
-            });
-        }
+    for component in Model::component_rows(model) {
+        let id = component.id().as_text().to_owned();
+        let name = component.label().as_text().to_owned();
+        rows.push(Component {
+            id,
+            contract_digest: model.contract().digest().as_text().to_owned(),
+            name,
+            parent: None,
+            part: None,
+            exact_modules: component
+                .exact_modules()
+                .iter()
+                .map(|p| p.as_text().to_owned())
+                .collect(),
+            planned: component.lifecycle() == &Some(Lifecycle::Planned),
+            layer: component.layer().clone(),
+            public: component
+                .public()
+                .iter()
+                .flatten()
+                .map(|p| p.as_text().to_owned())
+                .collect(),
+            responsibilities: component.responsibilities().clone(),
+            forbidden_responsibilities: component.forbidden_responsibilities().clone(),
+            planned_public: component
+                .planned()
+                .iter()
+                .flatten()
+                .map(|p| p.as_text().to_owned())
+                .collect(),
+        });
     }
     rows.sort_by(|a, b| a.id.cmp(&b.id));
     rows
 }
 
-fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
-    let mut rows: Vec<Module> = Graph::module_rows(models.root().graph())
+fn module_rows(model: &Model, language: &'static str) -> Vec<Module> {
+    let mut rows: Vec<Module> = Graph::module_rows(model.graph())
         .map(|(id, module)| {
-            let model = models.root();
             let component = model
                 .owner(id)
                 .and_then(|owner| model.component_by_id(owner))
@@ -183,7 +180,7 @@ fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
 }
 
 fn edge_rows(
-    models: &ModelTree,
+    model: &Model,
     facts: &[&Facts],
     links: &BTreeMap<String, BTreeSet<String>>,
     modules: &[Module],
@@ -211,12 +208,11 @@ fn edge_rows(
         .collect();
     let mut buckets = BTreeMap::new();
     let listed: BTreeSet<&str> = modules.iter().map(|m| m.name.as_str()).collect();
-    let graph = models.root().graph();
+    let graph = model.graph();
     let any_written = facts
         .iter()
         .any(|facts| facts.analysis_capabilities().written_sites_required);
-    for import in models
-        .root()
+    for import in model
         .graph()
         .imports()
         .iter()
@@ -243,7 +239,7 @@ fn edge_rows(
             import.id(),
             import.evidence().iter().map(String::as_str),
             (&locations, links),
-            (explorer && any_written).then(|| models.root().has_written_coverage()),
+            (explorer && any_written).then(|| model.has_written_coverage()),
         );
     }
     for section in facts.iter().flat_map(|facts| facts.sections.iter()) {
@@ -285,7 +281,7 @@ fn edge_rows(
                 import.id(),
                 import.evidence().iter().map(String::as_str),
                 (&locations, links),
-                (explorer && any_written).then(|| models.root().has_written_coverage()),
+                (explorer && any_written).then(|| model.has_written_coverage()),
             );
         }
     }

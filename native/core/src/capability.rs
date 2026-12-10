@@ -20,12 +20,12 @@ use archkeel_model::WindowDiagnosis;
 use serde::Serialize;
 
 /// Capability registration of the linked producers.
-pub struct Capability;
+pub(crate) struct Capability;
 
 /// The admission condition for a rule kind in a profile.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum RuleSupport {
+pub(crate) enum RuleSupport {
     /// The producer can collect the evidence the rule reads.
     Decided,
     /// The producer does not support this rule.
@@ -38,7 +38,7 @@ pub enum RuleSupport {
 
 impl RuleSupport {
     /// The values used in the public rule catalogue.
-    pub const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 4] = [
         Self::Decided,
         Self::Refused,
         Self::WithoutTargetSymbol,
@@ -49,7 +49,7 @@ impl RuleSupport {
 /// A profile limit on a declaration outside a rule.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ContractLimit {
+pub(crate) enum ContractLimit {
     /// Component ports can only name modules.
     SymbolPortsRefused,
     /// The producer does not read symbol-level UML evidence.
@@ -60,7 +60,7 @@ pub enum ContractLimit {
 
 impl Capability {
     /// State what the profile needs to accept this kind.
-    pub fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
+    pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
         use Language::{Dart, Rust, TypeScript};
         use RuleKind as Kind;
         match (profile, kind) {
@@ -84,7 +84,7 @@ impl Capability {
     }
 
     /// The declaration limits of the selected producer.
-    pub fn contract_limits(profile: Language) -> &'static [ContractLimit] {
+    pub(crate) fn contract_limits(profile: Language) -> &'static [ContractLimit] {
         use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
         match profile {
             Language::Python | Language::TypeScript => &[],
@@ -98,7 +98,7 @@ impl Capability {
     /// A rule over a source that lies outside `namespace` is no concern of this collector: a system of several
     /// profiles holds a rule for each of its parts, and the Python part's `forbidden_construct` must not refuse the
     /// TypeScript part. An empty namespace concerns every rule.
-    pub fn requirements(
+    pub(crate) fn requirements(
         profile: Language,
         contracts: &[&Contract],
         namespace: &str,

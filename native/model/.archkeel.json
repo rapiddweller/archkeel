@@ -439,11 +439,6 @@
     },
     {
       "kind": "opaque",
-      "name": "ModelTree",
-      "binding": "native.archkeel_model:ModelTree"
-    },
-    {
-      "kind": "opaque",
       "name": "Module",
       "binding": "native.archkeel_model:Module"
     },

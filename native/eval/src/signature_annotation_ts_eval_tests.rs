@@ -62,7 +62,7 @@ fn ts_eval(
     let model = Model::of_directories(built.comparison(), graph, None)
         .map_err(|r| r.1)
         .expect("model");
-    let scope = crate::proof::Scope::of(&model, None);
+    let scope = crate::proof::Scope::of(&model);
     crate::evaluate_scanned(&model, None, None, &WindowApprovals::default(), &scope)
 }
 

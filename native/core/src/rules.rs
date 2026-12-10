@@ -8,17 +8,26 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Contract};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, ModelTree, Reason, Unsupported};
-use archkeel_report::Section;
-use archkeel_report::{Named, Ruling};
-
-use archkeel_report::{answer_sections, SectionAnswer};
+use archkeel_model::{Cause, Graph, Model, Reason, UmlTarget};
+use archkeel_report::{answer_sections, Named, Ruling, Section, SectionAnswer};
 
 /// The report and section rows from one evaluation.
 pub(crate) struct Ruled {
     pub(crate) ruling: Ruling,
     pub(crate) links: BTreeMap<String, BTreeSet<String>>,
     pub(crate) sections: Vec<SectionAnswer>,
+}
+
+/// Core-owned pre-evaluation inputs gathered before Eval decides the run and Report renders a ruling.
+#[derive(Default)]
+pub(crate) struct CoreInputs {
+    pub(crate) rules: BTreeMap<String, Reason>,
+    pub(crate) notes: BTreeMap<&'static str, String>,
+    pub(crate) contract: Option<(String, GapKind)>,
+    pub(crate) hold: Option<Reason>,
+    pub(crate) uml: Option<(String, UmlTarget)>,
+    pub(crate) fixed_runtime_load:
+        Option<archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule>,
 }
 
 /// Missing inputs for the base comparison and source coverage.
@@ -30,15 +39,15 @@ pub(crate) struct Holds {
 }
 
 pub(crate) fn ruling(
-    models: Result<&ModelTree, &Reason>,
+    model: Result<&Model, &Reason>,
     graph: Result<&Graph, Reason>,
-    mut named: Named,
+    mut inputs: CoreInputs,
     holds: Holds,
     keep_links: bool,
     requested: &[Section],
 ) -> Result<Ruled, String> {
     if let Some(why) = holds.base {
-        named.rules.insert(
+        inputs.rules.insert(
             "base".to_owned(),
             Cause::InputHold(GapKind::Base, why).into(),
         );
@@ -49,48 +58,42 @@ pub(crate) fn ruling(
             || "source_scope".to_owned(),
             |part| format!("source_scope/{part}"),
         );
-        named.rules.insert(id, reason.clone());
+        inputs.rules.insert(id, reason.clone());
         reason
     });
-    let uml = named.uml.take();
-    let evaluated = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
-        models,
-        tree_hold: named.hold.as_ref(),
+    let uml = inputs.uml.take();
+    let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
+        model,
+        tree_hold: inputs.hold.as_ref(),
         test_scope: test_scope.as_ref(),
         uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),
-        fixed: named.fixed_runtime_load.as_ref(),
+        fixed: inputs.fixed_runtime_load.as_ref(),
     });
-    named.rules.extend(crate::hygiene::rule_allowances(
+    inputs.rules.extend(crate::hygiene::rule_allowances(
         &holds.allowance_paths,
-        &evaluated,
+        &rows,
     ));
-    let sections = answer_sections(
-        (graph, models.map(ModelTree::root).map_err(Clone::clone)),
-        evaluated.rules(),
-        requested,
-    );
-    if models.is_ok()
-        && named.contract.is_none()
-        && evaluated
-            .rules()
-            .iter()
-            .all(|(_, outcomes)| outcomes.is_empty())
-        && !evaluated.has_uml()
-        && named.rules.is_empty()
-    {
-        named.contract = Some(Reason::Unsupported(Unsupported::NoRules).to_string());
-        named.contract_kind = Some(GapKind::NoDecidedRule);
-    }
     let evaluated = archkeel_eval::decide_run(archkeel_eval::RunDecisionRequest {
-        rows: evaluated,
-        models,
-        contract_gap: named.contract.is_some(),
-        named_checks: &named.rules,
+        rows,
+        model,
+        contract_gap: inputs.contract.is_some(),
+        named_checks: &inputs.rules,
         test_scope: test_scope.as_ref(),
     })
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
-    let (ruling, links) = archkeel_report::render_ruling(models.ok(), named, evaluated, keep_links)
+    let named = Named {
+        rules: inputs.rules,
+        notes: inputs.notes,
+        contract: inputs.contract,
+        fixed_runtime_load: inputs.fixed_runtime_load,
+    };
+    let (ruling, links) = archkeel_report::render_ruling(model.ok(), named, &evaluated, keep_links)
         .map_err(|error| error.to_string())?;
+    let sections = answer_sections(
+        (graph, model.map_err(Clone::clone)),
+        evaluated.rows().rules(),
+        requested,
+    );
     Ok(Ruled {
         ruling,
         links,
@@ -100,38 +103,30 @@ pub(crate) fn ruling(
 
 /// The gaps of the run: without a model the reason of each rule of the contract. Without a contract, the
 /// contract is the gap.
-pub(crate) fn named(contract: Option<&Contract>, models: Result<&ModelTree, Reason>) -> Named {
+pub(crate) fn named(contract: Option<&Contract>, model: Result<&Model, Reason>) -> CoreInputs {
     let Some(contract) = contract else {
         let missing = Reason::MissingInput(archkeel_model::Input::Contract);
-        return Named {
-            contract: Some(missing.to_string()),
-            contract_kind: Some(archkeel_model::gap_kind(&missing)),
-            ..Named::default()
+        return CoreInputs {
+            contract: Some((missing.to_string(), archkeel_model::gap_kind(&missing))),
+            ..CoreInputs::default()
         };
     };
     let mut rules: BTreeMap<String, Reason> = BTreeMap::new();
-    if let Err(reason) = models {
-        {
-            let root = contract
-                .rules()
-                .iter()
-                .map(|rule| head_of(rule).id().as_text());
-            for id in root {
-                rules.insert(id.to_owned(), reason.clone());
-            }
-            return Named {
-                rules,
-                ..Named::default()
-            };
+    if let Err(reason) = model {
+        let root = contract
+            .rules()
+            .iter()
+            .map(|rule| head_of(rule).id().as_text());
+        for id in root {
+            rules.insert(id.to_owned(), reason.clone());
         }
+        return CoreInputs {
+            rules,
+            ..CoreInputs::default()
+        };
     }
-    Named {
+    CoreInputs {
         rules,
-        notes: BTreeMap::new(),
-        contract: None,
-        contract_kind: None,
-        hold: None,
-        uml: None,
-        fixed_runtime_load: None,
+        ..CoreInputs::default()
     }
 }

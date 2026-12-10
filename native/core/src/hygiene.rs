@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::{policy, Contract};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Hygiene, ModelTree, Reason, Unsupported};
+use archkeel_model::{Hygiene, Model, Reason, Unsupported};
 
 use crate::contract::Usable;
 use crate::provenance::Documents;
@@ -67,7 +67,7 @@ pub(crate) fn unread(usable: Option<&Usable>) -> Found {
 pub(crate) fn check(
     documents: &Documents,
     usable: Option<&Usable>,
-    models: Result<&ModelTree, Reason>,
+    model: Result<&Model, Reason>,
     namespaces: &[String],
     sdk: &[String],
     path: &str,
@@ -76,8 +76,8 @@ pub(crate) fn check(
     let Some(usable) = usable else {
         return found;
     };
-    let models = models.ok();
-    if let Err(detail) = provenance(documents, &usable.root, models.is_some()) {
+    let model = model.ok();
+    if let Err(detail) = provenance(documents, &usable.root, model.is_some()) {
         found.provenance_gap(path, detail);
     }
     let owners = if usable.directories {
@@ -87,9 +87,11 @@ pub(crate) fn check(
     };
     let rows = archkeel_eval::contract_hygiene(
         &usable.root,
-        archkeel_eval::HygieneScope { namespaces, sdk },
-        models,
+        namespaces,
+        sdk,
+        model,
         owners,
+        &usable.holds,
     );
     for (finding, action) in rows.findings {
         found.defect(path, finding, action);
@@ -98,81 +100,8 @@ pub(crate) fn check(
         found.gap(path, family, codes);
     }
     // An allowance inspection needs the same model as its rule (AD-1070).
-    if models.is_some() {
+    if model.is_some() {
         found.allowance_paths.push(path.to_owned());
-    }
-    // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
-    // Active rules retire ONLY the specific declaration fields that Eval genuinely checks.
-    let sig_covered = usable
-        .root
-        .rules()
-        .iter()
-        .any(|rule| matches!(rule, archkeel_contract::Rule::SignatureConformity(_)));
-    let req_covered = usable
-        .root
-        .rules()
-        .iter()
-        .any(|rule| matches!(rule, archkeel_contract::Rule::CompleteRequires(_)));
-    let signatures = usable.root.signatures();
-    let types = usable.root.declared_types();
-    let constants = usable.root.declared_constants();
-    let retired = |hold: &archkeel_contract::Hold| match hold.field {
-        "Operation.signature" | "Operation.async" => {
-            sig_covered
-                && hold.capability == archkeel_contract::SIGNATURE_CAPABILITY
-                && signatures
-                    .iter()
-                    .any(|s| s.component == hold.component && s.operation == hold.item)
-        }
-        "DataType.fields" => {
-            sig_covered
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.name == hold.item
-                        && t.lifecycle.is_none()
-                        && t.kind == archkeel_contract::DeclaredTypeKind::Record
-                        && t.fields.iter().all(|f| !f.omittable)
-                })
-        }
-        "DataType.values" => {
-            sig_covered
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.name == hold.item
-                        && t.lifecycle.is_none()
-                        && t.kind == archkeel_contract::DeclaredTypeKind::Enumeration
-                        && t.variants
-                            .iter()
-                            .all(|v| v.fields.iter().all(|f| !f.omittable))
-                })
-        }
-        "DataType.methods" => {
-            sig_covered
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.name == hold.item
-                        && t.lifecycle.is_none()
-                        && !t.methods.is_empty()
-                })
-        }
-        "Constant.type" => {
-            sig_covered
-                && constants.iter().any(|c| {
-                    c.component == hold.component && c.name == hold.item && c.lifecycle.is_none()
-                })
-        }
-        "Grant.obligation" | "Grant.uses" => req_covered,
-        // `Operation.errors`, `DataType.kind`, `*.lifecycle`, and `S4 layout` remain held.
-        _ => false,
-    };
-    let capabilities: std::collections::BTreeSet<&'static str> = usable
-        .holds
-        .iter()
-        .filter(|hold| !retired(hold))
-        .map(|hold| hold.capability)
-        .collect();
-    for capability in capabilities {
-        found.gap(path, capability, capability);
     }
     found
 }

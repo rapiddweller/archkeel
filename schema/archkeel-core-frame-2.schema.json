@@ -1610,7 +1610,10 @@
           "description": "The observed expression that an approval can bind to, if the compiler located it."
         },
         "anchor": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "approval": {
           "anyOf": [

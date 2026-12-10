@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::head::RuleVerdict;
+use crate::head::Status;
 use crate::run_scope::{RuleHold, ScopeHolds};
 use crate::violation_detail::ViolationDetail;
 use crate::why::WhyUnknown;
@@ -88,12 +88,12 @@ pub(crate) struct PatternCoverage {
 
 /// The published verdict and evidence rows indexed by rule ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-pub struct RulePublication {
+pub(crate) struct RulePublication {
     #[serde(skip)]
     pub(crate) declared_rules: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) builtin_checks: BTreeSet<String>,
-    pub(crate) rules: BTreeMap<String, (String, RuleVerdict)>,
+    pub(crate) rules: BTreeMap<String, (String, Status)>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) windows: BTreeMap<String, Vec<PublishedWindow>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -113,16 +113,4 @@ pub struct RulePublication {
     pub(crate) scope_holds: BTreeMap<String, ScopeHolds>,
     #[serde(flatten)]
     pub(crate) premises: crate::assumed::Premises,
-}
-
-impl RulePublication {
-    /// The rule IDs of a part.
-    pub fn rule_ids(&self) -> impl Iterator<Item = &String> {
-        self.rules.keys()
-    }
-
-    /// Eval supplied an explanation for a rule that it could not decide.
-    pub fn has_explanation(&self) -> bool {
-        !self.explained.is_empty()
-    }
 }

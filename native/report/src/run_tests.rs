@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 
 use archkeel_contract::testing::{shop_rule, shop_with, tree};
 use archkeel_contract::Contract;
-use archkeel_model::{Graph, ModelTree, Producer, Reason, Settings};
+use archkeel_model::{Graph, Model, Producer, Reason, Settings, UmlTarget};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
@@ -75,7 +75,7 @@ pub(crate) fn reply_with(change: impl FnOnce(&mut Value)) -> archkeel_store::Ing
 }
 
 /// A model of the contract; `trusted` false gives the cause `Producer`, an incomplete scope.
-pub(crate) fn model(contract: &Contract, trusted: bool) -> ModelTree {
+pub(crate) fn model(contract: &Contract, trusted: bool) -> Model {
     model_of(contract, &reply(), trusted)
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn model_of(
     contract: &Contract,
     reply: &archkeel_store::Ingested,
     trusted: bool,
-) -> ModelTree {
+) -> Model {
     let profile = reply.reply().facts.profile.as_str().to_owned();
     // The scan roots are part of the settings: without them no rule can state its coverage (#2522).
     let settings =
@@ -93,7 +93,7 @@ pub(crate) fn model_of(
     } else {
         settings
     };
-    ModelTree::of_directories(
+    Model::of_directories(
         contract,
         Graph::derive_for(
             reply,
@@ -135,24 +135,30 @@ pub(crate) fn undeclared_import(value: &mut Value) {
 }
 use crate::{build_error::BuildError, render_ruling, Named, Ruling};
 
-pub(crate) fn rule(
-    models: Result<&ModelTree, &Reason>,
+pub(crate) fn rule(model: Result<&Model, &Reason>, named: Named) -> Result<Ruling, BuildError> {
+    rule_with(model, None, None, named)
+}
+
+pub(crate) fn rule_with(
+    model: Result<&Model, &Reason>,
+    hold: Option<&Reason>,
+    uml: Option<(String, UmlTarget)>,
     named: Named,
 ) -> Result<Ruling, BuildError> {
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
-        models,
-        tree_hold: named.hold.as_ref(),
+        model,
+        tree_hold: hold,
         test_scope: None,
-        uml: named.uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),
         fixed: named.fixed_runtime_load.as_ref(),
     });
     let evaluated = archkeel_eval::decide_run(archkeel_eval::RunDecisionRequest {
         rows,
-        models,
+        model,
         contract_gap: named.contract.is_some(),
         named_checks: &named.rules,
         test_scope: None,
     })
     .expect("passing fixtures have a run proof");
-    render_ruling(models.ok(), named, evaluated, false).map(|(ruling, _)| ruling)
+    render_ruling(model.ok(), named, &evaluated, false).map(|(ruling, _)| ruling)
 }

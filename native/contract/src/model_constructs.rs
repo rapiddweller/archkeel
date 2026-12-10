@@ -117,10 +117,10 @@ record!(
         literal: Option<String>,
         /// The presence of the optional member field.
         #[serde(skip)]
-        member_presence: crate::FieldPresence,
+        member_presence: crate::node::FieldPresence,
         /// The presence of the optional literal field.
         #[serde(skip)]
-        literal_presence: crate::FieldPresence,
+        literal_presence: crate::node::FieldPresence,
     }
 );
 

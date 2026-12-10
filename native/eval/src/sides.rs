@@ -36,10 +36,14 @@ pub enum Direction {
 impl Direction {
     /// The word of the frame.
     pub fn word(self) -> &'static str {
-        const WORDS: [&str; 6] = [
-            "forbids", "requires", "isolates", "orders", "acyclic", "none",
-        ];
-        WORDS.get(self as usize).copied().unwrap_or("none")
+        match self {
+            Self::Forbids => "forbids",
+            Self::Requires => "requires",
+            Self::Isolates => "isolates",
+            Self::Orders => "orders",
+            Self::Acyclic => "acyclic",
+            Self::None => "none",
+        }
     }
 }
 

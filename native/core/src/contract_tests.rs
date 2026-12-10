@@ -14,7 +14,7 @@ use archkeel_model::{Input, Reason, UmlGap, UmlTarget};
 use crate::engine::tests::{nodes_of, Nodes};
 use crate::engine::Engine;
 use crate::request::Request;
-use archkeel_report::Named;
+use crate::rules::CoreInputs;
 
 use super::{load, ContractState, Usable};
 
@@ -65,7 +65,7 @@ fn an_empty_uml_target_names_the_target_of_the_tree() {
 fn the_rules_of_a_tree_without_a_reply_name_the_missing_reply_for_each_rule() {
     let mut engine = Engine::default();
     let _ = engine.answer(Request::Contract(tree(vec![assignment("R", "shop")], None)));
-    let (frame, reasons) = crate::engine::tests::ruled(&mut engine, Named::default());
+    let (frame, reasons) = crate::engine::tests::ruled(&mut engine, CoreInputs::default());
     let missing = Reason::MissingInput(Input::Reply).to_string();
     assert_eq!(reasons.get("R"), Some(&missing));
     assert_eq!(frame["rules"], json!({}));

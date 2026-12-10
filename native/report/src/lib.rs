@@ -13,21 +13,21 @@
 //! from eval. The twin that compiles:
 //!
 //! ```
-//! use archkeel_model::ModelTree;
+//! use archkeel_model::Model;
 //! use archkeel_eval::Evaluated;
 //! use archkeel_report::{render_ruling, Named, Ruling};
-//! fn ruling(models: Option<&ModelTree>, evaluated: Evaluated<'_>) -> Option<Ruling> {
-//!     render_ruling(models, Named::default(), evaluated, false).ok().map(|(ruling, _)| ruling)
+//! fn ruling(model: Option<&Model>, evaluated: &Evaluated<'_>) -> Option<Ruling> {
+//!     render_ruling(model, Named::default(), evaluated, false).ok().map(|(ruling, _)| ruling)
 //! }
 //! ```
 //!
-//! R5. A ruling from a bare decision: `render_ruling` takes the results of eval (E0308).
+//! R5. A ruling from a bare result: `render_ruling` takes the results of eval (E0308).
 //!
 //! ```compile_fail,E0308
-//! use archkeel_eval::Decision;
+//! use archkeel_eval::RuleResult;
 //! use archkeel_report::{render_ruling, Named, Ruling};
-//! fn ruling(pass: Decision) -> Option<Ruling> {
-//!     render_ruling(None, Named::default(), pass, false).ok().map(|(ruling, _)| ruling)
+//! fn ruling(result: &RuleResult) -> Option<Ruling> {
+//!     render_ruling(None, Named::default(), result, false).ok().map(|(ruling, _)| ruling)
 //! }
 //! ```
 //!
@@ -41,11 +41,11 @@
 //! }
 //! ```
 //!
-//! R8. A caller cannot construct a report mark (E0603).
+//! R8. A caller cannot construct an internal publication record (E0603).
 //!
 //! ```compile_fail,E0603
-//! fn decided(run: archkeel_eval::RunOutcome) -> archkeel_report::report::Decided {
-//!     archkeel_report::report::Decided { run, rules: Vec::new() }
+//! fn pub_row() -> archkeel_report::rule_publication::RulePublication {
+//!     archkeel_report::rule_publication::RulePublication::default()
 //! }
 //! ```
 //!
@@ -89,7 +89,6 @@ mod engine_frame;
 mod explorer;
 mod head;
 mod kind;
-mod report;
 mod requested_sections;
 mod rule_publication;
 mod ruling;
@@ -111,14 +110,9 @@ pub use engine_frame::EngineFrame;
 pub(crate) use engine_frame::FrameError;
 pub use explorer::{explorer_parts, ExplorerPart, ObservedFile};
 #[cfg(test)]
-pub(crate) use head::RuleVerdict;
-#[cfg(test)]
 pub(crate) use head::Status;
 pub use requested_sections::Section;
-pub use ruling::{
-    render_ruling, Explain, IndirectReport, Named, RulePublication, RuleReasons, Ruling,
-};
-pub use run_scope::RunScope;
+pub use ruling::{render_ruling, Explain, Named, RuleReasons, Ruling};
 pub use sections::{answer_sections, split_sections, SectionAnswer};
 #[cfg(test)]
 pub(crate) use status::Unexplained;

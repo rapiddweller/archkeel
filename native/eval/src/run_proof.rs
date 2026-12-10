@@ -12,12 +12,13 @@
 )]
 
 use archkeel_contract::head_of;
-use archkeel_model::{Model, ModelTree, Reason};
+use archkeel_model::{Model, Reason};
 
+use crate::decide::RuleResult;
+#[cfg(test)]
 use crate::verdict::Decision;
 
-/// A PASS of a whole run. It names the serial of each model whose run proof it holds: one model,
-/// or each model of a tree in the order of the tree (AD-385).
+/// A PASS of a whole run. It names the serial of each model whose run proof it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunPass {
     serials: Vec<u64>,
@@ -44,10 +45,14 @@ pub enum RunGap {
 #[cfg(test)]
 pub(crate) fn run_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
     crate::scope_order::run(model).map_err(RunGap::Scope)?;
-    rule_proof(model, decisions)
+    rule_proof(model, decisions, |d, m, id| d.passes(m, id))
 }
 
-fn rule_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
+fn rule_proof<T>(
+    model: &Model,
+    items: &[&T],
+    passes: impl Fn(&T, &Model, &str) -> bool,
+) -> Result<u64, RunGap> {
     let ids = || {
         model
             .contract()
@@ -55,41 +60,25 @@ fn rule_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
             .iter()
             .map(|r| head_of(r).id().as_text())
     };
-    if let Some(index) = decisions
+    if let Some(index) = items
         .iter()
-        .position(|d| !ids().any(|id| d.passes(model, id)))
+        .position(|item| !ids().any(|id| passes(item, model, id)))
     {
         return Err(RunGap::NotPass(index));
     }
-    if let Some(id) = ids().find(|id| !decisions.iter().any(|d| d.passes(model, id))) {
+    if let Some(id) = ids().find(|id| !items.iter().any(|item| passes(item, model, id))) {
         return Err(RunGap::Rule(id.to_owned()));
     }
     Ok(model.serial())
 }
 
-pub(crate) fn pass_run<'d>(
-    tree: &ModelTree,
-    decisions: impl IntoIterator<Item = &'d Decision>,
+pub(crate) fn pass_run<'r>(
+    model: &Model,
+    results: impl IntoIterator<Item = &'r RuleResult>,
 ) -> Result<RunPass, RunGap> {
-    let models: Vec<&Model> = tree.models().collect();
-    let mut shares: Vec<Vec<&Decision>> = vec![Vec::new(); models.len()];
-    for (index, decision) in decisions.into_iter().enumerate() {
-        let owner = models.iter().position(|model| {
-            model
-                .contract()
-                .rules()
-                .iter()
-                .any(|rule| decision.passes(model, head_of(rule).id().as_text()))
-        });
-        match owner.and_then(|owner| shares.get_mut(owner)) {
-            Some(share) => share.push(decision),
-            None => return Err(RunGap::NotPass(index)),
-        }
-    }
-    let serials = models
-        .into_iter()
-        .zip(shares)
-        .map(|(model, share)| rule_proof(model, &share))
-        .collect::<Result<_, _>>()?;
-    Ok(RunPass { serials })
+    let collected: Vec<&RuleResult> = results.into_iter().collect();
+    let serial = rule_proof(model, &collected, |result, m, id| result.passes(m, id))?;
+    Ok(RunPass {
+        serials: vec![serial],
+    })
 }

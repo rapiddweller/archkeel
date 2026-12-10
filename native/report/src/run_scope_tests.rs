@@ -6,9 +6,9 @@ use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_model::{Input, Reason};
 use serde_json::{json, Value};
 
-use super::RunScope;
 use crate::ruling::Named;
 use crate::run_tests::{contract, model_of, reply_with, rule};
+use archkeel_eval::RunScope;
 
 #[test]
 fn the_scope_of_a_run_writes_the_word_complete_or_the_text_of_its_reason() {
@@ -57,7 +57,7 @@ fn a_gap_with_an_effect_is_named_for_each_rule_that_it_holds_and_for_no_other_ru
     assert_eq!(value["beyond"], json!({}));
     assert_eq!(value["rules"]["DOMAIN-NO-DATA"][1], "UNKNOWN");
     assert_eq!(value["unknown_kinds"]["DOMAIN-NO-DATA"], "scope_incomplete");
-    let gaps = model.root().graph().coverage_gaps();
+    let gaps = model.graph().coverage_gaps();
     assert_eq!(
         gaps.iter().map(|gap| gap.whole).collect::<Vec<_>>(),
         [false]

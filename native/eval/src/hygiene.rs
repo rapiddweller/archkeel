@@ -4,8 +4,10 @@
 
 //! Assess contract hygiene from declarations, model evidence and provenance text (AD-466).
 
-use archkeel_contract::{Contract, Rule};
-use archkeel_model::{ModelTree, TrojanHorseProblem};
+use std::collections::BTreeSet;
+
+use archkeel_contract::{Contract, DeclaredTypeKind, Hold, Rule, SIGNATURE_CAPABILITY};
+use archkeel_model::{Model, TrojanHorseProblem};
 
 use crate::{hygiene_pairs, hygiene_refs, interface_lifecycle};
 
@@ -30,21 +32,21 @@ impl HygieneRows {
 pub enum Owners {
     /// The packages and modules that the contract declares: every flat contract.
     Declared,
-    /// The root model: a marker-6 directory contract owns by directory, which no declaration shows.
+    /// The model: a marker-6 directory contract owns by directory, which no declaration shows.
     Model,
 }
 
 /// The `reference.public_*` findings of the contract, with the owners that `owners` names.
 fn public_rows(
     rows: &mut HygieneRows,
-    (contract, tree): (&Contract, Option<&ModelTree>),
+    (contract, model): (&Contract, Option<&Model>),
     owners: Owners,
 ) {
-    match (owners, tree) {
+    match (owners, model) {
         (Owners::Declared, _) => rows.add(hygiene_refs::public(contract.components())),
-        (Owners::Model, Some(tree)) => {
+        (Owners::Model, Some(model)) => {
             let modeled: Vec<archkeel_contract::Component> =
-                tree.root().component_rows().cloned().collect();
+                model.component_rows().cloned().collect();
             rows.add(hygiene_refs::public(&modeled));
         }
         (Owners::Model, _) => rows.unread.push((
@@ -54,38 +56,96 @@ fn public_rows(
     }
 }
 
-/// Known namespaces and SDK libraries for contract hygiene reference checks.
-#[derive(Clone, Copy)]
-pub struct HygieneScope<'a> {
-    /// Observed project namespaces.
-    pub namespaces: &'a [String],
-    /// Standard or SDK library names outside project ownership.
-    pub sdk: &'a [String],
+/// Unretired marker-6 capability holds: active rules retire only the fields that Eval checks.
+fn unretired_capabilities(contract: &Contract, holds: &[Hold]) -> BTreeSet<&'static str> {
+    let sig_covered = contract
+        .rules()
+        .iter()
+        .any(|rule| matches!(rule, Rule::SignatureConformity(_)));
+    let req_covered = contract
+        .rules()
+        .iter()
+        .any(|rule| matches!(rule, Rule::CompleteRequires(_)));
+    let signatures = contract.signatures();
+    let types = contract.declared_types();
+    let constants = contract.declared_constants();
+    let retired = |hold: &Hold| match hold.field {
+        "Operation.signature" | "Operation.async" => {
+            sig_covered
+                && hold.capability == SIGNATURE_CAPABILITY
+                && signatures
+                    .iter()
+                    .any(|s| s.component == hold.component && s.operation == hold.item)
+        }
+        "DataType.fields" => {
+            sig_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && t.kind == DeclaredTypeKind::Record
+                        && t.fields.iter().all(|f| !f.omittable)
+                })
+        }
+        "DataType.values" => {
+            sig_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && t.kind == DeclaredTypeKind::Enumeration
+                        && t.variants
+                            .iter()
+                            .all(|v| v.fields.iter().all(|f| !f.omittable))
+                })
+        }
+        "DataType.methods" => {
+            sig_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && !t.methods.is_empty()
+                })
+        }
+        "Constant.type" => {
+            sig_covered
+                && constants.iter().any(|c| {
+                    c.component == hold.component && c.name == hold.item && c.lifecycle.is_none()
+                })
+        }
+        "Grant.obligation" | "Grant.uses" => req_covered,
+        // `Operation.errors`, `DataType.kind`, `*.lifecycle`, and `S4 layout` remain held.
+        _ => false,
+    };
+    holds
+        .iter()
+        .filter(|hold| !retired(hold))
+        .map(|hold| hold.capability)
+        .collect()
 }
 
 /// Check the declared contract and any available scan or document evidence.
 pub fn contract_hygiene(
     contract: &Contract,
-    scope: HygieneScope<'_>,
-    tree: Option<&ModelTree>,
+    namespaces: &[String],
+    sdk: &[String],
+    model: Option<&Model>,
     owners: Owners,
+    holds: &[Hold],
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
-    rows.add(hygiene_refs::namespace(
-        contract,
-        scope.namespaces,
-        scope.sdk,
-    ));
-    public_rows(&mut rows, (contract, tree), owners);
+    rows.add(hygiene_refs::namespace(contract, namespaces, sdk));
+    public_rows(&mut rows, (contract, model), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract
         .rules()
         .iter()
         .any(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
     {
-        if let Some(tree) = tree {
+        if let Some(model) = model {
             rows.findings
-                .extend(interface_lifecycle::interface_lifecycle(tree));
+                .extend(interface_lifecycle::interface_lifecycle(model));
         } else {
             rows.unread.push((
                 "interface",
@@ -100,10 +160,12 @@ pub fn contract_hygiene(
             rows.unread.push(("compatibility", "compatibility.invalid"));
         }
     }
-    let Some(tree) = tree else {
+    for capability in unretired_capabilities(contract, holds) {
+        rows.unread.push((capability, capability));
+    }
+    let Some(model) = model else {
         return rows;
     };
-    let model = tree.root();
     let graph = model.graph();
     rows.add(
         graph

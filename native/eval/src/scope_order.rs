@@ -87,10 +87,18 @@ const RUN_ORDER: [Source; 6] = [
 #[derive(Default)]
 struct Carry {
     assessed_holds: Option<Vec<Reason>>,
+    written_holds: Option<Vec<Reason>>,
     /// A part that the core cannot read: it ends the proof after every cause was read.
     unread: Vec<Part>,
     users_proven: bool,
     holds: Vec<Reason>,
+}
+
+/// Precomputed rule holds reused from rule evaluation so written coverage does not recompute crossings.
+#[derive(Default)]
+pub(crate) struct AssessedHolds {
+    pub(crate) assessed: Option<Vec<Reason>>,
+    pub(crate) written: Option<Vec<Reason>>,
 }
 
 /// The sources of a subject, in order.
@@ -109,27 +117,26 @@ fn order(subject: Subject<'_>) -> &'static [Source] {
 /// shown (AD-1330). Empty when `rule` returns `Ok`.
 #[cfg(test)]
 pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
-    let receipt = match rule {
-        Rule::ForbiddenConstruct(rule) => Some(crate::construct_match::assess(model, rule).holds),
-        Rule::ForbiddenDependency(spec) => Some(
-            crate::direction::forbidden(
-                archkeel_contract::head_of(rule).id().as_text(),
-                spec,
-                model,
-            )
-            .1,
-        ),
-        Rule::CompleteRequires(spec) => Some(
-            crate::direction::requires(
-                archkeel_contract::head_of(rule).id().as_text(),
-                spec,
-                model,
-            )
-            .1,
-        ),
-        _ => None,
+    let id = archkeel_contract::head_of(rule).id().as_text();
+    let precomputed = match rule {
+        Rule::ForbiddenConstruct(r) => AssessedHolds {
+            assessed: Some(crate::construct_match::assess(model, r).holds),
+            written: None,
+        },
+        Rule::ForbiddenDependency(s) => AssessedHolds {
+            assessed: Some(crate::direction::forbidden(id, s, model).1),
+            written: None,
+        },
+        Rule::CompleteRequires(s) => {
+            let (_, holds, written) = crate::direction::requires(id, s, rule, model);
+            AssessedHolds {
+                assessed: Some(holds),
+                written: Some(written),
+            }
+        }
+        _ => AssessedHolds::default(),
     };
-    read_rule(model, rule, users_proven, &Scope::of(model, None), receipt)
+    read_rule(model, rule, users_proven, &Scope::of(model), precomputed)
 }
 
 pub(crate) fn read_rule(
@@ -137,12 +144,13 @@ pub(crate) fn read_rule(
     rule: &Rule,
     users_proven: bool,
     scope: &Scope,
-    assessed_holds: Option<Vec<Reason>>,
+    precomputed: AssessedHolds,
 ) -> Vec<Reason> {
     let subject = Subject::Rule(rule);
     let mut carry = Carry {
         users_proven,
-        assessed_holds,
+        assessed_holds: precomputed.assessed,
+        written_holds: precomputed.written,
         ..Carry::default()
     };
     for source in order(subject) {
@@ -162,7 +170,7 @@ pub(crate) fn read_rule(
 /// `Ok` when the model saw the whole scope of the run: no source holds and no part is unread.
 #[cfg(test)]
 pub(crate) fn run(model: &Model) -> Result<(), Reason> {
-    run_causes(model, RunCoverage::All, &Scope::of(model, None))
+    run_causes(model, RunCoverage::All, &Scope::of(model))
         .0
         .into_iter()
         .next()
@@ -203,7 +211,9 @@ fn read(
     match source {
         Source::Foreign => foreign(model, subject),
         Source::WrittenDoors => {
-            if let Subject::Rule(rule) = subject {
+            if let Some(found) = carry.written_holds.take() {
+                carry.holds.extend(found);
+            } else if let Subject::Rule(rule) = subject {
                 carry
                     .holds
                     .extend(crate::written_coverage::holds(model, rule));

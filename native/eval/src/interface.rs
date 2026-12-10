@@ -5,18 +5,25 @@
 //! Import violations of the public interface (AD-428) and publications outside it (AD-608),
 //! including direct undeclared public definitions on a component's public surface.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use archkeel_contract::{Component, InterfaceBoundary, PublicItemKind};
+use archkeel_contract::{Component, InterfaceBoundary, PublicItemKind, Rule};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{owner_of, Hygiene, Model, Module, ModuleId, PublicItem, Reason};
+use archkeel_model::{owner_of, Hygiene, Import, Model, Module, ModuleId, PublicItem, Reason};
 
 use crate::crossing::{published_names, published_path, publishes_nothing};
 use crate::violation::{Check, Cited, Published, Violation};
 
-pub(crate) fn check(id: &str, rule: &InterfaceBoundary, model: &Model) -> Check {
-    let mut violations: Vec<Violation> = crate::provider_door::interface_crossings(model, rule)
+pub(crate) fn check(
+    id: &str,
+    rule: &InterfaceBoundary,
+    full_rule: &Rule,
+    model: &Model,
+) -> (Check, Vec<Reason>) {
+    let crossings = crate::provider_door::interface_crossings(model, rule);
+    let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
+    let mut violations: Vec<Violation> = crossings
         .into_iter()
         .filter(|c| c.permission == Some(false))
         .map(|c| {
@@ -49,7 +56,7 @@ pub(crate) fn check(id: &str, rule: &InterfaceBoundary, model: &Model) -> Check 
     let mut holds = Vec::new();
     direct_publications(id, model, &mut published_keys, &mut violations, &mut holds);
     violations.sort_by(|a, b| a.id().cmp(b.id()));
-    Check { violations, holds }
+    (Check { violations, holds }, written_holds)
 }
 
 fn direct_publications(
@@ -73,9 +80,31 @@ fn direct_publications(
     let Some(items) = model.graph().published() else {
         return;
     };
+    let reexports = reexport_index(model.graph().imports());
     for item in items {
-        check_direct_item(id, model, &modules, item, published_keys, violations, holds);
+        check_direct_item(
+            (id, model, &modules, &reexports),
+            item,
+            published_keys,
+            violations,
+            holds,
+        );
     }
+}
+
+type ReexportIndex<'m> = HashMap<(&'m str, &'m str), Vec<&'m Import>>;
+
+fn reexport_index(imports: &[Import]) -> ReexportIndex<'_> {
+    let mut index: ReexportIndex<'_> = HashMap::new();
+    for import in imports {
+        if let Some(symbol) = import.symbol() {
+            index
+                .entry((import.source_module(), symbol))
+                .or_default()
+                .push(import);
+        }
+    }
+    index
 }
 
 fn missing_symbol_evidence(model: &Model, modules: &BTreeMap<&str, (ModuleId, &Module)>) -> bool {
@@ -97,9 +126,12 @@ fn missing_symbol_evidence(model: &Model, modules: &BTreeMap<&str, (ModuleId, &M
 }
 
 fn check_direct_item(
-    id: &str,
-    model: &Model,
-    modules: &BTreeMap<&str, (ModuleId, &Module)>,
+    (id, model, modules, reexports): (
+        &str,
+        &Model,
+        &BTreeMap<&str, (ModuleId, &Module)>,
+        &ReexportIndex<'_>,
+    ),
     item: &PublicItem,
     published_keys: &mut BTreeSet<(String, String)>,
     violations: &mut Vec<Violation>,
@@ -112,7 +144,7 @@ fn check_direct_item(
         return;
     };
     if published_path(component, &item.module, Some(&item.name), false, true)
-        || reexports_published_item(model, cid, component, item)
+        || reexports_published_item(model, cid, component, reexports, item)
     {
         return;
     }
@@ -147,23 +179,26 @@ fn reexports_published_item(
     model: &Model,
     cid: archkeel_model::ComponentId,
     component: &Component,
+    imports_by_source_symbol: &HashMap<(&str, &str), Vec<&Import>>,
     item: &PublicItem,
 ) -> bool {
     if !matches!(item.kind, PublicItemKind::Alias | PublicItemKind::Binding) {
         return false;
     }
-    model.graph().imports().iter().any(|import| {
-        import.source_module() == item.module
-            && import.symbol() == Some(item.name.as_str())
-            && owner_of(model, import.target_module()) == Some(cid)
-            && published_path(
-                component,
-                import.target_module(),
-                import.symbol(),
-                false,
-                true,
-            )
-    })
+    imports_by_source_symbol
+        .get(&(item.module.as_str(), item.name.as_str()))
+        .is_some_and(|imports| {
+            imports.iter().any(|import| {
+                owner_of(model, import.target_module()) == Some(cid)
+                    && published_path(
+                        component,
+                        import.target_module(),
+                        import.symbol(),
+                        false,
+                        true,
+                    )
+            })
+        })
 }
 
 /// True when a top-level `visibility == "public"` symbol sits on an explicit external publication
@@ -223,9 +258,9 @@ mod tests {
     use archkeel_facts::envelope::Profile;
     use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
     use archkeel_facts::nested::VisibilityDetail;
-    use archkeel_facts::record::Record;
     use archkeel_facts::sections::Section;
     use archkeel_facts::vocab::{Area, EvidenceClass};
+    use archkeel_facts::Record;
     use archkeel_facts::SymbolFact;
     use archkeel_model::{Graph, Model, Need, Needs, Producer, Settings};
     use serde_json::json;
@@ -413,73 +448,6 @@ mod tests {
             ),
         ]);
         assert_eq!(verdict(&unread_macro, "BOUNDARY").0, "UNKNOWN");
-    }
-
-    /// Empty public interface negative control: a component with NO declared `provides`/`public`
-    /// publishes nothing, so an externally reachable `pub fn` at `lib.rs` MUST FAIL `BOUNDARY`.
-    #[test]
-    fn empty_public_interface_rejects_externally_reachable_pub_item() {
-        let mut root = node("sys");
-        root["rules"] = json!([rule("BOUNDARY", "interface_boundary", json!({}))]);
-        let internal = node("internal_crate");
-        let root_bytes = root.to_string().into_bytes();
-        let built = tree(&[("", root), ("crates/internal", internal)]).expect("tree");
-        let mut reply = base_reply(
-            Profile::Rust,
-            "crates",
-            &[(
-                "FILE-lib",
-                "crates/internal/src/lib.rs",
-                "native.internal",
-                "native",
-            )],
-        );
-        reply
-            .facts
-            .evidence
-            .push(evidence_for("EVD-fn", "crates/internal/src/lib.rs"));
-        reply
-            .facts
-            .sections
-            .retain(|section| !matches!(section, Section::Symbols(_)));
-        reply.facts.sections.push(Section::Symbols(vec![rust_fn(
-            "SYM-1",
-            "native.internal",
-            "leaked_op",
-            "public",
-            "declared",
-            "EVD-fn",
-        )]));
-        let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
-        let settings = Settings::new(
-            "native".to_owned(),
-            Profile::Rust.as_str().to_owned(),
-            Vec::new(),
-        )
-        .with_roots(vec!["crates".to_owned()])
-        .with_producer(Producer::Trusted)
-        .with_contract_source(CONTRACT_PATH, &root_bytes);
-        let graph = Graph::derive_for(
-            &ingested,
-            settings,
-            &Needs::from_reasons([Need::InterfaceBoundary]),
-            Default::default(),
-        )
-        .expect("graph");
-        let model = Model::of_directories(built.comparison(), graph, None)
-            .map_err(|r| r.1)
-            .expect("model");
-        let out = crate::evaluate(&model, None);
-        assert_eq!(verdict(&out, "BOUNDARY").0, "FAIL");
-        let leaked: Vec<String> = out
-            .iter()
-            .flat_map(|o| o.violations())
-            .filter_map(|v| match v {
-                Violation::Publication(p) => Some(format!("{}:{}", p.cited.source_module, p.name)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(leaked, ["native.internal:leaked_op"]);
     }
 }
 

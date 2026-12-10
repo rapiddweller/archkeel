@@ -8,7 +8,7 @@ use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{envelope::Reply, GapFact, Record, Section};
 use serde_json::{json, Value};
 
-use archkeel_model::{Cause, Model, ModelTree, Producer, Reason, Settings};
+use archkeel_model::{Cause, Model, Producer, Reason, Settings};
 
 const PAGE: &str = "shop.src.presentation.page_x2e_ts";
 const ORDER: &str = "shop.src.domain.order_x2e_ts";
@@ -191,17 +191,16 @@ fn execution_pair_holds_coverage(
     let graph =
         crate::tests::derive_graph(ingested, settings.clone()).map_err(|why| why.to_string())?;
     assert!(graph.windows().contains_key(EXECUTION));
-    let tree = ModelTree::of_directories(&contract, graph, None)
-        .map_err(|refused| refused.1.to_string())?;
-    let model = tree.root();
+    let model =
+        Model::of_directories(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let [gap] = model.pairs() else {
         return Err("one observed execution pair".into());
     };
     assert!(gap.observed && gap.execution);
     assert!(gap.no_name_route);
-    assert!(!crate::requires::pair_dropped(model, gap));
+    assert!(!crate::requires::pair_dropped(&model, gap));
     let rows = crate::evaluate_verification(crate::VerificationRequest {
-        models: Ok(&tree),
+        model: Ok(&model),
         tree_hold: None,
         test_scope: None,
         uml: None,
@@ -210,14 +209,13 @@ fn execution_pair_holds_coverage(
     let named_checks = Default::default();
     let evaluated = crate::decide_run(crate::RunDecisionRequest {
         rows,
-        models: Ok(&tree),
+        model: Ok(&model),
         contract_gap: false,
         named_checks: &named_checks,
         test_scope: None,
     })
     .map_err(|gap| format!("{gap:?}"))?;
-    let (rows, run) = evaluated.into_parts();
-    check_execution_outcome(&rows, &run);
+    check_execution_outcome(evaluated.rows(), evaluated.run());
     Ok(())
 }
 
@@ -238,7 +236,7 @@ fn check_execution_outcome(rows: &crate::run::RunRows<'_>, run: &crate::run::Run
         "{:?}",
         run.scope_holds().0
     );
-    assert_eq!(run.observation(), crate::Conformity::Unknown);
+    assert!(matches!(run.scope(), crate::RunScope::Open(_)));
     assert_eq!(run.status(), crate::Conformity::Fail);
     let outcomes = &rows.rules[0].1;
     let requires = outcomes

@@ -9,7 +9,7 @@
 //! (`open_decision_summary`). A pair is decided only by a whole-package module rule whose source
 //! and target each name a package of exactly one component label (`component_pair`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use archkeel_contract::{Component, ForbiddenDependency, Rule, SelectorMatch, TargetKind};
 use archkeel_model::{in_scope, Model};
@@ -23,24 +23,23 @@ pub(crate) type Finding = (archkeel_facts::reason::GapKind, String, String);
 /// The component that a whole-scope selector names: the one component whose claimed modules are
 /// exactly the scanned modules below the selector. A directory node claims the modules of its
 /// directory (S5a), so this is the same selection that the rules already use.
-fn component_of<'a>(model: &'a Model, scope: &str) -> Option<&'a Component> {
-    let selected: BTreeSet<&str> = model
-        .graph()
-        .module_rows()
-        .map(|(_, module)| module.name())
+fn component_of<'a>(
+    modules: &[&str],
+    components: &[(&'a Component, BTreeSet<&str>)],
+    scope: &str,
+) -> Option<&'a Component> {
+    let selected: BTreeSet<&str> = modules
+        .iter()
+        .copied()
         .filter(|name| in_scope(name, scope))
         .collect();
     if selected.is_empty() {
         return None;
     }
-    let mut found = model.component_rows().filter(|component| {
-        let claimed: BTreeSet<&str> = component
-            .exact_modules()
-            .iter()
-            .map(|module| module.as_text())
-            .collect();
-        claimed == selected
-    });
+    let mut found = components
+        .iter()
+        .filter(|(_, claimed)| *claimed == selected)
+        .map(|(component, _)| *component);
     let first = found.next()?;
     found.next().is_none().then_some(first)
 }
@@ -54,12 +53,34 @@ fn is_whole(rule: &ForbiddenDependency) -> bool {
 
 /// The pairs that the forbidden rules decide, with repeats, in rule order.
 fn decided(model: &Model, rules: &[Rule]) -> Vec<Pair> {
+    let modules: Vec<&str> = model
+        .graph()
+        .module_rows()
+        .map(|(_, module)| module.name())
+        .collect();
+    let components: Vec<(&Component, BTreeSet<&str>)> = model
+        .component_rows()
+        .map(|component| {
+            let claimed = component
+                .exact_modules()
+                .iter()
+                .map(|module| module.as_text())
+                .collect();
+            (component, claimed)
+        })
+        .collect();
+    let mut resolved: HashMap<&str, Option<&Component>> = HashMap::new();
+    let mut resolve = |scope| {
+        *resolved
+            .entry(scope)
+            .or_insert_with(|| component_of(&modules, &components, scope))
+    };
     rules
         .iter()
         .filter_map(|rule| match rule {
             Rule::ForbiddenDependency(rule) if is_whole(rule) => Some((
-                component_of(model, rule.source().as_text())?,
-                component_of(model, rule.target().as_text())?,
+                resolve(rule.source().as_text())?,
+                resolve(rule.target().as_text())?,
             )),
             _ => None,
         })

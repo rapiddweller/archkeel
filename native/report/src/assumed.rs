@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_eval::RulePremise;
-use archkeel_model::{Applied, ModelTree, PremiseKind};
+use archkeel_model::{Applied, Model, PremiseKind};
 use serde::Serialize;
 
 /// One premise of a PASS rule as the frame writes it: its kind word and its subject.
@@ -86,11 +86,11 @@ impl Premises {
     /// The premises of the PASS rules and the applied trojan horse declarations of the run.
     pub(crate) fn of(
         premises: BTreeMap<String, Vec<Premise>>,
-        models: Option<&ModelTree>,
+        model: Option<&Model>,
         fail_from_declared_reach: BTreeMap<String, Vec<String>>,
         findings: BTreeMap<&'static str, String>,
     ) -> Self {
-        let trojan_horse_reach = once(rows(models));
+        let trojan_horse_reach = once(model.map(rows).unwrap_or_default());
         let notes: Vec<Note> = findings
             .into_iter()
             .map(|(code, text)| Note { code, text })
@@ -141,10 +141,15 @@ fn is_zero(count: &usize) -> bool {
     *count == 0
 }
 
-/// The applied declarations of the run, in contract order; none without models.
-fn rows(models: Option<&ModelTree>) -> Vec<TrojanHorseRow> {
-    let applied = models.map(|models| models.root().graph().trojan_horses().applied());
-    applied.into_iter().flatten().map(row).collect()
+/// The applied declarations of the run, in contract order.
+fn rows(model: &Model) -> Vec<TrojanHorseRow> {
+    model
+        .graph()
+        .trojan_horses()
+        .applied()
+        .iter()
+        .map(row)
+        .collect()
 }
 
 /// One row for each declaration: a declaration with a `count` applies to several trojan horses.

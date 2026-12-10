@@ -23,7 +23,7 @@ use crate::decode::{decode, hex, ReplyBytes, INFLATE_LIMIT};
 use crate::engine::{Answer, Engine};
 use crate::ingest::ReplyState;
 use crate::request::{self, Request};
-use archkeel_report::Named;
+use crate::rules::CoreInputs;
 #[path = "collection_frame.rs"]
 mod collection_frame;
 #[path = "frame_parts.rs"]
@@ -379,19 +379,18 @@ fn producer(collector_argv: Option<&Vec<String>>) -> Producer {
 /// contract, and a UML target has its UNKNOWN row (AD-470). A refused or absent reply gives no
 /// model, so the report writes no PASS. The report adds the gaps of the model and writes the
 /// status (AD-388).
-fn named(contract: &ContractState, engine: &Engine, path: &str) -> Named {
-    let whole = match contract {
+fn named(contract: &ContractState, engine: &Engine, path: &str) -> CoreInputs {
+    let contract = match contract {
         ContractState::Parsed(_) => None,
         ContractState::Refused(message) => Some((
-            archkeel_facts::reason::GapKind::ContractRefused,
             format!("refused: {message}"),
+            archkeel_facts::reason::GapKind::ContractRefused,
         )),
     };
-    Named {
-        contract_kind: whole.as_ref().map(|(kind, _)| *kind),
-        contract: whole.map(|(_, text)| text),
+    CoreInputs {
+        contract,
         uml: crate::contract::uml_row(engine.usable(), path),
-        ..Named::default()
+        ..CoreInputs::default()
     }
 }
 

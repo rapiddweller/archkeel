@@ -6,7 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use archkeel_eval::RunScope;
 use archkeel_model::{Cause, CoverageGap, Reason};
 use serde::Serialize;
 

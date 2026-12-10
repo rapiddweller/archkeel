@@ -70,13 +70,22 @@ fn a_site_that_moved_to_another_function_is_a_named_gap_that_lists_the_sites() {
 
 #[test]
 fn an_ambiguous_legacy_scope_needs_an_exact_line() {
-    let stale_hint = declared("D-EVAL", json!({"scope": "Calc.run", "line": 50}), &[]);
-    let found = run_with(vec![stale_hint], calc_sites(&[7, 9]));
+    // Without a line hint, an ambiguous legacy scope reports Ambiguous(2).
+    let no_line = declared("D-EVAL", json!({"scope": "Calc.run"}), &[]);
+    let found = run_with(vec![no_line], calc_sites(&[7, 9]));
     assert!(found.applied.is_empty());
     assert_eq!(
         found.problems,
         [("D-EVAL".to_owned(), TrojanHorseProblem::Ambiguous(2))]
     );
+    // A line hint that matches zero sites in the scope is Unmatched rather than Ambiguous.
+    let stale_hint = declared("D-EVAL", json!({"scope": "Calc.run", "line": 50}), &[]);
+    let found = run_with(vec![stale_hint], calc_sites(&[7, 9]));
+    assert!(found.applied.is_empty());
+    assert!(matches!(
+        found.problems.as_slice(),
+        [(id, TrojanHorseProblem::Unmatched(_))] if id == "D-EVAL"
+    ));
     // The line picks one of them.
     let by_line = declared("D-EVAL", json!({"scope": "Calc.run", "line": 9}), &[]);
     assert_eq!(

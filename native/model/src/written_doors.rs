@@ -4,7 +4,7 @@
 
 //! The same compiler identities feed both written-site door rules.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use archkeel_contract::Component;
 use archkeel_facts::door::{Binding, UnresolvedCause, Use};
@@ -12,8 +12,7 @@ use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
 use crate::imports::{Import, OwnedImport};
-use crate::model::Model;
-use crate::ownership::owner_of_table;
+use crate::model::{owner_of, Model};
 
 /// An owned compiler site with the binding evidence for its route.
 pub struct WrittenCrossing<'m> {
@@ -72,12 +71,7 @@ impl DoorInventory {
         model: &'m Model,
     ) -> impl Iterator<Item = WrittenCrossing<'m>> {
         let components = model.components();
-        let mut owners = BTreeMap::new();
-        let mut owner = move |module: &'m str| {
-            *owners
-                .entry(module)
-                .or_insert_with(|| owner_of_table(components, module))
-        };
+        let mut owner = move |module: &'m str| owner_of(model, module);
         self.configurations()
             .flat_map(|(bound, sites)| {
                 sites.flat_map(move |(used, imports)| {
@@ -101,14 +95,13 @@ impl DoorInventory {
 
     /// At least one local written site lacks a unique component at one end.
     pub fn missing_owner(&self, model: &Model) -> bool {
-        let components = model.components();
         let mut imports = self
             .sites()
             .filter(|(used, _)| !matches!(used, Use::External { .. }))
             .flat_map(|(_, imports)| imports);
         imports.any(|import| {
-            owner_of_table(components, import.source_module()).is_none()
-                || owner_of_table(components, import.target_module()).is_none()
+            owner_of(model, import.source_module()).is_none()
+                || owner_of(model, import.target_module()).is_none()
         })
     }
 
@@ -130,7 +123,7 @@ impl DoorInventory {
             if !seen.insert(import.id()) {
                 return None;
             }
-            let component = components.get(owner_of_table(components, module)?)?;
+            let component = components.get(owner_of(model, module)?)?;
             Some((import, component, name.as_str()))
         })
     }

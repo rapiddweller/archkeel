@@ -24,6 +24,11 @@ fn stable_id_matches_python_stable_id() {
     );
     // stable_id("X")
     assert_eq!(stable_id("X", &[]), "X-e3b0c44298fc1c14");
+    assert_eq!(
+        stable_key(&[Part::Text("reason"), Part::Text("EVD-x"), Part::Text("mod")]),
+        0xdb1f_7d91_ae30_7acd
+    );
+    assert_eq!(stable_key(&[]), 0xe3b0_c442_98fc_1c14);
 }
 
 #[test]

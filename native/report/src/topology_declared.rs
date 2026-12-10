@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::{head_of, Rule};
-use archkeel_model::{Model, ModelTree};
+use archkeel_model::Model;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -56,33 +56,31 @@ pub(crate) struct LayerOrder {
 
 /// Each declared pair of the tree, by component id, with its rationale and its ports. A label is
 /// local to its contract.
-pub(crate) fn pairs(models: &ModelTree) -> BTreeMap<(String, String), Declared> {
+pub(crate) fn pairs(model: &Model) -> BTreeMap<(String, String), Declared> {
     let mut pairs = BTreeMap::new();
-    for model in models.models() {
-        for component in Model::component_rows(model) {
-            let targets = component.requires().iter().flatten().filter_map(|entry| {
-                let id = model.component(entry.component().as_text())?;
-                Some((Model::component_by_id(model, id)?, entry))
-            });
-            pairs.extend(targets.map(|(target, entry)| {
-                let declared = Declared {
-                    rationale: entry.rationale().clone(),
-                    contract_digest: model.contract().digest().as_text().to_owned(),
-                    through: entry
-                        .through()
-                        .iter()
-                        .map(|s| s.as_text().to_owned())
-                        .collect(),
-                    granted_operations: entry.granted_operations().clone(),
-                    type_bindings: entry.type_bindings().clone(),
-                };
-                let key = (
-                    component.id().as_text().to_owned(),
-                    target.id().as_text().to_owned(),
-                );
-                (key, declared)
-            }));
-        }
+    for component in Model::component_rows(model) {
+        let targets = component.requires().iter().flatten().filter_map(|entry| {
+            let id = model.component(entry.component().as_text())?;
+            Some((Model::component_by_id(model, id)?, entry))
+        });
+        pairs.extend(targets.map(|(target, entry)| {
+            let declared = Declared {
+                rationale: entry.rationale().clone(),
+                contract_digest: model.contract().digest().as_text().to_owned(),
+                through: entry
+                    .through()
+                    .iter()
+                    .map(|s| s.as_text().to_owned())
+                    .collect(),
+                granted_operations: entry.granted_operations().clone(),
+                type_bindings: entry.type_bindings().clone(),
+            };
+            let key = (
+                component.id().as_text().to_owned(),
+                target.id().as_text().to_owned(),
+            );
+            (key, declared)
+        }));
     }
     pairs
 }
@@ -110,18 +108,13 @@ pub(crate) fn requires(
         .collect()
 }
 
-/// The layers of each `layer_order` rule of the tree, in contract order.
-pub(crate) fn layers(models: &ModelTree) -> Vec<LayerOrder> {
-    models
-        .models()
-        .flat_map(|model| {
-            model
-                .contract()
-                .rules()
-                .iter()
-                .map(move |rule| (model, rule))
-        })
-        .filter_map(|(model, rule)| match rule {
+/// The layers of each `layer_order` rule of the model, in contract order.
+pub(crate) fn layers(model: &Model) -> Vec<LayerOrder> {
+    model
+        .contract()
+        .rules()
+        .iter()
+        .filter_map(|rule| match rule {
             Rule::LayerOrder(order) => Some(LayerOrder {
                 rule: head_of(rule).id().as_text().to_owned(),
                 contract_digest: model.contract().digest().as_text().to_owned(),

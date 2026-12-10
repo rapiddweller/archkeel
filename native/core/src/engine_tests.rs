@@ -13,21 +13,21 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::testing::{shop_rule, shop_with};
 use archkeel_model::{Input, Reason, Settings, Unsupported};
-use archkeel_report::Section;
-use archkeel_report::{Named, RuleReasons};
+use archkeel_report::{RuleReasons, Section};
 
 use super::{Answer, Engine};
 use crate::contract::ContractState;
 use crate::ingest::ReplyState;
 use crate::request::Request;
+use crate::rules::CoreInputs;
 
 const LIMIT: u64 = 1 << 30;
 
 /// The frame of the ruling of the engine, and the reason of each rule without a decision (`*`
 /// for one reason of the whole contract).
-pub(crate) fn ruled(engine: &mut Engine, named: Named) -> (Value, BTreeMap<String, String>) {
+pub(crate) fn ruled(engine: &mut Engine, inputs: CoreInputs) -> (Value, BTreeMap<String, String>) {
     let ruling = engine
-        .rule(named, Default::default(), false, &[])
+        .rule(inputs, Default::default(), false, &[])
         .expect("a consistent ruling")
         .ruling;
     let reasons = match ruling.unsupported() {
@@ -42,7 +42,7 @@ pub(crate) fn ruled(engine: &mut Engine, named: Named) -> (Value, BTreeMap<Strin
 
 fn run_sections(engine: &mut Engine, sections: &[Section]) -> crate::rules::Ruled {
     engine
-        .rule(Named::default(), Default::default(), false, sections)
+        .rule(CoreInputs::default(), Default::default(), false, sections)
         .expect("a consistent ruling")
 }
 
@@ -270,7 +270,7 @@ fn the_engine_reads_the_rules_of_a_structural_contract() {
     };
     assert_eq!(rules.len(), native_rule_count());
     assert!(rules.contains_key("NATIVE-REQUIRES-COMPLETE"));
-    let (frame, reasons) = ruled(&mut engine, Named::default());
+    let (frame, reasons) = ruled(&mut engine, CoreInputs::default());
     assert_eq!(frame["rules"], json!({}));
     assert_eq!(frame["status"], "UNKNOWN");
     assert_eq!(reasons.len(), native_rule_count());
@@ -290,7 +290,7 @@ fn a_contract_without_rules_is_unknown_and_names_the_contract() {
     let contract = shop_nodes(|nodes| nodes[0].1["rules"] = json!([]));
     let _ = engine.answer(Request::Contract(contract));
     let _ = ingest(&mut engine);
-    let (frame, reasons) = ruled(&mut engine, Named::default());
+    let (frame, reasons) = ruled(&mut engine, CoreInputs::default());
     assert_eq!(frame["status"], "UNKNOWN");
     assert_eq!(frame["rules"], json!({}));
     assert_eq!(reasons["*"], "unsupported: contract has no decided rule");

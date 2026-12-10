@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use archkeel_facts::data::GapData;
+use archkeel_facts::identity::{stable_key, Part};
 use archkeel_facts::ids::{EvidenceId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
@@ -68,8 +69,7 @@ impl CompactNamedSite {
 
 /// Sort key matching `UNKNOWN-<16 hex>` lexicographical order without holding all `Record`s.
 pub(super) fn unknown_id_key(reason: &str, evidence: &str, source: &str) -> u64 {
-    let (id, _) = Record::unknown_gap(reason, Some(evidence), source, GapFact::collection("", ""));
-    u64::from_str_radix(id.strip_prefix("UNKNOWN-").unwrap_or(""), 16).unwrap_or(0)
+    stable_key(&[Part::Text(reason), Part::Text(evidence), Part::Text(source)])
 }
 
 fn compact_gap_record(

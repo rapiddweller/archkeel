@@ -186,9 +186,11 @@ pub(crate) fn siblings(id: &str, rule: &SiblingIsolation, model: &Model) -> Vec<
 pub(crate) fn requires(
     id: &str,
     rule: &CompleteRequires,
+    full_rule: &archkeel_contract::Rule,
     model: &Model,
-) -> (Vec<Violation>, Vec<Reason>) {
+) -> (Vec<Violation>, Vec<Reason>, Vec<Reason>) {
     let crossings = crate::requires::crossings(model, rule);
+    let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
     let mut publication = false;
     let mut undecided = 0;
     for crossing in crossings
@@ -225,7 +227,7 @@ pub(crate) fn requires(
         })
         .collect();
     crate::requires::check_grants(id, model, &crossings, &mut violations, &mut holds);
-    (sorted(violations), holds)
+    (sorted(violations), holds, written_holds)
 }
 
 /// The violations of a `layer_order` rule: each first `requires` entry of a selected source that

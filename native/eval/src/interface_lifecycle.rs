@@ -26,7 +26,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{withheld_cause, withheld_hops, Graph, Import, Model, ModelTree};
+use archkeel_model::{owner_of, withheld_cause, withheld_hops, Graph, Import, Model};
 
 use crate::crossing::published_path;
 use crate::published::named_route;
@@ -51,13 +51,12 @@ const IMPORT_SEEN: (&str, &str) = (
 type Row = ((GapKind, String, String, String), Option<&'static str>);
 
 /// The findings of the contract in the order of its components.
-pub(crate) fn interface_lifecycle(tree: &ModelTree) -> Vec<Row> {
-    let model = tree.root();
-    let uses = uses(model);
-    let written = written_uses(model);
+pub(crate) fn interface_lifecycle(model: &Model) -> Vec<Row> {
     let scanned: HashSet<&str> = Graph::module_rows(model.graph())
         .map(|(_, module)| module.name())
         .collect();
+    let uses = uses(model, &scanned);
+    let written = written_uses(model, &scanned);
     let root = "/components";
     let mut found = Vec::new();
     for (position, component) in model.contract().components().iter().enumerate() {
@@ -116,32 +115,32 @@ pub(crate) fn interface_lifecycle(tree: &ModelTree) -> Vec<Row> {
     found
 }
 
-fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
+fn written_uses(model: &Model, scanned: &HashSet<&str>) -> HashMap<String, Vec<(String, String)>> {
     let mut found: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut operations: HashMap<&str, HashSet<(String, String, String)>> = HashMap::new();
     for (import, binding, facade, operation) in model.graph().written_named_uses() {
-        let Some(from) = owner_name(model, import.source_module()) else {
+        let Some(from) = owner_name(model, scanned, import.source_module()) else {
             continue;
         };
-        let Some(to) = owner_name(model, &binding.module) else {
+        let Some(to) = owner_name(model, scanned, &binding.module) else {
             continue;
         };
-        let target = owner_name(model, import.target_module());
+        let target = owner_name(model, scanned, import.target_module());
         let reaches = from != to
-            && target.as_ref().is_some_and(|target| *target != from)
-            && (target.as_ref() == Some(&to) || facade == Some(&binding.module));
+            && target.is_some_and(|target| target != from)
+            && (target == Some(to) || facade == Some(&binding.module));
         if !reaches {
             continue;
         }
         if !operation {
             found
-                .entry(to)
+                .entry(to.to_owned())
                 .or_default()
                 .push((binding.module.clone(), binding.name.clone()));
             continue;
         }
         if model
-            .component(&to)
+            .component(to)
             .and_then(|id| model.component_by_id(id))
             .is_some_and(|provider| {
                 published_path(
@@ -154,7 +153,7 @@ fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
             })
         {
             operations.entry(import.id()).or_default().insert((
-                to,
+                to.to_owned(),
                 binding.module.clone(),
                 binding.name.clone(),
             ));
@@ -265,22 +264,21 @@ fn import_seen(claim: &str, seen: &[&&Import]) -> String {
 }
 
 /// The imports that reach each component of the model, by component label.
-fn uses(model: &Model) -> HashMap<String, Vec<&Import>> {
-    let owner_of = |module: &str, of: &Model| owner_name(of, module);
+fn uses<'m>(model: &'m Model, scanned: &HashSet<&str>) -> HashMap<String, Vec<&'m Import>> {
     let mut found: HashMap<String, Vec<&Import>> = HashMap::new();
     for import in model.graph().imports() {
         let (source, target) = (import.source_module(), import.target_module());
         {
-            let Some(from) = owner_of(source, model) else {
+            let Some(from) = owner_name(model, scanned, source) else {
                 continue;
             };
-            let owners: Vec<String> = match owner_of(target, model) {
+            let owners: Vec<&str> = match owner_name(model, scanned, target) {
                 Some(to) => vec![to],
                 None => {
-                    let mut owners: Vec<String> = import
+                    let mut owners: Vec<&str> = import
                         .reexport_chain()
                         .iter()
-                        .filter_map(|hop| owner_of(hop.rsplit_once('.')?.0, model))
+                        .filter_map(|hop| owner_name(model, scanned, hop.rsplit_once('.')?.0))
                         .collect();
                     owners.sort();
                     owners.dedup();
@@ -289,20 +287,22 @@ fn uses(model: &Model) -> HashMap<String, Vec<&Import>> {
             };
             // AD-622: an import from another crate of the same component is a use of a public
             // entry: the library publishes it for that crate (a binary target, AD-608).
-            let crossing = |to: &String| *to != from || import.other_crate();
+            let crossing = |to: &&str| *to != from || import.other_crate();
             for to in owners.into_iter().filter(crossing) {
-                found.entry(to).or_default().push(import);
+                found.entry(to.to_owned()).or_default().push(import);
             }
         }
     }
     found
 }
 
-/// The label of the component that owns a module of the model.
-fn owner_name(model: &Model, module: &str) -> Option<String> {
-    let (id, _) = Graph::module_rows(model.graph()).find(|(_, m)| m.name() == module)?;
-    let owner = model.owner(id)?;
-    Some(model.component_by_id(owner)?.label().as_text().to_owned())
+/// The label of the component that owns a scanned module of the model.
+fn owner_name<'m>(model: &'m Model, scanned: &HashSet<&str>, module: &str) -> Option<&'m str> {
+    if !scanned.contains(module) {
+        return None;
+    }
+    let owner = owner_of(model, module)?;
+    Some(model.component_by_id(owner)?.label().as_text())
 }
 
 /// `_entry_used`: a name of the route reaches the entry, or the import names the entry's module

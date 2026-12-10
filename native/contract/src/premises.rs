@@ -35,11 +35,15 @@ pub enum PremiseName {
 }
 
 /// Each premise name, in the order of the frame.
-pub const PREMISE_NAMES: [PremiseName; 3] = [
+pub(crate) const PREMISE_NAMES_INTERNAL: [PremiseName; 3] = [
     PremiseName::StandardLibraryUnchanged,
     PremiseName::UserCodeOutsideProduct,
     PremiseName::StaticPagesServedFromTheirDirectory,
 ];
+
+/// Each premise name, in the order of the frame.
+#[cfg(any(test, feature = "test-support"))]
+pub const PREMISE_NAMES: [PremiseName; 3] = PREMISE_NAMES_INTERNAL;
 
 /// The word of a premise in the contract and in the frame.
 pub fn premise_word(name: PremiseName) -> &'static str {
@@ -70,7 +74,7 @@ pub fn assumption_words(name: PremiseName) -> &'static str {
 }
 
 fn premise_of(text: &str) -> Option<PremiseName> {
-    PREMISE_NAMES
+    PREMISE_NAMES_INTERNAL
         .into_iter()
         .find(|name| premise_word(*name) == text)
 }
@@ -123,7 +127,7 @@ fn one(raw: &Json, label: &str) -> Parsed<DeclaredPremise> {
     crate::removed::refuse(crate::removed::Kind::PremiseName, label, |word| {
         text == word
     })?;
-    let known: Vec<&str> = PREMISE_NAMES.map(premise_word).to_vec();
+    let known: Vec<&str> = PREMISE_NAMES_INTERNAL.map(premise_word).to_vec();
     let Some(name) = premise_of(&text) else {
         return Err(invalid(format!(
             "{label}.name {text:?} names no premise that the core knows ({})",

@@ -318,7 +318,7 @@ record!(
     /// Presence of the optional dependency rule fields.
     DependencyPresence {
         /// The target symbol field presence.
-        target_symbol: crate::FieldPresence,
+        target_symbol: crate::node::FieldPresence,
         /// The source symbol flag was written.
         source_symbol_only: bool,
         /// The allowed source list was written.
@@ -416,13 +416,13 @@ record!(
         level: CycleLevel,
         /// The presence of the source level field.
         #[serde(skip)]
-        level_presence: crate::FieldPresence,
+        level_presence: crate::node::FieldPresence,
         /// The components that the rule names.
         #[serde(skip_serializing_if = "Option::is_none")]
         components: Option<Vec<ComponentLabel>>,
         /// The presence of the source component list.
         #[serde(skip)]
-        components_presence: crate::FieldPresence,
+        components_presence: crate::node::FieldPresence,
     }
 );
 

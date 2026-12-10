@@ -10,13 +10,13 @@ use std::time::Duration;
 
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, Input, JoinRefusal, ModelTree, Needs, Reason, Settings};
+use archkeel_model::{Cause, Graph, Input, JoinRefusal, Model, Needs, Reason, Settings};
 use archkeel_store::Ingested;
 
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
 use crate::request::Request;
-use archkeel_report::{Named, Ruling, Section};
+use archkeel_report::{Ruling, Section};
 
 /// The answer to one request.
 #[derive(Debug)]
@@ -51,7 +51,7 @@ pub(crate) struct Engine {
 /// What the inputs of a run derive: the model, or only its reply part, or neither, with the
 /// reason of each missing part.
 enum Derived {
-    Model(Box<ModelTree>),
+    Model(Box<Model>),
     Graph(Box<Graph>, Reason),
     Neither { graph: Reason, model: Reason },
 }
@@ -60,16 +60,16 @@ impl Derived {
     /// The reply part of the model, or the reason that the run has none.
     fn graph(&self) -> Result<&Graph, Reason> {
         match self {
-            Derived::Model(models) => Ok(models.root().graph()),
+            Derived::Model(model) => Ok(model.graph()),
             Derived::Graph(graph, _) => Ok(graph.as_ref()),
             Derived::Neither { graph, .. } => Err(graph.clone()),
         }
     }
 
-    /// The model of each contract of the tree (AD-385), or the reason that the run has none.
-    fn models(&self) -> Result<&ModelTree, Reason> {
+    /// The model of the contract (AD-385), or the reason that the run has none.
+    fn models(&self) -> Result<&Model, Reason> {
         match self {
-            Derived::Model(models) => Ok(models),
+            Derived::Model(model) => Ok(model),
             Derived::Graph(_, model) | Derived::Neither { model, .. } => Err(model.clone()),
         }
     }
@@ -134,7 +134,7 @@ impl Engine {
     /// The ruling and section rows from one evaluation of the model.
     pub(crate) fn rule(
         &mut self,
-        mut named: Named,
+        mut inputs: crate::rules::CoreInputs,
         holds: crate::rules::Holds,
         keep_links: bool,
         sections: &[Section],
@@ -142,26 +142,25 @@ impl Engine {
         let (contract, derived) = self.derived();
         let models = derived.models();
         let core = crate::rules::named(contract, models.clone());
-        named.rules.extend(core.rules);
+        inputs.rules.extend(core.rules);
         if let Some(reason) = models.as_ref().err().filter(|reason| {
-            named.rules.is_empty()
+            inputs.rules.is_empty()
                 && matches!(
                     reason,
                     Reason::NotComplete(Cause::InputHold(GapKind::ProducerNotVerified, _))
                 )
         }) {
-            named.rules.insert("producer".to_owned(), reason.clone());
+            inputs.rules.insert("producer".to_owned(), reason.clone());
         }
-        named.notes.extend(core.notes);
-        named.hold = named.hold.or(core.hold);
-        if named.contract.is_none() {
-            named.contract = core.contract;
-            named.contract_kind = core.contract_kind;
+        inputs.notes.extend(core.notes);
+        inputs.hold = inputs.hold.or(core.hold);
+        if inputs.contract.is_none() {
+            inputs.contract = core.contract;
         }
         crate::rules::ruling(
             models.as_ref().map(|models| *models),
             derived.graph(),
-            named,
+            inputs,
             holds,
             keep_links,
             sections,
@@ -270,14 +269,14 @@ impl Engine {
         (contract, derived)
     }
 
-    /// The usable contract and the models of the run, derived one time (AD-466).
-    pub(crate) fn inputs(&mut self) -> (Option<&Usable>, Result<&ModelTree, Reason>) {
+    /// The usable contract and the model of the run, derived one time (AD-466).
+    pub(crate) fn inputs(&mut self) -> (Option<&Usable>, Result<&Model, Reason>) {
         self.derived();
         (self.contract.as_ref(), self.models())
     }
 
-    /// Read the models already derived for this run.
-    pub(crate) fn models(&self) -> Result<&ModelTree, Reason> {
+    /// Read the model already derived for this run.
+    pub(crate) fn models(&self) -> Result<&Model, Reason> {
         let missing = Reason::MissingInput(Input::Contract);
         self.derived.as_ref().map_or(Err(missing), Derived::models)
     }
@@ -370,7 +369,7 @@ fn derive_model(
         return (derived, join_time);
     };
     let models = |graph: Graph| {
-        ModelTree::of_directories(contract, graph, archkeel_eval::static_serving(contract))
+        Model::of_directories(contract, graph, archkeel_eval::static_serving(contract))
     };
     let derived = match graph.map(models) {
         Ok(Ok(models)) => Derived::Model(Box::new(models)),

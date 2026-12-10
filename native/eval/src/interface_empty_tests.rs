@@ -21,6 +21,7 @@ enum EmptyCase {
     CompleteZero,
     UnparsedFile,
     UnreadMacroPublic,
+    LeakedPubItem,
 }
 
 fn eval_empty_interface(case: EmptyCase) -> Vec<crate::Outcome> {
@@ -51,31 +52,35 @@ fn eval_empty_interface(case: EmptyCase) -> Vec<crate::Outcome> {
                 "native.internal",
             );
         }
-        EmptyCase::UnreadMacroPublic => {
+        EmptyCase::UnreadMacroPublic | EmptyCase::LeakedPubItem => {
+            let is_macro = matches!(case, EmptyCase::UnreadMacroPublic);
+            let name = if is_macro { "$fn" } else { "leaked_op" };
             let mut fn_data = CallableData::declared(
                 Declared {
                     module: ModuleName::new("native.internal"),
                     package: PackageName::new("native"),
-                    name: "$fn".to_owned(),
-                    qualified_name: "native.internal.$fn".to_owned(),
+                    name: name.to_owned(),
+                    qualified_name: format!("native.internal.{name}"),
                     parent: None,
                     lexical_parent_id: None,
                     unique: true,
                     visibility: VisibilityDetail {
-                        basis: "macro_call".to_owned(),
+                        basis: if is_macro { "macro_call" } else { "declared" }.to_owned(),
                         kind: "public".to_owned(),
-                        spelling: "gen!".to_owned(),
+                        spelling: if is_macro { "gen!" } else { "pub" }.to_owned(),
                     },
                 },
                 None,
             );
-            fn_data.signature_complete = Some(false);
+            if is_macro {
+                fn_data.signature_complete = Some(false);
+            }
             let rec = Record {
-                id: FactId::new("SYM-macro-1"),
+                id: FactId::new(if is_macro { "SYM-macro-1" } else { "SYM-1" }),
                 evidence_class: archkeel_facts::vocab::EvidenceClass::Fact,
                 area: archkeel_facts::vocab::Area::Source,
-                title: "macro pub".to_owned(),
-                subjects: vec!["native.internal.$fn".to_owned()],
+                title: if is_macro { "macro pub" } else { "leaked pub" }.to_owned(),
+                subjects: vec![format!("native.internal.{name}")],
                 evidence_ids: vec![EvidenceId::new("EVD-FILE-lib")],
                 fact_ids: Vec::new(),
                 data: SymbolFact::Function(fn_data),
@@ -122,4 +127,18 @@ fn empty_public_interface_passes_with_complete_zero_symbols_and_unknown_when_mis
 
     let unread_macro = eval_empty_interface(EmptyCase::UnreadMacroPublic);
     assert_eq!(verdict(&unread_macro, "BOUNDARY").0, "UNKNOWN");
+
+    let leaked = eval_empty_interface(EmptyCase::LeakedPubItem);
+    assert_eq!(verdict(&leaked, "BOUNDARY").0, "FAIL");
+    let leaked_names: Vec<String> = leaked
+        .iter()
+        .flat_map(|o| o.violations())
+        .filter_map(|v| match v {
+            crate::Violation::Publication(p) => {
+                Some(format!("{}:{}", p.cited.source_module, p.name))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(leaked_names, ["native.internal:leaked_op"]);
 }

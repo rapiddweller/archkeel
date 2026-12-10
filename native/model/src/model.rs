@@ -4,21 +4,42 @@
 
 //! The model of one run: what the contract and the reply give, derived once.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use archkeel_contract::{Component, Contract};
-use archkeel_facts::envelope::ExcludedSource;
+use archkeel_facts::envelope::{ExcludedSource, Facts, Target};
 
 use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
-use crate::imports::OwnedImport;
+use crate::imports::{Import, OwnedImport, Resolved};
 use crate::ownership;
 use crate::page_boundary::PageBoundary;
 use crate::pair_gaps::{self, PairGap};
 use crate::reason::{Reason, Unsupported};
 use crate::settings::Producer;
+
+/// Observed local imports between two owned components, before publication limits.
+pub struct ComponentRelationship<'a> {
+    /// The source component ID.
+    pub source: &'a str,
+    /// The target component ID.
+    pub target: &'a str,
+    /// The original imports, including all configuration evidence.
+    pub imports: Vec<&'a Import>,
+}
+
+impl ComponentRelationship<'_> {
+    /// The number of distinct import or written-site IDs.
+    pub fn count(&self) -> usize {
+        self.imports
+            .iter()
+            .map(|import| import.id())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    }
+}
 
 /// The model of one contract of a run: the contract, the reply part (`Graph`), the components,
 /// the owner of each module and the state of the scope (made one time, slice S4).
@@ -27,6 +48,7 @@ pub struct Model {
     contract: Contract,
     components: Table<ComponentId, Component>,
     owners: HashMap<ModuleId, ComponentId>,
+    module_owners: HashMap<String, ComponentId>,
     graph: Arc<Graph>,
     pairs: Vec<PairGap>,
     pub(crate) page_boundary: PageBoundary,
@@ -38,22 +60,21 @@ static SERIALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new
 
 /// The one component of `model` that claims a module name, or `None` when zero or many claim it.
 pub fn owner_of(model: &Model, module: &str) -> Option<ComponentId> {
-    ownership::owner_of_table(model.components(), module)
+    model.owner_of_name(module)
 }
 
 impl Model {
+    /// O(1) ownership lookup by module name from prebuilt component index.
+    pub(crate) fn owner_of_name(&self, module: &str) -> Option<ComponentId> {
+        self.module_owners.get(module).copied()
+    }
+
     /// Observed imports between uniquely owned components, in the selected source domain.
     pub fn observed_crossings<'m>(&'m self) -> impl Iterator<Item = OwnedImport<'m>> {
-        let mut owners = HashMap::new();
-        let mut owner = move |name: &'m str| {
-            *owners
-                .entry(name)
-                .or_insert_with(|| ownership::owner_of_table(self.components(), name))
-        };
         self.graph().imports().iter().filter_map(move |import| {
             let (from, to) = (
-                owner(import.source_module())?,
-                owner(import.target_module())?,
+                self.owner_of_name(import.source_module())?,
+                self.owner_of_name(import.target_module())?,
             );
             (from != to).then_some(OwnedImport {
                 import,
@@ -109,7 +130,8 @@ impl Model {
         static_serving: Option<&str>,
     ) -> Model {
         let modules = graph.modules();
-        let owners = ownership::owners(&components, modules.iter());
+        let module_owners = ownership::owners_by_name(&components);
+        let owners = ownership::owners(&module_owners, modules.iter());
         // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
         let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
@@ -117,6 +139,7 @@ impl Model {
             contract,
             components,
             owners,
+            module_owners,
             graph,
             pairs,
             page_boundary,
@@ -287,7 +310,7 @@ impl Model {
     }
 
     /// The unique observed module at the window's source, if the evidence names one.
-    pub fn window_source(&self, window: &Window) -> Option<ModuleId> {
+    fn window_source(&self, window: &Window) -> Option<ModuleId> {
         let owner_file = match &window.origin {
             WindowOrigin::IndirectCall { site } => Some(site.owner_file.as_str()),
             _ => window.file.as_deref(),
@@ -363,8 +386,85 @@ impl Model {
                 .is_some_and(|(pa, pb)| pa == pb)
         })
     }
+
+    /// Group observed local imports by the owners of their source and resolved target.
+    pub fn observed_component_relationships<'a>(
+        &'a self,
+        facts: &[&Facts],
+    ) -> Vec<ComponentRelationship<'a>> {
+        let mut modules: Vec<_> = self.graph.module_rows().collect();
+        modules.sort_by(|(_, a), (_, b)| (a.file(), a.name()).cmp(&(b.file(), b.name())));
+        let mut owners = BTreeMap::new();
+        for (id, module) in modules {
+            if let Some(component) = self.owner(id).and_then(|owner| self.component_by_id(owner)) {
+                owners.insert(module.name(), component.id().as_text());
+            }
+        }
+        // The facts of every part: an import is judged by the facts of its own profile (AD-3432).
+        let targets: HashMap<_, _> = facts
+            .iter()
+            .flat_map(|facts| facts.imports.iter())
+            .map(|target| (target.import_id().as_str(), target))
+            .collect();
+        let mut pairs: BTreeMap<(&str, &str), Vec<&Import>> = BTreeMap::new();
+        for import in self
+            .graph
+            .imports()
+            .iter()
+            .filter(|import| !import.declared())
+        {
+            let written = self
+                .graph
+                .analysis_of(import.source_module())
+                .is_some_and(|analysis| analysis.written_sites_required);
+            let target = if written {
+                match import.resolved() {
+                    Resolved::Local => import.target_module(),
+                    Resolved::External(_) | Resolved::Builtin => continue,
+                }
+            } else {
+                match targets.get(import.id()) {
+                    Some(Target::Local { module, .. }) => module.as_str(),
+                    _ => continue,
+                }
+            };
+            if let (Some(&source), Some(&target)) =
+                (owners.get(import.source_module()), owners.get(target))
+            {
+                pairs.entry((source, target)).or_default().push(import);
+            }
+        }
+        pairs
+            .into_iter()
+            .map(|((source, target), imports)| ComponentRelationship {
+                source,
+                target,
+                imports,
+            })
+            .collect()
+    }
+
+    /// Count observed imports for each component pair.
+    pub fn observed_component_relationship_counts<'a>(
+        &'a self,
+        relationships: &[ComponentRelationship<'a>],
+    ) -> BTreeMap<(&'a str, &'a str), usize> {
+        let mut counts = BTreeMap::new();
+        for relationship in relationships {
+            if relationship.source != relationship.target {
+                *counts
+                    .entry((relationship.source, relationship.target))
+                    .or_default() += relationship.count();
+            }
+        }
+        counts
+    }
 }
 
 #[cfg(test)]
 #[path = "model_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod relationship_tests;

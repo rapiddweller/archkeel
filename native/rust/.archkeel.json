@@ -22,7 +22,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features.",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, stable_key, test_features.",
       "through": [
         "public.inventory_written",
         "public.matrix",
@@ -30,6 +30,7 @@
         "public.package_of",
         "public.sha256_hex",
         "public.stable_id",
+        "public.stable_key",
         "public.test_features"
       ],
       "decided_by": "agent"

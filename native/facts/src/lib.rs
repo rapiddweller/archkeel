@@ -47,7 +47,7 @@ pub mod protocol;
 pub mod pyminor;
 pub mod pyrepr;
 pub mod reason;
-pub mod record;
+mod record;
 pub mod request;
 #[cfg(test)]
 mod schema;
@@ -66,6 +66,11 @@ pub const STANDARD_LIBRARY: &str = include_str!("standard_library.txt");
 /// module, one `owner name` pair on each line: the `sdk_libraries` of the Dart profile of release
 /// 4.0.1 (`ir/profiles.py`). A reply names its owner through its standard library key (AD-688).
 pub const SDK_LIBRARIES: &str = include_str!("sdk_libraries.txt");
+/// Parse an `owner name` table (such as `STANDARD_LIBRARY` or `SDK_LIBRARIES`) into `(owner, name)` pairs.
+pub fn owner_table_rows(table: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    table.lines().filter_map(|line| line.split_once(' '))
+}
+
 pub use sections::{
     BindingFact, CallFact, CommonData, ConstructFact, GapFact, ImportFact, IntoSection,
     ReferenceFact, Section, SymbolFact,

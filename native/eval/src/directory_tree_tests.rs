@@ -276,19 +276,11 @@ fn s6a_an_empty_through_permits_nothing() {
 
 fn owner_findings(
     contract: &archkeel_contract::Contract,
-    model: &archkeel_model::ModelTree,
+    model: &archkeel_model::Model,
     owners: crate::Owners,
 ) -> usize {
     let namespaces = ["shop".to_owned()];
-    let rows = crate::contract_hygiene(
-        contract,
-        crate::HygieneScope {
-            namespaces: &namespaces,
-            sdk: &[],
-        },
-        Some(model),
-        owners,
-    );
+    let rows = crate::contract_hygiene(contract, &namespaces, &[], Some(model), owners, &[]);
     rows.findings
         .iter()
         .filter(|(finding, _)| finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner)
@@ -305,7 +297,7 @@ fn the_owner_source_is_typed_a_directory_contract_reads_the_model() {
         shop_settings().with_roots(vec!["src".to_owned()]),
     )
     .expect("graph");
-    let models = archkeel_model::ModelTree::of_directories(&contract, graph, None)
+    let models = archkeel_model::Model::of_directories(&contract, graph, None)
         .map_err(|e| e.1.to_string())
         .expect("models");
     assert_eq!(owner_findings(&contract, &models, crate::Owners::Model), 0);

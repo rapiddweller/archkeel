@@ -33,7 +33,7 @@ fn a_closed_uml_scope_keeps_extra_modules_beside_missing_rust_import_coverage() 
         crate::gap_scope_tests::dropping_settings(),
     )
     .map_err(|why| why.to_string())?;
-    let scope = crate::proof::Scope::of(&model, None);
+    let scope = crate::proof::Scope::of(&model);
     let (outcome, holds, _) = compare(&model, target, None, &scope);
     assert!(
         holds.iter().any(|reason| reason

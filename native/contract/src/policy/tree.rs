@@ -11,7 +11,6 @@ use crate::canonical::canonical_digest;
 use crate::document::Contract;
 use crate::model::{Component, ContractDigest};
 use crate::policy::revision::ContractRevision;
-use crate::rule::Rule;
 
 record!(
     pub(crate),
@@ -80,22 +79,6 @@ record!(
         skipped_node_files: usize,
     }
 );
-
-impl ContractTree {
-    /// The contract of one part of a system: the components that `keep_component` accepts and the rules that
-    /// `keep_rule` accepts. The caller decides which part owns which component and rule; this only cuts.
-    #[must_use]
-    pub fn for_part(
-        &self,
-        keep_component: impl Fn(&Component) -> bool,
-        keep_rule: impl Fn(&Rule) -> bool,
-    ) -> Contract {
-        let mut part = self.comparison.clone();
-        part.components.retain(keep_component);
-        part.rules.retain(keep_rule);
-        part
-    }
-}
 
 /// The deepest directory of a tree: the bound of the Dart collector (lead decision L-24).
 pub(crate) const MAX_DEPTH: usize = 900;

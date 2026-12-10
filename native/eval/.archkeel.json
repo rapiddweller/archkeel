@@ -69,18 +69,32 @@
                 "type": "native-contract.Contract"
               },
               {
-                "name": "scope",
-                "type": "HygieneScope"
+                "name": "namespaces",
+                "type": {
+                  "list": "text"
+                }
               },
               {
-                "name": "tree",
+                "name": "sdk",
                 "type": {
-                  "optional": "native-model.ModelTree"
+                  "list": "text"
+                }
+              },
+              {
+                "name": "model",
+                "type": {
+                  "optional": "native-model.Model"
                 }
               },
               {
                 "name": "owners",
                 "type": "Owners"
+              },
+              {
+                "name": "holds",
+                "type": {
+                  "list": "native-contract.Hold"
+                }
               }
             ],
             "returns": "HygieneRows"
@@ -197,11 +211,6 @@
       "kind": "opaque",
       "name": "Cyclic",
       "binding": "native.archkeel_eval:Cyclic"
-    },
-    {
-      "kind": "opaque",
-      "name": "Decision",
-      "binding": "native.archkeel_eval:Decision"
     },
     {
       "kind": "opaque",
@@ -357,11 +366,6 @@
       "kind": "opaque",
       "name": "RunDecisionRequest",
       "binding": "native.archkeel_eval:RunDecisionRequest"
-    },
-    {
-      "kind": "opaque",
-      "name": "HygieneScope",
-      "binding": "native.archkeel_eval:HygieneScope"
     }
   ],
   "decided_by": "agent",

@@ -81,16 +81,6 @@
     },
     {
       "kind": "opaque",
-      "name": "IndirectReport",
-      "binding": "native.archkeel_report.ruling:IndirectReport"
-    },
-    {
-      "kind": "opaque",
-      "name": "IndirectReport_archkeel_report",
-      "binding": "native.archkeel_report:IndirectReport"
-    },
-    {
-      "kind": "opaque",
       "name": "Named",
       "binding": "native.archkeel_report.ruling:Named"
     },
@@ -111,16 +101,6 @@
     },
     {
       "kind": "opaque",
-      "name": "RulePublication",
-      "binding": "native.archkeel_report.ruling:RulePublication"
-    },
-    {
-      "kind": "opaque",
-      "name": "RulePublication_archkeel_report",
-      "binding": "native.archkeel_report:RulePublication"
-    },
-    {
-      "kind": "opaque",
       "name": "RuleReasons",
       "binding": "native.archkeel_report.ruling:RuleReasons"
     },
@@ -131,11 +111,6 @@
     },
     {
       "kind": "opaque",
-      "name": "RuleVerdict",
-      "binding": "native.archkeel_report.head:RuleVerdict"
-    },
-    {
-      "kind": "opaque",
       "name": "Ruling",
       "binding": "native.archkeel_report.ruling:Ruling"
     },
@@ -143,16 +118,6 @@
       "kind": "opaque",
       "name": "Ruling_archkeel_report",
       "binding": "native.archkeel_report:Ruling"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunScope",
-      "binding": "native.archkeel_report.run_scope:RunScope"
-    },
-    {
-      "kind": "opaque",
-      "name": "RunScope_archkeel_report",
-      "binding": "native.archkeel_report:RunScope"
     },
     {
       "kind": "opaque",

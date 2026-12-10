@@ -112,8 +112,9 @@ pub use model_uml::{
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
-pub use node::FieldPresence;
-pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
+#[cfg(any(test, feature = "test-support"))]
+pub use premises::PREMISE_NAMES;
+pub use premises::{assumption_words, premise_word, PremiseName};
 pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;

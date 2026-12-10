@@ -15,8 +15,8 @@ use archkeel_facts::envelope::{
     Evidence, Input, LimitSupport, Profile, ProfileLimits, Reply, Role, Target,
 };
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::record::Record;
 use archkeel_facts::sections::{GapFact, Section};
+use archkeel_facts::Record;
 use archkeel_model::{Graph, Model, Producer, Settings};
 use serde_json::{json, Value};
 

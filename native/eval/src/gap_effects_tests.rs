@@ -360,7 +360,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
 fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), String> {
     use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
     use archkeel_facts::identity::sha256_hex;
-    use archkeel_model::ModelTree;
+    use archkeel_model::Model;
 
     let linked = crate::tests::reply_or_refusal(|_| {})?;
     let mut reply = linked.reply().clone();
@@ -425,23 +425,20 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             crate::tests::shop_settings().with_door_rules(true),
         )
         .map_err(|why| why.to_string())?;
-        let tree = ModelTree::of_directories(&contract, graph, None)
+        let model = Model::of_directories(&contract, graph, None)
             .map_err(|refused| refused.1.to_string())?;
         let rule = archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule::Standalone;
         let held = archkeel_model::Reason::from(archkeel_model::Cause::Receipt(
             "a separate input was excluded",
         ));
         let rows = crate::evaluate_verification(crate::VerificationRequest {
-            models: Ok(&tree),
+            model: Ok(&model),
             tree_hold: None,
             test_scope: Some(&held),
             uml: None,
             fixed: Some(&rule),
         });
-        let approval = rows
-            .approvals
-            .get(&tree.root().serial())
-            .ok_or("approval decisions")?;
+        let approval = rows.approvals(&model).ok_or("approval decisions")?;
         check_neighbor_and_copies(approval, duplicate);
         let (inventory, _) = rows.builtins.ok_or("window inventory")?;
         assert_eq!(inventory.result.conformity(), crate::Conformity::Fail);

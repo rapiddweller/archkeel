@@ -19,13 +19,9 @@
 //! names its key in its validation block; the store reads no language here.
 
 use archkeel_facts::envelope::validation::library_family;
+use archkeel_facts::owner_table_rows as rows;
 
 const TABLE: &str = archkeel_facts::STANDARD_LIBRARY;
-
-/// The `owner name` rows of a table.
-fn rows(table: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
-    table.lines().filter_map(|line| line.split_once(' '))
-}
 
 /// The SDK libraries that a contract can forbid by name although no scan lists them as a module
 /// (`dart.io`): the pinned rows of the family of `key`. A family without such libraries has none,

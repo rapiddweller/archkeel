@@ -187,13 +187,6 @@ impl Collected {
             self.secondary.insert(rule.to_owned(), reasons.to_vec());
         }
     }
-
-    pub(crate) fn secondary_holds(&self, rule: &str) -> &[Reason] {
-        self.secondary
-            .get(rule)
-            .and_then(|reasons| reasons.get(1..))
-            .unwrap_or_default()
-    }
 }
 
 /// The `explain` part of the frame.

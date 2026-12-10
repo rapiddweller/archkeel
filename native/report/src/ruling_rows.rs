@@ -8,13 +8,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{
-    Decision, Inventory, Outcome, RuleResult, RuntimeLoad, UmlOutcome, UmlResult, WindowApprovals,
+    Inventory, Outcome, RuleResult, RuntimeLoad, UmlOutcome, UmlResult, WindowApprovals,
 };
 use archkeel_model::{Model, Reason, Window};
 
 use crate::{
     build_error::BuildError,
-    head::RuleVerdict,
+    head::Status,
     rule_publication::{
         ComponentAssignment, InventoryCoverage, PatternCoverage, PublishedWindow, RuleWindows,
     },
@@ -31,7 +31,7 @@ pub(super) struct Rows {
     seen: BTreeSet<String>,
     pub(super) declared_rules: BTreeSet<String>,
     pub(super) builtin_checks: BTreeSet<String>,
-    pub(super) rules: BTreeMap<String, (String, RuleVerdict)>,
+    pub(super) rules: BTreeMap<String, (String, Status)>,
     pub(super) explained: BTreeMap<String, String>,
     pub(super) violations: BTreeMap<String, usize>,
     pub(super) details: BTreeMap<String, Vec<ViolationDetail>>,
@@ -39,7 +39,6 @@ pub(super) struct Rows {
     pub(super) causes: BTreeMap<String, Reason>,
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
     pub(super) fail_from_declared_reach: BTreeMap<String, Vec<String>>,
-    pub(super) decisions: Vec<(String, Decision)>,
     pub(super) explain: explain::Collected,
     pub(super) windows: BTreeMap<String, Vec<PublishedWindow>>,
     pub(super) window_inventory: BTreeMap<String, InventoryCoverage>,
@@ -98,7 +97,7 @@ impl Rows {
             return Ok(());
         }
         let verdict = result.conformity();
-        if let Some(reason) = outcome.decision().reason() {
+        if let Some(reason) = result.reason() {
             self.unknown(&id, reason)?;
         }
         let count = outcome.violations().len();
@@ -107,7 +106,7 @@ impl Rows {
             let component = model.component_by_id(model.component(label)?)?;
             Some(component.id().as_text().to_owned())
         };
-        if verdict == RuleVerdict::Fail {
+        if verdict == Status::Fail {
             if !outcome.declared_reach().is_empty() {
                 self.fail_from_declared_reach
                     .insert(id.clone(), outcome.declared_reach().to_vec());
@@ -123,8 +122,7 @@ impl Rows {
             );
         }
         let kind = crate::kind::word(outcome.kind()).to_owned();
-        self.rules.insert(id.clone(), (kind, verdict));
-        self.decisions.push((id, outcome.decision().clone()));
+        self.rules.insert(id, (kind, verdict));
         Ok(())
     }
 
@@ -133,7 +131,7 @@ impl Rows {
         &mut self,
         rule: &FixedRuntimeLoadRule,
         outcome: &RuntimeLoad<'_>,
-    ) -> Result<RuleVerdict, BuildError> {
+    ) -> Result<(), BuildError> {
         let id = rule.id();
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
@@ -152,20 +150,20 @@ impl Rows {
                     .collect(),
             );
         }
-        if let Some(reason) = outcome.decision.reason() {
+        if let Some(reason) = outcome.result.reason() {
             self.unknown(&id, reason)?;
         }
         self.evidence(&id, &outcome.result);
         self.rules
             .insert(id, (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
-        Ok(verdict)
+        Ok(())
     }
 
     pub(super) fn windows_accepted(
         &mut self,
         rule: &FixedRuntimeLoadRule,
         model: Option<(&Model, &WindowApprovals)>,
-        outcome: Inventory,
+        outcome: &Inventory,
     ) -> Result<(), BuildError> {
         let id = rule.windows_id();
         if !self.seen.insert(id.clone()) {
@@ -178,7 +176,7 @@ impl Rows {
             .violations()
             .map(ViolationDetail::unapproved_window)
             .collect();
-        if let (Some((model, approvals)), Some(findings)) = (model, outcome.findings) {
+        if let (Some((model, approvals)), Some(findings)) = (model, outcome.findings.as_ref()) {
             self.window_inventory.insert(
                 id.clone(),
                 InventoryCoverage {
@@ -186,7 +184,7 @@ impl Rows {
                     complete: outcome.complete,
                 },
             );
-            self.window_inventory(&id, model, approvals, findings);
+            self.window_inventory(&id, model, approvals, findings.clone());
             let owners: BTreeMap<_, _> = self.windows[&id]
                 .iter()
                 .filter_map(|window| match &window.component {
@@ -208,7 +206,7 @@ impl Rows {
             self.violations.insert(id.clone(), open.len());
             self.details.insert(id.clone(), open);
         }
-        if let Some(why) = outcome.decision.reason() {
+        if let Some(why) = outcome.result.reason() {
             self.unknown(&id, why)?;
         }
         self.evidence(&id, &outcome.result);
@@ -281,10 +279,11 @@ impl Rows {
     /// The UML row reads the root model. It never enters `decisions` (AD-470, AD-494).
     pub(super) fn uml(
         &mut self,
-        id: String,
-        evaluated: Result<UmlResult, Reason>,
+        id: &str,
+        evaluated: Result<&UmlResult, &Reason>,
         gaps: &mut BTreeMap<String, Reason>,
     ) -> Result<(), BuildError> {
+        let id = id.to_owned();
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
@@ -292,7 +291,7 @@ impl Rows {
         let outcome = match evaluated {
             Ok(outcome) => outcome,
             Err(reason) => {
-                gaps.insert(id, reason);
+                gaps.insert(id, reason.clone());
                 return Ok(());
             }
         };
@@ -314,14 +313,13 @@ impl Rows {
     }
 }
 
-pub(super) fn fits(verdict: RuleVerdict, count: usize, id: &str) -> Result<(), BuildError> {
+pub(super) fn fits(verdict: Status, count: usize, id: &str) -> Result<(), BuildError> {
     match (verdict, count) {
-        (RuleVerdict::Fail, 0) => Err(BuildError::Unexplained(vec![
+        (Status::Fail, 0) => Err(BuildError::Unexplained(vec![
             Unexplained::FailWithoutViolation,
         ])),
-        (RuleVerdict::Fail, _)
-        | (RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Unknown, 0) => Ok(()),
-        (RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Unknown, _) => {
+        (Status::Fail, _) | (Status::Pass | Status::ConditionalPass | Status::Unknown, 0) => Ok(()),
+        (Status::Pass | Status::ConditionalPass | Status::Unknown, _) => {
             Err(BuildError::ReasonMismatch {
                 rule: id.to_owned(),
             })

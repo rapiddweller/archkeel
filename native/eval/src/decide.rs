@@ -8,9 +8,13 @@
 //! gives UNKNOWN, an applicable approval gives CONDITIONAL PASS, and complete evidence gives PASS.
 
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
-use archkeel_model::{Cause, Model, Part, PremiseKind, Reason, UsedPremise};
+#[cfg(test)]
+use archkeel_model::Part;
+use archkeel_model::{Cause, Model, PremiseKind, Reason, UsedPremise};
 
-use crate::verdict::{Decision, Verdict};
+#[cfg(test)]
+use crate::verdict::Decision;
+use crate::verdict::ScopeComplete;
 use crate::violation::{Check, Violation};
 use crate::window_approval::{WindowApprovals, WindowDecision};
 
@@ -39,16 +43,6 @@ pub enum Conformity {
     Fail,
 }
 
-impl From<&Verdict> for Conformity {
-    fn from(verdict: &Verdict) -> Self {
-        match verdict {
-            Verdict::Fail => Self::Fail,
-            Verdict::Unknown => Self::Unknown,
-            Verdict::Pass(_) => Self::Pass,
-        }
-    }
-}
-
 impl Conformity {
     /// The verdict as a person reads it.
     pub fn label(self) -> &'static str {
@@ -68,14 +62,15 @@ impl Conformity {
     }
 
     /// Aggregate the results in the fixed order of AD-2260 rule 9.
-    pub fn fold(parts: impl IntoIterator<Item = Self>) -> Self {
-        parts.into_iter().max().unwrap_or(Self::Pass)
+    pub(crate) fn fold(parts: impl IntoIterator<Item = Self>) -> Option<Self> {
+        parts.into_iter().max()
     }
 }
 
 /// The verdict of a frame row and the evidence it cites.
 pub struct RuleResult {
     conformity: Conformity,
+    proof: Option<ScopeComplete>,
     premises: Vec<RulePremise>,
     windows: Vec<String>,
     holds: Vec<Reason>,
@@ -93,6 +88,17 @@ impl RuleResult {
     pub(crate) fn new(conformity: Conformity) -> Self {
         Self {
             conformity,
+            proof: None,
+            premises: Vec::new(),
+            windows: Vec::new(),
+            holds: Vec::new(),
+        }
+    }
+
+    pub(crate) fn pass(model: &Model, rule: &str) -> Self {
+        Self {
+            conformity: Conformity::Pass,
+            proof: Some(ScopeComplete::for_rule(model, rule)),
             premises: Vec::new(),
             windows: Vec::new(),
             holds: Vec::new(),
@@ -166,6 +172,22 @@ impl RuleResult {
         &self.holds
     }
 
+    /// The primary reason of an UNKNOWN result.
+    pub fn reason(&self) -> Option<&Reason> {
+        (self.conformity == Conformity::Unknown)
+            .then(|| self.holds.first())
+            .flatten()
+    }
+
+    /// True for a PASS or CONDITIONAL PASS of `rule` over `model`.
+    pub fn passes(&self, model: &Model, rule: &str) -> bool {
+        self.can_pass()
+            && self
+                .proof
+                .as_ref()
+                .is_some_and(|proof| proof.covers(model, rule))
+    }
+
     pub(crate) fn add_holds(&mut self, holds: impl IntoIterator<Item = Reason>) {
         for hold in holds {
             if !self.holds.contains(&hold) {
@@ -174,6 +196,7 @@ impl RuleResult {
         }
         if !self.holds.is_empty() && self.can_pass() {
             self.conformity = Conformity::Unknown;
+            self.proof = None;
             self.premises.clear();
         }
     }
@@ -200,8 +223,9 @@ fn unapproved_premise(kind: PremiseKind) -> &'static str {
 pub struct Outcome {
     rule: String,
     kind: RuleKind,
-    decision: Decision,
     result: RuleResult,
+    #[cfg(test)]
+    test_decision: std::cell::OnceCell<Decision>,
     gap: bool,
     violations: Vec<Violation>,
     declared_reach: Vec<String>,
@@ -219,9 +243,23 @@ impl Outcome {
         self.kind
     }
 
-    /// The decision, including the reason of an UNKNOWN.
-    pub fn decision(&self) -> &Decision {
-        &self.decision
+    /// View this rule's verdict and primary hold as a `Decision` for unit tests.
+    #[cfg(test)]
+    pub(crate) fn decision(&self) -> &Decision {
+        self.test_decision
+            .get_or_init(|| match self.result.conformity() {
+                Conformity::Fail => Decision::fail(),
+                Conformity::Unknown => Decision::unknown(
+                    self.result
+                        .reason()
+                        .cloned()
+                        .unwrap_or_else(|| Part::ForeignRule.into()),
+                ),
+                Conformity::Pass | Conformity::ConditionalPass => match &self.result.proof {
+                    Some(proof) => Decision::from_proof(proof.clone()),
+                    None => Decision::unknown(Part::ForeignRule.into()),
+                },
+            })
     }
 
     /// The verdict and its evidence. A named gap is rendered separately.
@@ -231,7 +269,7 @@ impl Outcome {
 
     /// The named gap that takes the place of a rule row.
     pub fn gap(&self) -> Option<&Reason> {
-        self.gap.then(|| self.decision.reason()).flatten()
+        self.gap.then(|| self.result.reason()).flatten()
     }
 
     /// The violations of the rule, in the order of their ids.
@@ -269,29 +307,24 @@ pub(crate) fn decide(
     evidence: RuleEvidence,
 ) -> Outcome {
     let id = head_of(rule).id().as_text();
-    let mut decision = match (
-        found.violations.is_empty(),
-        found.holds.first().or(evidence.holds.first()),
-    ) {
-        (false, _) => Decision::fail(),
-        (true, Some(reason)) => Decision::unknown(reason.clone()),
-        (true, None) => Decision::pass(model, id),
+    let mut result = if !found.violations.is_empty() {
+        RuleResult::new(Conformity::Fail)
+    } else if found.holds.first().or(evidence.holds.first()).is_some() {
+        RuleResult::new(Conformity::Unknown)
+    } else {
+        RuleResult::pass(model, id)
     };
-    if matches!(decision.verdict(), Verdict::Pass(_)) && !decision.passes(model, id) {
-        decision = Decision::unknown(Part::ForeignRule.into());
-    }
-    let mut gap = matches!(decision.reason(), Some(Reason::Unsupported(_)));
-    if let Some(reason) = tree_hold.filter(|_| matches!(decision.verdict(), Verdict::Pass(_))) {
-        decision = Decision::unknown(reason.clone());
+    let mut gap = matches!(
+        found.holds.first().or(evidence.holds.first()),
+        Some(Reason::Unsupported(_))
+    ) && found.violations.is_empty();
+    if result.can_pass() && tree_hold.is_some() {
         gap = true;
     }
-    let decision = hold_pass(decision, test_scope);
-    let mut result = RuleResult::new(decision.verdict().into());
     result.add_holds(found.holds);
     result.add_holds(evidence.holds);
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
-    result.add_holds(decision.reason().cloned());
     let result = result
         .with_declared(|| evidence.premises)
         .linked(approvals, evidence.windows);
@@ -300,19 +333,13 @@ pub(crate) fn decide(
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),
-        decision: hold_pass(decision, result.holds().first()),
         result,
+        #[cfg(test)]
+        test_decision: std::cell::OnceCell::new(),
         gap,
         violations: found.violations,
         declared_reach,
         unused_allowances: Vec::new(),
-    }
-}
-
-pub(crate) fn hold_pass(decision: Decision, hold: Option<&Reason>) -> Decision {
-    match (decision.verdict(), hold) {
-        (Verdict::Pass(_), Some(reason)) => Decision::unknown(reason.clone()),
-        _ => decision,
     }
 }
 

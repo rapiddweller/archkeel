@@ -13,10 +13,11 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, sha256_hex, versioned_owner.",
+      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, owner_table_rows, sha256_hex, versioned_owner.",
       "through": [
         "public.inside",
         "public.library_family",
+        "public.owner_table_rows",
         "public.sha256_hex",
         "public.versioned_owner"
       ],

@@ -38,16 +38,36 @@ fn sole<T: Copy>(mut claims: impl Iterator<Item = T>) -> Option<T> {
     claims.next().is_none().then_some(first)
 }
 
+/// Index each uniquely claimed module name to its owning component.
+/// Zero claims or two distinct claimants leave the module unowned.
+pub(crate) fn owners_by_name(
+    components: &Table<ComponentId, Component>,
+) -> HashMap<String, ComponentId> {
+    let mut seen: HashMap<&str, Option<ComponentId>> = HashMap::new();
+    for (id, component) in components.iter() {
+        for name in component.exact_modules().iter().map(|m| m.as_text()) {
+            match seen.get_mut(name) {
+                Some(slot) if *slot != Some(id) => *slot = None,
+                Some(_) => {}
+                None => {
+                    seen.insert(name, Some(id));
+                }
+            }
+        }
+    }
+    seen.into_iter()
+        .filter_map(|(name, owner)| owner.map(|id| (name.to_owned(), id)))
+        .collect()
+}
+
 /// The owner of each module of `held` that has exactly one owner. A mount reads only the
 /// modules of its domain, so its table grows with the domain, not with the reply (AD-385).
 pub(crate) fn owners<'m>(
-    components: &Table<ComponentId, Component>,
+    by_name: &HashMap<String, ComponentId>,
     held: impl Iterator<Item = (ModuleId, &'m Module)>,
 ) -> HashMap<ModuleId, ComponentId> {
-    held.filter_map(|(id, module)| {
-        owner_of_table(components, module.name()).map(|owner| (id, owner))
-    })
-    .collect()
+    held.filter_map(|(id, module)| by_name.get(module.name()).copied().map(|owner| (id, owner)))
+        .collect()
 }
 
 /// The one component in `components` that claims a module name, or `None` when zero or many claim it.

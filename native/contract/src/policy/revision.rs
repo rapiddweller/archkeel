@@ -25,7 +25,8 @@ impl ContractRevision {
     /// Each pair is encoded as a decimal byte length, a colon, UTF-8 path bytes,
     /// and the 64 ASCII bytes of the file digest. Paths are ordered by the map.
     /// Path validation and the required root file remain the caller's responsibility.
-    pub fn from_files(files: &BTreeMap<String, Vec<u8>>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn from_files(files: &BTreeMap<String, Vec<u8>>) -> Self {
         let files = files
             .iter()
             .map(|(path, bytes)| (path.clone(), ContractDigest::of_bytes(bytes)))

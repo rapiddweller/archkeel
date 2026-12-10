@@ -60,7 +60,7 @@ fn component_edges_project_model_relationships_and_original_links() {
     let relationship = relationships.first().expect("an observed relationship");
     let import = relationship.imports.first().expect("an observed import");
     let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
-    let modules = module_rows(&model, model.root().graph().language());
+    let modules = module_rows(&model, model.graph().language());
     let (_, edges) = edge_rows(&model, &[facts], &links, &modules, &relationships, true);
     let edge = edges
         .iter()

@@ -24,13 +24,19 @@ mod tests {
 
     #[test]
     fn the_order_is_fail_unknown_conditional_pass_pass() {
-        assert_eq!(Conformity::fold([]), Pass);
-        assert_eq!(Conformity::fold([Pass, ConditionalPass]), ConditionalPass);
-        assert_eq!(Conformity::fold([Pass, ConditionalPass, Unknown]), Unknown);
+        assert_eq!(Conformity::fold([]), None);
+        assert_eq!(
+            Conformity::fold([Pass, ConditionalPass]),
+            Some(ConditionalPass)
+        );
+        assert_eq!(
+            Conformity::fold([Pass, ConditionalPass, Unknown]),
+            Some(Unknown)
+        );
         assert_eq!(
             Conformity::fold([Pass, ConditionalPass, Unknown, Fail]),
-            Fail
+            Some(Fail)
         );
-        assert_eq!(Conformity::fold([Fail, Pass]), Fail);
+        assert_eq!(Conformity::fold([Fail, Pass]), Some(Fail));
     }
 }

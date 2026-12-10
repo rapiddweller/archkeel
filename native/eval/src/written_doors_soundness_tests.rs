@@ -16,8 +16,8 @@ use archkeel_facts::data::{GapData, GapEffect};
 use archkeel_facts::door::{Binding, Site, Use};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::ModuleName;
-use archkeel_facts::record::Record;
 use archkeel_facts::sections::{GapFact, Section};
+use archkeel_facts::Record;
 use archkeel_model::{Graph, Model, Producer, Settings};
 use serde_json::{json, Value};
 

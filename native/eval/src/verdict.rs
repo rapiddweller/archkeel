@@ -4,26 +4,36 @@
 
 //! The verdict of one rule and the decision that carries it (AD-363).
 //!
-use archkeel_model::{Model, Reason};
+use archkeel_model::Model;
+#[cfg(test)]
+use archkeel_model::Reason;
 
 /// Evidence that eval found no hold for this rule in this model.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ScopeComplete {
+pub(crate) struct ScopeComplete {
     serial: u64,
     rule: String,
 }
 
 impl ScopeComplete {
+    pub(crate) fn for_rule(model: &Model, rule: &str) -> Self {
+        Self {
+            serial: model.serial(),
+            rule: rule.to_owned(),
+        }
+    }
+
     /// True when this receipt belongs to the given model and rule.
-    pub fn covers(&self, model: &Model, rule: &str) -> bool {
+    pub(crate) fn covers(&self, model: &Model, rule: &str) -> bool {
         self.serial == model.serial() && self.rule == rule
     }
 }
 
 /// The verdict of one rule. A caller reads it from a `Decision` by reference; it holds no bare
 /// `Verdict`.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Verdict {
+pub(crate) enum Verdict {
     /// The rule holds, with the proof.
     Pass(ScopeComplete),
     /// The rule is broken.
@@ -32,29 +42,25 @@ pub enum Verdict {
     Unknown,
 }
 
-/// A decided rule. The fields are private. A PASS names
-/// the rule of its proof and the serial of its model: a caller checks both
-/// (`Decision::passes`), because a type cannot stop a value of one model or rule from moving
-/// to another (AD-378).
+/// A decided rule used in internal evaluator unit tests.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Decision {
+pub(crate) struct Decision {
     verdict: Verdict,
     reason: Option<Reason>,
 }
 
+#[cfg(test)]
 impl Decision {
-    pub(crate) fn pass(model: &Model, rule: &str) -> Self {
+    pub(crate) fn from_proof(proof: ScopeComplete) -> Self {
         Self {
-            verdict: Verdict::Pass(ScopeComplete {
-                serial: model.serial(),
-                rule: rule.to_owned(),
-            }),
+            verdict: Verdict::Pass(proof),
             reason: None,
         }
     }
 
     /// True for a PASS of the rule `rule` of this model; false for any other decision.
-    pub fn passes(&self, model: &Model, rule: &str) -> bool {
+    pub(crate) fn passes(&self, model: &Model, rule: &str) -> bool {
         matches!(&self.verdict, Verdict::Pass(receipt) if receipt.covers(model, rule))
     }
 
@@ -75,12 +81,12 @@ impl Decision {
     }
 
     /// The verdict.
-    pub fn verdict(&self) -> &Verdict {
+    pub(crate) fn verdict(&self) -> &Verdict {
         &self.verdict
     }
 
     /// The reason of an UNKNOWN.
-    pub fn reason(&self) -> Option<&Reason> {
+    pub(crate) fn reason(&self) -> Option<&Reason> {
         self.reason.as_ref()
     }
 }

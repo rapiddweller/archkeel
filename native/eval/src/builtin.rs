@@ -7,17 +7,14 @@
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::envelope::CollectionState;
-use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Model, ModelTree, Reason, Scoped, Window};
+use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Model, Reason, Scoped, Window};
 
-use crate::decide::{hold_pass, Conformity, RuleResult};
+use crate::decide::{Conformity, RuleResult};
 use crate::proof::Scope;
-use crate::verdict::Decision;
 use crate::window_approval::WindowApprovals;
 
 /// The fixed runtime load rule and its observed loads.
 pub struct RuntimeLoad<'m> {
-    /// The decision, including the reason of an UNKNOWN.
-    pub decision: Decision,
     /// The verdict and its evidence.
     pub result: RuleResult,
     /// The observed loads that fail the rule.
@@ -26,24 +23,19 @@ pub struct RuntimeLoad<'m> {
 
 /// Decide the fixed runtime load rule.
 pub(crate) fn fixed_runtime_load<'m>(
-    models: Result<&(&'m ModelTree, Scope), &Reason>,
+    models: Result<&(&'m Model, Scope), &Reason>,
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
 ) -> RuntimeLoad<'m> {
-    let (tree, scope) = match models {
-        Ok(tree) => tree,
+    let (model, scope) = match models {
+        Ok(pair) => pair,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
             result.add_holds(std::iter::once(reason.clone()).chain(test_scope.cloned()));
-            return RuntimeLoad {
-                decision: Decision::unknown(reason.clone()),
-                result,
-                loads: &[],
-            };
+            return RuntimeLoad { result, loads: &[] };
         }
     };
-    let model = tree.root();
     let loads = model.graph().fixed_runtime_loads();
     let graph = model.graph();
     let (windows, unresolved): (Vec<_>, Vec<_>) = graph
@@ -55,14 +47,13 @@ pub(crate) fn fixed_runtime_load<'m>(
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
     let layout_holds = layout_holds(scope);
-    let decision = if !loads.is_empty() {
-        Decision::fail()
-    } else if let Some(reason) = load_hold.as_ref().or(layout_holds.first()).or(test_scope) {
-        Decision::unknown(reason.clone())
+    let mut result = if !loads.is_empty() {
+        RuleResult::new(Conformity::Fail)
+    } else if load_hold.is_some() || !layout_holds.is_empty() || test_scope.is_some() {
+        RuleResult::new(Conformity::Unknown)
     } else {
-        Decision::pass(model, &rule.id())
+        RuleResult::pass(model, &rule.id())
     };
-    let mut result = RuleResult::new(decision.verdict().into());
     result.add_holds(
         load_hold
             .into_iter()
@@ -70,17 +61,11 @@ pub(crate) fn fixed_runtime_load<'m>(
             .chain(test_scope.cloned()),
     );
     let result = result.linked(approvals, windows);
-    RuntimeLoad {
-        decision,
-        result,
-        loads,
-    }
+    RuntimeLoad { result, loads }
 }
 
-/// The window inventory: every finding, whether the inventory is complete, and the decision.
+/// The window inventory: every finding, whether the inventory is complete, and the verdict.
 pub struct Inventory {
-    /// FAIL for an open window, UNKNOWN for an incomplete inventory, else PASS.
-    pub decision: Decision,
     /// The verdict and its evidence.
     pub result: RuleResult,
     /// Every window of the run, when the model was read.
@@ -100,20 +85,19 @@ impl Inventory {
     }
 }
 
-/// Decide the window inventory of the root model.
+/// Decide the window inventory of the model.
 pub(crate) fn windows_accepted(
-    models: Result<&(&ModelTree, Scope), &Reason>,
+    models: Result<&(&Model, Scope), &Reason>,
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
 ) -> Inventory {
-    let (tree, scope) = match models {
-        Ok(tree) => tree,
+    let (model, scope) = match models {
+        Ok(pair) => pair,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
             result.add_holds(std::iter::once(reason.clone()).chain(test_scope.cloned()));
             return Inventory {
-                decision: Decision::unknown(reason.clone()),
                 result,
                 findings: None,
                 complete: false,
@@ -121,7 +105,6 @@ pub(crate) fn windows_accepted(
             };
         }
     };
-    let model = tree.root();
     let findings: Vec<_> = model.windows().cloned().collect();
     let open_ids: std::collections::BTreeSet<_> = findings
         .iter()
@@ -131,14 +114,14 @@ pub(crate) fn windows_accepted(
     let holds = inventory_holds(model, scope);
     let complete = holds.is_empty() && test_scope.is_none();
     // An open window is a FAIL, whatever the inventory says.
-    let decision = if !open_ids.is_empty() {
-        Decision::fail()
-    } else if let Some(reason) = holds.first().or(test_scope) {
-        Decision::unknown(reason.clone())
+    let mut result = if !open_ids.is_empty() {
+        RuleResult::new(Conformity::Fail)
+    } else if !holds.is_empty() || test_scope.is_some() {
+        RuleResult::new(Conformity::Unknown)
     } else {
-        Decision::pass(model, &rule.windows_id())
+        RuleResult::pass(model, &rule.windows_id())
     };
-    let mut result = RuleResult::new(decision.verdict().into())
+    result = result
         .approved(
             findings
                 .iter()
@@ -147,7 +130,6 @@ pub(crate) fn windows_accepted(
         .with_declared(|| crate::premises::page_load(model).into_iter().collect());
     result.add_holds(holds.into_iter().chain(test_scope.cloned()));
     Inventory {
-        decision: hold_pass(decision, result.holds().first()),
         result,
         findings: Some(findings),
         complete,

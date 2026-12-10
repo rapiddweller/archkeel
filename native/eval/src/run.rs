@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_model::{Cause, Model, ModelTree, Reason, UmlTarget};
+use archkeel_model::{Cause, Model, Reason, UmlTarget, Unsupported};
 
 use crate::builtin::{Inventory, RuntimeLoad};
 use crate::decide::{Conformity, Outcome, RuleResult};
@@ -49,12 +49,12 @@ impl serde::Serialize for RunScope {
 
 /// Decide run scope and give its hold reasons and whether they account for every gap.
 fn run_scope(
-    models: Result<&ModelTree, &Reason>,
+    model: Result<&Model, &Reason>,
     test_scope: Option<&Reason>,
     rows: &RunRows<'_>,
 ) -> (RunScope, Vec<Reason>, bool) {
-    let models = match models {
-        Ok(models) => models,
+    let model = match model {
+        Ok(model) => model,
         Err(reason) => {
             let mut holds = vec![reason.clone()];
             holds.extend(test_scope.filter(|test| *test != reason).cloned());
@@ -63,12 +63,7 @@ fn run_scope(
     };
     let mut holds: Vec<_> = test_scope.into_iter().cloned().collect();
     let mut accounted = true;
-    for model in models.models() {
-        let Some((reasons, all)) = rows.coverage.get(&model.serial()) else {
-            holds.push(Cause::Receipt("the verification did not evaluate this scope").into());
-            accounted = false;
-            continue;
-        };
+    if let Some((reasons, all)) = rows.coverage.get(&model.serial()) {
         let applicable = rows.approvals.get(&model.serial());
         holds.extend(
             reasons
@@ -84,6 +79,9 @@ fn run_scope(
                 .cloned(),
         );
         accounted &= *all;
+    } else {
+        holds.push(Cause::Receipt("the verification did not evaluate this scope").into());
+        accounted = false;
     }
     let scope = holds
         .first()
@@ -99,6 +97,7 @@ pub struct RunOutcome {
     scope: RunScope,
     holds: Vec<Reason>,
     holds_complete: bool,
+    no_rules: Option<Reason>,
 }
 
 impl RunOutcome {
@@ -112,14 +111,6 @@ impl RunOutcome {
         self.pass.as_ref()
     }
 
-    /// The coverage verdict, independent of rule violations.
-    pub fn observation(&self) -> Conformity {
-        match self.scope {
-            RunScope::Complete => Conformity::Pass,
-            RunScope::Open(_) => Conformity::Unknown,
-        }
-    }
-
     /// The scope of the run and its first hold, if open.
     pub fn scope(&self) -> &RunScope {
         &self.scope
@@ -128,6 +119,11 @@ impl RunOutcome {
     /// The scope holds and whether they account for every gap.
     pub fn scope_holds(&self) -> (&[Reason], bool) {
         (&self.holds, self.holds_complete)
+    }
+
+    /// The `Unsupported::NoRules` contract gap when eval detected zero decided rules or UML targets.
+    pub fn no_rules(&self) -> Option<&Reason> {
+        self.no_rules.as_ref()
     }
 }
 
@@ -141,6 +137,7 @@ fn run_verdict(
             .into_iter()
             .chain((!complete || unsupported).then_some(Conformity::Unknown)),
     )
+    .unwrap_or(Conformity::Unknown)
 }
 
 /// The rule results that the core collects for the run decision.
@@ -153,7 +150,7 @@ pub struct RunRows<'m> {
 }
 
 impl<'m> RunRows<'m> {
-    /// The outcomes of each model of the tree: root first, then each mount.
+    /// The outcomes of the evaluated model.
     pub fn rules(&self) -> &[(&'m Model, Vec<Outcome>)] {
         &self.rules
     }
@@ -163,17 +160,23 @@ impl<'m> RunRows<'m> {
         self.uml.is_some()
     }
 
-    /// Consume the rows into their evaluated parts for report rendering.
-    #[allow(clippy::type_complexity)]
-    pub fn into_parts(
-        self,
-    ) -> (
-        Vec<(&'m Model, Vec<Outcome>)>,
-        Option<(String, Result<UmlResult, Reason>)>,
-        Option<(Inventory, RuntimeLoad<'m>)>,
-        BTreeMap<u64, WindowApprovals>,
-    ) {
-        (self.rules, self.uml, self.builtins, self.approvals)
+    /// The evaluated UML target comparison, when present.
+    pub fn uml(&self) -> Option<(&str, Result<&UmlResult, &Reason>)> {
+        self.uml
+            .as_ref()
+            .map(|(id, result)| (id.as_str(), result.as_ref()))
+    }
+
+    /// The evaluated built-in window inventory and fixed runtime load results, when present.
+    pub fn builtins(&self) -> Option<(&Inventory, &RuntimeLoad<'m>)> {
+        self.builtins
+            .as_ref()
+            .map(|(inventory, load)| (inventory, load))
+    }
+
+    /// The window approvals decided for `model`.
+    pub fn approvals(&self, model: &Model) -> Option<&WindowApprovals> {
+        self.approvals.get(&model.serial())
     }
 }
 
@@ -184,16 +187,21 @@ pub struct Evaluated<'m> {
 }
 
 impl<'m> Evaluated<'m> {
-    /// Give the presenter the finished results together.
-    pub fn into_parts(self) -> (RunRows<'m>, RunOutcome) {
-        (self.rows, self.run)
+    /// The evaluated rule, UML, and built-in rows.
+    pub fn rows(&self) -> &RunRows<'m> {
+        &self.rows
+    }
+
+    /// The aggregated run verdict, scope, and proof.
+    pub fn run(&self) -> &RunOutcome {
+        &self.run
     }
 }
 
 /// Inputs for evaluating declared rules, UML comparison, and built-in checks.
 pub struct VerificationRequest<'m, 'a> {
-    /// The derived model tree, or the reason it could not be derived.
-    pub models: Result<&'m ModelTree, &'a Reason>,
+    /// The derived model, or the reason it could not be derived.
+    pub model: Result<&'m Model, &'a Reason>,
     /// A tree-level hold that prevents rules from passing.
     pub tree_hold: Option<&'a Reason>,
     /// A hold for excluded test sources, when active.
@@ -205,10 +213,10 @@ pub struct VerificationRequest<'m, 'a> {
 }
 
 impl<'m, 'a> VerificationRequest<'m, 'a> {
-    /// Construct a verification request over a derived model tree with no extra holds or options.
-    pub fn for_tree(tree: &'m ModelTree) -> Self {
+    /// Construct a verification request over a derived model with no extra holds or options.
+    pub fn for_model(model: &'m Model) -> Self {
         Self {
-            models: Ok(tree),
+            model: Ok(model),
             tree_hold: None,
             test_scope: None,
             uml: None,
@@ -221,8 +229,8 @@ impl<'m, 'a> VerificationRequest<'m, 'a> {
 pub struct RunDecisionRequest<'m, 'a> {
     /// The evaluated rule, UML, and built-in check rows.
     pub rows: RunRows<'m>,
-    /// The derived model tree, or the reason it could not be derived.
-    pub models: Result<&'a ModelTree, &'a Reason>,
+    /// The derived model, or the reason it could not be derived.
+    pub model: Result<&'a Model, &'a Reason>,
     /// True when a contract-level gap prevents a passing run.
     pub contract_gap: bool,
     /// Named check holds supplied by the core.
@@ -238,13 +246,19 @@ pub fn decide_run<'m>(
 ) -> Result<Evaluated<'m>, Option<RunGap>> {
     let RunDecisionRequest {
         rows,
-        models,
+        model,
         contract_gap,
         named_checks,
         test_scope,
     } = request;
-    let (scope, holds, holds_complete) = run_scope(models, test_scope, &rows);
+    let (scope, holds, holds_complete) = run_scope(model, test_scope, &rows);
     let complete = matches!(scope, RunScope::Complete);
+    let no_rules = (model.is_ok()
+        && !contract_gap
+        && rows.rules.iter().all(|(_, outcomes)| outcomes.is_empty())
+        && !rows.has_uml()
+        && named_checks.is_empty())
+    .then_some(Reason::Unsupported(Unsupported::NoRules));
     let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
     let uml = rows.uml.iter().map(|(_, outcome)| {
         outcome
@@ -261,11 +275,15 @@ pub fn decide_run<'m>(
         .map(RuleResult::conformity)
         .chain(uml)
         .chain(builtins);
-    let status = run_verdict(rules, complete, contract_gap || !named_checks.is_empty());
+    let status = run_verdict(
+        rules,
+        complete,
+        contract_gap || no_rules.is_some() || !named_checks.is_empty(),
+    );
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {
-            let decisions = outcomes().map(Outcome::decision);
-            Some(pass_run(models.map_err(|_| None)?, decisions).map_err(Some)?)
+            let results = outcomes().map(Outcome::result);
+            Some(pass_run(model.map_err(|_| None)?, results).map_err(Some)?)
         }
         Conformity::Unknown | Conformity::Fail => None,
     };
@@ -275,6 +293,7 @@ pub fn decide_run<'m>(
         scope,
         holds,
         holds_complete,
+        no_rules,
     };
     Ok(Evaluated { rows, run })
 }
@@ -289,7 +308,7 @@ mod tests {
         let missing = Reason::MissingInput(archkeel_model::Input::Reply);
         let test = Reason::NotComplete(Cause::Runtime);
         let rows = crate::evaluate_verification(VerificationRequest {
-            models: Err(&missing),
+            model: Err(&missing),
             tree_hold: None,
             test_scope: Some(&test),
             uml: None,
@@ -312,10 +331,11 @@ mod tests {
         );
         assert_eq!(run_verdict([Pass], true, false), Pass);
         let held = Reason::NoSubjects;
-        let fail = crate::decide::hold_pass(crate::Decision::fail(), Some(&held));
-        assert_eq!(Conformity::from(fail.verdict()), Fail);
-        let unknown = crate::Decision::unknown(archkeel_model::Cause::Runtime.into());
-        let unknown = crate::decide::hold_pass(unknown, Some(&held));
+        let mut fail = RuleResult::new(Fail);
+        fail.add_holds([held.clone()]);
+        assert_eq!(fail.conformity(), Fail);
+        let mut unknown = RuleResult::new(Unknown);
+        unknown.add_holds([archkeel_model::Cause::Runtime.into(), held]);
         assert_eq!(
             unknown.reason(),
             Some(&archkeel_model::Cause::Runtime.into())

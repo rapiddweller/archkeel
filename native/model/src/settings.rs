@@ -267,7 +267,7 @@ impl Settings {
 
     /// True when a namespace of the run is empty (a Python package scanned without a prefix): every resolved-local
     /// import then lies inside.
-    pub fn namespace_is_open(&self) -> bool {
+    pub(crate) fn namespace_is_open(&self) -> bool {
         self.namespaces.iter().any(String::is_empty)
     }
 

@@ -24,8 +24,6 @@
 //!   requires and interface conformance. The remaining direction matchers use `direction.rs`.
 //!
 //! - Slice S7: scan roots, component cycles and unresolved import pairs (AD-384).
-//! - The tree (`tree.rs`, AD-385): one model for each contract of an inside-contract tree, with
-//!   its assigned source domain.
 //!
 //! The model names no language: a rule of the native contract and a test check that.
 //!
@@ -92,7 +90,7 @@ pub use edges::{Edge, Level};
 pub use graph::{DoorInventory, Graph};
 pub use ids::{ComponentId, ModuleId};
 pub use imports::{FixedRuntimeLoad, Import, OwnedImport, Resolved, UnresolvedImport};
-pub use model::{owner_of, Model};
+pub use model::{owner_of, ComponentRelationship, Model};
 pub use modules::Module;
 pub use ownership::{claims, in_scope};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
@@ -140,8 +138,3 @@ pub use component_cycles::{cycles_of_components, ComponentCycle};
 pub use gaps::{
     indirect_anchor, CoverageGap, Window, WindowComponent, WindowDiagnosis, WindowOrigin,
 };
-
-// The models of an inside-contract tree (AD-385): one model for each contract of the tree.
-mod tree;
-
-pub use tree::{ComponentRelationship, ModelTree};

@@ -31,19 +31,6 @@ fn profile_gap(graph: &Graph) -> Option<String> {
 /// The holds of a rule over the written-site evidence of each profile that it reads: a profile that requires the
 /// compiler's inventory holds the rule when its own inventory is missing or incomplete.
 pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
-    let mut holds: Vec<Reason> = Vec::new();
-    for evidence in crate::limits::rule_evidence(model, rule) {
-        for hold in profile_holds(model, rule, evidence) {
-            if !holds.contains(&hold) {
-                holds.push(hold);
-            }
-        }
-    }
-    holds
-}
-
-fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
-    let missing = || Cause::Receipt("Missing Rust written site coverage").into();
     if matches!(
         rule,
         Rule::CompleteAssignment(_)
@@ -55,23 +42,109 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
     ) {
         return Vec::new();
     }
-    let Some(doors) = graph.written_doors() else {
-        return (graph.observed().analysis().written_sites_required
-            && graph.settings().producer() == Producer::Trusted)
-            .then(missing)
-            .into_iter()
-            .collect();
-    };
+    let mut holds: Vec<Reason> = Vec::new();
+    for evidence in crate::limits::rule_evidence(model, rule) {
+        for hold in profile_holds(model, rule, evidence) {
+            push_once(&mut holds, hold);
+        }
+    }
+    holds
+}
+
+/// Written-door holds derived from already-computed crossings for `CompleteRequires` or `InterfaceBoundary`.
+pub(crate) fn holds_with_crossings(
+    model: &Model,
+    rule: &Rule,
+    crossings: &[crate::crossing::Crossing<'_>],
+) -> Vec<Reason> {
     let mut holds = Vec::new();
+    let mut has_doors = false;
+    for evidence in crate::limits::rule_evidence(model, rule) {
+        if door_coverage_holds(model, evidence, &mut holds) {
+            has_doors = true;
+        }
+    }
+    if has_doors {
+        push_crossings_holds(model, rule, crossings.iter().copied(), &mut holds);
+    }
+    holds
+}
+
+fn push_once(holds: &mut Vec<Reason>, hold: Reason) {
+    if !holds.contains(&hold) {
+        holds.push(hold);
+    }
+}
+
+fn door_coverage_holds(model: &Model, graph: &Graph, holds: &mut Vec<Reason>) -> bool {
+    let missing = || Cause::Receipt("Missing Rust written site coverage").into();
+    let Some(doors) = graph.written_doors() else {
+        if graph.observed().analysis().written_sites_required
+            && graph.settings().producer() == Producer::Trusted
+        {
+            push_once(holds, missing());
+        }
+        return false;
+    };
     match doors.unavailable() {
-        Some(Unavailability::Failed { cause }) => holds.push(Cause::FactsFailed(cause).into()),
-        _ if !doors.complete() => holds.push(missing()),
+        Some(Unavailability::Failed { cause }) => {
+            push_once(holds, Cause::FactsFailed(cause).into())
+        }
+        _ if !doors.complete() => push_once(holds, missing()),
         _ => {}
     }
-    let found = match rule {
-        Rule::CompleteRequires(rule) => crate::requires::crossings(model, rule),
-        Rule::InterfaceBoundary(rule) => crate::provider_door::interface_crossings(model, rule),
+    if doors.missing_owner(model) {
+        push_once(
+            holds,
+            Cause::Receipt("A written Rust site names a module that no component owns").into(),
+        );
+    }
+    true
+}
+
+fn push_crossings_holds<'m>(
+    model: &Model,
+    rule: &Rule,
+    crossings: impl Iterator<Item = crate::crossing::Crossing<'m>>,
+    holds: &mut Vec<Reason>,
+) {
+    let unresolved = crossings
+        .filter(|site| site.from_written_doors && site.permission.is_none())
+        .map(|site| (site.import, site.written_cause));
+    if let Some(reason) = binding_reason(unresolved) {
+        push_once(holds, reason);
+    }
+    if matches!(rule, Rule::InterfaceBoundary(_)) && model.graph().module_rows().next().is_none() {
+        push_once(holds, Reason::NoSubjects);
+    }
+}
+
+fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
+    let mut holds = Vec::new();
+    let Some(doors) = graph.written_doors() else {
+        door_coverage_holds(model, graph, &mut holds);
+        return holds;
+    };
+    match rule {
+        Rule::CompleteRequires(_) => {
+            door_coverage_holds(model, graph, &mut holds);
+            let found = crate::requires_written::crossings(model, doors);
+            push_crossings_holds(model, rule, found.into_iter(), &mut holds);
+        }
+        Rule::InterfaceBoundary(_) => {
+            door_coverage_holds(model, graph, &mut holds);
+            let found = crate::interface_written::crossings(model, doors);
+            push_crossings_holds(model, rule, found.into_iter(), &mut holds);
+        }
         _ => {
+            let missing = || Cause::Receipt("Missing Rust written site coverage").into();
+            match doors.unavailable() {
+                Some(Unavailability::Failed { cause }) => {
+                    holds.push(Cause::FactsFailed(cause).into())
+                }
+                _ if !doors.complete() => holds.push(missing()),
+                _ => {}
+            }
             let unresolved = doors.unresolved().filter(|(_, import)| {
                 let source = import.source_module();
                 match rule {
@@ -97,21 +170,7 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 }
             });
             holds.extend(unresolved_reason(unresolved));
-            return holds;
         }
-    };
-    if doors.missing_owner(model) {
-        holds.push(
-            Cause::Receipt("A written Rust site names a module that no component owns").into(),
-        );
-    }
-    let unresolved = found
-        .into_iter()
-        .filter(|site| site.from_written_doors && site.permission.is_none())
-        .map(|site| (site.import, site.written_cause));
-    holds.extend(binding_reason(unresolved));
-    if matches!(rule, Rule::InterfaceBoundary(_)) && model.graph().module_rows().next().is_none() {
-        holds.push(Reason::NoSubjects);
     }
     holds
 }

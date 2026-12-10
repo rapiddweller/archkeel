@@ -30,7 +30,7 @@ use archkeel_contract::{Component, Contract, Rule};
 use crate::limits::{self, Limit};
 use crate::subjects::{self, Names, Subjects};
 use archkeel_model::{
-    claims, in_scope, Cause, Graph, Model, ModelTree, Part, Producer, Reason, RuntimeObservation,
+    claims, in_scope, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation,
 };
 
 pub(crate) struct Scope {
@@ -40,9 +40,8 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn of(model: &Model, tree: Option<&ModelTree>) -> Self {
-        let observed = tree.map_or_else(|| model.graph(), ModelTree::observed_graph);
-        state_with(model, observed)
+    pub(crate) fn of(model: &Model) -> Self {
+        state_with(model, model.graph())
     }
 
     pub(crate) fn rule_holds(&self, layout: bool) -> impl Iterator<Item = &Reason> {
@@ -306,7 +305,7 @@ fn work_tree_and_producer_holds_survive_together() {
     .unwrap();
     let settings = crate::gap_scope_tests::rooted().with_producer(Producer::External);
     let model = crate::tests::derive_model(&contract, &reply, settings).unwrap();
-    let scope = Scope::of(&model, None);
+    let scope = Scope::of(&model);
     assert!(
         scope.holds.contains(&Cause::WorkTree.into()),
         "{:?}",

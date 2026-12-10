@@ -112,18 +112,10 @@ pub fn sites_of<'a, 'f>(query: ReachQuery<'a, '_, 'f>) -> Vec<&'a TrojanHorse<'f
         .iter()
         .filter(|horse| same_site(horse, declaration, form) && anchor_is(horse, declaration))
         .collect();
-    if declaration.scope().is_none() {
+    if declaration.scope().is_none() || anchored.len() > 1 {
         return anchored.into_iter().filter(line_is).collect();
     }
-    if anchored.len() <= 1 {
-        return anchored;
-    }
-    let by_line: Vec<&TrojanHorse<'_>> = anchored.iter().copied().filter(line_is).collect();
-    if by_line.len() == 1 {
-        by_line
-    } else {
-        anchored
-    }
+    anchored
 }
 
 /// The sites of the module with the name or the form of the declaration, as `line L scope S

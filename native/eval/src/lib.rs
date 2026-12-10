@@ -28,19 +28,19 @@
 //! The twin that compiles:
 //!
 //! ```
-//! fn rows<'m>(tree: &'m archkeel_model::ModelTree) -> archkeel_eval::RunRows<'m> {
-//!     archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest::for_tree(tree))
+//! fn rows<'m>(model: &'m archkeel_model::Model) -> archkeel_eval::RunRows<'m> {
+//!     archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest::for_model(model))
 //! }
 //! ```
 //!
 //! E1. The rules of another contract next to a model: `evaluate_verification` reads only the
-//!     contract of the model tree, so a sibling rule of the caller cannot change a verdict (E0061).
+//!     contract of the model, so a sibling rule of the caller cannot change a verdict (E0061).
 //!
 //! ```compile_fail,E0061
 //! use archkeel_contract::Contract;
-//! use archkeel_model::ModelTree;
-//! fn forge<'m>(other: &Contract, tree: &'m ModelTree) -> archkeel_eval::RunRows<'m> {
-//!     archkeel_eval::evaluate_verification(other, archkeel_eval::VerificationRequest::for_tree(tree))
+//! use archkeel_model::Model;
+//! fn forge<'m>(other: &Contract, model: &'m Model) -> archkeel_eval::RunRows<'m> {
+//!     archkeel_eval::evaluate_verification(other, archkeel_eval::VerificationRequest::for_model(model))
 //! }
 //! ```
 //!
@@ -147,7 +147,7 @@ pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
-pub use hygiene::{contract_hygiene, HygieneRows, HygieneScope, Owners};
+pub use hygiene::{contract_hygiene, HygieneRows, Owners};
 pub use premises::{decide_reach, static_serving};
 pub use run::{
     decide_run, Evaluated, RunDecisionRequest, RunOutcome, RunRows, RunScope, VerificationRequest,
@@ -157,9 +157,8 @@ pub use sides::{shape, Direction, Shape};
 pub use signature_annotation::MismatchedSignature;
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
-pub use verdict::Decision;
 #[cfg(test)]
-pub(crate) use verdict::Verdict;
+pub(crate) use verdict::{Decision, Verdict};
 pub use violation::{
     Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
     Violation,
@@ -178,7 +177,7 @@ pub(crate) fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
         hold,
         None,
         &WindowApprovals::decide(model),
-        &proof::Scope::of(model, None),
+        &proof::Scope::of(model),
     )
 }
 
@@ -210,7 +209,7 @@ fn evaluate_scanned(
 /// Evaluate the checks requested for verification and retain their findings and holds.
 pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRows<'m> {
     let VerificationRequest {
-        models,
+        model,
         tree_hold,
         test_scope,
         uml,
@@ -218,12 +217,11 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     } = request;
     let mut approvals = BTreeMap::new();
     let mut coverage = BTreeMap::new();
-    let derived = models.map(|tree| (tree, proof::Scope::of(tree.root(), Some(tree))));
+    let derived = model.map(|model| (model, proof::Scope::of(model)));
     let scoped = derived.as_ref().map_err(|reason| *reason);
     let rules = scoped
         .ok()
         .into_iter()
-        .flat_map(|(tree, scope)| tree.models().map(move |model| (model, scope)))
         .map(|(model, scope)| {
             let decisions = WindowApprovals::decide(model);
             let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
@@ -232,17 +230,17 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
                 scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
             );
             approvals.insert(model.serial(), decisions);
-            (model, rows)
+            (*model, rows)
         })
         .collect();
     let no_approvals = WindowApprovals::default();
-    let root = models
+    let root = model
         .ok()
-        .and_then(|tree| approvals.get(&tree.root().serial()))
+        .and_then(|model| approvals.get(&model.serial()))
         .unwrap_or(&no_approvals);
     let uml = uml.map(|(id, target)| {
         let comparison =
-            scoped.map(|(tree, scope)| uml::decide_uml(tree, target, test_scope, root, scope));
+            scoped.map(|(model, scope)| uml::decide_uml(model, target, test_scope, root, scope));
         (id, comparison.map_err(Clone::clone))
     });
     let builtins = fixed.map(|rule| {
@@ -277,6 +275,7 @@ fn outcome(
         _ => published::PublicUse::default(),
     };
     let mut assessed_holds = None;
+    let mut written_holds = None;
     let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
@@ -286,7 +285,11 @@ fn outcome(
             assignment::check(id, source, model).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
-        Rule::InterfaceBoundary(rule) => interface::check(id, rule, model),
+        Rule::InterfaceBoundary(spec) => {
+            let (check, written) = interface::check(id, spec, rule, model);
+            written_holds = Some(written);
+            check
+        }
         Rule::ExternalDependencyScope(rule) => {
             let (violations, unused) = external::dependency_scope(id, rule, model);
             unused_allowances = unused;
@@ -302,9 +305,10 @@ fn outcome(
             violations.into()
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
-        Rule::CompleteRequires(rule) => {
-            let (violations, holds) = direction::requires(id, rule, model);
+        Rule::CompleteRequires(spec) => {
+            let (violations, holds, written) = direction::requires(id, spec, rule, model);
             assessed_holds = Some(holds);
+            written_holds = Some(written);
             violations.into()
         }
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
@@ -322,7 +326,16 @@ fn outcome(
         },
     };
     let evidence = decide::RuleEvidence {
-        holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope, assessed_holds),
+        holds: scope_order::read_rule(
+            model,
+            rule,
+            public.unused.is_empty(),
+            scope,
+            scope_order::AssessedHolds {
+                assessed: assessed_holds,
+                written: written_holds,
+            },
+        ),
         windows: window_effects::rule_windows(model, rule),
         premises: premises::for_rule(model, rule, public.stated_users),
     };
