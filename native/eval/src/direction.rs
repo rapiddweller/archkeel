@@ -285,7 +285,7 @@ fn crossing_decisions(
                     let (grant_target, granted_op, has_uses) = crossing_grant(model, c)?;
                     (
                         crate::decide::AccessVerdict::Covered,
-                        Some(crate::requires::grant_declaration(c.source, grant_target)),
+                        Some(crate::crossing::grant_declaration(c.source, grant_target)),
                         granted_op,
                         None,
                         has_uses,
@@ -324,7 +324,7 @@ fn crossing_grant<'m>(
     let named = import.symbols_known()
         && (!import.under_type_checking() || symbol.is_none())
         && symbol != Some("*");
-    if let Some((op, u)) = crate::requires::find_req_match(crossing.source, crossing.target, |p| {
+    if let Some((op, u)) = crate::crossing::find_req_match(crossing.source, crossing.target, |p| {
         crate::crossing::port_matches(p, module, symbol, named)
     }) {
         return Some((crossing.target, op, u));
@@ -339,7 +339,7 @@ fn crossing_grant<'m>(
                     == Some(crossing.target)
             })
             .find_map(|(hm, hn)| {
-                crate::requires::find_req_match(crossing.source, crossing.target, |p| {
+                crate::crossing::find_req_match(crossing.source, crossing.target, |p| {
                     crate::crossing::port_matches(p, hm, Some(hn), true)
                 })
             });
@@ -358,7 +358,7 @@ fn crossing_grant<'m>(
                 (comp != crossing.source).then_some((comp, hm, hn))
             });
         if let Some((pub_comp, hm, hn)) = pub_hop {
-            return crate::requires::find_req_match(crossing.source, pub_comp, |p| {
+            return crate::crossing::find_req_match(crossing.source, pub_comp, |p| {
                 crate::crossing::port_matches(p, hm, Some(hn), true)
             })
             .map(|(op, u)| (pub_comp, op, u));

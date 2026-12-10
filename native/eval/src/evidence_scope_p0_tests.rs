@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! P0-A and P0-B controls:
-//! 1. Unrelated gaps (`syn` macro CoverageGaps/PairGaps beside complete `written_doors`, plus
+//! 1. Unrelated gaps (`syn` macro PairGaps beside complete `written_doors`, plus
 //!    `GenericOrVirtual` and `ClosureCall` dispatches on edge rules) do NOT hold rules.
 //! 2. Relevant gaps (unparsed Rust file, failed `written_doors`, genuine unresolved bindings) DO hold.
 //! 3. Proven violations stay FAIL despite additional gaps.
@@ -71,6 +71,7 @@ fn add_syn_pair_gap(reply: &mut archkeel_facts::envelope::Reply, source: &str, t
     .1;
     record.evidence_ids.push(EvidenceId::new("EVD-rs-pair"));
     reply.facts.coverage.gaps.push(record.clone());
+    reply.facts.coverage.full_scope = false;
     for section in &mut reply.facts.sections {
         if let Section::Unknowns(records) = section {
             records.push(record);
@@ -151,6 +152,44 @@ fn eval_fixed(model: &Model) -> (Vec<crate::Outcome>, crate::Conformity) {
 }
 
 #[test]
+fn written_inventory_does_not_erase_a_scoped_gap() {
+    let nodes = p0a_nodes();
+    let specs = [
+        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
+        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
+    ];
+    let model = rust_model(&specs, &nodes, |reply| {
+        reply
+            .facts
+            .evidence
+            .push(evidence_for("EVD-scoped", "rs/a/lib.rs"));
+        let mut data = GapData::at("unread module", "native.crate_a");
+        data.effect = Some(GapEffect::Modules {
+            modules: vec![ModuleName::new("native.crate_a")],
+        });
+        let record = Record::<GapFact>::unknown_gap(
+            "unread module",
+            Some("EVD-scoped"),
+            "native.crate_a",
+            GapFact::CollectionGap(data),
+        )
+        .1;
+        reply.facts.coverage.gaps.push(record.clone());
+        reply.facts.coverage.full_scope = false;
+        for section in &mut reply.facts.sections {
+            if let Section::Unknowns(records) = section {
+                records.push(record);
+                break;
+            }
+        }
+    });
+    let (out, _) = eval_fixed(&model);
+    assert_eq!(verdict(&out, "REQUIRES").0, "UNKNOWN");
+    assert_eq!(verdict(&out, "INTERFACE").0, "UNKNOWN");
+    assert_eq!(verdict(&out, "ASSIGN").0, "PASS");
+}
+
+#[test]
 fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_doors_and_edges() {
     let nodes = p0a_nodes();
     let specs = [
@@ -158,7 +197,6 @@ fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_d
         ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
     ];
     let model = rust_model(&specs, &nodes, |reply| {
-        add_whole_scope_gap(reply, "EVD-gap", "rs/a/lib.rs", "native.crate_a");
         add_syn_pair_gap(reply, "native.crate_a", "");
         add_unresolved_site(
             reply,
@@ -222,9 +260,8 @@ fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_d
     assert_eq!(verdict(&outcomes, "NO-B-TO-A").0, "FAIL");
 
     // Control 5: valid static doors on REQUIRES & INTERFACE remain independently decidable
-    // beside syn CoverageGaps + syn PairGaps (without unresolved door calls).
+    // beside syn PairGaps (without unresolved door calls).
     let doors_model = rust_model(&specs, &nodes, |reply| {
-        add_whole_scope_gap(reply, "EVD-gap-5", "rs/a/lib.rs", "native.crate_a");
         add_syn_pair_gap(reply, "native.crate_a", "");
         reply
             .facts
@@ -255,6 +292,21 @@ fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_d
     let (doors_out, _) = eval_fixed(&doors_model);
     assert_eq!(verdict(&doors_out, "REQUIRES"), ("PASS".to_owned(), None));
     assert_eq!(verdict(&doors_out, "INTERFACE"), ("PASS".to_owned(), None));
+
+    let whole = rust_model(&specs, &nodes, |reply| {
+        add_whole_scope_gap(reply, "EVD-gap", "rs/a/lib.rs", "native.crate_a");
+    });
+    let (whole_out, _) = eval_fixed(&whole);
+    for id in [
+        "ASSIGN",
+        "EXT-COMPLETE",
+        "EXT-PKG",
+        "MOD-CYCLES",
+        "REQUIRES",
+        "INTERFACE",
+    ] {
+        assert_eq!(verdict(&whole_out, id).0, "UNKNOWN", "{id}");
+    }
 }
 
 #[test]

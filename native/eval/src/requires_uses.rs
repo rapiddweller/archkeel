@@ -10,18 +10,22 @@ use archkeel_contract::{
     Component, DeclaredTypeKind, EntityKind, MemberUse, ResolutionKind, Selector,
 };
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{owner_of, Cause, Model, Reason, SymbolEntity, Symbols};
+use archkeel_model::{Cause, Model, Reason, SymbolEntity, Symbols};
+
+#[path = "requires_uses_audit.rs"]
+pub(super) mod audit;
 
 use crate::requires::requires_aliases::ReexportAliases;
 use crate::violation::{Cited, Violation};
+use audit::{entity_module_of, entity_owner, short_name_of, UsesAudit};
 
 pub(super) fn check(
     rule_id: &str,
     model: &Model,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
-) -> super::UsesAudit {
-    let mut audit = super::UsesAudit::default();
+) -> UsesAudit {
+    let mut audit = UsesAudit::default();
     let opaque_types: HashMap<(&str, &str), ()> = model
         .declared_types()
         .iter()
@@ -84,7 +88,7 @@ fn check_symbol_edges(
     opaque_types: &HashMap<(&str, &str), ()>,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
-    audit: &mut super::UsesAudit,
+    audit: &mut UsesAudit,
 ) {
     let aliases = ReexportAliases::of(model);
     let mut emitted_unresolved = HashSet::new();
@@ -209,8 +213,8 @@ fn check_member_permission(
     opaque_types: &HashMap<(&str, &str), ()>,
     aliases: &ReexportAliases,
 ) -> Permission {
-    let member_short = super::short_name_of(&member.name);
-    let owner_short = super::short_name_of(&owner_entity.name);
+    let member_short = short_name_of(&member.name);
+    let owner_short = short_name_of(&owner_entity.name);
     if let Some((uses, through)) = uses_through.filter(|(u, _)| !u.is_empty()) {
         let mut ambiguous = false;
         let mut matched: Option<&MemberUse> = None;
@@ -261,9 +265,9 @@ fn symbol_edge_violation(
     (member, symbol): (&SymbolEntity, String),
 ) -> Violation {
     let src_mod =
-        super::entity_module_of(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
+        entity_module_of(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
     let dst_mod =
-        super::entity_module_of(symbols, dst_id).unwrap_or_else(|| target_comp.label().as_text());
+        entity_module_of(symbols, dst_id).unwrap_or_else(|| target_comp.label().as_text());
     Violation::Unrequired {
         id: stable_id(
             "VIO",
@@ -291,34 +295,6 @@ fn symbol_edge_violation(
     }
 }
 
-pub(super) fn entity_owner<'m>(
-    model: &'m Model,
-    symbols: &Symbols,
-    entity_id: &str,
-) -> Option<&'m Component> {
-    for anc in symbols.ancestors(entity_id) {
-        if let Some(mod_name) = anc.strip_prefix("module:") {
-            if let Some(cid) = owner_of(model, mod_name) {
-                return model.component_by_id(cid);
-            }
-        }
-    }
-    let qualified = symbols.get(entity_id)?.name.as_str();
-    let best = model
-        .graph()
-        .module_rows()
-        .map(|(_, m)| m.name())
-        .filter(|m| {
-            qualified == *m
-                || qualified
-                    .strip_prefix(m)
-                    .is_some_and(|r| r.starts_with('.'))
-        })
-        .max_by_key(|m| m.len())?;
-    let cid = owner_of(model, best)?;
-    model.component_by_id(cid)
-}
-
 fn member_use_matches(
     used: &MemberUse,
     owner_entity: &SymbolEntity,
@@ -335,7 +311,7 @@ fn member_use_matches(
     if aliases.is_ambiguous(&owner_entity.name) {
         return UseMatch::Ambiguous;
     }
-    if super::short_name_of(&owner_entity.name) == used.type_name {
+    if short_name_of(&owner_entity.name) == used.type_name {
         UseMatch::Matched
     } else {
         UseMatch::Mismatch

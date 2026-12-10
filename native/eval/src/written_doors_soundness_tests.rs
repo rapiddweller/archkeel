@@ -270,8 +270,7 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
     assert_eq!(verdict(&rs_gap, "REQUIRES").0, "UNKNOWN");
     assert_eq!(verdict(&rs_gap, "INTERFACE").0, "UNKNOWN");
 
-    // AD-2406 positive control: legacy syn-only coverage gap beside complete written_doors
-    // does NOT override authoritative written_doors on REQUIRES/INTERFACE.
+    // The collector did not bound this gap. A complete inventory cannot prove what it covers.
     let syn_only = evaluate_mixed(
         &PythonOpts::default(),
         &RustOpts {
@@ -281,8 +280,8 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
         rules.clone(),
         false,
     );
-    assert_eq!(verdict(&syn_only, "REQUIRES").0, "PASS");
-    assert_eq!(verdict(&syn_only, "INTERFACE").0, "PASS");
+    assert_eq!(verdict(&syn_only, "REQUIRES").0, "UNKNOWN");
+    assert_eq!(verdict(&syn_only, "INTERFACE").0, "UNKNOWN");
 
     // FAIL > UNKNOWN: proven Python violation stays FAIL even with Rust coverage gap.
     let mut root = node("sys");
