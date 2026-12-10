@@ -89,10 +89,10 @@ impl Aliases {
         for (sub_target, sub_value) in t_elts[..prefix_len].iter().zip(&v_elts[..prefix_len]) {
             self.bind_target(sub_target, sub_value, names, binders);
         }
-        // RHS `*` shifts later indices at runtime, so any construct at or after `rhs_star` can
-        // land in any remaining non-starred target; never mis-index past the starred element.
+        // LHS/RHS `*` shifts indices past `prefix_len`, so any construct in `v_elts[prefix_len..]`
+        // can land in any remaining non-starred target; never mis-index or drop `prefix_len..rhs_star`.
         let mut suffix_constructs = BTreeSet::new();
-        for elt in &v_elts[rhs_star..] {
+        for elt in &v_elts[prefix_len..] {
             self.collect_rhs_constructs(elt, names, binders, &mut suffix_constructs);
         }
         if suffix_constructs.is_empty() {

@@ -111,6 +111,11 @@ fn chained_and_destructured_aliases_expose_construct_callables_to_importers() {
             "from app.helper import c\nvalue = c(item, 'x')\n",
             "hasattr",
         ),
+        (
+            "[a, *mid, b] = [1, hasattr, *rest]\n",
+            "from app.helper import b\nvalue = b(item, 'x')\n",
+            "hasattr",
+        ),
     ] {
         let files = [
             init,
