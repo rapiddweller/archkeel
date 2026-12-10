@@ -152,8 +152,8 @@ impl Profile {
     /// never reads a missing section as an empty one (AD-512).
     pub fn symbol_facts(self) -> bool {
         match self {
-            Profile::Python | Profile::Rust => true,
-            Profile::TypeScript | Profile::Dart => false,
+            Profile::Python | Profile::Rust | Profile::TypeScript => true,
+            Profile::Dart => false,
         }
     }
 
@@ -167,7 +167,7 @@ impl Profile {
     /// True when 5.0 supports this language at import level only: its collector states imports
     /// and no symbol facts, so the core refuses each rule that needs symbols at contract load.
     pub fn import_level_only(self) -> bool {
-        matches!(self, Profile::Dart | Profile::TypeScript)
+        matches!(self, Profile::Dart)
     }
 
     /// The name of the language in a message to a person.

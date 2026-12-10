@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use crate::import_bindings::ImportBinding;
 use crate::parse::Parsed;
 use crate::source::FileSite;
+use crate::symbols_types::FileDeclarations;
 
 /// What one parsed file keeps.
 pub(crate) struct Kept {
@@ -20,6 +21,8 @@ pub(crate) struct Kept {
     pub equals: bool,
     /// The names that each import statement binds, by the line and column of the statement.
     pub bindings: HashMap<(i64, i64), Vec<ImportBinding>>,
+    /// Syntactic symbol declarations and local export specifiers of the file.
+    pub declarations: FileDeclarations,
 }
 
 impl Kept {
@@ -34,6 +37,7 @@ impl Kept {
             locals: std::mem::take(&mut parsed.syntax.exports.names),
             equals: parsed.syntax.exports.equals,
             bindings,
+            declarations: std::mem::take(&mut parsed.declarations),
         }
     }
 }

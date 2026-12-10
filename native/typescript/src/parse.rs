@@ -48,6 +48,7 @@ pub(crate) struct Parsed {
     pub global_writes: Vec<crate::source::Span>,
     pub global_accesses: Vec<crate::source::Span>,
     pub dynamic_operations: Vec<crate::source::Span>,
+    pub declarations: crate::symbols_types::FileDeclarations,
     runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
 }
 
@@ -104,6 +105,7 @@ pub(crate) fn parse_for(
             global_writes: Vec::new(),
             global_accesses: Vec::new(),
             dynamic_operations: Vec::new(),
+            declarations: crate::symbols_types::FileDeclarations::default(),
             runtime_sites: BTreeMap::new(),
         };
     };
@@ -158,6 +160,7 @@ pub(crate) fn parse_for(
         suffix,
         (syntax.module_syntax, reach),
     );
+    let declarations = crate::symbols_ast::extract(root, &source);
     let first_error = found_nodes
         .errors
         .iter()
@@ -175,6 +178,7 @@ pub(crate) fn parse_for(
         global_writes,
         global_accesses,
         dynamic_operations,
+        declarations,
         runtime_sites,
     }
 }

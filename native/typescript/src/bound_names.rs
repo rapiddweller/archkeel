@@ -19,7 +19,8 @@ use archkeel_facts::ImportFact;
 
 use crate::collected::{import_section, Facts, ImportRecord, Records};
 use crate::import_bindings::ImportBinding;
-use crate::kept::Pending;
+use crate::kept::{Kept, Pending};
+use crate::source::FileSite;
 
 /// The most re-export hops that one export set follows.
 const MAX_HOPS: usize = 16;
@@ -34,14 +35,43 @@ struct Hop<'a> {
 /// for each hop. The set is incomplete when a hop has no readable target or the module exports a
 /// run-time value.
 #[derive(Default)]
-struct Names {
-    routes: BTreeMap<String, Vec<String>>,
-    complete: bool,
+pub(crate) struct Names {
+    pub routes: BTreeMap<String, Vec<String>>,
+    pub complete: bool,
 }
 
 struct Context<'a> {
-    pending: &'a Pending,
+    kept: &'a BTreeMap<String, Kept>,
     hops: HashMap<&'a str, Vec<Hop<'a>>>,
+}
+
+/// Cross-file export table built once from the collected import records and targets.
+pub(crate) struct ExportIndex<'a> {
+    context: Context<'a>,
+}
+
+impl<'a> ExportIndex<'a> {
+    pub(crate) fn new(
+        imports: &'a [ImportRecord],
+        targets: &'a [Target],
+        kept: &'a BTreeMap<String, Kept>,
+        sites: &'a HashMap<String, FileSite>,
+    ) -> Self {
+        let by_id: HashMap<&str, &ImportRecord> = imports
+            .iter()
+            .map(|record| (record.id.as_str(), record))
+            .collect();
+        Self {
+            context: Context {
+                kept,
+                hops: hops_from_parts(targets, kept, sites, &by_id),
+            },
+        }
+    }
+
+    pub(crate) fn names_of(&self, module: &str, file: &str) -> Names {
+        names_of(module, file, &self.context, &mut Vec::new())
+    }
 }
 
 /// `_named_imports`.
@@ -51,8 +81,8 @@ pub(crate) fn expand(facts: &Facts, pending: &Pending, records: &mut Records) {
         .map(|record| (record.id.as_str(), record))
         .collect();
     let context = Context {
-        pending,
-        hops: hops(facts, pending, &by_id),
+        kept: &pending.kept,
+        hops: hops_from_parts(&facts.imports, &pending.kept, &pending.sites, &by_id),
     };
     for target in &facts.imports {
         let Some(item) = by_id.get(target.import_id().as_str()) else {
@@ -143,24 +173,24 @@ fn written(
 }
 
 /// The `export ... from` statements of each file, with the target of each.
-fn hops<'a>(
-    facts: &'a Facts,
-    pending: &'a Pending,
+fn hops_from_parts<'a>(
+    targets: &'a [Target],
+    kept: &'a BTreeMap<String, Kept>,
+    sites: &'a HashMap<String, FileSite>,
     by_id: &HashMap<&str, &'a ImportRecord>,
 ) -> HashMap<&'a str, Vec<Hop<'a>>> {
     let mut found: HashMap<&str, Vec<Hop>> = HashMap::new();
-    for target in &facts.imports {
+    for target in targets {
         let Some(item) = by_id.get(target.import_id().as_str()) else {
             continue;
         };
         if !matches!(item.data, ImportFact::Reexport(_)) {
             continue;
         }
-        let Some(site) = pending.sites.get(item.id.as_str()) else {
+        let Some(site) = sites.get(item.id.as_str()) else {
             continue;
         };
-        let own = pending
-            .kept
+        let own = kept
             .get(&site.rel)
             .and_then(|kept| kept.bindings.get(&(site.line, site.column)));
         for binding in own.into_iter().flatten() {
@@ -183,7 +213,7 @@ fn names_of(module: &str, file: &str, context: &Context, seen: &mut Vec<String>)
         };
     }
     let mut names = Names::default();
-    let Some(kept) = context.pending.kept.get(file) else {
+    let Some(kept) = context.kept.get(file) else {
         return names;
     };
     if seen.len() >= MAX_HOPS || kept.has_error || kept.equals {

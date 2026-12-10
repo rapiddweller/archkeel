@@ -11,7 +11,7 @@ use std::io::{self, Write};
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{Profile, SectionName, Validation};
 use archkeel_facts::protocol::Version;
-use archkeel_facts::{GapFact, ImportFact, IntoSection, Record};
+use archkeel_facts::{GapFact, ImportFact, IntoSection, Record, Section, SymbolFact};
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 
 use crate::bound_names::expand;
@@ -53,6 +53,7 @@ pub(crate) fn validation() -> Validation {
 /// What the producer holds before the first record is written.
 pub(crate) struct Plan {
     expanded: Records,
+    symbols: Vec<Record<SymbolFact>>,
     gaps: Vec<Record<GapFact>>,
     selected_files: Vec<String>,
     files_read: usize,
@@ -67,12 +68,23 @@ pub(crate) fn plan(mut facts: Facts, pending: &Pending) -> (Head, Plan) {
     expanded
         .imports
         .sort_by(|left, right| left.id.cmp(&right.id));
+    let symbols = std::mem::take(&mut facts.sections)
+        .into_iter()
+        .find_map(|section| match section {
+            Section::Symbols(records) => Some(records),
+            _ => None,
+        })
+        .unwrap_or_default();
     let head = Head {
         provenance: facts.provenance.clone(),
         git_head: facts.git_head.clone(),
         dirty: facts.dirty.clone(),
         scope: std::mem::take(&mut facts.scope),
-        sections: vec![ImportFact::section_name(), GapFact::section_name()],
+        sections: vec![
+            ImportFact::section_name(),
+            SymbolFact::section_name(),
+            GapFact::section_name(),
+        ],
         features: std::mem::take(&mut facts.features),
         constructs: Vec::new(),
         inputs: std::mem::take(&mut facts.inputs),
@@ -83,6 +95,7 @@ pub(crate) fn plan(mut facts: Facts, pending: &Pending) -> (Head, Plan) {
     };
     let plan = Plan {
         expanded,
+        symbols,
         gaps: std::mem::take(&mut facts.gaps),
         selected_files: std::mem::take(&mut facts.selected_files),
         files_read: facts.files_read,
@@ -96,12 +109,14 @@ impl Plan {
     pub(crate) fn write(self, sink: &mut impl SectionSink) -> io::Result<Tail> {
         let Self {
             expanded,
+            symbols,
             gaps,
             selected_files,
             files_read,
             evidence,
         } = self;
         sink.write_typed_section::<ImportFact>(|out| out.write_all(&expanded.imports))?;
+        sink.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
         sink.write_typed_section::<GapFact>(|out| out.write_all(&gaps))?;
         Ok(Tail {
             measures: None,

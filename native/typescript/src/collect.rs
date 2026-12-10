@@ -167,6 +167,7 @@ pub(crate) fn gather(
             }
         })
         .collect();
+    let symbols = crate::symbols::build(&mut collection);
     let mut files = collection.files;
     files.sort_by(|left, right| left.rel_path.cmp(&right.rel_path));
     let mut selected_files = collection.queue;
@@ -189,7 +190,11 @@ pub(crate) fn gather(
         git_head: request.snapshot.git_head.clone(),
         dirty: serde_json::to_value(&request.snapshot.dirty).unwrap_or_default(),
         scope,
-        sections: vec![Section::Imports(imports), Section::Unknowns(gaps.clone())],
+        sections: vec![
+            Section::Imports(imports),
+            Section::Symbols(symbols),
+            Section::Unknowns(gaps.clone()),
+        ],
         features,
         constructs: Vec::new(),
         inputs: collection.snapshot.inputs(|path, digest, selected| Input {
