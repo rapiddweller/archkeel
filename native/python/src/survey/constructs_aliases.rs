@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::super::binders::Binders;
 use super::super::support::Construct;
+use super::super::value::assignment_parts;
 use crate::module::Module;
 
 /// The names that the imports of one module bind, wherever the import stands in the module.
@@ -32,6 +33,7 @@ pub(super) struct Aliases {
     pub(super) importlib_star: Option<TextRange>,
     pub(super) operator_star: Option<TextRange>,
     operator: HashSet<String>,
+    builtin_modules: HashSet<String>,
     depth: usize,
     scope: String,
     body_range: Option<TextRange>,
@@ -77,35 +79,69 @@ impl Aliases {
                 .insert(Construct::DynamicImport);
         }
         for (name, construct, owner, _) in &self.callable_names {
-            if *construct == Construct::StringLiteralCompare && owner == &module.name {
+            if owner == &module.name {
                 names.entry(name.clone()).or_default().insert(*construct);
             }
         }
-        for stmt in &module.tree.body {
-            let (target, value) = match stmt {
-                Stmt::Assign(node) => match node.targets.as_slice() {
-                    [Expr::Name(target)] => (target.id.as_str(), &*node.value),
-                    _ => continue,
-                },
-                Stmt::AnnAssign(node) => match (&*node.target, node.value.as_deref()) {
-                    (Expr::Name(target), Some(value)) => (target.id.as_str(), value),
-                    _ => continue,
-                },
-                _ => continue,
-            };
-            let constructs = self.callable_of(value, &names, binders);
-            if !constructs.is_empty() {
-                names
-                    .entry(target.to_owned())
-                    .or_default()
-                    .extend(constructs);
-            }
-        }
+        let mut walk = ExportWalk {
+            aliases: self,
+            binders,
+            names: &mut names,
+        };
+        walk.visit_body(&module.tree.body);
         names
     }
 
+    /// Record construct callables bound by `target = value`, including sequence destructuring.
+    fn bind_target(
+        &self,
+        target: &Expr,
+        value: &Expr,
+        names: &mut BTreeMap<String, BTreeSet<Construct>>,
+        binders: &Binders,
+    ) {
+        if let Expr::Name(name) = target {
+            let constructs = self.callable_of(value, names, binders);
+            if !constructs.is_empty() {
+                names
+                    .entry(name.id.to_string())
+                    .or_default()
+                    .extend(constructs);
+            }
+            return;
+        }
+        let (Some(t_elts), Some(v_elts)) = (sequence_elts(target), sequence_elts(value)) else {
+            return;
+        };
+        let starred: Vec<usize> = t_elts
+            .iter()
+            .enumerate()
+            .filter_map(|(index, elt)| matches!(elt, Expr::Starred(_)).then_some(index))
+            .collect();
+        match starred.as_slice() {
+            [] if t_elts.len() == v_elts.len() => {
+                for (sub_target, sub_value) in t_elts.iter().zip(v_elts) {
+                    self.bind_target(sub_target, sub_value, names, binders);
+                }
+            }
+            [star] if v_elts.len() + 1 >= t_elts.len() => {
+                let tail = t_elts.len() - star - 1;
+                for (sub_target, sub_value) in t_elts[..*star].iter().zip(&v_elts[..*star]) {
+                    self.bind_target(sub_target, sub_value, names, binders);
+                }
+                for (sub_target, sub_value) in t_elts[*star + 1..]
+                    .iter()
+                    .zip(&v_elts[v_elts.len() - tail..])
+                {
+                    self.bind_target(sub_target, sub_value, names, binders);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// The constructs that the value of an assignment stands for: a builtin, an alias of this module,
-    /// or `typing.cast` and `importlib.import_module` by attribute.
+    /// or `typing.cast`, `importlib.import_module`, `builtins.*`, and `operator.*` by attribute.
     fn callable_of(
         &self,
         value: &Expr,
@@ -121,19 +157,40 @@ impl Aliases {
                     .chain(names.get(id).into_iter().flatten().copied())
                     .collect()
             }
-            Expr::Attribute(node) => {
-                let base = matches!(&*node.value, Expr::Name(base)
-                    if self.typing.contains(base.id.as_str()));
-                let importlib = matches!(&*node.value, Expr::Name(base)
-                    if self.importlib.contains(base.id.as_str()));
-                let cast = (base && node.attr.as_str() == "cast").then_some(Construct::Cast);
-                let load = (importlib
-                    && matches!(node.attr.as_str(), "import_module" | "__import__"))
-                .then_some(Construct::DynamicImport);
-                cast.into_iter().chain(load).collect()
+            Expr::Attribute(node) => self.attribute_constructs(node),
+            Expr::Named(node) => self.callable_of(&node.value, names, binders),
+            Expr::If(node) => {
+                let mut found = self.callable_of(&node.body, names, binders);
+                found.extend(self.callable_of(&node.orelse, names, binders));
+                found
             }
             _ => BTreeSet::new(),
         }
+    }
+
+    fn attribute_constructs(&self, node: &ruff_python_ast::ExprAttribute) -> BTreeSet<Construct> {
+        let Expr::Name(base) = &*node.value else {
+            return BTreeSet::new();
+        };
+        let base_id = base.id.as_str();
+        let attr = node.attr.as_str();
+        let mut found = BTreeSet::new();
+        if self.typing.contains(base_id) && attr == "cast" {
+            found.insert(Construct::Cast);
+        }
+        if self.importlib.contains(base_id) && matches!(attr, "import_module" | "__import__") {
+            found.insert(Construct::DynamicImport);
+        }
+        if self.builtin_modules.contains(base_id) {
+            let builtin = (attr == "__import__")
+                .then_some(Construct::DynamicImport)
+                .or_else(|| builtin_construct(attr));
+            found.extend(builtin);
+        }
+        if self.operator.contains(base_id) && matches!(attr, "eq" | "ne" | "contains") {
+            found.insert(Construct::StringLiteralCompare);
+        }
+        found
     }
 
     /// The name that an import binds here: its scope and the range of the enclosing body.
@@ -166,6 +223,7 @@ impl Aliases {
             }
             "builtins" => {
                 self.builtins.get_or_insert(at);
+                self.builtin_modules.insert(bound.to_owned());
             }
             _ => {}
         }
@@ -232,6 +290,44 @@ impl Aliases {
             }
             _ => {}
         }
+    }
+}
+
+fn sequence_elts(expr: &Expr) -> Option<&[Expr]> {
+    match expr {
+        Expr::Tuple(node) => Some(&node.elts),
+        Expr::List(node) => Some(&node.elts),
+        _ => None,
+    }
+}
+
+struct ExportWalk<'a> {
+    aliases: &'a Aliases,
+    binders: &'a Binders,
+    names: &'a mut BTreeMap<String, BTreeSet<Construct>>,
+}
+
+impl<'a> Visitor<'a> for ExportWalk<'_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        // Only module-level bindings are exported; function and class bodies bind locals/attributes.
+        if matches!(stmt, Stmt::FunctionDef(_) | Stmt::ClassDef(_)) {
+            return;
+        }
+        if let Some((targets, Some(value))) = assignment_parts(stmt) {
+            for target in targets {
+                self.aliases
+                    .bind_target(target, value, self.names, self.binders);
+            }
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Named(node) = expr {
+            self.aliases
+                .bind_target(&node.target, &node.value, self.names, self.binders);
+        }
+        visitor::walk_expr(self, expr);
     }
 }
 

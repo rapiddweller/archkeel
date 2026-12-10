@@ -386,3 +386,105 @@ fn a_callable_that_a_module_hands_to_its_importers_hides_its_site_there() {
     ];
     assert!(hidden_in(&alone, "app.page").is_empty());
 }
+
+#[test]
+fn chained_and_destructured_aliases_expose_construct_callables_to_importers() {
+    let init = ("src/app/__init__.py", "");
+    for (helper, importer, expected) in [
+        (
+            "unused = hidden = hasattr\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "unused = hidden = hasattr\n",
+            "from app.helper import unused\nvalue = unused(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "a = b = getattr\nc = d = a\n",
+            "from app.helper import d\nvalue = d(item, 'x')\n",
+            "getattr",
+        ),
+        (
+            "obj.attr = hidden = hasattr\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "unused, hidden = 1, hasattr\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "[first, *rest, last] = [getattr, 1, 2, hasattr]\n",
+            "from app.helper import last\nvalue = last(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "unused = (hidden, other) = (hasattr, 1)\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "from builtins import hasattr as h\nunused = hidden = h\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "import builtins as b\nunused = hidden = b.hasattr\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+        (
+            "unused = (hidden := hasattr)\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+            "hasattr",
+        ),
+    ] {
+        let files = [
+            init,
+            ("src/app/helper.py", helper),
+            ("src/app/page.py", importer),
+        ];
+        assert!(
+            hidden_in(&files, "app.page").contains(expected),
+            "helper={helper:?} importer={importer:?} got={:?}",
+            hidden_in(&files, "app.page")
+        );
+    }
+}
+
+#[test]
+fn unrelated_or_shadowed_chained_assignments_do_not_expose_constructs() {
+    let init = ("src/app/__init__.py", "");
+    for (helper, importer) in [
+        (
+            "def clean(obj, name):\n    return False\nunused = hidden = clean\n",
+            "from app.helper import hidden, unused\nvalue = hidden(item, 'x')\n",
+        ),
+        (
+            "a = b = 'hasattr'\nc = d = 1\n",
+            "from app.helper import b, d\n",
+        ),
+        (
+            "def hasattr(obj, name):\n    return False\nunused = hidden = hasattr\n",
+            "from app.helper import hidden\nvalue = hidden(item, 'x')\n",
+        ),
+        (
+            "def make():\n    unused = hidden = hasattr\n    return hidden\n",
+            "from app.helper import make\n",
+        ),
+    ] {
+        let files = [
+            init,
+            ("src/app/helper.py", helper),
+            ("src/app/page.py", importer),
+        ];
+        assert!(
+            hidden_in(&files, "app.page").is_empty(),
+            "helper={helper:?} importer={importer:?} got={:?}",
+            hidden_in(&files, "app.page")
+        );
+    }
+}
