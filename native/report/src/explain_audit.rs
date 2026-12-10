@@ -35,8 +35,21 @@ pub(super) struct AuditRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     uml: Option<AuditUml>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    written_cause: Option<UnresolvedCause>,
+    written_cause: Option<WrittenCause>,
     first_action: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(untagged)]
+enum WrittenCause {
+    Compiler(UnresolvedCause),
+    Unattributed(UnattributedCause),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum UnattributedCause {
+    CauseNotRecorded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -172,11 +185,11 @@ impl AuditRow {
         rule: &str,
         source: &str,
         name: Option<&str>,
-        cause: UnresolvedCause,
+        cause: Option<UnresolvedCause>,
         evidence: &[String],
         id: Option<&str>,
     ) -> Self {
-        let label = cause.as_str();
+        let label = cause.map_or("cause_not_recorded", UnresolvedCause::as_str);
         let name = name.map_or_else(String::new, |name| format!(": {name}"));
         Self {
             rule: rule.to_owned(),
@@ -186,8 +199,15 @@ impl AuditRow {
             site: None,
             route: None,
             uml: None,
-            written_cause: Some(cause),
-            first_action: "Inspect the compiler binding for this written site.",
+            written_cause: Some(cause.map_or(
+                WrittenCause::Unattributed(UnattributedCause::CauseNotRecorded),
+                WrittenCause::Compiler,
+            )),
+            first_action: if cause.is_some() {
+                "Inspect the compiler binding for this written site."
+            } else {
+                "Inspect the binding and the route of this written site."
+            },
         }
     }
 
@@ -314,16 +334,36 @@ pub(super) fn written_rows(rows: &mut Vec<AuditRow>, rule: &str, reason: &Reason
         return;
     };
     rows.extend(sites.iter().map(|site| {
-        let cause = site
-            .written_cause
-            .unwrap_or(UnresolvedCause::MissingCompilerBinding);
         AuditRow::written(
             rule,
             &site.source,
             site.name.as_deref(),
-            cause,
+            site.written_cause,
             &site.evidence,
             site.site_id.as_deref(),
         )
     }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn written_cause_does_not_invent_compiler_attribution() {
+        let evidence = vec!["EVD-1".to_owned()];
+        for (cause, expected) in [
+            (None, "cause_not_recorded"),
+            (
+                Some(UnresolvedCause::MissingCompilerBinding),
+                "missing_compiler_binding",
+            ),
+        ] {
+            let row = AuditRow::written("R", "app.a", Some("T"), cause, &evidence, Some("site"));
+            let json = serde_json::to_value(row).unwrap();
+            assert_eq!(json["written_cause"], expected);
+            assert_eq!(json["evidence"], serde_json::json!(["EVD-1"]));
+            assert_eq!(json["id"], "site");
+        }
+    }
 }
