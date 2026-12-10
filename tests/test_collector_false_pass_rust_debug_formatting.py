@@ -144,9 +144,15 @@ ERASED = {
 def test_an_erased_formatter_is_a_window(tmp_path, release_core, monkeypatch, case):
     frame = validate(_fixture(tmp_path, release_core, monkeypatch, CONTROLS[case]))["frame"]
     doors = statuses({"frame": frame})
-    # A callback with an unresolved site holds the rule; every other form writes no edge.
-    assert doors[RULE["id"]] == ("UNKNOWN" if case == "callback" else "PASS"), frame["explained"]
+    assert doors[RULE["id"]] == "PASS", frame["explained"]
     assert doors["WINDOWS-ACCEPTED"] == "FAIL", frame["explained"]
+    if case == "callback":
+        [window] = [
+            row
+            for row in frame["windows"]["WINDOWS-ACCEPTED"]
+            if row["file"] == "crates/app/src/caller.rs" and row["line"] == 9
+        ]
+        assert "FnPointer" in window["cause"]
     assert (
         "crates/app/src/caller.rs",
         (ERASED[case],),
