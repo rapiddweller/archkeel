@@ -304,9 +304,11 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             page.evaluate("document.getElementById('mode-explore').click()")
             page.wait("document.getElementById('mode-explore').ariaPressed === 'true'", timeout=15)
             page.wait(READY, timeout=15)
+            viewport = "document.querySelector('.react-flow__viewport')?.style.transform ?? ''"
+            # The fixture has a fitted viewport distinct from React Flow's initial transform.
             page.wait(
-                "(document.querySelector('.react-flow__viewport')?.style.transform ?? '')"
-                ".includes('translate')",
+                f"({viewport}).includes('translate') && "
+                f"({viewport}) !== 'translate(0px, 0px) scale(1)'",
                 timeout=10,
             )
 
@@ -314,9 +316,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             pre_open_height = page.evaluate(
                 "document.querySelector('.studio-whiteboard').getBoundingClientRect().height"
             )
-            pre_open_vp = page.evaluate(
-                "document.querySelector('.react-flow__viewport')?.style.transform ?? ''"
-            )
+            pre_open_vp = page.evaluate(viewport)
             viol_btn = '#verification-summary button[data-verif-action="violations"]'
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).focus()")
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).click()")
@@ -411,12 +411,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             )
             assert restored_height >= pre_open_height - 2
             assert page.evaluate("document.activeElement?.dataset.verifAction") == "violations"
-            assert (
-                page.evaluate(
-                    "document.querySelector('.react-flow__viewport')?.style.transform ?? ''"
-                )
-                == pre_open_vp
-            )
+            assert page.evaluate(viewport) == pre_open_vp
         finally:
             server.shutdown()
             running.result(timeout=5)
