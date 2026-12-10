@@ -51,7 +51,8 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
       id, position: parentId && !drawing.cards.has(parentId) ? placed : position,
       parentId: hasParentCard ? parentId : undefined,
       extent: hasParentCard ? "parent" : undefined,
-      width, height, type: "umlCard", data: { card },
+      // ELK sizes the fixed cards. Keep React Flow's controlled nodes initialized on layout updates.
+      width, height, measured: { width, height }, type: "umlCard", data: { card },
       draggable: !named && !background, selectable: false,
       zIndex: background ? 0 : 4,
       style: background ? { pointerEvents: "none" } : undefined,

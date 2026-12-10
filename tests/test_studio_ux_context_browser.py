@@ -222,13 +222,23 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
             assert live_state == "live"
 
             # UX-04: Pan transforms React Flow viewport without moving chrome.
-            chrome_before = _snapshot_chrome(page)
-            page.evaluate("document.querySelector('[aria-label=\"Pan\"]').click()")
-            pane = page.evaluate(
-                "(() => { const r = document.querySelector("
-                "'.ak-uml-stage .react-flow__pane').getBoundingClientRect(); "
-                "return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+            viewport = (
+                "document.querySelector('.ak-uml-stage .react-flow__viewport').style.transform"
             )
+            page.wait(f"{viewport} !== 'translate(0px, 0px) scale(1)'", timeout=10)
+            chrome_before = _snapshot_chrome(page)
+            page.evaluate("document.querySelector('[aria-label=Pan]').click()")
+            pane = page.evaluate("""(() => {
+                const pane = document.querySelector('.ak-uml-stage .react-flow__pane');
+                const r = pane.getBoundingClientRect();
+                for (let y = r.top + 35; y < r.bottom - 65; y += 23) {
+                    for (let x = r.left + 35; x < r.right - 105; x += 23) {
+                        if (document.elementFromPoint(x, y) === pane) return { x, y };
+                    }
+                }
+                return null;
+            })()""")
+            assert pane is not None
             _drag_mouse(page, pane["x"], pane["y"], pane["x"] + 90, pane["y"] + 50)
             chrome_after = _snapshot_chrome(page)
             assert chrome_after["viewport"] != chrome_before["viewport"]
@@ -239,6 +249,9 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
                     chrome_after[part],
                 )
             page.evaluate("document.querySelector('[aria-label=\"Select\"]').click()")
+
+            page.evaluate("document.getElementById('uml-fit-view').click()")
+            page.wait(f"{viewport} === {json.dumps(chrome_before['viewport'])}", timeout=10)
 
             # UX-03: Drag component card in System view & verify `.archkeel.layout.json`.
             card_sel = '[data-id="component-card:component:web"]'
