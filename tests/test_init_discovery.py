@@ -220,8 +220,18 @@ def test_init_rolls_back_all_created_files_on_mid_sequence_writer_failure(
     monkeypatch.setattr(init_discovery, "locate_core", lambda: tmp_path / "fake-core")
     monkeypatch.setattr(init_discovery, "run_edit", fake_run_edit)
 
+    rollback = init_discovery._rollback_created
+    rollback_calls = 0
+
+    def track_rollback(root: Path, created: list[str], existing: set[Path]) -> list[str]:
+        nonlocal rollback_calls
+        rollback_calls += 1
+        return rollback(root, created, existing)
+
+    monkeypatch.setattr(init_discovery, "_rollback_created", track_rollback)
     with pytest.raises(CoreError, match="rolled back partial files"):
         init_discovery.create_contract(out, plan)
+    assert rollback_calls == 1
     assert list(out.rglob("*")) == []
 
 
