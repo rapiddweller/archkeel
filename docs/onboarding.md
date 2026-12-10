@@ -101,20 +101,31 @@ Read the built-in `WINDOWS-ACCEPTED` row too. Under the AD-2260 target, an unapp
 is FAIL. The rebuild to this target is in progress.
 See [doors and windows](../README.md#doors-and-windows) for the two ways to close a window.
 
-## 3. Decide
+## 3. Decide (MCP-first for coding agents)
 
-Edit `architecture-contract.json`:
+For coding agents, **MCP (`archkeel-mcp`) is the default interactive authoring workflow** once
+`archkeel init` has drafted `.archkeel.json`. Use `session_info`, `contract_read`,
+`contract_revision`, `contract_edit`, and `rescan` over MCP instead of hand-editing `.archkeel.json`
+files or falling back silently to CLI contract commands. See the
+[10-step MCP authoring & verification workflow](explorer.md#connect-an-agent) for Codex registration,
+diagnostic recovery, and the full edit cycle.
 
-1. Replace each `TODO` in `responsibilities` with one sentence: what the component owns.
-2. Replace each `TODO` in a rule `rationale` with the reason for the rule.
-3. For each dependency that you want, add `requires` to the component. A dependency that you do
-   not want is not listed, and the code that has it fails:
+Every `contract_edit` call writes **DRAFT intent** (`authorized: false`) through the Core's one
+Contract Writer and never auto-approves observed dependencies. Authorization happens in protected Git
+review. For non-MCP shell scripts, `archkeel contract revision` and `archkeel contract edit` send
+the same typed operations (`add_responsibility`, `add_grant`, `add_rule`, `set_layer`, etc.).
+
+1. Replace each `TODO` in `responsibilities` (`add_responsibility` / `remove_responsibility`) with
+   one sentence: what the component owns.
+2. Replace each `TODO` in a rule `rationale` (`set_rule`) with the reason for the rule.
+3. For each dependency that the architect approves, add a grant (`add_grant`) to the component. A
+   dependency that you do not want is not listed, and code that has it fails:
 
    ```json
    "requires": [{"component": "orders", "rationale": "Billing asks orders for the order total."}]
    ```
 
-4. Add the rule that closes the list. Without it the other dependencies stay undecided:
+4. Add the rule that closes the list (`add_rule`). Without it, unlisted dependencies stay undecided:
 
    ```json
    {"id": "REQUIRES-COMPLETE", "kind": "complete_requires",
@@ -122,8 +133,11 @@ Edit `architecture-contract.json`:
     "provenance": ["docs/architecture/architecture.md"], "decided_by": "architect"}
    ```
 
-5. Choose additional rule kinds from the [rule catalog](rules.md). Give each rule a project-chosen ID and parameters.
+5. Choose additional rule kinds from the [rule catalog](rules.md) (`rule_catalog` in MCP). Give each rule a project-chosen ID and parameters.
 6. For each window, approve an eligible contract entry or change the code. Keep all other windows visible.
+7. Call `rescan()` in MCP: in `--target` mode, `rescan()` refreshes only the declared target projection
+   (it is **not** a source verification scan); in live `--root` mode, `rescan()` runs collection and
+   verification and updates `verdict()`, `findings()`, and `unknowns()`.
 
 Edit the graph in `docs/architecture/architecture.md` of your project to draw the same dependencies:
 

@@ -31,6 +31,10 @@ class _Session(Protocol):
     """Session boundary used by MCP tools without exposing mutable session internals."""
 
     pinned: bool
+    mode: str
+    config: str | None
+    system: bool
+    binary: Path | None
     rescan_lock: Lock
 
     def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
@@ -43,11 +47,28 @@ class _Session(Protocol):
 class _ActiveSession:
     """Mutable snapshot state for one MCP session, swapped atomically on rescan."""
 
-    def __init__(self, path: Path, *, pinned: bool = False) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        pinned: bool = False,
+        mode: str | None = None,
+        config: str | None = None,
+        system: bool = False,
+        binary: Path | None = None,
+    ) -> None:
         self._lock = Lock()
         self.rescan_lock = Lock()
         self.snapshot: Path = path
         self.pinned = pinned
+        self.mode = (
+            mode
+            if mode is not None
+            else ("pinned_snapshot" if pinned else ("live_system" if system else "live_part"))
+        )
+        self.config = config
+        self.system = system
+        self.binary = binary
         self.map_pages = MapScopePages()
         self.verification_cache = VerificationProjectionCache()
         self.runs: list[Run] = []
@@ -304,11 +325,13 @@ def _contract_edit_call(root: Path, expected_revision: str, edit: Row) -> Row:
 
 
 def _target_session(root: Path, lease: ExitStack) -> _Session:
+    from .cli.core_binary import locate_core
     from .cli.core_explorer import prepare_target
 
-    path, _ = prepare_target(root, lease)
-    active = _ActiveSession(path, pinned=False)
-    attach_rescan(active, lambda later: prepare_target(root, later), lease)
+    binary = locate_core()
+    path, _ = prepare_target(root, lease, binary)
+    active = _ActiveSession(path, pinned=False, mode="target", binary=binary)
+    attach_rescan(active, lambda later: prepare_target(root, later, binary), lease)
     return active
 
 
@@ -317,7 +340,7 @@ def _pinned_session(
     root: Path,
     config: str | None,
 ) -> tuple[_Session, Callable[[], _FingerprintResult]]:
-    active = _ActiveSession(snapshot, pinned=True)
+    active = _ActiveSession(snapshot, pinned=True, mode="pinned_snapshot", config=config)
 
     def pinned_fingerprint() -> _FingerprintResult:
         return snapshot_identity(active.current()[0], root, config=config)
@@ -354,7 +377,14 @@ def _live_session(
         return _exchange_scan(report, target, binary, [])
 
     path, _ = _prepare_snapshot(project, binary, scan, observed=False, system=system, lease=lease)
-    active = _ActiveSession(path, pinned=False)
+    active = _ActiveSession(
+        path,
+        pinned=False,
+        mode="live_system" if system else "live_part",
+        config=project.config,
+        system=system,
+        binary=binary,
+    )
     attach_rescan(
         active,
         lambda later: _prepare_snapshot(

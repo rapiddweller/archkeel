@@ -130,24 +130,98 @@ Open the saved story in Studio and inspect its checked statuses. A claim is not 
 
 ## Connect an agent
 
-From this checkout, run the local stdio server with the optional `mcp` extra. Supply the snapshot path from the Explorer and the
-absolute path of the scanned repository.
+**MCP (`archkeel-mcp`) is the default interactive architecture workflow for coding agents.**
+Use the CLI (`archkeel`) for installation, initial bootstrap (`archkeel init`), standalone human
+runs, scripting, and CI (`archkeel validate --summary`, `archkeel report --output ...`).
+
+Do not silently fall back to shell `archkeel contract` commands, ad-hoc JSON scripts, or direct
+`.archkeel.json` edits when MCP is available or misconfigured. If MCP tools are missing or fail,
+state the concrete cause and exact recovery step from the diagnostic taxonomy below.
+
+### Session modes
+
+Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (`uv sync --extra mcp`):
+
+- **Live part** (default for a single `archkeel.toml` scan):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
+  ```
+
+- **Live system** (verify all parts of a multi-part contract tree together):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository --system
+  ```
+
+- **Target authoring** (inspect and edit the declared marker-6 contract tree without collecting source):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --target --root /abs/path/to/repository
+  ```
+
+- **Pinned snapshot** (read-only historical snapshot from Studio; `rescan()` is refused):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --snapshot /abs/path/to/snapshot.sqlite3 --root /abs/path/to/repository
+  ```
+
+For a scan that used a non-default configuration in live or pinned mode, add `--config path/to/archkeel.toml`.
+In a checkout without an installed wheel, run via `uv --directory /abs/path/to/archkeel run --extra mcp archkeel-mcp ...`.
+
+For an installed wheel, install its optional `mcp` extra instead of running `uv sync` in a checkout:
 
 ```sh
-uv run --extra mcp archkeel-mcp --snapshot /absolute/path/to/snapshot.sqlite3 --root /absolute/path/to/repository
+python -m pip install '/abs/path/to/archkeel-<version>-<tags>.whl[mcp]'
 ```
 
-For a scan that used a non-default configuration, add `--config` with the same path.
+### Verified Codex setup & reloading
 
-For an installed wheel, install its optional extra instead of running `uv sync` in a checkout:
+Installing the skill (`archkeel skill install codex`) writes `.agents/skills/archkeel/SKILL.md` **only**.
+It does **not** register or connect the MCP server. Register a pinned `archkeel-mcp` executable
+explicitly, then start a new Codex session (or reload MCP servers) so the tools load:
 
 ```sh
-python -m pip install '/absolute/path/to/archkeel-<version>-<tags>.whl[mcp]'
+codex mcp add archkeel -- /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
+codex mcp list
 ```
 
-The server provides overview, children, search, relations, evidence, source and story.
-Use `stories` to list saved stories, `story_read` to play a checked story, and `story_save`
-to save a new view specification.
+**Diagnosing a configured server whose tools are absent from a running session (`configured_server_not_loaded`):**
+If `codex mcp list` (or `.mcp.json`) shows `archkeel` configured on disk, but the active agent
+session has no `session_info`, `overview`, or `contract_read` tool, the client session was started
+before registration or without reloading MCP servers. An unconnected `archkeel-mcp` binary cannot
+inspect a running client's in-memory session state. Start a fresh Codex session (or reload MCP
+servers in the client), then call `session_info(expected_root="/abs/path/to/repository")` to confirm
+`bound_worktree`, `session_mode`, `native_core`, and `fresh_measurement_supported`.
+
+### MCP diagnostic taxonomy
+
+1. `missing_registration`: No `archkeel` MCP server in client config (installing `SKILL.md` alone does not register MCP). Register with `codex mcp add ...` and reload.
+2. `configured_server_not_loaded`: Configured on disk (`codex mcp list`), absent from the current running session. Start a new client session or reload MCP servers.
+3. `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core`, invalid `--config`, corrupt `.archkeel.json`, or non-committed root). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr.
+4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `pip install 'archkeel[mcp]'` (or `uv sync --extra mcp`).
+5. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
+6. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
+7. `rejected_input`: `contract_edit` returned `refused` (`stale`, `invalid`, `unsafe`, `store`, `exists`) or `could_not_run` / `failed_after_write` / `unknown_outcome`. Read `contract_revision()` before retrying on `stale` or `read_revision_before_retry: true`, and check `session_info()['contract_edit_schema']`.
+
+### Complete 10-step MCP authoring & verification workflow
+
+1. **Bootstrap (if needed):** If the repository has no `.archkeel.json` / `archkeel.toml`, run `archkeel init` via CLI once to scaffold the directory-owned marker-6 skeleton.
+2. **Connect & inspect session:** Connect `archkeel-mcp` and call `session_info(expected_root="/abs/path/to/repository")` (or `overview()`). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
+3. **Read contract & revision:** Call `contract_read()` and `contract_revision()` to obtain the marker-6 node documents and the current `revision` token.
+4. **Apply one typed edit:** Call `contract_edit(expected_revision=rev, edit={"op": "add_responsibility", "component": "orders", "text": "Own order pricing."})`. Every edit writes **DRAFT intent** (`authorized: false`) and never auto-approves observed dependencies.
+5. **Read back the applied revision:** Inspect `outcome == "applied"` and the new `revision` returned by `contract_edit`, then call `contract_read()` to verify the updated node document.
+6. **Retry against the previous revision:** Call `contract_edit(expected_revision=rev, edit=...)` using the old `rev` from step 3 to verify optimistic concurrency.
+7. **Observe stale refusal:** Confirm the reply is `outcome: "refused"`, `cause: "stale"`, `files: []`, with the newer `revision` returned.
+8. **Confirm contract unchanged:** Call `contract_read()` and verify the document still matches step 5 (zero partial writes).
+9. **Refresh the MCP projection:** Call `rescan()`.
+   - In **Target mode** (`--target`), `rescan()` refreshes **only** the declared target contract projection; it is **not** a completed source scan (`verdict`/`findings` return `status: "not_available"`).
+   - In **Live mode** (`--root` / `--system`), `rescan()` runs source collection + Rust Core verification and swaps the active snapshot atomically.
+10. **Verify against code:** In Live mode, read `verdict()`, `findings()`, `unknowns()`, and `rules()`. After Target-mode authoring, switch to a live MCP session (`archkeel-mcp --root <repo>`) or run `archkeel validate --json` in CLI/CI to obtain an authentic source verdict.
+
+### Tools and query limits
+
+The server exposes `session_info`, `overview`, `map`, `children`, `search`, `relations`, `evidence`, `source`, `story`, `stories`, `story_read`, `story_save`, `verdict`, `verify`, `findings`, `unknowns`, `windows`, `rules`, `proposals`, `verification`, `rescan`, `rule_catalog`, `contract_revision`, `contract_read`, and `contract_edit`.
 Use `verdict` for the contract status, the exit code, the counts and `freshness`. Use `findings`
 for one row for each violation, and `unknowns` for each part that ArchKeel did not decide.
 These tools copy the frame of the scan ([AD-1084](architecture/decisions/ad-1084-the-mcp-server-answers-verdict-findings-and-unknowns-from-the-frame-in-the-snapshot.md)).

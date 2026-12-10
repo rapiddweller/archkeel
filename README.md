@@ -107,11 +107,17 @@ archkeel report --output report.json  # write a JSON report (add --format markdo
 ```
 
 Review the draft responsibilities and rules before using the result in CI. Verification requires a
-contract and configuration; `validate` and `report` never draft files. Pass `--system` to verify
-all parts of a contract tree together, or run `archkeel studio --target` to inspect and author the
-contract tree without collecting source. Edit the marker-6 contract through the Core with
-`archkeel contract revision` and `archkeel contract edit` (or the MCP tools `contract_revision` and
-`contract_edit`). The [onboarding guide](docs/onboarding.md) walks through a first decision.
+contract and configuration; `validate` and `report` never draft files. For coding agents, **MCP
+(`archkeel-mcp`) is the default interactive workflow** for querying snapshots, inspecting findings,
+authoring draft marker-6 contracts (`contract_revision`, `contract_read`, `contract_edit`), and
+re-verifying via `rescan()`. Use the CLI (`archkeel`) for installation, initial bootstrap
+(`archkeel init`), standalone human runs, scripting, and CI. Pass `--system` to verify all parts of
+a contract tree together, or `--target` (`archkeel studio --target` / `archkeel-mcp --target`) to
+inspect and author the declared contract tree without collecting source. Edits write draft intent
+(`authorized: false`) and never auto-approve observed dependencies. The
+[onboarding guide](docs/onboarding.md) walks through a first decision, and
+[Connect an agent](docs/explorer.md#connect-an-agent) covers MCP setup, diagnostics, and the
+10-step authoring workflow.
 
 | Verdict | Meaning | Default exit |
 | --- | --- | --- |
@@ -180,8 +186,11 @@ archkeel skill install claude
 archkeel skill install codex
 ```
 
-Run the installer in the repository where the agent works. The skill gives the agent instructions
-for using the CLI. The MCP server gives it read access to a pinned snapshot and tools for stories.
+Installing a skill writes `SKILL.md` only — it does **not** register or connect the MCP server.
+Register your pinned `archkeel-mcp` executable with `--root` and start a new client session so the
+tools load (for Codex: `codex mcp add archkeel -- /abs/path/to/archkeel-mcp --root /abs/path/to/repository`).
+See [Connect an agent](docs/explorer.md#connect-an-agent) for live, `--system`, `--target`, and
+`--snapshot` modes, diagnostic checks (`session_info`), and the 10-step authoring workflow.
 
 ## Supported languages
 
