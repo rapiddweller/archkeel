@@ -155,53 +155,6 @@ pub(crate) fn permits_written(
         })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use archkeel_contract::testing::{node, tree};
-    use serde_json::json;
-
-    #[test]
-    fn empty_grant_selectors_permit_nothing() {
-        // Direct core-contract v2 form with empty `through` and `type_bindings` must not grant.
-        let mut caller_node = node("caller");
-        caller_node["requires"] = json!([{
-            "component": "provider",
-            "rationale": "Empty selector negative control.",
-            "through": []
-        }]);
-        let mut provider_node = node("provider");
-        provider_node["modules"] = json!(["app.provider"]);
-        let built = tree(&[
-            ("", node("sys")),
-            ("app/caller", caller_node),
-            ("app/provider", provider_node),
-        ])
-        .expect("tree");
-        let contract = built.comparison();
-        let caller = contract
-            .components()
-            .iter()
-            .find(|c| c.label().as_text() == "caller")
-            .expect("caller");
-        let provider = contract
-            .components()
-            .iter()
-            .find(|c| c.label().as_text() == "provider")
-            .expect("provider");
-        assert!(!has_grants(caller));
-        assert_eq!(grant_covers(caller, provider, |_| Some(true)), Some(false));
-        assert!(!permits_written(
-            caller,
-            provider,
-            "app.provider",
-            Some("fn_a"),
-            false,
-            true,
-        ));
-    }
-}
-
 pub(crate) fn selector_match(
     through: &[archkeel_contract::Selector],
     granted_operations: &[String],
@@ -253,4 +206,51 @@ pub(crate) fn grant_declaration(source: &Component, target: &Component) -> Strin
         source.label().as_text(),
         target.label().as_text()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use archkeel_contract::testing::{node, tree};
+    use serde_json::json;
+
+    #[test]
+    fn empty_grant_selectors_permit_nothing() {
+        // Direct core-contract v2 form with empty `through` and `type_bindings` must not grant.
+        let mut caller_node = node("caller");
+        caller_node["requires"] = json!([{
+            "component": "provider",
+            "rationale": "Empty selector negative control.",
+            "through": []
+        }]);
+        let mut provider_node = node("provider");
+        provider_node["modules"] = json!(["app.provider"]);
+        let built = tree(&[
+            ("", node("sys")),
+            ("app/caller", caller_node),
+            ("app/provider", provider_node),
+        ])
+        .expect("tree");
+        let contract = built.comparison();
+        let caller = contract
+            .components()
+            .iter()
+            .find(|c| c.label().as_text() == "caller")
+            .expect("caller");
+        let provider = contract
+            .components()
+            .iter()
+            .find(|c| c.label().as_text() == "provider")
+            .expect("provider");
+        assert!(!has_grants(caller));
+        assert_eq!(grant_covers(caller, provider, |_| Some(true)), Some(false));
+        assert!(!permits_written(
+            caller,
+            provider,
+            "app.provider",
+            Some("fn_a"),
+            false,
+            true,
+        ));
+    }
 }

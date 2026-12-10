@@ -292,7 +292,15 @@ fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_d
     let (doors_out, _) = eval_fixed(&doors_model);
     assert_eq!(verdict(&doors_out, "REQUIRES"), ("PASS".to_owned(), None));
     assert_eq!(verdict(&doors_out, "INTERFACE"), ("PASS".to_owned(), None));
+}
 
+#[test]
+fn whole_scope_gap_holds_every_affected_rule() {
+    let nodes = p0a_nodes();
+    let specs = [
+        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
+        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
+    ];
     let whole = rust_model(&specs, &nodes, |reply| {
         add_whole_scope_gap(reply, "EVD-gap", "rs/a/lib.rs", "native.crate_a");
     });
