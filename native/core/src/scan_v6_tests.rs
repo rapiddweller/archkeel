@@ -366,3 +366,89 @@ fn a_part_frame_judges_every_rule_and_never_passes_one_whose_components_lie_outs
     }
     assert_ne!(frame["status"], "PASS", "{frame}");
 }
+
+#[test]
+fn typescript_signature_conformity_covers_pass_fail_unknown_and_retires_s8_holds() {
+    let sig_rule = rule_of("SIG", "signature_conformity", json!({}));
+    let mut root = node("shop");
+    root["rules"] = json!([sig_rule]);
+
+    let run_ts = |name: &str, code: &str, binding: &str, ret: &str| {
+        let mut dom = publishing("domain", &["shop.src.domain"]);
+        dom["provides"] = json!([{
+            "id": "api",
+            "operations": [{"name": "price", "binding": binding, "signature": {"parameters": [], "returns": ret}}]
+        }]);
+        dom["types"] = json!([{
+            "kind": "record",
+            "name": "Item",
+            "binding": "shop.src.domain.index_x2e_ts:Item",
+            "fields": [{"name": "id", "type": "text"}]
+        }]);
+        dom["constants"] = json!([{
+            "name": "TAG",
+            "binding": "shop.src.domain.index_x2e_ts:TAG",
+            "type": "text"
+        }]);
+        let repo = repository(name);
+        let r: &Path = &repo;
+        fs::write(
+            r.join("archkeel.toml"),
+            "[scan]\nlanguage = \"typescript\"\nroots = [\"src/domain\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.json\"\n",
+        )
+        .unwrap();
+        for f in [
+            "src/domain/order.ts",
+            "src/data/local.ts",
+            "src/presentation/page.ts",
+            "src/main.ts",
+        ] {
+            let _ = fs::remove_file(r.join(f));
+        }
+        fs::write(r.join("src/domain/index.ts"), code).unwrap();
+        for (p, v) in [
+            (".archkeel.json", root.clone()),
+            ("src/domain/.archkeel.json", dom),
+        ] {
+            fs::write(r.join(p), v.to_string()).unwrap();
+        }
+        Value::Object(
+            crate::scan_answer(request(r).to_string().as_bytes())
+                .expect("ts scan")
+                .frame,
+        )
+    };
+
+    let pass = run_ts(
+        "ts-s8-pass",
+        "export interface Item { id: string }\nexport const TAG: string = 'ok';\nexport function price(): number { return 1; }\n",
+        "shop.src.domain.index_x2e_ts:price",
+        "number",
+    );
+    assert_eq!(pass["rules"]["SIG"][1], "PASS", "{pass}");
+    assert!(
+        !pass["gaps"].as_array().unwrap().iter().any(|g| {
+            g["subject"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("hygiene:S8"))
+        }),
+        "S8 holds should retire under active signature_conformity: {}",
+        pass["gaps"]
+    );
+
+    let fail = run_ts(
+        "ts-s8-fail",
+        "export interface Item { id: string }\nexport const TAG: string = 'ok';\nexport function price(): string { return 'x'; }\n",
+        "shop.src.domain.index_x2e_ts:price",
+        "number",
+    );
+    assert_eq!(fail["rules"]["SIG"][1], "FAIL", "{fail}");
+
+    let unknown = run_ts(
+        "ts-s8-unknown",
+        "export interface Item { id: string }\nexport const TAG: string = 'ok';\nexport function price() { return 1; }\n",
+        "shop.src.domain.index_x2e_ts:price",
+        "number",
+    );
+    assert_eq!(unknown["rules"]["SIG"][1], "UNKNOWN", "{unknown}");
+}

@@ -52,6 +52,22 @@ impl Scope {
         })
     }
 
+    /// Layout-scoped holds across all profiles (used by built-in rules).
+    pub(crate) fn layout_holds(&self, model: &Model) -> Vec<Reason> {
+        let mut holds = Vec::new();
+        let mut unread = Vec::new();
+        for evidence in model.graph().evidence_all() {
+            append_profile_holds(model.contract(), evidence, false, &mut holds, &mut unread);
+        }
+        for reason in &self.contract_holds {
+            push_unique(&mut holds, reason.clone());
+        }
+        for part in unread {
+            holds.push(part.into());
+        }
+        holds
+    }
+
     /// Observation holds for `rule`, scoped to the profile(s) in `limits::rule_evidence`.
     pub(crate) fn rule_state(
         &self,
@@ -59,10 +75,17 @@ impl Scope {
         rule: &Rule,
         reads_edges_or_code: bool,
     ) -> (Vec<Reason>, Vec<Part>) {
+        let complete_written_doors = model
+            .graph()
+            .written_doors()
+            .is_some_and(|doors| doors.complete() && doors.unavailable().is_none());
         let written_doors_rule =
             matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
                 && model.graph().written_doors().is_some();
-        if !model.graph().is_mixed() && !matches!(rule, Rule::LayerOrder(_)) && !written_doors_rule
+        if !model.graph().is_mixed()
+            && !matches!(rule, Rule::LayerOrder(_))
+            && !complete_written_doors
+            && !written_doors_rule
         {
             return (
                 self.rule_holds(!reads_edges_or_code).cloned().collect(),
@@ -79,6 +102,46 @@ fn push_unique<T: PartialEq>(items: &mut Vec<T>, item: T) {
     }
 }
 
+fn append_profile_holds(
+    contract: &Contract,
+    evidence: &Graph,
+    include_unknown_imports: bool,
+    holds: &mut Vec<Reason>,
+    unread: &mut Vec<Part>,
+) {
+    let (ev_holds, ev_unread) = profile_state(contract, evidence);
+    // AD-2406 / AD-2260: when compiler `written_doors` is complete and supplies the profile's
+    // imports and doors, legacy `syn` macro `CoverageGaps` do not invalidate written structure,
+    // static edges, or file ownership; an unparsed selected file still holds via `!inventory_complete()`.
+    let written_doors_authoritative = evidence
+        .written_doors()
+        .is_some_and(|doors| doors.complete() && doors.unavailable().is_none());
+    for reason in ev_holds {
+        let unknown_imports = matches!(
+            reason,
+            Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
+        );
+        let syntax_coverage_gaps = matches!(
+            reason,
+            Reason::Incomplete(archkeel_model::Incomplete::CoverageGaps { .. })
+        );
+        if (include_unknown_imports || !unknown_imports)
+            && !(written_doors_authoritative && syntax_coverage_gaps)
+        {
+            push_unique(holds, reason);
+        }
+    }
+    if written_doors_authoritative && !evidence.observed().inventory_complete() {
+        push_unique(
+            holds,
+            Cause::Receipt("the collector did not read and parse each selected file").into(),
+        );
+    }
+    for part in ev_unread {
+        push_unique(unread, part);
+    }
+}
+
 fn collect_rule_state(
     model: &Model,
     rule: &Rule,
@@ -88,32 +151,14 @@ fn collect_rule_state(
     let contract = model.contract();
     let mut holds = Vec::new();
     let mut unread = Vec::new();
-    let is_door_rule = matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_));
     for evidence in limits::rule_evidence(model, rule) {
-        let (ev_holds, ev_unread) = profile_state(contract, evidence);
-        // AD-2406 / AD-2260 rule 5: when compiler `written_doors` are authoritative for
-        // `CompleteRequires`/`InterfaceBoundary`, syntax-level `CoverageGaps` from the legacy
-        // `syn` scan do not override `Source::WrittenDoors`, while non-gap state holds
-        // (`Incomplete::Files`, `WorkTree`, `Runtime`, `Producer`, `split_owner`) still apply.
-        let written_doors_authoritative = is_door_rule && evidence.written_doors().is_some();
-        for reason in ev_holds {
-            let unknown_imports = matches!(
-                reason,
-                Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
-            );
-            let syntax_coverage_gaps = matches!(
-                reason,
-                Reason::Incomplete(archkeel_model::Incomplete::CoverageGaps { .. })
-            );
-            if (reads_edges_or_code || !unknown_imports)
-                && !(written_doors_authoritative && syntax_coverage_gaps)
-            {
-                push_unique(&mut holds, reason);
-            }
-        }
-        for part in ev_unread {
-            push_unique(&mut unread, part);
-        }
+        append_profile_holds(
+            contract,
+            evidence,
+            reads_edges_or_code,
+            &mut holds,
+            &mut unread,
+        );
     }
     for reason in contract_holds {
         push_unique(&mut holds, reason.clone());

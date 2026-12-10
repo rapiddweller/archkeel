@@ -2,19 +2,25 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_contract::testing::node;
-use archkeel_facts::data::{CallableData, ValueData};
-use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::nested::Parameter;
+use archkeel_contract::testing::{node, tree};
+use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
+use archkeel_facts::envelope::{Profile, Reply};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::nested::{AttributeDeclaration, Parameter};
 use archkeel_facts::nullable::Nullable;
+use archkeel_facts::sections::Section;
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MethodKind, SymbolCategory,
 };
 use archkeel_facts::{Record, SymbolFact};
-use serde_json::json;
+use archkeel_model::{Graph, Model, Need, Needs, Producer, Settings, TrojanHorses};
+use serde_json::{json, Value};
 
-use super::{class_record, header, rust_eval};
+use super::{attr, class_record, header, rust_eval, vis};
+use crate::evidence_scope_tests::{base_reply, CONTRACT_PATH};
+use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
+use crate::window_approval::WindowApprovals;
 
 fn make_method_and_const_symbols(
     syms: &mut Vec<Record<SymbolFact>>,
@@ -189,4 +195,207 @@ fn constants_only_contract_is_selected_by_scope_receipt() {
         verdict(&rust_eval(provider, |s| s.push(make_const("bool"))), "SIG").0,
         "FAIL"
     );
+}
+
+fn python_eval(
+    provider_json: Value,
+    build_symbols: impl FnOnce(&mut Vec<Record<SymbolFact>>),
+) -> Vec<crate::Outcome> {
+    let mut root = node("sys");
+    root["rules"] = json!([rule("SIG", "signature_conformity", json!({}))]);
+    let root_bytes = root.to_string().into_bytes();
+    let built = tree(&[("", root), ("py/provider", provider_json)]).expect("tree");
+    let mut reply: Reply = base_reply(
+        Profile::Python,
+        "py",
+        &[(
+            "FILE-lib",
+            "py/provider/__init__.py",
+            "pyapp.provider",
+            "pyapp",
+        )],
+    );
+    let mut symbols = Vec::new();
+    build_symbols(&mut symbols);
+    for section in &mut reply.facts.sections {
+        if let Section::Symbols(list) = section {
+            *list = symbols;
+            break;
+        }
+    }
+    let ingested = archkeel_store::ingest_typed(reply).expect("python reply ingests");
+    let settings = Settings::new(
+        "pyapp".to_owned(),
+        Profile::Python.as_str().to_owned(),
+        Vec::new(),
+    )
+    .with_roots(vec!["py".to_owned()])
+    .with_producer(Producer::Trusted)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::from_reasons([Need::SignatureConformity]),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    let model = Model::of_directories(built.comparison(), graph, None)
+        .map_err(|r| r.1)
+        .expect("model");
+    let scope = crate::proof::Scope::of(&model);
+    crate::evaluate_scanned(&model, None, None, &WindowApprovals::default(), &scope)
+}
+
+fn py_header(name: &str, qualified: &str) -> Declared {
+    Declared {
+        module: ModuleName::new("pyapp.provider"),
+        package: PackageName::new("pyapp"),
+        name: name.to_owned(),
+        qualified_name: qualified.to_owned(),
+        parent: None,
+        lexical_parent_id: None,
+        unique: true,
+        visibility: vis("public", name),
+    }
+}
+
+fn py_class(
+    id: &str,
+    name: &str,
+    kind: ClassKind,
+    attrs: Vec<AttributeDeclaration>,
+    enum_members: Option<Vec<String>>,
+    status: InventoryStatus,
+) -> Record<SymbolFact> {
+    let mut rec = class_record(id, name, kind, attrs, enum_members, status);
+    let qualified = format!("pyapp.provider.{name}");
+    rec.title = qualified.clone();
+    rec.subjects = vec![qualified.clone()];
+    if let SymbolFact::Class(ref mut data) = rec.data {
+        let mut replacement = ClassData::declared(py_header(name, &qualified), kind);
+        replacement.member_inventories = std::mem::take(&mut data.member_inventories);
+        replacement.attribute_declarations = std::mem::take(&mut data.attribute_declarations);
+        replacement.enum_members = data.enum_members.take();
+        *data = replacement;
+    }
+    rec
+}
+
+fn py_const(ann: Option<&str>) -> Record<SymbolFact> {
+    let mut c = ValueData::declared(
+        py_header("LIMIT", "pyapp.provider.LIMIT"),
+        Some(SymbolCategory::Constant),
+    );
+    c.annotation = ann
+        .map(|s| Nullable::Value(s.to_owned()))
+        .unwrap_or(Nullable::Absent);
+    Record {
+        id: FactId::new("DEF-LIMIT"),
+        evidence_class: EvidenceClass::Fact,
+        area: Area::Source,
+        title: "LIMIT".into(),
+        subjects: vec!["pyapp.provider.LIMIT".into()],
+        evidence_ids: vec![EvidenceId::new("EVD-FILE-lib")],
+        fact_ids: Vec::new(),
+        data: SymbolFact::Constant(c),
+    }
+}
+
+#[test]
+fn python_record_enum_constant_and_opaque_pass_fail_and_unknown() {
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind": "record", "name": "Order", "binding": "pyapp.provider:Order", "fields": [{"name": "total", "type": "integer"}]},
+        {"kind": "enumeration", "name": "State", "binding": "pyapp.provider:State", "values": ["Open"]},
+        {"kind": "opaque", "name": "Secret", "binding": "pyapp.provider:Secret"}
+    ]);
+    provider["constants"] =
+        json!([{"name": "LIMIT", "binding": "pyapp.provider:LIMIT", "type": "integer"}]);
+
+    let pass = python_eval(provider.clone(), |syms| {
+        syms.push(py_class(
+            "DEF-Order",
+            "Order",
+            ClassKind::Class,
+            vec![attr("FLD-1", "total", "public", Some("int"))],
+            None,
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_class(
+            "DEF-State",
+            "State",
+            ClassKind::Enum,
+            vec![attr("VAR-1", "Open", "public", None)],
+            Some(vec!["Open".into()]),
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_class(
+            "DEF-Secret",
+            "Secret",
+            ClassKind::Class,
+            vec![attr("FLD-2", "_raw", "private", Some("str"))],
+            None,
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_const(Some("int")));
+    });
+    assert_eq!(verdict(&pass, "SIG"), ("PASS".to_owned(), None));
+
+    let fail = python_eval(provider.clone(), |syms| {
+        syms.push(py_class(
+            "DEF-Order",
+            "Order",
+            ClassKind::Class,
+            vec![attr("FLD-1", "total", "public", Some("str"))],
+            None,
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_class(
+            "DEF-State",
+            "State",
+            ClassKind::Enum,
+            vec![attr("VAR-1", "Open", "public", None)],
+            Some(vec!["Open".into()]),
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_class(
+            "DEF-Secret",
+            "Secret",
+            ClassKind::Class,
+            vec![attr("FLD-2", "raw", "public", Some("str"))],
+            None,
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_const(Some("str")));
+    });
+    assert_eq!(verdict(&fail, "SIG").0, "FAIL");
+
+    let unknown = python_eval(provider, |syms| {
+        syms.push(py_class(
+            "DEF-Order",
+            "Order",
+            ClassKind::Class,
+            vec![],
+            None,
+            InventoryStatus::Partial,
+        ));
+        syms.push(py_class(
+            "DEF-State",
+            "State",
+            ClassKind::Enum,
+            vec![],
+            Some(vec!["Open".into()]),
+            InventoryStatus::Partial,
+        ));
+        syms.push(py_class(
+            "DEF-Secret",
+            "Secret",
+            ClassKind::Class,
+            vec![],
+            None,
+            InventoryStatus::Complete,
+        ));
+        syms.push(py_const(None));
+    });
+    assert_eq!(verdict(&unknown, "SIG").0, "UNKNOWN");
 }

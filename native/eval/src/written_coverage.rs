@@ -145,7 +145,26 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 _ if !doors.complete() => holds.push(missing()),
                 _ => {}
             }
-            let unresolved = doors.unresolved().filter(|(_, import)| {
+            let edge_only_rule = match rule {
+                Rule::ExternalDependencyScope(_)
+                | Rule::CompleteExternalScope(_)
+                | Rule::NoComponentCycles(_)
+                | Rule::SiblingIsolation(_) => true,
+                Rule::ForbiddenDependency(rule) => rule.target_symbol().is_none(),
+                _ => false,
+            };
+            let unresolved = doors.unresolved().filter(|(cause, import)| {
+                // GenericOrVirtual (bounded type-parameter dispatches whose trait/bound doors are
+                // already recorded) and ClosureCall (runtime FnPtr/dyn Fn dispatch windows) cannot
+                // hide static module imports or external crate dependencies (AD-2260 rule 2).
+                if edge_only_rule
+                    && matches!(
+                        cause,
+                        UnresolvedCause::GenericOrVirtual | UnresolvedCause::ClosureCall
+                    )
+                {
+                    return false;
+                }
                 let source = import.source_module();
                 match rule {
                     Rule::ForbiddenDependency(rule) if !*rule.indirect() => {

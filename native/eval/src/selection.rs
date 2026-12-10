@@ -10,7 +10,7 @@
 //! and `check/evaluation/rules.py:1990` `_layer_order_components`.
 
 use archkeel_contract::{
-    Component, ComponentLabel, Contract, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
+    Component, Contract, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
 };
 
 use archkeel_model::{in_scope, Model};
@@ -62,31 +62,21 @@ fn literal(name: &str, mode: SelectorMatch) -> Selection<'_> {
     }
 }
 
-/// The components of a `layer_order` rule (`_layer_order_components`): the selected sources
-/// and the components that they require, in contract order.
+/// The components of a `layer_order` rule (`_layer_order_components`): the selected components
+/// in contract order. Cross-part/external `requires` targets outside `rule.components()` are
+/// governed by boundary rules rather than this rule's internal layers.
 pub(crate) fn layer_components<'c>(
     contract: &'c Contract,
     rule: &LayerOrder,
 ) -> Vec<&'c Component> {
-    let selected = |component: &Component| {
-        rule.components()
-            .as_ref()
-            .is_none_or(|labels| labels.contains(component.label()))
-    };
-    let sources: Vec<&Component> = contract
-        .components()
-        .iter()
-        .filter(|c| selected(c))
-        .collect();
-    let targets: Vec<&ComponentLabel> = sources
-        .iter()
-        .flat_map(|component| component.requires().iter().flatten())
-        .map(|entry| entry.component())
-        .collect();
     contract
         .components()
         .iter()
-        .filter(|c| sources.iter().any(|s| s.id() == c.id()) || targets.contains(&c.label()))
+        .filter(|component| {
+            rule.components()
+                .as_ref()
+                .is_none_or(|labels| labels.contains(component.label()))
+        })
         .collect()
 }
 

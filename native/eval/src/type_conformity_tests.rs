@@ -72,7 +72,7 @@ pub(super) fn rust_eval(
     crate::evaluate_scanned(&model, None, None, &WindowApprovals::default(), &scope)
 }
 
-fn vis(kind: &str, name: &str) -> VisibilityDetail {
+pub(super) fn vis(kind: &str, name: &str) -> VisibilityDetail {
     VisibilityDetail {
         basis: if kind == "public" {
             "declared"
@@ -102,7 +102,12 @@ pub(super) fn header(name: &str, qualified: &str) -> Declared {
     }
 }
 
-fn attr(id: &str, name: &str, visibility: &str, annotation: Option<&str>) -> AttributeDeclaration {
+pub(super) fn attr(
+    id: &str,
+    name: &str,
+    visibility: &str,
+    annotation: Option<&str>,
+) -> AttributeDeclaration {
     AttributeDeclaration {
         annotation: annotation.map(str::to_owned),
         constant: Nullable::Absent,

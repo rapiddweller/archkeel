@@ -15,6 +15,8 @@ use crate::crossing::{grant_covers, has_grants, port_matches, published_path, Cr
 use crate::provider_door::{covers_port, import_publication};
 use crate::violation::Violation;
 
+#[path = "requires_aliases.rs"]
+pub(crate) mod requires_aliases;
 #[path = "requires_grants.rs"]
 mod requires_grants;
 
@@ -134,10 +136,24 @@ fn profile_crossings<'m>(
             && (!import.under_type_checking() || import.symbol().is_none())
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
-        let grant = grant_covers(source, target, |port| {
+        let mut grant = grant_covers(source, target, |port| {
             port_matches(port, module, symbol, named)
         });
+        if grant == Some(false)
+            && named
+            && import.route_complete()
+            && reexport_hop_granted(import, source, target, model, &mut owner)
+        {
+            grant = Some(true);
+        }
         let public = import_publication(model, target, import, false).ok();
+        if grant == Some(false)
+            && public.is_none()
+            && import.incomplete_item_route()
+            && has_target_grant(source, target)
+        {
+            grant = None;
+        }
         let mut permission = both(grant, public);
         let assess = |publisher, module, symbol| {
             let publisher = model.component_by_id(publisher)?;
@@ -166,6 +182,30 @@ fn profile_crossings<'m>(
         });
     }
     found
+}
+
+fn reexport_hop_granted<'a>(
+    import: &'a Import,
+    source: &Component,
+    target: &Component,
+    model: &Model,
+    owner: &mut impl FnMut(&'a str) -> Option<ComponentId>,
+) -> bool {
+    import.reexport_chain().iter().any(|hop| {
+        hop.rsplit_once('.').is_some_and(|(hop_module, hop_name)| {
+            owner(hop_module).and_then(|id| model.component_by_id(id)) == Some(target)
+                && grant_covers(source, target, |port| {
+                    port_matches(port, hop_module, Some(hop_name), true)
+                }) == Some(true)
+        })
+    })
+}
+
+fn has_target_grant(source: &Component, target: &Component) -> bool {
+    source.requires().iter().flatten().any(|entry| {
+        entry.component() == target.label()
+            && (entry.effective_selectors().next().is_some() || !entry.uses().is_empty())
+    })
 }
 
 fn both(grant: Option<bool>, public: Option<bool>) -> Option<bool> {
@@ -294,3 +334,7 @@ pub(crate) fn check_grants(
 #[cfg(test)]
 #[path = "requires_uses_tests.rs"]
 mod uses_tests;
+
+#[cfg(test)]
+#[path = "requires_reexport_tests.rs"]
+mod reexport_tests;

@@ -46,7 +46,7 @@ pub(crate) fn fixed_runtime_load<'m>(
         .partition(|id| graph.windows().contains_key(id));
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
-    let layout_holds = layout_holds(scope);
+    let layout_holds = layout_holds(model, scope);
     let mut result = if !loads.is_empty() {
         RuleResult::new(Conformity::Fail)
     } else if load_hold.is_some() || !layout_holds.is_empty() || test_scope.is_some() {
@@ -137,12 +137,8 @@ pub(crate) fn windows_accepted(
     }
 }
 
-fn layout_holds(scope: &Scope) -> Vec<Reason> {
-    scope
-        .rule_holds(true)
-        .cloned()
-        .chain(scope.unread.iter().cloned().map(Reason::from))
-        .collect()
+fn layout_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
+    scope.layout_holds(model)
 }
 
 fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
@@ -170,7 +166,7 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
     crate::gap_effects::page_load_hold(model)
         .into_iter()
         .chain(scoped)
-        .chain(layout_holds(scope))
+        .chain(layout_holds(model, scope))
         .chain((!graph.observed().inventory_complete()).then(|| {
             Cause::Receipt("the collector did not read and parse each selected file").into()
         }))

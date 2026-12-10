@@ -280,3 +280,34 @@ fn active_rules_retire_only_enforced_member_constant_and_obligation_holds() {
         ]
     );
 }
+
+#[test]
+fn omittable_fields_and_untyped_methods_keep_s8_member_conformity_held() {
+    let mut core = core_requiring_eval(true);
+    core["rules"] = json!([signature_rule(), requires_rule()]);
+
+    let mut omittable_eval = eval_with_signature();
+    omittable_eval["types"] = json!([{
+        "kind": "record",
+        "name": "Order",
+        "binding": "archkeel_eval:Order",
+        "fields": [{"name": "note", "type": "text", "omittable": true}]
+    }]);
+    assert_eq!(
+        hold_rows(&usable(core.clone(), omittable_eval)),
+        ["hygiene:S8 member conformity:.archkeel.json"]
+    );
+
+    let mut untyped_method_eval = eval_with_signature();
+    untyped_method_eval["types"] = json!([{
+        "kind": "record",
+        "name": "Order",
+        "binding": "archkeel_eval:Order",
+        "fields": [{"name": "total", "type": "integer"}],
+        "methods": [{"name": "summary", "binding": "archkeel_eval.Order:summary"}]
+    }]);
+    assert_eq!(
+        hold_rows(&usable(core, untyped_method_eval)),
+        ["hygiene:S8 member conformity:.archkeel.json"]
+    );
+}

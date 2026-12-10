@@ -276,6 +276,13 @@ pub(crate) fn layers(id: &str, rule: &LayerOrder, model: &Model) -> crate::viola
                 holds.push(Reason::MissingInput(Input::Contract));
                 continue;
             };
+            if rule
+                .components()
+                .as_ref()
+                .is_some_and(|labels| !labels.contains(target.label()))
+            {
+                continue;
+            }
             let Some((target_layer, &outer)) = target
                 .layer()
                 .as_deref()
