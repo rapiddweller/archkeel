@@ -73,7 +73,9 @@ def _discover(repo: Path) -> tuple[list[Area], str]:
         except NothingToDraft as error:
             why = why or str(error)
         # A Python project can share its folder with a Cargo or Node manifest.
-        if folder == repo or any((folder / n).is_file() for n in ("pyproject.toml", "setup.py")):
+        if folder == repo or any(
+            (folder / n).is_file() for n in ("pyproject.toml", "setup.py", "archkeel.toml")
+        ):
             try:
                 areas += [Area(layout.roots[0], layout) for layout in _python_layouts(repo, folder)]
             except NothingToDraft as error:

@@ -29,19 +29,21 @@ Use `--json` for JSON output.
 `validate` and `report` require existing scan configuration and a Contract.
 If a required input is missing, they refuse without a verdict and do not draft files.
 
-The draft reads the folder layout, not the code:
+The draft reads the folder layout and manifests, not the code:
 
 | Layout | One component for each |
 |---|---|
-| Python, one top-level package (`src/shop` or `shop`) | subpackage |
-| Python, several top-level packages | top-level package |
-| Cargo workspace (`[workspace] members`) | crate |
-| `package.json` with `workspaces` | workspace package |
+| Python, one top-level package (`src/shop` or `shop`) | subpackage directory |
+| Python, several top-level packages | top-level package directory |
+| Cargo workspace (`[workspace] members`) | crate directory |
 
-Modules beside the packages go in a separate component, usually named `root`.
+Modules beside the subpackages in a single Python package (such as `__init__.py`) are owned by the
+root `.archkeel.json` node.
 
 For Python, a source directory can contain several importable packages. The draft reads
-the common setuptools `package-dir` mapping and `packages.find.where` in `pyproject.toml`.
+the setuptools `package-dir` mapping, `packages` list, and `packages.find` (`where`, `include`,
+`exclude`, `namespaces`) in `pyproject.toml`, as well as an existing Python `[scan]` table in
+`archkeel.toml` when present.
 In a scan with `namespace = ""`, a module name starts below an import root. For example,
 `lib/shop/orders.py` under the root `lib` has the name `shop.orders`.
 A Python project with several regular packages next to its manifest uses their parent
@@ -52,9 +54,12 @@ alone does not establish the import path of the application.
 The first verdict is still `UNKNOWN`, because each responsibility is a `TODO`. A name that the
 layout does not have refuses the draft and writes nothing.
 
-**Current limit (cutover).** `archkeel init` drafts a Cargo workspace only, through the Core's one
-writer. It refuses a Python, TypeScript or Dart layout by name and writes nothing. The layout and
-system sections of this page describe the retired flat draft and are rewritten after the cutover.
+**Current limit.** `archkeel init` drafts Cargo workspaces and Python projects through the Core's
+one writer (`init_contract`, then `add_component` per physical directory; no `decided_by` and no
+`requires`). It refuses TypeScript, Dart, and single-crate Rust layouts by name and writes nothing.
+After adopting the skeleton and running `archkeel explore`, run
+`archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>` to write `.archkeel.draft.json` with
+proposed grants, proven operations, and gaps.
 
 ### A mixed repository: a system
 
@@ -152,10 +157,9 @@ That amendment takes effect when the new release gate lands; it is not the curre
 
 ## When the layout cannot be drafted
 
-The draft refuses (exit 2, nothing written) a project with no top-level Python package, a
-TypeScript project without `workspaces`, a single Cargo crate, a Dart project, and a root with both
-a Cargo and a package.json workspace. Run `archkeel init --root <folder>` for one part, or write the
-files by hand:
+The draft refuses (exit 2, nothing written) a project with no Python package, a
+TypeScript project, a single Cargo crate, a Dart project, or a repository with several un-selected
+areas (pass `--area FOLDER`). Run `archkeel init --root <folder>` or write the files by hand:
 
 ```toml
 # archkeel.toml

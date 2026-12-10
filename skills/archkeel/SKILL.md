@@ -61,8 +61,12 @@ run `make core` to build the core binary first.
 - `archkeel rules --json` lists rule forms and language support without a project.
   The Explorer MCP tool `rule_catalog` returns the same catalog.
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file.
-- Run `archkeel init` to draft configuration and Contract files from the folder layout.
-  `init` does not replace existing files or run Verification. Ask the owner about each `TODO`.
+- Run `archkeel init` (or `archkeel init --out <FOLDER>`) to draft `archkeel.toml` and the
+  directory-owned Contract skeleton for Cargo workspaces and Python projects through the Core's
+  writer (TypeScript, Dart, and single-crate Rust are refused). `init` does not replace existing
+  files or run Verification. Ask the owner about each `TODO`. After `archkeel studio`, run
+  `archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>` to write `.archkeel.draft.json`
+  proposals (never read by the Core as authorization).
   `validate` and `report` refuse missing configuration or a required Contract without a verdict.
   They do not draft files. See `docs/onboarding.md`.
 

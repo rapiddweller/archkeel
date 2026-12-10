@@ -132,19 +132,18 @@ _INIT: Final = """\
 usage: archkeel init [--out FOLDER] [--area FOLDER] [--root PATH] [--json]
        archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
-Draft a first contract of a Cargo workspace: archkeel.toml, and the draft intent through the Core's
-one writer (`init_contract`, then `add_component` for each crate; every responsibility is a TODO).
-The writer authorizes nothing: the review of the revision does. It replaces no file and starts no
-scan. Other layouts (Python, TypeScript, Dart) are refused by name for now; there is no directory
-draft for them yet. It prints text; --json prints JSON.
+Draft a first contract of a Cargo workspace or Python project: archkeel.toml, and the draft
+intent through the Core's one writer (`init_contract`, then `add_component` for each crate or
+package directory; every responsibility is a TODO). The writer authorizes nothing: the review of
+the revision does. It replaces no file and starts no scan. TypeScript, Dart, and single-crate Rust
+layouts are refused by name for now. It prints text; --json prints JSON.
 If you already have a scan configuration, use `archkeel studio --discovery` to inspect
 the observed structure without a contract.
 
 --out names the folder to write into (the root by default). The draft is one node for the
-repository and one for each crate folder of a Cargo workspace (--area names the folder when the
-repository has several areas). Each text that a person must write is TODO. The documents hold no
-grant and authorize nothing. Only a Cargo workspace is drafted now; any other layout is refused by
-name.
+repository and one for each crate folder of a Cargo workspace or physical package/subpackage folder
+of a Python project (--area names the folder when the repository has several areas). Each text
+that a person must write is TODO. The documents hold no grant and authorize nothing.
 --from-snapshot reads the snapshot of that run, collects nothing, and writes the sidecar
 .archkeel.draft.json into FOLDER: a proposed grant for each import across two components, a proposed
 operation only where the snapshot proves its route, and each gap. The Core never reads the sidecar.

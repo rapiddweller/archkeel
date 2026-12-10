@@ -22,9 +22,9 @@ of its own. It writes the sidecar `.archkeel.draft.json`, a file that the Core n
 
 Observed use is never authorization: a proposal becomes a grant only when a person writes it.
 
-The writer part of this module is `_nodes`, `write_skeleton`, `sidecar` and `write_sidecar`. It
-writes the grammar of the node as JSON, checks it against the frozen schema and refuses to write an
-invalid document. The typed writer of S4 replaces that part; the reader of the snapshot stays.
+`create_contract` writes `archkeel.toml` and delegates all contract node writes to the Core's
+typed Contract Writer (`run_edit`), rolling back partial files on any failure. `derive` and
+`write_sidecar` read a completed Verification snapshot and write `.archkeel.draft.json`.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ class Derived:
 
 @dataclass
 class Skeleton:
-    """What `init` creates: the scan configuration, the root and one component for each crate."""
+    """What `init` creates: the scan configuration, the root, and one node per component folder."""
 
     config: str
     root_id: str
@@ -116,8 +116,8 @@ class Skeleton:
 
 
 def _area(repo: Path, area: str | None) -> Layout:
-    """The one Cargo workspace layout: the named folder, or the only area of the repository."""
-    areas = _detect(repo, observed=True)
+    """The one Rust or Python area layout: the named folder, or the only area of the repository."""
+    areas = _detect(repo, observed=False)
     found = [item for item in areas if area is None or item.folder == area]
     if len(found) != 1:
         folders = ", ".join(item.folder for item in areas)
@@ -127,13 +127,24 @@ def _area(repo: Path, area: str | None) -> Layout:
     return found[0].layout
 
 
+def _slug_id(label: str) -> str:
+    return label.strip("_").replace("_", "-").lower()
+
+
 def skeleton(repo: Path, area: str | None) -> Skeleton:
     """The intent skeleton of the layout of `repo`: no snapshot, no observed use."""
     layout = _area(repo, area)
-    if layout.language != "rust" or len(layout.crates) != len(layout.parts):
+    if layout.language not in {"rust", "python"}:
         raise NothingToDraft(
-            "a draft supports a Cargo workspace now; "
-            f"the layout is {layout.language}. TypeScript waits for its published facts (#2491)"
+            "a draft supports Cargo workspaces and Python projects; "
+            f"the layout is {layout.language}. TypeScript and Dart are not supported yet."
+        )
+    if layout.language == "rust" and (
+        len(layout.crates) != len(layout.parts) or not all(part.directory for part in layout.parts)
+    ):
+        raise NothingToDraft(
+            "a Rust draft supports a Cargo workspace with two or more crates; "
+            "single-crate layouts are not supported yet"
         )
     roots = ", ".join(json.dumps(root, ensure_ascii=False) for root in layout.roots)
     config = (
@@ -141,15 +152,23 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
         f"roots = [{roots}]\n{layout.extra}"
     )
     components: list[tuple[str, str]] = []
-    for part, crate in zip(layout.parts, layout.crates, strict=True):
-        identifier = part.label.replace("_", "-").lower()
+    for part in layout.parts:
+        if not part.directory:
+            continue
+        identifier = _slug_id(part.label)
         if not _SLUG.fullmatch(identifier):
-            raise NothingToDraft(f"the crate label {part.label!r} is no component id")
-        components.append((crate, identifier))
-    root_id = layout.namespace.replace("_", "-").lower()
+            raise NothingToDraft(f"the component label {part.label!r} is no component id")
+        components.append((part.directory, identifier))
+    raw_root = layout.namespace or layout.root_name or repo.name
+    root_id = _slug_id(raw_root)
+    if not _SLUG.fullmatch(root_id):
+        raise NothingToDraft(f"the root label {raw_root!r} is no component id")
     ids = [root_id, *(identifier for _, identifier in components)]
     if len(set(ids)) != len(ids):
-        raise NothingToDraft("two nodes share one id; rename a crate")
+        raise NothingToDraft("two nodes share one id; rename a component or crate")
+    dirs = [directory for directory, _ in components]
+    if len(set(dirs)) != len(dirs):
+        raise NothingToDraft("two components share one directory")
     return Skeleton(config, root_id, components, layout.language, layout.namespace)
 
 

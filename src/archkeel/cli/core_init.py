@@ -13,16 +13,20 @@ from .init_discovery import create_contract, derive, skeleton, write_sidecar
 
 
 def _run_skeleton(as_json: bool, options: Options) -> int:
-    """`archkeel init`: the marker-6 skeleton of a Cargo workspace; no snapshot, no grant."""
-    plan = skeleton(ProjectRoot.top(options.root).path, options.area)
-    files = create_contract(options.out or ProjectRoot.top(options.root).path, plan)
+    """`archkeel init`: the marker-6 skeleton of a Rust workspace or Python project."""
+    root = ProjectRoot.top(options.root).path
+    plan = skeleton(root, options.area)
+    files = create_contract(options.out or root, plan)
     code = exit_for(Outcome.COMPLETED, None)
     if as_json:
         print(json.dumps(envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}))
         return code
     print(f"Drafted {len(files)} files: the intent skeleton, no grant, nothing authorized:")
     print("\n".join(f"  {name}" for name in files))
-    print("Review the revision in Git, run `archkeel explore`, then `init --from-snapshot`.")
+    print(
+        "Review the revision in Git, run `archkeel explore`, then "
+        "`archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>`."
+    )
     return code
 
 
