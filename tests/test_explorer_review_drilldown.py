@@ -25,8 +25,9 @@ from test_explorer_review_query import (
 
 from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_finding import Basis, Finding, _matching_grant
+from archkeel.explorer_finding import Basis, Finding
 from archkeel.explorer_queries import populate, query
+from archkeel.explorer_review_budget import project_conformance_site
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_verdict import _ANSWER_BYTES, VerdictRows
 
@@ -350,30 +351,17 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
         "symbol": "future",
         "binding": "app.provider.api:future",
     }
-    planned_grant = {
-        "id": "g1",
-        "consumer": "consumer",
-        "provider": "provider",
-        "declaration": "component:consumer#requires.provider",
-        "through": ["app.provider.api:future"],
-        "granted_operations": ["api.future"],
-        "type_bindings": [],
-        "uses": [],
-        "lifecycle": "planned",
-    }
-    assert _matching_grant(site, [planned_grant]) is None
-    bare_type = {
-        **planned_grant,
-        "lifecycle": None,
-        "through": ["app.provider.api:Item"],
-        "type_bindings": ["app.provider.api:Item"],
-    }
-    assert (
-        _matching_grant(
-            site | {"binding": "app.provider.api:Item.secret", "symbol": "Item.secret"}, [bare_type]
-        )
-        is None
+    cond_missing, row_missing = project_conformance_site(site, None, {}, [])
+    assert cond_missing == "undecided"
+    assert row_missing["condition"] == "undecided"
+    cond_held, row_held = project_conformance_site(
+        site | {"binding": "app.provider.api:Item.secret", "symbol": "Item.secret"},
+        {"verdict": "undecided", "reason": "unresolved member reference cannot verify grant.uses"},
+        {("consumer", "provider", "component:consumer#requires.provider"): "g1"},
+        [],
     )
+    assert cond_held == "undecided"
+    assert "grant.uses" in str(row_held["reason"])
 
     # B3, C5, C6, C8: direction filtering on import fallback, boundary unit parity, budget cap,
     # and definition target resolution.

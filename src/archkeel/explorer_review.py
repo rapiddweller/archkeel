@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
-from .explorer_finding import _dict_list, _is_sha256_text, _matching_grant, _str_list
+from .explorer_finding import _dict_list, _is_sha256_text, _str_list
 from .explorer_map_relations import _collect_grants, _collect_planned
 from .explorer_records import (
     _artifact,
@@ -21,11 +21,14 @@ from .explorer_records import (
     _site_locations,
 )
 from .explorer_review_budget import (
-    EvalRequiresState,
+    AccessConformanceIndex,
+    build_access_conformance_index,
     build_finding_index,
-    classify_granted_site,
-    eval_requires_state,
+    grant_declaration_index,
+    load_access_conformance,
+    match_access_conformance,
     match_indexed_findings,
+    project_conformance_site,
 )
 from .explorer_source import Row
 from .explorer_store import SnapshotIdentity
@@ -350,13 +353,14 @@ def _classify_sites(
     gaps: list[Row],
     is_verified: bool,
     planned_count: int,
-    eval_state: EvalRequiresState,
+    ac_index: AccessConformanceIndex,
 ) -> tuple[list[Row], list[Row], set[str], dict[str, int]]:
     gap_by_ev: dict[str, list[str]] = {}
     for gap in gaps:
         gid = str(gap.get("fact_id") or gap.get("gap_row_id") or "")
         for eid in _str_list(gap.get("evidence_ids")):
             gap_by_ev.setdefault(eid, []).append(gid)
+    grant_by_decl = grant_declaration_index(grants)
     classified, unresolved, known_targets = list[Row](), list[Row](), set[str]()
     finding_index = build_finding_index(findings)
     counts = {"covered": 0, "uncovered": 0, "planned_unobserved": planned_count, "undecided": 0}
@@ -395,19 +399,11 @@ def _classify_sites(
             counts["undecided"] += 1
             reason = "Site has relevant coverage gaps; conformance is not proven by Eval."
             classified.append(site | {"condition": "undecided", "gap_ids": mgaps, "reason": reason})
-        elif (mg := _matching_grant(site, grants)) is not None:
-            cond, entry = classify_granted_site(site, mg, eval_state)
+        else:
+            ac = match_access_conformance(site, ac_index)
+            cond, entry = project_conformance_site(site, ac, grant_by_decl, mgaps)
             counts[cond] += 1
             classified.append(entry)
-        elif site["source_component"] and site["source_component"] == site["target_component"]:
-            counts["covered"] += 1
-            classified.append(
-                site | {"condition": "covered", "grant_id": None, "contract_declaration": None}
-            )
-        else:
-            counts["undecided"] += 1
-            msg = "No contract grant covers this binding and no rule finding was published."
-            classified.append(site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg})
     return classified, unresolved, known_targets, counts
 
 
@@ -470,9 +466,12 @@ def _review_scope_data(
     )
     ev_ids = {eid for s in sites for eid in _str_list(s["evidence_ids"])}
     gaps = _scoped_gaps(db, ev_ids, owned_modules, component, consumer) if is_verified else []
-    eval_state = eval_requires_state(db, active=is_verified)
+    ac_rows = (
+        load_access_conformance(db, consumer, provider, component, direction) if is_verified else []
+    )
+    ac_index = build_access_conformance_index(ac_rows)
     classified, unresolved_sites, known_targets, cond_counts = _classify_sites(
-        sites, grants, findings, gaps, is_verified, len(planned), eval_state
+        sites, grants, findings, gaps, is_verified, len(planned), ac_index
     )
     base: Row = (
         identity

@@ -144,7 +144,7 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
-pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
+pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
@@ -277,6 +277,7 @@ fn outcome(
     let mut assessed_holds = None;
     let mut written_holds = None;
     let mut unused_allowances = Vec::new();
+    let mut access_decisions = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::SignatureConformity(_) => signature_conformity::check(id, model),
@@ -306,10 +307,11 @@ fn outcome(
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
         Rule::CompleteRequires(spec) => {
-            let (violations, holds, written) = direction::requires(id, spec, rule, model);
-            assessed_holds = Some(holds);
-            written_holds = Some(written);
-            violations.into()
+            let out = direction::requires(id, spec, rule, model);
+            assessed_holds = Some(out.holds);
+            written_holds = Some(out.written_holds);
+            access_decisions = out.access_decisions;
+            out.violations.into()
         }
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
         Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
@@ -343,6 +345,7 @@ fn outcome(
         model, rule, found, tree_hold, test_scope, approvals, evidence,
     );
     outcome.unused_allowances = unused_allowances;
+    outcome.access_decisions = access_decisions;
     outcome
 }
 

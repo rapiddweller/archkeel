@@ -236,6 +236,17 @@ pub(super) enum RuleOrigin {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct GapBreakdown {
+    pub(super) collection: usize,
+    pub(super) contract: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct AccessConformance {
+    pub(super) items: Vec<crate::rule_publication::AccessConformanceRow>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct RuleRow {
     pub(super) id: String,
     pub(super) kind: String,

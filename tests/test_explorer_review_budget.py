@@ -19,6 +19,12 @@ from archkeel.explorer_review_budget import (
 )
 
 
+@pytest.fixture(scope="session")
+def studio_assets() -> None:
+    """Allow API-only review budget tests to run when Studio Node assets are absent."""
+    return
+
+
 def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_counts(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -55,6 +61,9 @@ def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_co
     assert reply["condition_counts"]["uncovered"] == 200
     assert reply["condition_counts"]["planned_unobserved"] == 1
     assert reply["counts"]["underlying_sites"] == fn_count * 2
+    assert reply["counts"]["returned_relationships"] == len(reply["observed_accesses"])
+    assert reply["counts"]["returned_rows"] == len(reply["observed_accesses"])
+    assert reply["counts"]["returned_relationships"] < reply["counts"]["underlying_sites"]
     assert reply["contract_grants"], "contract_grants should be preserved under budget pressure"
     assert reply["planned_declarations"], "planned_declarations should be preserved under pressure"
     assert reply["next_cursor"] is not None
@@ -299,3 +308,76 @@ def test_incomplete_member_evidence_with_matching_grant_is_never_covered(
     assert all(s["condition"] != "covered" for s in review["observed_accesses"])
     undecided = [s for s in review["observed_accesses"] if s["condition"] == "undecided"]
     assert undecided and any(s.get("reason") for s in undecided)
+
+
+def test_complete_grant_uses_is_covered_via_eval_conformance_and_gap_breakdown(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Positive control: typed item.ok() with matching grant.uses is covered by Core/Eval."""
+    root = tmp_path / "complete_uses"
+    prov = node(
+        "provider",
+        provides=[
+            {"id": "api", "operations": [{"name": "Item", "binding": "app.provider.api:Item"}]}
+        ],
+        types=[
+            {
+                "kind": "opaque",
+                "name": "Item",
+                "binding": "app.provider.api:Item",
+                "methods": [{"name": "ok"}],
+            }
+        ],
+    )
+    cons = req(["api.Item"], uses=[{"type": "Item", "members": ["ok"]}])
+    make_repo(
+        root,
+        "from app.provider.api import Item\n\ndef run(item: Item) -> str:\n    return item.ok()\n",
+        "class Item:\n    def ok(self) -> str:\n        return 'ok'\n",
+        prov,
+        cons,
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert review["condition_counts"]["uncovered"] == 0
+    assert review["condition_counts"]["undecided"] == 0
+    assert review["condition_counts"]["covered"] >= 2
+    covered = [s for s in review["observed_accesses"] if s["condition"] == "covered"]
+    assert all(s["contract_declaration"] == "component:consumer#requires.provider" for s in covered)
+    assert all(s["granted_operation"] == "api.Item" for s in covered)
+    verif = query(snap, root, "verification", {}, current=current, digests=digests)["verification"]
+    bd = verif["gap_breakdown"]
+    assert bd["collection"] + bd["contract"] == verif["gaps_count"]
+    assert any(
+        item["verdict"] == "covered" and item["granted_operation"] == "api.Item"
+        for item in verif["access_conformance"]["items"]
+    )
+
+
+def test_python_has_no_grant_conformity_heuristics_and_missing_proof_stays_undecided() -> None:
+    """Zero duplicate grant-matching helpers remain in Python review modules."""
+    import archkeel.explorer_finding as ef
+    import archkeel.explorer_review_budget as erb
+
+    for forbidden in ("_binding_matches", "_uses_allows", "_matching_grant"):
+        assert not hasattr(ef, forbidden)
+    for forbidden in ("EvalRequiresState", "eval_requires_state", "classify_granted_site"):
+        assert not hasattr(erb, forbidden)
+    site = {
+        "source_component": "consumer",
+        "target_component": "provider",
+        "target_module": "app.provider.api",
+        "symbol": "allowed_op",
+        "binding": "app.provider.api:allowed_op",
+        "evidence_ids": ["EVD-1"],
+    }
+    cond, row = erb.project_conformance_site(site, None, {}, [])
+    assert cond == "undecided" and row["condition"] == "undecided"

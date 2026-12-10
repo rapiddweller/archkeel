@@ -219,6 +219,42 @@ fn unapproved_premise(kind: PremiseKind) -> &'static str {
     }
 }
 
+/// Whether an evaluated cross-component access is covered by a grant or undecided due to a hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccessVerdict {
+    /// Eval proved a grant permits this access.
+    Covered,
+    /// Eval could not prove conformity for this access due to incomplete or ambiguous evidence.
+    Undecided,
+}
+
+/// Authoritative per-access conformance decision emitted by `complete_requires` evaluation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessDecision {
+    /// The `complete_requires` rule id.
+    pub rule: String,
+    /// Covered or undecided verdict for this access.
+    pub verdict: AccessVerdict,
+    /// Observed fact id (for example `IMP-...` for an import crossing) when applicable.
+    pub fact_id: Option<String>,
+    /// Evidence record ids (`EVD-...`) tying this decision to observed source sites.
+    pub evidence: Vec<String>,
+    /// Consuming component label.
+    pub source_component: String,
+    /// Target component label.
+    pub target_component: String,
+    /// Observed target binding (`module:symbol` or `module`) when known.
+    pub observed_binding: Option<String>,
+    /// Authoritative contract declaration reference when covered.
+    pub contract_declaration: Option<String>,
+    /// Matched `interface.operation`, selector, or type binding when covered.
+    pub granted_operation: Option<String>,
+    /// Hold reason when `verdict` is `AccessVerdict::Undecided`.
+    pub reason: Option<String>,
+    /// Internal marker for decisions backed by a grant carrying `uses` constraints.
+    pub(crate) uses_constrained: bool,
+}
+
 /// The result of one rule.
 pub struct Outcome {
     rule: String,
@@ -229,6 +265,7 @@ pub struct Outcome {
     gap: bool,
     violations: Vec<Violation>,
     declared_reach: Vec<String>,
+    pub(crate) access_decisions: Vec<AccessDecision>,
     pub(crate) unused_allowances: Vec<crate::selection::UnusedAllowance>,
 }
 
@@ -289,6 +326,11 @@ impl Outcome {
             .iter()
             .map(|entry| (entry.field, entry.index, entry.entry.as_str()))
     }
+
+    /// Authoritative per-access conformance decisions emitted for `complete_requires`.
+    pub fn access_decisions(&self) -> &[AccessDecision] {
+        &self.access_decisions
+    }
 }
 
 pub(crate) struct RuleEvidence {
@@ -339,6 +381,7 @@ pub(crate) fn decide(
         gap,
         violations: found.violations,
         declared_reach,
+        access_decisions: Vec::new(),
         unused_allowances: Vec::new(),
     }
 }

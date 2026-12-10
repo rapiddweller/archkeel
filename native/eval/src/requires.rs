@@ -327,8 +327,62 @@ pub(crate) fn check_grants(
     crossings: &[Crossing<'_>],
     violations: &mut Vec<Violation>,
     holds: &mut Vec<archkeel_model::Reason>,
+    decisions: &mut Vec<crate::decide::AccessDecision>,
 ) {
-    requires_grants::check(rule_id, model, crossings, violations, holds);
+    requires_grants::check(rule_id, model, crossings, violations, holds, decisions);
+}
+
+pub(crate) fn grant_declaration(source: &Component, target: &Component) -> String {
+    format!(
+        "component:{}#requires.{}",
+        source.label().as_text(),
+        target.label().as_text()
+    )
+}
+
+pub(super) fn selector_match(
+    through: &[archkeel_contract::Selector],
+    granted_operations: &[String],
+    type_bindings: &[String],
+    mut assess: impl FnMut(&str) -> Option<bool>,
+) -> Option<Option<String>> {
+    if let Some((idx, sel)) = through
+        .iter()
+        .enumerate()
+        .find(|(_, s)| assess(s.as_text()) == Some(true))
+    {
+        return Some(
+            granted_operations
+                .get(idx)
+                .cloned()
+                .or_else(|| Some(sel.as_text().to_owned())),
+        );
+    }
+    type_bindings
+        .iter()
+        .find(|tb| assess(tb) == Some(true))
+        .map(|tb| Some(tb.clone()))
+}
+
+pub(crate) fn find_req_match(
+    source: &Component,
+    target: &Component,
+    mut assess: impl FnMut(&str) -> Option<bool>,
+) -> Option<(Option<String>, bool)> {
+    source
+        .requires()
+        .iter()
+        .flatten()
+        .filter(|entry| entry.component() == target.label())
+        .find_map(|req| {
+            selector_match(
+                req.through(),
+                req.granted_operations(),
+                req.type_bindings(),
+                &mut assess,
+            )
+            .map(|op| (op, !req.uses().is_empty()))
+        })
 }
 
 #[cfg(test)]
@@ -342,3 +396,102 @@ mod reexport_tests;
 #[cfg(test)]
 #[path = "requires_reexport_ambiguous_tests.rs"]
 mod reexport_ambiguous_tests;
+
+#[cfg(test)]
+mod access_decision_tests {
+    use super::uses_tests::{eval_python_requires, push_python_provider_symbols, push_ref_edge};
+    use crate::decide::AccessVerdict;
+    use crate::evidence_scope_tests::add_import;
+    use archkeel_facts::envelope::{Reply, Target};
+    use archkeel_facts::ids::{FactId, ModuleName};
+    use archkeel_facts::sections::Section;
+    use archkeel_facts::vocab::Status;
+    use serde_json::json;
+
+    fn add_ping_import(reply: &mut Reply) {
+        add_import(
+            reply,
+            "IMP-1",
+            "EVD-IMP-1",
+            "app/consumer/__init__.py",
+            "app.consumer",
+            "app.provider",
+            "app",
+            Target::Local {
+                import_id: FactId::new("IMP-1"),
+                module: ModuleName::new("app.provider"),
+                file: "app/provider/__init__.py".to_owned(),
+                runtime_file: None,
+                declaration_file: None,
+            },
+        );
+        if let Some(Section::Imports(list)) = reply
+            .facts
+            .sections
+            .iter_mut()
+            .find(|s| matches!(s, Section::Imports(_)))
+        {
+            if let Some(archkeel_facts::sections::ImportFact::Import(d)) =
+                list.last_mut().map(|r| &mut r.data)
+            {
+                d.symbol = Some("ping".to_owned());
+                d.symbols_known = true;
+                d.reexport_chain = Some(vec!["app.provider.ping".to_owned()]);
+            }
+        }
+    }
+
+    #[test]
+    fn emits_covered_access_decision_with_declaration_and_granted_operation() {
+        let reqs = json!([{
+            "component": "provider",
+            "rationale": "Call ping.",
+            "through": ["api.ping"]
+        }]);
+        let outcomes = eval_python_requires(reqs, |reply| {
+            add_ping_import(reply);
+            push_python_provider_symbols(reply);
+            push_ref_edge(reply, "REF-unres", None, Status::Unresolved);
+        });
+        let req = outcomes.iter().find(|o| o.rule() == "REQ");
+        let decisions = req.map_or(&[][..], |o| o.access_decisions());
+        let covered: Vec<_> = decisions
+            .iter()
+            .filter(|d| d.verdict == AccessVerdict::Covered)
+            .collect();
+        assert!(!covered.is_empty());
+        assert!(covered.iter().all(|d| {
+            d.contract_declaration.as_deref() == Some("component:consumer#requires.provider")
+                && d.granted_operation.as_deref() == Some("api.ping")
+        }));
+    }
+
+    #[test]
+    fn holds_uses_grant_decision_as_undecided_without_symbol_sites() {
+        let reqs = json!([{
+            "component": "provider",
+            "rationale": "Read Order.total.",
+            "through": ["api.ping"],
+            "uses": [{"type": "Order", "members": ["total"]}]
+        }]);
+        let outcomes = eval_python_requires(reqs, |reply| {
+            add_ping_import(reply);
+            push_python_provider_symbols(reply);
+            push_ref_edge(reply, "REF-unres", None, Status::Unresolved);
+        });
+        let req = outcomes.iter().find(|o| o.rule() == "REQ");
+        let decisions = req.map_or(&[][..], |o| o.access_decisions());
+        assert!(
+            decisions
+                .iter()
+                .all(|d| d.verdict != AccessVerdict::Covered),
+            "incomplete grant.uses evidence must never emit Covered: {decisions:?}"
+        );
+        assert!(decisions.iter().any(|d| {
+            d.verdict == AccessVerdict::Undecided
+                && d.reason
+                    .as_deref()
+                    .is_some_and(|r| r.contains("grant.uses"))
+        }));
+    }
+}

@@ -9,11 +9,8 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{
     Component, DeclaredTypeKind, EntityKind, MemberUse, ResolutionKind, Selector,
 };
-use archkeel_facts::door::Binding;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{
-    owner_of, Cause, DoorInventory, Import, Model, Reason, SymbolEntity, Symbols, WrittenRoute,
-};
+use archkeel_model::{owner_of, Cause, Model, Reason, SymbolEntity, Symbols};
 
 use crate::requires::requires_aliases::ReexportAliases;
 use crate::violation::{Cited, Violation};
@@ -23,7 +20,8 @@ pub(super) fn check(
     model: &Model,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
-) {
+) -> super::UsesAudit {
+    let mut audit = super::UsesAudit::default();
     let opaque_types: HashMap<(&str, &str), ()> = model
         .declared_types()
         .iter()
@@ -48,21 +46,35 @@ pub(super) fn check(
                     .any(|r| !r.uses().is_empty())
         });
         if let Some(symbols) = symbols {
-            if profile_uses || !opaque_types.is_empty() {
-                check_symbol_edges(rule_id, model, symbols, &opaque_types, violations, holds);
-            }
+            check_symbol_edges(
+                rule_id,
+                model,
+                symbols,
+                &opaque_types,
+                violations,
+                holds,
+                &mut audit,
+            );
         }
         if !profile_uses {
             continue;
         }
         if let Some(doors) = doors {
-            check_written_uses(rule_id, model, doors, violations, holds);
-        } else if !graph.observed().analysis().symbol_sites || symbols.is_none() {
-            holds.push(
-                Cause::Receipt("collector states no member-access evidence for grant.uses").into(),
+            crate::requires_written::check_uses(
+                rule_id,
+                model,
+                doors,
+                violations,
+                holds,
+                &mut audit.held_uses,
             );
+        } else if !graph.observed().analysis().symbol_sites || symbols.is_none() {
+            let reason = "collector states no member-access evidence for grant.uses";
+            holds.push(Cause::Receipt(reason).into());
+            audit.hold_profile(model, graph, reason);
         }
     }
+    audit
 }
 
 fn check_symbol_edges(
@@ -72,6 +84,7 @@ fn check_symbol_edges(
     opaque_types: &HashMap<(&str, &str), ()>,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
+    audit: &mut super::UsesAudit,
 ) {
     let aliases = ReexportAliases::of(model);
     let mut emitted_unresolved = HashSet::new();
@@ -86,10 +99,11 @@ fn check_symbol_edges(
             .flat_map(|list| list.iter())
             .any(|r| !r.uses().is_empty());
         if edge.resolution != ResolutionKind::Resolved || edge.target.is_none() {
-            if has_uses && emitted_unresolved.insert(source_comp.id()) {
-                holds.push(
-                    Cause::Receipt("unresolved member reference cannot verify grant.uses").into(),
-                );
+            if has_uses {
+                let reason = "unresolved member reference cannot verify grant.uses";
+                let first = emitted_unresolved.insert(source_comp.id());
+                holds.extend(first.then(|| Cause::Receipt(reason).into()));
+                audit.push_undecided(rule_id, source_comp, None, &edge.evidence, reason);
             }
             continue;
         }
@@ -99,6 +113,13 @@ fn check_symbol_edges(
         let Some((member, owner_entity, target_comp)) =
             resolve_member_target(model, symbols, target_id)
         else {
+            audit.record_nonmember(
+                rule_id,
+                model,
+                symbols,
+                &aliases,
+                (source_comp, target_id, &edge.evidence),
+            );
             continue;
         };
         if source_comp.id() == target_comp.id() {
@@ -117,14 +138,26 @@ fn check_symbol_edges(
             opaque_types,
             &aliases,
         ) {
-            Permission::Allowed => continue,
+            Permission::Allowed => audit.record_member(
+                rule_id,
+                model,
+                symbols,
+                &aliases,
+                (source_comp, target_comp),
+                (member, owner_entity, &edge.evidence),
+            ),
             Permission::Ambiguous => {
+                let reason = "ambiguous re-export alias cannot verify grant.uses";
                 if emitted_ambiguous.insert(source_comp.id()) {
-                    holds.push(
-                        Cause::Receipt("ambiguous re-export alias cannot verify grant.uses").into(),
-                    );
+                    holds.push(Cause::Receipt(reason).into());
                 }
-                continue;
+                audit.push_undecided(
+                    rule_id,
+                    source_comp,
+                    Some(target_comp),
+                    &edge.evidence,
+                    reason,
+                );
             }
             Permission::Denied(reason_sym) => {
                 violations.push(symbol_edge_violation(
@@ -176,8 +209,8 @@ fn check_member_permission(
     opaque_types: &HashMap<(&str, &str), ()>,
     aliases: &ReexportAliases,
 ) -> Permission {
-    let member_short = short_name(&member.name);
-    let owner_short = short_name(&owner_entity.name);
+    let member_short = super::short_name_of(&member.name);
+    let owner_short = super::short_name_of(&owner_entity.name);
     if let Some((uses, through)) = uses_through.filter(|(u, _)| !u.is_empty()) {
         let mut ambiguous = false;
         let mut matched: Option<&MemberUse> = None;
@@ -227,8 +260,10 @@ fn symbol_edge_violation(
     (source_comp, target_comp, has_grant): (&Component, &Component, bool),
     (member, symbol): (&SymbolEntity, String),
 ) -> Violation {
-    let src_mod = entity_module(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
-    let dst_mod = entity_module(symbols, dst_id).unwrap_or_else(|| target_comp.label().as_text());
+    let src_mod =
+        super::entity_module_of(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
+    let dst_mod =
+        super::entity_module_of(symbols, dst_id).unwrap_or_else(|| target_comp.label().as_text());
     Violation::Unrequired {
         id: stable_id(
             "VIO",
@@ -254,154 +289,6 @@ fn symbol_edge_violation(
         has_grant,
         symbol: Some(symbol),
     }
-}
-
-fn check_written_uses(
-    rule_id: &str,
-    model: &Model,
-    doors: &DoorInventory,
-    violations: &mut Vec<Violation>,
-    holds: &mut Vec<Reason>,
-) {
-    for site in doors.owned_sites(model) {
-        let source = site.owned.source;
-        let target = site.owned.target;
-        if source.id() == target.id() {
-            continue;
-        }
-        let Some(req) = source
-            .requires()
-            .iter()
-            .flat_map(|list| list.iter())
-            .find(|r| r.component() == target.label() && !r.uses().is_empty())
-        else {
-            continue;
-        };
-        match site.route {
-            WrittenRoute::Operation { bindings, .. } => check_written_op(
-                rule_id,
-                site.owned.import,
-                (source, target, req.uses(), req.through()),
-                bindings,
-                violations,
-                holds,
-            ),
-            WrittenRoute::Entry {
-                module,
-                name: Some(member),
-                ..
-            } => check_written_entry(
-                rule_id,
-                site.owned.import,
-                (source, target, req.uses()),
-                (module, member),
-                violations,
-            ),
-            _ => {}
-        }
-    }
-}
-
-fn check_written_op(
-    rule_id: &str,
-    import: &Import,
-    (source, target, uses, through): (&Component, &Component, &[MemberUse], &[Selector]),
-    bindings: &[Binding],
-    violations: &mut Vec<Violation>,
-    holds: &mut Vec<Reason>,
-) {
-    for used in uses {
-        let Some(type_binding) = used.type_binding.as_deref() else {
-            continue;
-        };
-        let type_qual = type_binding.replacen(':', ".", 1);
-        let touches_type = bindings
-            .iter()
-            .any(|b| format!("{}:{}", b.module, b.name) == type_binding || b.module == type_qual)
-            || import.symbol() == Some(used.type_name.as_str());
-        if !touches_type {
-            continue;
-        }
-        let members: Vec<&str> = bindings
-            .iter()
-            .filter(|b| b.module == type_qual)
-            .map(|b| b.name.as_str())
-            .collect();
-        if members.is_empty() {
-            holds.push(
-                Cause::Receipt("written site does not identify accessed member for grant.uses")
-                    .into(),
-            );
-            continue;
-        }
-        for member in members {
-            let allowed = used.members.iter().any(|u| u == member)
-                || through
-                    .iter()
-                    .any(|p| p.as_text() == format!("{type_qual}:{member}"));
-            if !allowed {
-                violations.push(written_use_violation(
-                    rule_id,
-                    import,
-                    source,
-                    target,
-                    format!("uses:{}.{member}", used.type_name),
-                ));
-            }
-        }
-    }
-}
-
-fn check_written_entry(
-    rule_id: &str,
-    import: &Import,
-    (source, target, uses): (&Component, &Component, &[MemberUse]),
-    (module, member): (&str, &str),
-    violations: &mut Vec<Violation>,
-) {
-    for used in uses {
-        let Some(type_binding) = used.type_binding.as_deref() else {
-            continue;
-        };
-        let type_qual = type_binding.replacen(':', ".", 1);
-        if module == type_qual && !used.members.iter().any(|m| m == member) {
-            violations.push(written_use_violation(
-                rule_id,
-                import,
-                source,
-                target,
-                format!("uses:{}.{member}", used.type_name),
-            ));
-        }
-    }
-}
-
-fn written_use_violation(
-    rule_id: &str,
-    import: &Import,
-    source: &Component,
-    target: &Component,
-    symbol: String,
-) -> Violation {
-    let (vid, rule, cited) = Cited::of(rule_id, import);
-    Violation::Unrequired {
-        id: vid,
-        rule,
-        cited,
-        source_component: source.label().as_text().to_owned(),
-        target_component: target.label().as_text().to_owned(),
-        has_grant: true,
-        symbol: Some(symbol),
-    }
-}
-
-fn entity_module<'a>(symbols: &'a Symbols, entity_id: &str) -> Option<&'a str> {
-    symbols
-        .ancestors(entity_id)
-        .into_iter()
-        .find(|id| id.starts_with("module:"))
-        .and_then(|id| symbols.get(&id).map(|e| e.name.as_str()))
-        .or_else(|| symbols.get(entity_id)?.name.split('.').next())
 }
 
 pub(super) fn entity_owner<'m>(
@@ -448,7 +335,7 @@ fn member_use_matches(
     if aliases.is_ambiguous(&owner_entity.name) {
         return UseMatch::Ambiguous;
     }
-    if short_name(&owner_entity.name) == used.type_name {
+    if super::short_name_of(&owner_entity.name) == used.type_name {
         UseMatch::Matched
     } else {
         UseMatch::Mismatch
@@ -489,8 +376,4 @@ fn method_in_through(
         }
     }
     any_equivalent(aliases, owners, &owner_entity.name)
-}
-
-fn short_name(qualified: &str) -> &str {
-    qualified.rsplit('.').next().unwrap_or(qualified)
 }

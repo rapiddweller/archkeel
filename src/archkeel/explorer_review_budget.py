@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from .explorer_finding import _finding_binding_matches
+from .explorer_finding import _finding_binding_matches, _str_list
 from .explorer_source import Row
 from .explorer_verdict import _ANSWER_BYTES, _bounded, _has_table
 
@@ -172,6 +172,8 @@ def _refresh_metadata(
     answer["component_boundary"] = _boundary_for_drawn(base_boundary, drawn)
     answer["counts"] = {
         "drawn_relationships": drawn,
+        "returned_relationships": shown,
+        "returned_rows": shown,
         "underlying_sites": total if has_scan else None,
         "omitted_relationships": (total - shown) if has_scan else 0,
         "unresolved_sites": unres_count if has_scan else None,
@@ -194,94 +196,131 @@ def _refresh_metadata(
         answer.pop("drilldown", None)
 
 
-@dataclass(frozen=True)
-class EvalRequiresState:
-    """Authoritative Eval verdict and evidence-hold state for `complete_requires`."""
-
-    has_requires_rule: bool
-    all_requires_unknown: bool
-    member_evidence_held: bool
-    unknown_reason: str | None
-    member_hold_reason: str | None
-
-
-def eval_requires_state(db: sqlite3.Connection, *, active: bool = True) -> EvalRequiresState:
-    """Read `complete_requires` status and member-access evidence holds from Eval tables."""
-    if not active or not _has_table(db, "rule_verdict"):
-        return EvalRequiresState(False, False, False, None, None)
-    rules = [json.loads(raw) for (raw,) in db.execute("SELECT body FROM rule_verdict").fetchall()]
-    req_rules = [r for r in rules if isinstance(r, dict) and r.get("kind") == "complete_requires"]
-    if not req_rules:
-        return EvalRequiresState(False, False, False, None, None)
-    all_unknown = all(str(r.get("status") or "").upper() == "UNKNOWN" for r in req_rules)
-    req_ids = {str(r.get("rule")) for r in req_rules if r.get("rule")}
-    member_held, member_reason, unknown_reason = False, None, None
-    if _has_table(db, "gap"):
-        for (raw,) in db.execute("SELECT body FROM gap WHERE kind='rule_unknown'").fetchall():
-            row = json.loads(raw)
-            if not isinstance(row, dict):
-                continue
-            rid = str(row.get("rule") or row.get("subject") or "")
-            if req_ids and rid not in req_ids:
-                continue
-            snippets: list[str] = [
-                s for k in ("missing", "reason", "why") if isinstance(s := row.get(k), str) and s
-            ]
-            if isinstance(holds := row.get("holds"), list):
-                snippets.extend(
-                    str(h["reason"])
-                    for h in holds
-                    if isinstance(h, dict) and isinstance(h.get("reason"), str) and h["reason"]
-                )
-            if unknown_reason is None and snippets:
-                unknown_reason = snippets[0]
-            for s in snippets:
-                low = s.lower()
-                if "grant.uses" in low or "member-access" in low or "accessed member" in low:
-                    member_held = True
-                    member_reason = member_reason or s
-                    break
-    if all_unknown and unknown_reason is None:
-        unknown_reason = next(
-            (
-                str(r["reason"])
-                for r in req_rules
-                if isinstance(r.get("reason"), str) and r["reason"]
-            ),
-            None,
-        )
-    return EvalRequiresState(True, all_unknown, member_held, unknown_reason, member_reason)
+def grant_declaration_index(grants: list[Row]) -> dict[tuple[str, str, str], str]:
+    """Index grant IDs by `(consumer, provider, declaration)` without evaluating selectors."""
+    return {
+        (
+            str(g.get("consumer") or ""),
+            str(g.get("provider") or ""),
+            str(g.get("declaration") or ""),
+        ): str(g["id"])
+        for g in grants
+        if g.get("lifecycle") != "planned" and g.get("declaration")
+    }
 
 
-def classify_granted_site(
+def project_conformance_site(
     site: Row,
-    match: tuple[Row, str | None, bool],
-    eval_state: EvalRequiresState,
+    ac: Row | None,
+    grant_by_decl: Mapping[tuple[str, str, str], str],
+    mgaps: list[str],
 ) -> tuple[str, Row]:
-    """Enforce Eval as sole conformance authority even when a declared grant matches."""
-    grant, granted_op, via_type_or_uses = match
-    if not eval_state.has_requires_rule:
-        return "undecided", site | {
-            "condition": "undecided",
-            "gap_ids": [],
-            "reason": "No complete_requires rule was evaluated by Eval.",
+    """Project Core's authoritative access conformance row onto an observed site."""
+    if ac is not None:
+        if ac.get("verdict") == "covered":
+            src = str(site.get("source_component") or "")
+            dst = str(site.get("target_component") or "")
+            decl = ac.get("contract_declaration")
+            gid = grant_by_decl.get((src, dst, str(decl or "")))
+            return "covered", site | dict(
+                condition="covered",
+                grant_id=gid,
+                contract_declaration=decl,
+                granted_operation=ac.get("granted_operation"),
+            )
+        msg = str(ac.get("reason") or "Conformance is not proven by Eval.")
+        return "undecided", site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg}
+    if site["source_component"] and site["source_component"] == site["target_component"]:
+        return "covered", site | {
+            "condition": "covered",
+            "grant_id": None,
+            "contract_declaration": None,
         }
-    if via_type_or_uses and eval_state.member_evidence_held:
-        reason = eval_state.member_hold_reason or (
-            "Incomplete member-access evidence for grant.uses; conformance is not proven by Eval."
-        )
-        return "undecided", site | {"condition": "undecided", "gap_ids": [], "reason": reason}
-    if eval_state.all_requires_unknown:
-        reason = eval_state.unknown_reason or (
-            "Eval held the complete_requires rule as UNKNOWN; conformance is not proven."
-        )
-        return "undecided", site | {"condition": "undecided", "gap_ids": [], "reason": reason}
-    return "covered", site | dict(
-        condition="covered",
-        grant_id=grant["id"],
-        contract_declaration=grant["declaration"],
-        granted_operation=granted_op,
-    )
+    msg = "No authoritative Eval access conformance proof covers this binding."
+    return "undecided", site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg}
+
+
+AccessConformanceIndex = tuple[
+    dict[str, list[Row]],
+    dict[tuple[str, str], list[Row]],
+    dict[tuple[str, str, str], list[Row]],
+]
+
+
+def load_access_conformance(
+    db: sqlite3.Connection,
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: str,
+) -> list[Row]:
+    """Load Core-published `access_conformance` rows relevant to the review scope."""
+    if not _has_table(db, "access_conformance"):
+        return []
+    if consumer and provider:
+        rows = db.execute(
+            "SELECT body FROM access_conformance WHERE source_component=? AND target_component=?",
+            (consumer, provider),
+        ).fetchall()
+    elif component and direction == "out":
+        rows = db.execute(
+            "SELECT body FROM access_conformance WHERE source_component=?", (component,)
+        ).fetchall()
+    elif component and direction == "in":
+        rows = db.execute(
+            "SELECT body FROM access_conformance WHERE target_component=?", (component,)
+        ).fetchall()
+    elif component:
+        rows = db.execute(
+            "SELECT body FROM access_conformance WHERE source_component=? OR target_component=?",
+            (component, component),
+        ).fetchall()
+    else:
+        rows = db.execute("SELECT body FROM access_conformance").fetchall()
+    return [json.loads(raw) for (raw,) in rows]
+
+
+def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:
+    """Index Core-published `access_conformance` rows by fact, evidence, and binding."""
+    by_fact: dict[str, list[Row]] = {}
+    by_evidence: dict[tuple[str, str], list[Row]] = {}
+    by_binding: dict[tuple[str, str, str], list[Row]] = {}
+    for row in rows:
+        src = str(row.get("source_component") or "")
+        dst = str(row.get("target_component") or "")
+        if isinstance(fid := row.get("fact_id"), str) and fid:
+            by_fact.setdefault(fid, []).append(row)
+        for eid in _str_list(row.get("evidence")):
+            by_evidence.setdefault((eid, src), []).append(row)
+        if isinstance(obs := row.get("observed_binding"), str) and obs:
+            by_binding.setdefault((src, dst, obs), []).append(row)
+    return by_fact, by_evidence, by_binding
+
+
+def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | None:
+    """Return Core's authoritative conformance row for `site` (`undecided` beats `covered`)."""
+    by_fact, by_evidence, by_binding = index
+    src = str(site.get("source_component") or "")
+    dst = str(site.get("target_component") or "")
+    matches: list[Row] = []
+    if isinstance(fid := site.get("fact_id"), str) and fid:
+        matches.extend(by_fact.get(fid, ()))
+    for eid in _str_list(site.get("evidence_ids")):
+        for row in by_evidence.get((eid, src), ()):
+            r_dst = str(row.get("target_component") or "")
+            if not r_dst or r_dst == dst:
+                matches.append(row)
+    if not matches and isinstance(binding := site.get("binding"), str) and binding:
+        matches.extend(by_binding.get((src, dst, binding), ()))
+    if not matches:
+        return None
+    for row in matches:
+        if row.get("verdict") == "undecided":
+            return row
+    for row in matches:
+        if row.get("verdict") == "covered":
+            return row
+    return matches[0]
 
 
 @dataclass(frozen=True)

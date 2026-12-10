@@ -16515,6 +16515,12 @@
           "format": "uint",
           "minimum": 0
         },
+        "gap_breakdown": {
+          "$ref": "#/$defs/GapBreakdown"
+        },
+        "access_conformance": {
+          "$ref": "#/$defs/AccessConformance"
+        },
         "findings": {
           "type": "array",
           "items": {
@@ -16598,6 +16604,8 @@
         "evaluated_rules_count",
         "findings_count",
         "gaps_count",
+        "gap_breakdown",
+        "access_conformance",
         "findings",
         "gaps",
         "unknown",
@@ -16670,6 +16678,114 @@
         "FAIL"
       ],
       "additionalProperties": false
+    },
+    "GapBreakdown": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "contract": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "collection",
+        "contract"
+      ],
+      "additionalProperties": false
+    },
+    "AccessConformance": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AccessConformanceRow"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "AccessConformanceRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/AccessConformanceVerdict"
+        },
+        "fact_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_component": {
+          "type": "string"
+        },
+        "target_component": {
+          "type": "string"
+        },
+        "observed_binding": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contract_declaration": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "granted_operation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "verdict",
+        "fact_id",
+        "evidence",
+        "source_component",
+        "target_component",
+        "observed_binding",
+        "contract_declaration",
+        "granted_operation",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "AccessConformanceVerdict": {
+      "type": "string",
+      "enum": [
+        "covered",
+        "undecided"
+      ]
     },
     "Finding": {
       "type": "object",

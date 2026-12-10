@@ -41,7 +41,7 @@ fn vis(kind: &str, name: &str) -> VisibilityDetail {
     }
 }
 
-fn eval_python_requires(
+pub(super) fn eval_python_requires(
     consumer_requires: Value,
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
@@ -179,7 +179,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
     }
 }
 
-fn push_python_provider_symbols(reply: &mut Reply) {
+pub(super) fn push_python_provider_symbols(reply: &mut Reply) {
     let mut caller = CallableData::declared(
         Declared {
             module: ModuleName::new("app.consumer"),
@@ -234,7 +234,7 @@ fn push_python_provider_symbols(reply: &mut Reply) {
     }
 }
 
-fn push_ref_edge(reply: &mut Reply, id: &str, target: Option<&str>, status: Status) {
+pub(super) fn push_ref_edge(reply: &mut Reply, id: &str, target: Option<&str>, status: Status) {
     let rec = Record {
         id: FactId::new(id),
         evidence_class: EvidenceClass::Fact,

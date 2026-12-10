@@ -182,13 +182,21 @@ pub(crate) fn siblings(id: &str, rule: &SiblingIsolation, model: &Model) -> Vec<
     found
 }
 
+/// Evaluated result of a `complete_requires` rule including per-access decisions.
+pub(crate) struct RequiresOutcome {
+    pub(crate) violations: Vec<Violation>,
+    pub(crate) holds: Vec<Reason>,
+    pub(crate) written_holds: Vec<Reason>,
+    pub(crate) access_decisions: Vec<crate::decide::AccessDecision>,
+}
+
 /// The violations and unresolved crossings of a `complete_requires` rule.
 pub(crate) fn requires(
     id: &str,
     rule: &CompleteRequires,
     full_rule: &archkeel_contract::Rule,
     model: &Model,
-) -> (Vec<Violation>, Vec<Reason>, Vec<Reason>) {
+) -> RequiresOutcome {
     let crossings = crate::requires::crossings(model, rule);
     let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
     let mut publication = false;
@@ -226,8 +234,138 @@ pub(crate) fn requires(
             }
         })
         .collect();
-    crate::requires::check_grants(id, model, &crossings, &mut violations, &mut holds);
-    (sorted(violations), holds, written_holds)
+    let mut access_decisions = crossing_decisions(id, model, &crossings);
+    crate::requires::check_grants(
+        id,
+        model,
+        &crossings,
+        &mut violations,
+        &mut holds,
+        &mut access_decisions,
+    );
+    RequiresOutcome {
+        violations: sorted(violations),
+        holds,
+        written_holds,
+        access_decisions,
+    }
+}
+
+fn crossing_decisions(
+    rule_id: &str,
+    model: &Model,
+    crossings: &[crate::crossing::Crossing<'_>],
+) -> Vec<crate::decide::AccessDecision> {
+    crossings
+        .iter()
+        .filter_map(|c| {
+            let obs = Some(c.import.symbol().map_or_else(
+                || c.import.target_module().to_owned(),
+                |sym| format!("{}:{sym}", c.import.target_module()),
+            ));
+            let (verdict, decl, op, reason, uses_constrained) = match c.permission {
+                Some(false) => return None,
+                None => {
+                    let msg = if c.written_cause.is_some() {
+                        "written site does not resolve cross-component port"
+                    } else if c.import.selected_impl() {
+                        "published implementation without a granted port"
+                    } else {
+                        "incomplete import or port evidence"
+                    };
+                    (
+                        crate::decide::AccessVerdict::Undecided,
+                        None,
+                        None,
+                        Some(msg.to_owned()),
+                        false,
+                    )
+                }
+                Some(true) => {
+                    let (grant_target, granted_op, has_uses) = crossing_grant(model, c)?;
+                    (
+                        crate::decide::AccessVerdict::Covered,
+                        Some(crate::requires::grant_declaration(c.source, grant_target)),
+                        granted_op,
+                        None,
+                        has_uses,
+                    )
+                }
+            };
+            Some(crate::decide::AccessDecision {
+                rule: rule_id.to_owned(),
+                verdict,
+                fact_id: Some(c.import.id().to_owned()),
+                evidence: c.import.evidence().to_vec(),
+                source_component: c.source.label().as_text().to_owned(),
+                target_component: c.target.label().as_text().to_owned(),
+                observed_binding: obs,
+                contract_declaration: decl,
+                granted_operation: op,
+                reason,
+                uses_constrained,
+            })
+        })
+        .collect()
+}
+
+fn crossing_grant<'m>(
+    model: &'m Model,
+    crossing: &crate::crossing::Crossing<'m>,
+) -> Option<(&'m archkeel_contract::Component, Option<String>, bool)> {
+    let (import, module, symbol) = (
+        crossing.import,
+        crossing.import.target_module(),
+        crossing.import.symbol(),
+    );
+    if crossing.from_written_doors {
+        return crate::requires_written::grant(crossing.source, crossing.target, module, symbol)
+            .map(|(op, u)| (crossing.target, op, u));
+    }
+    let named = import.symbols_known()
+        && (!import.under_type_checking() || symbol.is_none())
+        && symbol != Some("*");
+    if let Some((op, u)) = crate::requires::find_req_match(crossing.source, crossing.target, |p| {
+        crate::crossing::port_matches(p, module, symbol, named)
+    }) {
+        return Some((crossing.target, op, u));
+    }
+    if named && import.route_complete() {
+        let matched = import
+            .reexport_chain()
+            .iter()
+            .filter_map(|h| h.rsplit_once('.'))
+            .filter(|(m, _)| {
+                archkeel_model::owner_of(model, m).and_then(|c| model.component_by_id(c))
+                    == Some(crossing.target)
+            })
+            .find_map(|(hm, hn)| {
+                crate::requires::find_req_match(crossing.source, crossing.target, |p| {
+                    crate::crossing::port_matches(p, hm, Some(hn), true)
+                })
+            });
+        if let Some((op, u)) = matched {
+            return Some((crossing.target, op, u));
+        }
+    }
+    if import.selected_impl() && import.route_complete() {
+        let pub_hop = import
+            .reexport_chain()
+            .iter()
+            .filter_map(|h| h.rsplit_once('.'))
+            .find_map(|(hm, hn)| {
+                let comp =
+                    archkeel_model::owner_of(model, hm).and_then(|c| model.component_by_id(c))?;
+                (comp != crossing.source).then_some((comp, hm, hn))
+            });
+        if let Some((pub_comp, hm, hn)) = pub_hop {
+            return crate::requires::find_req_match(crossing.source, pub_comp, |p| {
+                crate::crossing::port_matches(p, hm, Some(hn), true)
+            })
+            .map(|(op, u)| (pub_comp, op, u));
+        }
+    }
+    None
 }
 
 /// The violations of a `layer_order` rule: each first `requires` entry of a selected source that

@@ -15,22 +15,15 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
-from .explorer_finding import (
-    Basis as Basis,
-)
-from .explorer_finding import (
-    Finding as Finding,
-)
-from .explorer_finding import (
-    Unknown as Unknown,
-)
-from .explorer_finding import (
-    VerdictRows as VerdictRows,
-)
+from .explorer_finding import Basis as Basis
+from .explorer_finding import Finding as Finding
+from .explorer_finding import Unknown as Unknown
+from .explorer_finding import VerdictRows as VerdictRows
 from .explorer_finding import (
     finding_row_body,
     finding_sort_key,
     present_finding,
+    store_access_conformance,
     unknown_row_body,
 )
 from .explorer_map_relations import _scope_clauses
@@ -56,6 +49,9 @@ _SCHEMA = (
     "CREATE INDEX gap_kind ON gap(kind,id)",
     "CREATE TABLE source(path TEXT PRIMARY KEY,digest TEXT)",
     "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
+    "CREATE TABLE access_conformance(id INTEGER PRIMARY KEY,source_component TEXT,"
+    "target_component TEXT,body TEXT)",
+    "CREATE INDEX access_conformance_pair ON access_conformance(source_component,target_component)",
 )
 
 
@@ -118,6 +114,7 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
             "INSERT INTO gap VALUES (?,?,?)",
             (f"{number:08d}", unknown.kind, json.dumps(unknown_row_body(unknown))),
         )
+    store_access_conformance(connection, rows.access_conformance)
 
 
 class _UntrustedText(TypedDict):

@@ -81,8 +81,8 @@ use groups::{
     WindowRule,
 };
 use wire::{
-    AuditRow, Counts, CyclesPart, Finding, Gap, Located, Parts, Place, PremiseRow, Revision,
-    RuleOrigin, RuleRow, Step, Unknown,
+    AccessConformance, AuditRow, Counts, CyclesPart, Finding, Gap, GapBreakdown, Located, Parts,
+    Place, PremiseRow, Revision, RuleOrigin, RuleRow, Step, Unknown,
 };
 
 /// The published result of one verification run (the key `verification` of the frame).
@@ -99,6 +99,8 @@ pub struct Verification {
     evaluated_rules_count: usize,
     findings_count: usize,
     gaps_count: usize,
+    gap_breakdown: GapBreakdown,
+    access_conformance: AccessConformance,
     findings: Vec<Finding>,
     gaps: Vec<Gap>,
     unknown: Vec<Unknown>,
@@ -195,6 +197,13 @@ impl Verification {
             evaluated_rules_count,
             findings_count: findings.len(),
             gaps_count: gaps.len(),
+            gap_breakdown: GapBreakdown {
+                collection: parts.collection_gaps.len(),
+                contract: parts.gaps.len(),
+            },
+            access_conformance: AccessConformance {
+                items: publication.access_decisions.clone(),
+            },
             windows: window_rows(publication, &parts.locations),
             window_rules: window_rules(publication),
             gap_groups: gap_groups(&parts),

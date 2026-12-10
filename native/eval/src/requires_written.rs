@@ -4,13 +4,182 @@
 
 //! Requires decisions for compiler-written sites and their binding routes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
-use archkeel_contract::Component;
+use archkeel_contract::{Component, MemberUse, Selector};
 use archkeel_facts::door::Binding;
-use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
+use archkeel_model::{
+    owner_of, Cause, DoorInventory, Import, Model, OwnedImport, Reason, WrittenCrossing,
+    WrittenRoute,
+};
 
 use crate::crossing::{has_grants, permits_written, publishes_nothing, Crossing};
+use crate::violation::{Cited, Violation};
+
+pub(super) fn check_uses(
+    rule_id: &str,
+    model: &Model,
+    doors: &DoorInventory,
+    violations: &mut Vec<Violation>,
+    holds: &mut Vec<Reason>,
+    held_uses: &mut HashMap<String, &'static str>,
+) {
+    for site in doors.owned_sites(model) {
+        let source = site.owned.source;
+        let target = site.owned.target;
+        if source.id() == target.id() {
+            continue;
+        }
+        let Some(req) = source
+            .requires()
+            .iter()
+            .flat_map(|list| list.iter())
+            .find(|r| r.component() == target.label() && !r.uses().is_empty())
+        else {
+            continue;
+        };
+        match site.route {
+            WrittenRoute::Operation { bindings, .. } => check_written_op(
+                rule_id,
+                site.owned.import,
+                (source, target, req.uses(), req.through()),
+                bindings,
+                violations,
+                holds,
+                held_uses,
+            ),
+            WrittenRoute::Entry {
+                module,
+                name: Some(member),
+                ..
+            } => check_written_entry(
+                rule_id,
+                site.owned.import,
+                (source, target, req.uses()),
+                (module, member),
+                violations,
+            ),
+            _ => {}
+        }
+    }
+}
+
+fn check_written_op(
+    rule_id: &str,
+    import: &Import,
+    (source, target, uses, through): (&Component, &Component, &[MemberUse], &[Selector]),
+    bindings: &[Binding],
+    violations: &mut Vec<Violation>,
+    holds: &mut Vec<Reason>,
+    held_uses: &mut HashMap<String, &'static str>,
+) {
+    for used in uses {
+        let Some(type_binding) = used.type_binding.as_deref() else {
+            continue;
+        };
+        let type_qual = type_binding.replacen(':', ".", 1);
+        let touches_type = bindings
+            .iter()
+            .any(|b| format!("{}:{}", b.module, b.name) == type_binding || b.module == type_qual)
+            || import.symbol() == Some(used.type_name.as_str());
+        if !touches_type {
+            continue;
+        }
+        let members: Vec<&str> = bindings
+            .iter()
+            .filter(|b| b.module == type_qual)
+            .map(|b| b.name.as_str())
+            .collect();
+        if members.is_empty() {
+            let reason = "written site does not identify accessed member for grant.uses";
+            holds.push(Cause::Receipt(reason).into());
+            held_uses
+                .entry(source.label().as_text().to_owned())
+                .or_insert(reason);
+            continue;
+        }
+        for member in members {
+            let allowed = used.members.iter().any(|u| u == member)
+                || through
+                    .iter()
+                    .any(|p| p.as_text() == format!("{type_qual}:{member}"));
+            if !allowed {
+                violations.push(written_use_violation(
+                    rule_id,
+                    import,
+                    source,
+                    target,
+                    format!("uses:{}.{member}", used.type_name),
+                ));
+            }
+        }
+    }
+}
+
+fn check_written_entry(
+    rule_id: &str,
+    import: &Import,
+    (source, target, uses): (&Component, &Component, &[MemberUse]),
+    (module, member): (&str, &str),
+    violations: &mut Vec<Violation>,
+) {
+    for used in uses {
+        let Some(type_binding) = used.type_binding.as_deref() else {
+            continue;
+        };
+        let type_qual = type_binding.replacen(':', ".", 1);
+        if module == type_qual && !used.members.iter().any(|m| m == member) {
+            violations.push(written_use_violation(
+                rule_id,
+                import,
+                source,
+                target,
+                format!("uses:{}.{member}", used.type_name),
+            ));
+        }
+    }
+}
+
+fn written_use_violation(
+    rule_id: &str,
+    import: &Import,
+    source: &Component,
+    target: &Component,
+    symbol: String,
+) -> Violation {
+    let (vid, rule, cited) = Cited::of(rule_id, import);
+    Violation::Unrequired {
+        id: vid,
+        rule,
+        cited,
+        source_component: source.label().as_text().to_owned(),
+        target_component: target.label().as_text().to_owned(),
+        has_grant: true,
+        symbol: Some(symbol),
+    }
+}
+
+pub(super) fn grant<'m>(
+    source: &'m Component,
+    target: &'m Component,
+    module: &str,
+    symbol: Option<&str>,
+) -> Option<(Option<String>, bool)> {
+    crate::requires::find_req_match(source, target, |port| {
+        crate::crossing::port_matches(port, module, symbol, true).or_else(|| {
+            symbol
+                .is_none()
+                .then(|| port.split_once(':').is_some_and(|(m, _)| m == module))
+        })
+    })
+    .or_else(|| {
+        crate::crossing::published_names(target, module).find_map(|pub_name| {
+            crate::requires::find_req_match(source, target, |p| {
+                crate::crossing::port_matches(p, module, Some(pub_name), true)
+            })
+        })
+    })
+}
 
 pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<Crossing<'m>> {
     let mut seen = BTreeSet::new();

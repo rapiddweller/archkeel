@@ -105,6 +105,7 @@ class VerdictRows:
     excluded: tuple[str, ...] = ()
     rules: tuple[Mapping[str, object], ...] = ()
     presentation: Mapping[str, object] | None = None
+    access_conformance: tuple[Mapping[str, object], ...] = ()
 
 
 _ORIGIN_BASIS: Mapping[str, Basis] = {
@@ -416,7 +417,7 @@ def _parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
     return offset
 
 
-def _binding_matches(observed: str | None, pattern: str) -> bool:
+def _obs_binding_matches(observed: str | None, pattern: str) -> bool:
     if not observed or not pattern:
         return False
     if observed == pattern:
@@ -425,32 +426,17 @@ def _binding_matches(observed: str | None, pattern: str) -> bool:
     return norm_obs == norm_pat or norm_obs.startswith(norm_pat + ".")
 
 
-def _uses_allows(grant: Row, pattern: str, binding: str) -> bool:
-    norm_obs, norm_pat = binding.replace(":", "."), pattern.replace(":", ".")
-    if not binding or not pattern or not norm_obs.startswith(norm_pat + "."):
-        return False
-    member = norm_obs[len(norm_pat) + 1 :].partition(".")[0]
-    pat_type = pattern.rpartition(":")[2] or pattern.rsplit(".", 1)[-1]
-    for entry in _dict_list(grant.get("uses")):
-        u_type, u_bind = str(entry.get("type") or ""), str(entry.get("type_binding") or "")
-        if (u_type == pat_type or (u_bind and u_bind.replace(":", ".") == norm_pat)) and (
-            member in _str_list(entry.get("members"))
-        ):
-            return True
-    return False
-
-
 def _finding_binding_matches(site: Row, f_obs: str, exact_site: bool) -> bool:
     binding = str(site.get("binding") or "")
     target_mod = str(site.get("target_module") or "")
     if ":" not in f_obs:
-        return not target_mod or f_obs == target_mod or _binding_matches(binding, f_obs)
+        return not target_mod or f_obs == target_mod or _obs_binding_matches(binding, f_obs)
     f_mod, _, f_tail = f_obs.partition(":")
     if not f_tail.startswith(("uses:", "opaque:")):
-        return _binding_matches(binding, f_obs)
+        return _obs_binding_matches(binding, f_obs)
     member_ref = f_tail.partition(":")[2]
     type_name, _, _ = member_ref.partition(".")
-    if _binding_matches(binding, f"{f_mod}:{member_ref}"):
+    if _obs_binding_matches(binding, f"{f_mod}:{member_ref}"):
         return True
     return exact_site and target_mod == f_mod and binding == f"{f_mod}:{type_name}"
 
@@ -463,26 +449,19 @@ def _dict_list(value: object) -> list[Row]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _matching_grant(site: Row, grants: list[Row]) -> tuple[Row, str | None, bool] | None:
-    """Return `(grant, granted_operation, via_type_or_uses)` matching `site`, or `None`."""
-    src_comp, dst_comp = site.get("source_component"), site.get("target_component")
-    binding, target_mod = str(site.get("binding") or ""), str(site.get("target_module") or "")
-    norm_obs, sym = binding.replace(":", "."), str(site.get("symbol") or "")
-    for grant in grants:
-        if grant.get("lifecycle") == "planned":
-            continue
-        if grant["consumer"] != src_comp or grant["provider"] != dst_comp:
-            continue
-        through_list = _str_list(grant.get("through"))
-        ops_list = _str_list(grant.get("granted_operations"))
-        for idx, pat in enumerate(through_list):
-            if norm_obs == pat.replace(":", ".") or (
-                target_mod and pat == target_mod and "." not in sym
-            ):
-                return grant, (ops_list[idx] if idx < len(ops_list) else pat), False
-            if _uses_allows(grant, pat, binding):
-                return grant, (ops_list[idx] if idx < len(ops_list) else pat), True
-        for tbind in _str_list(grant.get("type_bindings")):
-            if norm_obs == tbind.replace(":", ".") or _uses_allows(grant, tbind, binding):
-                return grant, tbind, True
-    return None
+def store_access_conformance(
+    connection: sqlite3.Connection, rows: tuple[Mapping[str, object], ...]
+) -> None:
+    """Persist Core's per-access conformance records in SQLite."""
+    connection.executemany(
+        "INSERT INTO access_conformance VALUES (?,?,?,?)",
+        [
+            (
+                i,
+                str(r.get("source_component") or ""),
+                str(r.get("target_component") or ""),
+                json.dumps(r),
+            )
+            for i, r in enumerate(rows)
+        ],
+    )

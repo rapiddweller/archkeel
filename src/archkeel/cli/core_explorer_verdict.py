@@ -168,6 +168,14 @@ def _verdict_rows(
         ),
         *_undecided_rules(document),
     )
+    verif = document.get("verification")
+    ac = verif.get("access_conformance") if isinstance(verif, Mapping) else None
+    ac_items = ac.get("items") if isinstance(ac, Mapping) else None
+    access_conformance = (
+        tuple(dict(row) for row in ac_items if isinstance(row, Mapping))
+        if isinstance(ac_items, list)
+        else ()
+    )
     digest = document.get("contract_digest")
     # Approved windows can bind launch files outside the scanned module roots.
     freshness_inputs = digests if frame.premises.approvals else assessed
@@ -188,4 +196,5 @@ def _verdict_rows(
         frame.excluded_sources,
         tuple(rule_views(frame)),
         verdict_view(frame),
+        access_conformance,
     )

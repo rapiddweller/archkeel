@@ -16,7 +16,8 @@ use crate::{
     build_error::BuildError,
     head::Status,
     rule_publication::{
-        ComponentAssignment, InventoryCoverage, PatternCoverage, PublishedWindow, RuleWindows,
+        AccessConformanceRow, ComponentAssignment, InventoryCoverage, PatternCoverage,
+        PublishedWindow, RuleWindows,
     },
     status::Unexplained,
     violation_detail::ViolationDetail,
@@ -45,6 +46,7 @@ pub(super) struct Rows {
     pub(super) rule_windows: BTreeMap<String, RuleWindows>,
     pub(super) rule_holds: BTreeMap<String, Vec<crate::run_scope::RuleHold>>,
     pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
+    pub(super) access_decisions: Vec<AccessConformanceRow>,
 }
 
 impl Rows {
@@ -123,6 +125,12 @@ impl Rows {
         }
         let kind = crate::kind::word(outcome.kind()).to_owned();
         self.rules.insert(id, (kind, verdict));
+        self.access_decisions.extend(
+            outcome
+                .access_decisions()
+                .iter()
+                .map(AccessConformanceRow::of),
+        );
         Ok(())
     }
 

@@ -302,6 +302,7 @@ pub fn render_ruling(
         publication: RulePublication {
             declared_rules: rows.declared_rules,
             builtin_checks: rows.builtin_checks,
+            access_decisions: rows.access_decisions,
             rules: rows.rules,
             windows: rows.windows,
             window_inventory: rows.window_inventory,

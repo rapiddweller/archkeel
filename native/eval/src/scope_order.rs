@@ -129,10 +129,10 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
             written: None,
         },
         Rule::CompleteRequires(s) => {
-            let (_, holds, written) = crate::direction::requires(id, s, rule, model);
+            let out = crate::direction::requires(id, s, rule, model);
             AssessedHolds {
-                assessed: Some(holds),
-                written: Some(written),
+                assessed: Some(out.holds),
+                written: Some(out.written_holds),
             }
         }
         _ => AssessedHolds::default(),
