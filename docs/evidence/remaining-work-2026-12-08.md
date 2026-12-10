@@ -1,10 +1,10 @@
-# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `f856b2214`)
+# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `99f0cdfb2`)
 
-## Current verified snapshot (2026-12-10, `release/5.0` @ `f856b2214`)
+## Current verified snapshot (2026-12-10, `release/5.0` @ `99f0cdfb2`)
 
-Authoritative release branch: `origin/release/5.0` at `f856b2214c6b2f81d56bbf695a6b84fabea37843` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-P0C` and `#2532` Workstream A+D. Architecture acceptance is NOT yet granted.
+Authoritative release branch: `origin/release/5.0` at `99f0cdfb2a83aeb31959d83b5b4cd08502cbdf8f` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `#2532` Workstream A+D. Architecture acceptance is NOT yet granted.
 
-### Candidate Progression (`cc51abd20` -> `f856b2214`)
+### Candidate Progression (`cc51abd20` -> `99f0cdfb2`)
 
 12. **W3-P1C (`5200db856`, reviewed `APPROVE`):**
     - Consolidated `WhyUnknown` display strings into `core_words.UNKNOWN_CAUSES`, dropped duplicate `WHY` & `NOT_FOUND_PREFIX`, grouped findings by Core `(rule, ends, cause)`, bounded `windows()`, fixed `init` existing-file refusal, aligned `README.md`/`docs/onboarding.md`, captured 13 live CLI transcripts (`w3_cli_transcripts.md`).
@@ -33,7 +33,10 @@ Authoritative release branch: `origin/release/5.0` at `f856b2214c6b2f81d56bbf695
 20. **Workstream B & MCP `session_info` Wiring (`66a35feeb`, `7dcce65c0`, `f856b2214`, reviewed `APPROVE`, [#2532](https://github.com/rapiddweller/archkeel/issues/2532)):**
     - Added cohesive shared `relationship_review` query (`explorer_review.py`, `/api/v1/review` fingerprinted, MCP `relationship_review`) + `findings(group_by="pair_cause")` drill-down (`explorer_verdict.py`, `explorer_verification.py`), enforcing `_uses_allows` & `:uses:`/`:opaque:` matching (preventing false `covered`), skipping `lifecycle == "planned"` grants, filtering direction consistently across `_SITE_KINDS` and `kind='import'` fallback, matching boundary units (`explorer_map_relations.py`), enforcing 16 KiB `_bounded` budget, detecting newly created `.archkeel.json` files, resolving `definition:...` parents to modules, and wiring `register_session_diagnostics` (`session_info` + `relationship_review` -> 26 MCP tools) into `explorer_mcp.py`.
     - **LOCAL VERIFIED (`f856b2214`):** `ruff check`/`format` (`570` files), `mypy` (`66` files), and **`136/136` passed in `13.85s`** (`test_explorer_review_{query,drilldown}.py`, `test_mcp_transport_workflow.py`, `test_studio_http_contract.py`, `test_explorer_verdict*.py`, `test_explorer_mcp*.py`, `test_explorer_agent.py`, `test_skill.py`, `test_shipped_skills.py`).
-21. **Active Wave 3 / `#2532` Tracks (unintegrated at snapshot):** `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment) and `#2532` Workstream A+D (Studio Intent-vs-Impl comparison, resizable `>= 80%` Findings panel, repo-scale readability, Inspector contradiction fix & A11y).
+21. **W3-P0C (`99f0cdfb2`, reviewed `APPROVE`):**
+    - Closed Rust crate-root/internal leaks (`native/rust/src/{lib,type_reach,type_reach_facts}.rs`, `native/report/src/explorer.rs` `DirectCall` facade, removed `RuleKind` aliases in `native/eval` & `native/core`), deduplicated `STANDARD_LIBRARY` via `owner_table_rows`, scoped `requires_uses::profile_uses` via `component_in_evidence`, normalized `opaque` vs `record`/`enumeration` drift, removed duplicate cross-contract bindings, and authored minimal `provides` + `requires`/`uses` grants across 16 native crates (zero `*` or empty grants): **`INTERFACE-BOUNDARY: 109 -> 0`**, **`REQUIRES: 8,555 -> 25`** (remaining 25 are solely 14 `pub const` items across 11 constants because `node6` `Grant` has no constants grant selector), `0 binding_mismatch`, `0` new `UNKNOWN`.
+    - **LOCAL VERIFIED (`99f0cdfb2`):** `ruff` clean (`570` files), `cargo fmt`/`clippy` 0 warnings, full Rust workspace tests + `make core` + impacted Python native/CLI suites passed.
+22. **Active `#2532` Track (unintegrated at snapshot):** Workstream A+D (`w3/studio-review`, Studio Intent-vs-Impl comparison, resizable `>= 80%` Findings panel, repo-scale readability, Inspector contradiction fix & A11y).
 
 ### Earlier Candidate Progression (`117b331ad` -> `cc51abd20`)
 
