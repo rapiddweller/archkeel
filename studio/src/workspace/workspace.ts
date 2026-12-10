@@ -7,7 +7,7 @@ import { loadArchitectureTree, publishedRoot, treeFromContract, type Architectur
 import {
   collectDeclaredLayoutPositions, layoutStorageKey, loadPersistedContext, loadSavedPositions, nearestValidParent,
   projectStorageKey, reconcileDesignState, reconcileExploreState, savePersistedContext, savePositionsStore,
-  type PersistedContext, type ViewportState,
+  type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
@@ -39,18 +39,18 @@ export function useWorkspace(
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
   const layoutKey = useMemo(() => layoutStorageKey(artifact), [artifact]);
-  const persistedRef = useRef<PersistedContext>(loadPersistedContext(projectKey));
+  const [persisted] = useState(() => loadPersistedContext(projectKey));
   const restoredRef = useRef(false);
-  const viewportsRef = useRef<Record<string, ViewportState>>({ ...(persistedRef.current.viewports ?? {}) });
+  const viewportsRef = useRef<Readonly<Record<string, ViewportState>>>(persisted.viewports ?? {});
   const [state, setState] = useState(() => {
     const base = initialScope();
-    const savedView = persistedRef.current.view;
+    const savedView = persisted.view;
     return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
   });
-  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persistedRef.current.facet ?? null);
-  const [neighborFocus, setNeighborFocus] = useState<NeighborFocus>(() => persistedRef.current.neighborFocus ?? "all");
+  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? null);
+  const [neighborFocus, setNeighborFocus] = useState<NeighborFocus>(() => persisted.neighborFocus ?? "all");
   const [mode, setMode] = useState(() => {
-    const saved = persistedRef.current.mode;
+    const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
   });
   const [tree, setTree] = useState<ArchitectureTree | null>(null);
@@ -235,7 +235,7 @@ export function useWorkspace(
     if (!active || !activeTree || status === "loading" || waitingForContract || waitingForScope) return;
     if (!restoredRef.current) {
       restoredRef.current = true;
-      const saved = persistedRef.current;
+      const saved = persisted;
       if (!saved.targetId && !saved.selectionId && !saved.interfaceId && !saved.edgeRef && !saved.relationshipContext) return;
       const resolvedTarget = saved.targetId
         ? (saved.targetId === system.id ? activeTree.root : activeTree.items.get(saved.targetId) ?? null)
@@ -290,7 +290,7 @@ export function useWorkspace(
     if (reconciled.notice) setReconciliationNotice(reconciled.notice);
   }, [
     active, activeTree, contractFailed, contractSnapshot, design.loading, design.scope,
-    designTree, edge, interfaceId, kind, mode, scope, selection, status, target, view,
+    designTree, edge, interfaceId, kind, mode, persisted, scope, selection, status, target, view,
   ]);
 
   // Keep selected edge synchronized with the active `relationshipContext` across facet and mode switches (A1).
