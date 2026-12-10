@@ -46,19 +46,32 @@ pub(crate) fn try_acquire(path: &Path) -> io::Result<Option<File>> {
 }
 
 pub(crate) fn acquire(path: &Path) -> io::Result<Guard> {
+    acquire_with(path, |task| {
+        std::thread::Builder::new()
+            .name("archkeel-facts-lock".into())
+            .spawn(task)
+    })
+}
+
+fn acquire_with(
+    path: &Path,
+    spawn_publisher: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<JoinHandle<()>>,
+) -> io::Result<Guard> {
     let lock = open(path)?;
     let progress = path.with_extension("progress");
     let (stop_waiter, wait) = mpsc::channel::<()>();
     let result = std::thread::scope(|scope| {
         let path = &progress;
-        scope.spawn(move || watch_waiter(path, &wait));
+        std::thread::Builder::new()
+            .name("archkeel-facts-waiter".into())
+            .spawn_scoped(scope, move || watch_waiter(path, &wait))?;
         let result = lock.lock();
         drop(stop_waiter);
         result
     });
     result?;
     let (stop, wait) = mpsc::channel::<()>();
-    let publisher = std::thread::spawn(move || {
+    let publisher = spawn_publisher(Box::new(move || {
         let mut seen = crate::progress::steps();
         while wait.recv_timeout(INTERVAL) == Err(RecvTimeoutError::Timeout) {
             let current = crate::progress::steps();
@@ -67,7 +80,7 @@ pub(crate) fn acquire(path: &Path) -> io::Result<Guard> {
                 let _ = std::fs::write(&progress, format!("{} {current}", std::process::id()));
             }
         }
-    });
+    }))?;
     Ok(Guard {
         stop,
         publisher: Some(publisher),
@@ -152,6 +165,51 @@ mod tests {
         for test in [
             "facts_lock::tests::busy_waiter",
             "facts_lock::tests::stalled_waiter",
+        ] {
+            assert!(Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test, "--ignored"])
+                .status()
+                .unwrap()
+                .success());
+        }
+    }
+
+    #[test]
+    #[ignore = "isolated process for the lock test"]
+    fn acquire_names_publisher_thread_and_releases_on_drop() {
+        let dir = crate::repository::tests::scratch("facts-lock-thread");
+        let path = dir.join("test.lock");
+        let guard = acquire(&path).unwrap();
+        assert_eq!(
+            guard
+                .publisher
+                .as_ref()
+                .and_then(|handle| handle.thread().name()),
+            Some("archkeel-facts-lock")
+        );
+        assert!(super::try_acquire(&path).unwrap().is_none());
+        drop(guard);
+        assert!(super::try_acquire(&path).unwrap().is_some());
+    }
+
+    #[test]
+    #[ignore = "isolated process for the lock test"]
+    fn acquire_returns_error_and_releases_lock_when_publisher_spawn_fails() {
+        let dir = crate::repository::tests::scratch("facts-lock-spawn-fail");
+        let path = dir.join("test.lock");
+        let error = super::acquire_with(&path, |_| Err(std::io::Error::other("spawn failed")))
+            .err()
+            .expect("spawn failure must propagate");
+        assert_eq!(error.kind(), std::io::ErrorKind::Other);
+        assert!(super::try_acquire(&path).unwrap().is_some());
+    }
+
+    #[test]
+    fn acquire_lock_lifecycle_and_spawn_failure_cleanup() {
+        // Run in isolated child processes so sibling test `Command::spawn` forks cannot hold the FD across `drop`.
+        for test in [
+            "facts_lock::tests::acquire_names_publisher_thread_and_releases_on_drop",
+            "facts_lock::tests::acquire_returns_error_and_releases_lock_when_publisher_spawn_fails",
         ] {
             assert!(Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", test, "--ignored"])

@@ -213,6 +213,7 @@ fn read_request(input: impl Read, limit: u64) -> Result<Vec<u8>, Unread> {
 /// progress since the last line: a collector or a phase started or ended, or the compiler-facts
 /// build wrote output. A hung collector gives no line. A frame never shares this line.
 mod heartbeat {
+    use std::io;
     use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
     use std::thread::JoinHandle;
     use std::time::Duration;
@@ -220,12 +221,28 @@ mod heartbeat {
     pub(super) const LINE: &str = "archkeel-core-heartbeat";
     const EVERY: Duration = Duration::from_secs(10);
 
-    pub(super) struct Beating(Sender<()>, JoinHandle<()>);
+    pub(super) struct Beating(Sender<()>, Option<JoinHandle<()>>);
 
     pub(super) fn start() -> Beating {
+        start_with(|run| {
+            std::thread::Builder::new()
+                .name("archkeel-heartbeat".into())
+                .spawn(run)
+        })
+    }
+
+    pub(super) fn start_with(
+        spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<JoinHandle<()>>,
+    ) -> Beating {
         let (stop, wait) = channel::<()>();
-        let thread = std::thread::spawn(move || beat(&wait));
+        // Keep answering requests even when thread spawning fails under `panic = "abort"`.
+        let thread = spawn(Box::new(move || beat(&wait))).ok();
         Beating(stop, thread)
+    }
+
+    #[cfg(test)]
+    pub(super) fn thread_name(beating: &Beating) -> Option<&str> {
+        beating.1.as_ref().and_then(|handle| handle.thread().name())
     }
 
     fn beat(wait: &Receiver<()>) {
@@ -244,7 +261,9 @@ mod heartbeat {
     impl Beating {
         pub(super) fn stop(self) {
             drop(self.0);
-            let _ = self.1.join();
+            if let Some(thread) = self.1 {
+                let _ = thread.join();
+            }
         }
     }
 }

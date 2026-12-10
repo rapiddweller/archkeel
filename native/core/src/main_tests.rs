@@ -66,3 +66,18 @@ fn a_request_at_the_limit_is_read_whole() {
     let over = super::read_request(vec![b'x'; 1001].as_slice(), 1000);
     assert!(matches!(over, Err(super::Unread::Over)));
 }
+
+#[test]
+fn heartbeat_names_thread_and_survives_spawn_failure() {
+    let beating = super::heartbeat::start();
+    assert_eq!(
+        super::heartbeat::thread_name(&beating),
+        Some("archkeel-heartbeat")
+    );
+    beating.stop();
+
+    let fallback =
+        super::heartbeat::start_with(|_| Err(std::io::Error::other("thread limit reached")));
+    assert_eq!(super::heartbeat::thread_name(&fallback), None);
+    fallback.stop();
+}

@@ -71,15 +71,7 @@ impl Ready {
         let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
         let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
             || facts.coverage.files_read != facts.coverage.files_parsed;
-        let windows = match producer_windows {
-            Some(
-                state @ (CollectionState::NotRequested
-                | CollectionState::Unsupported
-                | CollectionState::Partial),
-            ) => state,
-            _ if incomplete_windows || unread_source => CollectionState::Partial,
-            _ => CollectionState::Complete,
-        };
+        let windows = windows_state(producer_windows, incomplete_windows, unread_source);
         facts.coverage.scope_states = Some(ScopeStates {
             source,
             windows,
@@ -107,14 +99,14 @@ impl Ready {
                 let request = request.python()?;
                 let build = &archkeel_python_collector::BUILD;
                 archkeel_python_collector::typed_reply_with_navigation(&request, build, explorer)
-                    .map(|(reply, navigation)| (reply, None, navigation))
+                    .map(|(reply, navigation)| (reply, Some(CollectionState::Complete), navigation))
             }
             Profile::Dart => archkeel_dart_collector::typed_reply(
                 &request.dart()?,
                 archkeel_dart_collector::provenance(),
                 version,
             )
-            .map(|reply| (reply, None, no_navigation)),
+            .map(|reply| (reply, Some(CollectionState::Complete), no_navigation)),
             Profile::Rust => self
                 .rust
                 .unwrap_or_default()
@@ -129,9 +121,29 @@ impl Ready {
                 if let Some(ask) = &self.typescript {
                     crate::typescript_declarations::augment(&mut reply, &root, ask);
                 }
-                (reply, None, no_navigation)
+                (reply, Some(CollectionState::Complete), no_navigation)
             }),
         }
+    }
+}
+
+fn windows_state(
+    producer_windows: Option<CollectionState>,
+    incomplete_windows: bool,
+    unread_source: bool,
+) -> CollectionState {
+    match producer_windows {
+        Some(
+            state @ (CollectionState::NotRequested
+            | CollectionState::Unsupported
+            | CollectionState::Partial),
+        ) => state,
+        // Absence of positive completeness evidence must never claim Complete.
+        None => CollectionState::Partial,
+        Some(CollectionState::Complete) if incomplete_windows || unread_source => {
+            CollectionState::Partial
+        }
+        Some(CollectionState::Complete) => CollectionState::Complete,
     }
 }
 
@@ -206,4 +218,44 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
         ))
     }));
     incomplete
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_producer_windows_never_yields_complete() {
+        for (incomplete_windows, unread_source) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            assert_eq!(
+                windows_state(None, incomplete_windows, unread_source),
+                CollectionState::Partial
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_complete_requires_clean_windows_and_sources() {
+        assert_eq!(
+            windows_state(Some(CollectionState::Complete), false, false),
+            CollectionState::Complete
+        );
+        assert_eq!(
+            windows_state(Some(CollectionState::Complete), true, false),
+            CollectionState::Partial
+        );
+        assert_eq!(
+            windows_state(Some(CollectionState::Complete), false, true),
+            CollectionState::Partial
+        );
+        for preserved in [
+            CollectionState::NotRequested,
+            CollectionState::Unsupported,
+            CollectionState::Partial,
+        ] {
+            assert_eq!(windows_state(Some(preserved), false, false), preserved);
+        }
+    }
 }

@@ -265,3 +265,42 @@ def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
             for site in detail["evidence"]
         )
         assert view["excluded_paths"] == ["src/b/protocol.test.ts"]
+
+
+def test_explorer_verdict_projection_refuses_legacy_frames_without_verification() -> None:
+    from archkeel.cli.core_evidence import ViolationDetail
+    from archkeel.cli.core_explorer_verdict import _canonical_findings, _undecided_rules
+    from archkeel.cli.core_frame import CoreError, CoreFrame, Status, _RuleVerdict
+    from archkeel.cli.core_topology import Component, Topology
+
+    topology = Topology(
+        True,
+        False,
+        (),
+        {},
+        (Component("a", "a", None, (), False, None, (), (), (), ()),),
+        (),
+        (),
+        (),
+        (),
+        (),
+    )
+    detail = ViolationDetail("a", "b", "legacy", (), None, None, False, None, None)
+    frame = CoreFrame(
+        {},
+        "core",
+        Status.FAIL,
+        "complete",
+        {"R": _RuleVerdict("forbidden_dependency", Status.UNKNOWN)},
+        {"R": 1},
+        {"R": "missing"},
+        {},
+        (),
+        (),
+        details={"R": (detail,)},
+        topology=topology,
+    )
+    with pytest.raises(CoreError, match=r"verification\.findings"):
+        _canonical_findings(frame, {})
+    with pytest.raises(CoreError, match=r"verification\.unknown"):
+        _undecided_rules({})

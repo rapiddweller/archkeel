@@ -18,6 +18,7 @@ use crate::paths::{is_outside, join, normpath};
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";
+const CHANGED: &str = "Snapshot input changed during collection";
 /// The largest file that the collector reads, including generated source (AD-319, AD-420).
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -176,32 +177,31 @@ impl Snapshot {
         if !crate::work::permits(&self.root, rel, &raw) {
             return None;
         }
-        let selected = self.inputs.get(rel).is_some_and(|(_, selected)| *selected);
-        self.inputs.insert(rel.to_owned(), (digest(&raw), selected));
+        let current = digest(&raw);
+        let conflict = self
+            .inputs
+            .get(rel)
+            .is_some_and(|(recorded, _)| recorded != &current)
+            || real.as_ref().is_some_and(|real| {
+                self.inputs.iter().any(|(path, (recorded, _))| {
+                    recorded != &current
+                        && self.reals.get(path).and_then(Option::as_ref) == Some(real)
+                })
+            });
+        if conflict {
+            self.problems.insert(CHANGED.to_owned());
+            return None;
+        }
+        self.inputs
+            .entry(rel.to_owned())
+            .or_insert((current, false));
         Some(raw)
     }
 
     /// Capture one input so later reads, including aliases, use the same bytes and digest.
     pub fn capture(&mut self, rel: &str) -> Option<Vec<u8>> {
         let real = self.real(rel)?;
-        let recorded = self.inputs.contains_key(rel);
-        let previous: Vec<_> = self
-            .inputs
-            .iter()
-            .filter(|(path, _)| self.reals.get(*path).and_then(Option::as_ref) == Some(&real))
-            .map(|(path, entry)| (path.clone(), entry.clone()))
-            .collect();
         let raw = self.read(rel)?;
-        let current = digest(&raw);
-        if previous.iter().any(|(_, (digest, _))| digest != &current) {
-            self.inputs.extend(previous);
-            if !recorded {
-                self.inputs.remove(rel);
-            }
-            self.problems
-                .insert("Snapshot input changed during collection".to_owned());
-            return None;
-        }
         self.captured.insert(real, raw.clone());
         Some(raw)
     }
