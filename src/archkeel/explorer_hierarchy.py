@@ -311,7 +311,11 @@ def _directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[_M
 
 
 def _module_hierarchy(
-    db: sqlite3.Connection, parent: str, *, collapse_packages: bool = False
+    db: sqlite3.Connection,
+    parent: str,
+    *,
+    collapse_packages: bool = False,
+    view: str = "hierarchy",
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
     """Build the complete grouping before bounding the visible cards."""
     narrowed = _range_scope(parent)
@@ -354,7 +358,8 @@ def _module_hierarchy(
         groups = []
     return {
         "parent": parent,
-        "view": "hierarchy",
+        # Echo the requested view so AD-3419 validation accepts collapsed package responses.
+        "view": view,
         "module_overview": any(item["collapsed"] for item in items),
         "module_total": module_total,
         "items": items,

@@ -176,7 +176,7 @@ def test_dense_python_component_collapses_packages_with_breadcrumbs(tmp_path: Pa
     )
 
     page = query(snap, tmp_path, "map", {"parent": "component:io", "view": "contents"})
-    assert page["view"] == "hierarchy"
+    assert page["view"] == "contents"
     dirs = [item for item in page["items"] if item["kind"] == "directory"]
     mods = [item for item in page["items"] if item["kind"] == "module"]
     assert [d["name"] for d in dirs] == ["clients", "data_sources", "exporters", "util"]
@@ -194,7 +194,8 @@ def test_dense_python_component_collapses_packages_with_breadcrumbs(tmp_path: Pa
     assert drawn_imports == [(clients_dir["id"], exporters_dir["id"])]
     assert drawn_calls == [(clients_dir["id"], exporters_dir["id"])]
 
-    drill = query(snap, tmp_path, "map", {"parent": exporters_dir["id"], "view": "hierarchy"})
+    drill = query(snap, tmp_path, "map", {"parent": exporters_dir["id"], "view": "contents"})
+    assert drill["view"] == "contents"
     assert len(drill["items"]) == 6
     assert [item["name"] for item in drill["items"]] == [f"io.exporters.mod_{i}" for i in range(6)]
     assert [c["name"] for c in drill["scope_chain"]] == ["IO", "exporters"]
