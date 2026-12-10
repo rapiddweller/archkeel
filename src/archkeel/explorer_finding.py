@@ -114,32 +114,63 @@ _ORIGIN_BASIS: Mapping[str, Basis] = {
 }
 
 
-def _element(db: sqlite3.Connection, kind: str, name: object) -> str | None:
+def _element(
+    db: sqlite3.Connection,
+    kind: str,
+    name: object,
+    cache: dict[tuple[str, str], str | None] | None = None,
+) -> str | None:
     """The id of the one element of this kind and name; `None` when none or several match."""
     if not isinstance(name, str):
         return None
+    # Per-query cache avoids N+1 SQLite lookups across findings in `_scoped_findings`.
+    if cache is not None and (key := (kind, name)) in cache:
+        return cache[key]
     rows = db.execute("SELECT id FROM element WHERE kind=? AND name=?", (kind, name)).fetchall()
-    return str(rows[0][0]) if len(rows) == 1 else None
+    result = str(rows[0][0]) if len(rows) == 1 else None
+    if cache is not None:
+        cache[(kind, name)] = result
+    return result
 
 
-def _module_element(db: sqlite3.Connection, name: object) -> str | None:
+def _module_element(
+    db: sqlite3.Connection,
+    name: object,
+    cache: dict[tuple[str, str], str | None] | None = None,
+) -> str | None:
     """The snapshot id of one module by direct single-part id or unique part-qualified name."""
     if not isinstance(name, str) or not name:
         return None
+    if cache is not None and (key := ("module", name)) in cache:
+        return cache[key]
     direct = f"module:{name}"
     if db.execute("SELECT 1 FROM element WHERE id=?", (direct,)).fetchone() is not None:
+        if cache is not None:
+            cache[("module", name)] = direct
         return direct
-    return _element(db, "module", name)
+    return _element(db, "module", name, cache)
 
 
-def _has_elements(db: sqlite3.Connection) -> bool:
-    return (
+def _has_elements(
+    db: sqlite3.Connection,
+    cache: dict[tuple[str, str], str | None] | None = None,
+) -> bool:
+    if cache is not None and (key := ("__has_elements__", "")) in cache:
+        return cache[key] is not None
+    present = (
         db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='element'").fetchone()
         is not None
     )
+    if cache is not None:
+        cache[("__has_elements__", "")] = "1" if present else None
+    return present
 
 
-def _located_finding(db: sqlite3.Connection, finding: object) -> object:
+def _located_finding(
+    db: sqlite3.Connection,
+    finding: object,
+    cache: dict[tuple[str, str], str | None] | None = None,
+) -> object:
     """Attach snapshot element ids to one published finding without modifying Core fields.
 
     The key of the core is a component id, the key of the snapshot is an element id, and the two
@@ -147,15 +178,15 @@ def _located_finding(db: sqlite3.Connection, finding: object) -> object:
     """
     if not isinstance(finding, dict):
         return finding
-    has_elements = _has_elements(db)
+    has_elements = _has_elements(db, cache)
     return finding | {
-        "source_element": _element(db, "component", finding.get("source_component"))
+        "source_element": _element(db, "component", finding.get("source_component"), cache)
         if has_elements
         else None,
-        "target_element": _element(db, "component", finding.get("target_component"))
+        "target_element": _element(db, "component", finding.get("target_component"), cache)
         if has_elements
         else None,
-        "source_module_element": _module_element(db, finding.get("source"))
+        "source_module_element": _module_element(db, finding.get("source"), cache)
         if has_elements
         else None,
     }
@@ -257,11 +288,15 @@ def finding_row_body(finding: Finding) -> Row:
     }
 
 
-def present_finding(db: sqlite3.Connection, item: Row) -> Row:
+def present_finding(
+    db: sqlite3.Connection,
+    item: Row,
+    cache: dict[tuple[str, str], str | None] | None = None,
+) -> Row:
     """Strip internal index keys and attach snapshot element links via the shared projection."""
     cleaned = {key: value for key, value in item.items() if key != "components"}
     if "source" in cleaned:
-        located = _located_finding(db, cleaned)
+        located = _located_finding(db, cleaned, cache)
         if isinstance(located, dict):
             return located
     return cleaned
@@ -418,48 +453,6 @@ def _finding_binding_matches(site: Row, f_obs: str, exact_site: bool) -> bool:
     if _binding_matches(binding, f"{f_mod}:{member_ref}"):
         return True
     return exact_site and target_mod == f_mod and binding == f"{f_mod}:{type_name}"
-
-
-def _matching_findings(site: Row, findings: list[Row]) -> list[Row]:
-    """Match an observed access site to Eval findings without overriding symbol bindings."""
-    raw_ev = site.get("evidence_ids")
-    ev = set(raw_ev) if isinstance(raw_ev, list) else set()
-    raw_locs = site.get("locations")
-    locs = (
-        {(loc.get("path"), loc.get("line")) for loc in raw_locs if isinstance(loc, dict)}
-        if isinstance(raw_locs, list)
-        else set()
-    )
-    src_mod = str(site.get("source_module") or "")
-    src_comp, dst_comp = site.get("source_component"), site.get("target_component")
-    matched: list[Row] = []
-    for finding in findings:
-        f_obs = finding.get("observed_binding")
-        f_ev_raw = finding.get("evidence")
-        f_ev = set(f_ev_raw) if isinstance(f_ev_raw, list) else set()
-        f_locs_raw = finding.get("locations")
-        f_locs = (
-            {(p.get("path"), p.get("line")) for p in f_locs_raw if isinstance(p, dict)}
-            if isinstance(f_locs_raw, list)
-            else set()
-        )
-        site_match = bool(ev & f_ev) or bool(locs & f_locs)
-        pair_match = (
-            finding.get("source_component") == src_comp
-            and finding.get("target_component") == dst_comp
-        )
-        specific = (
-            isinstance(f_obs, str) and ":" in f_obs and _finding_binding_matches(site, f_obs, False)
-        )
-        if not site_match and not (pair_match and (specific or not (f_ev or f_locs))):
-            continue
-        if isinstance(f_obs, str) and f_obs:
-            if not _finding_binding_matches(site, f_obs, site_match or not (f_ev or f_locs)):
-                continue
-        elif finding.get("source") and src_mod and finding.get("source") != src_mod:
-            continue
-        matched.append(finding)
-    return matched
 
 
 def _str_list(value: object) -> list[str]:

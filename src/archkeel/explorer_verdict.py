@@ -387,8 +387,9 @@ def _findings(
         rules = sorted({str(item["rule"]) for item in items})
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
+        element_cache: dict[tuple[str, str], str | None] = {}
         return {
-            "items": [present_finding(db, item) for item in items],
+            "items": [present_finding(db, item, cache=element_cache) for item in items],
             "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
         }
 
@@ -476,7 +477,8 @@ def _scoped_findings(
     )
     where = " AND ".join(clauses) if clauses else "1=1"
     rows = db.execute(f"SELECT body FROM violation WHERE {where} ORDER BY id", params).fetchall()
-    return [present_finding(db, json.loads(raw)) for (raw,) in rows]
+    element_cache: dict[tuple[str, str], str | None] = {}
+    return [present_finding(db, json.loads(raw), cache=element_cache) for (raw,) in rows]
 
 
 def _is_contract_path(rel: str) -> bool:

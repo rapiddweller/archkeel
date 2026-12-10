@@ -13,7 +13,6 @@ from pathlib import Path
 from .explorer_finding import (
     _dict_list,
     _is_sha256_text,
-    _matching_findings,
     _matching_grant,
     _str_list,
 )
@@ -26,6 +25,7 @@ from .explorer_records import (
     _owned_elements,
     _site_locations,
 )
+from .explorer_review_budget import build_finding_index, match_indexed_findings
 from .explorer_source import Row
 from .explorer_store import SnapshotIdentity
 from .explorer_verdict import (
@@ -356,6 +356,7 @@ def _classify_sites(
         for eid in _str_list(gap.get("evidence_ids")):
             gap_by_ev.setdefault(eid, []).append(gid)
     classified, unresolved, known_targets = list[Row](), list[Row](), set[str]()
+    finding_index = build_finding_index(findings)
     counts = {"covered": 0, "uncovered": 0, "planned_unobserved": planned_count, "undecided": 0}
     for site in sites:
         res = str(site["resolution"])
@@ -376,7 +377,7 @@ def _classify_sites(
             classified.append(entry)
             if is_unres:
                 unresolved.append(entry)
-        elif mf := _matching_findings(site, findings):
+        elif mf := match_indexed_findings(site, finding_index):
             counts["uncovered"] += 1
             classified.append(
                 site
