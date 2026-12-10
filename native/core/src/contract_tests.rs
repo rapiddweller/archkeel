@@ -131,3 +131,39 @@ fn only_a_compared_uml_target_gives_the_need_for_symbols() {
         Some(false)
     );
 }
+
+#[test]
+fn complete_requires_with_active_opaque_type_needs_symbols_without_uml() {
+    let requires_rule = json!({
+        "id": "REQ",
+        "kind": "complete_requires",
+        "rationale": "All dependencies must be granted.",
+        "provenance": ["docs/target.md"],
+        "decided_by": "architect"
+    });
+    let mut root_active = archkeel_contract::testing::node("shop");
+    root_active["rules"] = json!([requires_rule.clone()]);
+    root_active["types"] = json!([{
+        "kind": "opaque",
+        "name": "Secret",
+        "binding": "shop.core:Secret"
+    }]);
+    let (_, usable_active) = answer(nodes_of(&[("", root_active)]));
+    assert_eq!(
+        usable_active.as_ref().map(|u| u.needs().symbols()),
+        Some(true)
+    );
+
+    let mut root_planned = archkeel_contract::testing::node("shop");
+    root_planned["rules"] = json!([requires_rule]);
+    root_planned["types"] = json!([{
+        "kind": "opaque",
+        "name": "Future",
+        "lifecycle": "planned"
+    }]);
+    let (_, usable_planned) = answer(nodes_of(&[("", root_planned)]));
+    assert_eq!(
+        usable_planned.as_ref().map(|u| u.needs().symbols()),
+        Some(false)
+    );
+}

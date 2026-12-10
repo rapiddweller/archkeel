@@ -13,7 +13,9 @@ use std::collections::BTreeSet;
 use archkeel_contract::policy::ContractTree;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_contract::policy::{assemble_directory_tree, ReadFailure, TreeReader};
-use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, Hold, RuleKind};
+use archkeel_contract::{
+    head_of, kind_of, uml_target_id, Contract, DeclaredTypeKind, Hold, RuleKind,
+};
 use archkeel_model::{Need, Needs, UmlDeclared, UmlGap, UmlPart, UmlTarget};
 
 /// The most nested files that a contract tree and its provenance documents can name in one scan.
@@ -141,13 +143,17 @@ impl Usable {
         let interface = kinds.contains(&RuleKind::InterfaceBoundary);
         let signatures = kinds.contains(&RuleKind::SignatureConformity);
         let grant_uses = kinds.contains(&RuleKind::CompleteRequires)
-            && self.root.components().iter().any(|component| {
+            && (self.root.components().iter().any(|component| {
                 component
                     .requires()
                     .iter()
                     .flat_map(|list| list.iter())
                     .any(|req| !req.uses().is_empty())
-            });
+            }) || self
+                .root
+                .declared_types()
+                .iter()
+                .any(|spec| spec.lifecycle.is_none() && spec.kind == DeclaredTypeKind::Opaque));
         Needs::from_reasons(
             target
                 .then_some(Need::UmlTarget)

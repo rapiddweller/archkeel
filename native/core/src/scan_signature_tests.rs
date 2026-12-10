@@ -309,8 +309,25 @@ fn ce3_opaque_type_and_ce4_python_boundary_preserve_sigs() {
         "from app.lib.impl import decide\n\n\ndef run() -> str:\n    r = decide()\n    return r.secret_token + r.audit_dump()\n");
     fs::write(root3.join("src/app/lib/impl.py"), "class Receipt:\n    secret_token: str = 's'\n    def audit_dump(self) -> str:\n        return self.secret_token\n\n\ndef decide() -> Receipt:\n    return Receipt()\n").unwrap();
     let res3 = frame(&request(&root3)).0;
-    assert_eq!(res3["status"], "UNKNOWN", "{}", summary(&res3));
+    assert_eq!(res3["status"], "FAIL", "{}", summary(&res3));
+    check_rule(&res3, "REQUIRES", "FAIL");
+    assert!(
+        res3["violations"]["REQUIRES"].as_u64().unwrap_or(0) >= 1,
+        "{}",
+        summary(&res3)
+    );
     assert!(res3["unsupported"]["rules"]
+        .get("hygiene:S8 member conformity:.archkeel.json")
+        .is_some());
+    fs::write(
+        root3.join("src/app/cli/main.py"),
+        "from app.lib.impl import decide\n\n\ndef run() -> bool:\n    return decide() is not None\n",
+    )
+    .unwrap();
+    let res3_clean = frame(&request(&root3)).0;
+    assert_eq!(res3_clean["status"], "UNKNOWN", "{}", summary(&res3_clean));
+    check_rule(&res3_clean, "REQUIRES", "PASS");
+    assert!(res3_clean["unsupported"]["rules"]
         .get("hygiene:S8 member conformity:.archkeel.json")
         .is_some());
 
@@ -402,17 +419,14 @@ fn rust_signature_conformity_covers_pass_fail_and_unknown_end_to_end() {
         {"name": "make", "binding": "inventory.inventory.Service:make", "signature": {"parameters": [{"name": "id", "type": "integer"}], "returns": "Service"}}
     ]}]);
     let ok_src = "use std::collections::HashMap;\nmacro_rules! noop { () => {}; }\npub struct Order { pub id: u64 }\npub struct ChargeErr;\npub struct Service { id: u64 }\npub fn charge(amount: i64, note: Option<&str>, raw: &[u8], tags: &[String]) -> Result<Order, ChargeErr> { let _ = (amount, note, raw, tags); Ok(Order { id: 1 }) }\npub fn ping(msg: &str) { let _ = msg; }\npub async fn run(counts: HashMap<String, usize>) -> (bool, i32) { (counts.is_empty(), 0) }\nimpl Service { pub fn decide(&self, amount: i64) -> bool { self.id > 0 && amount > 0 } pub fn make(id: u64) -> Service { Service { id } } }\n";
-    check_rule(
-        &rust_plant(
-            "rs-sig-pass",
-            rules.clone(),
-            Some(provides),
-            Some(types.clone()),
-            ok_src,
-        ),
-        "SIG",
-        "PASS",
+    let ok = rust_plant(
+        "rs-sig-pass",
+        rules.clone(),
+        Some(provides),
+        Some(types.clone()),
+        ok_src,
     );
+    check_rule(&ok, "SIG", "PASS");
 
     let bad_provides = json!([{"id": "api", "operations": [
         {"name": "ping", "binding": "inventory.inventory:ping", "signature": {"parameters": [{"name": "msg", "type": "text"}], "returns": "bool"}},
@@ -472,15 +486,15 @@ fn rust_boundary_inline_private_mod_passes_and_undeclared_top_level_or_empty_int
         .to_string()
         .contains("secret_op"));
 
-    let empty_iface = rust_plant(
+    let empty = rust_plant(
         "rs-bnd-empty-fail",
         rules,
         None,
         None,
         "pub fn leaked_op() {}\n",
     );
-    check_rule(&empty_iface, "BOUNDARY", "FAIL");
-    assert!(empty_iface["details"]["BOUNDARY"]
+    check_rule(&empty, "BOUNDARY", "FAIL");
+    assert!(empty["details"]["BOUNDARY"]
         .to_string()
         .contains("leaked_op"));
 }

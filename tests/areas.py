@@ -21,6 +21,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     "CLI and core": (
         "test_e2e_v6_*.py",
         "test_cli*.py",
+        "test_mcp_*.py",
         "test_collector_false_pass_rust_bin_reach.py",  # Needs the compiler type-reach components.
         "test_collector_false_pass_rust_c_void.py",  # Needs rustc-dev.
         "test_collector_false_pass_rust_debug_formatting.py",  # Needs rustc-dev.

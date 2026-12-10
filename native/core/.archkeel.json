@@ -190,6 +190,19 @@
           "members": []
         },
         {
+          "type": "DeclaredTypeKind",
+          "members": [
+            "Opaque"
+          ]
+        },
+        {
+          "type": "DeclaredTypeSpec",
+          "members": [
+            "kind",
+            "lifecycle"
+          ]
+        },
+        {
           "type": "EntityKind",
           "members": []
         },
