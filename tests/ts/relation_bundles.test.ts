@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MapEdge, StudioItem } from "../../studio/src/model/studio-model.js";
-import { bundleId, bundleRelations } from "../../studio/src/whiteboard/relations.js";
+import { bundleId, bundleRelations, emptyFacetInfo } from "../../studio/src/whiteboard/relations.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
 const edge = (id: string, kind: MapEdge["kind"]): MapEdge => ({
@@ -22,4 +22,25 @@ test("parallel relations of two interfaces and a call between two components kee
   const interfaces = lines.find(line => line.kind === "interface");
   assert.deepEqual(interfaces?.relations.map(relation => relation.id), ["i1", "i2"]);
   assert.equal(lines.find(line => line.kind === "call")?.relations.length, 1);
+});
+
+
+test("empty facets count only their own boundary relations", () => {
+  const parent = { id: "component:a", name: "A", kind: "component" } as const;
+  const root = { id: "system", name: "System", kind: "system" } as const;
+  const boundary = { ...edge("i", "import"), scope_class: "boundary" as const, count: 7 };
+  const page = { parent: parent.id, items: [item("component:b")], edges: [boundary],
+    scope_chain: [root, parent], scope_complete: true };
+  assert.equal(emptyFacetInfo("interfaces", page, true, 0, 0)?.detail, "no declared inter-part interfaces in this scope");
+  assert.equal(emptyFacetInfo("declared", page, true, 0, 0)?.reason, "no local edges");
+  for (const [facet, kind, expected] of [
+    ["interfaces", "interface", "7 boundary interface edge(s) cross this scope"],
+    ["declared", "requires", "7 boundary grant(s) reach outside this scope"],
+  ] as const) {
+    const found = emptyFacetInfo(facet, { ...page, edges: [{ ...boundary, kind }] }, true, 0, 0);
+    assert.equal(found?.detail, expected);
+    assert.equal(found?.actionTarget?.id, "system");
+    assert.equal(found?.actionLabel, "Open System");
+  }
+  assert.equal(emptyFacetInfo("interfaces", { ...page, scope_complete: false }, true, 0, 0)?.reason, "evidence missing or truncated");
 });
