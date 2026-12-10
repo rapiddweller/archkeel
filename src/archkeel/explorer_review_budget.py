@@ -1,0 +1,146 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Deterministic 16 KiB payload fitting for bounded relationship review replies."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+
+from .explorer_source import Row
+from .explorer_verdict import _ANSWER_BYTES, _bounded
+
+_PRIMARY_BUCKETS = (
+    "observed_accesses",
+    "findings",
+    "coverage_gaps",
+    "migration_candidates_sites",
+    "unresolved_sites",
+    "known_targets",
+)
+_FALLBACK_BUCKETS = ("planned_declarations", "contract_grants")
+
+
+def _bucket_items(answer: Row, key: str) -> list[object]:
+    if key == "migration_candidates_sites":
+        cands = answer.get("migration_candidates")
+        if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+            sites = cands[0].get("observed_sites")
+            return sites if isinstance(sites, list) else []
+        return []
+    val = answer.get(key)
+    return val if isinstance(val, list) else []
+
+
+def _can_shrink(answer: Row, key: str) -> bool:
+    if key == "migration_candidates_sites":
+        cands = answer.get("migration_candidates")
+        return isinstance(cands, list) and bool(cands)
+    return bool(_bucket_items(answer, key))
+
+
+def _bucket_bytes(answer: Row, key: str) -> int:
+    if key == "migration_candidates_sites":
+        return len(json.dumps(answer.get("migration_candidates", [])).encode())
+    return len(json.dumps(_bucket_items(answer, key)).encode())
+
+
+def _shrink_bucket(answer: Row, key: str) -> bool:
+    if key == "migration_candidates_sites":
+        cands = answer.get("migration_candidates")
+        if not isinstance(cands, list) or not cands:
+            return False
+        first = cands[0]
+        sites = first.get("observed_sites") if isinstance(first, dict) else None
+        if isinstance(sites, list) and sites:
+            nxt = sites[: len(sites) // 2] if len(sites) > 1 else []
+            answer["migration_candidates"] = [dict(first, observed_sites=nxt), *cands[1:]]
+        else:
+            answer["migration_candidates"] = []
+        return True
+    items = _bucket_items(answer, key)
+    if not items:
+        return False
+    answer[key] = items[: len(items) // 2] if len(items) > 1 else []
+    return True
+
+
+def _refresh_metadata(
+    answer: Row,
+    *,
+    has_scan: bool,
+    grant_count: int,
+    total: int,
+    offset: int,
+    scope: str,
+    scope_desc: str,
+    unres_count: int,
+    trimmed: bool,
+    boundary_for: Callable[[int], Row | None],
+) -> None:
+    shown = len(_bucket_items(answer, "observed_accesses"))
+    drawn = shown if has_scan else grant_count
+    cut = offset + shown < total
+    answer["component_boundary"] = boundary_for(drawn)
+    answer["counts"] = {
+        "drawn_relationships": drawn,
+        "underlying_sites": total if has_scan else None,
+        "omitted_relationships": (total - shown) if has_scan else 0,
+        "unresolved_sites": unres_count if has_scan else None,
+        "unit": "relationships_and_sites",
+        "scope": scope_desc,
+    }
+    answer["truncated"] = cut or trimmed
+    answer["next_cursor"] = f"{scope}:{offset + shown}" if cut and shown > 0 else None
+
+
+def fit_review_answer(
+    answer: Row,
+    *,
+    has_scan: bool,
+    grant_count: int,
+    total: int,
+    offset: int,
+    scope: str,
+    scope_desc: str,
+    unres_count: int,
+    boundary_for: Callable[[int], Row | None],
+) -> Row:
+    """Fit all variable-length collections in a review reply within `_ANSWER_BYTES`."""
+    trimmed = False
+    _refresh_metadata(
+        answer,
+        has_scan=has_scan,
+        grant_count=grant_count,
+        total=total,
+        offset=offset,
+        scope=scope,
+        scope_desc=scope_desc,
+        unres_count=unres_count,
+        trimmed=trimmed,
+        boundary_for=boundary_for,
+    )
+    while len(json.dumps(answer).encode()) > _ANSWER_BYTES:
+        candidates = [k for k in _PRIMARY_BUCKETS if _can_shrink(answer, k)]
+        if not candidates:
+            candidates = [k for k in _FALLBACK_BUCKETS if _can_shrink(answer, k)]
+        if not candidates:
+            break
+        heaviest = max(candidates, key=lambda k: _bucket_bytes(answer, k))
+        if not _shrink_bucket(answer, heaviest):
+            break
+        trimmed = True
+        _refresh_metadata(
+            answer,
+            has_scan=has_scan,
+            grant_count=grant_count,
+            total=total,
+            offset=offset,
+            scope=scope,
+            scope_desc=scope_desc,
+            unres_count=unres_count,
+            trimmed=trimmed,
+            boundary_for=boundary_for,
+        )
+    return _bounded(answer)

@@ -47,6 +47,7 @@ from .explorer_records import (
     ContractRevision as ContractRevision,
 )
 from .explorer_review import _review_scope_data
+from .explorer_review_budget import fit_review_answer
 from .explorer_source import (
     _number,
     _relation_evidence,
@@ -55,11 +56,10 @@ from .explorer_source import (
     _text,
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_verdict import _ANSWERS, VerdictRows, _bounded, _store
+from .explorer_verdict import _ANSWERS, VerdictRows, _store
 from .explorer_verification import (
     VerificationProjectionCache,
     _findings_grouped,
-    _shrink_to_budget,
     _verification,
     _windows,
 )
@@ -299,28 +299,21 @@ def _relationship_review(
         else "system"
     )
 
-    def render(shown: int) -> Row:
-        page_sites = classified[offset : offset + shown]
-        cut, drawn = offset + shown < total, (len(page_sites) if has_scan else grant_count)
-        boundary = _component_boundary(db, comp_ids_by_name, component, has_scan, drawn)
-        counts = {
-            "drawn_relationships": drawn,
-            "underlying_sites": total if has_scan else None,
-            "omitted_relationships": (total - len(page_sites)) if has_scan else 0,
-            "unresolved_sites": unres_count if has_scan else None,
-            "unit": "relationships_and_sites",
-            "scope": scope_desc,
-        }
-        nxt = f"{scope}:{offset + shown}" if cut and shown else None
-        return base | {
-            "observed_accesses": page_sites,
-            "component_boundary": boundary,
-            "counts": counts,
-            "truncated": cut,
-            "next_cursor": nxt,
-        }
-
-    return _bounded(_shrink_to_budget(render, min(limit, max(0, total - offset))))
+    initial_limit = min(limit, max(0, total - offset))
+    answer: Row = base | {"observed_accesses": classified[offset : offset + initial_limit]}
+    return fit_review_answer(
+        answer,
+        has_scan=has_scan,
+        grant_count=grant_count,
+        total=total,
+        offset=offset,
+        scope=scope,
+        scope_desc=scope_desc,
+        unres_count=unres_count,
+        boundary_for=lambda drawn: _component_boundary(
+            db, comp_ids_by_name, component, has_scan, drawn
+        ),
+    )
 
 
 def query(
