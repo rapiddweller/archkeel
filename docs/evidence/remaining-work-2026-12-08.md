@@ -1,10 +1,10 @@
-# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `c934a45a2`)
+# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `cb91c44ac`)
 
-## Current verified snapshot (2026-12-10, `release/5.0` @ `c934a45a2`)
+## Current verified snapshot (2026-12-10, `release/5.0` @ `cb91c44ac`)
 
-Authoritative release branch: `origin/release/5.0` at `c934a45a24e0bee522d9a083f4250fefaab54d64` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-Studio-UX` & `W3-P0C`. Architecture acceptance is NOT yet granted.
+Authoritative release branch: `origin/release/5.0` at `cb91c44acc2911dbffbb49b18eba36e62b84ea36` (PR `#2458` -> `main` is the **sole active release PR**). Last quiescent wheel build checked: `cc51abd20`; final wheel pending `W3-P0C` and `#2532` workstreams (`B`/`C`/`A+D`). Architecture acceptance is NOT yet granted.
 
-### Candidate Progression (`cc51abd20` -> `c934a45a2`)
+### Candidate Progression (`cc51abd20` -> `cb91c44ac`)
 
 12. **W3-P1C (`5200db856`, reviewed `APPROVE`):**
     - Consolidated `WhyUnknown` display strings into `core_words.UNKNOWN_CAUSES`, dropped duplicate `WHY` & `NOT_FOUND_PREFIX`, grouped findings by Core `(rule, ends, cause)`, bounded `windows()`, fixed `init` existing-file refusal, aligned `README.md`/`docs/onboarding.md`, captured 13 live CLI transcripts (`w3_cli_transcripts.md`).
@@ -24,7 +24,10 @@ Authoritative release branch: `origin/release/5.0` at `c934a45a24e0bee522d9a083f
 17. **W3-Perf-Rustc (`00c960f99` + `c934a45a2`, reviewed `APPROVE`):**
     - Short-circuited Pass-1 (`CheckDev`/`CheckIndex`) & Pass-2 (`CheckRelease`) warm `rustc-facts` cache hits without deleting `raw.index` or invoking Cargo (`prepare.producer` `52.957s -> 3.612s` median, `-93.2%`, `14.7x` faster; `100%` cold/warm frame parity), hashed deduplicated `job.manifest` + `members.manifests` (`manifests_sha256`), and shared `SourceDigestCache` across configs while keeping uncached disk TOCTOU hashing on seal.
     - **LOCAL VERIFIED (`c934a45a2`):** `cargo fmt`/`clippy` 0 warnings, `archkeel-collect` (`164` + `7` isolated), `archkeel-core` (`225`), and `--ignored` controls (`virtual_workspace_root_manifest_edit_invalidates_both_caches`, `warm_receipts_changed_during_cargo_are_not_complete`) + `make core` passed.
-18. **Active Wave 3 Tracks (unintegrated at snapshot):** `W3-Studio-UX` (`#2531`, `UX-01`–`UX-05`, 11/11 DATAMIMIC CE browser scenarios passing locally, independent review pending) and `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment).
+18. **W3-Studio-UX (`90ddb2f70` + `cb91c44ac`, reviewed `APPROVE`, [#2531](https://github.com/rapiddweller/archkeel/issues/2531)):**
+    - Replaced `<Studio key={round}>` remount with `artifactVersion` (`App.tsx`), seeded persisted mode synchronously, waited on `contractSnapshot` before `design` restore (zero false fallback on planned-only reloads), reconciled removed selections to nearest parent (`#studio-reconcile-notice`); added pure `positionsRef` + `.archkeel.layout.json` clearing on Reset/Auto arrange (`workspace.ts`, `useContractDraft.ts`); enabled ~3s/focus live refresh when clean with dirty guard (`#studio-revision-banner`, `StudioControls.tsx`); enabled node dragging (`UmlBoard.tsx`, `MapDiagram.tsx`), pan isolation (`DesignCanvas.tsx`), and `Opaque`/`Record`/`Enumeration` tooltips (`studio-model.ts`, `inspector/**`).
+    - **LOCAL VERIFIED (`cb91c44ac`):** `make studio-ui-generate && make studio-ui-check`, `ruff`, **61/61** Studio tests (`28.93s`), **101 passed, 2 skipped (wheel)** Explorer browser tests (`57.79s`), plus 11/11 DATAMIMIC CE Chrome scenarios (`#2531` stays open until installed-wheel E2E + CI).
+19. **Active Wave 3 / `#2532` Tracks (unintegrated at snapshot):** `W3-P0C` (`REQUIRES`/`INTERFACE-BOUNDARY` root-cause closure & `opaque` alignment), `#2532` Workstream B (`relationship_review` + `findings(group_by="pair_cause")`), `#2532` Workstream C (MCP-first docs/skills, `explorer_mcp_diagnostics`, real stdio transport tests), followed by `#2532` Workstream A+D in Studio.
 
 ### Earlier Candidate Progression (`117b331ad` -> `cc51abd20`)
 
