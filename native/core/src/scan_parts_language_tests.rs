@@ -20,10 +20,10 @@ fn mixed_topology_publishes_each_modules_collector_language() {
         .as_array()
         .expect("topology modules");
     for (name, language) in [("py/src/p/x.py", "python"), ("ts/src/t/y.ts", "typescript")] {
-        let row = modules
+        let found = modules
             .iter()
             .find(|row| row["path"] == name)
-            .unwrap_or_else(|| panic!("{name}: {modules:?}"));
-        assert_eq!(row["language"], language, "{row}");
+            .map(|row| &row["language"]);
+        assert_eq!(found, Some(&json!(language)), "{name}: {modules:?}");
     }
 }
