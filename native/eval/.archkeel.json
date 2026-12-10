@@ -183,6 +183,74 @@
   ],
   "types": [
     {
+      "kind": "record",
+      "name": "AccessDecision",
+      "binding": "native.archkeel_eval:AccessDecision",
+      "fields": [
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "verdict",
+          "type": "AccessVerdict"
+        },
+        {
+          "name": "fact_id",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "source_component",
+          "type": "text"
+        },
+        {
+          "name": "target_component",
+          "type": "text"
+        },
+        {
+          "name": "observed_binding",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "contract_declaration",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "granted_operation",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "reason",
+          "type": {
+            "optional": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "AccessVerdict",
+      "binding": "native.archkeel_eval:AccessVerdict",
+      "values": [
+        "Covered",
+        "Undecided"
+      ]
+    },
+    {
       "kind": "enumeration",
       "name": "ApprovalRejection",
       "binding": "native.archkeel_eval:ApprovalRejection",
@@ -636,6 +704,20 @@
             ],
             "returns": {
               "list": "Violation"
+            }
+          }
+        },
+        {
+          "name": "access_decisions",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Outcome"
+              }
+            ],
+            "returns": {
+              "list": "AccessDecision"
             }
           }
         }

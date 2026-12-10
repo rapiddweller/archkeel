@@ -548,6 +548,14 @@
       ],
       "uses": [
         {
+          "type": "AccessDecision",
+          "members": []
+        },
+        {
+          "type": "AccessVerdict",
+          "members": []
+        },
+        {
           "type": "Cited",
           "members": []
         },
