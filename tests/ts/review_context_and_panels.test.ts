@@ -110,6 +110,20 @@ test("review and grouped findings decoders validate contract shapes strictly", (
   assert.equal(decodeReviewResponse(validReview).observed_accesses[0].condition, "covered");
   assert.throws(() => decodeReviewResponse({
     ...validReview,
+    freshness: "bogus",
+  }));
+  assert.throws(() => decodeReviewResponse({
+    ...validReview,
+    migration_candidates: [{
+      kind: "indirect_migration_candidate",
+      equivalence_inferred: true,
+      planned_declarations: [],
+      observed_sites: [],
+      note: "bad",
+    }],
+  }));
+  assert.throws(() => decodeReviewResponse({
+    ...validReview,
     observed_accesses: [{ ...validReview.observed_accesses[0], condition: "invented" }],
   }));
 

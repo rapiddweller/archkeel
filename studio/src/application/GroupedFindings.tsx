@@ -41,6 +41,7 @@ export function GroupedFindings({
   useEffect(() => {
     if (!open || !available || !snapshot) return;
     let active = true;
+    setExpanded({});
     setLoading(true);
     setError(null);
     void fetchGroupedFindings({

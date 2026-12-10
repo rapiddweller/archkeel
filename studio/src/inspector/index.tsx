@@ -138,7 +138,7 @@ export function Inspector({
           item.unresolved_calls != null && item.recorded_calls !== undefined ? <p>{item.unresolved_calls.toLocaleString()} of {item.recorded_calls.toLocaleString()} indexed call sites have no linked target</p> :
           callable && <p className="inspector-muted">Indexed call-site counts are not published.</p>}
         {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map(site => <li key={site.evidence_id}>
-          <Source reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
+          <Source className="evidence-source" reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
         </li>)}</ul> :
           <p className="inspector-muted">Declaration evidence is not published.</p>}
         {source ? <Source reference={source} /> : <p className="inspector-muted">Source reference is not published.</p>}

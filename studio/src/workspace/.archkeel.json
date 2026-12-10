@@ -53,6 +53,7 @@
       "rationale": "Name the map records of a page.",
       "through": [],
       "modules": [
+        "studio.studio.src.model.review_x2d_model_x2e_ts",
         "studio.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     }

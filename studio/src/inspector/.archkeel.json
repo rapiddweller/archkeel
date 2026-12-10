@@ -38,6 +38,7 @@
       "rationale": "Read the type shape of a signature, with its unproven and unsupported forms.",
       "through": [],
       "modules": [
+        "studio.studio.src.model.review_x2d_model_x2e_ts",
         "studio.studio.src.model.studio_x2d_model_x2e_ts",
         "studio.studio.src.model.type_x2d_shape_x2e_ts"
       ]

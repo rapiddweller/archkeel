@@ -17,6 +17,7 @@
       "rationale": "Name the item and edge records that a design scope holds.",
       "through": [],
       "modules": [
+        "studio.studio.src.model.review_x2d_model_x2e_ts",
         "studio.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     }

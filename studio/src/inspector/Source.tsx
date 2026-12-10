@@ -13,12 +13,14 @@ export function Source({
   path,
   line,
   label,
+  className = "source",
   autoOpen = false,
 }: {
   reference?: string | null;
   path?: string;
   line?: number;
   label?: string;
+  className?: string;
   autoOpen?: boolean;
 }) {
   const [excerpt, setExcerpt] = useState<SourcePage | null>(null);
@@ -50,7 +52,7 @@ export function Source({
     : path && line
       ? `Open source at ${path}:${line}`
       : "Open source";
-  return <section className="source">
+  return <section className={className}>
     {!excerpt && !error && !label && <p className="inspector-muted">Not loaded</p>}
     {(!excerpt || label) && (
       <button type="button" className="inspector-source-trigger" disabled={loading} aria-label={ariaLabel}

@@ -47,20 +47,64 @@ function isFindingsList(value: unknown): boolean {
     Array.isArray(row.locations) && row.locations.every(isReviewLocation));
 }
 
+function isContractGrant(value: unknown): boolean {
+  return isRecord(value) && typeof value.id === "string" && typeof value.consumer === "string" &&
+    typeof value.provider === "string" && typeof value.declaration === "string" &&
+    isStringList(value.granted_operations) && isStringList(value.through) &&
+    isStringList(value.type_bindings) &&
+    Array.isArray(value.uses) && value.uses.every(
+      use => isRecord(use) && typeof use.type === "string" && isStringList(use.members),
+    );
+}
+
+function isPlannedDeclaration(value: unknown): boolean {
+  return isRecord(value) && typeof value.component === "string" &&
+    typeof value.provider === "string" && isNullableString(value.interface) &&
+    isNullableString(value.operation) && typeof value.binding === "string" &&
+    typeof value.declaration === "string" && value.lifecycle === "planned" &&
+    value.condition === "planned_unobserved" && value.absence_is_not_proof_of_absence === true &&
+    typeof value.note === "string";
+}
+
+function isMigrationCandidate(value: unknown): boolean {
+  return isRecord(value) && value.kind === "indirect_migration_candidate" &&
+    value.equivalence_inferred === false && typeof value.note === "string" &&
+    Array.isArray(value.planned_declarations) && value.planned_declarations.every(
+      p => isRecord(p) && typeof p.declaration === "string" && typeof p.binding === "string" &&
+        isNullableString(p.operation) && typeof p.condition === "string",
+    ) &&
+    Array.isArray(value.observed_sites) && value.observed_sites.every(
+      s => isRecord(s) && typeof s.relation_id === "string" && typeof s.binding === "string" &&
+        isNullableString(s.symbol) && typeof s.condition === "string" &&
+        isNullableString(s.evidence_id) && Array.isArray(s.locations) && s.locations.every(isReviewLocation),
+    );
+}
+
+function isCoverageGap(value: unknown): boolean {
+  return isRecord(value) && typeof value.kind === "string" && typeof value.reason === "string" &&
+    (value.subject === undefined || isNullableString(value.subject)) &&
+    (value.subjects === undefined || isStringList(value.subjects)) &&
+    (value.rule === undefined || isNullableString(value.rule)) &&
+    (value.action === undefined || isNullableString(value.action));
+}
+
 export function decodeReviewResponse(value: unknown): ReviewResponse {
   if (!isRecord(value) || typeof value.snapshot !== "string" || typeof value.snapshot_id !== "string" ||
       typeof value.verification_mode !== "string" || typeof value.verification_evidence_present !== "boolean" ||
       !isNullableString(value.missing_verification_evidence) ||
       !isNullableString(value.live_contract_revision) || !isNullableString(value.evaluated_contract_revision) ||
       !isNullableString(value.source_commit) || !isNullableString(value.source_digest) ||
-      !isFreshness(value.input_freshness) || typeof value.stored_integrity !== "string" ||
-      typeof value.stored_integrity_reason !== "string" ||
-      !Array.isArray(value.contract_grants) || !Array.isArray(value.planned_declarations) ||
-      !Array.isArray(value.migration_candidates) ||
+      !isFreshness(value.input_freshness) || !isFreshness(value.freshness) ||
+      typeof value.stored_integrity !== "string" || typeof value.stored_integrity_reason !== "string" ||
+      !isNullableString(value.consumer) || !isNullableString(value.provider) ||
+      !Array.isArray(value.contract_grants) || !value.contract_grants.every(isContractGrant) ||
+      !Array.isArray(value.planned_declarations) || !value.planned_declarations.every(isPlannedDeclaration) ||
+      !Array.isArray(value.migration_candidates) || !value.migration_candidates.every(isMigrationCandidate) ||
       !Array.isArray(value.observed_accesses) || !value.observed_accesses.every(isObservedAccess) ||
       !isStringList(value.known_targets) ||
       !Array.isArray(value.unresolved_sites) || !value.unresolved_sites.every(isObservedAccess) ||
-      !isFindingsList(value.findings) || !Array.isArray(value.coverage_gaps)) {
+      !isFindingsList(value.findings) ||
+      !Array.isArray(value.coverage_gaps) || !value.coverage_gaps.every(isCoverageGap)) {
     throw new Error("Invalid relationship review reply.");
   }
   const cond = isRecord(value.condition_counts) ? value.condition_counts : null;

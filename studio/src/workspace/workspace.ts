@@ -451,7 +451,7 @@ export function useWorkspace(
       if (back) setState(state => choose(state, back.from));
     },
     selectInterface(id) {
-      setState(state => ({ ...state, interfaceId: id, edge: null, bundle: null }));
+      setState(state => ({ ...state, interfaceId: id, edge: null, bundle: null, relationshipContext: null }));
     },
     selectEdge(edge) {
       setState(state => {
