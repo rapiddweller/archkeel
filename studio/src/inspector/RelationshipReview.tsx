@@ -89,6 +89,8 @@ export function RelationshipReview({
   }
   const data = review.data;
   if (!data) return null;
+  const totalSites = data.counts.underlying_sites;
+  const loadedSites = data.observed_accesses.length;
   const isTargetOnly = !data.verification_evidence_present && data.verification_mode === "target";
   const hasPair = Boolean(data.consumer && data.provider);
 
@@ -297,9 +299,10 @@ export function RelationshipReview({
         <div><dt>Source commit</dt><dd className="inspector-id" title={data.source_commit ?? undefined}>{shortRev(data.source_commit)}</dd></div>
         <div><dt>Input freshness</dt><dd>{data.input_freshness}</dd></div>
         <div><dt>Stored integrity</dt><dd title={data.stored_integrity_reason}>{data.stored_integrity}</dd></div>
-        <div><dt>Drawn</dt><dd>{data.counts.drawn_relationships.toLocaleString()} drawn relationships ({data.counts.scope})</dd></div>
-        <div><dt>Underlying</dt><dd>{formatCount(data.counts.underlying_sites)} underlying sites</dd></div>
-        <div><dt>Omitted</dt><dd>{data.counts.omitted_relationships.toLocaleString()} omitted relationships</dd></div>
+        <div><dt>Review scope</dt><dd>{data.counts.scope}</dd></div>
+        <div><dt>Loaded sites</dt><dd>{formatCount(totalSites === null ? null : loadedSites)}</dd></div>
+        <div><dt>Total sites</dt><dd>{formatCount(totalSites)}</dd></div>
+        <div><dt>Sites not loaded</dt><dd>{formatCount(totalSites === null ? null : totalSites - loadedSites)}</dd></div>
         <div><dt>Unresolved</dt><dd>{formatCount(data.counts.unresolved_sites)} unresolved sites</dd></div>
         <div><dt>Truncated</dt><dd>{data.truncated ? "yes (more pages available)" : "no"}</dd></div>
       </dl>
