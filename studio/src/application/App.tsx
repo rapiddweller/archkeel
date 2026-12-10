@@ -46,8 +46,15 @@ export function App() {
     () => (artifactReady ? projectStorageKey(artifactReady) : null),
     [artifactReady],
   );
+  const savedPrefs = useMemo(
+    () => (projectKey ? loadPersistedContext(projectKey) : null),
+    [projectKey],
+  );
   const artifactKind = artifactReady ? artifactReady.kind : null;
-  const resolvedMode = activeMode ?? (artifactKind ? modeFor(artifactKind) : null);
+  // Seed initial mode from persisted per-project context so reloading in Design fetches the live contract immediately.
+  const savedMode = savedPrefs?.mode && artifactKind && !modeRefusal(savedPrefs.mode, artifactKind)
+    ? savedPrefs.mode : null;
+  const resolvedMode = activeMode ?? savedMode ?? (artifactKind ? modeFor(artifactKind) : null);
   // Load the live contract tree whenever Design mode, Edit/Changes tabs, or Target mode need it.
   const contractNeeded =
     tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
@@ -79,10 +86,11 @@ export function App() {
   useEffect(() => {
     if (!projectKey || restoredAppPrefsRef.current === projectKey) return;
     restoredAppPrefsRef.current = projectKey;
-    const saved = loadPersistedContext(projectKey);
+    const saved = savedPrefs ?? loadPersistedContext(projectKey);
+    if (savedMode) setActiveMode(previous => previous ?? savedMode);
     if (saved.tab) setTab(saved.tab);
     if (typeof saved.liveRefresh === "boolean") draft.setLiveRefresh(saved.liveRefresh);
-  }, [projectKey, draft]);
+  }, [projectKey, savedPrefs, savedMode, draft]);
 
   useEffect(() => {
     if (!projectKey || restoredAppPrefsRef.current !== projectKey) return;
@@ -177,7 +185,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     } : null
   ), [contractDraft.tree]);
 
-  const persistLayoutCallback = useCallback((nextPositions: Parameters<typeof collectDeclaredLayoutPositions>[0]) => {
+  const persistLayoutCallback = useCallback((
+    nextPositions: Parameters<typeof collectDeclaredLayoutPositions>[0],
+    reset = false,
+  ) => {
     if (!contractDraft.tree || contractDraft.draft.length > 0) return;
     const declaredIds = new Set(
       Object.values(contractDraft.tree.documents)
@@ -185,10 +196,13 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         .filter((id): id is string => typeof id === "string"),
     );
     const layoutPlaces = collectDeclaredLayoutPositions(nextPositions, declaredIds);
-    if (layoutPlaces.length > 0) void contractDraft.persistLayout(layoutPlaces);
+    if (layoutPlaces.length > 0 || reset) void contractDraft.persistLayout(layoutPlaces);
   }, [contractDraft]);
 
-  const workspace = useWorkspace(artifact, !storyActive, contractSnapshot, rescanning, artifactVersion, persistLayoutCallback);
+  const workspace = useWorkspace(
+    artifact, !storyActive, contractSnapshot, rescanning, artifactVersion,
+    persistLayoutCallback, contractDraft.loadError !== null,
+  );
   const verification = workspace.verification.head;
   const violations = useMemo(
     () => verification ? violatingPairs(verification, workspace.verification.rows.findings) : new Set<string>(),

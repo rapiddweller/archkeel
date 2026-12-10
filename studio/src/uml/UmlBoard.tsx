@@ -187,7 +187,6 @@ export function PlacedBoard({
         nextDrag.set(change.id, change.position);
       } else {
         setDragPositions(null);
-        onMove(change.id, change.position);
       }
     }
     if (nextDrag) setDragPositions(nextDrag);

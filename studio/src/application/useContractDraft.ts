@@ -178,7 +178,7 @@ export function useContractDraft(
   // a dirty contract draft or invalidating `architecture_revision`.
   const persistLayout = useCallback(async (positions: readonly { id: string; x: number; y: number }[]): Promise<boolean> => {
     const current = treeRef.current;
-    if (!current || busyRef.current || draftRef.current.length > 0 || positions.length === 0) return false;
+    if (!current || busyRef.current || draftRef.current.length > 0) return false;
     const epoch = ++revisionEpochRef.current;
     try {
       const answer = await sendEdit(current.revision, { op: "set_layout", positions });

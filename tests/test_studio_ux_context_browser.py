@@ -323,18 +323,57 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
                 },
             )
             assert res.applied
+            rev_plan = res.revision
+            assert apply_edit(
+                root,
+                release_core,
+                rev_plan,
+                {"op": "set_lifecycle", "component": "worker", "lifecycle": "planned"},
+            ).applied
+            rev_iface = read_tree(root, release_core)["revision"]
+            assert apply_edit(
+                root,
+                release_core,
+                rev_iface,
+                {
+                    "op": "add_interface",
+                    "component": "worker",
+                    "id": "worker_jobs",
+                    "operation": {"name": "enqueue"},
+                },
+            ).applied
             worker_sel = '[data-id="component-card:component:worker"]'
             page.wait(f"document.querySelector({json.dumps(worker_sel)}) !== null", timeout=10)
             assert page.evaluate(f"document.querySelector('{vp_sel}').style.transform") == vp_before
             assert "core" in page.evaluate("document.getElementById('scope-breadcrumbs').innerText")
 
-            # UX-01: Select `worker`, remove its contract externally -> parent fallback + notice!
+            # UX-01: Planned-only component/interface reload preserves context with no notice.
             page.evaluate(f"document.querySelector({json.dumps(worker_sel)}).click()")
-            page.wait("document.querySelector('#selection-details h2')?.textContent === 'worker'")
+            page.wait(
+                "document.querySelector('#selection-details').innerText.includes('worker_jobs')",
+                timeout=10,
+            )
+            page.evaluate(
+                "[...document.querySelectorAll('#selection-details button')]"
+                ".find(b => b.textContent.trim() === 'worker_jobs').click()"
+            )
+            page.wait(
+                "document.querySelector('#selection-details h2')?.textContent === 'worker_jobs'",
+                timeout=10,
+            )
+            page.send("Page.reload")
+            page.wait(f"document.querySelector({json.dumps(worker_sel)}) !== null", timeout=30)
+            page.wait(
+                "document.querySelector('#selection-details h2')?.textContent === 'worker_jobs'",
+                timeout=10,
+            )
+            assert page.evaluate("document.getElementById('studio-reconcile-notice')") is None
+
+            # UX-01: Remove planned `worker` contract externally -> parent fallback + notice!
             (root / "src" / "core" / "worker" / ".archkeel.json").unlink()
             page.wait("document.getElementById('studio-reconcile-notice') !== null", timeout=10)
             notice = page.evaluate("document.getElementById('studio-reconcile-notice').innerText")
-            assert "worker" in notice and "core" in notice
+            assert "core" in notice
             assert (
                 page.evaluate("document.querySelector('#selection-details h2')?.textContent")
                 == "core"
@@ -424,13 +463,20 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
             )
             assert reloaded_transform == dragged_transform
 
-            # UX-03: Auto arrange restores ELK deterministic position.
+            # UX-03: Auto arrange restores ELK position and clears `.archkeel.layout.json`.
             page.evaluate("document.getElementById('uml-auto-arrange').click()")
             page.wait(
                 f"document.querySelector({json.dumps(card_sel)}).style.transform "
                 f"=== {json.dumps(card_box['transform'])}",
                 timeout=10,
             )
+            clear_deadline = time.monotonic() + 5
+            while (
+                "web" in layout_file.read_text(encoding="utf-8")
+                and time.monotonic() < clear_deadline
+            ):
+                time.sleep(0.1)
+            assert "web" not in layout_file.read_text(encoding="utf-8")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

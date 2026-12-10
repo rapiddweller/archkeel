@@ -29,7 +29,8 @@ export function useWorkspace(
   contractSnapshot: ContractDocumentSnapshot | null = null,
   rescanning = false,
   artifactVersion = 0,
-  onPersistLayout?: (positions: CardPositions) => void,
+  onPersistLayout?: (positions: CardPositions, reset?: boolean) => void,
+  contractFailed = false,
 ): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
@@ -52,6 +53,8 @@ export function useWorkspace(
   const [treeRequest, setTreeRequest] = useState(0);
   const loadedTreeKeyRef = useRef<string | null>(null);
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
+  const positionsRef = useRef<CardPositions>(positions);
+  positionsRef.current = positions;
   const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
   const handledArtifactVersionRef = useRef(artifactVersion);
   const refreshMapOnRescanRef = useRef(false);
@@ -96,18 +99,27 @@ export function useWorkspace(
   }, [artifactVersion]);
 
   const designTree = useMemo(
-    () => (contractSnapshot ? treeFromContract(contractSnapshot, tree) : tree),
+    () => (contractSnapshot ? treeFromContract(contractSnapshot, tree) : null),
     [contractSnapshot, tree],
   );
-  const activeTree = mode === "design" ? (designTree ?? tree) : tree;
+  const designSourceTree = designTree ?? (contractFailed ? tree : null);
+  const activeTree = mode === "design" ? (designSourceTree ?? tree) : tree;
 
   useEffect(() => {
     if (!active || !loading) return;
+    // Wait until the live contract tree arrives (or fails) before restoring/rendering Verification Design scope.
+    if (mode === "design" && kind === "verification" && !designSourceTree) return;
     // In Design mode on a Verification artifact, navigate the live ContractTree without querying `/api/v1/map`
-    // unless a source rescan just produced a new snapshot whose id/verification must be refreshed.
-    if (mode === "design" && kind === "verification" && designTree && !refreshMapOnRescanRef.current) {
-      const owner = target.id === system.id ? designTree.root : (designTree.items.get(target.id) ?? designTree.root);
-      const chain = designTree.chain(owner.id);
+    // once initial snapshot metadata (`response`) is loaded and no source rescan needs refreshing.
+    if (
+      mode === "design" &&
+      kind === "verification" &&
+      designSourceTree &&
+      response !== null &&
+      !refreshMapOnRescanRef.current
+    ) {
+      const owner = target.id === system.id ? designSourceTree.root : (designSourceTree.items.get(target.id) ?? designSourceTree.root);
+      const chain = designSourceTree.chain(owner.id);
       setState(previous => previous.request !== request ? previous : {
         ...previous,
         target: owner,
@@ -131,12 +143,12 @@ export function useWorkspace(
     let current = true;
     async function readScope() {
       try {
-        if (mode === "design" && kind === "verification" && designTree) {
+        if (mode === "design" && kind === "verification" && designSourceTree) {
           const page = await loadMapScope(system, () => current);
           if (page && current) {
             refreshMapOnRescanRef.current = false;
-            const owner = target.id === system.id ? designTree.root : (designTree.items.get(target.id) ?? designTree.root);
-            const chain = designTree.chain(owner.id);
+            const owner = target.id === system.id ? designSourceTree.root : (designSourceTree.items.get(target.id) ?? designSourceTree.root);
+            const chain = designSourceTree.chain(owner.id);
             setState(previous => previous.request !== request ? previous : {
               ...previous,
               target: owner,
@@ -214,7 +226,7 @@ export function useWorkspace(
     }
     void readScope();
     return () => { current = false; };
-  }, [active, loading, mode, kind, designTree, activeTree, request, target]);
+  }, [active, loading, mode, kind, designSourceTree, activeTree, request, target]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -240,9 +252,12 @@ export function useWorkspace(
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
 
-  // Restore saved working context once on reload, then reconcile Design selection on live contract updates.
+  // Restore saved working context once on reload (waiting for live contract tree in Design), then reconcile on updates.
   useEffect(() => {
-    if (!active || !activeTree || status === "loading") return;
+    const waitingForContract =
+      mode === "design" && (kind === "verification" || kind === "target") && !contractSnapshot && !contractFailed;
+    const waitingForScope = mode === "design" && kind === "verification" && design.loading;
+    if (!active || !activeTree || status === "loading" || waitingForContract || waitingForScope) return;
     if (!restoredRef.current) {
       restoredRef.current = true;
       const saved = persistedRef.current;
@@ -254,6 +269,7 @@ export function useWorkspace(
       const savedView = saved.view ?? view;
       const savedItem = saved.selectionId ? (activeTree.items.get(saved.selectionId) ?? null) : null;
       if (mode === "design" && kind === "verification") {
+        // Defer interface/edge checks until `design.scope` matches the restored target and view on the next pass.
         const reconciled = reconcileDesignState({
           tree: activeTree,
           target: fallbackTarget,
@@ -265,7 +281,7 @@ export function useWorkspace(
             id: saved.edgeRef.id, source: saved.edgeRef.source, target: saved.edgeRef.target,
             kind: saved.edgeRef.kind, resolution: "declared", scope_class: "internal", origin: "declared", drawn: true,
           } : null,
-          designScope: design.scope,
+          designScope: null,
         });
         setState(previous => ({
           ...previous,
@@ -286,7 +302,11 @@ export function useWorkspace(
       return;
     }
     if (mode !== "design" || !designTree) return;
-    const readyScope = !design.loading ? design.scope : null;
+    const expectedOwnerId = target.id === system.id ? designTree.root.id : target.id;
+    const readyScope =
+      !design.loading && design.scope && design.scope.view === view && design.scope.owner.id === expectedOwnerId
+        ? design.scope
+        : null;
     const reconciled = reconcileDesignState({
       tree: designTree,
       target,
@@ -315,7 +335,10 @@ export function useWorkspace(
       }));
     }
     if (reconciled.notice) setReconciliationNotice(reconciled.notice);
-  }, [active, activeTree, design.loading, design.scope, designTree, edge, interfaceId, kind, mode, scope, selection, status, target, view]);
+  }, [
+    active, activeTree, contractFailed, contractSnapshot, design.loading, design.scope,
+    designTree, edge, interfaceId, kind, mode, scope, selection, status, target, view,
+  ]);
 
   // Persist working context to sessionStorage once initial restoration has completed.
   useEffect(() => {
@@ -411,21 +434,21 @@ export function useWorkspace(
       setState(state => choose(state, item));
     },
     movePosition(page, card, point) {
-      setPositions(previous => {
-        const next = new Map(previous).set(page, new Map(previous.get(page)).set(card, point));
-        savePositionsStore(layoutKey, next);
-        onPersistLayout?.(next);
-        return next;
-      });
+      const previous = positionsRef.current;
+      const next = new Map(previous).set(page, new Map(previous.get(page)).set(card, point));
+      positionsRef.current = next;
+      setPositions(next);
+      savePositionsStore(layoutKey, next);
+      onPersistLayout?.(next, false);
     },
     resetPositions(page) {
-      setPositions(previous => {
-        const next = page ? new Map(previous) : new Map<string, ReadonlyMap<string, { x: number; y: number }>>();
-        if (page) next.delete(page);
-        savePositionsStore(layoutKey, next);
-        onPersistLayout?.(next);
-        return next;
-      });
+      const previous = positionsRef.current;
+      const next = page ? new Map(previous) : new Map<string, ReadonlyMap<string, { x: number; y: number }>>();
+      if (page) next.delete(page);
+      positionsRef.current = next;
+      setPositions(next);
+      savePositionsStore(layoutKey, next);
+      onPersistLayout?.(next, true);
     },
     getViewport(scopeKey) {
       return viewportsRef.current[scopeKey] ?? null;
