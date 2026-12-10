@@ -6,6 +6,8 @@
 //!
 //! Each concern becomes a collection gap, so the file never reads as proven (`parse.parse`).
 
+use std::collections::HashMap;
+
 use tree_sitter::Node;
 
 use crate::jsdoc;
@@ -44,11 +46,58 @@ fn concern(source: &Source, node: Node, reason: &str) -> Concern {
     }
 }
 
+/// Map each target node id to its immediate parent in one iterative AST walk.
+/// WHY: tree-sitter's `Node::parent()` descends from root on every call, turning deep chains of
+/// `require` references into `O(depth^2)` work.
+fn require_parents<'t>(root: Node<'t>, nodes: &[Node<'t>]) -> HashMap<usize, Option<Node<'t>>> {
+    let mut parents: HashMap<usize, Option<Option<Node<'t>>>> = HashMap::new();
+    for node in nodes {
+        parents.insert(node.id(), None);
+    }
+    let mut remaining = parents.len();
+    if remaining == 0 {
+        return HashMap::new();
+    }
+    let mut cursor = root.walk();
+    let mut stack: Vec<Node<'t>> = Vec::new();
+    loop {
+        let node = cursor.node();
+        if let Some(slot @ None) = parents.get_mut(&node.id()) {
+            *slot = Some(stack.last().copied());
+            remaining -= 1;
+            if remaining == 0 {
+                break;
+            }
+        }
+        if cursor.goto_first_child() {
+            stack.push(node);
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return finalize_parents(parents);
+            }
+            stack.pop();
+        }
+    }
+    finalize_parents(parents)
+}
+
+fn finalize_parents<'t>(
+    parents: HashMap<usize, Option<Option<Node<'t>>>>,
+) -> HashMap<usize, Option<Node<'t>>> {
+    parents
+        .into_iter()
+        .filter_map(|(id, parent)| parent.map(|parent| (id, parent)))
+        .collect()
+}
+
 /// Report every `require` that is not a plain call; true when one may rebind the name.
-fn require_concerns(source: &Source, scan: &Scan, list: &mut Vec<Concern>) -> bool {
+fn require_concerns(source: &Source, root: Node, scan: &Scan, list: &mut Vec<Concern>) -> bool {
+    let parents = require_parents(root, &scan.require_names);
     let mut shadows = false;
     for node in scan.require_names.iter().copied() {
-        let parent = node.parent();
+        let parent = parents.get(&node.id()).copied().flatten();
         if starts_with(parent, node, &["call_expression"]) {
             continue;
         }
@@ -218,7 +267,7 @@ pub(crate) fn read(
     let mut list = Vec::new();
     // `module[name]` can reach `require` without spelling it.
     let needed = contains(source.data, b"require") || contains(source.data, b"module");
-    let shadows_require = needed && require_concerns(source, scan, &mut list);
+    let shadows_require = needed && require_concerns(source, root, scan, &mut list);
     let mut loaders: Vec<Span> = references
         .iter()
         .filter(|item| matches!(item.specifier.as_deref(), Some("module" | "node:module")))

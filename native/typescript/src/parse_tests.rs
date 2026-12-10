@@ -232,3 +232,60 @@ fn mutated_real_sources_never_panic() {
         }
     }
 }
+
+fn build_deep_parse_source() -> String {
+    let mut text =
+        String::from("export {};\nconst localObj = { k: 0 };\nlet x = 0;\nexport const out = a(x)");
+    for _ in 0..100_000 {
+        text.push_str(".b(x)");
+    }
+    text.push_str(".b(x = 1)");
+    text.push_str(".b(localObj.k = 2)");
+    text.push_str(".b(undeclaredGlobal = 3)");
+    text.push_str(".b(import('./mid_imp'))");
+    text.push_str(".b(require('./mid_req'))");
+    text.push_str(".b(require)");
+    for _ in 0..99_993 {
+        text.push_str(".b(x)");
+    }
+    text.push_str(";\n");
+    text
+}
+
+fn assert_deep_parse_facts(parsed: &Parsed) {
+    assert!(parsed.first_error.is_none());
+    assert_eq!(parsed.references.len(), 2);
+    assert_eq!(parsed.references[0].specifier.as_deref(), Some("./mid_imp"));
+    assert_eq!(parsed.references[1].specifier.as_deref(), Some("./mid_req"));
+    assert!(parsed
+        .runtime_site(&parsed.references[1].span, "src/deep_full.ts")
+        .is_some());
+    // `x = 1` and `localObj.k = 2` are local; only `undeclaredGlobal = 3` is a global write.
+    assert_eq!(parsed.global_writes.len(), 1);
+    assert_eq!(parsed.global_writes[0].excerpt, "undeclaredGlobal = 3");
+    assert!(parsed.global_accesses.is_empty());
+    assert!(parsed.dynamic_operations.is_empty());
+    assert_eq!(parsed.declarations.items.len(), 3);
+    assert!(parsed.shadows_require);
+    assert_eq!(parsed.concerns.len(), 1);
+    assert_eq!(
+        parsed.concerns[0].reason,
+        "Indirect require use is not resolved"
+    );
+    assert_eq!(parsed.concerns[0].span.excerpt, "require");
+}
+
+#[test]
+fn two_hundred_thousand_link_default_parse_with_assignments_and_imports_is_linear() {
+    let text = build_deep_parse_source();
+    let mut parsers = Parsers::new();
+    let started = std::time::Instant::now();
+    let parsed = parse(&mut parsers, "src/deep_full.ts", text.as_bytes());
+    let elapsed = started.elapsed();
+
+    assert_deep_parse_facts(&parsed);
+    assert!(
+        elapsed.as_secs_f64() < 15.0,
+        "200k-link default parse() took {elapsed:?}"
+    );
+}

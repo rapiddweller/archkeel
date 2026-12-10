@@ -6,13 +6,14 @@
 
 use tree_sitter::Node;
 
-use crate::outside_names::{binding_scope, declaration, named_children, unwrapped};
+use crate::outside_names::{binding_scope, named_children, unwrapped, NodeEntry};
 
-pub(crate) fn calls<'tree>(nodes: &[Node<'tree>], bytes: &[u8]) -> Vec<(Node<'tree>, bool)> {
-    nodes
+pub(crate) fn calls(entries: &[NodeEntry<'_>], bytes: &[u8]) -> Vec<(usize, bool)> {
+    entries
         .iter()
-        .copied()
-        .filter_map(|node| {
+        .enumerate()
+        .filter_map(|(idx, entry)| {
+            let node = entry.node;
             let callee = match node.kind() {
                 "call_expression" => node.child_by_field_name("function"),
                 "new_expression" => node.child_by_field_name("constructor"),
@@ -21,19 +22,19 @@ pub(crate) fn calls<'tree>(nodes: &[Node<'tree>], bytes: &[u8]) -> Vec<(Node<'tr
             .map(unwrapped)?;
             let name = callee.utf8_text(bytes).ok()?;
             if callee.kind() == "identifier" && name == "eval" && node.kind() == "call_expression" {
-                return Some((node, true));
+                return Some((idx, true));
             }
             let global_name = global_callee(callee, bytes);
             let dynamic = if global_name == Some("Function") {
                 true
             } else if matches!(global_name, Some("setTimeout" | "setInterval")) {
-                argument(node).is_some_and(|arg| !function_value(arg, nodes, bytes))
+                argument(node).is_some_and(|arg| !function_value(arg, entries, bytes))
             } else if callee.kind() == "member_expression" {
                 document_write(callee, bytes)
             } else {
                 false
             };
-            dynamic.then_some((node, false))
+            dynamic.then_some((idx, false))
         })
         .collect()
 }
@@ -67,7 +68,7 @@ fn argument(node: Node) -> Option<Node> {
         .map(unwrapped)
 }
 
-fn function_value(arg: Node, nodes: &[Node], bytes: &[u8]) -> bool {
+fn function_value(arg: Node, entries: &[NodeEntry], bytes: &[u8]) -> bool {
     if matches!(
         arg.kind(),
         "arrow_function" | "function_expression" | "generator_function"
@@ -80,7 +81,8 @@ fn function_value(arg: Node, nodes: &[Node], bytes: &[u8]) -> bool {
     let Ok(name) = arg.utf8_text(bytes) else {
         return false;
     };
-    if nodes.iter().copied().any(|node| {
+    if entries.iter().any(|entry| {
+        let node = entry.node;
         let target = match node.kind() {
             "assignment_expression" | "augmented_assignment_expression" => {
                 node.child_by_field_name("left")
@@ -96,19 +98,24 @@ fn function_value(arg: Node, nodes: &[Node], bytes: &[u8]) -> bool {
         return false;
     }
     let mut matched = false;
-    for candidate in nodes
-        .iter()
-        .copied()
-        .filter(|node| node.kind() == "identifier" && node.utf8_text(bytes) == Ok(name))
-    {
-        let Some(decl) = declaration(candidate) else {
+    for candidate in entries.iter().filter(|entry| {
+        entry.node.kind() == "identifier" && entry.node.utf8_text(bytes) == Ok(name)
+    }) {
+        let Some(decl_idx) = candidate.decl_target else {
             continue;
         };
+        let Some(decl_entry) = entries.get(decl_idx) else {
+            continue;
+        };
+        let decl = decl_entry.node;
         let scope = if decl.kind() == "function_declaration" {
-            decl.parent()
+            decl_entry
+                .parent
+                .and_then(|idx| entries.get(idx))
+                .map(|entry| entry.node)
                 .filter(|parent| matches!(parent.kind(), "program" | "statement_block"))
         } else {
-            binding_scope(decl)
+            binding_scope(entries, decl_idx)
         };
         let Some(scope) = scope else { return false };
         if scope.start_byte() <= arg.start_byte() && arg.end_byte() <= scope.end_byte() {

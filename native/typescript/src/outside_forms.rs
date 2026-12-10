@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use tree_sitter::Node;
 
 use crate::outside_names::{
-    all_nodes, binding, declaration, execution_scope, named_children, opaque_scope, shown_receiver,
-    target_root, unwrapped, Binding,
+    all_nodes, binding, collect_tree, named_children, opaque_scope, shown_receiver, target_root,
+    unwrapped, Binding, NodeEntry,
 };
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
@@ -65,19 +65,17 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         declared: HashMap::new(),
         reassigned: HashMap::new(),
     };
-    let nodes = all_nodes(root);
-    let calls = crate::outside_dynamic::calls(&nodes, bytes);
-    let eval_calls: Vec<_> = calls
+    let entries = collect_tree(root);
+    let calls = crate::outside_dynamic::calls(&entries, bytes);
+    let eval_scopes: Vec<_> = calls
         .iter()
-        .filter_map(|(node, eval)| eval.then_some(*node))
+        .filter_map(|&(idx, eval)| eval.then(|| entries[idx].exec_scope).flatten())
+        .map(|scope_idx| entries[scope_idx].node)
         .collect();
-    let eval_scopes: Vec<_> = eval_calls
-        .iter()
-        .filter_map(|node| execution_scope(*node))
-        .collect();
-    reader.record_declarations(&nodes);
+    reader.record_declarations(&entries);
     let mut found = Vec::new();
-    for (node, _) in calls {
+    for (idx, _) in calls {
+        let node = entries[idx].node;
         let callee = node
             .child_by_field_name("function")
             .or_else(|| node.child_by_field_name("constructor"))
@@ -93,13 +91,16 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
     if !module {
         found.extend(reader.script_bindings(root));
     }
-    for node in nodes {
+    for entry in &entries {
+        let node = entry.node;
         let script_var_loop = !module
             && node.kind() == "for_in_statement"
             && node
                 .child_by_field_name("kind")
                 .is_some_and(|kind| kind.kind() == "var")
-            && execution_scope(node).is_some_and(|scope| scope.kind() == "program");
+            && entry
+                .exec_scope
+                .is_some_and(|scope| entries[scope].node.kind() == "program");
         let target = match Node::kind(&node) {
             "assignment_expression" | "augmented_assignment_expression" => {
                 node.child_by_field_name("left")
@@ -110,7 +111,7 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
             }
             "call_expression" => {
                 if let Some((mut write, uncertain)) = reader.reflective_call(node) {
-                    write.opaque = uncertain || opaque_scope(node, &eval_scopes);
+                    write.opaque = uncertain || opaque_scope(entry, &eval_scopes);
                     found.push(write);
                 }
                 None
@@ -119,7 +120,7 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         };
         if let Some(target) = target.filter(|target| {
             script_var_loop
-                || opaque_scope(node, &eval_scopes)
+                || opaque_scope(entry, &eval_scopes)
                 || opaque_target(*target)
                 || (node.kind() == "for_in_statement" && reader.unknown_loop_target(*target))
                 || reader.uncertain_target(*target)
@@ -134,8 +135,8 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
                 None,
             );
             let mut write = Found::global(span, target);
-            write.opaque = (script_var_loop && node.parent() != Some(root))
-                || opaque_scope(node, &eval_scopes)
+            write.opaque = (script_var_loop && entry.parent != Some(0))
+                || opaque_scope(entry, &eval_scopes)
                 || opaque_target(target)
                 || (!script_var_loop
                     && (node.kind() == "for_in_statement" && reader.unknown_loop_target(target)
@@ -156,17 +157,21 @@ fn top_level_module(node: Node) -> bool {
 }
 
 impl<'tree> Reader<'_, 'tree> {
-    fn record_declarations(&mut self, nodes: &[Node<'tree>]) {
-        for node in nodes {
-            let declared_name = matches!(
-                Node::kind(node),
+    fn record_declarations(&mut self, entries: &[NodeEntry<'tree>]) {
+        for entry in entries {
+            let node = entry.node;
+            let declared_decl = matches!(
+                node.kind(),
                 "identifier" | "shorthand_property_identifier_pattern"
             )
-            .then(|| declaration(*node))
+            .then_some(entry.decl_target)
             .flatten();
-            if let Some(decl) = declared_name {
-                let name = self.text(*node);
-                self.declared.entry(name).or_default().push(binding(decl));
+            if let Some(decl_idx) = declared_decl {
+                let name = self.text(node);
+                self.declared
+                    .entry(name)
+                    .or_default()
+                    .push(binding(entries, decl_idx));
             }
             let target = match node.kind() {
                 "assignment_expression" | "augmented_assignment_expression" => {
