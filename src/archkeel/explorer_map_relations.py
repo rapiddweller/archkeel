@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from .cli.core_words import readable
-from .explorer_finding import _dict_list, _has_observed_impl, _str_list
+from .explorer_finding import _dict_list, _str_list
 from .explorer_hierarchy import _range_scope, _scope_id
 from .explorer_layers import _layer_of
 from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
@@ -312,6 +312,26 @@ def _collect_grants(
     return grants
 
 
+def _has_observed_impl(db: sqlite3.Connection, binding: str) -> bool:
+    qname = binding.replace(":", ".")
+    if db.execute(
+        "SELECT 1 FROM element WHERE kind NOT IN ('system','part','component','module',"
+        "'directory','layer','file_group') AND name=? LIMIT 1",
+        (qname,),
+    ).fetchone():
+        return True
+    mod, _, sym = binding.partition(":")
+    return bool(
+        sym
+        and db.execute(
+            "SELECT 1 FROM relation WHERE kind IN ('import_site','inferred_receiver') "
+            "AND json_extract(body,'$.target_module')=? "
+            "AND json_extract(body,'$.symbol')=? LIMIT 1",
+            (mod, sym),
+        ).fetchone()
+    )
+
+
 def _collect_planned(
     db: sqlite3.Connection,
     comp_bodies: Mapping[str, Row],
@@ -414,8 +434,6 @@ def _component_boundary(
     db: sqlite3.Connection,
     comp_ids_by_name: Mapping[str, list[str]],
     component: str,
-    direction: str,
-    scope_only: bool,
     has_scan: bool,
     drawn_count: int,
 ) -> Row | None:
@@ -444,30 +462,32 @@ def _component_boundary(
         }
     owned = _owned_elements(db, seeds)
     owned_json = json.dumps(sorted(owned))
+    site_where = "kind IN ('import_site','inferred_receiver','call','source_call')"
     rows = db.execute(
-        "SELECT source,target,json_extract(body,'$.resolution') FROM relation "
-        "WHERE kind IN ('import','call','import_site','inferred_receiver') "
+        f"SELECT source,target,json_extract(body,'$.resolution') FROM relation WHERE {site_where} "
         "AND (source IN (SELECT value FROM json_each(?)) "
         "OR target IN (SELECT value FROM json_each(?)))",
         (owned_json, owned_json),
     ).fetchall()
-    internal = cross = total_touching = 0
+    if not rows:
+        rows = db.execute(
+            "SELECT source,target,json_extract(body,'$.resolution') FROM relation "
+            "WHERE kind='import' AND source LIKE 'module:%' "
+            "AND (source IN (SELECT value FROM json_each(?)) "
+            "OR target IN (SELECT value FROM json_each(?)))",
+            (owned_json, owned_json),
+        ).fetchall()
+    internal = cross = 0
     for src, dst, res in rows:
-        if src == dst:
-            continue
-        total_touching += 1
         if src in owned and dst in owned:
             internal += 1
         elif dst is not None and res in {"resolved", "local"}:
             cross += 1
-    outside = (
-        max(0, total_touching - drawn_count) if (scope_only or direction in {"in", "out"}) else 0
-    )
     return {
         "component": component,
         "internal_relationships": internal,
         "cross_component_relationships": cross,
         "inbound_grants": int(in_g),
         "outbound_grants": int(out_g),
-        "outside_view_relationships": outside,
+        "outside_view_relationships": max(0, len(rows) - drawn_count),
     }

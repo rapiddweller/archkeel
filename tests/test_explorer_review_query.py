@@ -36,8 +36,7 @@ def studio_assets() -> None:
             return
 
 
-@pytest.fixture(scope="session")
-def core_bin() -> Path:
+def resolve_core_bin() -> Path:
     env_core = os.environ.get("ARCHKEEL_CORE_BIN")
     if env_core and Path(env_core).is_file():
         return Path(env_core)
@@ -47,8 +46,7 @@ def core_bin() -> Path:
     pytest.skip("archkeel-core binary is not available")
 
 
-@pytest.fixture(scope="session")
-def dummy_assets(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def create_dummy_assets(tmp_path_factory: pytest.TempPathFactory) -> Path:
     assets = tmp_path_factory.mktemp("assets")
     (assets / "api").mkdir(parents=True)
     for filename, _ in _ROUTES.values():
@@ -56,6 +54,16 @@ def dummy_assets(tmp_path_factory: pytest.TempPathFactory) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
     return assets
+
+
+@pytest.fixture(scope="session")
+def core_bin() -> Path:
+    return resolve_core_bin()
+
+
+@pytest.fixture(scope="session")
+def dummy_assets(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return create_dummy_assets(tmp_path_factory)
 
 
 def node(cid: str, **extra: object) -> dict[str, object]:
@@ -439,3 +447,52 @@ def test_target_mode_without_source_scan_discloses_missing_verification_evidence
     assert review["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
     assert [p["operation"] for p in review["planned_declarations"]] == ["future"]
     assert review["planned_declarations"][0]["observed_implementation"] is None
+
+
+def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "uses_neg"
+    prov = node(
+        "provider",
+        provides=[
+            {"id": "api", "operations": [{"name": "Item", "binding": "app.provider.api:Item"}]}
+        ],
+        types=[
+            {
+                "kind": "opaque",
+                "name": "Item",
+                "binding": "app.provider.api:Item",
+                "methods": [{"name": "ok"}, {"name": "secret"}],
+            }
+        ],
+    )
+    cons = req(["api.Item"], uses=[{"type": "Item", "members": ["ok"]}])
+    make_repo(
+        root,
+        "from app.provider.api import Item\n"
+        "def run(item: Item) -> tuple[str, str]:\n    return item.ok(), item.secret()\n",
+        "class Item:\n"
+        "    def ok(self) -> str:\n        return 'ok'\n"
+        "    def secret(self) -> str:\n        return 'raw'\n",
+        prov,
+        cons,
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert review["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
+    assert any(":uses:Item.secret" in str(f.get("observed_binding")) for f in review["findings"])
+    secret = [s for s in review["observed_accesses"] if "secret" in str(s.get("binding"))]
+    assert secret and all(
+        s["condition"] == "uncovered" and s["finding_ids"] and s["causes"] for s in secret
+    )
+    ok = [s for s in review["observed_accesses"] if s.get("binding") == "app.provider.api:Item.ok"]
+    assert ok and all(s["condition"] == "covered" for s in ok)

@@ -390,24 +390,34 @@ def _binding_matches(observed: str | None, pattern: str) -> bool:
     return norm_obs == norm_pat or norm_obs.startswith(norm_pat + ".")
 
 
-def _has_observed_impl(db: sqlite3.Connection, binding: str) -> bool:
-    qname = binding.replace(":", ".")
-    if db.execute(
-        "SELECT 1 FROM element WHERE kind NOT IN ('system','part','component','module',"
-        "'directory','layer','file_group') AND name=? LIMIT 1",
-        (qname,),
-    ).fetchone():
+def _uses_allows(grant: Row, pattern: str, binding: str) -> bool:
+    norm_obs, norm_pat = binding.replace(":", "."), pattern.replace(":", ".")
+    if not binding or not pattern or not norm_obs.startswith(norm_pat + "."):
+        return False
+    member = norm_obs[len(norm_pat) + 1 :].partition(".")[0]
+    pat_type = pattern.rpartition(":")[2] or pattern.rsplit(".", 1)[-1]
+    for entry in _dict_list(grant.get("uses")):
+        u_type, u_bind = str(entry.get("type") or ""), str(entry.get("type_binding") or "")
+        if (u_type == pat_type or (u_bind and u_bind.replace(":", ".") == norm_pat)) and (
+            member in _str_list(entry.get("members"))
+        ):
+            return True
+    return False
+
+
+def _finding_binding_matches(site: Row, f_obs: str, exact_site: bool) -> bool:
+    binding = str(site.get("binding") or "")
+    target_mod = str(site.get("target_module") or "")
+    if ":" not in f_obs:
+        return not target_mod or f_obs == target_mod or _binding_matches(binding, f_obs)
+    f_mod, _, f_tail = f_obs.partition(":")
+    if not f_tail.startswith(("uses:", "opaque:")):
+        return _binding_matches(binding, f_obs)
+    member_ref = f_tail.partition(":")[2]
+    type_name, _, _ = member_ref.partition(".")
+    if _binding_matches(binding, f"{f_mod}:{member_ref}"):
         return True
-    mod, _, sym = binding.partition(":")
-    return bool(
-        sym
-        and db.execute(
-            "SELECT 1 FROM relation WHERE kind IN ('import_site','inferred_receiver') "
-            "AND json_extract(body,'$.target_module')=? "
-            "AND json_extract(body,'$.symbol')=? LIMIT 1",
-            (mod, sym),
-        ).fetchone()
-    )
+    return exact_site and target_mod == f_mod and binding == f"{f_mod}:{type_name}"
 
 
 def _matching_findings(site: Row, findings: list[Row]) -> list[Row]:
@@ -420,8 +430,7 @@ def _matching_findings(site: Row, findings: list[Row]) -> list[Row]:
         if isinstance(raw_locs, list)
         else set()
     )
-    binding = str(site.get("binding") or "")
-    target_mod, src_mod = str(site.get("target_module") or ""), str(site.get("source_module") or "")
+    src_mod = str(site.get("source_module") or "")
     src_comp, dst_comp = site.get("source_component"), site.get("target_component")
     matched: list[Row] = []
     for finding in findings:
@@ -439,16 +448,13 @@ def _matching_findings(site: Row, findings: list[Row]) -> list[Row]:
             finding.get("source_component") == src_comp
             and finding.get("target_component") == dst_comp
         )
-        specific_binding = (
-            isinstance(f_obs, str) and ":" in f_obs and _binding_matches(binding, f_obs)
+        specific = (
+            isinstance(f_obs, str) and ":" in f_obs and _finding_binding_matches(site, f_obs, False)
         )
-        if not site_match and not (pair_match and (specific_binding or not (f_ev or f_locs))):
+        if not site_match and not (pair_match and (specific or not (f_ev or f_locs))):
             continue
         if isinstance(f_obs, str) and f_obs:
-            if ":" in f_obs:
-                if not _binding_matches(binding, f_obs):
-                    continue
-            elif target_mod and f_obs != target_mod and not _binding_matches(binding, f_obs):
+            if not _finding_binding_matches(site, f_obs, site_match or not (f_ev or f_locs)):
                 continue
         elif finding.get("source") and src_mod and finding.get("source") != src_mod:
             continue
@@ -465,22 +471,25 @@ def _dict_list(value: object) -> list[Row]:
 
 
 def _matching_grant(site: Row, grants: list[Row]) -> tuple[Row, str | None] | None:
-    """Return the `(grant, granted_operation)` covering `site`, or `None`."""
+    """Return the active `(grant, granted_operation)` covering `site`, or `None`."""
     src_comp, dst_comp = site.get("source_component"), site.get("target_component")
     binding, target_mod = str(site.get("binding") or ""), str(site.get("target_module") or "")
+    norm_obs, sym = binding.replace(":", "."), str(site.get("symbol") or "")
     for grant in grants:
+        if grant.get("lifecycle") == "planned":
+            continue
         if grant["consumer"] != src_comp or grant["provider"] != dst_comp:
             continue
-        through = grant.get("through")
-        granted_ops = grant.get("granted_operations")
-        through_list = through if isinstance(through, list) else []
-        ops_list = granted_ops if isinstance(granted_ops, list) else []
+        through_list = _str_list(grant.get("through"))
+        ops_list = _str_list(grant.get("granted_operations"))
         for idx, pat in enumerate(through_list):
-            if _binding_matches(binding, str(pat)) or (target_mod and str(pat) == target_mod):
-                gop = str(ops_list[idx]) if idx < len(ops_list) else str(pat)
-                return grant, gop
-        tbindings = grant.get("type_bindings")
-        for tbind in tbindings if isinstance(tbindings, list) else ():
-            if _binding_matches(binding, str(tbind)):
-                return grant, str(tbind)
+            if (
+                norm_obs == pat.replace(":", ".")
+                or (target_mod and pat == target_mod and "." not in sym)
+                or _uses_allows(grant, pat, binding)
+            ):
+                return grant, (ops_list[idx] if idx < len(ops_list) else pat)
+        for tbind in _str_list(grant.get("type_bindings")):
+            if norm_obs == tbind.replace(":", ".") or _uses_allows(grant, tbind, binding):
+                return grant, tbind
     return None

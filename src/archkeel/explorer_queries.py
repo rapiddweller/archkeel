@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer_elements import _elements, _Reference, _symbols
+from .explorer_finding import _cursor_scope, _is_sha256_text, _parse_cursor
 from .explorer_hierarchy import _element_status
 from .explorer_map import (
     _SYSTEM_SCOPE,
@@ -22,6 +23,7 @@ from .explorer_map import (
     _map_search,
     _map_view,
 )
+from .explorer_map_relations import _component_boundary
 from .explorer_proposals import proposals
 from .explorer_records import (
     _OPEN_MODULE,
@@ -44,7 +46,7 @@ from .explorer_records import (
 from .explorer_records import (
     ContractRevision as ContractRevision,
 )
-from .explorer_review import relationship_review
+from .explorer_review import _review_scope_data
 from .explorer_source import (
     _number,
     _relation_evidence,
@@ -53,10 +55,11 @@ from .explorer_source import (
     _text,
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_verdict import _ANSWERS, VerdictRows, _store
+from .explorer_verdict import _ANSWERS, VerdictRows, _bounded, _store
 from .explorer_verification import (
     VerificationProjectionCache,
     _findings_grouped,
+    _shrink_to_budget,
     _verification,
     _windows,
 )
@@ -73,13 +76,6 @@ _SCHEMA = (
 
 
 Row = dict[str, object]
-
-
-_HEX = frozenset("0123456789abcdef")
-
-
-def _is_sha256(value: str | None) -> bool:
-    return value is not None and len(value) == 64 and all(ch in _HEX for ch in value)
 
 
 def populate(
@@ -115,7 +111,7 @@ def populate(
     def reference(name: str, line: int) -> str:
         if name not in digests:
             cached = file_digests.get(name) if file_digests is not None else None
-            if _is_sha256(cached):
+            if _is_sha256_text(cached):
                 # Reuse the SHA-256 already computed by `_fingerprint` instead of re-reading disk.
                 digests[name] = cached
             else:
@@ -252,6 +248,81 @@ def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
         yield json.dumps(edge)
 
 
+def _bool_arg(args: Row, name: str) -> bool:
+    raw = args.get(name, False)
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in {"true", "1", "yes"}:
+        return True
+    if isinstance(raw, str) and raw.strip().lower() in {"", "false", "0", "no"}:
+        return False
+    raise ValueError(f"invalid {name}: expected boolean")
+
+
+def _relationship_review(
+    db: sqlite3.Connection,
+    root: Path,
+    args: Row,
+    snap: str,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None,
+) -> Row:
+    consumer, provider = _text(args, "consumer", ""), _text(args, "provider", "")
+    component, direction = _text(args, "component", ""), _text(args, "direction", "")
+    if direction not in {"", "both", "in", "out"}:
+        raise ValueError("invalid direction: expected '', 'both', 'in', or 'out'")
+    scope_only, cursor = _bool_arg(args, "scope_only"), _text(args, "cursor", "")
+    limit, dir_label = _number(args, "limit", 50, 200), direction or ("both" if component else "")
+    scope = _cursor_scope(snap, consumer, provider, component, dir_label, scope_only)
+    base, classified, comp_ids_by_name = _review_scope_data(
+        db,
+        root,
+        snap,
+        current,
+        digests,
+        (consumer, provider, component, direction, dir_label, scope_only, limit),
+    )
+    has_scan = base["verification_mode"] != "target"
+    grant_count = len(base["contract_grants"]) if isinstance(base["contract_grants"], list) else 0
+    unres_count = len(base["unresolved_sites"]) if isinstance(base["unresolved_sites"], list) else 0
+    total = len(classified)
+    offset = _parse_cursor(cursor, scope, total, "review")
+    scope_desc = (
+        f"pair:{consumer}->{provider}"
+        if consumer and provider
+        else f"component:{component}:{dir_label}"
+        if component
+        else f"consumer:{consumer}"
+        if consumer
+        else f"provider:{provider}"
+        if provider
+        else "system"
+    )
+
+    def render(shown: int) -> Row:
+        page_sites = classified[offset : offset + shown]
+        cut, drawn = offset + shown < total, (len(page_sites) if has_scan else grant_count)
+        boundary = _component_boundary(db, comp_ids_by_name, component, has_scan, drawn)
+        counts = {
+            "drawn_relationships": drawn,
+            "underlying_sites": total if has_scan else None,
+            "omitted_relationships": (total - len(page_sites)) if has_scan else 0,
+            "unresolved_sites": unres_count if has_scan else None,
+            "unit": "relationships_and_sites",
+            "scope": scope_desc,
+        }
+        nxt = f"{scope}:{offset + shown}" if cut and shown else None
+        return base | {
+            "observed_accesses": page_sites,
+            "component_boundary": boundary,
+            "counts": counts,
+            "truncated": cut,
+            "next_cursor": nxt,
+        }
+
+    return _bounded(_shrink_to_budget(render, min(limit, max(0, total - offset))))
+
+
 def query(
     path: Path,
     root: Path,
@@ -273,7 +344,7 @@ def query(
             raise ValueError("snapshot belongs to another repository")
         artifact = _artifact(db)
         if operation == "relationship_review":
-            return relationship_review(db, root, args, path.stem, current, digests)
+            return _relationship_review(db, root, args, path.stem, current, digests)
         if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if operation == "findings" and _text(args, "group_by", ""):
