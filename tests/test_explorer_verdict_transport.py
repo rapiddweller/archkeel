@@ -206,24 +206,28 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
     [item] = answer["items"]
     with sqlite3.connect(broken.snapshot) as db:
         frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    assert item["detail"] == frame["details"][rule][0]
-    assert item["detail"]["id"]
-    assert item["detail"]["fact_ids"]
-    assert item["detail"]["evidence"]
+    [expected] = [row for row in frame["verification"]["findings"] if row["rule"] == rule]
+    assert "detail" not in item
+    assert item["id"] == expected["id"] and item["id"]
+    assert item["evidence"] == expected["evidence"] and item["evidence"]
+    assert item["locations"] == expected["locations"] and item["locations"]
+    assert item["source"] == expected["source"] and item["target"] == expected["target"]
+    assert item["source_component"] == expected["source_component"]
+    assert item["target_component"] == expected["target_component"]
 
 
-@pytest.mark.parametrize("endpoint", ["source_component", "target_component", "unrelated"])
+@pytest.mark.parametrize("endpoint", ["from", "to", "unrelated"])
 def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint: str) -> None:
     rule = "COMPONENT-NO-CYCLES"
     with sqlite3.connect(broken.snapshot) as db:
         frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    detail = frame["details"][rule][0]
-    all_owners = {
-        step[key] for step in detail["path"] for key in ("source_component", "target_component")
-    }
-    assert None not in all_owners and all_owners
+    [canonical] = [row for row in frame["verification"]["findings"] if row["rule"] == rule]
+    all_owners = {step[key] for step in canonical["path"] for key in ("from", "to")}
+    assert all_owners and all_owners == set(canonical["members"])
     owners = (
-        {"COMP-RENDER"} if endpoint == "unrelated" else {step[endpoint] for step in detail["path"]}
+        {"COMP-RENDER"}
+        if endpoint == "unrelated"
+        else {step[endpoint] for step in canonical["path"]}
     )
     assert owners and (endpoint != "unrelated" or owners.isdisjoint(all_owners))
     registered = {}
@@ -253,7 +257,10 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint
                     assert not answer["items"]
                 else:
                     [item] = answer["items"]
-                    assert item["detail"] == detail and item["basis"] == "proven"
+                    assert "detail" not in item
+                    assert item["id"] == canonical["id"] and item["basis"] == "proven"
+                    assert item["members"] == canonical["members"]
+                    assert item["path"] == canonical["path"]
         finally:
             server.shutdown()
             running.result(timeout=3)

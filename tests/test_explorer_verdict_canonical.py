@@ -20,7 +20,11 @@ from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.core_evidence import ViolationDetail
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_explorer_verdict import _canonical_findings
+from archkeel.cli.core_frame import CoreFrame, Status
+from archkeel.cli.core_topology import Component, Topology, _Module, _Ownership
 from archkeel.explorer_finding import CANONICAL_FINDING_FIELDS
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
@@ -32,15 +36,6 @@ ALL_CANONICAL_FIELDS = (*CANONICAL_FINDING_FIELDS, *ELEMENT_LINK_FIELDS)
 
 def _canonical_slice(row: Mapping[str, object]) -> dict[str, object]:
     return {field: row.get(field) for field in ALL_CANONICAL_FIELDS}
-
-
-def _finding_key(row: Mapping[str, object]) -> tuple[str, str, str, str]:
-    return (
-        str(row.get("rule") or ""),
-        str(row.get("id") or ""),
-        str(row.get("source") or ""),
-        str(row.get("target") or ""),
-    )
 
 
 def _signature_project(root: Path, api_body: str) -> None:
@@ -130,13 +125,11 @@ def test_findings_and_verification_expose_identical_canonical_fields_on_real_sca
                 break
         assert isinstance(finding_items, list) and isinstance(verif_items, list)
         assert len(finding_items) == len(verif_items) == 4
-
-        by_key_findings = {_finding_key(row): row for row in finding_items}
-        by_key_verif = {_finding_key(row): row for row in verif_items}
-        assert set(by_key_findings) == set(by_key_verif)
-        for key, verif_row in by_key_verif.items():
-            finding_row = by_key_findings[key]
-            assert _canonical_slice(finding_row) == _canonical_slice(verif_row)
+        assert [_canonical_slice(row) for row in finding_items] == [
+            _canonical_slice(row) for row in verif_items
+        ]
+        for finding_row, verif_row in zip(finding_items, verif_items, strict=True):
+            assert "detail" not in finding_row
             for published_key, published_value in verif_row.items():
                 assert finding_row[published_key] == published_value, published_key
 
@@ -389,3 +382,108 @@ def test_limit_error_reports_expected_range_and_mcp_docstrings_state_caps(tmp_pa
     assert "1..100" in (registered["findings"].__doc__ or "")
     assert "1..100" in (registered["unknowns"].__doc__ or "")
     assert "1..200" in (registered["verification"].__doc__ or "")
+
+
+def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners() -> None:
+    """Canonical projection ignores `frame.details` and derives owners from `path`/`members`."""
+    comps = tuple(Component(c, c, None, (), False, None, (), (), (), ()) for c in ("a", "b", "c"))
+    mods = (
+        _Module("pkg.a", "src/pkg/a.py", "a", _Ownership.OWNED, "python"),
+        _Module("pkg.b", "src/pkg/b.py", "b", _Ownership.OWNED, "python"),
+    )
+    topology = Topology(True, False, (), {}, comps, mods, (), (), (), ())
+    poison = ViolationDetail("wrong", "wrong", "poison", (), None, None, False, None, {"id": "BAD"})
+    comp_row: dict[str, object] = {
+        "id": "VIO-comp-cycle",
+        "rule": "COMPONENT-NO-CYCLES",
+        "source": "a -> b",
+        "target": "a",
+        "cause": "cycle",
+        "origin": "observed",
+        "members": ["a", "b", "c"],
+        "path": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}],
+    }
+    mod_row: dict[str, object] = {
+        "id": "VIO-mod-cycle",
+        "rule": "MODULE-NO-CYCLES",
+        "source": "pkg.a -> pkg.b",
+        "target": "pkg.a",
+        "cause": "module cycle",
+        "origin": "observed",
+        "members": ["pkg.a", "pkg.b"],
+        "path": [
+            {"from": "pkg.a", "to": "pkg.b", "locations": [{"path": "src/pkg/a.py", "line": 3}]},
+            {"from": "pkg.b", "to": "pkg.a", "locations": [{"path": "src/pkg/b.py", "line": 4}]},
+        ],
+    }
+    document: dict[str, object] = {"verification": {"findings": [comp_row, mod_row]}}
+    violations = {"COMPONENT-NO-CYCLES": 1, "MODULE-NO-CYCLES": 1}
+    details = {"COMPONENT-NO-CYCLES": (poison,), "MODULE-NO-CYCLES": (poison,)}
+    frame = CoreFrame(
+        document,
+        "core",
+        Status.FAIL,
+        "complete",
+        {},
+        violations,
+        {},
+        {},
+        (),
+        (),
+        details=details,
+        topology=topology,
+    )
+    comp_finding, mod_finding = _canonical_findings(frame, document)
+    assert comp_finding.detail is None and mod_finding.detail is None
+    assert comp_finding.components == ("a", "b", "c")
+    assert mod_finding.components == ("a", "b")
+
+
+def test_findings_preserves_core_canonical_order_within_same_rule(tmp_path: Path) -> None:
+    """`findings()` preserves Core's canonical finding order rather than re-sorting by source."""
+
+    def entry(fid: str, src: str, path: str, line: int) -> dict[str, object]:
+        return {
+            "id": fid,
+            "rule": "DUP-RULE",
+            "status": "FAIL",
+            "source_component": "comp",
+            "source": src,
+            "cause": "violation",
+            "evidence": [f"EVD-{fid}"],
+            "locations": [{"path": path, "line": line}],
+            "origin": "observed",
+        }
+
+    first = entry("VIO-001", "pkg.z", "src/pkg/z.py", 90)
+    second = entry("VIO-002", "pkg.a", "src/pkg/a.py", 5)
+    rows = VerdictRows(
+        "FAIL",
+        1,
+        1,
+        0,
+        None,
+        {},
+        (
+            Finding("DUP-RULE", "pkg.z", "src/pkg/z.py:90", Basis.PROVEN, ("comp",), None, first),
+            Finding("DUP-RULE", "pkg.a", "src/pkg/a.py:5", Basis.PROVEN, ("comp",), None, second),
+        ),
+        (),
+        {},
+    )
+    frame = {"verification": {"findings": [first, second], "revision": {"contract_revision": "r"}}}
+    snap = tmp_path / "order.sqlite3"
+    topology = {"version": 1, "components": [], "modules": [], "edges": []}
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, topology, tmp_path, rows)
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
+    finding_ids = [row["id"] for row in query(snap, tmp_path, "findings", {"limit": 10})["items"]]
+    verif_ids = [
+        row["id"]
+        for row in query(snap, tmp_path, "verification", {"limit": 10})["verification"]["findings"]
+    ]
+    assert finding_ids == verif_ids == ["VIO-001", "VIO-002"]

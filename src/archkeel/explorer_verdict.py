@@ -98,8 +98,13 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
     connection.executemany(
         "INSERT INTO excluded VALUES (?)", [(p,) for p in sorted(set(rows.excluded))]
     )
-    # Numbered after sorting, so the id order is the row order and equal input gives equal bytes.
-    for number, finding in enumerate(sorted(rows.findings, key=finding_sort_key)):
+    # Preserve Core's `verification.findings` order so `findings()` matches `verification()`.
+    ordered_findings = (
+        rows.findings
+        if all(finding.canonical is not None for finding in rows.findings)
+        else sorted(rows.findings, key=finding_sort_key)
+    )
+    for number, finding in enumerate(ordered_findings):
         connection.execute(
             "INSERT INTO violation VALUES (?,?,?)",
             (f"{number:08d}", finding.rule, json.dumps(finding_row_body(finding))),

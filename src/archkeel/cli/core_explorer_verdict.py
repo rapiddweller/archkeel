@@ -33,18 +33,66 @@ def _finding_subject(detail: ViolationDetail) -> str:
     return detail.source if detail.target is None else f"{detail.source} -> {detail.target}"
 
 
-def _match_detail(
-    pool: dict[str, list[ViolationDetail]], rule: str, finding_id: object
-) -> ViolationDetail | None:
-    """Match one canonical finding to its legacy `frame.details` row by id or rule order."""
-    rows = pool.get(rule)
-    if not rows:
+def _owner_of(
+    name: object,
+    component_ids: set[str],
+    module_owner: Mapping[str, str],
+    path_owner: Mapping[str, str],
+) -> str | None:
+    """Resolve one canonical component, module, or file identifier to its component id."""
+    if not isinstance(name, str) or not name:
         return None
-    if isinstance(finding_id, str):
-        for index, candidate in enumerate(rows):
-            if candidate.published is not None and candidate.published.get("id") == finding_id:
-                return rows.pop(index)
-    return rows.pop(0)
+    if name in component_ids:
+        return name
+    return module_owner.get(name) or path_owner.get(name)
+
+
+def _canonical_extra_components(
+    canonical: Mapping[str, object],
+    component_ids: set[str],
+    module_owner: Mapping[str, str],
+    path_owner: Mapping[str, str],
+) -> list[str]:
+    """Derive participant component ids directly from canonical finding fields and topology."""
+    extra: list[str] = []
+    if isinstance(path := canonical.get("path"), list):
+        for step in path:
+            if not isinstance(step, Mapping):
+                continue
+            for key in ("source_component", "target_component"):
+                if isinstance(comp := step.get(key), str) and comp:
+                    extra.append(comp)
+            for key in ("from", "to", "source", "target"):
+                if owner := _owner_of(step.get(key), component_ids, module_owner, path_owner):
+                    extra.append(owner)
+            if isinstance(step_locations := step.get("locations"), list):
+                for place in step_locations:
+                    if (
+                        isinstance(place, Mapping)
+                        and isinstance(loc_path := place.get("path"), str)
+                        and (owner := path_owner.get(loc_path))
+                    ):
+                        extra.append(owner)
+    if isinstance(members := canonical.get("members"), list):
+        for member in members:
+            if owner := _owner_of(member, component_ids, module_owner, path_owner):
+                extra.append(owner)
+    if canonical.get("source_component") is None:
+        if owner := _owner_of(canonical.get("source"), component_ids, module_owner, path_owner):
+            extra.append(owner)
+    if (
+        canonical.get("source_component") is None
+        and canonical.get("target_component") is None
+        and isinstance(locations := canonical.get("locations"), list)
+    ):
+        for place in locations:
+            if (
+                isinstance(place, Mapping)
+                and isinstance(loc_path := place.get("path"), str)
+                and (owner := path_owner.get(loc_path))
+            ):
+                extra.append(owner)
+    return extra
 
 
 def _canonical_findings(frame: CoreFrame, document: Mapping[str, object]) -> tuple[Finding, ...]:
@@ -56,9 +104,6 @@ def _canonical_findings(frame: CoreFrame, document: Mapping[str, object]) -> tup
     if isinstance(verification, Mapping) and isinstance(
         raw_rows := verification.get("findings"), list
     ):
-        pool: dict[str, list[ViolationDetail]] = {
-            rule: list(rows) for rule, rows in frame.details.items()
-        }
         component_ids = {component.id for component in topology.components}
         module_owner = {
             module.name: module.component
@@ -74,34 +119,7 @@ def _canonical_findings(frame: CoreFrame, document: Mapping[str, object]) -> tup
         for entry in raw_rows:
             canonical = canonical_finding_fields(as_object(entry, "verification.findings[]"))
             rule = as_text(canonical["rule"], "verification.findings[].rule")
-            matched = _match_detail(pool, rule, canonical.get("id"))
-            extra: list[str] = []
-            if matched is not None and matched.path:
-                extra.extend(
-                    part
-                    for step in matched.path
-                    for part in (step.source_component, step.target_component)
-                    if part is not None
-                )
-            if isinstance(members := canonical.get("members"), list):
-                extra.extend(m for m in members if isinstance(m, str) and m in component_ids)
-            if canonical.get("source_component") is None and isinstance(
-                src := canonical.get("source"), str
-            ):
-                if owner := module_owner.get(src) or path_owner.get(src):
-                    extra.append(owner)
-            if (
-                canonical.get("source_component") is None
-                and canonical.get("target_component") is None
-                and isinstance(locations := canonical.get("locations"), list)
-            ):
-                for place in locations:
-                    if (
-                        isinstance(place, Mapping)
-                        and isinstance(loc_path := place.get("path"), str)
-                        and (owner := path_owner.get(loc_path))
-                    ):
-                        extra.append(owner)
+            extra = _canonical_extra_components(canonical, component_ids, module_owner, path_owner)
             built.append(
                 Finding(
                     rule,
@@ -109,7 +127,7 @@ def _canonical_findings(frame: CoreFrame, document: Mapping[str, object]) -> tup
                     finding_at(canonical),
                     finding_basis(canonical.get("origin")),
                     finding_components(canonical, extra),
-                    matched.published if matched is not None else None,
+                    None,
                     canonical,
                 )
             )
