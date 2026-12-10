@@ -233,14 +233,32 @@ def test_a_configured_project_without_its_root_node_is_refused_and_writes_nothin
     assert not (root / ".archkeel.json").exists()
 
 
-def test_init_refuses_a_python_layout_by_name_and_writes_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_init_drafts_a_python_layout_and_refuses_typescript_without_writing(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    root = plant(tmp_path)
-    code, text = run(capsys, root, "init", "--json")
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    py_root = plant(tmp_path / "py")
+    code, text = run(capsys, py_root, "init", "--json")
+    document = json.loads(text)
+    assert code == 0, document
+    assert sorted(document["files"]) == sorted(
+        [
+            "archkeel.toml",
+            ".archkeel.json",
+            "src/shop/billing/.archkeel.json",
+            "src/shop/catalog/.archkeel.json",
+            "src/shop/orders/.archkeel.json",
+        ]
+    )
+
+    ts_root = node_workspace(tmp_path / "ts")
+    code, text = run(capsys, ts_root, "init", "--json")
     refusal = json.loads(text)["refusal"]
-    assert code == 2 and "Cargo workspace" in refusal["message"]
-    assert drafted(root) == set() and not (root / ".archkeel.json").exists()
+    assert code == 2 and "TypeScript" in refusal["message"]
+    assert drafted(ts_root) == set() and not (ts_root / ".archkeel.json").exists()
 
 
 @pytest.mark.parametrize("flag", ["--preset", "--layers", "--adapters"])

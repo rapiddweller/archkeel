@@ -50,7 +50,7 @@ class _PythonManifestSettings:
     include: tuple[str, ...] | None = None
     exclude: tuple[str, ...] = ()
     namespaces: bool = True
-    namespaces_explicit: bool = False
+    namespaces_opted_in: bool = False
     explicit_packages: tuple[str, ...] | None = None
     ambiguous: bool = False
     requires_python: bool = False
@@ -115,7 +115,7 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
     include: tuple[str, ...] | None = None
     exclude: tuple[str, ...] = ()
     namespaces = True
-    namespaces_explicit = False
+    namespaces_opted_in = False
     explicit_packages: tuple[str, ...] | None = None
     roots: tuple[str, ...] | None = None
 
@@ -147,7 +147,7 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
             raise ValueError("setuptools find.namespaces must be a boolean")
         if raw_ns is not None:
             namespaces = raw_ns
-            namespaces_explicit = raw_ns
+            namespaces_opted_in = raw_ns
         if where is not None:
             roots = tuple(PurePosixPath(path).as_posix() for path in where)
     elif isinstance(packages, list):
@@ -174,7 +174,7 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
         include=include,
         exclude=exclude,
         namespaces=namespaces,
-        namespaces_explicit=namespaces_explicit,
+        namespaces_opted_in=namespaces_opted_in,
         explicit_packages=explicit_packages,
         ambiguous=ambiguous,
         requires_python=requires_python,
@@ -183,11 +183,19 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
 
 
 def _scan_config(file: Path) -> _ExistingScanConfig | None:
-    """Read `[scan]` from an existing `archkeel.toml` when present and syntactically valid."""
-    scan = _table(_toml_document(file), "scan")
-    if scan is None:
+    """Read `[scan]` from an existing `archkeel.toml`; return `None` if absent."""
+    try:
+        text = file.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
         return None
-    language = _value(scan, "language") or "python"
+    document = tomllib.loads(text)
+    scan = _expect_table(document, "scan")
+    if not scan:
+        raise ValueError(f"{file.name} has no [scan] table")
+    raw_language = scan.get("language")
+    if raw_language is not None and (not isinstance(raw_language, str) or not raw_language):
+        raise ValueError(f"{file.name} [scan].language must be a non-empty string")
+    language = raw_language or "python"
     raw_roots = scan.get("roots")
     namespace = scan.get("namespace")
     if (
@@ -196,7 +204,7 @@ def _scan_config(file: Path) -> _ExistingScanConfig | None:
         or any(not isinstance(item, str) or not item for item in raw_roots)
         or not isinstance(namespace, str)
     ):
-        return None
+        raise ValueError(f"{file.name} [scan] must name roots and namespace")
     raw_exclude = scan.get("exclude_test_sources")
     exclude_tests = raw_exclude if isinstance(raw_exclude, bool) else True
     raw_ambig = scan.get("import_roots_ambiguous")
@@ -376,7 +384,7 @@ def _python_import_roots(
     if direct:
         return (), False
     if (
-        settings.namespaces_explicit
+        settings.namespaces_opted_in
         or settings.include is not None
         or settings.explicit_packages is not None
     ):

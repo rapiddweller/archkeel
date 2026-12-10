@@ -10,9 +10,9 @@ import io
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
-from core_support import release_core  # noqa: F401
 
 from archkeel.cli import core_contract, core_explorer, core_only, core_target, init_discovery
 from archkeel.cli.core_binding import ProjectRoot
@@ -41,9 +41,7 @@ def _write(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
-def _cli(
-    binary: Path, monkeypatch: pytest.MonkeyPatch, *argv: str
-) -> tuple[int, dict[str, object]]:
+def _cli(binary: Path, monkeypatch: pytest.MonkeyPatch, *argv: str) -> tuple[int, dict[str, Any]]:
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)
     monkeypatch.setattr(init_discovery, "locate_core", lambda: binary)
     out = io.StringIO()
@@ -95,7 +93,7 @@ def _assert_draft_only(root: Path, expected_ids: set[str]) -> None:
 
 def test_python_flat_package_and_text_recommendation(
     tmp_path: Path,
-    release_core: Path,  # noqa: F811
+    release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -116,20 +114,17 @@ def test_python_flat_package_and_text_recommendation(
     stdout = capsys.readouterr().out
     assert code == 0, stdout
     assert "archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>" in stdout
-    assert 'language = "python"' in (repo / "archkeel.toml").read_text(encoding="utf-8")
-    assert 'namespace = "shop"' in (repo / "archkeel.toml").read_text(encoding="utf-8")
-    assert 'roots = ["shop"]' in (repo / "archkeel.toml").read_text(encoding="utf-8")
+    toml = (repo / "archkeel.toml").read_text(encoding="utf-8")
+    assert 'language = "python"' in toml and 'namespace = "shop"' in toml
+    assert 'roots = ["shop"]' in toml
     assert (repo / NODE).is_file()
-    assert (repo / "shop/api" / NODE).is_file()
-    assert (repo / "shop/core" / NODE).is_file()
+    assert (repo / "shop/api" / NODE).is_file() and (repo / "shop/core" / NODE).is_file()
     assert not (repo / "shop/root" / NODE).exists()
     _assert_draft_only(repo, {"shop", "api", "core"})
 
 
 def test_python_src_layout_explore_and_from_snapshot(
-    tmp_path: Path,
-    release_core: Path,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _write(
         tmp_path / "src_repo",
@@ -175,9 +170,7 @@ def test_python_src_layout_explore_and_from_snapshot(
 
 
 def test_python_multi_package_layout_and_from_snapshot(
-    tmp_path: Path,
-    release_core: Path,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _write(
         tmp_path / "multi_pkg",
@@ -290,7 +283,7 @@ def test_python_multi_package_layout_and_from_snapshot(
 )
 def test_python_setuptools_find_and_namespace_layouts(
     tmp_path: Path,
-    release_core: Path,  # noqa: F811
+    release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     extra_toml: str,
     files: dict[str, str],
@@ -320,9 +313,7 @@ def test_python_setuptools_find_and_namespace_layouts(
 
 
 def test_python_existing_scan_config_drafts_into_out(
-    tmp_path: Path,
-    release_core: Path,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = _write(
         tmp_path / "configured",
@@ -348,9 +339,7 @@ def test_python_existing_scan_config_drafts_into_out(
 
 
 def test_negative_controls_existing_files_unsupported_and_writer_rollback(
-    tmp_path: Path,
-    release_core: Path,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # 1. Existing file refusal without overwriting anything.
     py_repo = _write(
@@ -432,9 +421,7 @@ def test_negative_controls_existing_files_unsupported_and_writer_rollback(
 
 
 def test_rust_workspace_non_regression(
-    tmp_path: Path,
-    release_core: Path,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ws = _write(
         tmp_path / "ws",
@@ -455,7 +442,7 @@ def test_rust_workspace_non_regression(
     _assert_draft_only(ws, {"ws", "crate-a", "crate-b"})
 
 
-def test_python_escaping_where_and_malformed_pyproject_refused(tmp_path: Path) -> None:
+def test_python_escaping_where_and_malformed_manifests_refused(tmp_path: Path) -> None:
     escaped = _write(
         tmp_path / "escaped",
         {
@@ -465,7 +452,37 @@ def test_python_escaping_where_and_malformed_pyproject_refused(tmp_path: Path) -
     )
     with pytest.raises(NothingToDraft, match="leaves the project"):
         skeleton(escaped, None)
-
     broken = _write(tmp_path / "broken", {"pyproject.toml": "[project\nname = 'oops'\n"})
     with pytest.raises(NothingToDraft):
         skeleton(broken, None)
+    # Malformed archkeel.toml must refuse explicitly rather than falling back to pyproject.toml.
+    broken_toml = _write(
+        tmp_path / "broken_toml",
+        {
+            "archkeel.toml": '[scan\nroots = ["src"]\n',
+            "pyproject.toml": '[project]\nname = "shop"\nrequires-python = ">=3.11"\n',
+            "src/shop/__init__.py": "",
+            "src/shop/a/__init__.py": "",
+        },
+    )
+    with pytest.raises(NothingToDraft):
+        skeleton(broken_toml, None)
+
+
+def test_python_pep508_dotted_project_name_slugifies_cleanly(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _write(
+        tmp_path / "dotted",
+        {
+            "pyproject.toml": '[project]\nname = "my.package"\nrequires-python = ">=3.11"\n',
+            "src/alpha/__init__.py": "",
+            "src/alpha/a.py": "x = 1\n",
+            "src/beta/__init__.py": "",
+            "src/beta/b.py": "y = 2\n",
+        },
+    )
+    _commit(repo)
+    code, doc = _cli(release_core, monkeypatch, "init", "--root", str(repo))
+    assert code == 0, doc
+    _assert_draft_only(repo, {"my-package", "alpha", "beta"})

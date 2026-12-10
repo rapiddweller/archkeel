@@ -112,7 +112,7 @@ def _root_packages_and_modules(
             root,
             settings,
             allow_namespace=(
-                base != folder or settings.namespaces_explicit or settings.include is not None
+                base != folder or settings.namespaces_opted_in or settings.include is not None
             ),
         )
     ]
@@ -161,7 +161,7 @@ def _layout_from_scan(
         bases = _resolve_local_roots(folder, scan.roots, base=root, label="Python scan root")
     except ValueError as error:
         raise _refuse(str(error)) from error
-    root_name = settings.project_name or _name(folder.name or root.name)
+    root_name = _name(settings.project_name or folder.name or root.name)
     if scan.namespace:
         ns_parts = tuple(scan.namespace.split("."))
         pkg_dir = next(
@@ -207,10 +207,10 @@ def _python_layouts(root: Path, folder: Path | None = None) -> list[Layout]:
     folder = folder or root
     try:
         settings = _python_import_settings(folder / "pyproject.toml")
+        scan = _scan_config(folder / "archkeel.toml")
     except (ValueError, OSError) as error:
         raise _refuse(str(error)) from error
     note = _python_note(settings)
-    scan = _scan_config(folder / "archkeel.toml")
     if scan is not None:
         if scan.language != "python":
             return []
@@ -220,7 +220,7 @@ def _python_layouts(root: Path, folder: Path | None = None) -> list[Layout]:
         bases, ambiguous = _python_import_roots(folder, settings)
     except (ValueError, OSError) as error:
         raise _refuse(str(error)) from error
-    root_name = settings.project_name or _name(folder.name or root.name)
+    root_name = _name(settings.project_name or folder.name or root.name)
     if bases:
         pkg_paths, modules = _root_packages_and_modules(root, folder, bases, settings)
         if not ambiguous and len(bases) == 1 and len(pkg_paths) == 1 and modules <= {"__init__"}:

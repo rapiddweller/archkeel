@@ -24,7 +24,7 @@ def _run_skeleton(as_json: bool, options: Options) -> int:
     print(f"Drafted {len(files)} files: the intent skeleton, no grant, nothing authorized:")
     print("\n".join(f"  {name}" for name in files))
     print(
-        "Review the revision in Git, run `archkeel explore`, then "
+        "Review the revision in Git, run `archkeel studio` (note the printed Snapshot path), then "
         "`archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>`."
     )
     return code

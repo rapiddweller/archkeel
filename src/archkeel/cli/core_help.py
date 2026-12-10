@@ -32,17 +32,18 @@ _COMMON: Final = """\
   --text          Print text also without a terminal.
   --summary       Print at most fifteen lines of text: for a CI log.
   --all           List every violation, rule and gap, not the first few of each group.
+  --no-color      Disable ANSI color in text output.
   --verbose       Also print the core binary, its engine and its code digest.
   --no-init       Accepted for compatibility. Verification never drafts files.
-                  With an existing scan configuration, use archkeel explore --discovery
-                  to inspect observed structure.
+                  With an existing scan configuration, use archkeel studio --discovery
+                  (or archkeel explore --discovery) to inspect observed structure.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
 usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
                          [--json | --text | --summary] [--all] [--no-color]
-                        [--verbose]
+                         [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 
@@ -69,7 +70,7 @@ examples:
 _REPORT: Final = """\
 usage: archkeel report [--root PATH] [--config PATH] [--system]
                        [--output FILE [--format json|markdown]] [--topology] [--timings FILE]
-                       [--json | --text | --summary] [--all] [--verbose]
+                       [--json | --text | --summary] [--all] [--no-color] [--verbose]
 
 Print the frame of the core as a report. With --output, write one file and print one line.
 Verification requires a contract. Use `archkeel init` to draft it, then review the draft.

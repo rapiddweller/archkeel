@@ -204,9 +204,10 @@ See the [CLI reference](reference.md) for current commands and baselines.
 - The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
   the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
   wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).
-- `init` drafts a Cargo workspace only: `archkeel.toml` and, through the Core's one writer, a root and
-  one component for each crate. Each decision is a `TODO`. Nothing is authorized. Python, TypeScript
-  and Dart layouts are refused by name; a directory-based draft for them is a follow-up.
+- `init` drafts Cargo workspaces and Python projects: `archkeel.toml` and, through the Core's one
+  writer, a root and one component for each crate or physical package directory. Each decision is a
+  `TODO`. Nothing is authorized. TypeScript, Dart, and single-crate Rust layouts remain refused by
+  name.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Interactive, saved and
   focused reports, `architecture.json`, amendments and `--write-graph` are refused by option name.
   `--baseline` and `--write-baseline` are retired and refused by name ([reference](reference.md#baselines)).
