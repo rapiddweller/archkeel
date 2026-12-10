@@ -274,20 +274,22 @@ def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot
     try:
         return launch_target(options, mode, project, locate_core())
     except TargetRefused as error:
-        code = exit_for(Outcome.COMMAND_REFUSED, None)
         if mode is OutputMode.JSON:
-            print(
-                json.dumps(
-                    envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
-                    | {
-                        "issues": error.issues,
-                    }
-                )
-            )
-        else:
-            for issue in error.issues:
-                print(f"{issue['kind']}: {issue['path']}: {issue['message']}")
-        return code
+            code = exit_for(Outcome.COMMAND_REFUSED, None)
+            payload = envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
+            print(json.dumps(payload | {"issues": error.issues}))
+            return code
+        detail = "; ".join(f"{i['kind']}: {i['path']}: {i['message']}" for i in error.issues)
+        fix = "fix the contract issues above; run `archkeel contract edit --help`."
+        return _refused(
+            options.command,
+            RefusalKind.INVALID_INPUT,
+            detail,
+            mode,
+            fix=fix,
+            project=project,
+            optional=True,
+        )
 
 
 def _explore(options: Options, mode: OutputMode) -> int:

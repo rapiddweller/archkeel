@@ -214,7 +214,12 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
         if as_text(document["outcome"], "outcome") != "completed":
             raw_issues = document.get("issues")
             issues = raw_issues if isinstance(raw_issues, list) else []
-            detail = json.dumps(raw_issues)[:300]
+            raw_detail = json.dumps(raw_issues)
+            detail = (
+                raw_detail
+                if len(raw_detail) <= 300
+                else f"{raw_detail[:300]}... ({len(raw_detail)} chars total; {len(issues)} issues)"
+            )
             raise RevisionUnavailable(
                 RevisionReason.CORE_REFUSED_THE_CONTRACT, detail, issues=issues
             )

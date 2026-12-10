@@ -251,7 +251,7 @@ class _Writer:
                 at = (
                     _place(window.get("locations")) if window.get("locations") else window.get("id")
                 )
-                out.append(_text(f"    {at}{diagnosis}: {window.get('cause')}. {state}"))
+                out.append("    " + _text(f"{at}{diagnosis}: {window.get('cause')}. {state}"))
             out += self.more(more, "windows")
         return out
 
@@ -266,11 +266,19 @@ class _Writer:
                 for h in _items(row.get("holds"))
                 if isinstance(h, Mapping)
             ]
+            shown_holds = holds if self.limit is None else holds[:HOLDS_SHOWN]
+            extra_holds: list[str] = []
+            if hidden := len(holds) - len(shown_holds):
+                word = "hold" if hidden == 1 else "holds"
+                extra_holds.append(f"... and {hidden} more {word}; run with --all")
+            guidance = f"guidance: {_text(row['guidance'])}" if row.get("guidance") else ""
             out += self.bullet(
                 self.tag("UNKNOWN"),
                 f"{row.get('rule')}  ({WHY.get(str(row.get('why')), 'evidence is missing')})",
                 f"missing: {_text(row.get('missing') or 'the core names no text')}",
-                *holds[:3],
+                *shown_holds,
+                *extra_holds,
+                guidance,
             )
         return out + self.more(more, "unknown rules")
 
@@ -342,9 +350,11 @@ class _Writer:
                 for p in _items(packages.get("packages"))
                 if isinstance(p, Mapping)
             ]
-            shown_names = names[:PACKAGES_SHOWN]
+            shown_names = names if self.limit is None else names[:PACKAGES_SHOWN]
             rest = len(names) - len(shown_names)
-            listed = ", ".join(shown_names) + (f" and {rest} more" if rest else "")
+            listed = ", ".join(shown_names) + (
+                f" and {rest} more (--all lists them)" if rest else ""
+            )
             out.append(
                 f"  {packages.get('count')} imports point to packages that could not be found "
                 f"(most likely not installed): {listed}"
@@ -375,6 +385,7 @@ def _action(code: str) -> str:
 
 NOT_FOUND_CAUSE: Final = "project_module_not_found"
 NOT_FOUND_WORDS: Final = "an imported module that has no file in the scan"
+HOLDS_SHOWN: Final = 3
 CAUSES_SHOWN: Final = 3
 PACKAGES_SHOWN: Final = 5
 

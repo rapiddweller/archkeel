@@ -147,7 +147,10 @@ _OS_ERRORS: Final = (
     (re.compile(r"No such file or directory", re.I), "file or folder not found"),
     (re.compile(r"Permission denied", re.I), "permission denied"),
     (re.compile(r"Is a directory", re.I), "it is a folder"),
-    (re.compile(r"Not a directory", re.I), "a part of the path is not a folder"),
+    (
+        re.compile(r"(?<!is )(?<!is not a )\bNot a directory(?! or file)\b", re.I),
+        "a part of the path is not a folder",
+    ),
 )
 
 
