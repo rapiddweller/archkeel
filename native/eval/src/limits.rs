@@ -130,15 +130,30 @@ fn signature_evidence(model: &Model) -> Vec<&Graph> {
     if !graph.is_mixed() {
         return vec![graph];
     }
-    let declared = model.declared_signatures();
-    if declared.is_empty() || declared.iter().any(|sig| sig.binding.is_none()) {
+    let sigs = model.declared_signatures();
+    let active_types: Vec<_> = model
+        .declared_types()
+        .iter()
+        .filter(|t| t.lifecycle.is_none())
+        .collect();
+    let active_consts: Vec<_> = model
+        .declared_constants()
+        .iter()
+        .filter(|c| c.lifecycle.is_none())
+        .collect();
+    if (sigs.is_empty() && active_types.is_empty() && active_consts.is_empty())
+        || sigs.iter().any(|sig| sig.binding.is_none())
+        || active_types.iter().any(|t| t.binding.is_none())
+        || active_consts.iter().any(|c| c.binding.is_none())
+    {
         return graph.evidence_all();
     }
-    let prefixes = declared.iter().filter_map(|sig| {
-        sig.binding
-            .as_deref()
-            .map(|binding| binding.split(':').next().unwrap_or(binding))
-    });
+    let prefixes = sigs
+        .iter()
+        .filter_map(|sig| sig.binding.as_deref())
+        .chain(active_types.iter().filter_map(|t| t.binding.as_deref()))
+        .chain(active_consts.iter().filter_map(|c| c.binding.as_deref()))
+        .map(|binding| binding.split(':').next().unwrap_or(binding));
     evidence_under_all(graph, prefixes)
 }
 

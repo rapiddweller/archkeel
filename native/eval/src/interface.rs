@@ -80,12 +80,9 @@ fn direct_publications(
 
 fn missing_symbol_evidence(model: &Model, modules: &BTreeMap<&str, (ModuleId, &Module)>) -> bool {
     for (&name, &(module_id, _)) in modules {
-        let Some(component) = owner_of(model, name).and_then(|id| model.component_by_id(id)) else {
+        let Some(_) = owner_of(model, name).and_then(|id| model.component_by_id(id)) else {
             continue;
         };
-        if publishes_nothing(component) {
-            continue;
-        }
         let Some(evidence) = model.graph().evidence_of(name) else {
             continue;
         };
@@ -485,3 +482,7 @@ mod tests {
         assert_eq!(leaked, ["native.internal:leaked_op"]);
     }
 }
+
+#[cfg(test)]
+#[path = "interface_empty_tests.rs"]
+mod empty_tests;

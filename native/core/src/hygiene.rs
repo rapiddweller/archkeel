@@ -102,21 +102,68 @@ pub(crate) fn check(
         found.allowance_paths.push(path.to_owned());
     }
     // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
-    // A `signature_conformity` rule decides the declared signatures: its own row holds them when it cannot.
-    let covered = usable
+    // Active rules retire ONLY the specific declaration fields that Eval genuinely checks.
+    let sig_covered = usable
         .root
         .rules()
         .iter()
         .any(|rule| matches!(rule, archkeel_contract::Rule::SignatureConformity(_)));
-    // Only the signature and async holds of an operation that declares a signature: errors stay held.
+    let req_covered = usable
+        .root
+        .rules()
+        .iter()
+        .any(|rule| matches!(rule, archkeel_contract::Rule::CompleteRequires(_)));
     let signatures = usable.root.signatures();
-    let retired = |hold: &archkeel_contract::Hold| {
-        covered
-            && hold.capability == archkeel_contract::SIGNATURE_CAPABILITY
-            && matches!(hold.field, "Operation.signature" | "Operation.async")
-            && signatures
-                .iter()
-                .any(|s| s.component == hold.component && s.operation == hold.item)
+    let types = usable.root.declared_types();
+    let constants = usable.root.declared_constants();
+    let retired = |hold: &archkeel_contract::Hold| match hold.field {
+        "Operation.signature" | "Operation.async" => {
+            sig_covered
+                && hold.capability == archkeel_contract::SIGNATURE_CAPABILITY
+                && signatures
+                    .iter()
+                    .any(|s| s.component == hold.component && s.operation == hold.item)
+        }
+        "DataType.fields" => {
+            sig_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && t.kind == archkeel_contract::DeclaredTypeKind::Record
+                        && t.fields.iter().all(|f| !f.omittable)
+                })
+        }
+        "DataType.values" => {
+            sig_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && t.kind == archkeel_contract::DeclaredTypeKind::Enumeration
+                        && t.variants
+                            .iter()
+                            .all(|v| v.fields.iter().all(|f| !f.omittable))
+                })
+        }
+        "DataType.methods" => {
+            sig_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && !t.methods.is_empty()
+                })
+        }
+        "Constant.type" => {
+            sig_covered
+                && constants.iter().any(|c| {
+                    c.component == hold.component && c.name == hold.item && c.lifecycle.is_none()
+                })
+        }
+        "Grant.obligation" | "Grant.uses" => req_covered,
+        // `Operation.errors`, `DataType.kind`, `*.lifecycle`, and `S4 layout` remain held.
+        _ => false,
     };
     let capabilities: std::collections::BTreeSet<&'static str> = usable
         .holds

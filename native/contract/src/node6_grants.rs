@@ -7,8 +7,9 @@
 //! A grant with explicit operations receives only the provider type bindings referenced (directly
 //! or transitively) by those operations' signatures and errors, plus any provider type named in
 //! `grant.uses`. A type-only grant (`through: []`, no `modules`) receives only `grant.uses` types
-//! when `uses` is stated, or the provider's active data type bindings when `uses` is absent.
-//! Provider constants are never auto-granted into `type_bindings`.
+//! when `uses` is stated, or the provider's active `opaque` data type bindings when `uses` is
+//! absent (structured `record` / `enumeration` types require explicit `through` operations or
+//! `grant.uses`). Provider constants are never auto-granted into `type_bindings`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +33,7 @@ struct OperationSurface {
 struct TypeSurface {
     binding: Option<String>,
     planned: bool,
+    opaque: bool,
     /// Raw type names written in `fields`, carrying `variants`, and `methods`.
     referenced_types: Vec<String>,
 }
@@ -151,6 +153,7 @@ pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
             TypeSurface {
                 binding,
                 planned,
+                opaque: matches!(data, DataType::Opaque { .. }),
                 referenced_types: data_type_references(data),
             },
         ));
@@ -231,17 +234,20 @@ fn transitive_type_bindings(
             }
         }
     }
-    collect_type_bindings(provider, |name| visited.contains(name))
+    collect_type_bindings(provider, |name, _| visited.contains(name))
 }
 
 /// Active explicit bindings of provider data types matching `keep`, deduplicated in declaration order.
-fn collect_type_bindings(provider: &Surface, keep: impl Fn(&str) -> bool) -> Vec<String> {
+fn collect_type_bindings(
+    provider: &Surface,
+    keep: impl Fn(&str, &TypeSurface) -> bool,
+) -> Vec<String> {
     let mut bindings = Vec::new();
     let mut seen = BTreeSet::new();
     let active = provider
         .types
         .iter()
-        .filter(|(name, ty)| !ty.planned && keep(name))
+        .filter(|(name, ty)| !ty.planned && keep(name, ty))
         .filter_map(|(_, ty)| ty.binding.as_ref())
         .filter(|binding| binding.contains(':'));
     for binding in active {
@@ -325,8 +331,9 @@ fn grant_selectors(
     let type_bindings = if !grant.through.0.is_empty() || !uses.is_empty() {
         transitive_type_bindings(provider, seed_types)
     } else if grant.modules.is_none() {
-        // Pure type-only grant (`through: []`, no `uses`, no `modules`): active data types only, never constants.
-        collect_type_bindings(provider, |_| true)
+        // Pure type-only grant (`through: []`, no `uses`, no `modules`): active `opaque` types only.
+        // Record/enumeration types require explicit `through` ops or `uses` member permissions.
+        collect_type_bindings(provider, |_, ty| ty.opaque)
     } else {
         Vec::new()
     };

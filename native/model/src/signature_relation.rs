@@ -72,7 +72,7 @@ pub(crate) fn relate<'a>(
         .iter()
         .map(|declared| RelatedSignature {
             declared,
-            relation: relation_of(declared.binding.as_deref(), symbols, None),
+            relation: relation_of(declared.binding.as_deref(), symbols, None, true),
         })
         .collect()
 }
@@ -94,6 +94,27 @@ fn evidence_for_binding<'a>(graph: &'a Graph, binding: &str) -> Option<&'a Graph
 }
 
 fn relation_in_graph<'a>(binding: Option<&str>, graph: &'a Graph) -> SignatureRelation<'a> {
+    lookup_in_graph(binding, graph, true)
+}
+
+/// Relate one non-callable declaration (data type or constant) to observed entities in `graph`.
+pub(crate) fn declaration_in_graph<'a>(
+    binding: Option<&str>,
+    graph: &'a Graph,
+) -> SignatureRelation<'a> {
+    lookup_in_graph(binding, graph, false)
+}
+
+/// The symbol table for `binding` (`module:Name` or module path) in single- or mixed-profile graphs.
+pub(crate) fn declaration_symbols<'a>(graph: &'a Graph, binding: &str) -> Option<&'a Symbols> {
+    evidence_for_binding(graph, binding)?.symbols()
+}
+
+fn lookup_in_graph<'a>(
+    binding: Option<&str>,
+    graph: &'a Graph,
+    require_signature: bool,
+) -> SignatureRelation<'a> {
     let Some(binding) = binding else {
         return SignatureRelation::BindingMissing;
     };
@@ -111,13 +132,19 @@ fn relation_in_graph<'a>(binding: Option<&str>, graph: &'a Graph) -> SignatureRe
             SignatureRelation::NoSymbolTable
         };
     };
-    relation_of(Some(binding), evidence.symbols(), Some(evidence))
+    relation_of(
+        Some(binding),
+        evidence.symbols(),
+        Some(evidence),
+        require_signature,
+    )
 }
 
 fn relation_of<'a>(
     binding: Option<&str>,
     symbols: Option<&'a Symbols>,
     evidence: Option<&'a Graph>,
+    require_signature: bool,
 ) -> SignatureRelation<'a> {
     let Some(binding) = binding else {
         return SignatureRelation::BindingMissing;
@@ -143,7 +170,7 @@ fn relation_of<'a>(
                 evidence: ev,
             }
         }
-        [one] if one.signature.is_some() => SignatureRelation::Matched(one),
+        [one] if !require_signature || one.signature.is_some() => SignatureRelation::Matched(one),
         [one] => SignatureRelation::ObservedIncomplete(one),
         _ => SignatureRelation::Ambiguous(found),
     }

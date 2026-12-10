@@ -16,7 +16,7 @@ use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::gates::{inert, type_inert};
 use super::state::Walker;
-use crate::definitions::{Access, Definition, Form, Holder, Owner, StructField};
+use crate::definitions::{Access, Definition, EnumVariant, Form, Holder, Owner, StructField};
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -90,10 +90,13 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
         }
         Item::Union(_) => found.fields_partial = Some("Union fields are not read"),
         Item::Enum(e) => {
-            found.variants = e.variants.iter().map(|v| plain(&v.ident)).collect();
-            found.fields_partial = Some("Enum variant fields are not read");
+            let (variants, partial) = enum_variants(walker, e);
+            found.variants = variants;
+            found.fields_partial = partial;
         }
         Item::Trait(_) => found.fields_partial = Some("Trait associated types are not read"),
+        Item::Const(c) => found.annotation = const_type(&c.attrs, &c.ty),
+        Item::Static(s) => found.annotation = const_type(&s.attrs, &s.ty),
         Item::Fn(f) => {
             found.is_async = f.sig.asyncness.is_some();
             found.signature = super::signature::read(&f.sig);
@@ -143,6 +146,71 @@ fn struct_fields(
     }
 }
 
+fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<String> {
+    if !inert(attrs) {
+        return None;
+    }
+    crate::site::Site::exact(ty.span()).map(|s| s.excerpt)
+}
+
+fn enum_variants(
+    walker: &Walker<'_>,
+    item: &syn::ItemEnum,
+) -> (Vec<EnumVariant>, Option<&'static str>) {
+    let mut partial = (!type_inert(&item.attrs))
+        .then_some("An attribute on the enum may rewrite or add variants");
+    let mut variants = Vec::with_capacity(item.variants.len());
+    for variant in &item.variants {
+        if partial.is_none() && !inert(&variant.attrs) {
+            partial = Some("A variant attribute may gate or rewrite variants");
+        }
+        let (payload, field_partial) = enum_variant_payload(&variant.fields);
+        if partial.is_none() {
+            partial = field_partial;
+        }
+        variants.push(EnumVariant {
+            name: plain(&variant.ident),
+            site: walker.site(variant.ident.span()),
+            payload,
+        });
+    }
+    (variants, partial)
+}
+
+fn enum_variant_payload(fields: &syn::Fields) -> (Option<String>, Option<&'static str>) {
+    let partial = "A variant field attribute or macro type cannot be read";
+    match fields {
+        syn::Fields::Unit => (None, None),
+        syn::Fields::Unnamed(unnamed) => {
+            let mut parts = Vec::with_capacity(unnamed.unnamed.len());
+            for field in &unnamed.unnamed {
+                let Some(site) = inert(&field.attrs)
+                    .then(|| crate::site::Site::exact(field.ty.span()))
+                    .flatten()
+                else {
+                    return (None, Some(partial));
+                };
+                parts.push(site.excerpt);
+            }
+            (Some(format!("({})", parts.join(", "))), None)
+        }
+        syn::Fields::Named(named) => {
+            let mut parts = Vec::with_capacity(named.named.len());
+            for field in &named.named {
+                let (true, Some(ident), Some(site)) = (
+                    inert(&field.attrs),
+                    field.ident.as_ref(),
+                    crate::site::Site::exact(field.ty.span()),
+                ) else {
+                    return (None, Some(partial));
+                };
+                parts.push(format!("{}: {}", plain(ident), site.excerpt));
+            }
+            (Some(format!("{{ {} }}", parts.join(", "))), None)
+        }
+    }
+}
+
 pub(super) fn definition(
     walker: &Walker<'_>,
     form: Form,
@@ -159,6 +227,7 @@ pub(super) fn definition(
         variants: Vec::new(),
         fields: Vec::new(),
         fields_partial: Some("Fields are not read"),
+        annotation: None,
         receiver: false,
         is_async: false,
         signature: None,
@@ -310,6 +379,7 @@ pub(super) fn define_impl_item(walker: &mut Walker<'_>, item: &syn::ImplItem) {
         syn::ImplItem::Const(c) => {
             let mut found = definition(walker, Form::Constant, &c.ident, access(&c.vis));
             found.owner = owner;
+            found.annotation = const_type(&c.attrs, &c.ty);
             walker.out.definitions.push(found);
         }
         _ => {}
@@ -329,6 +399,7 @@ pub(super) fn define_trait_item(walker: &mut Walker<'_>, item: &syn::TraitItem) 
         syn::TraitItem::Const(c) => {
             let mut found = definition(walker, Form::Constant, &c.ident, access);
             found.owner = owner;
+            found.annotation = const_type(&c.attrs, &c.ty);
             walker.out.definitions.push(found);
         }
         _ => {}

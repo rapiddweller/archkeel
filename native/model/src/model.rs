@@ -170,6 +170,34 @@ impl Model {
         self.contract.signatures()
     }
 
+    /// The data types that the contract declares.
+    pub fn declared_types(&self) -> &[archkeel_contract::DeclaredTypeSpec] {
+        self.contract.declared_types()
+    }
+
+    /// The constants that the contract declares.
+    pub fn declared_constants(&self) -> &[archkeel_contract::DeclaredConstant] {
+        self.contract.declared_constants()
+    }
+
+    /// Relate a declared data type or constant binding to its observed symbol entity in the reply.
+    pub fn related_declaration(
+        &self,
+        binding: Option<&str>,
+    ) -> crate::signature_relation::SignatureRelation<'_> {
+        crate::signature_relation::declaration_in_graph(binding, &self.graph)
+    }
+
+    /// The symbol table owning `binding` (`module:Name` or module name), across single or mixed graphs.
+    pub fn declaration_symbols(&self, binding: &str) -> Option<&crate::symbols::Symbols> {
+        crate::signature_relation::declaration_symbols(&self.graph, binding)
+    }
+
+    /// The symbol table of one profile graph, when populated and unbroken.
+    pub fn profile_symbols<'a>(&self, graph: &'a Graph) -> Option<&'a crate::symbols::Symbols> {
+        graph.symbols().filter(|s| s.broken.is_none())
+    }
+
     /// The declared signatures related to the observed entities of the reply. The Model relates; it maps no type and
     /// compares nothing: Eval decides from the pairs.
     pub fn related_signatures<'a>(

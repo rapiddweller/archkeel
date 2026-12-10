@@ -6,29 +6,17 @@
 //! the collector measured. Eval compares the written text. It does not prove run-time types.
 
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
-use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::reason::GapKind;
 use archkeel_model::{
-    Graph, Hygiene, Model, Reason, RelatedSignature, SignatureRelation, SymbolEntity,
-    SymbolReceiver, SymbolSignature,
+    Model, RelatedSignature, SignatureRelation, SymbolEntity, SymbolReceiver, SymbolSignature,
 };
 
-use crate::signature_annotation::{compare_for, text, Compared, Language, MismatchedSignature};
-use crate::violation::{Check, Violation};
+use crate::signature_annotation::{compare_for, text, Compared, Language};
+use crate::violation::Check;
 
-/// What one comparison found.
-#[derive(Default)]
-struct Found {
-    differences: Vec<(String, String, String)>,
-    unmeasured: Vec<String>,
-}
+#[path = "type_conformity.rs"]
+mod type_conformity;
 
-impl Found {
-    fn differ(&mut self, place: &str, declared: String, observed: &str) {
-        self.differences
-            .push((place.to_owned(), declared, observed.to_owned()));
-    }
-}
+use type_conformity::{binding_language, push_found, Emit, Found};
 
 pub(crate) fn check(id: &str, model: &Model) -> Check {
     let declared = model.declared_signatures();
@@ -36,96 +24,22 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
     for related in model.related_signatures(declared) {
         let language = binding_language(model, related.declared.binding.as_deref());
         let found = of(&related, language);
-        let operation = &related.declared.operation;
-        let evidence = match &related.relation {
-            SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
-                entity.evidence.clone()
-            }
-            SignatureRelation::NoObserved { evidence, .. } => evidence.clone(),
-            _ => Vec::new(),
-        };
-        for (place, declared, observed) in found.differences {
-            check.violations.push(Violation::SignatureMismatch(Box::new(
-                MismatchedSignature {
-                    id: stable_id(
-                        "VIO",
-                        &[
-                            Part::Text(id),
-                            Part::Text(&related.declared.component),
-                            Part::Text(operation),
-                            Part::Text(&place),
-                        ],
-                    ),
-                    rule: id.to_owned(),
-                    component: related.declared.component.clone(),
-                    operation: operation.clone(),
-                    binding: related.declared.binding.clone(),
-                    place,
-                    declared,
-                    observed,
-                    evidence: evidence.clone(),
-                },
-            )));
-        }
-        if !found.unmeasured.is_empty() {
-            let prefix = unmeasured_prefix(model, related.declared.binding.as_deref());
-            let detail = format!(
-                "{prefix} for {}.{operation}: {} (errors are not compared)",
-                related.declared.component,
-                found.unmeasured.join("; ")
-            );
-            check.holds.push(Reason::Hygiene(Hygiene::keyed(
-                GapKind::SignatureUnmeasured,
-                detail,
-                &related.declared.component,
-                vec![operation.clone()],
-            )));
-        }
+        push_found(
+            Emit {
+                rule: id,
+                model,
+                component: &related.declared.component,
+                item: &related.declared.operation,
+                binding: related.declared.binding.as_deref(),
+                relation: &related.relation,
+                suffix: " (errors are not compared)",
+            },
+            found,
+            &mut check,
+        );
     }
+    type_conformity::check_into(id, model, &mut check);
     check
-}
-
-fn binding_module<'a>(graph: &'a Graph, binding: &str) -> Option<&'a str> {
-    let left = binding.split(':').next()?;
-    if let Some((_, module)) = graph.module_rows().find(|(_, row)| row.name() == left) {
-        return Some(module.name());
-    }
-    graph
-        .module_rows()
-        .map(|(_, row)| row.name())
-        .filter(|name| left.strip_prefix(name).is_some_and(|r| r.starts_with('.')))
-        .max_by_key(|name| name.len())
-}
-
-fn binding_analysis<'a>(
-    model: &'a Model,
-    binding: Option<&str>,
-) -> Option<&'a archkeel_facts::profile_traits::AnalysisCapabilities> {
-    binding
-        .and_then(|value| binding_module(model.graph(), value))
-        .and_then(|module| model.graph().analysis_of(module))
-        .or_else(|| {
-            let all = model.graph().evidence_all();
-            let first = all.first()?.observed().analysis();
-            all.iter()
-                .all(|graph| graph.observed().analysis().language == first.language)
-                .then_some(first)
-        })
-}
-
-fn binding_language(model: &Model, binding: Option<&str>) -> Option<Language> {
-    match binding_analysis(model, binding)?.language {
-        "python" => Some(Language::Python),
-        "rust" => Some(Language::Rust),
-        _ => None,
-    }
-}
-
-fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    match binding_analysis(model, binding).map(|analysis| analysis.display_name) {
-        Some(name) => format!("{name} signature text not compared"),
-        None => "Signature text not compared".to_owned(),
-    }
 }
 
 fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
@@ -492,3 +406,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "type_conformity_tests.rs"]
+mod type_tests;

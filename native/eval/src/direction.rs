@@ -201,32 +201,31 @@ pub(crate) fn requires(
             undecided += 1;
         }
     }
-    let holds = publication
+    let mut holds: Vec<Reason> = publication
         .then(|| Cause::published_impl().into())
         .into_iter()
         .chain((undecided != 0).then(|| Cause::Undecided(undecided).into()))
         .collect();
-    let violations = sorted(
-        crossings
-            .into_iter()
-            .filter(|crossing| crossing.permission == Some(false))
-            .map(|crossing| {
-                let target = crossing.target.label();
-                let has_grant = crate::requires::has_grant(crossing.source, crossing.target);
-                let (id, rule, cited) = Cited::of(id, crossing.import);
-                Violation::Unrequired {
-                    id,
-                    rule,
-                    cited,
-                    source_component: crossing.source.label().as_text().to_owned(),
-                    target_component: target.as_text().to_owned(),
-                    has_grant,
-                    symbol: crossing.import.symbol().map(str::to_owned),
-                }
-            })
-            .collect(),
-    );
-    (violations, holds)
+    let mut violations: Vec<Violation> = crossings
+        .iter()
+        .filter(|crossing| crossing.permission == Some(false))
+        .map(|crossing| {
+            let target = crossing.target.label();
+            let has_grant = crate::requires::has_grant(crossing.source, crossing.target);
+            let (id, rule, cited) = Cited::of(id, crossing.import);
+            Violation::Unrequired {
+                id,
+                rule,
+                cited,
+                source_component: crossing.source.label().as_text().to_owned(),
+                target_component: target.as_text().to_owned(),
+                has_grant,
+                symbol: crossing.import.symbol().map(str::to_owned),
+            }
+        })
+        .collect();
+    crate::requires::check_grants(id, model, &crossings, &mut violations, &mut holds);
+    (sorted(violations), holds)
 }
 
 /// The violations of a `layer_order` rule: each first `requires` entry of a selected source that

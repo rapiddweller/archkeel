@@ -216,3 +216,56 @@ fn missing_definition_coverage_distinguishes_clean_scanned_module_from_gapped_or
         rel_gap[0].relation
     );
 }
+
+#[test]
+fn non_callable_declaration_matches_without_signature() {
+    use crate::edges::tests::golden;
+    use crate::{Graph, Need, Needs, Producer, Settings, TrojanHorses};
+    use archkeel_facts::envelope::Profile;
+
+    let mut class_entity =
+        Entity::named("t1".to_owned(), EntityKind::Class, "app.Item", Vec::new());
+    class_entity.defined = true;
+    let mut const_entity =
+        Entity::named("c1".to_owned(), EntityKind::Constant, "app.MAX", Vec::new());
+    const_entity.defined = true;
+    const_entity.annotation = Some("usize".to_owned());
+    let symbols = table(vec![class_entity, const_entity]);
+
+    assert!(matches!(
+        super::relation_of(Some("app:Item"), Some(&symbols), None, false),
+        SignatureRelation::Matched(e) if e.kind == EntityKind::Class
+    ));
+    assert!(matches!(
+        super::relation_of(Some("app:MAX"), Some(&symbols), None, false),
+        SignatureRelation::Matched(e) if e.kind == EntityKind::Constant
+    ));
+    assert!(matches!(
+        super::relation_of(Some("app:Item"), Some(&symbols), None, true),
+        SignatureRelation::ObservedIncomplete(_)
+    ));
+
+    let mut reply = golden().expect("fixture reply");
+    reply.facts.profile = Profile::Rust;
+    reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
+    let mod_name = reply.facts.files[0].module.as_str().to_owned();
+    let ingested = archkeel_store::ingest_typed(reply).expect("ingests");
+    let settings = Settings::new("shop".to_owned(), Profile::Rust.as_str().to_owned(), vec![])
+        .with_roots(vec!["src".to_owned()])
+        .with_producer(Producer::Trusted);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::from_reasons([Need::SignatureConformity]),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    assert!(matches!(
+        super::declaration_in_graph(Some(&format!("{mod_name}:does_not_exist")), &graph),
+        SignatureRelation::NoObserved {
+            complete_coverage: true,
+            ..
+        }
+    ));
+    assert!(super::declaration_symbols(&graph, &mod_name).is_some());
+}

@@ -139,13 +139,18 @@ fn an_unauthorized_import_fails_at_its_site() {
 }
 
 #[test]
-fn a_required_obligation_gives_the_named_unknown_x9() {
-    let mut nodes = authorized();
-    nodes[0].1["requires"][0]["obligation"] = json!("required");
-    let frame = run("v6-x9", &nodes);
-    assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
+fn a_required_obligation_enforces_under_complete_requires_and_holds_without_it() {
+    let mut covered = authorized();
+    covered[0].1["requires"][0]["obligation"] = json!("required");
+    let frame = run("v6-x9-covered", &covered);
+    assert_eq!(status_of(&frame), ("PASS", "PASS"));
+
+    let mut uncovered = covered;
+    uncovered[0].1["rules"] = json!([]);
+    let held = run("v6-x9-held", &uncovered);
+    assert_eq!(status_of(&held).0, "UNKNOWN");
     assert_eq!(
-        unsupported_row(&frame, "hygiene:X9 obligation:.archkeel.json"),
+        unsupported_row(&held, "hygiene:X9 obligation:.archkeel.json"),
         Some("unsupported: the contract hygiene checks X9 obligation: no slice ports them yet")
     );
 }
@@ -242,6 +247,7 @@ fn an_unreadable_node_is_a_named_refusal_not_a_silent_skip() {
 #[test]
 fn each_hold_type_gives_one_named_row() {
     let mut x9 = authorized();
+    x9[0].1["rules"] = json!([]);
     x9[0].1["requires"][0]["obligation"] = json!("required");
     let mut signature = authorized();
     signature[1].1["provides"] = json!([{"id": "ports", "operations": [{"name": "load",

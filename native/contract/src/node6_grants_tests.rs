@@ -328,6 +328,10 @@ fn f4_type_only_grant_semantics_with_uses_without_uses_and_with_modules() {
         .type_bindings()
         .iter()
         .any(|b| b == "app.provider:SecretType"));
+    assert!(!r_pure
+        .type_bindings()
+        .iter()
+        .any(|b| b == "app.provider:Output" || b == "app.provider:ErrInfo"));
     assert!(!r_pure.type_bindings().iter().any(|b| b.contains("LIMIT")));
     assert!(!r_pure
         .type_bindings()
@@ -339,4 +343,50 @@ fn f4_type_only_grant_semantics_with_uses_without_uses_and_with_modules() {
     assert_eq!(r_mod.through().len(), 1);
     assert_eq!(r_mod.through()[0].as_text(), "app.provider");
     assert!(r_mod.type_bindings().is_empty());
+}
+
+#[test]
+fn f4_type_only_grant_without_uses_never_blanket_grants_structured_types() {
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {
+            "kind": "record",
+            "name": "Row",
+            "binding": "app.provider:Row",
+            "fields": [{"name": "id", "type": "integer"}]
+        },
+        {
+            "kind": "enumeration",
+            "name": "State",
+            "binding": "app.provider:State",
+            "values": ["Open", "Closed"]
+        }
+    ]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{
+        "component": "provider",
+        "rationale": "Attempt omitted uses on structured provider.",
+        "through": []
+    }]);
+    let built = tree(&[
+        ("", node("root")),
+        ("provider", provider),
+        ("consumer", consumer),
+    ])
+    .expect("tree assembles");
+
+    let reqs = built
+        .comparison()
+        .components()
+        .iter()
+        .find(|c| c.id().as_text() == "consumer")
+        .expect("consumer")
+        .requires()
+        .as_deref()
+        .unwrap_or(&[]);
+    assert!(
+        reqs.iter().all(|r| r.component().as_text() != "provider"),
+        "type-only grant without uses must not blanket-grant record/enumeration types: {:?}",
+        reqs
+    );
 }

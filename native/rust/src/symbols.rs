@@ -124,7 +124,13 @@ fn fact(
     attributes: Vec<AttributeDeclaration>,
     methods: &[FactId],
 ) -> SymbolFact {
-    let value = |category| ValueData::declared(header.clone(), category);
+    let value = |category| {
+        let mut data = ValueData::declared(header.clone(), category);
+        if let Some(annotation) = &def.annotation {
+            data.annotation = Nullable::Value(annotation.clone());
+        }
+        data
+    };
     match def.form {
         Form::Function if def.owner == Owner::Module => {
             let mut data = CallableData::declared(header, None);
@@ -158,7 +164,7 @@ fn fact(
             data.member_inventories = inventories(&field_ids, def.fields_partial, methods);
             data.attribute_declarations = attributes;
             if def.form == Form::Enum {
-                data.enum_members = Some(def.variants.clone());
+                data.enum_members = Some(def.variants.iter().map(|v| v.name.clone()).collect());
             }
             SymbolFact::Class(data)
         }
@@ -256,35 +262,71 @@ impl Builder {
         owner_qualified: &str,
         def: &Definition,
     ) -> Vec<AttributeDeclaration> {
+        if def.form == Form::Enum {
+            let vis = detail(def);
+            return def
+                .variants
+                .iter()
+                .map(|variant| {
+                    self.attribute_declaration(
+                        module,
+                        owner_qualified,
+                        &variant.name,
+                        &variant.site,
+                        variant.payload.clone(),
+                        vis.clone(),
+                    )
+                })
+                .collect();
+        }
         def.fields
             .iter()
             .map(|field| {
-                let qualified = format!("{owner_qualified}.{}", field.name);
-                let field_id = stable_id(
-                    "RSFLD",
-                    &[
-                        Part::Text(&module.module),
-                        Part::Text(&qualified),
-                        Part::Number(field.site.line),
-                        Part::Number(field.site.column),
-                    ],
-                );
-                let evd = self.cite(&module.rel, &field.site);
-                AttributeDeclaration {
-                    annotation: field.ty.clone(),
-                    constant: Nullable::Absent,
-                    decorator_evidence_ids: None,
-                    decorators: None,
-                    definition_id: FactId::new(field_id),
-                    evidence_ids: vec![EvidenceId::new(evd)],
-                    inferred_builtin_type: None,
-                    literal_value: None,
-                    name: field.name.clone(),
-                    is_static: None,
-                    visibility: visibility_detail(&field.access, &field.name),
-                }
+                self.attribute_declaration(
+                    module,
+                    owner_qualified,
+                    &field.name,
+                    &field.site,
+                    field.ty.clone(),
+                    visibility_detail(&field.access, &field.name),
+                )
             })
             .collect()
+    }
+
+    fn attribute_declaration(
+        &mut self,
+        module: &Module,
+        owner_qualified: &str,
+        name: &str,
+        site: &crate::site::Site,
+        annotation: Option<String>,
+        visibility: VisibilityDetail,
+    ) -> AttributeDeclaration {
+        let qualified = format!("{owner_qualified}.{name}");
+        let field_id = stable_id(
+            "RSFLD",
+            &[
+                Part::Text(&module.module),
+                Part::Text(&qualified),
+                Part::Number(site.line),
+                Part::Number(site.column),
+            ],
+        );
+        let evd = self.cite(&module.rel, site);
+        AttributeDeclaration {
+            annotation,
+            constant: Nullable::Absent,
+            decorator_evidence_ids: None,
+            decorators: None,
+            definition_id: FactId::new(field_id),
+            evidence_ids: vec![EvidenceId::new(evd)],
+            inferred_builtin_type: None,
+            literal_value: None,
+            name: name.to_owned(),
+            is_static: None,
+            visibility,
+        }
     }
 
     fn write_signature(
@@ -384,6 +426,7 @@ impl Builder {
                 variants: Vec::new(),
                 fields: Vec::new(),
                 fields_partial: Some("Macro-generated fields are not read"),
+                annotation: None,
                 receiver: false,
                 is_async: false,
                 signature: None,
@@ -431,3 +474,7 @@ mod tests;
 #[cfg(test)]
 #[path = "public_items_tests.rs"]
 mod public_items;
+
+#[cfg(test)]
+#[path = "symbols_enum_const_tests.rs"]
+mod enum_const_tests;

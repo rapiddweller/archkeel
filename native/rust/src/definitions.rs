@@ -50,6 +50,14 @@ pub(crate) struct StructField {
     pub ty: Option<String>,
 }
 
+/// One variant of an enum declaration.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct EnumVariant {
+    pub name: String,
+    pub site: Site,
+    pub payload: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Definition {
     pub form: Form,
@@ -60,11 +68,13 @@ pub(crate) struct Definition {
     pub owner: Owner,
     pub site: Site,
     /// The variants of an enum.
-    pub variants: Vec<String>,
+    pub variants: Vec<EnumVariant>,
     /// The named fields of a struct.
     pub fields: Vec<StructField>,
     /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
     pub fields_partial: Option<&'static str>,
+    /// The declared type annotation of a constant or static when read without non-inert attributes.
+    pub annotation: Option<String>,
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,

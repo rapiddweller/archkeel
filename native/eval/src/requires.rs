@@ -13,6 +13,10 @@ use archkeel_model::{in_scope, owner_of, ComponentId, Graph, Import, Model, Owne
 
 use crate::crossing::{grant_covers, has_grants, port_matches, published_path, Crossing};
 use crate::provider_door::{covers_port, import_publication};
+use crate::violation::Violation;
+
+#[path = "requires_grants.rs"]
+mod requires_grants;
 
 pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
     grant_covers(source, target, |_| Some(true)) == Some(true)
@@ -276,3 +280,17 @@ const EDGE_FREE: &[RuleKind] = &[
     RuleKind::RootLayout,
     RuleKind::NoComponentCycles,
 ];
+
+pub(crate) fn check_grants(
+    rule_id: &str,
+    model: &Model,
+    crossings: &[Crossing<'_>],
+    violations: &mut Vec<Violation>,
+    holds: &mut Vec<archkeel_model::Reason>,
+) {
+    requires_grants::check(rule_id, model, crossings, violations, holds);
+}
+
+#[cfg(test)]
+#[path = "requires_uses_tests.rs"]
+mod uses_tests;

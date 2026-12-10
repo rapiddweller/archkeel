@@ -1,0 +1,214 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Consumer-side enforcement of `Grant.obligation` (`required`) under `complete_requires`.
+
+use std::collections::{HashMap, HashSet};
+
+use archkeel_contract::Component;
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
+
+#[path = "requires_uses.rs"]
+mod requires_uses;
+
+use crate::crossing::Crossing;
+use crate::violation::{Cited, Violation};
+
+pub(crate) fn check(
+    rule_id: &str,
+    model: &Model,
+    crossings: &[Crossing<'_>],
+    violations: &mut Vec<Violation>,
+    holds: &mut Vec<Reason>,
+) {
+    check_obligations(rule_id, model, crossings, violations, holds);
+    requires_uses::check(rule_id, model, violations, holds);
+}
+
+fn check_obligations(
+    rule_id: &str,
+    model: &Model,
+    crossings: &[Crossing<'_>],
+    violations: &mut Vec<Violation>,
+    holds: &mut Vec<Reason>,
+) {
+    let owners = model.module_owners();
+    let mut owned_by_comp: HashMap<ComponentId, Vec<&str>> = HashMap::new();
+    for (&module, &cid) in &owners {
+        owned_by_comp.entry(cid).or_default().push(module);
+    }
+
+    for (source_id, source) in model.component_entries() {
+        if source.lifecycle().is_some() {
+            continue;
+        }
+        let Some(reqs) = source.requires() else {
+            continue;
+        };
+        for req in reqs {
+            if !req.required() {
+                continue;
+            }
+            let Some(target) = model
+                .component(req.component().as_text())
+                .and_then(|id| model.component_by_id(id))
+            else {
+                continue;
+            };
+            if target.lifecycle().is_some() || has_observed_usage(model, crossings, source, target)
+            {
+                continue;
+            }
+            let source_mods = owned_by_comp.get(&source_id).map_or(&[][..], Vec::as_slice);
+            if consumer_coverage_complete(model, source_id, source_mods) {
+                violations.push(obligation_violation(
+                    rule_id,
+                    model,
+                    source,
+                    target,
+                    source_mods.first().copied(),
+                ));
+            } else {
+                holds.push(
+                    Cause::Receipt("consumer coverage is incomplete for required grant").into(),
+                );
+            }
+        }
+    }
+}
+
+fn obligation_violation(
+    rule_id: &str,
+    model: &Model,
+    source: &Component,
+    target: &Component,
+    first_mod: Option<&str>,
+) -> Violation {
+    let evidence = first_mod
+        .and_then(|m| model.graph().module_rows().find(|(_, r)| r.name() == m))
+        .map(|(_, r)| vec![r.evidence().to_owned()])
+        .unwrap_or_default();
+    Violation::Unrequired {
+        id: stable_id(
+            "VIO",
+            &[
+                Part::Text(rule_id),
+                Part::Text(source.label().as_text()),
+                Part::Text(target.label().as_text()),
+                Part::Text("obligation"),
+            ],
+        ),
+        rule: rule_id.to_owned(),
+        cited: Cited {
+            possible: false,
+            import: format!(
+                "obligation:{}:{}",
+                source.label().as_text(),
+                target.label().as_text()
+            ),
+            source_module: first_mod
+                .unwrap_or_else(|| source.label().as_text())
+                .to_owned(),
+            target_module: target.label().as_text().to_owned(),
+            source_component: Some(source.label().as_text().to_owned()),
+            target_component: Some(target.label().as_text().to_owned()),
+            evidence,
+        },
+        source_component: source.label().as_text().to_owned(),
+        target_component: target.label().as_text().to_owned(),
+        has_grant: true,
+        symbol: Some("required obligation: zero observed usage".to_owned()),
+    }
+}
+
+fn has_observed_usage(
+    model: &Model,
+    crossings: &[Crossing<'_>],
+    source: &Component,
+    target: &Component,
+) -> bool {
+    if crossings
+        .iter()
+        .any(|c| c.source.id() == source.id() && c.target.id() == target.id())
+        || model
+            .observed_crossings()
+            .any(|o| o.source.id() == source.id() && o.target.id() == target.id())
+    {
+        return true;
+    }
+    model.graph().evidence_all().into_iter().any(|graph| {
+        let Some(symbols) = model.profile_symbols(graph) else {
+            return false;
+        };
+        symbols.edges().iter().any(|edge| {
+            let Some(tid) = edge.target.as_deref() else {
+                return false;
+            };
+            requires_uses::entity_owner(model, symbols, &edge.source)
+                .is_some_and(|c| c.id() == source.id())
+                && requires_uses::entity_owner(model, symbols, tid)
+                    .is_some_and(|c| c.id() == target.id())
+        })
+    })
+}
+
+fn consumer_coverage_complete(model: &Model, source_id: ComponentId, source_mods: &[&str]) -> bool {
+    if source_mods.is_empty()
+        || model
+            .pairs()
+            .iter()
+            .any(|pg| pg.owners[0] == Some(source_id))
+    {
+        return false;
+    }
+    let mod_set: HashSet<&str> = source_mods.iter().copied().collect();
+    let mut graphs: Vec<&Graph> = source_mods
+        .iter()
+        .filter_map(|m| model.graph().evidence_of(m))
+        .collect();
+    if graphs.is_empty() {
+        graphs = model.graph().evidence_all();
+    }
+    graphs
+        .into_iter()
+        .all(|graph| profile_complete_for(model, graph, &mod_set))
+}
+
+fn profile_complete_for(model: &Model, graph: &Graph, mod_set: &HashSet<&str>) -> bool {
+    if !graph.observed().inventory_complete() || !graph.incomplete().is_empty() {
+        return false;
+    }
+    let has_gap = graph.coverage_gaps().iter().any(|gap| {
+        gap.whole
+            || gap.module.as_deref().is_some_and(|m| mod_set.contains(m))
+            || gap.source.as_deref().is_some_and(|m| mod_set.contains(m))
+    });
+    if has_gap {
+        return false;
+    }
+    let unresolved = graph
+        .unresolved_imports()
+        .iter()
+        .any(|u| mod_set.contains(u.source.as_str()))
+        || graph
+            .macro_bodies()
+            .iter()
+            .any(|(m, _)| mod_set.contains(m.as_str()));
+    if unresolved {
+        return false;
+    }
+    if !graph.observed().analysis().written_sites_required {
+        return true;
+    }
+    let Some(doors) = graph.written_doors() else {
+        return false;
+    };
+    doors.complete()
+        && doors.unavailable().is_none()
+        && !doors.missing_owner(model)
+        && !doors
+            .unresolved()
+            .any(|(_, imp)| mod_set.contains(imp.source_module()))
+}

@@ -177,8 +177,15 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
             selected
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
-        // The subjects are the declared signatures: a contract that declares none has nothing to judge.
-        Rule::SignatureConformity(_) => !model.declared_signatures().is_empty(),
+        // The subjects are active declared signatures, types, and constants.
+        Rule::SignatureConformity(_) => {
+            !model.declared_signatures().is_empty()
+                || model.declared_types().iter().any(|t| t.lifecycle.is_none())
+                || model
+                    .declared_constants()
+                    .iter()
+                    .any(|c| c.lifecycle.is_none())
+        }
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
             rule.members()
                 .iter()

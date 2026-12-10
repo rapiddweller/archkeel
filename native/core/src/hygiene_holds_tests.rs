@@ -212,3 +212,71 @@ fn opaque_type_with_consumer_grant_emits_s8_member_conformity_hold() {
     let unconsumed = usable(node("core"), eval);
     assert!(hold_rows(&unconsumed).is_empty(), "{:?}", unconsumed.holds);
 }
+
+fn requires_rule() -> Value {
+    json!({"id": "REQ", "kind": "complete_requires",
+           "rationale": "Every dependency uses a declared grant.",
+           "provenance": ["docs/architecture.md"], "decided_by": "architect"})
+}
+
+#[test]
+fn active_rules_retire_only_enforced_member_constant_and_obligation_holds() {
+    let mut core = core_requiring_eval(true);
+    core["requires"][0]["uses"] = json!([{"type": "Order", "members": ["total"]}]);
+    core["rules"] = json!([signature_rule(), requires_rule()]);
+
+    let mut eval = node("eval");
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide",
+        "signature": {"parameters": [], "returns": "bool"}}]}]);
+    eval["types"] = json!([
+        {
+            "kind": "record",
+            "name": "Order",
+            "binding": "archkeel_eval:Order",
+            "fields": [{"name": "total", "type": "integer"}],
+            "methods": [{
+                "name": "summary",
+                "binding": "archkeel_eval.Order:summary",
+                "signature": {"parameters": [], "returns": "text"}
+            }]
+        },
+        {
+            "kind": "enumeration",
+            "name": "State",
+            "binding": "archkeel_eval:State",
+            "values": ["Open", {"name": "Closed", "fields": [{"name": "code", "type": "integer"}]}]
+        }
+    ]);
+    eval["constants"] = json!([{
+        "name": "LIMIT",
+        "binding": "archkeel_eval:LIMIT",
+        "type": "integer"
+    }]);
+
+    let enforced = usable(core.clone(), eval.clone());
+    assert!(
+        hold_rows(&enforced).is_empty(),
+        "{:?}",
+        hold_rows(&enforced)
+    );
+
+    // Keeping opaque DataType.kind and Operation.errors held honestly:
+    let mut still_held_eval = eval;
+    still_held_eval["provides"][0]["operations"][0]["errors"] = json!(["text"]);
+    still_held_eval["types"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "kind": "opaque",
+            "name": "Receipt",
+            "binding": "archkeel_eval:Receipt"
+        }));
+    let held = usable(core, still_held_eval);
+    assert_eq!(
+        hold_rows(&held),
+        [
+            "hygiene:S8 member conformity:.archkeel.json",
+            "hygiene:S8 signature conformity:.archkeel.json"
+        ]
+    );
+}
