@@ -348,12 +348,15 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group(required=False)
     source.add_argument("--snapshot", type=Path)
     source.add_argument("--target", action="store_true")
+    source.add_argument("--discovery", action="store_true")
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--config")
     parser.add_argument("--system", action="store_true")
     session = parser.parse_args()
     if session.target and (session.config is not None or session.system):
         parser.error("--target reads the contract tree; omit --config and --system")
+    if session.discovery and session.system:
+        parser.error("--discovery collects one part; omit --system")
     if session.snapshot is not None and session.system:
         parser.error("--snapshot reads a pinned file; omit --system")
     try:
@@ -386,7 +389,7 @@ def main() -> None:
 
             try:
                 active, root, fingerprint = _live_session(
-                    root, session.config, session.system, lease
+                    root, session.config, session.system, lease, discovery=session.discovery
                 )
             except (CoreError, OSError, ValueError) as error:
                 print(json.dumps({"error": str(error)}), file=sys.stderr)

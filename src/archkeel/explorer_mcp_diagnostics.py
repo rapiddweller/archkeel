@@ -296,6 +296,8 @@ def _core_identity(core_binary_path: Path | None = None) -> Row:
 
 
 def _freshness_reason(session_mode: str, can_rescan: bool) -> tuple[bool, str]:
+    if session_mode == "discovery":
+        return False, ("Discovery rescan refreshes observations without verification or a verdict.")
     if session_mode == "target":
         return False, (
             "Target mode reads declared contract intent only; rescan() refreshes the target "

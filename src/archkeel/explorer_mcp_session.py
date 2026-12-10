@@ -353,34 +353,30 @@ def _live_session(
     config: str | None,
     system: bool,
     lease: ExitStack,
+    discovery: bool = False,
 ) -> tuple[_Session, Path, Callable[[], _FingerprintResult]]:
     from .cli.core_arguments import Options
     from .cli.core_binary import locate_core
     from .cli.core_binding import ProjectRoot
     from .cli.core_explorer import _prepare_snapshot
-    from .cli.core_frame import CoreCommand as Command
     from .cli.core_frame import CoreFrame
-    from .cli.core_only import _exchange_scan
+    from .cli.core_only import explorer_scan
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
 
-    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame]:
-        report = Options(
-            command=Command.REPORT,
-            config=target.config,
-            config_given=config is not None,
-            topology=True,
-            explorer=True,
-            system=system,
-        )
-        return _exchange_scan(report, target, binary, [])
+    options = Options(config_given=config is not None, system=system, discovery=discovery)
 
-    path, _ = _prepare_snapshot(project, binary, scan, observed=False, system=system, lease=lease)
+    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
+        return explorer_scan(options, target, binary)
+
+    path, _ = _prepare_snapshot(
+        project, binary, scan, observed=discovery, system=system, lease=lease
+    )
     active = _ActiveSession(
         path,
         pinned=False,
-        mode="live_system" if system else "live_part",
+        mode="discovery" if discovery else "live_system" if system else "live_part",
         config=project.config,
         system=system,
         binary=binary,
@@ -388,7 +384,7 @@ def _live_session(
     attach_rescan(
         active,
         lambda later: _prepare_snapshot(
-            project, binary, scan, observed=False, system=system, lease=later
+            project, binary, scan, observed=discovery, system=system, lease=later
         ),
         lease,
     )

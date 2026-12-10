@@ -456,6 +456,8 @@ def test_mcp_cli_system_flag_and_mutual_exclusions(
         ["archkeel-mcp", "--target", "--system", "--root", str(root)],
         ["archkeel-mcp", "--target", "--config", "a.toml", "--root", str(root)],
         ["archkeel-mcp", "--snapshot", str(snap), "--system", "--root", str(root)],
+        ["archkeel-mcp", "--discovery", "--system", "--root", str(root)],
+        ["archkeel-mcp", "--discovery", "--snapshot", str(snap), "--root", str(root)],
     ):
         monkeypatch.setattr(sys, "argv", bad_argv)
         with pytest.raises(SystemExit) as exited:
@@ -465,8 +467,14 @@ def test_mcp_cli_system_flag_and_mutual_exclusions(
     captured: list[tuple[Path, str | None, bool]] = []
 
     def fake_live(
-        given_root: Path, config: str | None, system: bool, _lease: object
+        given_root: Path,
+        config: str | None,
+        system: bool,
+        _lease: object,
+        *,
+        discovery: bool = False,
     ) -> tuple[_ActiveSession, Path, Callable[[], None]]:
+        assert not discovery
         captured.append((given_root, config, system))
         raise ValueError("stop-after-parse")
 
