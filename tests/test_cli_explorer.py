@@ -110,6 +110,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
         document = {
             "scope": "complete",
             "collection_gaps": [],
+            "verification": {"findings": [], "unknown": []},
             "self_test": {"collect": {"contract_files": {"architecture-contract.json": {}}}},
             "topology": {
                 "version": 1,
