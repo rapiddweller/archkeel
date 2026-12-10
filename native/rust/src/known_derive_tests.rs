@@ -372,3 +372,25 @@ fn a_config_symlink_withholds_the_model_without_following_it() {
         .is_some());
     assert!(snapshot.problems.is_empty());
 }
+
+#[test]
+fn lint_only_cfg_attr_and_schemars_not_default_keep_proven_derive_identity() {
+    for source in [
+        "use serde::Serialize;\n#[derive(Serialize)]\n#[serde(rename_all = \"snake_case\")]\nenum E {\n    A,\n    #[cfg_attr(not(test), expect(dead_code, reason = \"kept\"))]\n    #[serde(rename = \"b\")]\n    B,\n}",
+        "use schemars::JsonSchema;\nuse serde::{Deserialize, Serialize};\n#[derive(Serialize, Deserialize, JsonSchema)]\nstruct S {\n    #[serde(default)]\n    #[schemars(!default)]\n    x: u8,\n}",
+    ] {
+        let found = facts(MANIFEST, source, LOCK);
+        assert!(found.gaps.is_empty(), "{source}: {:?}", found.gaps);
+    }
+    // Counter-examples: non-lint cfg_attr, schemars !unknown, serde !default, and macro in cfg_attr keep gaps.
+    for source in [
+        "#[derive(serde::Serialize)]\nenum E { #[cfg_attr(unix, expect(dead_code), serde(skip))] A }",
+        "#[derive(serde::Serialize)]\nenum E { #[cfg_attr(unix, must_use = crate::b::msg!())] A }",
+        "#[derive(schemars::JsonSchema)]\nstruct S { #[schemars(!unknown_key)] x: u8 }",
+        "#[derive(serde::Serialize)]\nstruct S { #[serde(!default)] x: u8 }",
+        "#[derive(schemars::JsonSchema)]\nstruct S { #[schemars(!with = \"crate::b::T\")] x: u8 }",
+    ] {
+        let found = facts(MANIFEST, source, LOCK);
+        assert!(!found.gaps.is_empty(), "expected gap for {source}");
+    }
+}

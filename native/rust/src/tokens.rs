@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
 /// The name of an identifier as the compiler compares it: a raw identifier `r#name` is `name`.
 pub(crate) fn plain(ident: &impl std::fmt::Display) -> String {
@@ -49,6 +49,21 @@ fn colon(token: Option<&TokenTree>) -> bool {
     matches!(token, Some(TokenTree::Punct(punct)) if punct.as_char() == ':')
 }
 
+fn restricted_visibility_group(token: &TokenTree) -> bool {
+    let TokenTree::Group(group) = token else {
+        return false;
+    };
+    if group.delimiter() != Delimiter::Parenthesis {
+        return false;
+    }
+    let mut inner = group.stream().into_iter();
+    matches!(
+        (inner.next(), inner.next()),
+        (Some(TokenTree::Ident(scope)), None)
+            if scope == "crate" || scope == "super" || scope == "self"
+    )
+}
+
 fn relative_in(stream: TokenStream, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         return true;
@@ -59,11 +74,23 @@ fn relative_in(stream: TokenStream, depth: usize) -> bool {
             TokenTree::Group(group) => relative_in(group.stream(), depth + 1),
             TokenTree::Ident(ident) => {
                 let text = ident.to_string();
-                let mut ahead = tokens.clone();
-                let (first, second) = (ahead.next(), ahead.next());
-                let named = matches!(ahead.next(), Some(TokenTree::Ident(_)));
-                let path = colon(first.as_ref()) && colon(second.as_ref());
-                text == "super" || (text == "self" && path) || (text == "crate" && !(path && named))
+                // Visibility modifiers `pub(crate)`, `pub(super)`, `pub(self)` scope an item
+                // without naming a module path or adding an edge.
+                if text == "pub"
+                    && depth < MAX_DEPTH
+                    && tokens.peek().is_some_and(restricted_visibility_group)
+                {
+                    tokens.next();
+                    false
+                } else {
+                    let mut ahead = tokens.clone();
+                    let (first, second) = (ahead.next(), ahead.next());
+                    let named = matches!(ahead.next(), Some(TokenTree::Ident(_)));
+                    let path = colon(first.as_ref()) && colon(second.as_ref());
+                    text == "super"
+                        || (text == "self" && path)
+                        || (text == "crate" && !(path && named))
+                }
             }
             _ => false,
         };

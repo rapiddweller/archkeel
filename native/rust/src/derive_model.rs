@@ -253,19 +253,83 @@ impl<'a> Visit<'a> for Paths<'_> {
     }
 }
 
+enum HelperItem {
+    Meta(Box<Meta>),
+    Not(syn::Ident),
+}
+
+impl syn::parse::Parse for HelperItem {
+    fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
+        if input.peek(syn::token::Not) {
+            input.parse::<syn::token::Not>()?;
+            Ok(Self::Not(input.parse()?))
+        } else {
+            Ok(Self::Meta(Box::new(input.parse()?)))
+        }
+    }
+}
+
 pub(crate) fn helper_paths(attr: &Attribute) -> Option<Vec<crate::tokens::Chain>> {
     let namespace = attr.path().get_ident()?.to_string();
     let mut found = Vec::new();
-    for item in super::kinds::list::<Meta>(&attr.meta)? {
-        let key = item.path().get_ident()?.to_string();
-        let (_, _, kind) = HELPERS
-            .iter()
-            .find(|(ns, keys, _)| *ns == namespace && keys.split_whitespace().any(|k| k == key))?;
-        if !value(*kind, &item, &mut found) {
-            return None;
+    for item in super::kinds::list::<HelperItem>(&attr.meta)? {
+        match item {
+            HelperItem::Not(ident) => {
+                // `schemars` allows `!<serde_keyword>` (e.g. `#[schemars(!default)]`) to unset a
+                // serde attribute on the schema without introducing paths or code.
+                let key = ident.to_string();
+                let known = namespace == "schemars"
+                    && (key == "remote"
+                        || HELPERS.iter().any(|(ns, keys, _)| {
+                            *ns == "schemars" && keys.split_whitespace().any(|k| k == key)
+                        }));
+                if !known {
+                    return None;
+                }
+            }
+            HelperItem::Meta(item) => {
+                let key = item.path().get_ident()?.to_string();
+                let (_, _, kind) = HELPERS.iter().find(|(ns, keys, _)| {
+                    *ns == namespace && keys.split_whitespace().any(|k| k == key)
+                })?;
+                if !value(*kind, &item, &mut found) {
+                    return None;
+                }
+            }
         }
     }
     Some(found)
+}
+
+fn lint_cfg_attr_metas(attr: &Attribute) -> Option<Vec<Meta>> {
+    let Meta::List(list) = &attr.meta else {
+        return None;
+    };
+    let parts = crate::tokens::split_commas(list.tokens.clone());
+    let (_, attrs) = parts.split_first()?;
+    if attrs.is_empty() {
+        return None;
+    }
+    attrs
+        .iter()
+        .map(|part| {
+            let stream: proc_macro2::TokenStream = part.iter().cloned().collect();
+            let meta = syn::parse2::<Meta>(stream).ok()?;
+            let name = meta.path().get_ident()?.to_string();
+            matches!(
+                name.as_str(),
+                "allow"
+                    | "warn"
+                    | "deny"
+                    | "forbid"
+                    | "expect"
+                    | "must_use"
+                    | "inline"
+                    | "deprecated"
+            )
+            .then_some(meta)
+        })
+        .collect()
 }
 
 struct Check(bool);
@@ -273,7 +337,15 @@ struct Check(bool);
 impl<'a> Visit<'a> for Check {
     fn visit_attribute(&mut self, attr: &'a Attribute) {
         if attr.path().is_ident("cfg_attr") {
-            self.0 = false;
+            // Inert compiler lint/hint cfg_attr cannot inject derive helpers or alter fields;
+            // still inspect parsed meta values for nested macros.
+            let Some(metas) = lint_cfg_attr_metas(attr) else {
+                self.0 = false;
+                return;
+            };
+            for meta in &metas {
+                self.visit_meta(meta);
+            }
             return;
         }
         let namespace = attr.path().get_ident().map(ToString::to_string);

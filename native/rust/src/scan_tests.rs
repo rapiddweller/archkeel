@@ -468,3 +468,14 @@ fn each_extern_crate_but_self_is_listed_with_its_place() {
         .collect();
     assert_eq!(listed, [("a", 1), ("b", 2)]);
 }
+
+#[test]
+fn macro_rules_with_pub_crate_visibility_only_does_not_emit_relative_path_gap() {
+    let clean = "macro_rules! checked { ($n:ident) => { pub(crate) struct $n(String); }; }";
+    assert_eq!(reasons(clean), Vec::<String>::new());
+    let unsafe_body = "macro_rules! bad { () => { pub(crate) fn f() { super::b::g(); } }; }";
+    assert_eq!(
+        reasons(unsafe_body),
+        ["The macro_rules! definition bad names crate, super or self: the scan does not know where it expands"]
+    );
+}

@@ -158,3 +158,20 @@ fn the_item_level_of_a_macro_names_each_form_that_can_write_a_use() {
     let plain = read("() => { mk!(); pub struct T; };");
     assert!(!plain.path_calls && !plain.defines_macros && !plain.writes_use);
 }
+
+#[test]
+fn restricted_visibility_pub_crate_is_not_a_relative_module_path() {
+    assert!(!names_relative(stream(
+        "() => { pub(crate) struct S(pub(super) u8); pub(self) fn f() {} }"
+    )));
+    // Counter-examples: relative module paths, `pub(in ...)`, raw `r#pub`, and bare `crate` stay flagged.
+    for body in [
+        "() => { pub(crate) fn f() { super::b::g(); } }",
+        "() => { pub(in super::b) fn f() {} }",
+        "() => { r#pub(crate) }",
+        "() => { use crate::*; }",
+        "() => { self::b::g(); }",
+    ] {
+        assert!(names_relative(stream(body)), "{body}");
+    }
+}
