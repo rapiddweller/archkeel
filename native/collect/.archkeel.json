@@ -34,7 +34,262 @@
         "public.inside",
         "public.inventory_written",
         "public.matrix"
-      ]
+      ],
+      "uses": [
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "CallData",
+          "members": []
+        },
+        {
+          "type": "CallFact",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "CommonData",
+          "members": []
+        },
+        {
+          "type": "CompilerOperation",
+          "members": []
+        },
+        {
+          "type": "CompilerProvenance",
+          "members": []
+        },
+        {
+          "type": "CompilerReceipts",
+          "members": []
+        },
+        {
+          "type": "Config",
+          "members": []
+        },
+        {
+          "type": "DartRequest",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "EntryPoint",
+          "members": []
+        },
+        {
+          "type": "EntryPoints",
+          "members": []
+        },
+        {
+          "type": "EvidenceFacts",
+          "members": []
+        },
+        {
+          "type": "EvidenceId",
+          "members": []
+        },
+        {
+          "type": "FactId",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "FactsRefusal",
+          "members": []
+        },
+        {
+          "type": "Field",
+          "members": []
+        },
+        {
+          "type": "FileSizeInventory",
+          "members": []
+        },
+        {
+          "type": "FileSizes",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "IndirectCalls",
+          "members": []
+        },
+        {
+          "type": "IndirectSite",
+          "members": []
+        },
+        {
+          "type": "Input",
+          "members": []
+        },
+        {
+          "type": "IntoSection",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "Language",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "OperationAnchor",
+          "members": []
+        },
+        {
+          "type": "PackageName",
+          "members": []
+        },
+        {
+          "type": "PageLoad",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "Part",
+          "members": []
+        },
+        {
+          "type": "PlatformGap",
+          "members": []
+        },
+        {
+          "type": "Profile",
+          "members": []
+        },
+        {
+          "type": "ProtocolVersion",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "PyMinor",
+          "members": []
+        },
+        {
+          "type": "PythonRequest",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": []
+        },
+        {
+          "type": "RefusalCause",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "Request",
+          "members": []
+        },
+        {
+          "type": "RustRequest",
+          "members": []
+        },
+        {
+          "type": "Scope",
+          "members": []
+        },
+        {
+          "type": "SourceKind",
+          "members": []
+        },
+        {
+          "type": "SourceScope",
+          "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "TypeScriptRequest",
+          "members": []
+        },
+        {
+          "type": "TypeShape",
+          "members": []
+        },
+        {
+          "type": "Unavailability",
+          "members": []
+        },
+        {
+          "type": "Unavailable",
+          "members": []
+        },
+        {
+          "type": "Unproven",
+          "members": []
+        },
+        {
+          "type": "ValueData",
+          "members": []
+        },
+        {
+          "type": "Version",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        }
+      ],
+      "decided_by": "agent"
     },
     {
       "component": "native-pytext",
@@ -51,6 +306,16 @@
         "public.typed_reply_with_navigation",
         "public.check",
         "public.scripts"
+      ],
+      "uses": [
+        {
+          "type": "Script",
+          "members": []
+        },
+        {
+          "type": "ScriptTable",
+          "members": []
+        }
       ]
     },
     {
@@ -61,6 +326,12 @@
         "public.typed_reply",
         "public.provenance",
         "public.check"
+      ],
+      "uses": [
+        {
+          "type": "WorkspaceMembers",
+          "members": []
+        }
       ]
     },
     {
@@ -78,6 +349,18 @@
       "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides.",
       "through": [
         "public.ingest_typed"
+      ],
+      "uses": [
+        {
+          "type": "Ingested",
+          "members": [
+            "reply"
+          ]
+        },
+        {
+          "type": "StoreFacts",
+          "members": []
+        }
       ]
     },
     {
@@ -98,15 +381,42 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_collect:check"
+          "binding": "native.archkeel_collect:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "prepare_rustc_facts",
-          "binding": "native.archkeel_collect:prepare_rustc_facts"
+          "binding": "native.archkeel_collect:prepare_rustc_facts",
+          "signature": {
+            "parameters": [],
+            "returns": {
+              "result": [
+                "text",
+                "Refusal"
+              ]
+            }
+          }
         },
         {
           "name": "steps",
-          "binding": "native.archkeel_collect:steps"
+          "binding": "native.archkeel_collect:steps",
+          "signature": {
+            "parameters": [],
+            "returns": "integer"
+          }
         }
       ]
     }
@@ -115,27 +425,206 @@
     {
       "kind": "opaque",
       "name": "ContractDirectories",
-      "binding": "native.archkeel_collect:ContractDirectories"
+      "binding": "native.archkeel_collect:ContractDirectories",
+      "methods": [
+        {
+          "name": "open",
+          "signature": {
+            "parameters": [
+              {
+                "name": "root",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "ContractDirectories",
+                "Refusal"
+              ]
+            }
+          }
+        },
+        {
+          "name": "directory",
+          "signature": {
+            "parameters": [
+              {
+                "name": "identity",
+                "type": "Identity"
+              },
+              {
+                "name": "budget",
+                "type": "integer"
+              }
+            ],
+            "returns": {
+              "result": [
+                "ContractDirectories",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "ContractFiles",
-      "binding": "native.archkeel_collect:ContractFiles"
+      "binding": "native.archkeel_collect:ContractFiles",
+      "fields": [
+        {
+          "name": "file",
+          "type": {
+            "tuple": [
+              "text",
+              "bytes"
+            ]
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "prepare_repository",
+          "signature": {
+            "parameters": [
+              {
+                "name": "directories",
+                "type": "ContractDirectories"
+              },
+              {
+                "name": "identity",
+                "type": "Identity"
+              },
+              {
+                "name": "root_contract",
+                "type": {
+                  "tuple": [
+                    "text",
+                    "bytes"
+                  ]
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "ContractFiles",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "DirectoryReadError",
-      "binding": "native.archkeel_collect:DirectoryReadError"
+      "binding": "native.archkeel_collect:DirectoryReadError",
+      "values": [
+        "Unreadable",
+        "Escape",
+        "TooMany",
+        "Changed",
+        "Residue",
+        "Misplaced",
+        "Leftover"
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "Identity",
-      "binding": "native.archkeel_collect:Identity"
+      "binding": "native.archkeel_collect:Identity",
+      "fields": [
+        {
+          "name": "root",
+          "type": "text"
+        },
+        {
+          "name": "config",
+          "type": "text"
+        },
+        {
+          "name": "discover_root",
+          "type": "bool"
+        },
+        {
+          "name": "git_head",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "dirty",
+          "type": {
+            "optional": "bool"
+          }
+        }
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "LanguagePrepared",
-      "binding": "native.archkeel_collect:LanguagePrepared"
+      "binding": "native.archkeel_collect:LanguagePrepared",
+      "fields": [
+        {
+          "name": "contract",
+          "type": {
+            "optional": "ContractFiles"
+          }
+        },
+        {
+          "name": "language",
+          "type": "native-facts.Language"
+        }
+      ],
+      "methods": [
+        {
+          "name": "prepare",
+          "signature": {
+            "parameters": [
+              {
+                "name": "directories",
+                "type": "ContractDirectories"
+              },
+              {
+                "name": "config",
+                "type": "text"
+              },
+              {
+                "name": "root_contract",
+                "type": {
+                  "tuple": [
+                    "text",
+                    "bytes"
+                  ]
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "LanguagePrepared",
+                "PrepareError"
+              ]
+            }
+          }
+        },
+        {
+          "name": "collect",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "LanguagePrepared"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Scanned",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -143,24 +632,158 @@
       "binding": "native.archkeel_collect:Over"
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "PrepareError",
-      "binding": "native.archkeel_collect:PrepareError"
+      "binding": "native.archkeel_collect:PrepareError",
+      "values": [
+        {
+          "name": "Input",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Refusal"
+            }
+          ]
+        },
+        {
+          "name": "Configuration",
+          "fields": [
+            {
+              "name": "refusal",
+              "type": "Refusal"
+            },
+            {
+              "name": "contract",
+              "type": {
+                "optional": "ContractFiles"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "Refusal",
-      "binding": "native.archkeel_collect:Refusal"
+      "binding": "native.archkeel_collect:Refusal",
+      "fields": [
+        {
+          "name": "part",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "RefusalKind"
+        }
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "RefusalKind",
-      "binding": "native.archkeel_collect:RefusalKind"
+      "binding": "native.archkeel_collect:RefusalKind",
+      "values": [
+        "Unsupported",
+        "Contract",
+        "ParseWork"
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "Scanned",
-      "binding": "native.archkeel_collect:Scanned"
+      "binding": "native.archkeel_collect:Scanned",
+      "fields": [
+        {
+          "name": "roots",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "namespace",
+          "type": "text"
+        },
+        {
+          "name": "contract",
+          "type": {
+            "optional": {
+              "tuple": [
+                "text",
+                "bytes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "request",
+          "type": "native-facts.Request"
+        },
+        {
+          "name": "reply",
+          "type": "native-store.Ingested"
+        },
+        {
+          "name": "prepared",
+          "type": "text"
+        },
+        {
+          "name": "producer_prepared",
+          "type": "text"
+        },
+        {
+          "name": "collected",
+          "type": "text"
+        },
+        {
+          "name": "validated",
+          "type": "text"
+        }
+      ],
+      "methods": [
+        {
+          "name": "collector",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Scanned"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "file_sizes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Scanned"
+              }
+            ],
+            "returns": {
+              "optional": "native-facts.FileSizes"
+            }
+          }
+        },
+        {
+          "name": "entry_points",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Scanned"
+              }
+            ],
+            "returns": {
+              "optional": "native-facts.EntryPoints"
+            }
+          }
+        }
+      ]
     },
     {
       "kind": "opaque",

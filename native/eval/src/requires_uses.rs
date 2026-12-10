@@ -23,12 +23,6 @@ pub(super) fn check(
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
 ) {
-    let any_uses = model.component_rows().any(|c| {
-        c.requires()
-            .iter()
-            .flat_map(|list| list.iter())
-            .any(|r| !r.uses().is_empty())
-    });
     let opaque_types: HashMap<(&str, &str), ()> = model
         .declared_types()
         .iter()
@@ -43,12 +37,21 @@ pub(super) fn check(
     for graph in model.graph().evidence_all() {
         let symbols = model.profile_symbols(graph);
         let doors = graph.written_doors();
+        // Scope grant.uses evidence checks to components belonging to this profile so a grant.uses
+        // in one language profile does not hold an unrelated profile lacking symbol_sites.
+        let profile_uses = model.component_rows().any(|c| {
+            crate::profiles::component_in_evidence(model, c, graph)
+                && c.requires()
+                    .iter()
+                    .flat_map(|list| list.iter())
+                    .any(|r| !r.uses().is_empty())
+        });
         if let Some(symbols) = symbols {
-            if any_uses || !opaque_types.is_empty() {
+            if profile_uses || !opaque_types.is_empty() {
                 check_symbol_edges(rule_id, model, symbols, &opaque_types, violations, holds);
             }
         }
-        if !any_uses {
+        if !profile_uses {
             continue;
         }
         if let Some(doors) = doors {

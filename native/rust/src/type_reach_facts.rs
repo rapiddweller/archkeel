@@ -12,7 +12,7 @@ use std::path::Path;
 
 /// Written records for one configuration.
 #[derive(Default)]
-pub struct Facts {
+pub(crate) struct Facts {
     pub(crate) written: Written,
     pub(crate) analysis_written: Option<Written>,
     pub(crate) configuration: Config,
@@ -20,7 +20,7 @@ pub struct Facts {
 
 impl Facts {
     /// Read only the units of the verified configuration.
-    pub fn load_dir(dir: &Path, units: &[String]) -> Option<Facts> {
+    pub(crate) fn load_dir(dir: &Path, units: &[String]) -> Option<Facts> {
         let mut facts = Facts::default();
         for unit in units {
             let path = dir.join(format!("{unit}.jsonl"));

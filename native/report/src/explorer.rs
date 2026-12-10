@@ -8,11 +8,9 @@ use std::collections::HashMap;
 
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::data::CallableData;
-use archkeel_facts::envelope::{Facts, FileFact, SourceCallCandidate, Target};
+use archkeel_facts::envelope::{DirectCall, Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{
-    CallOperation, DirectCall, MemberInventory, Parameter, VisibilityDetail,
-};
+use archkeel_facts::nested::{CallOperation, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::vocab::{

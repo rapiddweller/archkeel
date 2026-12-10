@@ -85,9 +85,7 @@ fn target(
         return Err(format!("Python target {wanted} is unsupported or unread; the collector supports Python 3.11–3.14; set python = \"3.13\" in [scan]"));
     };
     let owner = format!("archkeel-python-analyzer@3.{minor}");
-    let stdlib_module_names = archkeel_facts::STANDARD_LIBRARY
-        .lines()
-        .filter_map(|line| line.split_once(' '))
+    let stdlib_module_names = archkeel_facts::owner_table_rows(archkeel_facts::STANDARD_LIBRARY)
         .filter_map(|(key, name)| (key == owner).then_some(name.to_owned()))
         .collect::<Vec<_>>();
     if stdlib_module_names.is_empty() {

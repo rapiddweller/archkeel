@@ -33,7 +33,157 @@
         "public.stable_id",
         "public.test_features"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "CommonData",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "FactData",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "Fields",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "IntoSection",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "Kind",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "MethodKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "OperationAnchor",
+          "members": []
+        },
+        {
+          "type": "PageWrite",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "TrojanHorseForm",
+          "members": []
+        },
+        {
+          "type": "TrojanHorseSite",
+          "members": []
+        },
+        {
+          "type": "TypeScriptAssembly",
+          "members": []
+        },
+        {
+          "type": "TypeScriptRequest",
+          "members": []
+        },
+        {
+          "type": "ValueData",
+          "members": []
+        },
+        {
+          "type": "Version",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        }
+      ]
     },
     {
       "component": "native-snapshot",
@@ -48,7 +198,31 @@
         "public.refuse_depth",
         "public.within"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Hidden",
+          "members": []
+        },
+        {
+          "type": "Snapshot",
+          "members": [
+            "capture",
+            "entries",
+            "hidden_entries",
+            "input_digest",
+            "inputs",
+            "is_dir",
+            "is_file",
+            "new",
+            "problems",
+            "read",
+            "real",
+            "select",
+            "size_gap"
+          ]
+        }
+      ]
     },
     {
       "component": "native-wire",
@@ -57,7 +231,25 @@
         "public.assemble",
         "public.encode_stream"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Head",
+          "members": []
+        },
+        {
+          "type": "RecordWriter",
+          "members": []
+        },
+        {
+          "type": "SectionSink",
+          "members": []
+        },
+        {
+          "type": "Tail",
+          "members": []
+        }
+      ]
     }
   ],
   "decided_by": "architect",
@@ -68,261 +260,78 @@
       "operations": [
         {
           "name": "reply",
-          "binding": "native.archkeel_typescript_collector:reply"
+          "binding": "native.archkeel_typescript_collector:reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.TypeScriptRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              },
+              {
+                "name": "out",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_typescript_collector:typed_reply"
+          "binding": "native.archkeel_typescript_collector:typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.TypeScriptRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.Reply",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "provenance",
-          "binding": "native.archkeel_typescript_collector:provenance"
+          "binding": "native.archkeel_typescript_collector:provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "native-facts.Provenance"
+          }
         }
       ]
     }
   ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "Facts",
-      "binding": "native.archkeel_typescript_collector.collected:Facts"
-    },
-    {
-      "kind": "opaque",
-      "name": "ImportRecord",
-      "binding": "native.archkeel_typescript_collector.collected:ImportRecord"
-    },
-    {
-      "kind": "opaque",
-      "name": "Records",
-      "binding": "native.archkeel_typescript_collector.collected:Records"
-    },
-    {
-      "kind": "opaque",
-      "name": "Concern",
-      "binding": "native.archkeel_typescript_collector.concerns:Concern"
-    },
-    {
-      "kind": "opaque",
-      "name": "Config",
-      "binding": "native.archkeel_typescript_collector.config:Config"
-    },
-    {
-      "kind": "opaque",
-      "name": "LocalExports",
-      "binding": "native.archkeel_typescript_collector.export_names:LocalExports"
-    },
-    {
-      "kind": "opaque",
-      "name": "ImportBinding",
-      "binding": "native.archkeel_typescript_collector.import_bindings:ImportBinding"
-    },
-    {
-      "kind": "opaque",
-      "name": "Kept",
-      "binding": "native.archkeel_typescript_collector.kept:Kept"
-    },
-    {
-      "kind": "opaque",
-      "name": "Pending",
-      "binding": "native.archkeel_typescript_collector.kept:Pending"
-    },
-    {
-      "kind": "opaque",
-      "name": "F",
-      "binding": "native.archkeel_typescript_collector.kinds:F"
-    },
-    {
-      "kind": "opaque",
-      "name": "Info",
-      "binding": "native.archkeel_typescript_collector.kinds:Info"
-    },
-    {
-      "kind": "opaque",
-      "name": "K",
-      "binding": "native.archkeel_typescript_collector.kinds:K"
-    },
-    {
-      "kind": "opaque",
-      "name": "KindMap",
-      "binding": "native.archkeel_typescript_collector.kinds:KindMap"
-    },
-    {
-      "kind": "opaque",
-      "name": "Condition",
-      "binding": "native.archkeel_typescript_collector.manifest:Condition"
-    },
-    {
-      "kind": "opaque",
-      "name": "Json",
-      "binding": "native.archkeel_typescript_collector.manifest:Json"
-    },
-    {
-      "kind": "opaque",
-      "name": "Lookup",
-      "binding": "native.archkeel_typescript_collector.manifest:Lookup"
-    },
-    {
-      "kind": "opaque",
-      "name": "Unknown",
-      "binding": "native.archkeel_typescript_collector.manifest:Unknown"
-    },
-    {
-      "kind": "opaque",
-      "name": "ModuleKind",
-      "binding": "native.archkeel_typescript_collector.options:ModuleKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "Options",
-      "binding": "native.archkeel_typescript_collector.options:Options"
-    },
-    {
-      "kind": "opaque",
-      "name": "Resolution",
-      "binding": "native.archkeel_typescript_collector.options:Resolution"
-    },
-    {
-      "kind": "opaque",
-      "name": "Found",
-      "binding": "native.archkeel_typescript_collector.outside_forms:Found"
-    },
-    {
-      "kind": "opaque",
-      "name": "PageScript",
-      "binding": "native.archkeel_typescript_collector.outside_page:PageScript"
-    },
-    {
-      "kind": "opaque",
-      "name": "PageScripts",
-      "binding": "native.archkeel_typescript_collector.outside_page:PageScripts"
-    },
-    {
-      "kind": "opaque",
-      "name": "Parsed",
-      "binding": "native.archkeel_typescript_collector.parse:Parsed"
-    },
-    {
-      "kind": "opaque",
-      "name": "Syntax",
-      "binding": "native.archkeel_typescript_collector.parse:Syntax"
-    },
-    {
-      "kind": "opaque",
-      "name": "Extracted",
-      "binding": "native.archkeel_typescript_collector.references:Extracted"
-    },
-    {
-      "kind": "opaque",
-      "name": "Form",
-      "binding": "native.archkeel_typescript_collector.references:Form"
-    },
-    {
-      "kind": "opaque",
-      "name": "Reference",
-      "binding": "native.archkeel_typescript_collector.references:Reference"
-    },
-    {
-      "kind": "opaque",
-      "name": "Found_resolve",
-      "binding": "native.archkeel_typescript_collector.resolve:Found"
-    },
-    {
-      "kind": "opaque",
-      "name": "Resolver",
-      "binding": "native.archkeel_typescript_collector.resolver:Resolver"
-    },
-    {
-      "kind": "opaque",
-      "name": "Kinds",
-      "binding": "native.archkeel_typescript_collector.scan:Kinds"
-    },
-    {
-      "kind": "opaque",
-      "name": "Scan",
-      "binding": "native.archkeel_typescript_collector.scan:Scan"
-    },
-    {
-      "kind": "opaque",
-      "name": "FileSite",
-      "binding": "native.archkeel_typescript_collector.source:FileSite"
-    },
-    {
-      "kind": "opaque",
-      "name": "FileSiteKey",
-      "binding": "native.archkeel_typescript_collector.source:FileSiteKey"
-    },
-    {
-      "kind": "opaque",
-      "name": "Source",
-      "binding": "native.archkeel_typescript_collector.source:Source"
-    },
-    {
-      "kind": "opaque",
-      "name": "Span",
-      "binding": "native.archkeel_typescript_collector.source:Span"
-    },
-    {
-      "kind": "opaque",
-      "name": "ModuleFormat",
-      "binding": "native.archkeel_typescript_collector.source_input:ModuleFormat"
-    },
-    {
-      "kind": "opaque",
-      "name": "Reach",
-      "binding": "native.archkeel_typescript_collector.source_input:Reach"
-    },
-    {
-      "kind": "opaque",
-      "name": "SourceKind",
-      "binding": "native.archkeel_typescript_collector.source_input:SourceKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "Specifier",
-      "binding": "native.archkeel_typescript_collector.source_input:Specifier"
-    },
-    {
-      "kind": "opaque",
-      "name": "SpecifierKind",
-      "binding": "native.archkeel_typescript_collector.source_input:SpecifierKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "Suffix",
-      "binding": "native.archkeel_typescript_collector.source_input:Suffix"
-    },
-    {
-      "kind": "opaque",
-      "name": "Grammar",
-      "binding": "native.archkeel_typescript_collector.syntax:Grammar"
-    },
-    {
-      "kind": "opaque",
-      "name": "Parsers",
-      "binding": "native.archkeel_typescript_collector.syntax:Parsers"
-    },
-    {
-      "kind": "opaque",
-      "name": "Cx",
-      "binding": "native.archkeel_typescript_collector.tree.cx:Cx"
-    }
-  ],
   "constants": [
-    {
-      "name": "HOST_NAMES",
-      "binding": "native.archkeel_typescript_collector.source_input:HOST_NAMES",
-      "type": "text"
-    },
-    {
-      "name": "NO_PRODUCTION_SOURCE",
-      "binding": "native.archkeel_typescript_collector.test_sources:NO_PRODUCTION_SOURCE",
-      "type": "text"
-    },
     {
       "name": "TEST_FEATURES",
       "binding": "native.archkeel_typescript_collector:TEST_FEATURES",
-      "type": "text"
+      "type": {
+        "list": "text"
+      }
     }
   ]
 }

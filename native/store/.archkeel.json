@@ -13,13 +13,210 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, owner_table_rows, sha256_hex, versioned_owner.",
+      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, owner_table_rows, sha256_hex, versioned_owner, and validated reply/fact shapes.",
       "through": [
         "public.inside",
         "public.library_family",
         "public.owner_table_rows",
         "public.sha256_hex",
         "public.versioned_owner"
+      ],
+      "uses": [
+        {
+          "type": "CallData",
+          "members": []
+        },
+        {
+          "type": "CallFact",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "CollectionState",
+          "members": []
+        },
+        {
+          "type": "CommonData",
+          "members": []
+        },
+        {
+          "type": "ConstructData",
+          "members": []
+        },
+        {
+          "type": "ConstructFact",
+          "members": []
+        },
+        {
+          "type": "ConstructForm",
+          "members": []
+        },
+        {
+          "type": "Coverage",
+          "members": [
+            "files_parsed",
+            "files_read",
+            "full_scope",
+            "measures",
+            "scope_states",
+            "selected_files"
+          ]
+        },
+        {
+          "type": "DirectCall",
+          "members": []
+        },
+        {
+          "type": "EvidenceFacts",
+          "members": []
+        },
+        {
+          "type": "FactData",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "Fields",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "IntoSection",
+          "members": []
+        },
+        {
+          "type": "Kind",
+          "members": []
+        },
+        {
+          "type": "Named",
+          "members": []
+        },
+        {
+          "type": "NavigationTrust",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "NumericOperandData",
+          "members": []
+        },
+        {
+          "type": "Operation",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "ProtocolVersion",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
+          "type": "ReferenceData",
+          "members": []
+        },
+        {
+          "type": "ReferenceFact",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": [
+            "facts",
+            "protocol_version"
+          ]
+        },
+        {
+          "type": "ResolutionDimension",
+          "members": []
+        },
+        {
+          "type": "Section",
+          "members": [
+            "invariants",
+            "name"
+          ]
+        },
+        {
+          "type": "SelectorData",
+          "members": []
+        },
+        {
+          "type": "SelectorRole",
+          "members": []
+        },
+        {
+          "type": "Signal",
+          "members": []
+        },
+        {
+          "type": "SignalData",
+          "members": []
+        },
+        {
+          "type": "SignalFact",
+          "members": []
+        },
+        {
+          "type": "SourceRoleData",
+          "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "Use_vocab",
+          "members": []
+        },
+        {
+          "type": "Validation",
+          "members": []
+        },
+        {
+          "type": "WrittenCallTarget",
+          "members": []
+        }
       ],
       "decided_by": "agent"
     }
@@ -32,27 +229,105 @@
       "operations": [
         {
           "name": "ingest_reply",
-          "binding": "native.archkeel_store:ingest_reply"
+          "binding": "native.archkeel_store:ingest_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "payload",
+                "type": "bytes"
+              },
+              {
+                "name": "inflate_limit",
+                "type": "integer"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Ingested",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "ingest_typed",
-          "binding": "native.archkeel_store:ingest_typed"
+          "binding": "native.archkeel_store:ingest_typed",
+          "signature": {
+            "parameters": [
+              {
+                "name": "reply",
+                "type": "native-facts.Reply"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Ingested",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "sdk_libraries",
-          "binding": "native.archkeel_store:sdk_libraries"
+          "binding": "native.archkeel_store:sdk_libraries",
+          "signature": {
+            "parameters": [
+              {
+                "name": "key",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
         },
         {
           "name": "standard_library",
-          "binding": "native.archkeel_store:standard_library"
+          "binding": "native.archkeel_store:standard_library",
+          "signature": {
+            "parameters": [
+              {
+                "name": "key",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
         },
         {
           "name": "standard_library_at",
-          "binding": "native.archkeel_store:standard_library_at"
+          "binding": "native.archkeel_store:standard_library_at",
+          "signature": {
+            "parameters": [
+              {
+                "name": "key",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "list": "text"
+              }
+            }
+          }
         },
         {
           "name": "standard_library_everywhere",
-          "binding": "native.archkeel_store:standard_library_everywhere"
+          "binding": "native.archkeel_store:standard_library_everywhere",
+          "signature": {
+            "parameters": [
+              {
+                "name": "key",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
         }
       ]
     }
@@ -61,12 +336,69 @@
     {
       "kind": "opaque",
       "name": "Ingested",
-      "binding": "native.archkeel_store:Ingested"
+      "binding": "native.archkeel_store:Ingested",
+      "methods": [
+        {
+          "name": "reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ingested"
+              }
+            ],
+            "returns": "native-facts.Reply"
+          }
+        },
+        {
+          "name": "linked",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ingested"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "analysis_capabilities",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ingested"
+              }
+            ],
+            "returns": "native-facts.AnalysisCapabilities"
+          }
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "StoreFacts",
-      "binding": "native.archkeel_store:StoreFacts"
+      "binding": "native.archkeel_store:StoreFacts",
+      "methods": [
+        {
+          "name": "admit",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "StoreFacts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }

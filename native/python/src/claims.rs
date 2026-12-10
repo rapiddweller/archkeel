@@ -160,11 +160,10 @@ fn binding_matches(
 /// The pinned list of the key of the reply (`archkeel-python-analyzer@3.12`), or none when the
 /// key has no list.
 fn standard_library(key: &str) -> Option<HashSet<&'static str>> {
-    let names: HashSet<&'static str> = archkeel_facts::STANDARD_LIBRARY
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .filter_map(|(owner, name)| (owner == key).then_some(name))
-        .collect();
+    let names: HashSet<&'static str> =
+        archkeel_facts::owner_table_rows(archkeel_facts::STANDARD_LIBRARY)
+            .filter_map(|(owner, name)| (owner == key).then_some(name))
+            .collect();
     (!names.is_empty()).then_some(names)
 }
 

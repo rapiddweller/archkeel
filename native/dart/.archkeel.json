@@ -37,7 +37,65 @@
         "public.sha256_hex",
         "public.stable_id"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "DartRequest",
+          "members": []
+        },
+        {
+          "type": "ExceptionName",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "OperationAnchor",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": []
+        },
+        {
+          "type": "Version",
+          "members": []
+        }
+      ]
     },
     {
       "component": "native-pytext",
@@ -58,7 +116,29 @@
         "public.normpath",
         "public.within"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Entry",
+          "members": []
+        },
+        {
+          "type": "RootCheck",
+          "members": []
+        },
+        {
+          "type": "Snapshot",
+          "members": [
+            "check_root",
+            "is_file",
+            "is_link",
+            "listing",
+            "new",
+            "problems",
+            "read_walked"
+          ]
+        }
+      ]
     },
     {
       "component": "native-wire",
@@ -67,7 +147,25 @@
         "public.assemble",
         "public.decode_dart"
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Head",
+          "members": []
+        },
+        {
+          "type": "RecordWriter",
+          "members": []
+        },
+        {
+          "type": "SectionSink",
+          "members": []
+        },
+        {
+          "type": "Tail",
+          "members": []
+        }
+      ]
     }
   ],
   "decided_by": "architect",
@@ -78,119 +176,104 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_dart_collector:check"
+          "binding": "native.archkeel_dart_collector:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "decode",
-          "binding": "native.archkeel_dart_collector:decode"
+          "binding": "native.archkeel_dart_collector:decode",
+          "signature": {
+            "parameters": [
+              {
+                "name": "payload",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.DartRequest",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_dart_collector:typed_reply"
+          "binding": "native.archkeel_dart_collector:typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.DartRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.Reply",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "package_name",
-          "binding": "native.archkeel_dart_collector:package_name"
+          "binding": "native.archkeel_dart_collector:package_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "yaml",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "optional": "text"
+                },
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "provenance",
-          "binding": "native.archkeel_dart_collector:provenance"
+          "binding": "native.archkeel_dart_collector:provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "native-facts.Provenance"
+          }
         }
       ]
     }
   ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "Discovery",
-      "binding": "native.archkeel_dart_collector.discover:Discovery"
-    },
-    {
-      "kind": "opaque",
-      "name": "Problem",
-      "binding": "native.archkeel_dart_collector.discover:Problem"
-    },
-    {
-      "kind": "opaque",
-      "name": "Source",
-      "binding": "native.archkeel_dart_collector.discover:Source"
-    },
-    {
-      "kind": "opaque",
-      "name": "Survey",
-      "binding": "native.archkeel_dart_collector.import_survey:Survey"
-    },
-    {
-      "kind": "opaque",
-      "name": "DartParser",
-      "binding": "native.archkeel_dart_collector.parse:DartParser"
-    },
-    {
-      "kind": "opaque",
-      "name": "Pubspec",
-      "binding": "native.archkeel_dart_collector.pubspec:Pubspec"
-    },
-    {
-      "kind": "opaque",
-      "name": "SdkState",
-      "binding": "native.archkeel_dart_collector.pubspec:SdkState"
-    },
-    {
-      "kind": "opaque",
-      "name": "Sections",
-      "binding": "native.archkeel_dart_collector.records:Sections"
-    },
-    {
-      "kind": "opaque",
-      "name": "Combinator",
-      "binding": "native.archkeel_dart_collector.syntax:Combinator"
-    },
-    {
-      "kind": "opaque",
-      "name": "Concern",
-      "binding": "native.archkeel_dart_collector.syntax:Concern"
-    },
-    {
-      "kind": "opaque",
-      "name": "ConcernKind",
-      "binding": "native.archkeel_dart_collector.syntax:ConcernKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "Directive",
-      "binding": "native.archkeel_dart_collector.syntax:Directive"
-    },
-    {
-      "kind": "opaque",
-      "name": "DirectiveKind",
-      "binding": "native.archkeel_dart_collector.syntax:DirectiveKind"
-    },
-    {
-      "kind": "opaque",
-      "name": "Span",
-      "binding": "native.archkeel_dart_collector.syntax:Span"
-    },
-    {
-      "kind": "opaque",
-      "name": "Syntax",
-      "binding": "native.archkeel_dart_collector.syntax:Syntax"
-    }
-  ],
   "constants": [
-    {
-      "name": "PACKAGE_FILES",
-      "binding": "native.archkeel_dart_collector.discover:PACKAGE_FILES",
-      "type": "text"
-    },
-    {
-      "name": "MAX_DEPTH",
-      "binding": "native.archkeel_dart_collector.parse:MAX_DEPTH",
-      "type": "text"
-    },
     {
       "name": "TEST_FEATURES",
       "binding": "native.archkeel_dart_collector:TEST_FEATURES",
-      "type": "text"
+      "type": {
+        "list": "text"
+      }
     }
   ]
 }

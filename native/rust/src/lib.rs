@@ -49,8 +49,8 @@ mod test_scope;
 mod tokens;
 mod toml;
 mod tree;
-pub mod type_reach;
-pub mod type_reach_facts;
+mod type_reach;
+mod type_reach_facts;
 mod type_reach_written;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};

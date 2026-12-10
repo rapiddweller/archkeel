@@ -62,22 +62,21 @@ impl Capability {
     /// State what the profile needs to accept this kind.
     pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
         use Language::{Dart, Rust, TypeScript};
-        use RuleKind as Kind;
+        // Qualify RuleKind variants directly so rustc-facts preserves the crate-root facade.
         match (profile, kind) {
-            (Rust | Dart | TypeScript, Kind::ForbiddenConstruct) | (Dart, Kind::UnusedPublic) => {
-                RuleSupport::Refused
-            }
-            (Dart | TypeScript, Kind::ForbiddenDependency) => RuleSupport::WithoutTargetSymbol,
+            (Rust | Dart | TypeScript, RuleKind::ForbiddenConstruct)
+            | (Dart, RuleKind::UnusedPublic) => RuleSupport::Refused,
+            (Dart | TypeScript, RuleKind::ForbiddenDependency) => RuleSupport::WithoutTargetSymbol,
             (
                 Rust,
-                Kind::CompleteRequires
-                | Kind::InterfaceBoundary
-                | Kind::ForbiddenDependency
-                | Kind::SiblingIsolation
-                | Kind::NoComponentCycles
-                | Kind::UnusedPublic
-                | Kind::ExternalDependencyScope
-                | Kind::CompleteExternalScope,
+                RuleKind::CompleteRequires
+                | RuleKind::InterfaceBoundary
+                | RuleKind::ForbiddenDependency
+                | RuleKind::SiblingIsolation
+                | RuleKind::NoComponentCycles
+                | RuleKind::UnusedPublic
+                | RuleKind::ExternalDependencyScope
+                | RuleKind::CompleteExternalScope,
             ) => RuleSupport::CompilerFactsRequired,
             _ => RuleSupport::Decided,
         }

@@ -52,21 +52,23 @@ pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
 }
 
 fn by_kind(kind: RuleKind) -> Reads<'static> {
-    use RuleKind as K;
+    // Qualify RuleKind variants directly so rustc-facts preserves the crate-root facade.
     match kind {
-        K::RootLayout
-        | K::LayerOrder
-        | K::FileSize
-        | K::SignatureConformity
-        | K::CompleteAssignment => Reads::NoEdge,
-        K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
-        K::InterfaceBoundary => Reads::Interface,
-        K::ForbiddenDependency
-        | K::SiblingIsolation
-        | K::NoComponentCycles
-        | K::CompleteRequires
-        | K::ForbiddenConstruct
-        | K::UnusedPublic => Reads::Every,
+        RuleKind::RootLayout
+        | RuleKind::LayerOrder
+        | RuleKind::FileSize
+        | RuleKind::SignatureConformity
+        | RuleKind::CompleteAssignment => Reads::NoEdge,
+        RuleKind::ExternalDependencyScope | RuleKind::CompleteExternalScope => {
+            Reads::ExternalImports(None)
+        }
+        RuleKind::InterfaceBoundary => Reads::Interface,
+        RuleKind::ForbiddenDependency
+        | RuleKind::SiblingIsolation
+        | RuleKind::NoComponentCycles
+        | RuleKind::CompleteRequires
+        | RuleKind::ForbiddenConstruct
+        | RuleKind::UnusedPublic => Reads::Every,
     }
 }
 

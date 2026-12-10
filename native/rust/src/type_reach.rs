@@ -26,24 +26,24 @@ use std::path::Path;
 type VerifiedAnalysis = (Config, BTreeMap<String, String>);
 
 /// The binding that the scan expects of every unit of one configuration.
-pub struct Expected<'a> {
+pub(crate) struct Expected<'a> {
     /// The text of `rustc -vV` of the pinned toolchain.
-    pub rustc: &'a str,
+    pub(crate) rustc: &'a str,
     /// The SHA-256 of the driver source.
-    pub driver_sha256: &'a str,
+    pub(crate) driver_sha256: &'a str,
     /// The target triple of the build.
-    pub target_triple: &'a str,
+    pub(crate) target_triple: &'a str,
     /// The configuration of the facts.
-    pub config: &'a Config,
+    pub(crate) config: &'a Config,
     /// The SHA-256 of `Cargo.lock`.
-    pub cargo_lock_sha256: &'a str,
+    pub(crate) cargo_lock_sha256: &'a str,
     /// The units that `cargo check` reported: each needs one facts file `<unit>.jsonl`.
-    pub units: &'a [String],
+    pub(crate) units: &'a [String],
     /// The directory of each workspace member, relative to the scan root, with a closing slash. A facts file
     /// that lists a scanned source file under none of them read the code of a crate that is no member.
-    pub members: &'a [String],
+    pub(crate) members: &'a [String],
     /// Whether the scan excludes the written tests that own the generated registrations.
-    pub excludes_tests: bool,
+    pub(crate) excludes_tests: bool,
 }
 
 /// The schema numbers of the ordinary and test-excluding facts files.
@@ -210,7 +210,7 @@ fn verify(
 }
 
 /// The verified written facts and their host target, or the cause that prevents their use.
-pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
+pub(crate) type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 
 /// Verify compiler receipts against the source bytes read in this scan.
 pub(crate) fn announced(

@@ -56,25 +56,27 @@ impl ReadSet {
     };
 
     fn of_kind(kind: RuleKind) -> Self {
-        use RuleKind as K;
+        // Qualify RuleKind variants directly so rustc-facts preserves the crate-root facade.
         match kind {
-            K::RootLayout | K::CompleteAssignment => Self {
+            RuleKind::RootLayout | RuleKind::CompleteAssignment => Self {
                 layout: true,
                 ..Self::default()
             },
-            K::LayerOrder | K::FileSize | K::SignatureConformity => Self::default(),
-            K::ExternalDependencyScope
-            | K::CompleteExternalScope
-            | K::SiblingIsolation
-            | K::NoComponentCycles => Self {
+            RuleKind::LayerOrder | RuleKind::FileSize | RuleKind::SignatureConformity => {
+                Self::default()
+            }
+            RuleKind::ExternalDependencyScope
+            | RuleKind::CompleteExternalScope
+            | RuleKind::SiblingIsolation
+            | RuleKind::NoComponentCycles => Self {
                 edges: true,
                 ..Self::default()
             },
-            K::ForbiddenDependency
-            | K::CompleteRequires
-            | K::InterfaceBoundary
-            | K::ForbiddenConstruct
-            | K::UnusedPublic => Self::BOTH,
+            RuleKind::ForbiddenDependency
+            | RuleKind::CompleteRequires
+            | RuleKind::InterfaceBoundary
+            | RuleKind::ForbiddenConstruct
+            | RuleKind::UnusedPublic => Self::BOTH,
         }
     }
 

@@ -17,11 +17,33 @@
       "operations": [
         {
           "name": "check_tree",
-          "binding": "native.archkeel_build_support:check_tree"
+          "binding": "native.archkeel_build_support:check_tree",
+          "signature": {
+            "parameters": [
+              {
+                "name": "native",
+                "type": "text"
+              },
+              {
+                "name": "built",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
         },
         {
           "name": "emit",
-          "binding": "native.archkeel_build_support:emit"
+          "binding": "native.archkeel_build_support:emit",
+          "signature": {
+            "parameters": [],
+            "returns": "unit"
+          }
         }
       ]
     }

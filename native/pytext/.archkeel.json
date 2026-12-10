@@ -17,15 +17,44 @@
       "operations": [
         {
           "name": "line_count",
-          "binding": "native.archkeel_pytext:line_count"
+          "binding": "native.archkeel_pytext:line_count",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "text"
+              }
+            ],
+            "returns": "integer"
+          }
         },
         {
           "name": "rstrip",
-          "binding": "native.archkeel_pytext:rstrip"
+          "binding": "native.archkeel_pytext:rstrip",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "text"
+              }
+            ],
+            "returns": "text"
+          }
         },
         {
           "name": "splitlines",
-          "binding": "native.archkeel_pytext:splitlines"
+          "binding": "native.archkeel_pytext:splitlines",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
         }
       ]
     }
