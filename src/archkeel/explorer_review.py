@@ -10,16 +10,9 @@ import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
-from .explorer_finding import _dict_list, _is_sha256_text, _str_list
+from .explorer_finding import _is_sha256_text, _str_list
 from .explorer_map_relations import _collect_grants, _collect_planned
-from .explorer_records import (
-    _artifact,
-    _component_catalog,
-    _declared_docs,
-    _element_owners,
-    _owned_elements,
-    _site_locations,
-)
+from .explorer_records import _artifact, _component_catalog, _declared_docs
 from .explorer_review_budget import (
     AccessConformanceIndex,
     build_access_conformance_index,
@@ -30,6 +23,7 @@ from .explorer_review_budget import (
     match_indexed_findings,
     project_conformance_site,
 )
+from .explorer_review_sites import _collect_sites
 from .explorer_source import Row
 from .explorer_store import SnapshotIdentity
 from .explorer_verdict import (
@@ -41,7 +35,6 @@ from .explorer_verdict import (
 )
 from .explorer_verification import _scoped_gaps
 
-_SITE_KINDS = ("import_site", "inferred_receiver", "call", "source_call")
 _MISSING = {
     "target": (
         "Target snapshot holds declared contract intent without a source scan or verification "
@@ -151,199 +144,6 @@ def _review_identity(
         "stored_integrity_reason": _INTEGRITY_NOTE,
     }
     return identity, freshness, live_docs
-
-
-def _endpoint_clauses(
-    c_owned: set[str],
-    p_owned: set[str],
-    k_owned: set[str],
-    direction: str,
-    scope_only: bool,
-    allow_null_target: bool = False,
-) -> tuple[list[str], list[object]]:
-    in_json = "IN (SELECT value FROM json_each(?))"
-    null_tgt = " OR (target IS NULL AND kind IN ('call','source_call','inferred_receiver'))"
-    tgt = f"(target {in_json}{null_tgt})" if allow_null_target else f"target {in_json}"
-    clauses, qp = list[str](), list[object]()
-    if c_owned and p_owned:
-        clauses.extend((f"source {in_json}", tgt))
-        qp.extend((json.dumps(sorted(c_owned)), json.dumps(sorted(p_owned))))
-    elif c_owned or p_owned or k_owned:
-        seed = json.dumps(sorted(c_owned or p_owned or k_owned))
-        if c_owned or (k_owned and direction == "out"):
-            clauses, qp = [f"source {in_json}"], [seed]
-        elif p_owned or (k_owned and direction == "in"):
-            clauses, qp = [tgt], [seed]
-        elif scope_only:
-            clauses, qp = [f"source {in_json}", f"target {in_json}"], [seed, seed]
-        else:
-            clauses, qp = [f"(source {in_json} OR {tgt})"], [seed, seed]
-    return clauses, qp
-
-
-def _site_rows(
-    db: sqlite3.Connection,
-    c_owned: set[str],
-    p_owned: set[str],
-    k_owned: set[str],
-    direction: str,
-    scope_only: bool,
-) -> list[tuple[str, str | None, str | None, str, str]]:
-    ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
-    where = " AND ".join([f"kind IN ({','.join('?' * len(_SITE_KINDS))})", *ep_clauses])
-    rows = db.execute(
-        f"SELECT id,source,target,kind,body FROM relation WHERE {where} ORDER BY id",
-        [*_SITE_KINDS, *ep_qp],
-    ).fetchall()
-    if rows:
-        return rows
-    imp_ep, imp_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, False)
-    imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *imp_ep])
-    return db.execute(
-        f"SELECT id,source,target,kind,body FROM relation WHERE {imp_where} ORDER BY id", imp_qp
-    ).fetchall()
-
-
-def _definition_modules(db: sqlite3.Connection, def_ids: set[str]) -> dict[str, str]:
-    if not def_ids:
-        return {}
-    rows = db.execute(
-        "WITH RECURSIVE climb(origin,id,parent,kind,name) AS ("
-        "SELECT id,id,parent,kind,name FROM element "
-        "WHERE id IN (SELECT value FROM json_each(?)) UNION "
-        "SELECT climb.origin,element.id,element.parent,element.kind,element.name "
-        "FROM climb JOIN element ON element.id=climb.parent WHERE climb.kind!='module'"
-        ") SELECT origin,name FROM climb WHERE kind='module'",
-        (json.dumps(sorted(def_ids)),),
-    ).fetchall()
-    return {str(origin): str(name) for origin, name in rows}
-
-
-def _resolve_target_mod(
-    dst: str | None, body: Row, def_mods: Mapping[str, str], mod_names: list[str]
-) -> object:
-    if isinstance(tmod := body.get("target_module"), str) and tmod:
-        return tmod.removeprefix("module:")
-    for ep in (dst, body.get("target_owner")):
-        if isinstance(ep, str) and ep.startswith("definition:") and ep in def_mods:
-            return def_mods[ep]
-    if isinstance(dst, str) and dst.startswith("module:"):
-        return dst.removeprefix("module:")
-    if isinstance(owner := body.get("target_owner"), str) and not owner.startswith("definition:"):
-        return owner.removeprefix("module:")
-    if targets := _str_list(body.get("targets")):
-        t0 = targets[0]
-        if hit := next((m for m in mod_names if t0 == m or t0.startswith(m + ".")), None):
-            return hit
-    return body.get("target_name")
-
-
-def _collect_sites(
-    db: sqlite3.Connection,
-    comp_names: Mapping[str, str],
-    comp_ids_by_name: Mapping[str, list[str]],
-    consumer: str,
-    provider: str,
-    component: str,
-    direction: str,
-    scope_only: bool,
-) -> tuple[list[Row], set[str]]:
-    c_owned, p_owned, k_owned = (
-        _owned_elements(db, comp_ids_by_name.get(n, []) if n else [])
-        for n in (consumer, provider, component)
-    )
-    if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
-        return [], set()
-    rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
-    mod_rows = db.execute("SELECT id,name FROM element WHERE kind='module'").fetchall()
-    elem_ids = {ep for _, s, t, _, _ in rows for ep in (s, t) if isinstance(ep, str)} | {
-        str(mid) for mid, _ in mod_rows
-    }
-    owners = _element_owners(db, elem_ids, comp_names)
-    mod_comps = {str(name): owners[str(mid)] for mid, name in mod_rows if str(mid) in owners}
-    mod_names = sorted(mod_comps, key=len, reverse=True)
-    bodies = [(rid, src, dst, rkind, json.loads(raw)) for rid, src, dst, rkind, raw in rows]
-    def_mods = _definition_modules(
-        db,
-        {
-            ep
-            for _, _, dst, _, body in bodies
-            for ep in (dst, body.get("target_owner"))
-            if isinstance(ep, str) and ep.startswith("definition:")
-        },
-    )
-    sites, owned_modules = list[Row](), set[str]()
-    for rid, src, dst, rkind, body in bodies:
-        src_mod = body.get("source_module") or body.get("source_name")
-        dst_mod = _resolve_target_mod(dst, body, def_mods, mod_names)
-        src_comp = owners.get(src) if src else None
-        dst_comp = (
-            owners.get(dst)
-            if dst
-            else (mod_comps.get(dst_mod) if isinstance(dst_mod, str) else None)
-        )
-        if (consumer and src_comp != consumer) or (provider and dst_comp != provider):
-            continue
-        if (direction == "in" and component and dst_comp != component) or (
-            direction == "out" and component and src_comp != component
-        ):
-            continue
-        if scope_only and component and (src_comp != component or dst_comp != component):
-            continue
-        if isinstance(src_mod, str):
-            owned_modules.add(src_mod)
-        targets = _str_list(body.get("targets"))
-        tname = body.get("target_name") or (targets[0] if targets else None)
-        symbol = body.get("symbol")
-        if not symbol and isinstance(tname, str):
-            if isinstance(dst_mod, str) and dst_mod and tname.startswith(dst_mod + "."):
-                symbol = tname[len(dst_mod) + 1 :]
-            elif "." in tname:
-                symbol = tname.rsplit(".", 1)[-1]
-        symbol = symbol or body.get("expression")
-        binding = (
-            f"{dst_mod}:{symbol}"
-            if isinstance(dst_mod, str) and dst_mod and isinstance(symbol, str) and symbol
-            else body.get("target_name") or dst_mod or body.get("expression") or ""
-        )
-        ev_ids = _str_list(body.get("evidence_ids")) or [
-            str(loc["evidence_id"])
-            for loc in _dict_list(body.get("evidence"))
-            if isinstance(loc.get("evidence_id"), str)
-        ]
-        sites.append(
-            dict(
-                relation_id=str(rid),
-                fact_id=body.get("fact_id"),
-                kind=str(rkind),
-                source_component=src_comp,
-                target_component=dst_comp,
-                source_module=src_mod,
-                target_module=dst_mod,
-                symbol=symbol,
-                binding=binding,
-                origin=body.get("provenance") or "observed",
-                resolution=body.get("resolution") or "unknown",
-                reason=body.get("reason"),
-                evidence_id=ev_ids[0] if ev_ids else None,
-                evidence_ids=ev_ids,
-                locations=_site_locations(body.get("evidence")),
-            )
-        )
-    sites.sort(key=_site_sort_key)
-    return sites, owned_modules
-
-
-def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:
-    locs = site["locations"]
-    f = locs[0] if isinstance(locs, list) and locs and isinstance(locs[0], dict) else {}
-    return (
-        str(f.get("path") or ""),
-        int(f.get("line") or 0),
-        int(f.get("column") or 0),
-        str(site["binding"]),
-        str(site["relation_id"]),
-    )
 
 
 def _classify_sites(

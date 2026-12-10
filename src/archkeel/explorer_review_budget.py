@@ -241,9 +241,8 @@ def project_conformance_site(
 
 
 AccessConformanceIndex = tuple[
-    dict[str, list[Row]],
-    dict[tuple[str, str], list[Row]],
     dict[tuple[str, str, str], list[Row]],
+    dict[tuple[str, str], list[Row]],
 ]
 
 
@@ -283,37 +282,37 @@ def load_access_conformance(
 
 
 def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:
-    """Index Core-published `access_conformance` rows by fact, evidence, and binding."""
-    by_fact: dict[str, list[Row]] = {}
+    """Index Core-published `access_conformance` rows by scoped fact and evidence IDs."""
+    by_fact: dict[tuple[str, str, str], list[Row]] = {}
     by_evidence: dict[tuple[str, str], list[Row]] = {}
-    by_binding: dict[tuple[str, str, str], list[Row]] = {}
     for row in rows:
         src = str(row.get("source_component") or "")
         dst = str(row.get("target_component") or "")
         if isinstance(fid := row.get("fact_id"), str) and fid:
-            by_fact.setdefault(fid, []).append(row)
+            by_fact.setdefault((src, dst, fid), []).append(row)
+            continue
         for eid in _str_list(row.get("evidence")):
             by_evidence.setdefault((eid, src), []).append(row)
-        if isinstance(obs := row.get("observed_binding"), str) and obs:
-            by_binding.setdefault((src, dst, obs), []).append(row)
-    return by_fact, by_evidence, by_binding
+    return by_fact, by_evidence
 
 
 def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | None:
     """Return Core's authoritative conformance row for `site` (`undecided` beats `covered`)."""
-    by_fact, by_evidence, by_binding = index
+    by_fact, by_evidence = index
     src = str(site.get("source_component") or "")
     dst = str(site.get("target_component") or "")
     matches: list[Row] = []
     if isinstance(fid := site.get("fact_id"), str) and fid:
-        matches.extend(by_fact.get(fid, ()))
+        matches.extend(by_fact.get((src, dst, fid), ()))
     for eid in _str_list(site.get("evidence_ids")):
         for row in by_evidence.get((eid, src), ()):
             r_dst = str(row.get("target_component") or "")
-            if not r_dst or r_dst == dst:
-                matches.append(row)
-    if not matches and isinstance(binding := site.get("binding"), str) and binding:
-        matches.extend(by_binding.get((src, dst, binding), ()))
+            if row.get("verdict") == "undecided":
+                if not r_dst or r_dst == dst:
+                    matches.append(row)
+            elif r_dst == dst and (binding := site.get("binding")):
+                if row.get("observed_binding") == binding:
+                    matches.append(row)
     if not matches:
         return None
     for row in matches:
