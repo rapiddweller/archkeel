@@ -68,9 +68,6 @@ fn symbol_ids(reply: &Reply) -> Vec<String> {
 fn a_scan_that_asks_without_the_switch_states_the_cause_and_no_symbol() {
     assert!(!allowed(), "run this test without {ALLOW_TYPESCRIPT}");
     let root = crate::tests::repository("H-typescript-checkout");
-    let baseline =
-        crate::tests::scan(&crate::tests::identity(root.to_str().unwrap()), 1 << 26).unwrap();
-    let baseline_ids = symbol_ids(baseline.reply.reply());
     let mut config = std::fs::read_to_string(root.join("archkeel.toml")).unwrap();
     config.push_str("typescript_declarations = true\n");
     std::fs::write(root.join("archkeel.toml"), config).unwrap();
@@ -78,7 +75,7 @@ fn a_scan_that_asks_without_the_switch_states_the_cause_and_no_symbol() {
     let text = root.to_str().unwrap();
     let scanned = crate::tests::scan(&crate::tests::identity(text), 1 << 26).unwrap();
     let facts = &scanned.reply.reply().facts;
-    assert_eq!(symbol_ids(scanned.reply.reply()), baseline_ids);
+    assert!(symbol_ids(scanned.reply.reply()).is_empty());
     // A coverage gap is a window: the provider cause never becomes one (AD-3420).
     assert!(facts.coverage.gaps.is_empty(), "{:?}", facts.coverage.gaps);
     let premise = facts.scope_premise.clone().unwrap_or_default();

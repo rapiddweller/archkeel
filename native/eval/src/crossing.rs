@@ -77,7 +77,11 @@ pub(crate) fn published_path(
 }
 
 pub(crate) fn has_grants(source: &Component) -> bool {
-    source.requires().iter().flatten().next().is_some()
+    source
+        .requires()
+        .iter()
+        .flatten()
+        .any(|entry| entry.effective_selectors().next().is_some() || !entry.uses().is_empty())
 }
 
 /// Whether a requirement covers a known import or a possible edge without a proven symbol.
@@ -93,11 +97,8 @@ pub(crate) fn grant_covers(
         .flatten()
         .filter(|entry| entry.component() == target.label())
     {
-        let mut ports = entry.effective_selectors().peekable();
-        if ports.peek().is_none() {
-            return Some(true);
-        }
-        for port in ports {
+        // An entry with no effective selectors grants nothing; never treat empty as unrestricted.
+        for port in entry.effective_selectors() {
             match assess(port) {
                 Some(true) => return Some(true),
                 Some(false) => {}
@@ -152,4 +153,51 @@ pub(crate) fn permits_written(
                 port_matches(port, module, Some(published), true)
             }) == Some(true)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use archkeel_contract::testing::{node, tree};
+    use serde_json::json;
+
+    #[test]
+    fn empty_grant_selectors_permit_nothing() {
+        // Direct core-contract v2 form with empty `through` and `type_bindings` must not grant.
+        let mut caller_node = node("caller");
+        caller_node["requires"] = json!([{
+            "component": "provider",
+            "rationale": "Empty selector negative control.",
+            "through": []
+        }]);
+        let mut provider_node = node("provider");
+        provider_node["modules"] = json!(["app.provider"]);
+        let built = tree(&[
+            ("", node("sys")),
+            ("app/caller", caller_node),
+            ("app/provider", provider_node),
+        ])
+        .expect("tree");
+        let contract = built.comparison();
+        let caller = contract
+            .components()
+            .iter()
+            .find(|c| c.label().as_text() == "caller")
+            .expect("caller");
+        let provider = contract
+            .components()
+            .iter()
+            .find(|c| c.label().as_text() == "provider")
+            .expect("provider");
+        assert!(!has_grants(caller));
+        assert_eq!(grant_covers(caller, provider, |_| Some(true)), Some(false));
+        assert!(!permits_written(
+            caller,
+            provider,
+            "app.provider",
+            Some("fn_a"),
+            false,
+            true,
+        ));
+    }
 }

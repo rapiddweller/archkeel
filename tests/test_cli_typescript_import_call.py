@@ -194,7 +194,8 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
     root = project(tmp_path, plant, rules)
     symbols = any(":" in entry for entry in public)
     if symbols:
-        # A symbol-level public entry is a grant through an operation; TypeScript has no such door.
+        # TypeScript accepts symbol-level through ports; unbound type imports still stay UNKNOWN
+        # on BOUNDARY and REQUIRES while NO-TYPE fails on the type-checking edge.
         provided = operations(public, reads_public=True)
         (root / "src/b/.archkeel.json").write_text(
             json.dumps(node("b", provides=provides(provided)))
@@ -206,18 +207,17 @@ def test_a_type_import_without_a_name_proves_no_use_of_a_public_entry(
         commit_tree(root)
     done = command(release_core, root, "--json")
     result = json.loads(done.stdout)
-    if symbols:
-        assert done.returncode == 2 and result["outcome"] == "command_refused"
-        assert "symbol-level through port" in result["refusal"]["message"]
-        assert "frame" not in result
-        return
     assert "refusal" not in result, result
     assert result["frame"]["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
     assert result["frame"]["rules"]["NO-RUNTIME"][1] == "PASS"
     assert result["frame"]["rules"]["NO-TYPE"][1] == "FAIL"
+    assert result["frame"]["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    if symbols:
+        assert result["frame"]["rules"]["REQUIRES"][1] == "UNKNOWN"
     seen = json.dumps(result["frame"]["unsupported"])
+    ordered_public = sorted(public)
     for entry in unknown:
         assert (
-            f"interface.usage_unknown:.archkeel.json/components/2/public/{public.index(entry)}:{entry}"
+            f"interface.usage_unknown:.archkeel.json/components/2/public/{ordered_public.index(entry)}:{entry}"
             in seen
         ), seen

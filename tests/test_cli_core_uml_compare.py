@@ -237,11 +237,6 @@ def test_the_uml_row_is_the_release_row_or_stricter(
     files, uml, _, _, expected = PLANTS[name]
     done = command(release_core, project(tmp_path, files, uml), "--json")
     result = json.loads(done.stdout)
-    if name == "class-entity":
-        assert done.returncode == 2 and result["outcome"] == "command_refused"
-        assert "symbol-level UML target" in result["refusal"]["message"]
-        assert "frame" not in result
-        return
     assert "refusal" not in result, result
     row = uml_row(result["frame"])
     assert result["frame"]["rules"][row] == ["uml_target", expected], result["frame"]["explained"]

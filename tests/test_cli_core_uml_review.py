@@ -384,15 +384,6 @@ def test_the_review_forms_give_the_release_row_or_a_stricter_or_ruled_row(
         monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     done = command(release_core, project(tmp_path, plant), "--json", timeout=900)
     result = json.loads(done.stdout)
-    if name in {
-        "b1-interface-source",
-        "b1-class-endpoints",
-        "b1-class-endpoints-missing-edge",
-        "b1-function-endpoints",
-    }:
-        assert done.returncode == 2 and "frame" not in result
-        assert "symbol-level UML target" in result["refusal"]["message"]
-        return
     assert "refusal" not in result, result
     frame = result["frame"]
     row = uml_row(frame)

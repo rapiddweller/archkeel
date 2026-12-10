@@ -227,11 +227,20 @@ def test_the_module_that_hands_the_callable_over_is_judged_by_the_rules(
     assert _verdict(release_core, denied)["frame"]["rules"]["REQ"][1] == "FAIL"
     granted = _handover_tree(tmp_path / "granted", HANDOVERS["written-import"], True)
     assert _verdict(release_core, granted)["status"] == "PASS"
-    # CE3 / SM15: declaring Store `opaque` while a consumer holds a grant MUST NOT PASS.
+    # CE3 / SM15: declaring Store `opaque` with `through: []` and no `uses` permits zero types,
+    # so the consumer's import of `Store` fails `complete_requires` (never PASS).
     opaque = _handover_tree(
         tmp_path / "opaque", HANDOVERS["written-import"], True, opaque_store=True
     )
-    assert _verdict(release_core, opaque)["status"] == "UNKNOWN"
+    opaque_envelope = _verdict(release_core, opaque)
+    assert opaque_envelope["status"] == "FAIL", opaque_envelope
+    assert opaque_envelope["frame"]["rules"]["REQ"] == ["complete_requires", "FAIL"]
+    assert any(
+        row["source"] == "app.main"
+        and row["target"] == "app.service"
+        and row["cause"] == "undeclared component dependency"
+        for row in opaque_envelope["frame"]["details"]["REQ"]
+    ), opaque_envelope["frame"]["details"]["REQ"]
 
 
 @pytest.mark.parametrize("name", sorted(set(HANDOVERS) - {"written-import"}))

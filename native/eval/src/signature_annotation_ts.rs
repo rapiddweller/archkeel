@@ -6,7 +6,7 @@
 
 use archkeel_contract::DeclaredType;
 
-use crate::signature_annotation::{all, builtin, split_balanced, wrapped_by, Compared, Delims};
+use crate::annotation_core::{all, builtin, split_balanced, wrapped_by, Compared, Delims};
 
 #[derive(Debug, PartialEq, Eq)]
 enum TsType {

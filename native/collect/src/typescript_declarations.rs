@@ -58,7 +58,12 @@ pub(crate) struct Ask {
 
 /// Run the provider once for this source identity and add its facts to the reply, or add the gap
 /// that names why it did not run.
+///
+/// AD-3420: when `typescript_declarations = true` opts into the compiler provider, declaration
+/// facts have one authority, so pre-populated syntactic Tree-sitter symbols are cleared first
+/// and never leak alongside or fall back when the provider is disabled or missing.
 pub(crate) fn augment(reply: &mut Reply, root: &Path, ask: &Ask) {
+    clear_symbols(reply);
     let document = if allowed() {
         run(root, ask)
     } else {
@@ -73,6 +78,18 @@ pub(crate) fn augment(reply: &mut Reply, root: &Path, ask: &Ask) {
             );
         }
     }
+}
+
+fn clear_symbols(reply: &mut Reply) {
+    reply
+        .facts
+        .sections
+        .retain(|section| !matches!(section, Section::Symbols(_)));
+    reply
+        .facts
+        .capabilities
+        .sections
+        .retain(|section| *section != SectionName::Symbols);
 }
 
 /// State what the provider could not give, as part of the premise of the scan. A coverage gap is a
@@ -329,7 +346,7 @@ fn publish(reply: &mut Reply, mut records: Vec<Record<SymbolFact>>, evidence: Ve
         .iter_mut()
         .find(|section| matches!(section, Section::Symbols(_)))
     {
-        Some(Section::Symbols(rows)) => rows.extend(records),
+        Some(Section::Symbols(rows)) => *rows = records,
         _ => reply.facts.sections.push(Section::Symbols(records)),
     }
     if !reply

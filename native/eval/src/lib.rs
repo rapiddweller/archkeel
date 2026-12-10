@@ -66,6 +66,7 @@
 
 #![deny(unreachable_pub)]
 
+mod annotation_core;
 mod assignment;
 mod builtin;
 #[cfg(test)]
