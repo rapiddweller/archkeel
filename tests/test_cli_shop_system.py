@@ -131,12 +131,32 @@ def test_without_the_type_only_import_the_requires_row_is_decided(release_core: 
     rows = _rows(frame)
     reasons = [h["reason"] for h in frame["rule_holds"]["REQUIRES-COMPLETE"]]
     assert not any("left 1 imports undecided" in r for r in reasons), reasons
-    # Multi-part Python grant.uses declarations lack member-access evidence in the joined graph,
-    # so honest UNKNOWN remains instead of assuming PASS when member permissions are declared.
-    hold = "collector states no member-access evidence for grant.uses"
+    # Multi-part Python now carries joined symbol and member-access evidence: removing TYPE_ONLY
+    # clears the import hold and stale no-evidence hold, leaving honest UNKNOWN because
+    # `describe_connection(connection: Connection)` and cross-part calls have unproven receivers.
+    assert not any("collector states no member-access evidence" in r for r in reasons), reasons
+    hold = "unresolved member reference cannot verify grant.uses"
     assert any(hold in r for r in reasons), reasons
     assert rows["REQUIRES-COMPLETE"] == "UNKNOWN"
     assert set(_held(rows)) == set(CONSTRUCTS) | {"REQUIRES-COMPLETE"} | set(WINDOW)
+
+
+def test_omitting_a_used_member_from_shop_app_grant_fails_requires(release_core: Path) -> None:
+    """Negative control: multi-part member evidence catches undeclared Order.total use as FAIL."""
+    app_node = SHOP / "shop/app/.archkeel.json"
+    old_text = app_node.read_text(encoding="utf-8")
+    new_text = old_text.replace('"members": [\n            "total"\n          ]', '"members": []')
+    assert new_text != old_text
+    planted = _plant(
+        release_core, {"path": "shop/app/.archkeel.json", "old": old_text, "new": new_text}
+    )
+    frame = planted["frame"]
+    assert _rows(frame)["REQUIRES-COMPLETE"] == "FAIL"
+    assert any(
+        finding["source"] == "shop.app.orders"
+        and finding["target"] == "shop.model.entities:uses:Order.total"
+        for finding in frame["details"]["REQUIRES-COMPLETE"]
+    ), frame["details"]["REQUIRES-COMPLETE"]
 
 
 def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(

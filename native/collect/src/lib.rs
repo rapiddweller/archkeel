@@ -246,6 +246,11 @@ impl LanguagePrepared {
         self.producer.bind(requirements);
     }
 
+    /// Forward contract `scan.exclude` paths to the collector producer without changing request schema.
+    pub fn set_excluded(&mut self, excluded: Vec<String>) {
+        self.producer.set_excluded(excluded);
+    }
+
     /// Read the language of validated collector facts.
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
         language(reply.reply().facts.profile)

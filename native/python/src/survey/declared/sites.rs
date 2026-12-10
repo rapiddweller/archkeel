@@ -13,17 +13,23 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, ReferenceData};
-use archkeel_facts::envelope::{DirectCall, Target};
-use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::envelope::DirectCall;
 use archkeel_facts::{
-    ids::{EvidenceId, FactId, ModuleName},
-    nested::{Construction, ResultBinding},
+    ids::{FactId, ModuleName},
+    nested::Construction,
     nullable::Nullable,
-    vocab::{Area, EvidenceClass, ReferenceContext, Status, Use},
-    CallFact, FactData, ImportFact, Record, ReferenceFact, SymbolFact,
+    vocab::{ReferenceContext, Status, Use},
+    CallFact, Record, ReferenceFact,
 };
 use ruff_python_ast::{Expr, ExprCall, ExprName};
-use ruff_text_size::{Ranged, TextSize};
+use ruff_text_size::Ranged;
+
+#[path = "member_index.rs"]
+mod member_index;
+#[path = "member_scope.rs"]
+mod member_scope;
+#[path = "member_sites.rs"]
+mod member_sites;
 
 use super::found::{Found, Source};
 use super::reader::Reader;
@@ -31,130 +37,11 @@ use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-
-/// What a name of the module body is, for a site.
-pub(crate) struct Sym {
-    pub class: bool,
-    pub function: bool,
-    direct_function: Option<FactId>,
-}
-
-/// True for a record whose name is the module and one part: a class, function or value of the
-/// module body.
-fn top_level(record: &Record<SymbolFact>) -> bool {
-    let fields = record.data.fields();
-    let (Some(name), Some(Some(module))) = (fields.qualified_name, fields.module) else {
-        return false;
-    };
-    name.strip_prefix(module)
-        .and_then(|rest| rest.strip_prefix('.'))
-        .is_some_and(|rest| !rest.contains('.'))
-}
-
-/// The symbols of every module by qualified name, and the plain imports that bring one.
-pub(crate) struct Context {
-    pub symbols: HashMap<String, Sym>,
-    /// For each importing module: the name that a plain import binds to the qualified name.
-    imports: HashMap<String, HashMap<String, (String, Option<FactId>)>>,
-}
-
-impl Context {
-    /// The module-level symbols of `found` and the sole plain imports of `records`
-    /// (`sole` and `ambiguous` are the sets of the survey).
-    pub(crate) fn collect(
-        found: &[Found<'_>],
-        records: &[Record<ImportFact>],
-        (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
-        (targets, written): (&[Target], &HashSet<String>),
-    ) -> Self {
-        let mut symbols = HashMap::new();
-        for module in found {
-            for record in module.records.iter().filter(|record| top_level(record)) {
-                let name = record.data.fields().qualified_name.unwrap_or_default();
-                let (class, function, direct_function) = match &record.data {
-                    SymbolFact::Class(_) => (true, false, None),
-                    SymbolFact::Function(data) => (
-                        false,
-                        true,
-                        (data.source_binding_unique == Some(true)
-                            && !written.contains(data.module.as_str()))
-                        .then(|| record.id.clone()),
-                    ),
-                    _ => (false, false, None),
-                };
-                let sym = Sym {
-                    class,
-                    function,
-                    direct_function,
-                };
-                symbols.insert(name.to_owned(), sym);
-            }
-        }
-        let mut imports = HashMap::<String, HashMap<String, _>>::new();
-        let local: HashMap<_, _> = targets
-            .iter()
-            .filter_map(|target| match target {
-                Target::Local {
-                    import_id, module, ..
-                } => Some((import_id, module)),
-                _ => None,
-            })
-            .collect();
-        for record in records {
-            let data = record.data.data();
-            let id = record.id.as_str();
-            let (Some(symbol), Some(binding)) = (&data.symbol, &data.binding) else {
-                continue;
-            };
-            if !sole.contains(id) || ambiguous.contains(id) || data.under_type_checking {
-                continue;
-            }
-            imports
-                .entry(data.source_module.as_str().to_owned())
-                .or_default()
-                .insert(
-                    binding.clone(),
-                    (
-                        format!("{}.{symbol}", data.target_module.as_str()),
-                        direct_import(record, &local),
-                    ),
-                );
-        }
-        Context { symbols, imports }
-    }
-
-    /// The qualified name and the symbol that `name` means in `module`, unless `hidden` has it.
-    fn resolve(
-        &self,
-        name: &str,
-        module: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<(String, &Sym)> {
-        if hidden.contains(name) {
-            return None;
-        }
-        let own = format!("{module}.{name}");
-        if let Some(sym) = self.symbols.get(&own) {
-            return Some((own, sym));
-        }
-        let (target, _) = self.imports.get(module)?.get(name)?;
-        Some((target.clone(), self.symbols.get(target)?))
-    }
-}
-
-fn direct_import(
-    original: &Record<ImportFact>,
-    local: &HashMap<&FactId, &ModuleName>,
-) -> Option<FactId> {
-    let ImportFact::Import(data) = &original.data else {
-        return None;
-    };
-    (data.module_level_import
-        && data.symbols_known
-        && data.source_binding_unique == Some(true)
-        && local.get(&original.id) == Some(&&data.target_module))
-    .then(|| original.id.clone())
-}
+pub(crate) use member_index::Sym;
+use member_index::{is_unshadowed_non_local_call, result_binding};
+pub(crate) use member_scope::Context;
+use member_scope::{record, AttributeUses, LocalBindings};
+use member_sites::{build_attribute_reference, MemberResolver};
 
 pub(crate) struct Sites {
     pub calls: Vec<Record<CallFact>>,
@@ -183,15 +70,33 @@ pub(crate) fn site_records(
         let params = scope::parameters(source.node);
         let mut hidden = Bound::of(&source.node.body).names();
         hidden.extend(params.iter().cloned());
+        let attr_uses = AttributeUses::of(source.node);
+        let local_bindings = LocalBindings::of(source.node, &params, source.class_names.is_some());
+        let mut annotation_hidden = source.class_names.clone().unwrap_or_default();
+        annotation_hidden.extend(scope::type_names(source.node));
         let reading = Reading {
             context,
             module: &module.name,
             source,
             hidden: &hidden,
+            annotation_hidden: &annotation_hidden,
+            local_bindings: &local_bindings,
+            attr_uses: &attr_uses,
         };
         let uses = Uses::of(source.node);
         let stored = scope::stored(source.node, &reader, &params);
         for (call, dead) in &uses.calls {
+            let has_local = matches!(&*call.func, Expr::Name(name) if reading.lookup(name.id.as_str(), reading.hidden).is_some());
+            if is_unshadowed_non_local_call(
+                (call, *dead),
+                (reading.module, reading.hidden),
+                binders,
+                &context.members,
+                &context.imports,
+                has_local,
+            ) {
+                continue;
+            }
             let record = call_record(&mut reader, &reading, (call, *dead), &stored);
             if *dead {
                 dead_sites.extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
@@ -205,6 +110,15 @@ pub(crate) fn site_records(
         }
         for (name, _) in uses.names.iter().filter(|(_, dead)| !dead) {
             references.extend(reference(&mut reader, &reading, name));
+        }
+        for (attr, _) in attr_uses.attributes.iter().filter(|(_, dead)| !dead) {
+            references.push(build_attribute_reference(
+                &mut reader,
+                &reading.member_resolver(),
+                (reading.source.id.as_str(), reading.source.qualname.as_str()),
+                reading.scope(),
+                attr,
+            ));
         }
         references.extend(annotations(&mut reader, &reading));
     }
@@ -222,9 +136,28 @@ struct Reading<'a> {
     module: &'a str,
     source: &'a Source<'a>,
     hidden: &'a HashSet<String>,
+    annotation_hidden: &'a HashSet<String>,
+    local_bindings: &'a LocalBindings<'a>,
+    attr_uses: &'a AttributeUses<'a>,
 }
 
 impl Reading<'_> {
+    fn member_resolver(&self) -> MemberResolver<'_> {
+        let enclosing_class = self
+            .source
+            .class_names
+            .as_ref()
+            .and_then(|_| self.source.qualname.rsplit_once('.').map(|(cls, _)| cls));
+        MemberResolver {
+            context: self.context,
+            module: self.module,
+            enclosing_class,
+            hidden: self.hidden,
+            annotation_hidden: self.annotation_hidden,
+            bindings: self.local_bindings,
+            attr_uses: self.attr_uses,
+        }
+    }
     fn direct_call(&self, name: &str, site: &FactId) -> Option<DirectCall> {
         let (target, symbol) = self.lookup(name, self.hidden)?;
         let function = symbol.direct_function.as_ref()?;
@@ -252,43 +185,11 @@ impl Reading<'_> {
     }
 }
 
-fn record<D>(
-    reader: &mut Reader<'_, '_>,
-    reading: &Reading<'_>,
-    node: &impl Ranged,
-    (title, data): (String, D),
-) -> Record<D> {
-    let module = reader.module;
-    // The span, not the start: `f()()` and `f()` start at the same place.
-    let (start, end) = (node.start().to_usize(), node.end().to_usize());
-    let id = stable_id(
-        "SITE",
-        &[
-            Part::Text(&reading.source.id),
-            Part::Number(i64::try_from(start).unwrap_or(i64::MAX)),
-            Part::Number(i64::try_from(end).unwrap_or(i64::MAX)),
-            Part::Text(&title),
-        ],
-    );
-    let mut subjects = vec![reading.source.qualname.clone(), module.name.clone()];
-    subjects.sort();
-    Record {
-        id: FactId::new(id),
-        evidence_class: EvidenceClass::Fact,
-        area: Area::Source,
-        title,
-        subjects,
-        evidence_ids: vec![EvidenceId::new(reader.evidence(node))],
-        fact_ids: Vec::new(),
-        data,
-    }
-}
-
 fn call_record(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     (call, dead): (&ExprCall, bool),
-    stored: &HashMap<TextSize, Stored<'_>>,
+    stored: &HashMap<ruff_text_size::TextSize, Stored<'_>>,
 ) -> Record<CallFact> {
     let expression = reader
         .text(Some(&call.func))
@@ -296,12 +197,26 @@ fn call_record(
         .flatten()
         .unwrap_or_else(|| "<call>".to_owned());
     // A call that Python never runs is no met edge (AD-520).
-    let target = match &*call.func {
-        Expr::Name(name) if !dead => reading.lookup(name.id.as_str(), reading.hidden),
-        _ => None,
+    let (targets, attr_target, callee_reason) = match &*call.func {
+        Expr::Name(name) if !dead => {
+            let found = reading
+                .lookup(name.id.as_str(), reading.hidden)
+                .filter(|(_, sym)| sym.class || sym.function);
+            let is_class = found.as_ref().is_some_and(|(_, sym)| sym.class);
+            let names: Vec<String> = found.into_iter().map(|(target, _)| target).collect();
+            (names, is_class, None)
+        }
+        Expr::Attribute(attr) if !dead => {
+            let resolved = reading.member_resolver().resolve_attr(attr, true);
+            let reason = if resolved.is_some() {
+                "member call with a deterministic receiver type or binding"
+            } else {
+                "callee receiver type or binding is not proven"
+            };
+            (resolved.into_iter().collect(), false, Some(reason))
+        }
+        _ => (Vec::new(), false, None),
     };
-    let callee = target.filter(|(_, sym)| sym.class || sym.function);
-    let targets: Vec<String> = callee.iter().map(|(name, _)| name.clone()).collect();
     let local_function = match &*call.func {
         Expr::Name(name) if !dead => {
             let unhidden = HashSet::new();
@@ -318,52 +233,38 @@ fn call_record(
     } else {
         Status::of_candidates(targets.len(), true)
     };
-    let mut data = CallData::new(expression.clone(), reading.scope(), status, targets);
+    let mut data = CallData::new(expression.clone(), reading.scope(), status, targets.clone());
     data.source_definition_id = Nullable::Value(FactId::new(reading.source.id.as_str()));
-    data.reason = Some(match &callee {
-        Some(_) => "plain name with a stable direct binding".to_owned(),
-        None if dead => {
-            "the call is under a constant-false test or after a statement that leaves".to_owned()
-        }
-        None if local_function => "callee is the sole direct local function binding".to_owned(),
-        None => "callee is not a plain name of one symbol with a record".to_owned(),
+    data.reason = Some(if let Some(reason) = callee_reason {
+        reason.to_owned()
+    } else if !targets.is_empty() {
+        "plain name with a stable direct binding".to_owned()
+    } else if dead {
+        "the call is under a constant-false test or after a statement that leaves".to_owned()
+    } else if local_function {
+        "callee is the sole direct local function binding".to_owned()
+    } else {
+        "callee is not a plain name of one symbol with a record".to_owned()
     });
-    if let Some((name, _)) = callee.filter(|(_, sym)| sym.class) {
-        data.construction = Nullable::Value(Construction {
-            candidates_truncated: false,
-            reason: "written class name; the result of the call is not known".to_owned(),
-            status: Status::PartiallyResolved,
-            targets: vec![name],
-        });
-        data.result_bindings = stored
-            .get(&call.range().start())
-            .map(|item| vec![result(reader, reading, item)]);
+    if attr_target {
+        if let Some(name) = targets.first() {
+            data.construction = Nullable::Value(Construction {
+                candidates_truncated: false,
+                reason: "written class name; the result of the call is not known".to_owned(),
+                status: Status::PartiallyResolved,
+                targets: vec![name.clone()],
+            });
+            data.result_bindings = stored
+                .get(&call.range().start())
+                .map(|item| vec![result_binding(reader, reading.source.id.as_str(), item)]);
+        }
     }
-    record(reader, reading, call, (expression, CallFact::Calls(data)))
-}
-
-/// The binding that `name = A()` stores.
-fn result(reader: &mut Reader<'_, '_>, reading: &Reading<'_>, item: &Stored<'_>) -> ResultBinding {
-    let crate::module::Location { line, column, .. } = reader.module.location(item.statement);
-    let id = stable_id(
-        "BIND",
-        &[
-            Part::Text(&reading.source.id),
-            Part::Text(item.name),
-            Part::Number(line),
-            Part::Number(column),
-        ],
-    );
-    ResultBinding {
-        annotation: item.annotation.clone(),
-        inferred_type: None,
-        definition_contexts: Vec::new(),
-        evidence_ids: vec![EvidenceId::new(reader.evidence(item.statement))],
-        id: FactId::new(id),
-        initializer: item.initializer.clone(),
-        name: item.name.to_owned(),
-        target_kind: "name".to_owned(),
-    }
+    record(
+        reader,
+        (reading.source.id.as_str(), reading.source.qualname.as_str()),
+        call,
+        (expression, CallFact::Calls(data)),
+    )
 }
 
 /// A read of a name that resolves to a symbol; a name that does not is no site.
@@ -403,7 +304,7 @@ fn site(
     data.reason = Some("plain name with a stable direct binding".to_owned());
     record(
         reader,
-        reading,
+        (reading.source.id.as_str(), reading.source.qualname.as_str()),
         name,
         (expression, ReferenceFact::References(data)),
     )

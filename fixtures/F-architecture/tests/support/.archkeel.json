@@ -8,7 +8,12 @@
     {
       "kind": "opaque",
       "name": "OrderBuilder",
-      "binding": "tests.support.orders:OrderBuilder"
+      "binding": "tests.support.orders:OrderBuilder",
+      "methods": [
+        {
+          "name": "with_line"
+        }
+      ]
     }
   ],
   "requires": [

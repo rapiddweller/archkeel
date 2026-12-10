@@ -62,45 +62,62 @@ pub(crate) struct Scope {
 const FOREIGN: [&str; 5] = [".pyi", ".so", ".pyd", ".pyc", ".pyw"];
 
 /// The scope of the roots: the selected files and the unseen entries.
-pub(crate) fn scope(snapshot: &mut Snapshot, roots: &[String], exclude_tests: bool) -> Scope {
+pub(crate) fn scope(
+    snapshot: &mut Snapshot,
+    roots: &[String],
+    exclude_tests: bool,
+    excluded_paths: &[String],
+) -> Scope {
     let mut found = Vec::new();
     let mut unseen = Vec::new();
     let mut foreign = Vec::new();
     let mut linked = Vec::new();
     for root in roots {
-        if !snapshot.is_dir(root) {
+        let trimmed = root.trim_end_matches('/');
+        if !snapshot.is_dir(root) || is_excluded_path(trimmed, excluded_paths) {
             continue;
         }
-        let mut pending = vec![root.trim_end_matches('/').to_owned()];
+        let mut pending = vec![trimmed.to_owned()];
         while let Some(directory) = pending.pop() {
             let (files, directories) = snapshot.entries(&directory);
             let names = files.iter().chain(directories.iter());
             for name in names {
                 place(join(&directory, name), &mut found, &mut foreign);
             }
-            let children = directories.iter().map(|name| join(&directory, name));
+            let children = directories
+                .iter()
+                .map(|name| join(&directory, name))
+                .filter(|child| !is_excluded_path(child, excluded_paths));
             let (links, plain): (Vec<String>, Vec<String>) =
                 children.partition(|child| Snapshot::is_link(snapshot, child));
             linked.extend(links);
             pending.extend(plain);
-            hidden(snapshot, &directory, exclude_tests, &mut unseen);
+            hidden(
+                snapshot,
+                &directory,
+                exclude_tests,
+                excluded_paths,
+                &mut unseen,
+            );
         }
     }
     let mut excluded: Vec<String> = found
         .iter()
-        .filter(|rel| exclude_tests && keep(snapshot, rel, false) && !keep(snapshot, rel, true))
+        .filter(|rel| {
+            keep(snapshot, rel, false, &[]) && !keep(snapshot, rel, exclude_tests, excluded_paths)
+        })
         .cloned()
         .collect();
     excluded.sort();
     excluded.dedup();
-    found.retain(|rel| keep(snapshot, rel, exclude_tests));
+    found.retain(|rel| keep(snapshot, rel, exclude_tests, excluded_paths));
     found.extend(unseen.iter().filter_map(|item| match item {
         Unseen::Missing(rel) => Some(rel.clone()),
         _ => None,
     }));
     found.sort_by(|left, right| left.split('/').cmp(right.split('/')));
     found.dedup();
-    foreign.retain(|rel| keep(snapshot, rel, exclude_tests));
+    foreign.retain(|rel| keep(snapshot, rel, exclude_tests, excluded_paths));
     // AD-472: a stub beside its selected source module is no runtime module. Python imports the
     // `.py`, and a gap of that file holds the run when it does not read or parse.
     let sources: HashSet<&str> = found.iter().map(String::as_str).collect();
@@ -109,7 +126,11 @@ pub(crate) fn scope(snapshot: &mut Snapshot, roots: &[String], exclude_tests: bo
             .is_some_and(|source| rel.ends_with(".pyi") && sources.contains(source))
     });
     foreign.sort();
-    linked.retain(|rel| !in_cache(rel) && !(exclude_tests && is_test_source(rel)));
+    linked.retain(|rel| {
+        !in_cache(rel)
+            && !is_excluded_path(rel, excluded_paths)
+            && !(exclude_tests && excluded_paths.is_empty() && is_test_source(rel))
+    });
     linked.sort();
     Scope {
         selected: found,
@@ -131,19 +152,28 @@ fn place(rel: String, found: &mut Vec<String>, foreign: &mut Vec<String>) {
 
 /// The entries of `directory` that `Snapshot::entries` leaves out. A dangling `*.py` link is
 /// selected, as `Path.rglob` and `_inside` select it.
-fn hidden(snapshot: &mut Snapshot, directory: &str, exclude_tests: bool, out: &mut Vec<Unseen>) {
+fn hidden(
+    snapshot: &mut Snapshot,
+    directory: &str,
+    exclude_tests: bool,
+    excluded_paths: &[String],
+    out: &mut Vec<Unseen>,
+) {
     for entry in snapshot.hidden_entries(directory) {
         let item = match entry {
             Hidden::Dangling(name) if name.ends_with(".py") => {
                 let rel = join(directory, &name);
-                if in_cache(&rel) || exclude_tests && is_test_source(&rel) {
+                if in_cache(&rel)
+                    || is_excluded_path(&rel, excluded_paths)
+                    || (exclude_tests && excluded_paths.is_empty() && is_test_source(&rel))
+                {
                     continue;
                 }
                 Unseen::Missing(rel)
             }
             Hidden::Special(name) if name.ends_with(".py") => {
                 let rel = join(directory, &name);
-                if !keep(snapshot, &rel, exclude_tests) {
+                if !keep(snapshot, &rel, exclude_tests, excluded_paths) {
                     continue;
                 }
                 Unseen::Special(rel)
@@ -151,7 +181,13 @@ fn hidden(snapshot: &mut Snapshot, directory: &str, exclude_tests: bool, out: &m
             Hidden::NotUtf8 {
                 name,
                 directory: is_dir,
-            } if is_dir || name.ends_with(".py") => Unseen::NotUtf8(join(directory, &name)),
+            } if is_dir || name.ends_with(".py") => {
+                let rel = join(directory, &name);
+                if is_excluded_path(&rel, excluded_paths) {
+                    continue;
+                }
+                Unseen::NotUtf8(rel)
+            }
             _ => continue,
         };
         out.push(item);
@@ -163,14 +199,81 @@ fn in_cache(rel: &str) -> bool {
     rel.split('/').any(|part| part == "__pycache__")
 }
 
-fn keep(snapshot: &mut Snapshot, rel: &str, exclude_tests: bool) -> bool {
-    if in_cache(rel) {
+fn keep(
+    snapshot: &mut Snapshot,
+    rel: &str,
+    exclude_tests: bool,
+    excluded_paths: &[String],
+) -> bool {
+    if in_cache(rel) || is_excluded_path(rel, excluded_paths) {
         return false;
     }
     let Some(real) = snapshot.real(rel) else {
         return false;
     };
-    !(exclude_tests && (is_test_source(rel) || is_test_source(&real)))
+    if is_excluded_path(&real, excluded_paths) {
+        return false;
+    }
+    // Explicit `scan.exclude` is authoritative when configured so production files like
+    // `test_result_exporter.py` or `data_mimic_test.py` under production roots are never skipped.
+    let apply_heuristic = exclude_tests && excluded_paths.is_empty();
+    !(apply_heuristic && (is_test_source(rel) || is_test_source(&real)))
+}
+
+/// Match repository-relative path `rel` against configured `scan.exclude` entries or globs.
+pub(crate) fn is_excluded_path(rel: &str, patterns: &[String]) -> bool {
+    let norm = rel.trim_start_matches("./").trim_end_matches('/');
+    if norm.is_empty() || patterns.is_empty() {
+        return false;
+    }
+    patterns
+        .iter()
+        .map(|pat| pat.trim_start_matches("./").trim_end_matches('/'))
+        .filter(|pat| !pat.is_empty())
+        .any(|pat| matches_excluded_pattern(norm, pat))
+}
+
+fn matches_excluded_pattern(norm: &str, pat: &str) -> bool {
+    if !pat.contains(['*', '?']) {
+        return norm == pat
+            || norm
+                .strip_prefix(pat)
+                .is_some_and(|rest| rest.starts_with('/'));
+    }
+    if glob_match(pat.as_bytes(), norm.as_bytes()) {
+        return true;
+    }
+    if !pat.contains('/')
+        && norm
+            .rsplit('/')
+            .next()
+            .is_some_and(|base| glob_match(pat.as_bytes(), base.as_bytes()))
+    {
+        return true;
+    }
+    norm.match_indices('/')
+        .any(|(idx, _)| glob_match(pat.as_bytes(), &norm.as_bytes()[..idx]))
+}
+
+fn glob_match(pat: &[u8], text: &[u8]) -> bool {
+    if pat.is_empty() {
+        return text.is_empty();
+    }
+    if pat.starts_with(b"**") {
+        let rest = pat.strip_prefix(b"**/").unwrap_or(&pat[2..]);
+        if glob_match(rest, text) {
+            return true;
+        }
+        return !text.is_empty() && glob_match(pat, &text[1..]);
+    }
+    match pat[0] {
+        b'*' => {
+            glob_match(&pat[1..], text)
+                || (!text.is_empty() && text[0] != b'/' && glob_match(pat, &text[1..]))
+        }
+        b'?' => !text.is_empty() && text[0] != b'/' && glob_match(&pat[1..], &text[1..]),
+        ch => text.first() == Some(&ch) && glob_match(&pat[1..], &text[1..]),
+    }
 }
 
 /// `profiles.is_test_source` for Python: a part `test`, `tests` or `__tests__` above the file, or

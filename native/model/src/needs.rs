@@ -22,13 +22,15 @@ pub enum Need {
     InterfaceBoundary,
     /// The contract has a `signature_conformity` rule: the core reads the signatures of the symbols.
     SignatureConformity,
+    /// The contract has a `complete_requires` rule using `grant.uses` or `opaque` types.
+    GrantUses,
 }
 
 impl Need {
     /// True when this need reads the symbol, call and reference facts.
     fn symbols(self) -> bool {
         match self {
-            Need::UmlTarget | Need::SignatureConformity => true,
+            Need::UmlTarget | Need::SignatureConformity | Need::GrantUses => true,
             Need::UnusedPublic | Need::InterfaceBoundary => false,
         }
     }

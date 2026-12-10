@@ -19,6 +19,7 @@ use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
 pub(crate) struct Plan {
     rust: Option<RustPlan>,
     typescript: Option<Ask>,
+    excluded: Vec<String>,
 }
 
 impl Plan {
@@ -27,6 +28,7 @@ impl Plan {
             rust: (config.profile == Profile::Rust).then(RustPlan::new),
             typescript: (config.profile == Profile::TypeScript && config.typescript_declarations)
                 .then(|| Ask::new(&config.tsconfig)),
+            excluded: Vec::new(),
         }
     }
 
@@ -36,12 +38,17 @@ impl Plan {
         }
     }
 
+    pub(crate) fn set_excluded(&mut self, excluded: Vec<String>) {
+        self.excluded = excluded;
+    }
+
     pub(crate) fn prepare(self, root: &Root, config: &Config) -> Ready {
         Ready {
             rust: self
                 .rust
                 .map(|plan| plan.prepare(root, &config.roots, config.exclude_test_sources)),
             typescript: self.typescript,
+            excluded: self.excluded,
         }
     }
 }
@@ -51,6 +58,7 @@ impl Plan {
 pub(crate) struct Ready {
     rust: Option<RustInputs>,
     typescript: Option<Ask>,
+    excluded: Vec<String>,
 }
 
 impl Ready {
@@ -98,8 +106,13 @@ impl Ready {
             Profile::Python => {
                 let request = request.python()?;
                 let build = &archkeel_python_collector::BUILD;
-                archkeel_python_collector::typed_reply_with_navigation(&request, build, explorer)
-                    .map(|(reply, navigation)| (reply, Some(CollectionState::Complete), navigation))
+                archkeel_python_collector::typed_reply_with_navigation(
+                    &request,
+                    build,
+                    explorer,
+                    &self.excluded,
+                )
+                .map(|(reply, navigation)| (reply, Some(CollectionState::Complete), navigation))
             }
             Profile::Dart => archkeel_dart_collector::typed_reply(
                 &request.dart()?,

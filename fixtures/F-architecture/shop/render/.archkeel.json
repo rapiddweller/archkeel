@@ -22,8 +22,18 @@
       "through": [],
       "uses": [
         {
+          "type": "Line",
+          "members": [
+            "description",
+            "quantity"
+          ]
+        },
+        {
           "type": "Order",
-          "members": []
+          "members": [
+            "order_id",
+            "total"
+          ]
         }
       ]
     }

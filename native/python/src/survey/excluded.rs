@@ -19,7 +19,7 @@ use archkeel_snapshot::paths::join;
 use archkeel_snapshot::{Hidden, Snapshot};
 
 use super::failures::record;
-use crate::discover::is_test_source;
+use crate::discover::{is_excluded_path, is_test_source};
 use crate::names::{below_root, module_for, scoped};
 
 /// `NO_PRODUCTION_SOURCE`.
@@ -43,6 +43,7 @@ impl Excluded {
         roots: &[String],
         namespace: &str,
         minor: PyMinor,
+        excluded_paths: &[String],
     ) -> Self {
         let mut found = Self {
             minor,
@@ -58,7 +59,13 @@ impl Excluded {
             let source_root = root.trim_end_matches('/');
             let mut pending = vec![source_root.to_owned()];
             while let Some(directory) = pending.pop() {
-                found.walk(snapshot, (source_root, &directory), namespace, &mut pending);
+                found.walk(
+                    snapshot,
+                    (source_root, &directory),
+                    namespace,
+                    excluded_paths,
+                    &mut pending,
+                );
             }
         }
         found
@@ -70,12 +77,13 @@ impl Excluded {
         snapshot: &mut Snapshot,
         (source_root, directory): (&str, &str),
         namespace: &str,
+        excluded_paths: &[String],
         pending: &mut Vec<String>,
     ) {
         let (files, directories) = snapshot.entries(directory);
         for name in &directories {
             let rel = join(directory, name);
-            self.directory(snapshot, (source_root, &rel), namespace);
+            self.directory(snapshot, (source_root, &rel), namespace, excluded_paths);
             if !Snapshot::is_link(snapshot, &rel) {
                 pending.push(rel);
             }
@@ -84,7 +92,7 @@ impl Excluded {
         for name in sources.filter(|name| name.ends_with(".py")) {
             let rel = join(directory, name);
             if let Some(real) = snapshot.real(&rel) {
-                self.file(source_root, &[rel, real], namespace);
+                self.file(source_root, &[rel, real], namespace, excluded_paths);
             }
         }
         // A dangling link: Python resolves it without a check, so it is judged as written.
@@ -92,7 +100,12 @@ impl Excluded {
             match entry {
                 Hidden::Dangling(name) if name.ends_with(".py") => {
                     let rel = join(directory, &name);
-                    self.file(source_root, std::slice::from_ref(&rel), namespace);
+                    self.file(
+                        source_root,
+                        std::slice::from_ref(&rel),
+                        namespace,
+                        excluded_paths,
+                    );
                     self.dangling.push(rel);
                 }
                 _ => {}
@@ -105,20 +118,32 @@ impl Excluded {
         snapshot: &mut Snapshot,
         (source_root, rel): (&str, &str),
         namespace: &str,
+        excluded_paths: &[String],
     ) {
         let Some(real) = snapshot.real(rel) else {
             return;
         };
         let init = format!("{rel}/__init__.py");
-        if is_test_source(&init) || is_test_source(&format!("{real}/__init__.py")) {
+        if Self::excluded_matches(&init, excluded_paths)
+            || Self::excluded_matches(&format!("{real}/__init__.py"), excluded_paths)
+        {
             self.prefixes
                 .extend(module_name(source_root, &init, namespace, self.minor));
         }
     }
 
-    /// One `*.py` path as written and as resolved: a test source adds its module names.
-    fn file(&mut self, source_root: &str, paths: &[String], namespace: &str) {
-        if !paths.iter().any(|path| is_test_source(path)) {
+    /// One `*.py` path as written and as resolved: an excluded source adds its module names.
+    fn file(
+        &mut self,
+        source_root: &str,
+        paths: &[String],
+        namespace: &str,
+        excluded_paths: &[String],
+    ) {
+        if !paths
+            .iter()
+            .any(|path| Self::excluded_matches(path, excluded_paths))
+        {
             return;
         }
         self.files += 1;
@@ -139,6 +164,14 @@ impl Excluded {
                             .is_some_and(|r| r.starts_with('.'))
                 })
         })
+    }
+
+    fn excluded_matches(path: &str, excluded_paths: &[String]) -> bool {
+        if excluded_paths.is_empty() {
+            is_test_source(path)
+        } else {
+            is_excluded_path(path, excluded_paths)
+        }
     }
 
     /// `ExcludedTests.gaps`: the gap of each import into an excluded test source, and one gap when

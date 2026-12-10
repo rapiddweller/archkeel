@@ -143,7 +143,7 @@ fn an_unreadable_directory_is_a_gap() {
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let readable = std::fs::read_dir(&locked).is_ok();
     let mut snapshot = archkeel_snapshot::Snapshot::new(&tree.path());
-    let scope = crate::discover::scope(&mut snapshot, &["src".to_owned()], false);
+    let scope = crate::discover::scope(&mut snapshot, &["src".to_owned()], false, &[]);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     if readable {
         eprintln!("skipped: the superuser can read a directory with mode 000");

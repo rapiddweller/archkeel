@@ -225,10 +225,11 @@ impl Outside {
 pub(super) fn inspect(
     snapshot: &mut Snapshot,
     (roots, selected): (&[String], &[String]),
+    excluded_paths: &[String],
     writes: &mut ClassWrites,
 ) -> Outside {
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let files = walk(snapshot, &selected);
+    let files = walk(snapshot, &selected, excluded_paths);
     let roots: HashSet<String> = roots
         .iter()
         .map(|root| {
@@ -356,7 +357,7 @@ fn has_cache_tag(snapshot: &mut Snapshot, names: &HashMap<&str, Entry>, director
 }
 
 /// The Python files and the compiled module files of the snapshot outside the scan modules.
-fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>) -> Files {
+fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, excluded_paths: &[String]) -> Files {
     let mut files = Files::default();
     let mut pending = vec![String::new()];
     while let Some(directory) = pending.pop() {
@@ -378,6 +379,9 @@ fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>) -> Files {
         }
         for (name, entry) in &entries {
             let rel = join(&directory, name);
+            if crate::discover::is_excluded_path(&rel, excluded_paths) {
+                continue;
+            }
             match entry {
                 Entry::Directory if !SKIPPED.contains(&String::as_str(name)) => pending.push(rel),
                 Entry::File

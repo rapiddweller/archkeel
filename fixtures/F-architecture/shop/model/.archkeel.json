@@ -27,14 +27,41 @@
       "binding": "shop.model.entities:Discount"
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "Line",
-      "binding": "shop.model.entities:Line"
+      "binding": "shop.model.entities:Line",
+      "fields": [
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "quantity",
+          "type": "integer"
+        }
+      ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "Order",
-      "binding": "shop.model.entities:Order"
+      "binding": "shop.model.entities:Order",
+      "fields": [
+        {
+          "name": "order_id",
+          "type": "text"
+        }
+      ],
+      "methods": [
+        {
+          "name": "total"
+        },
+        {
+          "name": "to_dict"
+        },
+        {
+          "name": "from_dict"
+        }
+      ]
     }
   ]
 }

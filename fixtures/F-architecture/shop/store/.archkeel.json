@@ -52,7 +52,11 @@
       "uses": [
         {
           "type": "Order",
-          "members": []
+          "members": [
+            "from_dict",
+            "order_id",
+            "to_dict"
+          ]
         },
         {
           "type": "OrderPayload",

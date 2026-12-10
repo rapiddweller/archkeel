@@ -47,3 +47,86 @@ fn an_unresolved_base_of_a_class_that_does_not_lie_inside_the_class_does_not_tak
 fn a_class_without_a_receipt_has_none() {
     assert!(!Symbols::default().bases_complete("outer"));
 }
+
+#[test]
+fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_partial() {
+    use crate::symbols::Edge;
+    use archkeel_contract::{RelationshipKind, ResolutionKind};
+
+    let mut consumer = Symbols::default();
+    let mut caller = Entity::named(
+        "sym:caller".to_owned(),
+        EntityKind::Function,
+        "shop.app.run",
+        Vec::new(),
+    );
+    caller.defined = true;
+    consumer.push(caller);
+
+    let mut ref_method = Entity::named(
+        "ref:shop.model.Order.total".to_owned(),
+        EntityKind::Symbol,
+        "shop.model.Order.total",
+        Vec::new(),
+    );
+    ref_method.defined = false;
+    consumer.push(ref_method);
+
+    let mut ref_dup = Entity::named(
+        "ref:shared.dup".to_owned(),
+        EntityKind::Symbol,
+        "shared.dup",
+        Vec::new(),
+    );
+    ref_dup.defined = false;
+    consumer.push(ref_dup);
+
+    consumer.edges.push(Edge {
+        kind: RelationshipKind::Calls,
+        source: "sym:caller".to_owned(),
+        target: Some("ref:shop.model.Order.total".to_owned()),
+        resolution: ResolutionKind::Resolved,
+        evidence: Vec::new(),
+    });
+    consumer.edges.push(Edge {
+        kind: RelationshipKind::Calls,
+        source: "sym:caller".to_owned(),
+        target: Some("ref:shared.dup".to_owned()),
+        resolution: ResolutionKind::Resolved,
+        evidence: Vec::new(),
+    });
+
+    let mut provider = Symbols::default();
+    let mut method = Entity::named(
+        "sym:order_total".to_owned(),
+        EntityKind::Method,
+        "shop.model.Order.total",
+        Vec::new(),
+    );
+    method.parent = Some("sym:order".to_owned());
+    provider.push(method);
+
+    let mut dup_one = Entity::named(
+        "sym:dup1".to_owned(),
+        EntityKind::Function,
+        "shared.dup",
+        Vec::new(),
+    );
+    dup_one.parent = None;
+    provider.push(dup_one);
+
+    let mut third = Symbols::default();
+    third.push(Entity::named(
+        "sym:dup2".to_owned(),
+        EntityKind::Function,
+        "shared.dup",
+        Vec::new(),
+    ));
+
+    let joined = Symbols::join(vec![consumer, provider, third]);
+    assert_eq!(joined.edges.len(), 2);
+    assert_eq!(joined.edges[0].resolution, ResolutionKind::Resolved);
+    assert_eq!(joined.edges[0].target.as_deref(), Some("sym:order_total"));
+    assert_eq!(joined.edges[1].resolution, ResolutionKind::Partial);
+    assert!(joined.edges[1].target.is_none());
+}

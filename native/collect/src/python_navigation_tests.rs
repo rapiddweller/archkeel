@@ -25,6 +25,7 @@ fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record(
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     assert!(!reply
@@ -73,6 +74,7 @@ fn navigation_candidates_must_cite_existing_locations() {
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     let output = original
@@ -196,6 +198,7 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     assert!(reply.facts.source_call_candidates.iter().any(|candidate| {
@@ -254,6 +257,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     let candidates = &original.facts.source_call_candidates;
@@ -332,6 +336,7 @@ fn a_qualified_call_cannot_borrow_the_other_import_site() {
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     let first = original
@@ -367,6 +372,7 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     let candidates = &original.facts.source_call_candidates;
@@ -430,6 +436,7 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
         &request.python().unwrap(),
         &archkeel_python_collector::BUILD,
         true,
+        &[],
     )
     .unwrap();
     let candidates = &original.facts.source_call_candidates;

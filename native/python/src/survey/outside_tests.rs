@@ -206,3 +206,60 @@ fn each_unread_outside_python_file_has_a_coverage_gap() {
     }
     assert!(!found.coverage.full_scope);
 }
+
+#[test]
+fn scan_exclude_prevents_outside_hold_while_non_excluded_script_still_holds() {
+    let tree = Tree::new(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib.py", "def run() -> int:\n    return 1\n"),
+        (
+            "tests_ce/conftest.py",
+            "import sys\nsys.path.insert(0, '.')\n",
+        ),
+        (
+            "scripts/bootstrap.py",
+            "import sys\nsys.path.insert(0, '.')\n",
+        ),
+    ]);
+    let raw = serde_json::json!({
+        "protocol_version": "10.0.0",
+        "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
+        "scope": {"roots": ["src"], "namespace": "app", "exclude_test_sources": false},
+        "resolver": {"language": "python", "phase": "imports", "interpreter": {
+            "version": "3.14.0", "stdlib_module_names": ["importlib", "json", "os", "sys"],
+            "builtin_module_names": []}},
+    });
+    let request = archkeel_wire::request::decode_python(raw.to_string().as_bytes()).unwrap();
+
+    // Without `scan.exclude`, `tests_ce/conftest.py` (no blanket `tests_*` heuristic) triggers a hold.
+    let mut prepared_plain = crate::requirement::Prepared::of(&request).unwrap();
+    prepared_plain.excluded = vec!["scripts".to_owned()];
+    let plain_survey = crate::survey::survey(&prepared_plain).unwrap();
+    assert!(
+        plain_survey
+            .unknowns
+            .iter()
+            .any(|gap| gap.data.data().file.as_deref() == Some("tests_ce/conftest.py")),
+        "expected tests_ce/conftest.py hold without tests_ce exclusion"
+    );
+
+    // With `scan.exclude = ["tests_ce"]`, `tests_ce/conftest.py` is skipped, while non-excluded
+    // `scripts/bootstrap.py` still emits an honest whole-scope hold.
+    let mut prepared_excluded = crate::requirement::Prepared::of(&request).unwrap();
+    prepared_excluded.excluded = vec!["tests_ce".to_owned()];
+    let excluded_survey = crate::survey::survey(&prepared_excluded).unwrap();
+    assert!(
+        !excluded_survey
+            .unknowns
+            .iter()
+            .any(|gap| gap.data.data().file.as_deref() == Some("tests_ce/conftest.py")),
+        "excluded tests_ce/conftest.py must not hold production rules"
+    );
+    assert!(
+        excluded_survey
+            .unknowns
+            .iter()
+            .any(|gap| gap.data.data().file.as_deref() == Some("scripts/bootstrap.py")),
+        "non-excluded scripts/bootstrap.py must still emit an outside hold"
+    );
+}

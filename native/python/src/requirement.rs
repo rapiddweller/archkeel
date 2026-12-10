@@ -21,6 +21,8 @@ pub(crate) struct Prepared {
     pub interpreter: Interpreter,
     pub source: TargetSource,
     pub navigation: bool,
+    /// Authoritative `scan.exclude` paths/globs forwarded from the contract node walk.
+    pub excluded: Vec<String>,
 }
 
 impl Prepared {
@@ -31,6 +33,7 @@ impl Prepared {
         Ok(Self {
             request: request.clone(),
             navigation: false,
+            excluded: Vec::new(),
             interpreter,
             source,
         })

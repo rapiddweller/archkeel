@@ -105,7 +105,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let namespace = &request.scope.namespace;
     let roots = &request.scope.roots;
     let exclude = request.excludes_test_sources();
-    let scope = discover::scope(&mut snapshot, roots, exclude);
+    let excluded_paths = &prepared.excluded;
+    let scope = discover::scope(&mut snapshot, roots, exclude, excluded_paths);
     let naming = (namespace.as_str(), roots.as_slice());
     let mut parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
     let project = layout::project_names(&scope.selected, namespace, roots, minor);
@@ -123,7 +124,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .collect();
     namespace_packages.sort();
     let mut writes = class_writes::ClassWrites::default();
-    let mut outside = outside::inspect(&mut snapshot, (roots, &scope.selected), &mut writes);
+    let mut outside = outside::inspect(
+        &mut snapshot,
+        (roots, &scope.selected),
+        excluded_paths,
+        &mut writes,
+    );
     let settings = &request.resolver;
     let lazy_314 = crate::requirement::lazy_annotations(&mut snapshot, settings, minor.number());
     for module in &parsed.modules {
@@ -207,7 +213,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .collect();
     let mut unknowns = parsed.gaps;
     if exclude {
-        let excluded = Excluded::find(&mut snapshot, roots, namespace, minor);
+        let excluded = Excluded::find(&mut snapshot, roots, namespace, minor, excluded_paths);
         unknowns.extend(excluded.gaps(&imports, &lookup.bindings, scope.selected.is_empty()));
     }
     let resolved = targets::resolve(
@@ -410,7 +416,8 @@ fn declarations(
         item.index = index;
         found.push(item);
     }
-    let context = declared::Context::collect(&found, imports, sets, (targets, written));
+    let mut context = declared::Context::collect(&found, imports, sets, (targets, written));
+    context.attach_class_fields(modules);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::Sites {

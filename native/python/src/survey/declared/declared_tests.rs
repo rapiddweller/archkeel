@@ -297,3 +297,94 @@ fn a_decorated_nested_function_stays_unresolved() {
 
     assert_eq!(data.status, archkeel_facts::vocab::Status::Unresolved);
 }
+
+#[test]
+fn member_calls_and_attributes_resolve_deterministically_and_keep_unproven_unresolved() {
+    let source = "\
+class Money:
+    cents: int
+
+class Order:
+    order_id: str
+    def total(self) -> Money:
+        return Money()
+    @classmethod
+    def from_dict(cls, raw: dict) -> Order:
+        return cls()
+
+def use_members(order: Order, untyped) -> int:
+    built = Order.from_dict({})
+    val = built.total().cents
+    oid = order.order_id
+    bad = untyped.missing
+    return val
+";
+    let module = crate::test_module(source, 12);
+    let binders = Binders::of(&module.tree);
+    let mut evidence = EvidenceMap::new();
+    let found = records(
+        &module,
+        &binders,
+        &Bound::of(&module.tree.body),
+        None,
+        (&mut evidence, &Project::empty()),
+    );
+    let none = std::collections::HashSet::new();
+    let mut context = Context::collect(
+        std::slice::from_ref(&found),
+        &[],
+        (&none, &none),
+        (&[], &none),
+    );
+    context.attach_class_fields(std::slice::from_ref(&module));
+    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
+
+    let calls: Vec<(&str, archkeel_facts::vocab::Status, Vec<String>)> = sites
+        .calls
+        .iter()
+        .filter_map(|record| match &record.data {
+            archkeel_facts::CallFact::Calls(data) => {
+                Some((data.expression.as_str(), data.status, data.targets.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(calls.contains(&(
+        "Order.from_dict",
+        archkeel_facts::vocab::Status::Resolved,
+        vec!["app.probe.Order.from_dict".to_owned()]
+    )));
+    assert!(calls.contains(&(
+        "built.total",
+        archkeel_facts::vocab::Status::Resolved,
+        vec!["app.probe.Order.total".to_owned()]
+    )));
+
+    let attrs: Vec<(&str, archkeel_facts::vocab::Status, Vec<String>)> = sites
+        .references
+        .iter()
+        .filter_map(|record| match &record.data {
+            archkeel_facts::ReferenceFact::References(data)
+                if data.use_ == archkeel_facts::vocab::Use::Attribute =>
+            {
+                Some((data.expression.as_str(), data.status, data.targets.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(attrs.contains(&(
+        "built.total().cents",
+        archkeel_facts::vocab::Status::Resolved,
+        vec!["app.probe.Money.cents".to_owned()]
+    )));
+    assert!(attrs.contains(&(
+        "order.order_id",
+        archkeel_facts::vocab::Status::Resolved,
+        vec!["app.probe.Order.order_id".to_owned()]
+    )));
+    assert!(attrs.contains(&(
+        "untyped.missing",
+        archkeel_facts::vocab::Status::Unresolved,
+        Vec::new()
+    )));
+}

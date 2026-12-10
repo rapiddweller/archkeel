@@ -140,13 +140,22 @@ impl Usable {
         let published = kinds.contains(&RuleKind::UnusedPublic);
         let interface = kinds.contains(&RuleKind::InterfaceBoundary);
         let signatures = kinds.contains(&RuleKind::SignatureConformity);
+        let grant_uses = kinds.contains(&RuleKind::CompleteRequires)
+            && self.root.components().iter().any(|component| {
+                component
+                    .requires()
+                    .iter()
+                    .flat_map(|list| list.iter())
+                    .any(|req| !req.uses().is_empty())
+            });
         Needs::from_reasons(
             target
                 .then_some(Need::UmlTarget)
                 .into_iter()
                 .chain(published.then_some(Need::UnusedPublic))
                 .chain(interface.then_some(Need::InterfaceBoundary))
-                .chain(signatures.then_some(Need::SignatureConformity)),
+                .chain(signatures.then_some(Need::SignatureConformity))
+                .chain(grant_uses.then_some(Need::GrantUses)),
         )
     }
 }

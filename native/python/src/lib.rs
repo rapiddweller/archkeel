@@ -73,14 +73,16 @@ pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Ve
     Ok(result)
 }
 
-/// Collect the reply and the coverage of optional written call links.
+/// Collect the reply, written call-link coverage, and apply explicit `scan.exclude` rules.
 pub fn typed_reply_with_navigation(
     request: &PythonRequest,
     build: &Build<'_>,
     navigation: bool,
+    excluded: &[String],
 ) -> Result<(Reply, archkeel_facts::envelope::CollectionState), String> {
     let mut prepared = Prepared::of(request)?;
     prepared.navigation = navigation;
+    prepared.excluded = excluded.to_vec();
     let survey = survey::survey(&prepared)?;
     let navigation_coverage = survey.source_call_coverage;
     let any = survey

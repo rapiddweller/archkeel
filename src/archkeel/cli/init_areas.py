@@ -135,7 +135,7 @@ def _multi_package_layout(
     root_name: str,
     *,
     roots: tuple[str, ...] | None = None,
-    exclude_tests: bool = True,
+    exclude_tests: bool = False,
     ambiguous: bool = False,
 ) -> Layout:
     parts = [Part(p.name, (p.name,), directory=p.relative_to(root).as_posix()) for p in pkg_paths]
@@ -263,7 +263,7 @@ def _python_single(
     settings: _PythonManifestSettings | None = None,
     roots: tuple[str, ...] | None = None,
     namespace: str | None = None,
-    exclude_tests: bool = True,
+    exclude_tests: bool = False,
 ) -> Layout:
     """The scan of one package: a component for each subpackage directory that holds Python."""
     ns = namespace or package.name
@@ -273,7 +273,8 @@ def _python_single(
         Part(p.name, (f"{ns}.{p.name}",), directory=p.relative_to(root).as_posix()) for p in subpkgs
     ]
     labels = {part.label for part in parts}
-    parts.append(Part(_loose_modules_label(labels), modules=_beside(ns, package, labels, True)))
+    loose_modules = _beside(ns, package, labels, True, exclude_tests)
+    parts.append(Part(_loose_modules_label(labels), modules=loose_modules))
     scan = roots or (package.relative_to(root).as_posix() or ".",)
     extra = _TESTS if exclude_tests else ""
     return Layout("python", ns, scan, tuple(parts), extra, note=note, root_name=ns)
@@ -288,18 +289,21 @@ def _python_one_script(root: Path) -> Layout | None:
     if not scripts or not scripts[0].stem.isidentifier() or scripts[0].stem == "__init__":
         return None
     name = scripts[0].stem
-    return Layout("python", name, (".",), (Part("root", modules=(name,)),), _TESTS)
+    return Layout("python", name, (".",), (Part("root", modules=(name,)),))
 
 
-def _beside(namespace: str, folder: Path, taken: set[str], itself: bool) -> tuple[str, ...]:
-    """The modules directly in `folder`: the package itself and each `.py` file beside the parts
-    that is no test source."""
+def _beside(
+    namespace: str, folder: Path, taken: set[str], itself: bool, exclude_tests: bool = False
+) -> tuple[str, ...]:
+    """The modules directly in `folder`: the package itself and each `.py` file beside the parts."""
     return tuple(
         ([namespace] if itself and (folder / "__init__.py").is_file() else [])
         + [
             f"{namespace}.{path.stem}"
             for path in sorted(folder.glob("*.py"))
-            if path.stem != "__init__" and path.stem not in taken and not _is_test(Path(path.name))
+            if path.stem != "__init__"
+            and path.stem not in taken
+            and (not exclude_tests or not _is_test(Path(path.name)))
         ]
     )
 

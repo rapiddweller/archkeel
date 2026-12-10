@@ -389,6 +389,13 @@ impl Graph {
         let lost_reach = parts.iter().any(|part| {
             !part.trojan_horses.applied().is_empty() || !part.trojan_horses.problems().is_empty()
         });
+        let symbols = parts.iter().all(|part| part.symbols.is_some()).then(|| {
+            let tables = parts
+                .iter_mut()
+                .filter_map(|part| part.symbols.take())
+                .collect();
+            crate::symbols::Symbols::join(tables)
+        });
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {
@@ -413,7 +420,7 @@ impl Graph {
             observed,
             builtins,
             constructs,
-            symbols: None,
+            symbols,
             written_doors: None,
             configuration_imports: None,
             trojan_horses: TrojanHorses::default(),

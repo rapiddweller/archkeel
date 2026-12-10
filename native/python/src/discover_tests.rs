@@ -7,7 +7,7 @@ use archkeel_snapshot::test_tree::Tree;
 use super::*;
 
 fn selected(snapshot: &mut Snapshot, roots: &[String], exclude: bool) -> Vec<String> {
-    scope(snapshot, roots, exclude).selected
+    scope(snapshot, roots, exclude, &[]).selected
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn a_dangling_link_is_selected_and_kept_as_unseen() {
     std::os::unix::fs::symlink("missing.py", src.join("dangling.py")).unwrap();
     std::os::unix::fs::symlink("missing", src.join("dangling_dir")).unwrap();
     let mut snapshot = Snapshot::new(&tree.path());
-    let found = scope(&mut snapshot, &["src".to_owned()], false);
+    let found = scope(&mut snapshot, &["src".to_owned()], false, &[]);
     assert_eq!(found.selected, ["src/a.py", "src/dangling.py"]);
     assert_eq!(
         found.unseen,
@@ -71,7 +71,7 @@ fn a_name_that_is_not_utf8_is_unseen_with_its_reason() {
     let src = std::path::Path::new(&tree.path()).join("src");
     std::fs::write(src.join(std::ffi::OsStr::from_bytes(b"caf\xe9.py")), "").unwrap();
     let mut snapshot = Snapshot::new(&tree.path());
-    let found = scope(&mut snapshot, &["src".to_owned()], false);
+    let found = scope(&mut snapshot, &["src".to_owned()], false, &[]);
     assert_eq!(found.unseen.len(), 1);
     let reason = found.unseen[0].reason(&snapshot).unwrap();
     assert!(
@@ -96,13 +96,13 @@ fn a_fifo_named_py_is_unseen_and_never_read() {
     fifo(&src.join("test_pipe.py"));
     std::os::unix::fs::symlink("pipe.py", src.join("link.py")).unwrap();
     let mut snapshot = Snapshot::new(&tree.path());
-    let found = scope(&mut snapshot, &["src".to_owned()], true);
+    let found = scope(&mut snapshot, &["src".to_owned()], true, &[]);
     assert_eq!(found.selected, ["src/a.py"]);
     let expected = ["src/link.py", "src/pipe.py"].map(|rel| Unseen::Special(rel.to_owned()));
     assert_eq!(found.unseen, expected);
     let reason = found.unseen[1].reason(&snapshot).unwrap();
     assert_eq!(reason, "Source is not a regular file: src/pipe.py");
-    let all = scope(&mut snapshot, &["src".to_owned()], false);
+    let all = scope(&mut snapshot, &["src".to_owned()], false, &[]);
     assert_eq!(all.unseen.len(), 3);
 }
 
@@ -113,7 +113,7 @@ fn a_dangling_link_under_pycache_is_not_selected() {
     let cache = std::path::Path::new(&tree.path()).join("src/__pycache__");
     std::os::unix::fs::symlink("missing.py", cache.join("dangling.py")).unwrap();
     let mut snapshot = Snapshot::new(&tree.path());
-    let found = scope(&mut snapshot, &["src".to_owned()], false);
+    let found = scope(&mut snapshot, &["src".to_owned()], false, &[]);
     assert!(found.selected.is_empty());
     assert!(found.unseen.is_empty());
 }
@@ -130,5 +130,28 @@ fn a_link_to_a_test_source_is_a_test_source() {
     assert_eq!(
         selected(&mut snapshot, &roots, false),
         ["src/alias.py", "src/real/test_a.py"]
+    );
+}
+
+#[test]
+fn explicit_scan_exclude_keeps_production_test_named_files_and_skips_excluded_paths() {
+    let tree = Tree::new(&[
+        ("datamimic_ce/engine/test_result_exporter.py", ""),
+        ("datamimic_ce/interfaces/data_mimic_test.py", ""),
+        ("tests_ce/conftest.py", "import sys\n"),
+        ("datamimic_ce/tests/unit_helper.py", ""),
+    ]);
+    let mut snapshot = Snapshot::new(&tree.path());
+    let excluded = ["tests_ce".to_owned(), "datamimic_ce/tests".to_owned()];
+    let roots = ["datamimic_ce".to_owned()];
+    // Even if `exclude_tests` is true alongside authoritative `scan.exclude`, production modules
+    // named `test_*.py` / `*_test.py` remain selected while explicit exclusions are dropped.
+    let found = scope(&mut snapshot, &roots, true, &excluded);
+    assert_eq!(
+        found.selected,
+        [
+            "datamimic_ce/engine/test_result_exporter.py",
+            "datamimic_ce/interfaces/data_mimic_test.py",
+        ]
     );
 }

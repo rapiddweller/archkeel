@@ -12,7 +12,9 @@
       "uses": [
         {
           "type": "OrderBuilder",
-          "members": []
+          "members": [
+            "with_line"
+          ]
         }
       ]
     },
