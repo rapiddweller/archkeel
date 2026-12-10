@@ -13,9 +13,9 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
-from areas import AREAS, area_of
 from timeout_support import run_bounded
 
+from tools.areas import AREAS, area_of
 from tools.ci_failure_collection import report
 
 ROOT = Path(__file__).parents[1]

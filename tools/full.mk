@@ -11,7 +11,7 @@ release-check: check sdist smoke
 
 ci-core-check: gate typescript-compiler-check typescript-libs-check studio-ui-check
 
-# One area of the full suite (tests/areas.py); Full verification runs every area in parallel.
+# One area of the full suite (tools/areas.py); Full verification runs every area in parallel.
 full-test: TEST_WORKERS = 4
 full-test: core browser-runtime-install test
 

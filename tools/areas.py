@@ -189,6 +189,7 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     # AD-736: a shared helper of the tests and the area table can change any area.
     ("tests/conftest.py", ALL),
     ("tests/areas.py", ALL),
+    ("tools/areas.py", ALL),
     ("tools/select_areas.py", ALL),
     ("tools/rustc-facts/*", ALL),
     ("tools/*", ("self-check and CI", "reports")),
@@ -332,6 +333,7 @@ GATE_FILES = frozenset(
     {
         "Makefile",
         "tests/areas.py",
+        "tools/areas.py",
         "tools/select_areas.py",
         ".github/workflows/area-checks.yml",
         ".github/workflows/ci.yml",

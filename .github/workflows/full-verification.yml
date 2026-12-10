@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry for each area in tests/areas.py.
+        # One entry for each area in tools/areas.py.
         area:
           - core scans
           - CLI and core
