@@ -273,8 +273,6 @@ fn a_binary_changed_during_a_cold_build_cannot_give_complete_receipts() {
     )
     .unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Change the input asset so the warm cache misses and triggers a warm Cargo rebuild during which `wrapper` mutates it.
-    std::fs::write(&asset, [0xfe]).unwrap();
     let made = FactsTools { rustup: wrapper }
         .produce(&dir, &dir.join("Cargo.toml"), &cache)
         .map_err(|error| error.describe())

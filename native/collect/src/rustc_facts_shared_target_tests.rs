@@ -196,3 +196,67 @@ fn shared_target_controls_feature_toggle_source_edit_and_interrupted_receipts() 
     // 4. Manifest feature-definition edit (without touching Cargo.lock or sources) invalidates both caches.
     assert_manifest_feature_edit_invalidates(&work, &manifest, &lib_rs, &produce);
 }
+
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn virtual_workspace_root_manifest_edit_invalidates_both_caches() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let tools = real_tools();
+    let cache = scratch("virtual-ws-cache");
+    let dir = scratch("virtual-ws-root");
+    std::fs::create_dir_all(dir.join("member/src")).unwrap();
+    let root_manifest = dir.join("Cargo.toml");
+    std::fs::write(
+        &root_manifest,
+        "[workspace]\nmembers = [\"member\"]\nresolver = \"2\"\n\n\
+         [workspace.package]\nedition = \"2021\"\ndescription = \"v1\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"virt_member\"\nversion = \"0.0.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("member/Cargo.toml"),
+        "[package]\nname = \"virt_member\"\nversion = \"0.0.0\"\n\
+         edition.workspace = true\ndescription.workspace = true\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("member/src/lib.rs"), "pub fn f() {}\n").unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let manifest = dir.join("Cargo.toml");
+    let produce = || {
+        tools
+            .produce(&dir, &manifest, &cache)
+            .map_err(|e| e.describe())
+            .unwrap()
+    };
+
+    let first = produce();
+    assert!(first.analysis.runs.iter().all(|r| r.complete));
+    let work = work_dirs(&cache).remove(0);
+    assert_warm_hit_skips_cargo(&work, &produce);
+
+    // Edit only the virtual workspace root `Cargo.toml`; `Cargo.lock`, member manifests, and `.rs` files stay untouched.
+    std::fs::write(
+        &manifest,
+        "[workspace]\nmembers = [\"member\"]\nresolver = \"2\"\n\n\
+         [workspace.package]\nedition = \"2021\"\ndescription = \"v2\"\n",
+    )
+    .unwrap();
+    let after = produce();
+    assert!(after.analysis.runs.iter().all(|r| r.complete));
+    assert!(
+        std::fs::read_to_string(work.join("default/cargo.log"))
+            .unwrap()
+            .contains("Checking virt_member"),
+        "Pass 1 reused stale receipts after virtual workspace root Cargo.toml edit"
+    );
+    assert!(
+        std::fs::read_to_string(work.join("indirect-analysis/default/cargo.log"))
+            .unwrap()
+            .contains("Checking virt_member"),
+        "Pass 2 reused stale receipts after virtual workspace root Cargo.toml edit"
+    );
+}

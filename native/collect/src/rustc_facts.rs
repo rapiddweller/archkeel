@@ -464,7 +464,7 @@ pub(super) fn produce_for_scan(
         cause: Box::new(Unavailable::CargoCheckFailed(Config::Default)),
         error,
     })?;
-    let manifests_sha = analysis_cache::manifests_sha256(&members).unwrap_or_default();
+    let manifests_sha = analysis_cache::manifests_sha256(manifest, &members).unwrap_or_default();
     let mut source_cache = analysis_cache::SourceDigestCache::default();
     let checked = |_| {
         configs(&members)?

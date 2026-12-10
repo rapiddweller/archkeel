@@ -7,7 +7,7 @@
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::inventory_written;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::rustc_facts_job::Job;
@@ -174,15 +174,18 @@ enum Operation {
     CheckDev,
 }
 
-/// Digest all workspace member `Cargo.toml` manifests so feature or edition edits invalidate cached receipts.
-pub(super) fn manifests_sha256(members: &Members) -> Option<String> {
-    if members.manifests.is_empty() {
-        return None;
+/// Digest the root manifest (including virtual workspace roots) and all member `Cargo.toml` files.
+pub(super) fn manifests_sha256(root_manifest: &Path, members: &Members) -> Option<String> {
+    let mut paths = BTreeSet::new();
+    paths.insert(root_manifest.canonicalize().ok()?);
+    for path in &members.manifests {
+        paths.insert(Path::new(path).canonicalize().ok()?);
     }
     let mut all = Vec::new();
-    for path in &members.manifests {
-        let bytes = std::fs::read(path).ok()?;
-        all.extend_from_slice(format!("{path}\0{}\0", bytes.len()).as_bytes());
+    for path in paths {
+        let bytes = std::fs::read(&path).ok()?;
+        let text = path.to_string_lossy();
+        all.extend_from_slice(format!("{text}\0{}\0", bytes.len()).as_bytes());
         all.extend_from_slice(&bytes);
     }
     Some(sha256_hex(&all))
