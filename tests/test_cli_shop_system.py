@@ -122,11 +122,21 @@ def test_a_construct_in_either_part_fails_its_own_rule_with_its_file(
 
 
 def test_without_the_type_only_import_the_requires_row_is_decided(release_core: Path) -> None:
-    """Control: the held import is the cause of the hold, not the whole rule."""
+    """Control: removing TYPE_ONLY clears its import hold while grant.uses hold stays."""
+    baseline = _plant(release_core)["frame"]["rule_holds"]["REQUIRES-COMPLETE"]
+    baseline_reasons = [h["reason"] for h in baseline]
+    assert any("left 1 imports undecided" in r for r in baseline_reasons), baseline_reasons
     edit = {"path": "shop/app/orders.py", "old": TYPE_ONLY, "new": "    pass\n"}
-    rows = _rows(_plant(release_core, edit)["frame"])
-    assert rows["REQUIRES-COMPLETE"] == "PASS"
-    assert set(_held(rows)) == set(CONSTRUCTS) | set(WINDOW)
+    frame = _plant(release_core, edit)["frame"]
+    rows = _rows(frame)
+    reasons = [h["reason"] for h in frame["rule_holds"]["REQUIRES-COMPLETE"]]
+    assert not any("left 1 imports undecided" in r for r in reasons), reasons
+    # Multi-part Python grant.uses declarations lack member-access evidence in the joined graph,
+    # so honest UNKNOWN remains instead of assuming PASS when member permissions are declared.
+    hold = "collector states no member-access evidence for grant.uses"
+    assert any(hold in r for r in reasons), reasons
+    assert rows["REQUIRES-COMPLETE"] == "UNKNOWN"
+    assert set(_held(rows)) == set(CONSTRUCTS) | {"REQUIRES-COMPLETE"} | set(WINDOW)
 
 
 def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(
