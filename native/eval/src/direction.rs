@@ -319,8 +319,7 @@ fn crossing_grant<'m>(
         crossing.import.symbol(),
     );
     if crossing.from_written_doors {
-        return crate::requires_written::grant(crossing.source, crossing.target, module, symbol)
-            .map(|(op, u)| (crossing.target, op, u));
+        return crate::requires_written::grant(model, crossing);
     }
     let named = import.symbols_known()
         && (!import.under_type_checking() || symbol.is_none())

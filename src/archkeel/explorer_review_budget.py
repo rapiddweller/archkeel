@@ -259,7 +259,8 @@ def load_access_conformance(
         return []
     if consumer and provider:
         rows = db.execute(
-            "SELECT body FROM access_conformance WHERE source_component=? AND target_component=?",
+            "SELECT body FROM access_conformance "
+            "WHERE source_component=? AND (target_component=? OR target_component='')",
             (consumer, provider),
         ).fetchall()
     elif component and direction == "out":
@@ -268,7 +269,8 @@ def load_access_conformance(
         ).fetchall()
     elif component and direction == "in":
         rows = db.execute(
-            "SELECT body FROM access_conformance WHERE target_component=?", (component,)
+            "SELECT body FROM access_conformance WHERE target_component=? OR target_component=''",
+            (component,),
         ).fetchall()
     elif component:
         rows = db.execute(

@@ -160,12 +160,12 @@ fn written_use_violation(
 }
 
 pub(super) fn grant<'m>(
-    source: &'m Component,
-    target: &'m Component,
-    module: &str,
-    symbol: Option<&str>,
-) -> Option<(Option<String>, bool)> {
-    crate::requires::find_req_match(source, target, |port| {
+    model: &'m Model,
+    crossing: &Crossing<'m>,
+) -> Option<(&'m Component, Option<String>, bool)> {
+    let (source, target) = (crossing.source, crossing.target);
+    let (module, symbol) = (crossing.import.target_module(), crossing.import.symbol());
+    if let Some((op, u)) = crate::requires::find_req_match(source, target, |port| {
         crate::crossing::port_matches(port, module, symbol, true).or_else(|| {
             symbol
                 .is_none()
@@ -178,7 +178,81 @@ pub(super) fn grant<'m>(
                 crate::crossing::port_matches(p, module, Some(pub_name), true)
             })
         })
+    }) {
+        return Some((target, op, u));
+    }
+    let doors = model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .filter_map(|g| g.written_doors());
+    for door_inv in doors {
+        for site in door_inv.owned_sites(model) {
+            if site.owned.import.id() != crossing.import.id() {
+                continue;
+            }
+            if let Some(found) = site_route_grant(model, source, target, module, site.route) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn binding_req_match<'m>(
+    caller: &'m Component,
+    publisher: &'m Component,
+    module: &str,
+    binding: &Binding,
+) -> Option<(&'m Component, Option<String>, bool)> {
+    if !permits_written(
+        caller,
+        publisher,
+        module,
+        Some(&binding.name),
+        false,
+        binding.exposed,
+    ) {
+        return None;
+    }
+    crate::requires::find_req_match(caller, publisher, |port| {
+        if !binding.exposed && !port.contains(':') {
+            return Some(false);
+        }
+        crate::crossing::port_matches(port, module, Some(&binding.name), true)
     })
+    .map(|(op, u)| (publisher, op, u))
+}
+
+fn site_route_grant<'m>(
+    model: &'m Model,
+    caller: &'m Component,
+    provider: &'m Component,
+    module: &str,
+    route: WrittenRoute<'_>,
+) -> Option<(&'m Component, Option<String>, bool)> {
+    match route {
+        WrittenRoute::Operation {
+            facade, bindings, ..
+        } => {
+            let matches_wanted = |binding: &&Binding| match facade {
+                Some(facade) if bindings.iter().any(|b| b.module == facade) => {
+                    binding.module == facade
+                }
+                _ => binding.module == module,
+            };
+            bindings.iter().filter(matches_wanted).find_map(|binding| {
+                let publisher =
+                    owner_of(model, &binding.module).and_then(|id| model.component_by_id(id))?;
+                binding_req_match(caller, publisher, &binding.module, binding)
+            })
+        }
+        WrittenRoute::Implementation(bindings) => bindings
+            .iter()
+            .filter(|binding| binding.module == module)
+            .find_map(|binding| binding_req_match(caller, provider, module, binding)),
+        _ => None,
+    }
 }
 
 pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<Crossing<'m>> {
@@ -324,5 +398,128 @@ fn operation(
         None
     } else {
         Some(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use archkeel_contract::testing::{node, tree};
+    use archkeel_facts::door::{Binding, Site, Use};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_model::{Graph, Model, Needs, Producer, Settings};
+    use serde_json::json;
+
+    use crate::decide::AccessVerdict;
+    use crate::evidence_scope_tests::{base_reply, evidence_for, CONTRACT_PATH};
+    use crate::rule_kind_tests::rule;
+
+    fn eval_facade_written_op() -> Vec<crate::Outcome> {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut facade = node("facade");
+        facade["provides"] = json!([{
+            "id": "api",
+            "operations": [{"name": "ping", "binding": "native.facade:ping"}]
+        }]);
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component": "facade",
+            "rationale": "Call facade ping.",
+            "through": ["api.ping"]
+        }]);
+        let root_bytes = root.to_string().into_bytes();
+        let built = tree(&[
+            ("", root),
+            ("crates/provider", node("provider")),
+            ("crates/facade", facade),
+            ("crates/consumer", consumer),
+        ])
+        .expect("tree");
+
+        let mut reply = base_reply(
+            Profile::Rust,
+            "crates",
+            &[
+                (
+                    "FILE-p",
+                    "crates/provider/lib.rs",
+                    "native.provider",
+                    "native",
+                ),
+                ("FILE-f", "crates/facade/lib.rs", "native.facade", "native"),
+                (
+                    "FILE-c",
+                    "crates/consumer/lib.rs",
+                    "native.consumer",
+                    "native",
+                ),
+            ],
+        );
+        reply
+            .facts
+            .evidence
+            .push(evidence_for("EVD-op", "crates/consumer/lib.rs"));
+        let cfg = &mut reply
+            .facts
+            .written_sites
+            .as_mut()
+            .expect("written")
+            .configurations[0];
+        cfg.bindings = vec![Binding {
+            module: "native.facade".to_owned(),
+            name: "ping".to_owned(),
+            identity: "ID-ping".to_owned(),
+            exposed: true,
+        }];
+        cfg.sites = vec![Site {
+            source: "native.consumer".to_owned(),
+            target_kind: None,
+            other_crate: false,
+            evidence: "EVD-op".to_owned(),
+            identity: None,
+            used: Use::Operation {
+                module: Some("native.provider".to_owned()),
+                facade: Some("native.facade".to_owned()),
+                name: "ping".to_owned(),
+                owner: Some("ID-ping".to_owned()),
+                callable: "HASH-call".to_owned(),
+                nominal: true,
+                implementation: None,
+            },
+        }];
+        let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+        let settings = Settings::new(
+            "native".to_owned(),
+            Profile::Rust.as_str().to_owned(),
+            Vec::new(),
+        )
+        .with_roots(vec!["crates".to_owned()])
+        .with_producer(Producer::Trusted)
+        .with_contract_source(CONTRACT_PATH, &root_bytes);
+        let graph = Graph::derive_for(&ingested, settings, &Needs::default(), Default::default())
+            .expect("graph");
+        let model = Model::of_directories(built.comparison(), graph, None)
+            .map_err(|r| r.1)
+            .expect("model");
+        crate::evaluate(&model, None)
+    }
+
+    #[test]
+    fn facade_written_operation_emits_covered_access_decision_for_facade_grant() {
+        let outcomes = eval_facade_written_op();
+        let decisions = outcomes
+            .iter()
+            .find(|o| o.rule() == "REQ")
+            .map_or(&[][..], |o| o.access_decisions());
+        let covered: Vec<_> = decisions
+            .iter()
+            .filter(|d| d.verdict == AccessVerdict::Covered)
+            .collect();
+        assert_eq!(covered.len(), 1, "decisions: {decisions:?}");
+        assert_eq!(
+            covered[0].contract_declaration.as_deref(),
+            Some("component:consumer#requires.facade")
+        );
+        assert_eq!(covered[0].granted_operation.as_deref(), Some("api.ping"));
     }
 }

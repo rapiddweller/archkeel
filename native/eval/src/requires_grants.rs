@@ -184,20 +184,34 @@ pub(super) fn check(
             }
         }
     }
+    let verdict_rank = |v: AccessVerdict| match v {
+        AccessVerdict::Covered => 0u8,
+        AccessVerdict::Undecided => 1u8,
+    };
     decisions.sort_by(|a, b| {
         (
+            a.rule.as_str(),
+            verdict_rank(a.verdict),
             a.source_component.as_str(),
             a.target_component.as_str(),
             a.fact_id.as_deref().unwrap_or(""),
-            a.evidence.first().map_or("", String::as_str),
+            &a.evidence,
             a.observed_binding.as_deref().unwrap_or(""),
+            a.contract_declaration.as_deref().unwrap_or(""),
+            a.granted_operation.as_deref().unwrap_or(""),
+            a.reason.as_deref().unwrap_or(""),
         )
             .cmp(&(
+                b.rule.as_str(),
+                verdict_rank(b.verdict),
                 b.source_component.as_str(),
                 b.target_component.as_str(),
                 b.fact_id.as_deref().unwrap_or(""),
-                b.evidence.first().map_or("", String::as_str),
+                &b.evidence,
                 b.observed_binding.as_deref().unwrap_or(""),
+                b.contract_declaration.as_deref().unwrap_or(""),
+                b.granted_operation.as_deref().unwrap_or(""),
+                b.reason.as_deref().unwrap_or(""),
             ))
     });
     decisions.dedup();

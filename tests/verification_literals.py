@@ -34,6 +34,8 @@ def result(
         "evaluated_rules_count": evaluated,
         "findings_count": 0,
         "gaps_count": 0,
+        "gap_breakdown": {"collection": 0, "contract": 0},
+        "access_conformance": {"items": []},
         "findings": [],
         "gaps": [],
         "unknown": [],

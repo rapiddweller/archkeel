@@ -381,3 +381,88 @@ def test_python_has_no_grant_conformity_heuristics_and_missing_proof_stays_undec
     }
     cond, row = erb.project_conformance_site(site, None, {}, [])
     assert cond == "undecided" and row["condition"] == "undecided"
+
+
+def test_verification_paginates_large_access_conformance_within_16kib_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R1 Must-Fix #1: nested `access_conformance.items` pages cleanly under 16 KiB."""
+    from archkeel.explorer_finding import VerdictRows
+    from archkeel.explorer_queries import populate
+    from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+    from tests.verification_literals import result as verif_result
+
+    rows_data = [
+        {
+            "rule": "REQUIRES",
+            "verdict": "covered",
+            "fact_id": f"IMP-{i:04d}",
+            "evidence": [f"EVD-{i:04d}"],
+            "source_component": "consumer",
+            "target_component": "provider",
+            "observed_binding": f"app.provider.api:op_{i}",
+            "contract_declaration": "component:consumer#requires.provider",
+            "granted_operation": f"api.op_{i}",
+            "reason": None,
+        }
+        for i in range(150)
+    ]
+    verif = verif_result(
+        "PASS",
+        {"PASS": 1},
+        access_conformance={"items": rows_data},
+    )
+    frame_doc = {
+        "protocol": "archkeel-core-frame-2",
+        "mode": "verification",
+        "status": "PASS",
+        "verification": verif,
+        "rule_rationales": {"REQUIRES": "Only granted ops."},
+        "coverage": [{"snapshot": {"git_head": "0" * 40, "dirty": False}}],
+    }
+    snap = tmp_path / "verif_ac_large.sqlite3"
+    vrows = VerdictRows(
+        status="PASS",
+        exit_code=0,
+        rules_violated=0,
+        unknown_rules=0,
+        contract_digest="a" * 64,
+        rationales={"REQUIRES": "Only granted ops."},
+        findings=(),
+        unknowns=(),
+        sources={},
+        rules=({"rule": "REQUIRES", "status": "PASS", "label": "PASS", "premise_ids": []},),
+        presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
+        access_conformance=tuple(rows_data),
+    )
+
+    def _init(db: object) -> None:
+        import sqlite3
+
+        assert isinstance(db, sqlite3.Connection)
+        populate(
+            db,
+            {"version": 1, "components": [], "modules": [], "edges": []},
+            tmp_path,
+            verdict=vrows,
+        )
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame_doc),))
+
+    publish_snapshot(snap, SnapshotIdentity("0" * 40, "a" * 64, "b" * 64), _init, "complete")
+    collected: list[str] = []
+    cursor: str | None = None
+    while True:
+        args: dict[str, object] = {"limit": 200}
+        if cursor:
+            args["cursor"] = cursor
+        page = query(snap, tmp_path, "verification", args)
+        assert len(json.dumps(page).encode("utf-8")) <= 16 * 1024
+        collected.extend(
+            item["fact_id"] for item in page["verification"]["access_conformance"]["items"]
+        )
+        cursor = page["next_cursor"]
+        if not cursor:
+            break
+    assert len(collected) == 150
+    assert collected[0] == "IMP-0000" and collected[-1] == "IMP-0149"

@@ -37,8 +37,8 @@ from .explorer_verdict import (
 )
 
 # A list of the published result is paged. The names are read from the result, so a list that the
-# core adds is paged at once. `packages` is the one list inside an object that grows with the run.
-_NESTED = (("missing_packages", "packages"),)
+# core adds is paged at once. Nested objects whose list member grows with the run are listed here.
+_NESTED = (("missing_packages", "packages"), ("access_conformance", "items"))
 _BIG_ROW = _ANSWER_BYTES // 4
 
 
