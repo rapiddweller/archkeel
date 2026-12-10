@@ -5,19 +5,10 @@
 //! The graph of a system of several parts of ONE profile: the derived graphs of the parts, joined. The Model owns
 //! the topology, so the union, the one re-resolution and the recomputed edges and cycles live here.
 //!
-//! What joins, and how:
-//! - modules, packages, imports, gaps, windows, the coverage lists and the excluded sources: union;
-//! - nothing is inferred: a module name that two parts hold is refused (`distinct_modules`);
-//! - edges, measures and cycles: recomputed from the union, never merged;
-//! - the capabilities and the limits of the profile: equal for one profile, so the conjunction is the value itself
-//!   (limits that differ, or that a part does not state, are absent);
-//! - `linked`: true only when every part is linked;
-//! - the collection states of the streams: the worse state of the parts (`worse_state`);
-//! - the page loads of every part: union (the windows of the page boundary derive from them);
-//! - the runtime check: the worst of the parts (`worst_runtime`);
-//! - an authority that exists only for the part that produced it (`scope_premise`,
-//!   `rust_indirect_calls`, written doors, the declarations of trojan horse reach, public items, symbols): ABSENT, so each rule
-//!   that reads one holds UNKNOWN with its cause. A single part joins to itself unchanged.
+//! Joins union the lists and re-resolve edges, measures, and cycles. Duplicate modules are refused.
+//! A same-profile join keeps only common capabilities and limits. It uses the worst collection and runtime states.
+//! Every part must be linked for the joined graph to be linked. Part-only authority, including written doors,
+//! stays absent so dependent rules hold UNKNOWN. A single part joins to itself unchanged.
 
 use std::collections::HashSet;
 
@@ -210,6 +201,18 @@ fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
 }
 
 impl Graph {
+    pub(super) fn joined_platform_coverage(
+        parts: &[Self],
+    ) -> Vec<archkeel_facts::door::PlatformGap> {
+        let mut rows: Vec<_> = parts
+            .iter()
+            .flat_map(|part| part.platform_coverage().iter().cloned())
+            .collect();
+        rows.sort_unstable();
+        rows.dedup();
+        rows
+    }
+
     /// Join the derived graphs of the parts of a system. Parts of one profile are joined into one graph; a system of
     /// several profiles keeps one such graph for each profile and adds a union that holds the topology only.
     ///

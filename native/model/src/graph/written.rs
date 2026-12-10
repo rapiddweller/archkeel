@@ -22,27 +22,6 @@ impl super::Graph {
     }
 }
 
-impl super::Graph {
-    pub(crate) fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
-        self.written_doors.as_ref().map_or(
-            &self.joined_platform_coverage,
-            DoorInventory::platform_coverage,
-        )
-    }
-
-    pub(super) fn joined_platform_coverage(
-        parts: &[Self],
-    ) -> Vec<archkeel_facts::door::PlatformGap> {
-        let mut rows: Vec<_> = parts
-            .iter()
-            .flat_map(|part| part.platform_coverage().iter().cloned())
-            .collect();
-        rows.sort_unstable();
-        rows.dedup();
-        rows
-    }
-}
-
 /// Compiler configurations and their written sites.
 #[derive(Debug, Default)]
 pub struct DoorInventory {
