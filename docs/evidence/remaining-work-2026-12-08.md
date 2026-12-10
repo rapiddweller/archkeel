@@ -1,33 +1,23 @@
-# Remaining work register (2026-12-08; updated 2026-12-09 through `release/5.0` @ `117b331ad`)
+# Remaining work register (2026-12-08; updated 2026-12-10 through `release/5.0` @ `f32151fb7`)
 
-## Current verified snapshot (2026-12-09, `release/5.0` at `117b331ad` — P0 Soundness Restored, D4 Canonical Conformance Verified, D3 Re-Verified on Sound Wheel)
+## Current verified snapshot (2026-12-10, `release/5.0` at `f32151fb7` — D3 Integrated + Wave 1 Complete, Wave 2 In Progress)
 
-Authoritative release branch: `origin/release/5.0` at `117b331ada79e36182374809af3792fa68a91daf` (PR `#2458` -> `main` is the **sole active release PR**). Architecture acceptance is NOT yet granted.
+Authoritative release branch: `origin/release/5.0` at `f32151fb7cb123260db518cdaa038bfb607eebb4` (PR `#2458` -> `main` is the **sole active release PR**). Architecture acceptance is NOT yet granted.
 
-### Candidate Progression (`424400b6c` -> `117b331ad` + held D3 branch `feat/dogfood-reverify` @ `91db66c79`)
+### Candidate Progression (`117b331ad` -> `f32151fb7`)
 
-5. **Studio Verification Summary Bar + D1 Thin MCP Adapter + W1/W3 (`e317fea7b` -> `944b7c390` -> `410f7dc6a`):**
-   - Prominent Verification Summary Bar visible across Explore & Design (`declared_rules_count`, `builtin_checks_count`, `evaluated_rules_count`, `RuleRow.origin`, auto-draining paginated rules).
-   - Thin MCP adapter + Contract Writer (`set_type`, `add_rule`, `set_rule`, `remove_rule`, `contract_read`, `rescan` atomic hot-swap + `--system`, bounded `windows` payload `30.9 MB -> 3,463 B`, 24 MCP tools); **Hosted CI Run `48327786762` (`944b7c390`)**: **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASS**.
-   - W1 127-rule historical reconciliation completed (see W1 section below); W3 closed Shell `SHELL-PUBLIC-HAS-A-USER` `35 -> 7` (remaining 7 are OD-5 `studio-http` endpoints), `WINDOWS-ACCEPTED` `86 -> 67`, and split `studio/src/application/app.css` into `app.css` + `panels.css` (`<= 500` lines).
-   - **W2 regression caught in Hosted CI Run `48370800957` (`410f7dc6a`)**: 66 functional test failures (false-PASS regressions on unread macros / outside-crate routes) caused by overbroad `written_doors_supersede_syntax()` in `native/eval`.
-6. **P0 Soundness Recovery & D4 Queryable Architecture Conformance Closure (`d24d4491d` -> `117b331ad`):**
-   - `d24d4491d`: Reverted all 8 overbroad `native/eval/src/*.rs` files while preserving the independently valid `rustc-facts` enum type-alias fix (`tools/rustc-facts/src/{written,written_bindings}.rs`). **Hosted CI Run `48376574810` (`d24d4491d`)**: **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASS** (all 66 regressions removed).
-   - `8c14786b0` + `c8c9ea280` + `117b331ad`:
-     - Closed `CE2`/`CE3` (`DataType::Opaque` + consumer grant emits `S8 member conformity` hold -> `UNKNOWN`, never `PASS`).
-     - Closed `CE1` (Rust library crate-root `lib.rs` undeclared `pub` items fail `interface_boundary`, closing AD-608 line 70) and `CE4B` (Python explicit `__all__` on component root package / declared public module fails `interface_boundary`, exempting same-component aliases of already-declared items; fixed `SymbolFact::Alias => EntityKind::Binding` so `__all__` no longer breaks `SIGS`). Honest language boundary: Python modules without `__all__` (`CE4A`) remain governed by cross-component `PrivateImport` checks (AD-504).
-     - Published canonical `observed_binding` and `contract_declaration` (`null` when absent — never fabricated) in Core `Finding` (`schema/archkeel-core-frame-2.schema.json`), fixed `SIGS` Rust unmeasured wording + owning `source_component`/`target_component`, unified SQLite finding indexing (`src/archkeel/explorer_finding.py`, `core_explorer_verdict.py`) on canonical `frame.verification.findings` (eliminating competing legacy projection), exposed all undecided rules from `frame.verification.unknown` in `unknowns()`, and surfaced exact `1..100` limit bounds.
-   - **HOSTED CI (`48390478696` on `117b331ad`)**: **11/11 completed** functional, native, and Windows jobs **PASS** (`CLI and core`, `Collectors`, `Native collector evidence`, `Native: Rust tests with compiler facts`, `Tests: core scans`, `Tests: native collectors`, `Tests: native impl oracle`, `Tests: reports`, `Tests: self-check and CI`, `Native: Rust checks and dependency policy`, `Windows native type check`; `Native wheel: macOS arm64` cancelled only because `PR base checks` failed fast on honest Self-Check). Self-Check on `117b331ad`: `76` violations (`67` `WINDOWS-ACCEPTED`, `7` `SHELL-PUBLIC-HAS-A-USER`, plus `1` `NATIVE-NEUTRAL-EVAL-NO-PROFILE` and `1` `NATIVE-NO-MODULE-CYCLES` introduced by `8c14786b0`, both already fixed in `91db66c79`), `167` gaps, `36` UNKNOWN rules, `0` files over 500 lines.
-   - **LOCAL VERIFIED — Independent D4 Re-Verification on Installed Wheel `117b331ad`** (`archkeel-4.0.2.dev3154+g117b331ad-py3-none-macosx_11_0_arm64.whl`): **ZERO false `PASS`** across all 6 conformance classes in Python & Rust + `CE1`, `CE2`, `CE3`, `CE4A`, `CE4B`; **7/7 scans** showed **100% verbatim equality** across all 22 canonical fields between MCP `findings()`, MCP `verification()`, Studio HTTP `/api/v1/findings`, Studio HTTP `/api/v1/verification`, and `unknowns()`. **1 newly uncovered edge case**: Rust inline private `mod internal_inline { pub fn helper_inline() }` in `lib.rs` (`02b_ce1_inline_private_mod`) falsely triggers `BOUNDARY` because `native/model/src/published_items.rs:fields()` checks only `parent.is_none()` without excluding inline-module segments in `qualified_name` (5-line fix ready).
-7. **Held D3 Full-System Dogfooding Re-Verification on Sound `117b331ad` Wheel (`feat/dogfood-reverify` in `/private/tmp/ak-dogfood-reverify`, NOT merged to `release/5.0`):**
-   - `COMMIT_1` (`055371bbd`, frozen target contract, cherry-pick of `f1064df7e`): `REV_FROZEN = 3e5e913391618fac4e5324100fbf90cd8e1bc705e17cae4b1f461d4fc68c64f9`.
-   - `COMMIT_2` (`91db66c79`, Rust refactor of `native-model`/`native-eval` + consumers + fixes for the 3 dogfooding catches exposed by `117b331ad`): `git diff 055371bbd..91db66c79 -- '*.archkeel.json' '**/.archkeel.json'` is **EMPTY**; all `.rs` files `<= 500` lines; `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and 731 Rust tests across `facts`/`contract`/`model`/`eval`/`report`/`core` **PASS (0 failed)**.
-   - **BEFORE (`055371bbd`) -> AFTER (`91db66c79`)** via identical installed `117b331ad` wheel (`ARCHKEEL_ALLOW_BUILD=1`, `--system`):
-     - Total findings: **`243 -> 70`** (`-173`, `-71.2%`); `FAIL` rules **`5 -> 2`** (`PASS=3`, `CONDITIONAL_PASS=0`, `FAIL=2`, `UNKNOWN=62`).
-     - `REQUIRES`: **`80 -> 0`**; `INTERFACE-BOUNDARY` cross-component: **`80 -> 0`**; `INTERFACE-BOUNDARY` crate-root (`CE1`): **`14 -> 3`** (`native-model`/`native-eval`/`native-collect`/`native-contract`/`native-report`/`native-core` all `0`; 3 genuine crate-root `pub` leaks remain outside `native-model`/`native-eval`: `native/python/src/lib.rs:69 compressed_reply`, `native/rust/src/lib.rs:73 encoded_reply`, `native/store/src/lib.rs:92 Sealed`); `NATIVE-NEUTRAL-EVAL-NO-PROFILE`: **`1 -> 0`** (fixed by moving `display_name` onto `AnalysisCapabilities`); `NATIVE-NO-MODULE-CYCLES`: **`1 -> 0`** (fixed `violation_refs.rs` cycle); `NATIVE/SHELL/STUDIO-FILE-SIZE`: all **`PASS` (0)**; `WINDOWS-ACCEPTED`: `67` unchanged (49 generated AJV + 18 Python shell).
-     - **Root cause of `STUDIO-LAYER-ORDER` tree-wide `UNKNOWN` blocker diagnosed**: All 12 Studio child components declare `layer`, but `studio/src/api/.archkeel.json` declares cross-part `requires: [{ component: "shell" }]`; `native/eval/src/selection.rs:layer_components` expands selected components to `requires` targets, pulling `shell` (`layer: None`) into `STUDIO-LAYER-ORDER` and emitting a tree-wide `Cause::LayerMetadata("STUDIO-LAYER-ORDER")` hold across all 62 `UNKNOWN` rules.
+8. **D3 Dogfooding Integration (`055371bbd` + `91db66c79`):**
+   - Merged frozen target architecture contract (`055371bbd`) and refactored `native-model`, `native-eval`, and consumers (`91db66c79`) directly into `release/5.0` (closing `NATIVE-NEUTRAL-EVAL-NO-PROFILE` and `NATIVE-NO-MODULE-CYCLES` introduced at `8c14786b0`, reducing findings `243 -> 70`).
+   - **HOSTED CI (`48469511975` on `91db66c79`):** **11/12** functional/native/Windows/macOS-arm64 jobs **PASS** (`Windows native type check`, `wheel-e2e / Native wheel: macOS arm64`, `Native: Rust checks and dependency policy`, `Native: Rust tests with compiler facts`, `Tests: core scans`, `Tests: native impl oracle`, `Tests: reports`, `Tests: native collector evidence`, `Tests: native collectors`, `Tests: collectors`, `Tests: self-check and CI`). `Tests: CLI and core` had **3** test-alignment failures (`test_explorer_target_interface.py::test_declared_signature_is_the_signature_in_the_source`, `test_studio_geometry_browser.py` `[1440-900]` & `[1920-1080]`), all fixed in `f32151fb7`. `PR base checks` failed on honest Self-Check (`70` violations: `3` `INTERFACE-BOUNDARY` crate-root leaks outside `native-model`/`native-eval`, `67` `WINDOWS-ACCEPTED` AJV/Python; `CYCLES` `0 found / 2 wait`). `PR gate` failed accordingly.
+9. **Wave 1 Closure & Schema/Fixture Alignment (`2c15b40f0` -> `ec96d64f2` -> `3a6b47666` -> `f32151fb7`):**
+   - `2c15b40f0` (**W1-C / F15**): Dropped legacy `frame.details` matching (`_match_detail`, ordinal `rows.pop(0)`) in `src/archkeel/cli/core_explorer_verdict.py` and preserved Core's canonical `verification.findings` order in `src/archkeel/explorer_verdict.py` (closes `D03`, advances `D13` & `PATHS-10` on the Shell side).
+   - `ec96d64f2` (**W1-B / F2 + F4 + F13**): Replaced ad-hoc contract projection with typed `node6_grants.rs` (narrowed `type_bindings`) and `node6_declarations.rs` (`model.rs`, `node6_projection.rs`, `node6_references.rs`, `node6_signatures.rs`), and simplified `native/core/src/hygiene.rs` (closes `D29` & `R02`; finishes `hygiene.rs` cleanup after `D28`/`D31`–`D33`).
+   - `3a6b47666` (**W1-A / F1 + F2-Sig + F3 + F9**): Added Rust structural symbols (`native/rust/src/{definitions,scan_definitions,symbols}.rs`), `signature_conformity` + `signature_annotation` + `signature_relation` (`native/model`, `native/eval`), missing-definition fails, and F9 soundness fixes across `interface.rs`, `proof.rs`, `scope_receipt.rs`, `uml_facts.rs` (closes `ST-7975-2`).
+   - `f32151fb7` (**Schema & Fixture Alignment**): Regenerated `schema/archkeel-core-contract-2.schema.json` and aligned fixtures (`fixtures/F-architecture/...`) and tests (`contract_operation_v6_tests.rs`, `written_doors_soundness_tests.rs`, `test_collector_false_pass_rust_module_and_item.py`, `test_explorer_target_interface.py`, `test_studio_geometry_browser.py`) for Wave 1 F4, empty-interface enforcement, and the 3 Run `48469511975` `Tests: CLI and core` failures.
+   - **LOCAL VERIFIED (`f32151fb7`):** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, **1,165** Rust tests + **15** doc-tests, and **391** targeted pytest cases passed (**0 failed**).
+   - **HOSTED CI (`48474017448` on `f32151fb7` — `in_progress` at snapshot time):** **10 completed (`success`)** (`Windows native type check`, `Tests: native collector evidence`, `Native: Rust checks and dependency policy`, `Tests: collectors`, `Native: Rust tests with compiler facts`, `Tests: core scans`, `Tests: self-check and CI`, `Tests: native collectors`, `Tests: reports`, `Tests: native impl oracle`); **3 still `in_progress`** (`PR base checks`, `wheel-e2e / Native wheel: macOS arm64`, `Tests: CLI and core`); **2 `skipped`** (`wheel-e2e / Native wheel: Windows x86_64`, `Native wheel: ${{ matrix.target }}`).
 
-### Earlier Candidate Progression (`5721f2518` -> `424400b6c`)
+### Earlier Candidate Progression (`5721f2518` -> `117b331ad`)
 
 1. **Review baseline (`5721f2518`, register `4392ff5f`):** 8-agent independent architecture review (A1–A8) identified P0 false-PASS soundness defects (`P0-1`/`NEW-5721-01`, `P0-2`, `P0-3`, `REV-TS-REFL`), Batch 2 architectural drift, and Studio/CLI UX gaps.
 2. **R0 + R1 milestone (`cc5a0fd1e7c6d3edd81363e3bcafc7dd90a84e3b`, commits `c3f38d808`..`cc5a0fd1e`):**
@@ -41,15 +31,242 @@ Authoritative release branch: `origin/release/5.0` at `117b331ada79e36182374809a
    - **LOCAL VERIFIED — Installed-Wheel Studio + MCP Acceptance (`9/9 PASS`):** Wheel `archkeel-4.0.2.dev3138+g69acf84dc-py3-none-macosx_11_0_arm64.whl` (SHA-256 `8a36765d64d4b312763caa7f78068776a1375f1959dbd0949f23e0ebef0fca30`) verified: Unified `Explore`+`Design`+`Verification` (`0` rescans on switch), contract identity `acme-billing`, hidden React Flow badge, light-theme canvas, `+ Component`, real `archkeel-mcp` `add_interface`, automatic revision detection in `1.02s` without interaction/scan, pending edit preservation + stale refusal, two-click `Connect` (`1 op`), invalid grant controls (`SM2`/`SM3`), `FAIL -> Refactor -> PASS` on same `contract_revision`.
    - **HOSTED CI (`48308007835` on `69acf84dc`):** `wheel-e2e / Native wheel: macOS arm64` + all 7 native/collector jobs **PASS**; surfaced 3 small CI issues (Windows `repository_tests.rs`/`repository_root.rs`, `VerificationPanel.tsx` single-file `changed:` text, AD-3429 `archkeel-facts-11/13.schema.json` + `test_shipped_skills.py` `contract` parser).
 4. **CI & Wheel-Acceptance UX Follow-up (`424400b6c882217077d6b2f1a8a6f24a837bc513`):**
-   - Fixed and pushed all 3 CI issues from Run `48308007835` plus 2 wheel-acceptance UX fixes (`liveRevision` regex + `Changes` Save button). **HOSTED CI confirmation on `424400b6c` is pending.**
+   - Fixed all 3 CI issues from Run `48308007835` plus 2 wheel-acceptance UX fixes (`liveRevision` regex + `Changes` Save button).
+5. **Studio Verification Summary Bar + D1 Thin MCP Adapter + W1/W3 (`e317fea7b` -> `944b7c390` -> `410f7dc6a`):**
+   - Prominent Verification Summary Bar visible across Explore & Design (`declared_rules_count`, `builtin_checks_count`, `evaluated_rules_count`, `RuleRow.origin`, auto-draining paginated rules).
+   - Thin MCP adapter + Contract Writer (`set_type`, `add_rule`, `set_rule`, `remove_rule`, `contract_read`, `rescan` atomic hot-swap + `--system`, bounded `windows` payload `30.9 MB -> 3,463 B`, 24 MCP tools); **Hosted CI Run `48327786762` (`944b7c390`)**: **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASS**.
+   - W1 127-rule historical reconciliation completed (see W1 section below); W3 closed Shell `SHELL-PUBLIC-HAS-A-USER` `35 -> 7` (remaining 7 are OD-5 `studio-http` endpoints), `WINDOWS-ACCEPTED` `86 -> 67`, and split `studio/src/application/app.css` into `app.css` + `panels.css` (`<= 500` lines).
+   - **W2 regression caught in Hosted CI Run `48370800957` (`410f7dc6a`)**: 66 functional test failures (false-PASS regressions on unread macros / outside-crate routes) caused by overbroad `written_doors_supersede_syntax()` in `native/eval`.
+6. **P0 Soundness Recovery & D4 Queryable Architecture Conformance Closure (`d24d4491d` -> `117b331ad`):**
+   - `d24d4491d`: Reverted all 8 overbroad `native/eval/src/*.rs` files while preserving the independently valid `rustc-facts` enum type-alias fix (`tools/rustc-facts/src/{written,written_bindings}.rs`). **Hosted CI Run `48376574810` (`d24d4491d`)**: **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASS** (all 66 regressions removed).
+   - `8c14786b0` + `c8c9ea280` + `117b331ad`: Closed `CE2`/`CE3` (`DataType::Opaque` + consumer grant -> `UNKNOWN`), closed `CE1` (Rust `lib.rs` crate-root undeclared `pub` items fail `interface_boundary`) and `CE4B` (Python explicit `__all__` fails `interface_boundary`), published canonical `observed_binding` and `contract_declaration` (`null` when absent) in Core `Finding`, unified SQLite finding indexing, and exposed all undecided rules in `unknowns()`.
+   - **HOSTED CI (`48390478696` on `117b331ad`)**: **11/11 completed** functional/native/Windows jobs **PASS** (`macOS arm64` cancelled on fast `PR base checks` fail).
+   - **LOCAL VERIFIED — Independent D4 Re-Verification on Installed Wheel `117b331ad`** (`archkeel-4.0.2.dev3154+g117b331ad-py3-none-macosx_11_0_arm64.whl`): **ZERO false `PASS`** across all 6 conformance classes in Python & Rust + `CE1`–`CE4B`; **7/7 scans** showed **100% verbatim equality** across all 22 canonical fields. **1 newly uncovered edge case**: Rust inline private `mod internal_inline { pub fn helper_inline() }` in `lib.rs` (`02b_ce1_inline_private_mod`) falsely triggers `BOUNDARY` because `native/model/src/published_items.rs:fields()` checks only `parent.is_none()` without excluding inline-module segments in `qualified_name` (routed to **W2-A**).
+7. **D3 Full-System Dogfooding Re-Verification Baseline (`055371bbd` -> `91db66c79`, now integrated into `release/5.0`):**
+   - **BEFORE (`055371bbd`) -> AFTER (`91db66c79`)** via installed `117b331ad` wheel (`ARCHKEEL_ALLOW_BUILD=1`, `--system`): total findings **`243 -> 70`** (`-173`, `-71.2%`); `FAIL` rules **`5 -> 2`** (`PASS=3`, `CONDITIONAL_PASS=0`, `FAIL=2`, `UNKNOWN=62`); `REQUIRES` **`80 -> 0`**; `INTERFACE-BOUNDARY` cross-component **`80 -> 0`**, crate-root (`CE1`) **`14 -> 3`** (3 genuine crate-root `pub` leaks remain outside `native-model`/`native-eval`: `native/python/src/lib.rs:69 compressed_reply`, `native/rust/src/lib.rs:73 encoded_reply`, `native/store/src/lib.rs:92 Sealed`); `NATIVE-NEUTRAL-EVAL-NO-PROFILE` **`1 -> 0`**; `NATIVE-NO-MODULE-CYCLES` **`1 -> 0`**; `NATIVE/SHELL/STUDIO-FILE-SIZE` **`PASS` (0)**; `WINDOWS-ACCEPTED` **`67`** (49 generated AJV + 18 Python shell).
+   - **Root cause of `STUDIO-LAYER-ORDER` tree-wide `UNKNOWN` blocker diagnosed (routed to W2-A):** All 12 Studio child components declare `layer`, but `studio/src/api/.archkeel.json` declares cross-part `requires: [{ component: "shell" }]`; `native/eval/src/selection.rs:layer_components` expands selected components to `requires` targets, pulling `shell` (`layer: None`) into `STUDIO-LAYER-ORDER` and emitting a tree-wide `Cause::LayerMetadata("STUDIO-LAYER-ORDER")` hold across all 62 `UNKNOWN` rules.
 
 ### Verification Ledger (LOCAL VERIFIED vs HOSTED CI vs PENDING OWNER AUTHORIZATION)
 
 | Scope | Status | Verified evidence |
 |---|---|---|
-| **LOCAL VERIFIED** | **PASS (for R0/R1/R2-Native/R3/P1/P2)** | `cc5a0fd1e` diagnostic wheel E2E (Discover->Enforce; 4 bugs found and closed in `2a3e18861`/`358b25b2c`); `69acf84dc` native self-check closure (`REQUIRES=0`, `EXTERNAL-COMPLETE=0`, `NATIVE-NO-MODULE-CYCLES=0`, `NATIVE-FILE-SIZE=PASS`, `LAYERS=PASS`, Rust `WINDOWS-ACCEPTED 4 -> 0`, `duplicate-module 16 -> 0`, `closure_call 1 -> 0`); semantic differential (`111 -> 106` findings, `196 -> 171` gaps, `43 -> 44` rules: `4 PASS / 2 FAIL / 38 UNKNOWN`); shared Cargo target speedup (`~201s` cold / `73s` warm); semantic projection (`native-core->native-facts 3/192`, `shell->native-core 4/5`, `api->shell 7/0`); installed-wheel Studio+MCP acceptance **9/9 PASS** on `69acf84dc` wheel (`8a36765d...fca30`). |
-| **HOSTED CI** | **PARTIAL / PENDING `424400b6c` RUN** | `48289177298` (`cc5a0fd1e`): **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASS**; Self-Check red (`111` violations, `36` UNKNOWN, `196` gaps, `prepare=714.60s / core=754.04s`). `48308007835` (`69acf84dc`): `wheel-e2e / Native wheel: macOS arm64` + all 7 native/collector jobs **PASS**; 3 small CI issues surfaced and fixed in `424400b6c` (hosted CI result for `424400b6c` not yet recorded). `PR base checks` remains honestly red on remaining `106` Python/TS Self-Check findings (`AD-2260`). |
-| **PENDING OWNER AUTHORIZATION** | **BLOCKING RELEASE (`#2458`)** | Formal human Git review required for: **19 root rules** (`AUTH-01`), **4 merged ADs** (`AD-2190`, `AD-2594`, `AD-2616`, `AD-2617`, `REG-AD-GOV`, plus `AD-3433`/`AD-3405` doc status updates), new **`EXTERNAL-RUSTIX`** (`allowed_sources: ["native.archkeel_collect"]`, Unix `O_NOFOLLOW` traversal in `repository_directory_unix.rs`, `decided_by: "agent"`), and new **OD-5 cross-process `requires`** (`shell -> native-core`, `api -> shell`, `decided_by: "agent"`). |
+| **LOCAL VERIFIED** | **PASS (for R0–R3, D4, D3, Wave 1 @ `f32151fb7`)** | `cc5a0fd1e` diagnostic wheel E2E; `69acf84dc` 9/9 installed-wheel Studio+MCP acceptance & native self-check closure; `117b331ad` D4 re-verification (ZERO false PASS across all 6 conformance classes + `CE1`–`CE4B`, 7/7 scans 22-field verbatim parity); `91db66c79` D3 re-verification (`243 -> 70` findings, `REQUIRES 80 -> 0`, `NATIVE-NO-MODULE-CYCLES 1 -> 0`); **`f32151fb7` Wave 1 local suite**: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, **1,165** Rust tests + **15** doc-tests, and **391** targeted pytest cases passed (**0 failed**). |
+| **HOSTED CI** | **10/10 COMPLETED PASS ON `f32151fb7` (`48474017448` `in_progress`, 3 jobs running)** | `48469511975` (`91db66c79`): **11/12** functional/native/Windows/macOS-arm64 jobs **PASS**; 3 `Tests: CLI and core` alignment failures fixed in `f32151fb7`; `PR base checks` failed on honest Self-Check (`70` findings). **`48474017448` (`f32151fb7`)** at snapshot time: **10 completed (`success`)** (`Windows native type check`, `Tests: native collector evidence`, `Native: Rust checks and dependency policy`, `Tests: collectors`, `Native: Rust tests with compiler facts`, `Tests: core scans`, `Tests: self-check and CI`, `Tests: native collectors`, `Tests: reports`, `Tests: native impl oracle`); **3 still `in_progress`** (`PR base checks`, `wheel-e2e / Native wheel: macOS arm64`, `Tests: CLI and core`); **2 `skipped`**. |
+| **PENDING OWNER AUTHORIZATION** | **BLOCKING RELEASE (`#2458`)** | Formal human Git review required for: **19+ root/restored rules** (`AUTH-01` / `W05`, all `"decided_by": "agent"` entries across `.archkeel.json`, incl. `055371bbd` Batch A/B restorations + `EXTERNAL-RUSTIX` + OD-5 `requires`), **4 merged ADs** (`AD-2190`, `AD-2594`, `AD-2616`, `AD-2617`, `AD-GOVERNANCE-ACCEPTANCE` / `AD-2616-STATUS` / `REG-AD-GOV`, plus `AD-3433`/`AD-3405`), **`PYTHON-WRITER-WINDOWS`** (25 stateful windows), **`TYPESCRIPT-RUNTIME-WRITES`** (49 AJV + runtime windows), **`W10`** (6 written-site rule decisions), and **`W11`** (cold 60s compiler budget). |
+
+---
+
+## PR #2458 141-Finding Complete Reconciliation (`f32151fb7`)
+
+**Audit scope:** Complete forensic reconciliation of all **141** distinct technical and governance findings extracted from GitHub PR `#2458` (`rapiddweller/archkeel`, `release/5.0 -> main`: PR body + issue comments `#7417237816`, `#7441244993`, `#7441249055`, `#7441682632`), verified against `release/5.0` HEAD `f32151fb7` (incorporating `91db66c79` and Wave 1 commits `2c15b40f0`, `ec96d64f2`, `3a6b47666`, `f32151fb7`). *(Non-technical process/index notes `CODEX-RECON`, `CODEX-UNVERIFIED`, `MEASUREMENT-INTEGRITY`, `OWNER-BRIEFING-PROCESS`, `PROFILE-JOIN-DESIGN`, and superseded intermediate note `#7452374265` are excluded from the 141-item defect count.)*
+
+### Summary Counts (141 Findings: Zero Duplicate Tasks)
+
+| Status | Count | Breakdown by Source | Consolidated Disposition |
+|---|---:|---|---|
+| **Total PR #2458 findings** | **141** | 64 `D` + 15 `R` + 12 `W` + 14 Codex + 9 `PATHS` + 21 `2026-12-08` + 6 Studio/PR-body | Reconciled 100% below |
+| **`REMOVED`** | **60** | 23 `D` + 5 `R` + 6 `W` + **14/14 Codex** + 9 `2026-12-08` + 3 Studio | Closed on `release/5.0` (`91db66c79`) |
+| **`ADDRESSED_IN_WAVE_1`** | **4** | `D03` (`W1-C`), `D29` & `R02` (`W1-B`), `ST-7975-2` (`W1-A`) *(plus `W1-B` F13 finishes `hygiene.rs` after `D28`/`D31`–`D33`; `W1-C` F15 advances `D13`/`PATHS-10`)* | **DONE** at `f32151fb7` |
+| **`PARTIAL`** | **36** | 25 `D` + 5 `R` + 3 `W` + 3 `PATHS` | Mapped to `W2-B`, `W3`, `W4`, `Deferred / Accepted 5.0 Limit` |
+| **`OPEN`** | **33** | 13 `D` + 4 `R` + 6 `PATHS` + 8 `2026-12-08` + 2 Studio/PR-body | Mapped to `W2-A`, `W2-B`, `W3`, `Deferred / Accepted 5.0 Limit` |
+| **`PENDING_OWNER_AUTH`** | **8** | `D57`, `W05`, `W10`, `W11`, `AD-2616-STATUS`, `AD-GOVERNANCE-ACCEPTANCE`, `PYTHON-WRITER-WINDOWS`, `TYPESCRIPT-RUNTIME-WRITES` | **R5 Governance** (Owner Git Review) |
+
+### Highlighted Newly Surfaced Items (Routed to Wave 2 & Wave 3/4)
+
+- **Wave 2 Soundness & Core/Report (`W2-A`):**
+  - **`R13` / `D24` (`OPEN`, P1 soundness):** `native/collect/src/producer.rs:67-81` still defaults `_ => CollectionState::Complete` when no incomplete window or unread source is flagged, even when a producer supplies `None` (`AD-2260`).
+  - **`D15` (`OPEN`, SoC):** `native/core/src/rules.rs:12` still imports `archkeel_report::{Named, Ruling}` to carry pre-Eval inputs.
+  - **`REFERENCE-PACKAGE-UNSCANNED`, `FACADE-PORT-UNIT-STRUCT`, `INHERENT-OWNER-FALSE-FAIL` (`OPEN`, 2026-12-08 limits):** Soundness/precision checks in Eval/Compiler (`orders`/empty node `complete_assignment` `PASS`, unit-struct through facade port `UNKNOWN`, caller reach into 3rd-module operator impl false `FAIL`).
+  - *Plus D3/D4 operational catches routed to `W2-A`:* `STUDIO-LAYER-ORDER` `shell` target-expansion fix (`native/eval/src/selection.rs:layer_components`), `02b_ce1_inline_private_mod` (`native/model/src/published_items.rs:fields()`), and closing the 3 remaining `INTERFACE-BOUNDARY` crate-root leaks (`native/python/src/lib.rs:69`, `native/rust/src/lib.rs:73`, `native/store/src/lib.rs:92`).
+- **Wave 2 Integrity & Hardening (`W2-B`):**
+  - **`R10` / `D44` / `D47` (`OPEN`, P1 revision coherence):** `native/snapshot/src/snapshot.rs:150` (`Snapshot::read`) still overwrites recorded digests on re-read (unlike `capture` at `:185`), and `native/core/src/scan_contracts.rs` measures file sizes on a separate read path.
+  - **`R06` (`OPEN`, P2 reliability/abort):** `native/collect/src/facts_lock.rs:61` and `native/core/src/main.rs:227` still call infallible `std::thread::spawn` (aborts under `panic = "abort"`) instead of `std::thread::Builder::spawn` like `native/collect/src/run.rs`.
+  - **`D16` / `D23` / `R05` (`PARTIAL`, Store/Collect origin):** `native/store/src/lib.rs:125` `ingest_typed` marks replies `linked` before Collect origin checks; **`D25` (`PARTIAL`)** post-collection digest freshness parity; **`TYPESCRIPT-LONG-CALL-CHAIN` (`OPEN`)** deep dynamic-import proof.
+- **Wave 3/4 Cross-Cutting Items (`W3` / `W4` / `Deferred`):**
+  - **`RUST-MATRIX-CI` (`OPEN`, `W3`):** `grep ARCHKEEL_ALLOW_BUILD .github/workflows/*` = **0** matches (12 Rust compiler-matrix pytest cases unrun in CI; requires `.github/AGENTS.md` owner approval).
+  - **`V6-CONTRACT-ERROR-CONTEXT` (`OPEN`, `W3`):** V6 Contract validation errors still omit `#1324`/`AD-776` file/place/fix context (`native/contract/`).
+  - **`D54` & `PATHS-2`–`PATHS-10` (`OPEN`/`PARTIAL`, `W3`):** `src/archkeel/explorer_agent.py:39-131` and `src/archkeel/cli/init_discovery.py:178-278` run direct SQLite `SELECT`s; `src/archkeel/explorer_queries.py:69` uses `Row = dict[str, object]`; `src/archkeel/cli/core_target.py` (498 lines) decodes generic JSON.
+  - **`PR-BODY-STUDIO-TYPES` (`OPEN`, `W3`):** `studio/src/model/studio-model.ts:4,60` still hand-writes `StudioItem` and `StudioEdge` instead of generating from schema (overlaps `D58`, `PATHS-7`).
+  - **`D22`, `D27`, `D35`, `D37`, `D38`, `D41`, `D42`, `D49` (`OPEN`, `W3` or defer post-5.0):** Historical Rust crate SoC items (`rustc_facts_preparation.rs`, `wire/typed.rs`, `facts/pyrepr.rs`, `snapshot/work.rs:140`, `store/bindings.rs`, `python/claims.rs`, `facts/envelope.rs`, `wire/stream.rs`), aligned with `F5`–`F8`/`F11`–`F16` (`D36`/`D39`).
+  - **`ST-7975-3` (`OPEN`, `Deferred / Post-5.0`) & 2026-12-08 limits:** `native/rust/src/calls.rs:382` withholds cross-crate Rust callers (`Err(CROSS_CRATE)`); `UNUSED-MODULE-FLOW-PRECISION` (`orders/api.py:22`) & `R11` (`ids.rs:34` `id_type!`) deferred/documented; `TYPESCRIPT-CROSS-PART-IMPORTS` (`#2529` 200k-link timeout) routed to `W3`.
+
+### A. Original Architecture Boundary Review (`D01`–`D64`, Comments `#7417237816` & `#7441244993`)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7` / Wave 1) | Mapped Package |
+|---|---|---|---|---|
+| `D01` | Explorer report delivery rescans | `REMOVED` | `src/archkeel/cli/core_explorer.py` scans once on launch; report delivery reads stored frame | None (keep scan-spy control) |
+| `D02` | Parallel Discovery/Verification exchange paths | `PARTIAL` | `src/archkeel/cli/core_only.py` still exists with separate paths | **W3** (Shell; or accept distinct semantics) |
+| `D03` | Raw vs typed frame drift | `ADDRESSED_IN_WAVE_1` | `W1-C` (`2c15b40f0`) deletes `_match_detail` / `frame.details` fallback in `core_explorer_verdict.py`; `core_frame.py` stays typed | **W1-C (`DONE`)** (`F15`) |
+| `D04` | Shell frame 1 vs system contract frame 2 | `REMOVED` | `docs/architecture/target/shell-contract.json` & `docs/architecture/architecture-system.json` deleted in v6 cutover (`#2527`) | None |
+| `D05` | Model precomputes grant values | `REMOVED` | `native/model/src/direction_types.rs` deleted; Eval sole grant authority | None |
+| `D06` | `requires` without `through` admits internal provider symbols | `REMOVED` | P0-D4 closure in `8c14786b0` & `117b331ad` (`native/eval/src/interface.rs`, `test_collector_false_pass_*`); `W1-A` (`3a6b47666`) adds F1/F2/F9 | None |
+| `D07` | Fallback interface excludes forbidden imports | `REMOVED` | Independent holds & per-rule evidence scoping in `093680c6e` (AD-3035) | None |
+| `D08` | Repeated crossing/publication calculations | `PARTIAL` | `91db66c79` unified `Model` lookups; cost remains unmeasured | **W4** (perf; measure first) |
+| `D09` | Conditional second `Graph::derive_for` in Engine | `REMOVED` | Only one `Graph::derive_for` call remains (`native/core/src/engine.rs:337`) | None |
+| `D10` | Report repeats deepest owner selection | `REMOVED` | `native/report/src/topology_projection.rs:159-160` delegates to `model.owner(id)`; `91db66c79` exposes `owner_of(&Model, &str)` | None |
+| `D11` | Report reconstructs relationships from raw targets | `REMOVED` | `native/report/src/topology_projection.rs:254-263` projects `Model` targets & preserves `Resolution::Unresolved` | None |
+| `D12` | Core baseline depends on Report violation rows | `REMOVED` | `native/core/src/baseline_frame.rs` deleted (Drift baseline retired in v6 cutover) | None |
+| `D13` | Harness vs Frame separate Violation projections | `PARTIAL` | `native/report/src/sections.rs:44,83` still has harness `violation_rows`; `W1-C` (`2c15b40f0`) removes Shell `frame.details` reliance | **W1-C (`DONE`)** + **W4** (harness cleanup) |
+| `D14` | Gap-to-rule links keep only first rule | `REMOVED` | `native/eval/src/run_scope.rs` deleted; per-rule evidence scoping in `093680c6e` | None |
+| `D15` | Core imports Report `Named` before Eval | `OPEN` | `native/core/src/rules.rs:12` still imports `archkeel_report::{Named, Ruling}` | **W2-A** (Core/Report boundary) |
+| `D16` | Store marks reply `linked` before producer provenance | `PARTIAL` | `native/store/src/lib.rs:125` `ingest_typed` sets `linked` before Collect checks (overlaps `R05`) | **W2-B** (Store/Collect) |
+| `D17` | `ByModule` maps External/Builtin to Local | `REMOVED` | `ByModule` removed from `native/model/src/imports.rs` | None |
+| `D18` | Overlapping Store & Model indexes | `PARTIAL` | `native/store/src/validate.rs` vs `Model` indexes; distinct purposes, unmeasured | **W4** (perf; measure first) |
+| `D19` | Standard-library lookup exact/union/intersection contexts | `PARTIAL` | `native/store/src/standard.rs` still exists; exact normal path protected | **W3** (Store) |
+| `D20` | Settings invalidate derived graphs / `dual_run` | `PARTIAL` | `native/core/src/dual_run.rs` still exists; `engine.rs:337` now derives only 1 graph | **W4** (perf; measure first) |
+| `D21` | `save_reply` exported from Store | `REMOVED` | `save_reply` completely removed from `native/store/src/` | None |
+| `D22` | Rust receipt interpretation lives in Collect | `OPEN` | `native/collect/src/rustc_facts_preparation.rs` still resides in `native/collect` | **W3** (Collect/Rust SoC) |
+| `D23` | Split admission vs Collect validation | `PARTIAL` | `native/collect/src/run.rs` + `native/store/src/lib.rs:125` (overlaps `D16`/`R05`) | **W2-B** (Store/Collect) |
+| `D24` | Generic collection infers `Complete` from silence | `OPEN` | `native/collect/src/producer.rs:67-81` defaults `_ => CollectionState::Complete` (overlaps `R13`) | **W2-A** (soundness; AD-2260) |
+| `D25` | Post-collection input digest checks differ by language | `PARTIAL` | Python/Dart reread in Collect vs Rust receipt / TS provider (`provider.cjs:85`) | **W2-B** (Collect freshness parity) |
+| `D26` | Request validation at multiple entries | `PARTIAL` | `native/collect/src/run.rs` + `producer.rs` (protective admission) | **W3** (Collect) |
+| `D27` | Python collector parses stdlib data also in Store | `OPEN` | `native/python/src/claims.rs` vs `native/store/src/standard.rs` | **W3** (SPOT) |
+| `D28` | Hygiene serializes Contract to JSON | `REMOVED` | `native/core/src/hygiene_refs.rs` deleted; `W1-B` (`ec96d64f2` F13) simplifies `native/core/src/hygiene.rs` | None (`W1-B` F13 complete) |
+| `D29` | `Usable` duplicates `ContractTree` + root | `ADDRESSED_IN_WAVE_1` | `native/core/src/contract.rs:77-94` owns only projected `root: Contract`; `W1-B` (`ec96d64f2` F2/F4) replaces ad-hoc projection with `node6_grants.rs`/`node6_declarations.rs` | **W1-B (`DONE`)** (`F2`/`F4`) |
+| `D30` | Capability / model-needs / file-size planned in several places | `PARTIAL` | `native/core/src/capability.rs` still exists; single-run prep consolidated in `5721f2518` | **W3** (Core) |
+| `D31` | Core hygiene reassigns owners & root pairs | `REMOVED` | `native/core/src/hygiene_pairs.rs` deleted; `W1-B` (`ec96d64f2` F13) simplifies `hygiene.rs` | None |
+| `D32` | Core interface hygiene duplicates Eval usage | `REMOVED` | `native/core/src/hygiene_interface.rs` deleted | None |
+| `D33` | Core hygiene produces policy-like forbidden-pair decisions | `REMOVED` | `native/core/src/hygiene_pairs.rs` deleted; Eval owns hygiene decisions (`91db66c79`) | None |
+| `D34` | Stopped-scan frame/exit behavior vs AD-2621/2622 | `PARTIAL` | `b165fa269` aligned timings refusal; full AD-2621/2622 parity unverified | **W3** (Core) |
+| `D35` | Wire assembles domain replies | `OPEN` | `native/wire/src/typed.rs` still assembles domain replies | **W3** (`F5`–`F8` FACTS/Wire) |
+| `D36` | Typed vs legacy stream observation differences | `PARTIAL` | Facts 15/17 cutover & legacy archive removal still open | **W3** (`F5`–`F8`/`F11`–`F16`) |
+| `D37` | Serde-skipped `Facts` fields lost in `SavedReply` | `OPEN` | `native/facts/src/envelope.rs` archive round-trip limit | **W3** (`F5`–`F8` FACTS) |
+| `D38` | Wire `Head` holds generic JSON/string values | `OPEN` | `native/wire/src/stream.rs` still uses untyped `Head` fields | **W3** (`F5`–`F8` Wire) |
+| `D39` | Codec/archive split across FACTS/Wire/Store | `PARTIAL` | Split remains across `native/facts`, `native/wire`, `native/store` | **W3** (`F5`–`F8` FACTS/Wire) |
+| `D40` | `Coverage::of` passes `0` for unparsed count | `REMOVED` | `native/facts/src/envelope_build.rs:146-147` uses `selected_files.len().abs_diff(files_parsed)` (same as `R07`) | None |
+| `D41` | Store repeats one-part stable-ID generation | `OPEN` | `native/store/src/bindings.rs` still duplicates one-part ID | **W3** (SPOT) |
+| `D42` | `pyrepr.rs` in language-neutral FACTS | `OPEN` | `native/facts/src/pyrepr.rs` still exists in `native/facts` | **W3** (SoC) |
+| `D43` | Root & Snapshot overlap in repository access | `PARTIAL` | `native/collect/src/repository.rs:55-125` adds typed `ContractDirectories`; Snapshot separate (overlaps `R03`) | **W3** (Collect/Snapshot) |
+| `D44` | `Snapshot::read` replaces digests on re-read | `OPEN` | `native/snapshot/src/snapshot.rs:150` still allows digest overwrite (overlaps `R10`) | **W2-B** (Snapshot coherence) |
+| `D45` | Python rereads parsed inputs with linear digest lookup | `PARTIAL` | `native/python/src/inputs.rs` freshness reread kept; perf unmeasured | **W4** (perf; measure first) |
+| `D46` | Path check/open race & platform guarantees | `PARTIAL` | `07d7fe021` anchored Unix contract reads to dir handles; advisory-lock limit documented | **Deferred / Accepted 5.0 Limit** |
+| `D47` | File-size measurement not type-bound to snapshot revision | `OPEN` | `native/core/src/scan_contracts.rs` separate read path (overlaps `R10`) | **W2-B** (Snapshot coherence) |
+| `D48` | Per-thread distinct-input budget != RSS | `PARTIAL` | `native/snapshot/src/work.rs:57-60`; AD-420 documents limit; RSS unmeasured (overlaps `R04`) | **W4** (perf; measure first) |
+| `D49` | Rust operator guard in language-neutral Snapshot | `OPEN` | `native/snapshot/src/work.rs:140` still checks `rust_operator_work` | **W3** (SoC) |
+| `D50` | Explorer Git fingerprint vs Core collector inventory | `PARTIAL` | Freshness & revision identity unified in `19bd7aa73` & `ce3ef02ef`; full equivalence unproved | **W3** (Shell) |
+| `D51` | Verdict queries repeatedly compute fingerprints | `PARTIAL` | Freshness checks preserved (`explorer_verdict.py`); latency unmeasured | **W4** (perf; measure first) |
+| `D52` | HTTP/MCP operation sets differ; untyped shared query | `PARTIAL` | Thin MCP workflow & parity in `ce3ef02ef` (`944b7c390`, 24 tools); `Row = dict[str, object]` remains | **W3** (`PATHS-3`/`PATHS-6`) |
+| `D53` | `windows` returns unbounded locations/coverage/gaps | `REMOVED` | `ce3ef02ef` filters locations & coverage to returned page and enforces `_ANSWER_BYTES` | None |
+| `D54` | `explorer_agent.py` queries SQLite directly | `OPEN` | `src/archkeel/explorer_agent.py:39-131` still executes raw SQLite `SELECT`s | **W3** (Shared Query) |
+| `D55` | Source readers differ in path/digest checks | `PARTIAL` | `src/archkeel/explorer_source.py` vs Core `repository.rs` | **W3** (Shell) |
+| `D56` | New UUID DB per Explorer launch | `PARTIAL` | `ce3ef02ef` added live MCP session hot-swap; CLI `explore` still creates UUID DB | **W3** (Shell) |
+| `D57` | System contract omits HTTP / Studio dependencies | `PENDING_OWNER_AUTH` | `7ace46f72` declared OD-5 cross-process `requires` (`shell -> native-core`, `api -> shell`) with `decided_by: "agent"` | **R5 Governance** (`AUTH-01`) |
+| `D58` | Different relation vocabularies / free strings in Studio | `PARTIAL` | Generated `map-page.ts`/`contract-6.ts` added, but `studio/src/model/studio-model.ts` still hand-written | **W3** (`PR-BODY-STUDIO-TYPES`) |
+| `D59` | Report JS & Studio SQL duplicate edge aggregation | `REMOVED` | `native/report/assets/explorer/report-scene.js` deleted (offline HTML report removed) | None |
+| `D60` | Studio state spread across stores/DOM | `REMOVED` | `studio/src/studio-state.ts` deleted; React Flow Workspace state (`790e61064`) | None |
+| `D61` | Shared layout / graph routing overlap | `REMOVED` | `studio/src/explorer-map-layout.ts` deleted; React Flow + ELK (`27f6583b5`) | None (`SIM-03` POST) |
+| `D62` | Generic `api<T>` trusts runtime JSON | `PARTIAL` | Generated AJV validators (`map-page-validate.ts`, `contract-validate.ts`) added; full client validation partial | **W3** (Studio) |
+| `D63` | Separate browser runtime & Studio build freshness checks | `REMOVED` | `tools/browser_runtime.py` deleted; `tools/studio_ui.py:40-65` checks both schemas & generators | None |
+| `D64` | Report layout reads browser DOM/font metrics | `REMOVED` | `native/report/assets/explorer/report-placement.js` deleted | None |
+
+### B. Rust Engineering Audit (`R01`–`R15`, Comment `#7441249055` §3)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7` / Wave 1) | Mapped Package |
+|---|---|---|---|---|
+| `R01` | Ignored compiler registry marker write | `REMOVED` | `tools/rustc-facts/src/main.rs:68`: `std::fs::write(&marker, "").unwrap_or_else(\|e\| out::fail(&marker, e))` | None |
+| `R02` | Duplicate Contract ownership (`Usable` + `Model`) | `ADDRESSED_IN_WAVE_1` | `native/core/src/contract.rs:77` drops duplicate tree; `W1-B` (`ec96d64f2` F2/F4) replaces ad-hoc projection | **W1-B (`DONE`)** (`F2`/`F4`) |
+| `R03` | Repository error classification & containment | `PARTIAL` | `native/collect/src/repository.rs:55-125` typed `DirectoryReadError` + `07d7fe021` Unix dir-handle reads; advisory-lock limit | **Deferred / Accepted 5.0 Limit** |
+| `R04` | Implicit thread budget & global `Mutex` lock scope | `PARTIAL` | `native/snapshot/src/work.rs:57-60` still holds global `Mutex`; unmeasured (overlaps `D48`) | **W4** (perf; measure first) |
+| `R05` | Admission (`linked`) vs verified origin | `PARTIAL` | `native/store/src/lib.rs:125` `ingest_typed` (overlaps `D16`/`D23`) | **W2-B** (Store/Collect) |
+| `R06` | Hidden panic paths in `std::thread::spawn` | `OPEN` | `native/collect/src/facts_lock.rs:61` and `native/core/src/main.rs:227` still call `std::thread::spawn` | **W2-B** (hardening) |
+| `R07` | `Coverage::of` ignores unparsed count | `REMOVED` | `native/facts/src/envelope_build.rs:146-147` checks `selected_files.len().abs_diff(files_parsed)` | None |
+| `R08` | Ambiguous build digest framing | `REMOVED` | `native/build-support/src/lib.rs:138-156` uses `archkeel-native-build-tree-v2\0` + per-file `Sha256::digest` | None |
+| `R09` | `Makefile` `native-report` hides failed Clippy exit | `REMOVED` | `Makefile:239-244` captures Clippy exit status and exits non-zero on failure | None |
+| `R10` | `Snapshot::read` can change digest across reads | `OPEN` | `native/snapshot/src/snapshot.rs:150` still overwrites digest (overlaps `D44`/`D47`) | **W2-B** (Snapshot coherence) |
+| `R11` | Typed table IDs lack instance scope | `OPEN` | `native/model/src/ids.rs:34` bare `u32` (risk reduced by `91db66c79` hiding `Table`) | **Deferred / Accepted 5.0 Limit** |
+| `R12` | Whole-frame HTML clone & TS source bytes clone | `PARTIAL` | `native/report/src/engine_frame.rs` HTML clone removed; `native/typescript/src/collection.rs:126` `.clone()` remains | **W4** (perf; measure first) |
+| `R13` | Window completeness defaults to `Complete` | `OPEN` | `native/collect/src/producer.rs:81` still defaults `_ => CollectionState::Complete` (overlaps `D24`) | **W2-A** (soundness) |
+| `R14` | Repeated ownership & receipt lookups | `PARTIAL` | `topology_projection.rs:159` + `91db66c79` `Model` methods close authority duplication; cost unmeasured | **W4** (perf; measure first) |
+| `R15` | Collect/Core tests conflate parity with complete coverage | `REMOVED` | All 12 functional + native Rust jobs green in hosted gate `48244462173` (`1e82a991b`, `5973b6170`) | None |
+
+### C. Tracked Work Items (`W01`–`W12`, Comment `#7441249055` §4)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7` / Wave 1) | Mapped Package |
+|---|---|---|---|---|
+| `W01` | Full typed Contract read, serialization & shared Writer | `REMOVED` | `#2499`, `ce3ef02ef` (`writer.rs`, `writer_edit.rs`, `set_type`/`add_rule`/`set_rule`/`remove_rule`) | None |
+| `W02` | Discovery-based Init | `REMOVED` | `#2497` + `091908832` (replaced init regex parsers) | None (`PATHS-9` in `W3`) |
+| `W03` | Shared authoring & safe repository boundary | `PARTIAL` | Shared Rust Writer + revision checks + `07d7fe021`; advisory-lock threat model documented | **Deferred / Accepted 5.0 Limit** |
+| `W04` | New v6 grammar Verification cutover & legacy removal | `REMOVED` | `#2527` cutover merged; `0` `architecture-contract.json` files; `flat_contract`/`node6_bridge`/`directory_usable` deleted | None |
+| `W05` | Human authorization (`#9`) | `PENDING_OWNER_AUTH` | `"decided_by": "agent"` entries across `.archkeel.json` files (incl. `055371bbd` Batch A/B restorations + `EXTERNAL-RUSTIX`) | **R5 Governance** (`AUTH-01`) |
+| `W06` | React Flow Studio replacement | `PARTIAL` | React Flow Studio live (`790e61064`); `SIM-03` dual `MapDiagram.tsx`/`UmlBoard.tsx` + `StudioItem` hand-written remain | **W3** (`PR-BODY-STUDIO-TYPES`) + **Deferred** (`SIM-03` POST) |
+| `W07` | CI: six Clippy diagnostics | `REMOVED` | `make native-check` / hosted native job green (`48244462173`, `657ab4c8e`, `48474017448`) | None |
+| `W08` | CI: thirteen native test failures | `REMOVED` | Native Rust tests green (`48244462173`, `48474017448`) | None |
+| `W09` | Integrated candidate self-check & hosted gate | `REMOVED` | Hosted gate `48244462173` 12/12 functional jobs green; deterministic self-check runs | None (final `PR gate` in **W4**) |
+| `W10` | Rust written-site/coverage & 6 rule decisions | `PENDING_OWNER_AUTH` | Written-site precedence/scoping progressed (`8c14786b0`, `117b331ad`, `3a6b47666` W1-A); pending owner rule decisions | **R5 Governance** |
+| `W11` | Cold compiler 60s budget & warm cache | `PENDING_OWNER_AUTH` | Warm cache + shared cargo target (`2a3e18861`, `dcbb60e0c`); cold budget awaits owner decision | **R5 Governance** |
+| `W12` | Self-adoption & final architecture acceptance | `PARTIAL` | `055371bbd` + `91db66c79` cut self-check to `70` violations (`3` non-model/eval Rust `INTERFACE-BOUNDARY`, `67` Python/TS); owner auth pending | **W2-A** + **W3** + **W4** + **R5 Governance** |
+
+### D. 2026-12-07 Codex Review Findings (14 Named Items, Comment `#7441249055` L266–279)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7`) | Mapped Package |
+|---|---|---|---|---|
+| `PR-2495-DIRECTORY-COVERAGE` | False PASS from flat-projection directory coverage | `REMOVED` | Flat reader deleted; `Usable.directories` authoritative (`native/core/src/contract.rs:85`) | None |
+| `PR-2496-CHILD-CONTRACT-DIGESTS` | Stale child-contract digests omitted from frame | `REMOVED` | `native/core/src/contract.rs:86-88` binds every `node_files` path+digest (`Codex #2496`) | None |
+| `PR-2504-GLOB-BINDING` | Glob import can hide local crate binding | `REMOVED` | `native/rust/src/calls.rs:382-398` withholds cross-crate resolution (`Err(CROSS_CRATE)`) | None |
+| `PR-2504-SAME-NAMED-CRATE` | Same-named crate masks external dep | `REMOVED` | `native/rust/src/calls.rs:382-400` withholds cross-crate resolution | None |
+| `PR-2504-MODULE-MACRO-BINDING` | Module macros hide local crate binding | `REMOVED` | `native/rust/src/calls.rs:387-390,454` withholds macro/cross-crate resolution | None |
+| `PR-2491-TYPESCRIPT-DIAGNOSTICS` | TS `parsed.errors` dropped | `REMOVED` | `native/typescript/provider/provider.cjs:79-82` emits `tsconfig_error` gap & `finish(0)` | None |
+| `PR-2491-TSCONFIG-IDENTITY` | Compiler identity ignores configured tsconfig | `REMOVED` | `src/archkeel/cli/core_explorer_identity.py:102-113` resolves from `project.tsconfig().parent` | None |
+| `PR-2490-ASSOCIATED-TYPE-BOUNDS` | Associated-type bounds dropped in `written_visit.rs` | `REMOVED` | `tools/rustc-facts/src/written_signature.rs:191-206` checks `args.constraints` (`AssocItemConstraintKind::Equality`) or marks unproven | None |
+| `PR-2498-STUDIO-GENERATED-MODULES` | Generated Studio modules unowned | `REMOVED` | `tools/studio_ui.py:51-56` places them in owned `studio/src/{model,api,design-interface}/` | None |
+| `PR-2502-DECLARED-V6-OWNER` | `declared-v6.ts` unowned | `REMOVED` | Moved to owned `studio/src/design-interface/declared-v6.ts` | None |
+| `PR-2502-OMITTABLE-SIGNATURE` | `omittable` dropped from signatures | `REMOVED` | `studio/src/design-interface/declared-v6.ts:49,59` & `studio/src/design-model/contracts.ts:219,233` | None |
+| `PR-2502-QUALIFIED-TYPES` | Qualified referenced types dropped | `REMOVED` | `studio/src/design-interface/declared-v6.ts:195-204` resolves `component.Type` across documents | None |
+| `PR-2502-SIGNATURE-FORMATTERS` | Two signature formatters can drift | `REMOVED` | `studio/src/design-model/contracts.ts:209` single shared formatter for Whiteboard & Inspector | None |
+| `PR-2498-ASSET-FRESHNESS` | Freshness check omits schemas & generators | `REMOVED` | `tools/studio_ui.py:40-47` includes both schemas & both generators in `generator_inputs()` | None |
+
+### E. 2026-12-07 `PATHS-2`–`PATHS-10` (Comment `#7441249055` L280–288)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7`) | Mapped Package |
+|---|---|---|---|---|
+| `PATHS-2` | Contract tree crosses Core as generic JSON -> Python model | `OPEN` | `src/archkeel/cli/core_target.py` (498 lines) still decodes generic JSON | **W3** (Shell/Query typing or classify) |
+| `PATHS-3` | Generic `Row = dict[str, object]` leaves query untyped | `OPEN` | `src/archkeel/explorer_queries.py:69` (`Row = dict[str, object]`) | **W3** (Shared Query) |
+| `PATHS-4` | SQLite body JSON acts as second domain representation | `OPEN` | `src/archkeel/explorer_store.py` (271 lines) + `core_target.py` | **W3** (Shell/Query typing or classify) |
+| `PATHS-5` | Target-to-store projection reconstructs topology | `OPEN` | `src/archkeel/cli/core_target.py` still projects topology into SQLite | **W3** (Shell/Query typing or classify) |
+| `PATHS-6` | Query operation dispatch uses strings | `PARTIAL` | Thinned in `ce3ef02ef` (`explorer_mcp.py`, `explorer_queries.py`); string keys remain | **W3** (Shared Query) |
+| `PATHS-7` | Studio models repeat protocol vocabulary | `PARTIAL` | Generated `map-page.ts`/`contract-6.ts` added; `studio-model.ts` still hand-written | **W3** (`PR-BODY-STUDIO-TYPES`) |
+| `PATHS-8` | Python shell re-decodes & checks Contract data | `OPEN` | `src/archkeel/cli/core_target.py` still validates contract JSON | **W3** (Shell/Query typing or classify) |
+| `PATHS-9` | Proposal derivation reads SQLite fact rows directly | `OPEN` | `src/archkeel/cli/init_discovery.py:178-278` runs direct SQLite `SELECT`s | **W3** (Shared Query) |
+| `PATHS-10` | Owner & uncertainty semantics flatten at Python edges | `PARTIAL` | Findings/unknowns aligned in `c8c9ea280` + `W1-C` (`2c15b40f0`); `core_target`/`init_discovery` remain untyped | **W1-C (`DONE`)** + **W3** |
+
+### F. 2026-12-08 Evidence Index Technical & Governance Entries (Comment `#7441249055` L290–312)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7`) | Mapped Package |
+|---|---|---|---|---|
+| `DERIVE-ERASED-FIELD` | `#[derive(Debug)]` over `Box<dyn Debug>` misses window | `REMOVED` | `tools/rustc-facts/src/written_handovers.rs:31-97` checks `erased_field` on derived bodies | None |
+| `CFG-INVENTORY` | `cfg`/`cfg_attr` inventory hook | `REMOVED` | Single hook implemented (AD-2406 amendment) | None |
+| `ALIAS-FORBIDDEN-TYPE` | Type alias of forbidden type | `REMOVED` | Fixed in `978f03648` + `7a88323cf` | None |
+| `FLAT-CONTRACT-FILES` | 22 flat `architecture-contract.json` files tracked | `REMOVED` | `git ls-files \| grep architecture-contract.json$` returns **0** files | None |
+| `STANDALONE-COLLECTOR-BINARIES` | Standalone collector binary removal | `REMOVED` | Intentional (`0be594a8c`), tested in `native/core/src/check_tests.rs` | None |
+| `WORKSPACE-SYMLINK-EXCLUDED-DIR` | Symlink workspace member to excluded dir false PASS | `REMOVED` | Fixed in `617b4e52a`, tested in `tests/test_cli_native_rust_non_member_crate.py:148` | None |
+| `EVAL-FACADE-988908DD4` | Facade binding none of owner names | `REMOVED` | Fixed in `988908dd4` with 4 real-core plants | None |
+| `PYTHON-RECEIVER-WRITE-RULE` | Python receiver-write rule | `REMOVED` | Decided & implemented (`275d281f2`) | None |
+| `RUST-ALIAS-RULE` | Rust alias rule | `REMOVED` | Decided & implemented (`978f03648`) | None |
+| `AD-2616-STATUS` | AD-2616 has no status line | `PENDING_OWNER_AUTH` | `docs/architecture/decisions/ad-2616-keep-unbound-rust-callbacks-visible.md:1-6` has no status line | **R5 Governance** (`REG-AD-GOV`) |
+| `AD-GOVERNANCE-ACCEPTANCE` | ADs 2190, 2594, 2616, 2617 lack owner acceptance | `PENDING_OWNER_AUTH` | All 4 AD files lack status/acceptance line on `release/5.0` | **R5 Governance** (`REG-AD-GOV`) |
+| `PYTHON-WRITER-WINDOWS` | Stateful `python_writer` windows in `src/archkeel` | `PENDING_OWNER_AUTH` | Stateful own-state windows (AD-3433 / KL-3; 18 Python `WINDOWS-ACCEPTED` remain) await individual owner approvals or refactoring | **R5 Governance** (`AD-2260`) |
+| `TYPESCRIPT-RUNTIME-WRITES` | `typescript_runtime` property-write windows | `PENDING_OWNER_AUTH` | `WINDOWS-ACCEPTED` TS windows (49 generated AJV + runtime) await owner decision/approval | **R5 Governance** (`AD-2260`) |
+| `RUST-MATRIX-CI` | 12 Rust matrix tests unverified in CI (`ARCHKEEL_ALLOW_BUILD=1`) | `OPEN` | `grep ARCHKEEL_ALLOW_BUILD .github/workflows/*` = **0** matches | **W3** (CI; needs `.github/AGENTS.md` owner approval) |
+| `V6-CONTRACT-ERROR-CONTEXT` | V6 Contract errors omit file/place/fix context | `OPEN` | No `#1324`/AD-776 error-context formatter in `native/contract/` | **W3** (DX) |
+| `UNUSED-MODULE-FLOW-PRECISION` | Local flow of unused module value holds window | `OPEN` | Known precision limit (`orders/api.py:22`) | **Deferred / Accepted 5.0 Limit** |
+| `FACADE-PORT-UNIT-STRUCT` | Unit-struct through facade port holds `UNKNOWN` | `OPEN` | Sound `UNKNOWN` (`missing_compiler_binding`), 3 pinned tests | **W2-A** (Compiler / Eval) |
+| `REFERENCE-PACKAGE-UNSCANNED` | Empty node reads `PASS` under `complete_assignment` | `OPEN` | Tracked precision/soundness item | **W2-A** (Eval soundness) |
+| `INHERENT-OWNER-FALSE-FAIL` | Caller reach into 3rd-module operator impl false `FAIL` | `OPEN` | Pinned safe false `FAIL` (`inherent_owner`) | **W2-A** (Eval precision) |
+| `TYPESCRIPT-LONG-CALL-CHAIN` | Long TS call chain dynamic-import visibility proof | `OPEN` | Pending deep dynamic-import proof | **W2-B** (TS proof) |
+| `TYPESCRIPT-CROSS-PART-IMPORTS` | Cross-part TS imports hold `UNKNOWN` + `#2529` 200k-link timeout | `OPEN` | Known limit + `#2529` | **W3** (TS) |
+
+### G. Comment #3 (`#7441682632`) Studio Acceptance Run & PR Body Known Limits (6 Items)
+
+| Ref | Finding | Status | Exact Code / SHA Evidence (`f32151fb7` / Wave 1) | Mapped Package |
+|---|---|---|---|---|
+| `ST-7975-1` | Flat 86-name Inspector list without grouping/search | `REMOVED` | Progressive disclosure & grouped Studio Interface views added (`9332b1543`, `790e61064`) | None |
+| `ST-7975-2` | No published fact linking public name to definition | `ADDRESSED_IN_WAVE_1` | `8c14786b0` added `observed_binding`; `W1-A` (`3a6b47666`) publishes Rust symbols/fields & signatures | **W1-A (`DONE`)** (`F1`/`F2`) |
+| `ST-7975-3` | Operation callers unavailable for Rust methods/cross-crate | `OPEN` | `native/rust/src/calls.rs:382` withholds cross-crate calls (`Err(CROSS_CRATE)`) | **Deferred / Accepted 5.0 Limit** (Post-5.0 Compiler) |
+| `ST-7975-4` | `model` component holds only `lib.rs` & `Cargo.toml` | `REMOVED` | Directory ownership under v6 (`#2527`) assigns `native/model` properly | None |
+| `ST-7975-5` | React Flow, v6 authoring, MCP+Studio editing & Diff missing | `REMOVED` | Unified Design workspace, React Flow, v6 Writer & MCP/Studio parity (`790e61064`, `ce3ef02ef`) | None |
+| `PR-BODY-STUDIO-TYPES` | `StudioItem` and `StudioEdge` still hand-written | `OPEN` | `studio/src/model/studio-model.ts:4,60` still hand-written | **W3** (Studio) |
+
+*(Historical note: the earlier 53-row summary from `5721f2518` is preserved below as the historical baseline prior to the full 141-finding PR `#2458` audit.)*
 
 ### Reconciled Findings Summary (53 Historical Findings + Post-`5721f2518` Closures)
 
@@ -78,41 +295,24 @@ Authoritative release branch: `origin/release/5.0` at `117b331ada79e36182374809a
   - `DX-01` (init rollback/lifecycle closed in `19bd7aa73`).
   - All 4 `cc5a0fd1e` diagnostic installed-wheel E2E bugs closed (`ChildScan` out-of-part root scan, phantom `archkeel.toml` config path, reversed `CYCLES` summary direction, `contract edit` discoverability + `--system` JSON refusal wrapping).
   - Studio unified workspace (`Explore` + `Design` + `Verification`), contract identity, progressive disclosure, visual authoring, semantic map-edge projection (`granted_operations` / `type_bindings`), and automatic revision sync (`STD-01`, `STD-02`) verified **9/9 PASS** on installed wheel `69acf84dc` (with `liveRevision` regex + `Changes` Save button polished in `424400b6c`).
-  - Run `48308007835` CI issues fixed in `424400b6c` (Windows `repository_tests.rs`/`repository_root.rs`, `VerificationPanel.tsx` single-file `changed:` text, AD-3429 `archkeel-facts-11/13.schema.json` + `test_shipped_skills.py` `contract` parser; awaiting hosted CI run confirmation).
+  - Run `48308007835` CI issues fixed in `424400b6c` (Windows `repository_tests.rs`/`repository_root.rs`, `VerificationPanel.tsx` single-file `changed:` text, AD-3429 `archkeel-facts-11/13.schema.json` + `test_shipped_skills.py` `contract` parser).
 
-### Remaining Open Release Items (for `#2458 -> main`)
-
-1. **PENDING OWNER AUTHORIZATION (Formal Human Git Review):**
-   - **19 root rules** (`AUTH-01`, `decided_by: "agent"`).
-   - **4 merged ADs** (`AD-2190`, `AD-2594`, `AD-2616`, `AD-2617`, `REG-AD-GOV`; plus `AD-3433`/`AD-3405` status text updates).
-   - **New `EXTERNAL-RUSTIX`** (`allowed_sources: ["native.archkeel_collect"]`, Unix `O_NOFOLLOW` traversal in `repository_directory_unix.rs`, `decided_by: "agent"`).
-   - **New OD-5 cross-process `requires`** (`shell -> native-core`, `api -> shell`, `decided_by: "agent"`).
-2. **Remaining `106` Self-Check Violations (`0` Native violations; Python / TypeScript only; `AD-2260`):**
-   - **`WINDOWS-ACCEPTED: FAIL` (`71` unapproved windows, Python/TS only — down from `79 -> 71`; Rust `4 -> 0`):** AJV-generated TypeScript validators + refactorable Python/Studio state writes / `sqlite3.Row`.
-   - **`SHELL-PUBLIC-HAS-A-USER: FAIL` (`35` Python violations — up from `31 -> 35`):** `src/archkeel/` flat 1-node `shell` contract vs bounded sub-components (`cli`, `shared-query`, `mcp`).
-   - **`38 UNKNOWN` rules (`171` `collection_gaps`, down from `196 -> 171`):** includes `NATIVE-NO-MODULE-CYCLES` (`FAIL -> UNKNOWN`, `0` cycles found) + new `EXTERNAL-RUSTIX` (`decided_by: "agent"`).
-3. **Dogfooding Interface-First Refactoring (`ARC-01`, `ARC-02`):**
-   - Complete interface-first cleanup on `native-model`, `native-eval`, and any verified MCP transport gaps.
-4. **Hosted CI & Final Product Acceptance Gates:**
-   - Hosted CI verification of `424400b6c882217077d6b2f1a8a6f24a837bc513`.
-   - `AD3207-B5` (`FAILED_AFTER_WRITE` E2E), `AD3207-MANUAL` (10-step human walkthrough on final 5.0 wheel), and green hosted `PR gate` on `#2458 -> main`.
-5. **Deferred Post-Interface-Closure Packages:**
-   - **Endpoint value objects (Option A)** (fixes flat endpoint overwrite cleanly after interface inventory closure).
-   - **Architecture Complexity Budgets (`OD-6`)** (hypotheses calibrated only after the semantic interface inventory is complete).
-
-### Consolidated release packages (`#2458 -> main`, updated at `424400b6c`)
+### Consolidated release packages (`#2458 -> main`, updated at `f32151fb7`)
 
 Active 5.0 release condition on `main`: **[AD-2260]** (`0 FAIL`, `0 UNKNOWN`, every window approved, no trusted-base comparison) + non-superseded complete-system-frame integrity checks of **[AD-991]** + passing `PR gate`. Superseded decisions **AD-1980** and **AD-2030** remain superseded.
 
 | # / Package | Finding IDs / Scope | Owner | Status | Gate | Acceptance evidence |
 |---|---|---|---|---|---|
-| **Cutover gate** | `CI-04`, `AUTH-01`, `AD-3433` | OWNER | **DONE (`8b209adc8`)** | Merged | `#2458` sole active release PR (`AD-3433` doc status update remains in R5). |
-| **Pkg R0 — P0 Soundness & CI Regression Closure** | `P0-1`/`NEW-5721-01`, `P0-2`, `P0-3`, `REV-TS-REFL` | Core / Collect / Eval / TS | **DONE (`cc5a0fd1e`)** | **HOSTED CI PASS** | Hosted `48289177298` **12/12 PASS**; all 4 false-PASS probes closed; `test_a_tree_without_a_part_is_a_named_refusal_with_exit_2` green. |
-| **Pkg R1 — Batch 2 Architecture Drift & Production Timings** | `NEW-5721-02..05`, `F-A2-01..03`, shared Cargo target | Collect / Core / Dart / Shell | **DONE (`cc5a0fd1e` + `2a3e18861`)** | **LOCAL VERIFIED / HOSTED `48289177298`** | `ThreadCounter` removed; manifest detection unified; optional-TOML routing & prod `prepare` breakdown landed; cold `~201s` / warm `73s`. |
-| **Pkg R2-Native & P1/P2 Studio Workflow** | Native Self-Check (`REQUIRES=0`, `EXTERNAL-COMPLETE=0`, `0` cycles, Rust windows `4 -> 0`, `outside_module_tree`, `missing_module_binding`), `MEA-01`, `DX-01`, `STD-01`, `STD-02`, 4 diagnostic E2E bugs, Run `48308007835` CI fixes | Core / Collect / Eval / Shell / Studio | **DONE (`69acf84dc` + `424400b6c`)** | **LOCAL VERIFIED (9/9 wheel PASS); HOSTED CI PENDING `424400b6c`** | All native violations closed; semantic projection (`through`/`granted_operations`/`type_bindings`) live; 9/9 installed-wheel Studio+MCP acceptance PASS; 3 CI issues + 2 UX fixes pushed in `424400b6c`. |
-| **Pkg R2-Remaining — Python/TS Self-Check & Dogfooding Interface-First** | `CI-04` (`71` Python/TS `WINDOWS-ACCEPTED`, `35` `SHELL-PUBLIC-HAS-A-USER`, `38` UNKNOWN / `171` gaps), `ARC-01`, `ARC-02` (`native-model`, `native-eval`, verified MCP transport gaps), `SIM-01`, `REG-STUDIO-SELF` | Shell / Studio / Model / Eval | **OPEN** | **REL (P1)** | Close remaining `106` Python/TS violations & `38` UNKNOWN rules under `AD-2260`; complete interface-first refactoring on `native-model`, `native-eval`, and verified MCP transport gaps. |
-| **Pkg R4 — Deferred Post-Interface-Closure** | Endpoint value objects (Option A), Architecture Complexity Budgets (`OD-6`) | Contract / Eval / Report / Shell / Studio | **DEFERRED (Post-Interface-Closure)** | **REL (P2 / Post-Inventory)** | Calibrate `OD-6` budget hypotheses only after semantic interface inventory is complete; land Option A typed `Endpoint` value objects. |
-| **Pkg R5 — Governance & Final Product Acceptance** | `AUTH-01` (19 root rules + `EXTERNAL-RUSTIX` + OD-5 `requires`), `REG-AD-GOV` (`AD-2190`, `AD-2594`, `AD-2616`, `AD-2617`, `AD-3433`/`AD-3405`), `AD3207-B5`, `AD3207-MANUAL` | OWNER / Studio / Integrator | **PENDING OWNER AUTHORIZATION** | **REL (Final)** | Formal human Git review authorization (`0` `decided_by: "agent"`); `AD3207-B5` `FAILED_AFTER_WRITE` E2E; human 10-step `AD-3207` walkthrough on final 5.0 wheel; green hosted `PR gate` on `#2458 -> main`. |
+| **Cutover gate** | `CI-04`, `AUTH-01`, `AD-3433` | OWNER | **DONE (`8b209adc8`)** | Merged | `#2458` sole active release PR (`AD-3433` doc status update in R5). |
+| **Pkg R0 — P0 Soundness & CI Regression Closure** | `P0-1`/`NEW-5721-01`, `P0-2`, `P0-3`, `REV-TS-REFL` | Core / Collect / Eval / TS | **DONE (`cc5a0fd1e`)** | **HOSTED CI PASS** | Hosted `48289177298` **12/12 PASS**; all 4 false-PASS probes closed. |
+| **Pkg R1 — Batch 2 Architecture Drift & Production Timings** | `NEW-5721-02..05`, `F-A2-01..03`, shared Cargo target | Collect / Core / Dart / Shell | **DONE (`cc5a0fd1e` + `2a3e18861`)** | **LOCAL VERIFIED / HOSTED `48289177298`** | `ThreadCounter` removed; manifest detection unified; cold `~201s` / warm `73s`. |
+| **Pkg R2-Native & P1/P2 Studio Workflow + D4 + D3** | Native Self-Check, `MEA-01`, `DX-01`, `STD-01`, `STD-02`, D4 Conformance (`8c14786b0`..`117b331ad`), D3 Dogfooding (`055371bbd` + `91db66c79`) | Core / Model / Eval / Shell / Studio | **DONE (`91db66c79`)** | **LOCAL VERIFIED + HOSTED CI `48469511975` (11/12 PASS)** | 9/9 Studio+MCP wheel PASS; 7/7 D4 verbatim parity; D3 `243 -> 70` findings, `REQUIRES 80 -> 0`; `48469511975` 3 CLI/core failures fixed in `f32151fb7`. |
+| **Wave 1 (`W1-A`, `W1-B`, `W1-C`) — Structural Symbols, Typed Grants/Hygiene & Canonical Finding Order** | `W1-A` (`3a6b47666`: F1, F2-Sig, F3, F9, `ST-7975-2`), `W1-B` (`ec96d64f2`: F2, F4, F13, `D29`, `R02`, `D28`/`D31`–`D33`), `W1-C` (`2c15b40f0`: F15, `D03`, `D13`/`PATHS-10` Shell part), `f32151fb7` (schema & fixture alignment) | Rust / Model / Eval / Contract / Shell | **DONE (`f32151fb7`)** | **LOCAL VERIFIED (`f32151fb7`); HOSTED CI `48474017448` (`10/10` completed PASS, 3 running)** | `cargo fmt`, `clippy`, 1,165 Rust tests + 15 doc-tests, 391 targeted pytest passed (0 failed). Hosted `48474017448`: 10 completed PASS, 3 `in_progress`. |
+| **Wave 2 (`W2-A`, `W2-B`, `W2-C`) — Contract/Boundary/Soundness, Integrity/Hardening & Register** | **`W2-A`:** `R13`/`D24`, `D15`, `REFERENCE-PACKAGE-UNSCANNED`, `FACADE-PORT-UNIT-STRUCT`, `INHERENT-OWNER-FALSE-FAIL`, `STUDIO-LAYER-ORDER` `shell` expansion (`selection.rs`), `02b_ce1_inline_private_mod` (`published_items.rs`), 3 non-model/eval `INTERFACE-BOUNDARY` leaks.<br>**`W2-B`:** `R10`/`D44`/`D47`, `D16`/`D23`/`R05`, `D25`, `R06` (`Builder::spawn`), `TYPESCRIPT-LONG-CALL-CHAIN`.<br>**`W2-C`:** Reconcile 141 PR `#2458` findings & `release/5.0` snapshot (`remaining-work-2026-12-08.md`). | Eval / Model / Collect / Snapshot / Store / Register | **IN PROGRESS** | **REL (P0/P1)** | Closes remaining Eval/Collect soundness holds, Snapshot/Store coherence, `STUDIO-LAYER-ORDER` tree-wide `UNKNOWN`, and full 141-finding traceability. |
+| **Wave 3 — `F5`–`F8`, `F11`–`F16`, Self-Check `70 -> 0`, Shell/Query & Studio Typing, Rust SoC & CI** | `F5`–`F8` / `F11`–`F16` (`record` types, root `signature_conformity`, `FACTS 15/17` cutover, `D35`–`D39`), `WINDOWS-ACCEPTED` (`67 -> 0`), `shell` decomposition (`SHELL-PUBLIC-HAS-A-USER` + `SHELL-LAYER-ORDER` + `SHELL-REQUIRES-COMPLETE`), `D54`/`PATHS-2..10`/`D50`/`D52`/`D55`/`D56`/`D02`, `PR-BODY-STUDIO-TYPES`/`D58`/`D62`, `D22`/`D27`/`D41`/`D42`/`D49`/`D19`/`D26`/`D30`/`D34`/`D43`, `V6-CONTRACT-ERROR-CONTEXT`, `RUST-MATRIX-CI`, `TYPESCRIPT-CROSS-PART-IMPORTS` | Facts / Wire / Shell / Studio / Rust / CI | **OPEN** | **REL (P1)** | Drives `AD-2260` self-check to `0 FAIL` / `0 UNKNOWN`, finishes `F5`–`F16`, types Shell/Query & Studio models, and enables Rust compiler-matrix CI. |
+| **Wave 4 — Perf, Harness Cleanup, Final Dogfooding & Wheel Acceptance** | `D08`, `D18`, `D20`, `D45`, `D48`/`R04`, `D51`, `R12`, `R14` (measure first), `D13` (`sections.rs` harness `violation_rows`), `W09` (`PR gate`), `AD3207-B5`, `AD3207-MANUAL` | Integrator / Perf / Studio | **OPEN** | **REL (Final)** | Final dogfooding, `AD3207-B5` `FAILED_AFTER_WRITE` E2E, 10-step `AD-3207` wheel acceptance, green `PR gate` on `#2458 -> main`. |
+| **R5 Governance — Owner Git Review & Authorizations** | `AUTH-01` / `W05` (all `"decided_by": "agent"` entries across `.archkeel.json`, incl. Batch A/B restorations, `EXTERNAL-RUSTIX`, `D57` OD-5 `requires`), `AD-GOVERNANCE-ACCEPTANCE` / `AD-2616-STATUS` / `REG-AD-GOV` (`AD-2190`, `AD-2594`, `AD-2616`, `AD-2617`, `AD-3433`/`AD-3405`), `PYTHON-WRITER-WINDOWS`, `TYPESCRIPT-RUNTIME-WRITES`, `W10`, `W11` | OWNER | **PENDING OWNER AUTHORIZATION** | **REL (Final)** | Formal human Git review (`0` `decided_by: "agent"`); individual window/AD approvals; cold compiler budget & written-site rule decisions. |
+| **Deferred / Accepted 5.0 Limits** | `SIM-03` (`W06` POST), `D46`/`R03`/`W03` (advisory-lock / path-open threat model), `R11` (`id_type!` instance scope), `ST-7975-3` (cross-crate Rust callers post-5.0), `UNUSED-MODULE-FLOW-PRECISION` (`orders/api.py:22`), `OD-6` complexity budgets & Option A `Endpoint` value objects | Contract / Model / Rust / Studio | **DEFERRED / ACCEPTED LIMIT** | **POST-5.0** | Documented as accepted 5.0 boundaries or deferred post-5.0 roadmap items. |
 
 ### Gate history
 
@@ -123,14 +323,19 @@ Active 5.0 release condition on `main`: **[AD-2260]** (`0 FAIL`, `0 UNKNOWN`, ev
 | `48061303050` | `222a9a35a` | Historical snapshot (superseded). |
 | `48101692604` | `2e3debb53` | 7 passed, 5 failed, 1 cancelled (historical). |
 | `48237197475` | `444fdfe15` | **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; only `PR base checks` failed (Self-Check FAIL 100 violations / 273 gaps + `docs/rules.md` stale). |
-| `48244462173` | `dcf77e3d9` | **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; static checks and `tools/rule_catalog.py` PASSED; ONLY `PR base checks` failed on honest `make self-check` (`84` violations, `194` gaps, `37` waiting rules). |
+| `48244462173` | `dcf77e3d9` | **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; ONLY `PR base checks` failed on honest `make self-check` (`84` violations, `194` gaps, `37` waiting rules). |
 | `48249026612` | `1ed585ae9` | **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; `PR base checks` failed on identical honest `make self-check`. Authorized under `AD-3433` and merged to `release/5.0` (`8b209adc8`). |
 | `48257769197` | `e562e4484` | Batch 1 on `release/5.0`: 7 CLI/core failures + stale `docs/rules.md` (fixed in `a5196090e`). |
 | `48263874539` | `a5196090e` | Batch 1 + P0 soundness closure on `release/5.0`: **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; only `PR base checks` failed on honest `make self-check`. |
-| `48270861426` | `5721f2518` | Batch 2 on `release/5.0` (8-agent review baseline): **11/12 functional/native/Windows/macOS-arm64 wheel jobs PASSED** (`wheel-e2e` PASSED); `Tests: CLI and core` **FAILED** (1 failure: `test_a_tree_without_a_part_is_a_named_refusal_with_exit_2` from `part.rs:124`); `PR base checks` **FAILED** on honest `make self-check` (`109` violations [`78` windows, `31` shell unused-public], `37` UNKNOWN rules [`194` collection gaps + `2` contract gaps], hosted `prepare=647.22s / core_seconds=684.50s`). |
-| `48289177298` | `cc5a0fd1e` | R0 + R1 milestone on `release/5.0`: **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; `PR base checks` failed on honest Self-Check (`111` violations, `36` UNKNOWN, `196` gaps, `prepare=714.60s / core=754.04s`). Diagnostic installed-wheel E2E passed locally (4 product bugs surfaced and closed in `2a3e18861`/`358b25b2c`). |
-| `48308007835` | `69acf84dc` | R2 + R3 + P1/P2 Studio Workflow on `release/5.0`: **`wheel-e2e / Native wheel: macOS arm64` + all 7 native/collector jobs PASSED**; surfaced 3 small CI issues (Windows `repository_tests.rs`/`repository_root.rs`, `VerificationPanel.tsx` single-file `changed:` text, AD-3429 `archkeel-facts-11/13.schema.json` + `test_shipped_skills.py` `contract` parser). Locally verified 0 Native Self-Check violations (`106` Python/TS findings, `38` UNKNOWN, `171` gaps) and **9/9 PASS** installed-wheel Studio+MCP acceptance. |
-| *pending* | `424400b6c` | Pushed fixes for all 3 Run `48308007835` CI issues + 2 wheel-acceptance UX fixes (`liveRevision` regex + `Changes` Save button). Hosted CI verification pending. |
+| `48270861426` | `5721f2518` | Batch 2 on `release/5.0` (8-agent review baseline): **11/12 functional/native/Windows/macOS-arm64 wheel jobs PASSED**; `Tests: CLI and core` **FAILED** (1 failure); `PR base checks` **FAILED** on honest `make self-check` (`109` violations, `37` UNKNOWN). |
+| `48289177298` | `cc5a0fd1e` | R0 + R1 milestone on `release/5.0`: **12/12 functional, native Rust, Windows, and macOS-arm64 wheel E2E jobs PASSED**; `PR base checks` failed on honest Self-Check (`111` violations, `36` UNKNOWN, `196` gaps). |
+| `48308007835` | `69acf84dc` | R2 + R3 + P1/P2 Studio Workflow on `release/5.0`: `wheel-e2e / Native wheel: macOS arm64` + all 7 native/collector jobs **PASSED**; 3 small CI issues surfaced and fixed in `424400b6c`. |
+| `48327786762` | `944b7c390` | Studio Verification Summary Bar + D1 Thin MCP Adapter + W3 Shell/TS progress: **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASSED**. |
+| `48370800957` | `410f7dc6a` | W2 regression caught: 66 functional test failures from overbroad `written_doors_supersede_syntax()` in `native/eval` (reverted in `d24d4491d`). |
+| `48376574810` | `d24d4491d` | P0 Soundness Recovery: **12/12** functional/native/Windows/macOS-arm64 wheel jobs **PASSED** (all 66 regressions removed). |
+| `48390478696` | `117b331ad` | D4 Canonical Conformance Closure: **11/11 completed** functional/native/Windows jobs **PASSED** (`macOS arm64` cancelled on fast `PR base checks` fail). |
+| `48469511975` | `91db66c79` | Integrated D3 Dogfooding on `release/5.0`: **11/12** functional/native/Windows/macOS-arm64 jobs **PASSED**; `Tests: CLI and core` failed 3 test-alignment cases (fixed in `f32151fb7`); `PR base checks` failed on honest Self-Check (`70` violations); `PR gate` failed. |
+| `48474017448` | `f32151fb7` | Integrated Wave 1 + Schema/Fixture alignment (`in_progress` at snapshot time): **10 completed (`success`)** (`Windows native type check`, `Tests: native collector evidence`, `Native: Rust checks and dependency policy`, `Tests: collectors`, `Native: Rust tests with compiler facts`, `Tests: core scans`, `Tests: self-check and CI`, `Tests: native collectors`, `Tests: reports`, `Tests: native impl oracle`); **3 `in_progress`** (`PR base checks`, `wheel-e2e / Native wheel: macOS arm64`, `Tests: CLI and core`); **2 `skipped`**. |
 
 ---
 
