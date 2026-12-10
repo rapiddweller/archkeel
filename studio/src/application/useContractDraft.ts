@@ -47,6 +47,7 @@ export function useContractDraft(
   liveRefreshRef.current = liveRefresh;
   const onExternalAppliedRef = useRef(onExternalApplied);
   onExternalAppliedRef.current = onExternalApplied;
+  const layoutQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const reload = useCallback(async (): Promise<ContractTree | null> => {
     const epoch = ++revisionEpochRef.current;
@@ -174,30 +175,35 @@ export function useContractDraft(
     }
   }, [reload, onPersisted]);
 
-  // Persist user-positioned component coordinates to `.archkeel.layout.json` via `set_layout` without staging
-  // a dirty contract draft or invalidating `architecture_revision`.
-  const persistLayout = useCallback(async (positions: readonly { id: string; x: number; y: number }[]): Promise<boolean> => {
-    const current = treeRef.current;
-    if (!current || busyRef.current || draftRef.current.length > 0) return false;
-    const epoch = ++revisionEpochRef.current;
-    try {
-      const answer = await sendEdit(current.revision, { op: "set_layout", positions });
-      if (epoch !== revisionEpochRef.current) return false;
-      if (answer.outcome === "applied" && answer.revision) {
-        const nextTree = { ...current, revision: answer.revision };
-        treeRef.current = nextTree;
-        setTree(nextTree);
-        setOnDisk(null);
-        return true;
+  // Serialize layout writes so rapid drags, Auto Arrange, and rescans never race on revisions or disk.
+  const persistLayout = useCallback((positions: readonly { id: string; x: number; y: number }[]): Promise<boolean> => {
+    const task = layoutQueueRef.current.then(async () => {
+      const current = treeRef.current;
+      if (!current || busyRef.current || draftRef.current.length > 0) return false;
+      const epoch = ++revisionEpochRef.current;
+      try {
+        const answer = await sendEdit(current.revision, { op: "set_layout", positions });
+        if (epoch !== revisionEpochRef.current) return false;
+        if (answer.outcome === "applied" && answer.revision) {
+          const nextTree = { ...current, revision: answer.revision };
+          treeRef.current = nextTree;
+          setTree(nextTree);
+          setOnDisk(null);
+          return true;
+        }
+        if (answer.outcome === "refused" && answer.cause === "stale") {
+          void checkRevision(true);
+        }
+      } catch {
+        // Ignore layout-file persistence failures when Core/Writer is unavailable; local layout store keeps positions.
       }
-      if (answer.outcome === "refused" && answer.cause === "stale") {
-        void checkRevision(true);
-      }
-    } catch {
-      // Ignore layout-file persistence failures when Core/Writer is unavailable; local layout store keeps positions.
-    }
-    return false;
+      return false;
+    });
+    layoutQueueRef.current = task.then(() => undefined, () => undefined);
+    return task;
   }, [checkRevision]);
+
+  const waitForLayout = useCallback(() => layoutQueueRef.current, []);
 
   const liveStatus: LiveRefreshStatus = loadError ? "error"
     : (busy || syncing) ? "syncing"
@@ -207,7 +213,7 @@ export function useContractDraft(
 
   return {
     tree, loadError, draft, applied, refusal, busy, rescan, reload, checkRevision, save, persistLayout,
-    chosen, setChosen, onDisk, liveRefresh, setLiveRefresh, liveStatus,
+    waitForLayout, chosen, setChosen, onDisk, liveRefresh, setLiveRefresh, liveStatus,
     stage: (edit: ContractEdit) => { setRefusal(null); setDraft(previous => [...previous, edit]); },
     unstage: (index: number) => setDraft(previous => previous.filter((_, at) => at !== index)),
     discard: () => { setDraft([]); setRefusal(null); },

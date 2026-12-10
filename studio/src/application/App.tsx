@@ -60,8 +60,10 @@ export function App() {
   const contractNeeded =
     tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
 
+  const waitForLayoutRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const runRescan = useCallback(async () => {
     const epoch = ++artifactEpochRef.current;
+    await waitForLayoutRef.current();
     await rescanViews();
     const nextArtifact = await fetchArtifact();
     if (epoch !== artifactEpochRef.current) return;
@@ -82,6 +84,7 @@ export function App() {
     [artifactKind, runRescan],
   );
   const draft = useContractDraft(onPersisted, contractNeeded, onExternalApplied);
+  waitForLayoutRef.current = draft.waitForLayout;
 
   const restoredAppPrefsRef = useRef<string | null>(null);
   useEffect(() => {

@@ -8,14 +8,20 @@ No spelling of a quote can hide an operation or an import.
 """
 
 import ast
+import json
 import re
+import threading
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
+from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
 from ts_runner import read_syntax, toolchain_missing
 
 from archkeel.cli import core_explorer_http
+from archkeel.cli.core_contract import read_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / "studio"
@@ -187,3 +193,86 @@ def test_the_wheel_artifact_list_names_every_built_module() -> None:
     }
     assert "/src/archkeel/cli/assets/api/studio-api.js" in built
     assert built <= artifacts, built - artifacts
+
+
+def test_concurrent_set_layout_and_rescan_serialize_without_race(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Server write_lock serializes `set_layout` writes and `rescan` disk reads."""
+    root = tmp_path / "layout_rescan"
+    make_repo(
+        root,
+        "from app.provider.api import allowed_op\ndef run() -> int:\n    return allowed_op()\n",
+        "def allowed_op() -> int:\n    return 1\n",
+        provider_ops(("allowed_op", None)),
+        req(["api.allowed_op"]),
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    rev0 = read_tree(root, release_core)["revision"]
+    assets = tmp_path / "assets"
+    for filename, _ in core_explorer_http._ROUTES.values():
+        target = assets / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("", encoding="utf-8")
+    server = core_explorer_http._ExplorerServer(
+        snap, root, 0, fingerprint=fp, core=lambda: release_core, assets_dir=assets
+    )
+    rescan_calls = 0
+
+    def _publish() -> tuple[Path, list[object]]:
+        nonlocal rescan_calls
+        rescan_calls += 1
+        # Verify rescan sees either pre-edit or fully written layout JSON (never partial).
+        layout_p = root / ".archkeel.layout.json"
+        if layout_p.exists():
+            parsed = json.loads(layout_p.read_text(encoding="utf-8"))
+            assert isinstance(parsed, dict)
+        return snap, []
+
+    server.set_rescan(_publish, [])
+    barrier = threading.Barrier(2)
+
+    def _post(path: str, payload: dict[str, object] | None) -> tuple[int, dict[str, object]]:
+        host = f"127.0.0.1:{server.server_port}"
+        body = b"" if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {
+            "Host": host,
+            "Origin": f"http://{host}",
+            "Sec-Fetch-Site": "same-origin",
+            **({"Content-Type": "application/json"} if payload is not None else {}),
+        }
+        barrier.wait(timeout=10)
+        conn = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        conn.request("POST", path, body=body, headers=headers)
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return resp.status, data
+
+    with server, ThreadPoolExecutor(max_workers=3) as pool:
+        srv = pool.submit(server.serve_forever)
+        try:
+            edit_fut = pool.submit(
+                _post,
+                "/api/v1/contract/edit",
+                {
+                    "expected_revision": rev0,
+                    "edit": {
+                        "op": "set_layout",
+                        "positions": [{"id": "consumer", "x": 40.0, "y": 60.0}],
+                    },
+                },
+            )
+            scan_fut = pool.submit(_post, "/api/v1/contract/rescan", None)
+            edit_status, edit_json = edit_fut.result(timeout=20)
+            scan_status, scan_json = scan_fut.result(timeout=20)
+        finally:
+            server.shutdown()
+            srv.result(timeout=5)
+    assert edit_status == 200 and edit_json["outcome"] == "applied"
+    assert str(edit_json["revision"]).split(":", 1)[0] == rev0.split(":", 1)[0]
+    assert scan_status == 200 and scan_json["snapshot"] == snap.stem
+    assert rescan_calls == 1
+    assert json.loads((root / ".archkeel.layout.json").read_text(encoding="utf-8"))[
+        "positions"
+    ] == [{"id": "consumer", "x": 40.0, "y": 60.0}]

@@ -10,12 +10,7 @@ import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
-from .explorer_finding import (
-    _dict_list,
-    _is_sha256_text,
-    _matching_grant,
-    _str_list,
-)
+from .explorer_finding import _dict_list, _is_sha256_text, _matching_grant, _str_list
 from .explorer_map_relations import _collect_grants, _collect_planned
 from .explorer_records import (
     _artifact,
@@ -25,7 +20,13 @@ from .explorer_records import (
     _owned_elements,
     _site_locations,
 )
-from .explorer_review_budget import build_finding_index, match_indexed_findings
+from .explorer_review_budget import (
+    EvalRequiresState,
+    build_finding_index,
+    classify_granted_site,
+    eval_requires_state,
+    match_indexed_findings,
+)
 from .explorer_source import Row
 from .explorer_store import SnapshotIdentity
 from .explorer_verdict import (
@@ -349,6 +350,7 @@ def _classify_sites(
     gaps: list[Row],
     is_verified: bool,
     planned_count: int,
+    eval_state: EvalRequiresState,
 ) -> tuple[list[Row], list[Row], set[str], dict[str, int]]:
     gap_by_ev: dict[str, list[str]] = {}
     for gap in gaps:
@@ -389,17 +391,14 @@ def _classify_sites(
                     contract_declarations=[d for f in mf if (d := f.get("contract_declaration"))],
                 )
             )
+        elif mgaps:
+            counts["undecided"] += 1
+            reason = "Site has relevant coverage gaps; conformance is not proven by Eval."
+            classified.append(site | {"condition": "undecided", "gap_ids": mgaps, "reason": reason})
         elif (mg := _matching_grant(site, grants)) is not None:
-            counts["covered"] += 1
-            classified.append(
-                site
-                | dict(
-                    condition="covered",
-                    grant_id=mg[0]["id"],
-                    contract_declaration=mg[0]["declaration"],
-                    granted_operation=mg[1],
-                )
-            )
+            cond, entry = classify_granted_site(site, mg, eval_state)
+            counts[cond] += 1
+            classified.append(entry)
         elif site["source_component"] and site["source_component"] == site["target_component"]:
             counts["covered"] += 1
             classified.append(
@@ -471,8 +470,9 @@ def _review_scope_data(
     )
     ev_ids = {eid for s in sites for eid in _str_list(s["evidence_ids"])}
     gaps = _scoped_gaps(db, ev_ids, owned_modules, component, consumer) if is_verified else []
+    eval_state = eval_requires_state(db, active=is_verified)
     classified, unresolved_sites, known_targets, cond_counts = _classify_sites(
-        sites, grants, findings, gaps, is_verified, len(planned)
+        sites, grants, findings, gaps, is_verified, len(planned), eval_state
     )
     base: Row = (
         identity

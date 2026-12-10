@@ -120,6 +120,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         # The snapshots that this server served, the last one current: updated by `set_rescan`.
         self.runs: list[_RunEntry] = []
         self.rescan_lock = Lock()
+        self.write_lock = Lock()
         self.chat_lock = Lock()
         # A running server must serve the client that matches its query protocol.
         root_assets = assets_dir or _ASSETS
@@ -233,7 +234,8 @@ class _Browse(BaseHTTPRequestHandler):
         if self.server.core is None:
             result = shell_result(COULD_NOT_RUN, "this Studio has no Contract Writer")
         else:
-            result = run_edit(self.server.root, self.server.core(), revision, edit)
+            with self.server.write_lock:
+                result = run_edit(self.server.root, self.server.core(), revision, edit)
         self._json(200, result.as_json())
 
     def _contract_read(self, *, revision_only: bool = False) -> None:
@@ -262,7 +264,8 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(409, {"error": "A scan is running."})
             return
         try:
-            snapshot = self.server.run_rescan()
+            with self.server.write_lock:
+                snapshot = self.server.run_rescan()
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             self._json(500, {"error": f"The scan failed: {error}"})
         else:

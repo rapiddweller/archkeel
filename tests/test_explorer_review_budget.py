@@ -57,8 +57,42 @@ def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_co
     assert reply["counts"]["underlying_sites"] == fn_count * 2
     assert reply["contract_grants"], "contract_grants should be preserved under budget pressure"
     assert reply["planned_declarations"], "planned_declarations should be preserved under pressure"
-    if reply["observed_accesses"]:
-        assert reply["next_cursor"] is not None
+    assert reply["next_cursor"] is not None
+    drilldown = reply["drilldown"]
+    assert drilldown["observed_accesses"]["operation"] == "relationship_review"
+    assert drilldown["findings"]["operation"] == "findings"
+
+    # Follow drilldown continuation for observed_accesses until every site is retrieved.
+    collected_ids = {s["relation_id"] for s in reply["observed_accesses"]}
+    cursor = reply["next_cursor"]
+    while cursor:
+        nxt = query(
+            snap,
+            root,
+            "relationship_review",
+            {"consumer": "consumer", "provider": "provider", "limit": 200, "cursor": cursor},
+            current=current,
+            digests=digests,
+        )
+        assert len(json.dumps(nxt).encode("utf-8")) <= 16 * 1024
+        collected_ids.update(s["relation_id"] for s in nxt["observed_accesses"])
+        cursor = nxt["next_cursor"]
+    assert len(collected_ids) == fn_count * 2
+
+    # Follow drilldown query for findings until all 200 findings are retrieved.
+    f_dd = drilldown["findings"]
+    finding_ids: set[str] = set()
+    f_cursor: str | None = None
+    while True:
+        f_args = dict(f_dd["args"])
+        if f_cursor:
+            f_args["cursor"] = f_cursor
+        page = query(snap, root, f_dd["operation"], f_args, current=current, digests=digests)
+        finding_ids.update(item["id"] for item in page["items"])
+        f_cursor = page["next_cursor"]
+        if not f_cursor:
+            break
+    assert len(finding_ids) == 200
 
 
 def test_fit_review_answer_queries_boundary_once_across_shrink_iterations() -> None:
@@ -183,3 +217,85 @@ def test_match_indexed_findings_matches_evidence_location_pair_and_preserves_ord
         "f-pair-specific",
         "f-pair-noev",
     ]
+
+
+def test_fit_review_answer_exposes_drilldown_for_every_truncated_collection() -> None:
+    big = "z" * 400
+    answer: dict[str, object] = {
+        "observed_accesses": [{"relation_id": f"r{i}", "payload": big} for i in range(40)],
+        "findings": [{"id": f"f{i}", "payload": big} for i in range(25)],
+        "coverage_gaps": [{"fact_id": f"g{i}", "payload": big} for i in range(25)],
+        "contract_grants": [{"id": f"cg{i}", "payload": big} for i in range(25)],
+        "planned_declarations": [{"binding": f"p{i}", "payload": big} for i in range(25)],
+        "unresolved_sites": [{"relation_id": f"u{i}", "payload": big} for i in range(25)],
+        "known_targets": [f"app.mod_{i}_{big}" for i in range(25)],
+        "migration_candidates": [
+            {"observed_sites": [{"id": f"m{i}", "p": big} for i in range(25)]}
+        ],
+    }
+    fitted = fit_review_answer(
+        answer,
+        has_scan=True,
+        grant_count=25,
+        total=40,
+        offset=0,
+        scope="consumer->provider",
+        scope_desc="pair:consumer->provider",
+        unres_count=25,
+        boundary_for=lambda _drawn: None,
+        scope_params={"consumer": "consumer", "provider": "provider"},
+    )
+    assert len(json.dumps(fitted).encode("utf-8")) <= 16 * 1024
+    dd = fitted["drilldown"]
+    assert dd["findings"]["operation"] == "findings"
+    assert dd["coverage_gaps"]["operation"] == "unknowns"
+    assert dd["contract_grants"]["operation"] == "contract_read"
+    assert dd["planned_declarations"]["operation"] == "contract_read"
+    assert dd["observed_accesses"]["operation"] == "relationship_review"
+    assert dd["unresolved_sites"]["operation"] == "relationship_review"
+    assert dd["known_targets"]["operation"] == "relations"
+    assert dd["migration_candidates"]["operation"] == "relationship_review"
+
+
+def test_incomplete_member_evidence_with_matching_grant_is_never_covered(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative control (§2): matching grant + uses without Eval member evidence -> undecided."""
+    root = tmp_path / "incomplete_uses"
+    prov = node(
+        "provider",
+        provides=[
+            {"id": "api", "operations": [{"name": "Item", "binding": "app.provider.api:Item"}]}
+        ],
+        types=[
+            {
+                "kind": "opaque",
+                "name": "Item",
+                "binding": "app.provider.api:Item",
+                "methods": [{"name": "ok"}],
+            }
+        ],
+    )
+    cons = req(["api.Item"], uses=[{"type": "Item", "members": ["ok"]}])
+    make_repo(
+        root,
+        "from app.provider.api import Item\n\ndef run(item) -> object:\n    return item.ok()\n",
+        "class Item:\n    def ok(self) -> str:\n        return 'ok'\n",
+        prov,
+        cons,
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert review["condition_counts"]["covered"] == 0
+    assert review["condition_counts"]["undecided"] >= 1
+    assert all(s["condition"] != "covered" for s in review["observed_accesses"])
+    undecided = [s for s in review["observed_accesses"] if s["condition"] == "undecided"]
+    assert undecided and any(s.get("reason") for s in undecided)

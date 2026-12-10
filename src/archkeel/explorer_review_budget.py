@@ -6,12 +6,13 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from .explorer_finding import _finding_binding_matches
 from .explorer_source import Row
-from .explorer_verdict import _ANSWER_BYTES, _bounded
+from .explorer_verdict import _ANSWER_BYTES, _bounded, _has_table
 
 _PRIMARY_BUCKETS = (
     "observed_accesses",
@@ -85,6 +86,70 @@ def _boundary_for_drawn(base_boundary: Row | None, drawn: int) -> Row | None:
     return base_boundary
 
 
+def _build_drilldown(
+    answer: Row,
+    *,
+    initial_totals: dict[str, int],
+    total_accesses: int,
+    shown_accesses: int,
+    next_cursor: str | None,
+    scope_params: Row,
+) -> Row:
+    review_args: Row = {k: v for k, v in scope_params.items() if v not in ("", False, None)}
+    pair_args: Row = {
+        k: v
+        for k in ("consumer", "provider", "component")
+        if isinstance(v := scope_params.get(k), str) and v
+    }
+    drilldown: Row = {}
+    if next_cursor is not None or shown_accesses < initial_totals["observed_accesses"]:
+        drilldown["observed_accesses"] = {
+            "returned": shown_accesses,
+            "total": total_accesses,
+            "operation": "relationship_review",
+            "args": review_args | ({"cursor": next_cursor} if next_cursor else {}),
+        }
+    for key, op, args in (
+        ("findings", "findings", pair_args),
+        ("coverage_gaps", "unknowns", {}),
+        ("contract_grants", "contract_read", {}),
+        ("planned_declarations", "contract_read", {}),
+    ):
+        init_n = initial_totals[key]
+        cur_n = len(_bucket_items(answer, key))
+        if cur_n < init_n:
+            drilldown[key] = {"returned": cur_n, "total": init_n, "operation": op, "args": args}
+    unres_init = initial_totals["unresolved_sites"]
+    unres_cur = len(_bucket_items(answer, "unresolved_sites"))
+    if unres_cur < unres_init:
+        drilldown["unresolved_sites"] = {
+            "returned": unres_cur,
+            "total": unres_init,
+            "operation": "relationship_review" if next_cursor else "relations",
+            "args": (review_args | {"cursor": next_cursor}) if next_cursor else {"kind": "call"},
+        }
+    known_init = initial_totals["known_targets"]
+    known_cur = len(_bucket_items(answer, "known_targets"))
+    if known_cur < known_init:
+        drilldown["known_targets"] = {
+            "returned": known_cur,
+            "total": known_init,
+            "operation": "relations",
+            "args": {"kind": "import"},
+        }
+    cand_init = initial_totals["migration_candidates_sites"]
+    if cand_init > 0:
+        cand_cur = len(_bucket_items(answer, "migration_candidates_sites"))
+        if cand_cur < cand_init:
+            drilldown["migration_candidates"] = {
+                "returned": cand_cur,
+                "total": cand_init,
+                "operation": "relationship_review" if next_cursor else "contract_read",
+                "args": (review_args | {"cursor": next_cursor}) if next_cursor else {},
+            }
+    return drilldown
+
+
 def _refresh_metadata(
     answer: Row,
     *,
@@ -97,10 +162,13 @@ def _refresh_metadata(
     unres_count: int,
     trimmed: bool,
     base_boundary: Row | None,
+    initial_totals: dict[str, int],
+    scope_params: Row,
 ) -> None:
     shown = len(_bucket_items(answer, "observed_accesses"))
     drawn = shown if has_scan else grant_count
     cut = offset + shown < total
+    next_cursor = f"{scope}:{offset + shown}" if cut and shown > 0 else None
     answer["component_boundary"] = _boundary_for_drawn(base_boundary, drawn)
     answer["counts"] = {
         "drawn_relationships": drawn,
@@ -111,7 +179,109 @@ def _refresh_metadata(
         "scope": scope_desc,
     }
     answer["truncated"] = cut or trimmed
-    answer["next_cursor"] = f"{scope}:{offset + shown}" if cut and shown > 0 else None
+    answer["next_cursor"] = next_cursor
+    drilldown = _build_drilldown(
+        answer,
+        initial_totals=initial_totals,
+        total_accesses=total,
+        shown_accesses=shown,
+        next_cursor=next_cursor,
+        scope_params=scope_params,
+    )
+    if drilldown:
+        answer["drilldown"] = drilldown
+    else:
+        answer.pop("drilldown", None)
+
+
+@dataclass(frozen=True)
+class EvalRequiresState:
+    """Authoritative Eval verdict and evidence-hold state for `complete_requires`."""
+
+    has_requires_rule: bool
+    all_requires_unknown: bool
+    member_evidence_held: bool
+    unknown_reason: str | None
+    member_hold_reason: str | None
+
+
+def eval_requires_state(db: sqlite3.Connection, *, active: bool = True) -> EvalRequiresState:
+    """Read `complete_requires` status and member-access evidence holds from Eval tables."""
+    if not active or not _has_table(db, "rule_verdict"):
+        return EvalRequiresState(False, False, False, None, None)
+    rules = [json.loads(raw) for (raw,) in db.execute("SELECT body FROM rule_verdict").fetchall()]
+    req_rules = [r for r in rules if isinstance(r, dict) and r.get("kind") == "complete_requires"]
+    if not req_rules:
+        return EvalRequiresState(False, False, False, None, None)
+    all_unknown = all(str(r.get("status") or "").upper() == "UNKNOWN" for r in req_rules)
+    req_ids = {str(r.get("rule")) for r in req_rules if r.get("rule")}
+    member_held, member_reason, unknown_reason = False, None, None
+    if _has_table(db, "gap"):
+        for (raw,) in db.execute("SELECT body FROM gap WHERE kind='rule_unknown'").fetchall():
+            row = json.loads(raw)
+            if not isinstance(row, dict):
+                continue
+            rid = str(row.get("rule") or row.get("subject") or "")
+            if req_ids and rid not in req_ids:
+                continue
+            snippets: list[str] = [
+                s for k in ("missing", "reason", "why") if isinstance(s := row.get(k), str) and s
+            ]
+            if isinstance(holds := row.get("holds"), list):
+                snippets.extend(
+                    str(h["reason"])
+                    for h in holds
+                    if isinstance(h, dict) and isinstance(h.get("reason"), str) and h["reason"]
+                )
+            if unknown_reason is None and snippets:
+                unknown_reason = snippets[0]
+            for s in snippets:
+                low = s.lower()
+                if "grant.uses" in low or "member-access" in low or "accessed member" in low:
+                    member_held = True
+                    member_reason = member_reason or s
+                    break
+    if all_unknown and unknown_reason is None:
+        unknown_reason = next(
+            (
+                str(r["reason"])
+                for r in req_rules
+                if isinstance(r.get("reason"), str) and r["reason"]
+            ),
+            None,
+        )
+    return EvalRequiresState(True, all_unknown, member_held, unknown_reason, member_reason)
+
+
+def classify_granted_site(
+    site: Row,
+    match: tuple[Row, str | None, bool],
+    eval_state: EvalRequiresState,
+) -> tuple[str, Row]:
+    """Enforce Eval as sole conformance authority even when a declared grant matches."""
+    grant, granted_op, via_type_or_uses = match
+    if not eval_state.has_requires_rule:
+        return "undecided", site | {
+            "condition": "undecided",
+            "gap_ids": [],
+            "reason": "No complete_requires rule was evaluated by Eval.",
+        }
+    if via_type_or_uses and eval_state.member_evidence_held:
+        reason = eval_state.member_hold_reason or (
+            "Incomplete member-access evidence for grant.uses; conformance is not proven by Eval."
+        )
+        return "undecided", site | {"condition": "undecided", "gap_ids": [], "reason": reason}
+    if eval_state.all_requires_unknown:
+        reason = eval_state.unknown_reason or (
+            "Eval held the complete_requires rule as UNKNOWN; conformance is not proven."
+        )
+        return "undecided", site | {"condition": "undecided", "gap_ids": [], "reason": reason}
+    return "covered", site | dict(
+        condition="covered",
+        grant_id=grant["id"],
+        contract_declaration=grant["declaration"],
+        granted_operation=granted_op,
+    )
 
 
 @dataclass(frozen=True)
@@ -210,10 +380,15 @@ def fit_review_answer(
     scope_desc: str,
     unres_count: int,
     boundary_for: Callable[[int], Row | None],
+    scope_params: Row | None = None,
 ) -> Row:
     """Fit all variable-length collections in a review reply within `_ANSWER_BYTES`."""
     # Component boundary depends on `drawn` only via `outside_view_relationships`; fetch once.
     base_boundary = boundary_for(0)
+    params = scope_params or {}
+    initial_totals: dict[str, int] = {
+        key: len(_bucket_items(answer, key)) for key in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS)
+    }
     trimmed = False
     _refresh_metadata(
         answer,
@@ -226,6 +401,8 @@ def fit_review_answer(
         unres_count=unres_count,
         trimmed=trimmed,
         base_boundary=base_boundary,
+        initial_totals=initial_totals,
+        scope_params=params,
     )
     while len(json.dumps(answer).encode()) > _ANSWER_BYTES:
         candidates = [k for k in _PRIMARY_BUCKETS if _can_shrink(answer, k)]
@@ -248,5 +425,7 @@ def fit_review_answer(
             unres_count=unres_count,
             trimmed=trimmed,
             base_boundary=base_boundary,
+            initial_totals=initial_totals,
+            scope_params=params,
         )
     return _bounded(answer)

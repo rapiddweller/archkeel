@@ -463,8 +463,8 @@ def _dict_list(value: object) -> list[Row]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _matching_grant(site: Row, grants: list[Row]) -> tuple[Row, str | None] | None:
-    """Return the active `(grant, granted_operation)` covering `site`, or `None`."""
+def _matching_grant(site: Row, grants: list[Row]) -> tuple[Row, str | None, bool] | None:
+    """Return `(grant, granted_operation, via_type_or_uses)` matching `site`, or `None`."""
     src_comp, dst_comp = site.get("source_component"), site.get("target_component")
     binding, target_mod = str(site.get("binding") or ""), str(site.get("target_module") or "")
     norm_obs, sym = binding.replace(":", "."), str(site.get("symbol") or "")
@@ -476,13 +476,13 @@ def _matching_grant(site: Row, grants: list[Row]) -> tuple[Row, str | None] | No
         through_list = _str_list(grant.get("through"))
         ops_list = _str_list(grant.get("granted_operations"))
         for idx, pat in enumerate(through_list):
-            if (
-                norm_obs == pat.replace(":", ".")
-                or (target_mod and pat == target_mod and "." not in sym)
-                or _uses_allows(grant, pat, binding)
+            if norm_obs == pat.replace(":", ".") or (
+                target_mod and pat == target_mod and "." not in sym
             ):
-                return grant, (ops_list[idx] if idx < len(ops_list) else pat)
+                return grant, (ops_list[idx] if idx < len(ops_list) else pat), False
+            if _uses_allows(grant, pat, binding):
+                return grant, (ops_list[idx] if idx < len(ops_list) else pat), True
         for tbind in _str_list(grant.get("type_bindings")):
             if norm_obs == tbind.replace(":", ".") or _uses_allows(grant, tbind, binding):
-                return grant, tbind
+                return grant, tbind, True
     return None

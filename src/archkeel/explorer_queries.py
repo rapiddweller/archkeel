@@ -313,6 +313,13 @@ def _relationship_review(
         boundary_for=lambda drawn: _component_boundary(
             db, comp_ids_by_name, component, has_scan, drawn
         ),
+        scope_params={
+            "consumer": consumer,
+            "provider": provider,
+            "component": component,
+            "direction": direction,
+            "scope_only": scope_only,
+        },
     )
 
 

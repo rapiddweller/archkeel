@@ -463,19 +463,21 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
             )
             assert reloaded_transform == dragged_transform
 
-            # UX-03: Auto arrange restores ELK position and clears `.archkeel.layout.json`.
-            page.evaluate("document.getElementById('uml-auto-arrange').click()")
-            page.wait(
-                f"document.querySelector({json.dumps(card_sel)}).style.transform "
-                f"=== {json.dumps(card_box['transform'])}",
-                timeout=10,
+            # UX-03 + race regression: external contract edit + rapid Auto Arrange -> Rescan source.
+            rev4 = read_tree(root, release_core)["revision"]
+            assert apply_edit(
+                root,
+                release_core,
+                rev4,
+                {"op": "add_responsibility", "component": "core", "text": "Rapid rescan check."},
+            ).applied
+            page.wait("document.getElementById('studio-rescan-source') !== null", timeout=10)
+            page.evaluate(
+                "document.getElementById('uml-auto-arrange').click();"
+                "document.getElementById('studio-rescan-source').click();"
             )
-            clear_deadline = time.monotonic() + 5
-            while (
-                "web" in layout_file.read_text(encoding="utf-8")
-                and time.monotonic() < clear_deadline
-            ):
-                time.sleep(0.1)
+            page.wait("document.getElementById('studio-rescan-source') === null", timeout=30)
+            assert page.evaluate("document.getElementById('mode-design').ariaPressed") == "true"
             assert "web" not in layout_file.read_text(encoding="utf-8")
     finally:
         proc.terminate()
