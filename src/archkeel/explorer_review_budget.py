@@ -37,7 +37,10 @@ def _can_shrink(answer: Row, key: str) -> bool:
     if key == "migration_candidates_sites":
         cands = answer.get("migration_candidates")
         return isinstance(cands, list) and bool(cands)
-    return bool(_bucket_items(answer, key))
+    items = _bucket_items(answer, key)
+    if key == "observed_accesses":
+        return len(items) > 1
+    return bool(items)
 
 
 def _bucket_bytes(answer: Row, key: str) -> int:
@@ -60,6 +63,11 @@ def _shrink_bucket(answer: Row, key: str) -> bool:
             answer["migration_candidates"] = []
         return True
     items = _bucket_items(answer, key)
+    if key == "observed_accesses":
+        if len(items) <= 1:
+            return False
+        answer[key] = items[: max(1, len(items) // 2)]
+        return True
     if not items:
         return False
     answer[key] = items[: len(items) // 2] if len(items) > 1 else []
