@@ -124,7 +124,7 @@ fn topology(id: &str, edge: Edge) -> Topology {
             path: format!("{id}.py"),
             component: Some(id.to_owned()),
             ownership: "owned",
-            language: "python",
+            language: Some("python"),
         }],
         edges: Vec::new(),
         component_edges: vec![edge],

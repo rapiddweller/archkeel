@@ -238,6 +238,9 @@ pub(crate) fn derived(frame: &Value) -> Option<&Value> {
 #[path = "scan_optional_config_tests.rs"]
 mod optional_config_tests;
 #[cfg(test)]
+#[path = "scan_parts_language_tests.rs"]
+mod parts_language_tests;
+#[cfg(test)]
 #[path = "scan_parts_mixed_tests.rs"]
 mod parts_mixed_tests;
 #[cfg(test)]

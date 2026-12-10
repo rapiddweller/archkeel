@@ -60,7 +60,7 @@ fn component_edges_project_model_relationships_and_original_links() {
     let relationship = relationships.first().expect("an observed relationship");
     let import = relationship.imports.first().expect("an observed import");
     let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
-    let modules = module_rows(&model, model.graph().language());
+    let modules = module_rows(&model);
     let (_, edges) = edge_rows(&model, &[facts], &links, &modules, &relationships, true);
     let edge = edges
         .iter()
@@ -157,4 +157,22 @@ fn origin_facts_keep_all_evidence_and_count_each_site_once() {
     assert_eq!(origins[0].id, "SITE-1");
     assert_eq!(origins[0].evidence_ids.len(), 7);
     assert_eq!(origins[1].id, "SITE-2");
+}
+
+#[test]
+fn module_language_is_published_from_its_model_profile() {
+    let reply = crate::run_tests::reply();
+    let model = crate::run_tests::model_of(&crate::run_tests::contract(&[]), &reply, true);
+    let rows = module_rows(&model);
+    assert!(!rows.is_empty());
+    for row in rows {
+        assert_eq!(row.language, Some("typescript"));
+        assert_eq!(
+            serde_json::to_value(&row).unwrap()["language"],
+            "typescript"
+        );
+        let mut unknown = row;
+        unknown.language = None;
+        assert!(serde_json::to_value(unknown).unwrap()["language"].is_null());
+    }
 }
