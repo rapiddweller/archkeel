@@ -338,3 +338,7 @@ mod uses_tests;
 #[cfg(test)]
 #[path = "requires_reexport_tests.rs"]
 mod reexport_tests;
+
+#[cfg(test)]
+#[path = "requires_reexport_ambiguous_tests.rs"]
+mod reexport_ambiguous_tests;

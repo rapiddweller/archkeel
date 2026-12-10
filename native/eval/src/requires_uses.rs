@@ -191,32 +191,33 @@ fn check_member_permission(
                 UseMatch::Mismatch => {}
             }
         }
-        let in_through = member.kind == EntityKind::Method
-            && through.iter().any(|p| {
-                let port = p.as_text().replacen(':', ".", 1);
-                port == member.name
-                    || port
-                        .rsplit_once('.')
-                        .is_some_and(|(port_owner, port_member)| {
-                            port_member == member_short
-                                && aliases.equivalent(port_owner, &owner_entity.name)
-                        })
-            });
-        if in_through || matched.is_some_and(|u| u.members.iter().any(|m| m == member_short)) {
+        let through_match = if member.kind == EntityKind::Method {
+            method_in_through(through, member, member_short, owner_entity, aliases)
+        } else {
+            Some(false)
+        };
+        if through_match == Some(true)
+            || matched.is_some_and(|u| u.members.iter().any(|m| m == member_short))
+        {
             return Permission::Allowed;
         }
-        if ambiguous {
+        if ambiguous || through_match.is_none() {
             return Permission::Ambiguous;
         }
         return Permission::Denied(format!("uses:{owner_short}.{member_short}"));
     }
-    let opaque_field = member.kind == EntityKind::Attribute
-        && is_opaque_target(opaque_types, target_label, &owner_entity.name, aliases);
-    if opaque_field {
-        Permission::Denied(format!("opaque:{owner_short}.{member_short}"))
-    } else {
-        Permission::Allowed
+    if member.kind == EntityKind::Attribute {
+        let opaque_bindings = opaque_types
+            .keys()
+            .filter(|&&(comp, _)| comp == target_label)
+            .map(|&(_, binding)| binding.replacen(':', ".", 1));
+        return match any_equivalent(aliases, opaque_bindings, &owner_entity.name) {
+            Some(true) => Permission::Denied(format!("opaque:{owner_short}.{member_short}")),
+            None => Permission::Ambiguous,
+            Some(false) => Permission::Allowed,
+        };
     }
+    Permission::Allowed
 }
 
 fn symbol_edge_violation(
@@ -438,13 +439,10 @@ fn member_use_matches(
 ) -> UseMatch {
     if let Some(binding) = used.type_binding.as_deref() {
         let bound = binding.replacen(':', ".", 1);
-        if aliases.is_ambiguous(&bound) {
-            return UseMatch::Ambiguous;
-        }
-        return if aliases.equivalent(&bound, &owner_entity.name) {
-            UseMatch::Matched
-        } else {
-            UseMatch::Mismatch
+        return match aliases.equivalent(&bound, &owner_entity.name) {
+            Some(true) => UseMatch::Matched,
+            None => UseMatch::Ambiguous,
+            Some(false) => UseMatch::Mismatch,
         };
     }
     if aliases.is_ambiguous(&owner_entity.name) {
@@ -457,16 +455,40 @@ fn member_use_matches(
     }
 }
 
-fn is_opaque_target(
-    opaque_types: &HashMap<(&str, &str), ()>,
-    target_component: &str,
-    owner_qualified: &str,
+fn any_equivalent(
     aliases: &ReexportAliases,
-) -> bool {
-    opaque_types.keys().any(|&(comp, binding)| {
-        let bound = binding.replacen(':', ".", 1);
-        comp == target_component && aliases.equivalent(&bound, owner_qualified)
-    })
+    candidates: impl IntoIterator<Item = String>,
+    target: &str,
+) -> Option<bool> {
+    let mut ambiguous = false;
+    for candidate in candidates {
+        match aliases.equivalent(&candidate, target) {
+            Some(true) => return Some(true),
+            None => ambiguous = true,
+            Some(false) => {}
+        }
+    }
+    (!ambiguous).then_some(false)
+}
+
+fn method_in_through(
+    through: &[Selector],
+    member: &SymbolEntity,
+    member_short: &str,
+    owner_entity: &SymbolEntity,
+    aliases: &ReexportAliases,
+) -> Option<bool> {
+    let mut owners = Vec::new();
+    for p in through {
+        let port = p.as_text().replacen(':', ".", 1);
+        if port == member.name {
+            return Some(true);
+        }
+        if let Some((owner, _)) = port.rsplit_once('.').filter(|(_, m)| *m == member_short) {
+            owners.push(owner.to_owned());
+        }
+    }
+    any_equivalent(aliases, owners, &owner_entity.name)
 }
 
 fn short_name(qualified: &str) -> &str {

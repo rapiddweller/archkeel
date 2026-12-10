@@ -59,15 +59,15 @@ impl ReexportAliases {
             .is_some_and(|(module, _)| self.ambiguous_modules.contains(module))
     }
 
-    /// True when `a` and `b` denote the same item across a proven, non-ambiguous re-export chain.
-    pub(crate) fn equivalent(&self, a: &str, b: &str) -> bool {
+    /// `Some(true)` when proven equivalent, `Some(false)` when distinct, `None` when ambiguous.
+    pub(crate) fn equivalent(&self, a: &str, b: &str) -> Option<bool> {
         if a == b {
-            return true;
+            return Some(true);
         }
         if self.is_ambiguous(a) || self.is_ambiguous(b) {
-            return false;
+            return None;
         }
-        self.canonical(a) == self.canonical(b)
+        Some(self.canonical(a) == self.canonical(b))
     }
 
     fn canonical<'a>(&'a self, mut name: &'a str) -> &'a str {

@@ -1,0 +1,192 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Negative controls for ambiguous alias handling in `member_use_matches`, `is_opaque_target`,
+//! and `in_through` (`requires_uses.rs`).
+
+use archkeel_facts::data::ReferenceData;
+use archkeel_facts::envelope::Profile;
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
+use archkeel_facts::nested::AttributeDeclaration;
+use archkeel_facts::nullable::Nullable;
+use archkeel_facts::sections::Section;
+use archkeel_facts::vocab::{Area, EvidenceClass, Status, Use as VocabUse};
+use archkeel_facts::{Record, ReferenceFact, SymbolFact};
+use serde_json::json;
+
+use super::reexport_tests::{add_local_import, add_ref_edge, eval_reexport_scenario, lang_vis};
+use crate::tree_tests::verdict;
+
+fn add_export_session_id_attr_and_ref(reply: &mut archkeel_facts::envelope::Reply) {
+    if let Some(Section::Symbols(syms)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Symbols(_)))
+    {
+        for rec in syms.iter_mut() {
+            if rec.title != "app.io.exporters.session.ExportSession" {
+                continue;
+            }
+            let SymbolFact::Class(cls) = &mut rec.data else {
+                continue;
+            };
+            let attr_id = FactId::new("ATTR-ExportSession-id");
+            cls.attribute_declarations.push(AttributeDeclaration {
+                annotation: Some("str".to_owned()),
+                constant: Nullable::Absent,
+                decorator_evidence_ids: None,
+                decorators: None,
+                definition_id: attr_id.clone(),
+                evidence_ids: vec![EvidenceId::new("EVD-sess")],
+                inferred_builtin_type: None,
+                literal_value: None,
+                name: "id".to_owned(),
+                is_static: None,
+                visibility: lang_vis("id"),
+            });
+            if let Some(inv) = cls.member_inventories.first_mut() {
+                inv.definition_ids.push(attr_id);
+            }
+        }
+    }
+    if let Some(Section::References(refs)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::References(_)))
+    {
+        refs.push(Record {
+            id: FactId::new("REF-opaque-attr"),
+            evidence_class: EvidenceClass::Fact,
+            area: Area::CallHierarchy,
+            title: "ref opaque attr".to_owned(),
+            subjects: vec!["app.runtime.runner.run".to_owned()],
+            evidence_ids: vec![EvidenceId::new("EVD-run")],
+            fact_ids: Vec::new(),
+            data: ReferenceFact::Reference(ReferenceData::new(
+                "session.id".to_owned(),
+                (
+                    ModuleName::new("app.runtime.runner"),
+                    "app.runtime.runner.run".to_owned(),
+                ),
+                (Status::Resolved, VocabUse::Attribute),
+                vec!["app.io.exporters.session.ExportSession.id".to_owned()],
+            )),
+        });
+    }
+}
+
+#[test]
+fn ambiguous_defining_entity_holds_member_use_match_unknown() {
+    // Only the defining entity (`app.io.exporters.session.ExportSession`) has an incomplete import,
+    // while `Grant.uses` has `binding: "app.io.api:ExportSession"` (not itself marked ambiguous).
+    // Must stay UNKNOWN, never false FAIL (`UseMatch::Mismatch`).
+    let outcome = eval_reexport_scenario(
+        Profile::Python,
+        "app",
+        None,
+        json!([]),
+        json!([{
+            "type": "ExportSession",
+            "members": ["create_tables"]
+        }]),
+        |reply| {
+            add_local_import(
+                reply,
+                "IMP-ambig-definer",
+                ("app/io/exporters/memstore.py", "app.io.exporters.memstore"),
+                ("app/io/exporters/session.py", "app.io.exporters.session"),
+                "ExportSession",
+                vec![],
+                (false, false),
+            );
+            add_ref_edge(
+                reply,
+                "REF-definer",
+                "app.io.exporters.session.ExportSession.create_tables",
+            );
+        },
+    );
+    assert_eq!(verdict(&outcome, "REQUIRES").0, "UNKNOWN");
+}
+
+#[test]
+fn ambiguous_opaque_reexport_facade_holds_opaque_field_access_unknown() {
+    // `ExportSession` is opaque on the re-export facade `app.io.api:ExportSession` with empty `uses`,
+    // `io.api` has an incomplete re-export to `app.io.exporters.session.ExportSession`, and consumer
+    // reads `ExportSession.id`. Must stay UNKNOWN, never false PASS (`Permission::Allowed`).
+    let outcome = eval_reexport_scenario(
+        Profile::Python,
+        "app",
+        Some(json!([{
+            "kind": "opaque",
+            "name": "ExportSession",
+            "binding": "app.io.api:ExportSession"
+        }])),
+        json!(["api.buffered_exporter_names"]),
+        json!([]),
+        |reply| {
+            add_local_import(
+                reply,
+                "IMP-ambig-opaque",
+                ("app/io/api.py", "app.io.api"),
+                ("app/io/exporters/session.py", "app.io.exporters.session"),
+                "ExportSession",
+                vec![],
+                (true, false),
+            );
+            add_export_session_id_attr_and_ref(reply);
+        },
+    );
+    assert_eq!(verdict(&outcome, "REQUIRES").0, "UNKNOWN");
+}
+
+#[test]
+fn ambiguous_through_port_holds_method_access_unknown() {
+    // Non-empty `uses` does not cover `create_tables`, while `through` names the ambiguous
+    // re-export facade method `app.io.api:ExportSession.create_tables`. Must stay UNKNOWN, never
+    // false FAIL (`Permission::Denied`).
+    let outcome = eval_reexport_scenario(
+        Profile::Python,
+        "app",
+        Some(json!([
+            {
+                "kind": "record",
+                "name": "ExportSession",
+                "binding": "app.io.api:ExportSession",
+                "fields": [{"name": "id", "type": "text"}],
+                "methods": [{"name": "create_tables", "binding": "app.io.api.ExportSession:create_tables"}]
+            },
+            {
+                "kind": "record",
+                "name": "Other",
+                "binding": "app.io.other:Other",
+                "fields": [{"name": "ping", "type": "text"}]
+            }
+        ])),
+        json!(["api.create_tables"]),
+        json!([{
+            "type": "Other",
+            "members": ["ping"]
+        }]),
+        |reply| {
+            add_local_import(
+                reply,
+                "IMP-ambig-through",
+                ("app/io/api.py", "app.io.api"),
+                ("app/io/exporters/session.py", "app.io.exporters.session"),
+                "ExportSession",
+                vec![],
+                (true, false),
+            );
+            add_ref_edge(
+                reply,
+                "REF-through",
+                "app.io.exporters.session.ExportSession.create_tables",
+            );
+        },
+    );
+    assert_eq!(verdict(&outcome, "REQUIRES").0, "UNKNOWN");
+}

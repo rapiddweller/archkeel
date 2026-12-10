@@ -26,7 +26,7 @@ use crate::evidence_scope_tests::{add_import, base_reply, evidence_for, CONTRACT
 use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
 
-fn lang_vis(name: &str) -> VisibilityDetail {
+pub(super) fn lang_vis(name: &str) -> VisibilityDetail {
     VisibilityDetail {
         basis: "language".to_owned(),
         kind: "language".to_owned(),
@@ -125,7 +125,7 @@ fn class_with_methods(
     out
 }
 
-fn add_ref_edge(reply: &mut archkeel_facts::envelope::Reply, id: &str, target: &str) {
+pub(super) fn add_ref_edge(reply: &mut archkeel_facts::envelope::Reply, id: &str, target: &str) {
     let rec = Record {
         id: FactId::new(id),
         evidence_class: EvidenceClass::Fact,
@@ -154,7 +154,7 @@ fn add_ref_edge(reply: &mut archkeel_facts::envelope::Reply, id: &str, target: &
     }
 }
 
-fn add_local_import(
+pub(super) fn add_local_import(
     reply: &mut archkeel_facts::envelope::Reply,
     id: &str,
     (src_file, src_mod): (&str, &str),
@@ -196,9 +196,10 @@ fn add_local_import(
     }
 }
 
-fn eval_reexport_scenario(
+pub(super) fn eval_reexport_scenario(
     profile: Profile,
     root_dir: &str,
+    io_types: Option<Value>,
     grant_through: Value,
     grant_uses: Value,
     mutate: impl FnOnce(&mut archkeel_facts::envelope::Reply),
@@ -211,15 +212,20 @@ fn eval_reexport_scenario(
     let mut io = node("io");
     io["provides"] = json!([{
         "id": "api",
-        "operations": [{"name": "buffered_exporter_names", "binding": "app.io.api:buffered_exporter_names"}]
+        "operations": [
+            {"name": "buffered_exporter_names", "binding": "app.io.api:buffered_exporter_names"},
+            {"name": "create_tables", "binding": "app.io.api.ExportSession:create_tables"}
+        ]
     }]);
-    io["types"] = json!([{
-        "kind": "record",
-        "name": "ExportSession",
-        "binding": "app.io.api:ExportSession",
-        "fields": [{"name": "id", "type": "text"}],
-        "methods": [{"name": "create_tables", "binding": "app.io.api.ExportSession:create_tables"}]
-    }]);
+    io["types"] = io_types.unwrap_or_else(|| {
+        json!([{
+            "kind": "record",
+            "name": "ExportSession",
+            "binding": "app.io.api:ExportSession",
+            "fields": [{"name": "id", "type": "text"}],
+            "methods": [{"name": "create_tables", "binding": "app.io.api.ExportSession:create_tables"}]
+        }])
+    });
     let mut runtime = node("runtime");
     let mut req = json!({
         "component": "io",
@@ -345,6 +351,7 @@ fn python_reexport_grant_and_uses_pass_when_covered() {
     let pass = eval_reexport_scenario(
         Profile::Python,
         "app",
+        None,
         json!(["api.buffered_exporter_names"]),
         json!([{"type": "ExportSession", "members": ["create_tables"]}]),
         |reply| {
@@ -386,58 +393,47 @@ fn python_reexport_grant_and_uses_pass_when_covered() {
 
 #[test]
 fn python_reexport_rejects_ungranted_members_and_keeps_ambiguous_unknown() {
-    let dir = "app";
-    let fail_mem = eval_reexport_scenario(
-        Profile::Python,
-        dir,
-        json!([]),
-        json!([{"type": "ExportSession", "members": ["create_tables"]}]),
-        |reply| {
-            add_session_reexport(reply);
-            add_ref_edge(reply, "REF-mem", "app.io.exporters.memstore.Memstore.put");
-        },
-    );
+    let run_py = |reexp, ref_id, target| {
+        eval_reexport_scenario(
+            Profile::Python,
+            "app",
+            None,
+            json!([]),
+            json!([{"type": "ExportSession", "members": ["create_tables"]}]),
+            |reply| {
+                if reexp {
+                    add_session_reexport(reply);
+                } else {
+                    add_local_import(
+                        reply,
+                        "IMP-ambig-reexp",
+                        ("app/io/api.py", "app.io.api"),
+                        ("app/io/exporters/session.py", "app.io.exporters.session"),
+                        "ExportSession",
+                        vec![],
+                        (true, false),
+                    );
+                }
+                add_ref_edge(reply, ref_id, target);
+            },
+        )
+    };
+    let fail_mem = run_py(true, "REF-mem", "app.io.exporters.memstore.Memstore.put");
     assert_eq!(verdict(&fail_mem, "REQUIRES").0, "FAIL");
 
     // Control 2b: ungranted internal member ExportSession.internal_reset FAILS.
-    let fail_member = eval_reexport_scenario(
-        Profile::Python,
-        dir,
-        json!([]),
-        json!([{"type": "ExportSession", "members": ["create_tables"]}]),
-        |reply| {
-            add_session_reexport(reply);
-            add_ref_edge(
-                reply,
-                "REF-secret",
-                "app.io.exporters.session.ExportSession.internal_reset",
-            );
-        },
+    let fail_member = run_py(
+        true,
+        "REF-secret",
+        "app.io.exporters.session.ExportSession.internal_reset",
     );
     assert_eq!(verdict(&fail_member, "REQUIRES").0, "FAIL");
 
     // Control 3: ambiguous re-export alias stays UNKNOWN (never PASS, never false FAIL).
-    let ambiguous = eval_reexport_scenario(
-        Profile::Python,
-        dir,
-        json!([]),
-        json!([{"type": "ExportSession", "members": ["create_tables"]}]),
-        |reply| {
-            add_local_import(
-                reply,
-                "IMP-ambig-reexp",
-                ("app/io/api.py", "app.io.api"),
-                ("app/io/exporters/session.py", "app.io.exporters.session"),
-                "ExportSession",
-                vec![],
-                (true, false),
-            );
-            add_ref_edge(
-                reply,
-                "REF-ambig",
-                "app.io.exporters.session.ExportSession.create_tables",
-            );
-        },
+    let ambiguous = run_py(
+        false,
+        "REF-ambig",
+        "app.io.exporters.session.ExportSession.create_tables",
     );
     assert_eq!(verdict(&ambiguous, "REQUIRES").0, "UNKNOWN");
 }
@@ -448,6 +444,7 @@ fn typescript_reexport_grant_passes_and_ungranted_or_ambiguous_stays_fail_or_unk
         eval_reexport_scenario(
             Profile::TypeScript,
             "src",
+            None,
             json!(["api.buffered_exporter_names"]),
             json!([]),
             |reply| {
