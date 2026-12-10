@@ -67,6 +67,7 @@ pub struct Graph {
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
     written_doors: Option<DoorInventory>,
+    joined_platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
     configuration_imports: Option<Vec<std::ops::Range<usize>>>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
@@ -219,6 +220,7 @@ impl Graph {
             constructs,
             symbols: None,
             written_doors,
+            joined_platform_coverage: Vec::new(),
             configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,

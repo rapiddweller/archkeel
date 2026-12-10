@@ -327,6 +327,7 @@ impl Graph {
             ),
             symbols: None,
             written_doors: None,
+            joined_platform_coverage: Self::joined_platform_coverage(&groups),
             configuration_imports: None,
             trojan_horses: TrojanHorses::default(),
             unresolved_imports: groups
@@ -396,6 +397,7 @@ impl Graph {
                 .collect();
             crate::symbols::Symbols::join(tables)
         });
+        let joined_platform_coverage = Self::joined_platform_coverage(&parts);
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {
@@ -422,6 +424,7 @@ impl Graph {
             constructs,
             symbols,
             written_doors: None,
+            joined_platform_coverage,
             configuration_imports: None,
             trojan_horses: TrojanHorses::default(),
             unresolved_imports: unresolved,

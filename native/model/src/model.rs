@@ -245,9 +245,7 @@ impl Model {
 
     /// The items that only another platform builds. They hold no rule (AD-2406).
     pub fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
-        self.graph
-            .written_doors()
-            .map_or(&[][..], |doors| doors.platform_coverage())
+        self.graph.platform_coverage()
     }
 
     /// The comparison inventory of compiler-observed indirect Rust calls.
