@@ -51,7 +51,8 @@ function isVerification(value: unknown): value is Verification {
       nullableText(row.target_element) && nullableText(row.source_module_element) &&
       typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
       Array.isArray(row.evidence) && rows(row.locations, place =>
-        typeof place.path === "string" && Number.isSafeInteger(place.line)) && nullableText(row.guidance)) &&
+        typeof place.path === "string" && Number.isSafeInteger(place.line) &&
+        (place.reference === undefined || nullableText(place.reference))) && nullableText(row.guidance)) &&
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
       (row.source === "collection" || row.source === "contract") && nullableText(row.rule) && nullableText(row.action)) &&
     rows(value.unknown, row => typeof row.rule === "string" && nullableText(row.why) && nullableText(row.missing)) &&

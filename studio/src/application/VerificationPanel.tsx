@@ -294,7 +294,7 @@ export function VerificationPanel({
                 : <span>Source {row.source}</span>}
               {row.locations.length
                 ? row.locations.map(place => (
-                  <Source key={`${place.path}:${place.line}`} path={place.path} line={place.line}
+                  <Source key={`${place.path}:${place.line}`} reference={place.reference} path={place.path} line={place.line}
                     label={`${place.path}:${place.line}`} />
                 ))
                 : <small> site not published</small>}

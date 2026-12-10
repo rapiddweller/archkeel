@@ -7,6 +7,7 @@ export type VerdictWord = "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
 export type SnapshotKind = "current" | "historical" | "discovery";
 
 export interface Located {
+  reference?: string | null;
   path: string;
   line: number;
   column: number | null;

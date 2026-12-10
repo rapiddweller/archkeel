@@ -2,12 +2,6 @@ import { useEffect, useState } from "react";
 import { fetchSource } from "../api/studio-api.js";
 import { colonLabel, SOURCE_LINES, SourceExcerpt, type SourcePage } from "./SourceExcerpt.js";
 
-async function locationReference(path: string, line: number): Promise<string> {
-  const payload = `[${JSON.stringify(path)}, ${line}]`;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-}
-
 export function Source({
   reference,
   path,
@@ -32,9 +26,8 @@ export function Source({
     setLoading(true);
     setError(false);
     try {
-      const resolved = reference || (path && line ? await locationReference(path, line) : "");
-      if (!resolved) throw new Error("Missing source reference.");
-      setExcerpt(await fetchSource(resolved, SOURCE_LINES, start));
+      if (!reference) throw new Error("Missing source reference.");
+      setExcerpt(await fetchSource(reference, SOURCE_LINES, start));
     } catch {
       setError(true);
     } finally {
@@ -42,11 +35,12 @@ export function Source({
     }
   };
   useEffect(() => {
-    if (autoOpen && (reference || (path && line))) {
+    if (autoOpen && reference) {
       void load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOpen, reference, path, line]);
+  }, [autoOpen, reference]);
+  if (!reference) return <p className="inspector-muted">{label ? `${label}: ` : ""}Source reference is not published.</p>;
   const ariaLabel = label
     ? `Open source at ${label}`
     : path && line

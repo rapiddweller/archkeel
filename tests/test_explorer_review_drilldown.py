@@ -92,6 +92,8 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
         provider_ops(("allowed_op", None)),
         req(["api.allowed_op"]),
     )
+    source_path = root / "src/app/consumer/écrit.py"
+    (root / "src/app/consumer/use.py").rename(source_path)
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
     registered: dict[str, Callable[..., Any]] = {}
 
@@ -126,8 +128,12 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
             )
             assert [r["id"] for r in expanded["items"]] == g0["sample_finding_ids"]
             assert "group_by" not in registered["findings"]()
+            place = expanded["items"][0]["locations"][0]
+            assert place["path"] == "src/app/consumer/écrit.py"
+            source = query(snap, root, "source", {"reference": place["reference"]})
+            assert source["path"] == place["path"] and source["line"] == place["line"]
 
-            (root / "src/app/consumer/use.py").write_text("# edited\n", encoding="utf-8")
+            source_path.write_text("# edited\n", encoding="utf-8")
             client.request("GET", "/api/v1/review?consumer=consumer&provider=provider")
             stale_http = json.loads(client.getresponse().read())
             assert stale_http["input_freshness"] == "stale"
