@@ -56,7 +56,17 @@ _OPERATIONS = frozenset(
 )
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals", "verification"}
+    {
+        "verdict",
+        "verify",
+        "findings",
+        "unknowns",
+        "rules",
+        "windows",
+        "proposals",
+        "verification",
+        "review",
+    }
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
@@ -333,6 +343,8 @@ class _Browse(BaseHTTPRequestHandler):
                 self._contract_read(revision_only=True)
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
+            elif url.path in {"/api/v1/review", "/api/review"}:
+                self._api("review", url.query)
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:
@@ -397,10 +409,11 @@ class _Browse(BaseHTTPRequestHandler):
                     if self.server.fingerprint
                     else (None, None)
                 )
+                query_op = "relationship_review" if operation == "review" else operation
                 result = query(
                     self.server.snapshot,
                     self.server.root,
-                    operation,
+                    query_op,
                     arguments,
                     current=current,
                     digests=digests,

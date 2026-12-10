@@ -8,19 +8,33 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
 from typing import Any, cast
 
+from .explorer_finding import (
+    _cursor_scope,
+    _parse_cursor,
+)
 from .explorer_finding import _element as _element
 from .explorer_finding import _located_finding as _located_finding
 from .explorer_finding import _module_element as _module_element
 from .explorer_records import _object, _records
 from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
-from .explorer_verdict import _ANSWER_BYTES, _bounded, _Freshness, _freshness
+from .explorer_verdict import (
+    _ANSWER_BYTES,
+    _NO_VERDICT,
+    _bounded,
+    _finding_where,
+    _Freshness,
+    _freshness,
+    _has_table,
+    _stored,
+    _untrusted,
+)
 
 # A list of the published result is paged. The names are read from the result, so a list that the
 # core adds is paged at once. `packages` is the one list inside an object that grows with the run.
@@ -341,12 +355,142 @@ def _windows(
             | freshness
         )
 
-    shown = min(limit, len(matches))
-    candidate = build_page(shown)
+    return _shrink_to_budget(build_page, min(limit, len(matches)))
+
+
+def _shrink_to_budget(render: Callable[[int], Row], start_shown: int) -> Row:
+    """Shrink paginated item count until the serialized JSON fits within `_ANSWER_BYTES`."""
+    shown = start_shown
+    candidate = render(shown)
     while shown > 1 and len(json.dumps(candidate).encode()) > _ANSWER_BYTES:
         shown //= 2
-        candidate = build_page(shown)
+        candidate = render(shown)
     while shown > 1 and len(json.dumps(candidate).encode()) > _ANSWER_BYTES:
         shown -= 1
-        candidate = build_page(shown)
+        candidate = render(shown)
     return candidate
+
+
+def _findings_grouped(
+    db: sqlite3.Connection,
+    root: Path,
+    args: Row,
+    snap: str,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None = None,
+) -> Row:
+    """Group canonical findings by `(consumer, provider, cause)` with bounded sample IDs."""
+    if _stored(db) is None:
+        raise ValueError(_NO_VERDICT)
+    group_by = _text(args, "group_by", "")
+    if group_by != "pair_cause":
+        raise ValueError("invalid group_by: expected '' or 'pair_cause'")
+    condition, params = _finding_where(args)
+    limit, cursor = _number(args, "limit", 25, 100), _text(args, "cursor", "")
+    scope = _cursor_scope(
+        snap,
+        _text(args, "rule", ""),
+        _text(args, "component", ""),
+        _text(args, "consumer", ""),
+        _text(args, "provider", ""),
+        _text(args, "cause", ""),
+        group_by,
+    )
+    groups = db.execute(
+        "SELECT json_extract(body,'$.source_component') AS consumer,"
+        "json_extract(body,'$.target_component') AS provider,"
+        "coalesce(json_extract(body,'$.cause'),'') AS cause,"
+        "count(*) AS cnt,json_group_array(DISTINCT rule) AS rules_json "
+        f"FROM violation WHERE {condition} GROUP BY consumer,provider,cause "
+        "ORDER BY cnt DESC,coalesce(consumer,''),coalesce(provider,''),cause",
+        params,
+    ).fetchall()
+    total_groups = len(groups)
+    offset = _parse_cursor(cursor, scope, total_groups, "findings")
+    total_findings = sum(int(row[3]) for row in groups)
+    freshness = _freshness(db, root, current, digests)
+    page_groups: list[Row] = []
+    for cons, prov, cause_val, cnt, rules_json in groups[offset : offset + limit]:
+        samples = db.execute(
+            f"SELECT json_extract(body,'$.id') FROM violation WHERE {condition} "
+            "AND json_extract(body,'$.source_component') IS ? "
+            "AND json_extract(body,'$.target_component') IS ? "
+            "AND coalesce(json_extract(body,'$.cause'),'')=? ORDER BY id LIMIT 5",
+            (*params, cons, prov, cause_val),
+        ).fetchall()
+        page_groups.append(
+            {
+                "consumer": cons if isinstance(cons, str) else None,
+                "provider": prov if isinstance(prov, str) else None,
+                "cause": str(cause_val),
+                "count": int(str(cnt)),
+                "sample_finding_ids": [
+                    str(r[0]) for r in samples if isinstance(r[0], str) and r[0]
+                ],
+                "rule_ids": sorted(
+                    str(r) for r in json.loads(str(rules_json)) if isinstance(r, str)
+                ),
+            }
+        )
+
+    def render_page(shown: int) -> Row:
+        items = page_groups[:shown]
+        rules = sorted({str(r) for item in items for r in cast("list[str]", item["rule_ids"])})
+        marks = ",".join("?" * len(rules))
+        text = (
+            dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
+            if rules
+            else {}
+        )
+        cut = offset + shown < total_groups
+        return {
+            "snapshot": snap,
+            **freshness,
+            "group_by": "pair_cause",
+            "items": items,
+            "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
+            "total": total_groups,
+            "total_findings": total_findings,
+            "truncated": cut,
+            "next_cursor": f"{scope}:{offset + shown}" if cut and shown else None,
+        }
+
+    return _bounded(_shrink_to_budget(render_page, len(page_groups)))
+
+
+def _scoped_gaps(
+    db: sqlite3.Connection,
+    site_ev_ids: set[str],
+    owned_modules: set[str],
+    component: str,
+    consumer: str,
+) -> list[Row]:
+    """Query indexed `gap` rows matching scoped sites, modules, or components."""
+    if not _has_table(db, "gap"):
+        return []
+    clauses, params = list[str](), list[str]()
+    if site_ev_ids:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM json_each(body,'$.evidence_ids') "
+            "WHERE value IN (SELECT value FROM json_each(?)))"
+        )
+        params.append(json.dumps(sorted(site_ev_ids)))
+    if owned_modules:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM json_each(body,'$.subjects') "
+            "WHERE value IN (SELECT value FROM json_each(?)))"
+        )
+        params.append(json.dumps(sorted(owned_modules)))
+    if not clauses:
+        for name in (component, consumer):
+            if name:
+                clauses.append("json_extract(body,'$.subject') LIKE ?")
+                params.append(f"%{name}%")
+    if not clauses and not (component or consumer):
+        clauses.append("1=1")
+    if not clauses:
+        return []
+    rows = db.execute(
+        f"SELECT id,body FROM gap WHERE {' OR '.join(clauses)} ORDER BY id LIMIT 100", params
+    ).fetchall()
+    return [json.loads(raw) | {"gap_row_id": str(gid)} for gid, raw in rows]

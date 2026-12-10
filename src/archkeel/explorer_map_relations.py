@@ -5,14 +5,17 @@
 
 import json
 import sqlite3
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from .cli.core_words import readable
+from .explorer_finding import _dict_list, _has_observed_impl, _str_list
 from .explorer_hierarchy import _range_scope, _scope_id
 from .explorer_layers import _layer_of
 from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
-from .explorer_records import _OPEN_MODULE
+from .explorer_records import _OPEN_MODULE, _owned_elements
+from .explorer_source import Row
 
 
 def _display_names(node: _MapNode) -> None:
@@ -212,3 +215,259 @@ def _classify(
         counts[kind]["underlying"] += weight
         counts[kind]["not_drawn"] += 0 if drawn else weight
     return classified, counts
+
+
+_PLANNED_NOTE = (
+    "Planned declaration has no observed implementation or call evidence in this snapshot; "
+    "absence of observation is not absence."
+)
+
+
+def _scope_clauses(
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: str,
+    scope_only: bool,
+    src_expr: str,
+    dst_expr: str,
+    comp_expr: str,
+) -> tuple[list[str], list[str]]:
+    """Build SQL filter clauses for consumer/provider/component/direction/scope_only."""
+    clauses, params = list[str](), list[str]()
+    if consumer:
+        clauses.append(f"{src_expr}=?")
+        params.append(consumer)
+    if provider:
+        clauses.append(f"{dst_expr}=?")
+        params.append(provider)
+    if component and not consumer and not provider:
+        if scope_only:
+            clauses.append(f"({src_expr}=? AND ({dst_expr}=? OR {dst_expr} IS NULL))")
+            params.extend((component, component))
+        elif direction == "out":
+            clauses.append(f"{src_expr}=?")
+            params.append(component)
+        elif direction == "in":
+            clauses.append(f"{dst_expr}=?")
+            params.append(component)
+        else:
+            clauses.append(comp_expr)
+            params.extend((component, component) if comp_expr.count("?") == 2 else (component,))
+    return clauses, params
+
+
+def _collect_grants(
+    db: sqlite3.Connection,
+    docs: Mapping[str, Row],
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: str,
+    scope_only: bool,
+) -> list[Row]:
+    """Read scoped `requires` grants with operations, type bindings, and member uses."""
+    extra, params = _scope_clauses(
+        consumer,
+        provider,
+        component,
+        direction,
+        scope_only,
+        "json_extract(body,'$.source_name')",
+        "json_extract(body,'$.target_name')",
+        "(json_extract(body,'$.source_name')=? OR json_extract(body,'$.target_name')=?)",
+    )
+    where = " AND ".join(["kind='requires'", *extra])
+    grants: list[Row] = []
+    for (raw,) in db.execute(f"SELECT body FROM relation WHERE {where} ORDER BY id", params):
+        body: Row = json.loads(raw)
+        src, dst = str(body.get("source_name") or ""), str(body.get("target_name") or "")
+        uses: object = body.get("uses")
+        if uses is None and src in docs:
+            uses = next(
+                (
+                    r.get("uses")
+                    for r in _dict_list(docs[src].get("requires"))
+                    if r.get("component") == dst
+                ),
+                None,
+            )
+        grants.append(
+            {
+                "id": body["id"],
+                "consumer": src,
+                "provider": dst,
+                "declaration": f"component:{src}#requires.{dst}",
+                "granted_operations": _str_list(body.get("granted_operations")),
+                "through": _str_list(body.get("through")),
+                "type_bindings": _str_list(body.get("type_bindings")),
+                "uses": list(uses) if isinstance(uses, list) else [],
+                "rationale": body.get("rationale"),
+                "decided_by": body.get("decided_by"),
+                "lifecycle": body.get("lifecycle"),
+                "obligation": body.get("obligation"),
+                "imports": body.get("imports"),
+            }
+        )
+    return grants
+
+
+def _collect_planned(
+    db: sqlite3.Connection,
+    comp_bodies: Mapping[str, Row],
+    docs: Mapping[str, Row],
+    grants: list[Row],
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: str,
+    has_scan: bool,
+) -> list[Row]:
+    """Collect planned operations/grants in scope lacking observed implementation evidence."""
+    targets = (
+        {provider} if provider else ({component} if component and direction != "out" else set())
+    )
+    if not targets:
+        targets = {str(g["provider"]) for g in grants if g.get("provider")}
+        if not targets and not consumer and not component:
+            targets = {str(b.get("name") or "") for b in comp_bodies.values()}
+    op_names: dict[tuple[str, str], tuple[str, str]] = {}
+    for grant in grants:
+        dst = str(grant.get("provider") or "")
+        for gop, thr in zip(
+            _str_list(grant.get("granted_operations")),
+            _str_list(grant.get("through")),
+            strict=False,
+        ):
+            iface, _, op = gop.partition(".")
+            op_names[(dst, thr)] = (iface, op or gop)
+    seen: set[tuple[str, str]] = set()
+    planned: list[Row] = []
+    for cid, body in sorted(comp_bodies.items()):
+        cname = str(body.get("name") or cid.removeprefix("component:"))
+        if targets and cname not in targets:
+            continue
+        raw_planned = _str_list(body.get("planned_public")) or _str_list(body.get("planned"))
+        for iface_row in _dict_list(docs.get(cname, {}).get("provides")):
+            iid = str(iface_row.get("id") or "")
+            for op_row in _dict_list(iface_row.get("operations")):
+                if op_row.get("lifecycle") == "planned":
+                    bind = str(op_row.get("binding") or f"{cname}.{iid}:{op_row.get('name')}")
+                    op_names[(cname, bind)] = (iid, str(op_row.get("name") or ""))
+                    if bind not in raw_planned:
+                        raw_planned.append(bind)
+        for entry in raw_planned:
+            if (cname, entry) in seen:
+                continue
+            seen.add((cname, entry))
+            observed = _has_observed_impl(db, entry) if has_scan else None
+            if observed is True:
+                continue
+            iid, op_name = op_names.get((cname, entry), ("", entry.rpartition(":")[2] or entry))
+            decl = (
+                f"component:{cname}#provides.{iid}.{op_name}"
+                if iid
+                else f"component:{cname}#planned"
+            )
+            planned.append(
+                {
+                    "component": cname,
+                    "provider": cname,
+                    "interface": iid or None,
+                    "operation": op_name,
+                    "binding": entry,
+                    "declaration": decl,
+                    "lifecycle": "planned",
+                    "condition": "planned_unobserved",
+                    "observed_implementation": observed,
+                    "absence_is_not_proof_of_absence": True,
+                    "note": _PLANNED_NOTE,
+                }
+            )
+    for grant in grants:
+        if grant.get("lifecycle") != "planned":
+            continue
+        bind = ",".join(_str_list(grant.get("through"))) or str(grant["declaration"])
+        if (str(grant["provider"]), bind) in seen:
+            continue
+        seen.add((str(grant["provider"]), bind))
+        planned.append(
+            {
+                "component": grant["provider"],
+                "consumer": grant["consumer"],
+                "provider": grant["provider"],
+                "interface": None,
+                "operation": ",".join(_str_list(grant.get("granted_operations"))) or None,
+                "binding": bind,
+                "declaration": grant["declaration"],
+                "lifecycle": "planned",
+                "condition": "planned_unobserved",
+                "observed_implementation": False if has_scan else None,
+                "absence_is_not_proof_of_absence": True,
+                "note": _PLANNED_NOTE,
+            }
+        )
+    return planned
+
+
+def _component_boundary(
+    db: sqlite3.Connection,
+    comp_ids_by_name: Mapping[str, list[str]],
+    component: str,
+    direction: str,
+    scope_only: bool,
+    has_scan: bool,
+    drawn_count: int,
+) -> Row | None:
+    """Summarize internal, cross-component, grant, and outside-view counts for one component."""
+    if not component:
+        return None
+    seeds = comp_ids_by_name.get(component, [])
+    in_g = db.execute(
+        "SELECT count(*) FROM relation WHERE kind='requires' "
+        "AND json_extract(body,'$.target_name')=?",
+        (component,),
+    ).fetchone()[0]
+    out_g = db.execute(
+        "SELECT count(*) FROM relation WHERE kind='requires' "
+        "AND json_extract(body,'$.source_name')=?",
+        (component,),
+    ).fetchone()[0]
+    if not has_scan or not seeds:
+        return {
+            "component": component,
+            "internal_relationships": None,
+            "cross_component_relationships": None,
+            "inbound_grants": int(in_g),
+            "outbound_grants": int(out_g),
+            "outside_view_relationships": None,
+        }
+    owned = _owned_elements(db, seeds)
+    owned_json = json.dumps(sorted(owned))
+    rows = db.execute(
+        "SELECT source,target,json_extract(body,'$.resolution') FROM relation "
+        "WHERE kind IN ('import','call','import_site','inferred_receiver') "
+        "AND (source IN (SELECT value FROM json_each(?)) "
+        "OR target IN (SELECT value FROM json_each(?)))",
+        (owned_json, owned_json),
+    ).fetchall()
+    internal = cross = total_touching = 0
+    for src, dst, res in rows:
+        if src == dst:
+            continue
+        total_touching += 1
+        if src in owned and dst in owned:
+            internal += 1
+        elif dst is not None and res in {"resolved", "local"}:
+            cross += 1
+    outside = (
+        max(0, total_touching - drawn_count) if (scope_only or direction in {"in", "out"}) else 0
+    )
+    return {
+        "component": component,
+        "internal_relationships": internal,
+        "cross_component_relationships": cross,
+        "inbound_grants": int(in_g),
+        "outbound_grants": int(out_g),
+        "outside_view_relationships": outside,
+    }

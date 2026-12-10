@@ -9,6 +9,7 @@ same Core finding fields and snapshot element links.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from collections.abc import Iterable, Mapping
@@ -354,3 +355,132 @@ def bound_holds(holds: object, budget: int) -> tuple[tuple[object, ...], int, bo
             break
         kept.append(item)
     return tuple(kept), total, len(kept) < total
+
+
+_HEX = frozenset("0123456789abcdef")
+
+
+def _is_sha256_text(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(ch in _HEX for ch in value)
+
+
+def _cursor_scope(snapshot: str, *parts: object) -> str:
+    payload = json.dumps([snapshot, *parts], separators=(",", ":")).encode()
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def _parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
+    if not cursor:
+        return 0
+    head, sep, tail = cursor.partition(":")
+    if sep != ":" or head != scope or not tail.isascii() or not tail.isdecimal():
+        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
+    offset = int(tail)
+    if offset >= total:
+        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
+    return offset
+
+
+def _binding_matches(observed: str | None, pattern: str) -> bool:
+    if not observed or not pattern:
+        return False
+    if observed == pattern:
+        return True
+    norm_obs, norm_pat = observed.replace(":", "."), pattern.replace(":", ".")
+    return norm_obs == norm_pat or norm_obs.startswith(norm_pat + ".")
+
+
+def _has_observed_impl(db: sqlite3.Connection, binding: str) -> bool:
+    qname = binding.replace(":", ".")
+    if db.execute(
+        "SELECT 1 FROM element WHERE kind NOT IN ('system','part','component','module',"
+        "'directory','layer','file_group') AND name=? LIMIT 1",
+        (qname,),
+    ).fetchone():
+        return True
+    mod, _, sym = binding.partition(":")
+    return bool(
+        sym
+        and db.execute(
+            "SELECT 1 FROM relation WHERE kind IN ('import_site','inferred_receiver') "
+            "AND json_extract(body,'$.target_module')=? "
+            "AND json_extract(body,'$.symbol')=? LIMIT 1",
+            (mod, sym),
+        ).fetchone()
+    )
+
+
+def _matching_findings(site: Row, findings: list[Row]) -> list[Row]:
+    """Match an observed access site to Eval findings without overriding symbol bindings."""
+    raw_ev = site.get("evidence_ids")
+    ev = set(raw_ev) if isinstance(raw_ev, list) else set()
+    raw_locs = site.get("locations")
+    locs = (
+        {(loc.get("path"), loc.get("line")) for loc in raw_locs if isinstance(loc, dict)}
+        if isinstance(raw_locs, list)
+        else set()
+    )
+    binding = str(site.get("binding") or "")
+    target_mod, src_mod = str(site.get("target_module") or ""), str(site.get("source_module") or "")
+    src_comp, dst_comp = site.get("source_component"), site.get("target_component")
+    matched: list[Row] = []
+    for finding in findings:
+        f_obs = finding.get("observed_binding")
+        f_ev_raw = finding.get("evidence")
+        f_ev = set(f_ev_raw) if isinstance(f_ev_raw, list) else set()
+        f_locs_raw = finding.get("locations")
+        f_locs = (
+            {(p.get("path"), p.get("line")) for p in f_locs_raw if isinstance(p, dict)}
+            if isinstance(f_locs_raw, list)
+            else set()
+        )
+        site_match = bool(ev & f_ev) or bool(locs & f_locs)
+        pair_match = (
+            finding.get("source_component") == src_comp
+            and finding.get("target_component") == dst_comp
+        )
+        specific_binding = (
+            isinstance(f_obs, str) and ":" in f_obs and _binding_matches(binding, f_obs)
+        )
+        if not site_match and not (pair_match and (specific_binding or not (f_ev or f_locs))):
+            continue
+        if isinstance(f_obs, str) and f_obs:
+            if ":" in f_obs:
+                if not _binding_matches(binding, f_obs):
+                    continue
+            elif target_mod and f_obs != target_mod and not _binding_matches(binding, f_obs):
+                continue
+        elif finding.get("source") and src_mod and finding.get("source") != src_mod:
+            continue
+        matched.append(finding)
+    return matched
+
+
+def _str_list(value: object) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def _dict_list(value: object) -> list[Row]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _matching_grant(site: Row, grants: list[Row]) -> tuple[Row, str | None] | None:
+    """Return the `(grant, granted_operation)` covering `site`, or `None`."""
+    src_comp, dst_comp = site.get("source_component"), site.get("target_component")
+    binding, target_mod = str(site.get("binding") or ""), str(site.get("target_module") or "")
+    for grant in grants:
+        if grant["consumer"] != src_comp or grant["provider"] != dst_comp:
+            continue
+        through = grant.get("through")
+        granted_ops = grant.get("granted_operations")
+        through_list = through if isinstance(through, list) else []
+        ops_list = granted_ops if isinstance(granted_ops, list) else []
+        for idx, pat in enumerate(through_list):
+            if _binding_matches(binding, str(pat)) or (target_mod and str(pat) == target_mod):
+                gop = str(ops_list[idx]) if idx < len(ops_list) else str(pat)
+                return grant, gop
+        tbindings = grant.get("type_bindings")
+        for tbind in tbindings if isinstance(tbindings, list) else ():
+            if _binding_matches(binding, str(tbind)):
+                return grant, str(tbind)
+    return None

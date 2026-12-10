@@ -44,6 +44,7 @@ from .explorer_records import (
 from .explorer_records import (
     ContractRevision as ContractRevision,
 )
+from .explorer_review import relationship_review
 from .explorer_source import (
     _number,
     _relation_evidence,
@@ -53,7 +54,12 @@ from .explorer_source import (
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_verdict import _ANSWERS, VerdictRows, _store
-from .explorer_verification import VerificationProjectionCache, _verification, _windows
+from .explorer_verification import (
+    VerificationProjectionCache,
+    _findings_grouped,
+    _verification,
+    _windows,
+)
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -266,8 +272,12 @@ def query(
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
         artifact = _artifact(db)
+        if operation == "relationship_review":
+            return relationship_review(db, root, args, path.stem, current, digests)
         if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
+        if operation == "findings" and _text(args, "group_by", ""):
+            return _findings_grouped(db, root, args, path.stem, current, digests)
         if operation == "verification":
             return _verification(
                 db, root, args, path.stem, current, digests, path=path, cache=verification_cache

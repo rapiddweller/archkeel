@@ -33,6 +33,7 @@ from .explorer_finding import (
     present_finding,
     unknown_row_body,
 )
+from .explorer_map_relations import _scope_clauses
 from .explorer_records import _frame_revision
 from .explorer_source import Row, _number, _source_path, _text
 from .explorer_store import SnapshotIdentity
@@ -355,9 +356,8 @@ def _page(
     return _bounded(result)
 
 
-def _findings(
-    db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
-) -> Row:
+def _finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
+    """Build SQL WHERE clause and bound params for canonical finding filters."""
     condition, params = "1=1", tuple[str, ...]()
     if rule := _text(args, "rule", ""):
         condition, params = condition + " AND rule=?", (*params, rule)
@@ -366,6 +366,22 @@ def _findings(
             " AND EXISTS (SELECT 1 FROM json_each(violation.body,'$.components') WHERE value=?)"
         )
         params = (*params, component)
+    if consumer := _text(args, "consumer", ""):
+        condition += " AND json_extract(violation.body,'$.source_component')=?"
+        params = (*params, consumer)
+    if provider := _text(args, "provider", ""):
+        condition += " AND json_extract(violation.body,'$.target_component')=?"
+        params = (*params, provider)
+    if cause := _text(args, "cause", ""):
+        condition += " AND json_extract(violation.body,'$.cause')=?"
+        params = (*params, cause)
+    return condition, params
+
+
+def _findings(
+    db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
+) -> Row:
+    where = _finding_where(args)
 
     def shape(items: list[Row]) -> Row:
         rules = sorted({str(item["rule"]) for item in items})
@@ -376,7 +392,7 @@ def _findings(
             "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
         }
 
-    return _page(db, root, args, snap, "violation", (condition, params), shape, current, digests)
+    return _page(db, root, args, snap, "violation", where, shape, current, digests)
 
 
 def _scan_premise(db: _Db) -> str | None:
@@ -435,3 +451,29 @@ _ANSWERS: Mapping[str, _Answer] = {
     "unknowns": _unknowns,
     "rules": _rules,
 }
+
+
+def _scoped_findings(
+    db: sqlite3.Connection,
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: str,
+    scope_only: bool,
+) -> list[Row]:
+    """Query indexed `violation` rows matching the requested review scope."""
+    if not _has_table(db, "violation"):
+        return []
+    clauses, params = _scope_clauses(
+        consumer,
+        provider,
+        component,
+        direction,
+        scope_only,
+        "json_extract(body,'$.source_component')",
+        "json_extract(body,'$.target_component')",
+        "EXISTS (SELECT 1 FROM json_each(body,'$.components') WHERE value=?)",
+    )
+    where = " AND ".join(clauses) if clauses else "1=1"
+    rows = db.execute(f"SELECT body FROM violation WHERE {where} ORDER BY id", params).fetchall()
+    return [present_finding(db, json.loads(raw)) for (raw,) in rows]

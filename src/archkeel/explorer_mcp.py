@@ -146,15 +146,33 @@ def _verdict_tools(
         current, digests = _unpack_fingerprint(fingerprint)
         return query(path, root, "verify", {}, current=current, digests=digests)
 
-    def findings(rule: str = "", component: str = "", cursor: str = "", limit: int = 25) -> Row:
-        """List one page of canonical violations (limit 1..100, default 25)."""
+    def findings(
+        rule: str = "",
+        component: str = "",
+        consumer: str = "",
+        provider: str = "",
+        cause: str = "",
+        group_by: str = "",
+        cursor: str = "",
+        limit: int = 25,
+    ) -> Row:
+        """List one page of canonical violations or pair_cause groups (limit 1..100, default 25)."""
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(
             path,
             root,
             "findings",
-            {"rule": rule, "component": component, "cursor": cursor, "limit": limit},
+            {
+                "rule": rule,
+                "component": component,
+                "consumer": consumer,
+                "provider": provider,
+                "cause": cause,
+                "group_by": group_by,
+                "cursor": cursor,
+                "limit": limit,
+            },
             current=current,
             digests=digests,
         )
@@ -222,6 +240,35 @@ def _verdict_tools(
         current, _ = _unpack_fingerprint(fingerprint)
         return query(path, root, "proposals", {}, current=current)
 
+    def relationship_review(
+        consumer: str = "",
+        provider: str = "",
+        component: str = "",
+        direction: str = "",
+        scope_only: bool = False,
+        cursor: str = "",
+        limit: int = 50,
+    ) -> Row:
+        """Review scoped contract grants, observed accesses, findings, and gaps (limit 1..200)."""
+        path, _, _ = active.current()
+        current, digests = _unpack_fingerprint(fingerprint)
+        return query(
+            path,
+            root,
+            "relationship_review",
+            {
+                "consumer": consumer,
+                "provider": provider,
+                "component": component,
+                "direction": direction,
+                "scope_only": scope_only,
+                "cursor": cursor,
+                "limit": limit,
+            },
+            current=current,
+            digests=digests,
+        )
+
     def rescan() -> Row:
         """Run a fresh verification scan and atomically swap the active MCP snapshot."""
         return _rescan_call(active, root, fingerprint)
@@ -235,6 +282,7 @@ def _verdict_tools(
         rules,
         proposals,
         verification,
+        relationship_review,
         rescan,
     ):
         server.tool(operation)
