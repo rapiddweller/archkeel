@@ -30,6 +30,11 @@ use crate::evidence_scope_tests::{
 use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
 
+const SPECS: [(&str, &str, &str, &str); 2] = [
+    ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
+    ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
+];
+
 fn rust_model(
     specs: &[(&str, &str, &str, &str)],
     nodes: &[(&str, Value)],
@@ -176,11 +181,7 @@ fn eval_fixed(model: &Model) -> (Vec<crate::Outcome>, crate::Conformity) {
 #[test]
 fn written_inventory_does_not_erase_a_scoped_gap() {
     let nodes = p0a_nodes();
-    let specs = [
-        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
-        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
-    ];
-    let model = rust_model(&specs, &nodes, |reply| {
+    let model = rust_model(&SPECS, &nodes, |reply| {
         reply
             .facts
             .evidence
@@ -214,11 +215,7 @@ fn written_inventory_does_not_erase_a_scoped_gap() {
 #[test]
 fn complete_sites_and_closure_gaps_allow_static_doors_and_edges() {
     let nodes = p0a_nodes();
-    let specs = [
-        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
-        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
-    ];
-    let model = rust_model(&specs, &nodes, |reply| {
+    let model = rust_model(&SPECS, &nodes, |reply| {
         add_unresolved_site(
             reply,
             "EVD-unres-cc",
@@ -260,7 +257,7 @@ fn complete_sites_and_closure_gaps_allow_static_doors_and_edges() {
     assert_eq!(verdict(&outcomes, "NO-B-TO-A").0, "FAIL");
 
     // A proven static door remains independently decidable.
-    let doors_model = rust_model(&specs, &nodes, |reply| {
+    let doors_model = rust_model(&SPECS, &nodes, |reply| {
         reply
             .facts
             .evidence
@@ -295,12 +292,8 @@ fn complete_sites_and_closure_gaps_allow_static_doors_and_edges() {
 #[test]
 fn unread_pair_holds_its_readers_without_holding_an_unrelated_source() {
     let nodes = p0a_nodes();
-    let specs = [
-        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
-        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
-    ];
     for (unread, expected) in [(true, "UNKNOWN"), (false, "PASS")] {
-        let model = rust_model(&specs, &nodes, |reply| {
+        let model = rust_model(&SPECS, &nodes, |reply| {
             if unread {
                 add_syn_pair_gap(reply, "native.crate_a", "");
             }
@@ -314,11 +307,7 @@ fn unread_pair_holds_its_readers_without_holding_an_unrelated_source() {
 #[test]
 fn whole_scope_gap_holds_every_affected_rule() {
     let nodes = p0a_nodes();
-    let specs = [
-        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
-        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
-    ];
-    let whole = rust_model(&specs, &nodes, |reply| {
+    let whole = rust_model(&SPECS, &nodes, |reply| {
         add_whole_scope_gap(reply, "EVD-gap", "rs/a/lib.rs", "native.crate_a");
     });
     let (whole_out, _) = eval_fixed(&whole);
@@ -342,11 +331,7 @@ fn generic_callback_holds_only_relevant_dependency_rules() {
         "forbidden_dependency",
         json!({"source": "native.crate_a", "target": "native.crate_b", "include_type_checking": true}),
     ));
-    let specs = [
-        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
-        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
-    ];
-    let model = rust_model(&specs, &nodes, |reply| {
+    let model = rust_model(&SPECS, &nodes, |reply| {
         add_unresolved_site(
             reply,
             "EVD-call",
@@ -367,13 +352,9 @@ fn generic_callback_holds_only_relevant_dependency_rules() {
 #[test]
 fn p0a_controls_2_3_and_4_relevant_gaps_unresolved_bindings_and_fail_dominance() {
     let nodes = p0a_nodes();
-    let specs = [
-        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
-        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
-    ];
 
     // Control 2a: unparsed Rust file (`!inventory_complete()`) holds layout and edge rules UNKNOWN.
-    let unparsed = rust_model(&specs, &nodes, |reply| {
+    let unparsed = rust_model(&SPECS, &nodes, |reply| {
         reply.facts.inputs.push(archkeel_facts::envelope::Input {
             path: "rs/c.rs".into(),
             role: archkeel_facts::envelope::Role::Selected,
@@ -389,7 +370,7 @@ fn p0a_controls_2_3_and_4_relevant_gaps_unresolved_bindings_and_fail_dominance()
     }
 
     // Control 2b: failed compiler written_doors (`complete: false`) with syn gap holds all UNKNOWN.
-    let failed_doors = rust_model(&specs, &nodes, |reply| {
+    let failed_doors = rust_model(&SPECS, &nodes, |reply| {
         add_whole_scope_gap(reply, "EVD-gap", "rs/a/lib.rs", "native.crate_a");
         let doors = reply.facts.written_sites.as_mut().unwrap();
         doors.complete = false;
@@ -409,7 +390,7 @@ fn p0a_controls_2_3_and_4_relevant_gaps_unresolved_bindings_and_fail_dominance()
         UnresolvedCause::UnresolvedOperation,
         UnresolvedCause::NoTypeck,
     ] {
-        let m = rust_model(&specs, &nodes, |reply| {
+        let m = rust_model(&SPECS, &nodes, |reply| {
             add_unresolved_site(reply, "EVD-unres-c4", "native.crate_b", cause);
         });
         let (out, _) = eval_fixed(&m);
@@ -421,7 +402,7 @@ fn p0a_controls_2_3_and_4_relevant_gaps_unresolved_bindings_and_fail_dominance()
     }
 
     // Control 3: proven unauthorized external dependency + forbidden edge stay FAIL despite unresolved bindings & gaps.
-    let fail_with_gaps = rust_model(&specs, &nodes, |reply| {
+    let fail_with_gaps = rust_model(&SPECS, &nodes, |reply| {
         add_whole_scope_gap(reply, "EVD-gap", "rs/a/lib.rs", "native.crate_a");
         add_unresolved_site(
             reply,
