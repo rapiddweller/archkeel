@@ -46,16 +46,27 @@ pub(crate) fn try_acquire(path: &Path) -> io::Result<Option<File>> {
 }
 
 pub(crate) fn acquire(path: &Path) -> io::Result<Guard> {
-    acquire_with(path, |task| {
+    acquire_with(path, |progress, wait| {
         std::thread::Builder::new()
             .name("archkeel-facts-lock".into())
-            .spawn(task)
+            .spawn(move || publish_progress(progress, wait))
     })
+}
+
+fn publish_progress(progress: std::path::PathBuf, wait: mpsc::Receiver<()>) {
+    let mut seen = crate::progress::steps();
+    while wait.recv_timeout(INTERVAL) == Err(RecvTimeoutError::Timeout) {
+        let current = crate::progress::steps();
+        if current != seen {
+            seen = current;
+            let _ = std::fs::write(&progress, format!("{} {current}", std::process::id()));
+        }
+    }
 }
 
 fn acquire_with(
     path: &Path,
-    spawn_publisher: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<JoinHandle<()>>,
+    spawn_publisher: impl FnOnce(std::path::PathBuf, mpsc::Receiver<()>) -> io::Result<JoinHandle<()>>,
 ) -> io::Result<Guard> {
     let lock = open(path)?;
     let progress = path.with_extension("progress");
@@ -71,16 +82,7 @@ fn acquire_with(
     });
     result?;
     let (stop, wait) = mpsc::channel::<()>();
-    let publisher = spawn_publisher(Box::new(move || {
-        let mut seen = crate::progress::steps();
-        while wait.recv_timeout(INTERVAL) == Err(RecvTimeoutError::Timeout) {
-            let current = crate::progress::steps();
-            if current != seen {
-                seen = current;
-                let _ = std::fs::write(&progress, format!("{} {current}", std::process::id()));
-            }
-        }
-    }))?;
+    let publisher = spawn_publisher(progress, wait)?;
     Ok(Guard {
         stop,
         publisher: Some(publisher),
@@ -197,7 +199,7 @@ mod tests {
     fn acquire_returns_error_and_releases_lock_when_publisher_spawn_fails() {
         let dir = crate::repository::tests::scratch("facts-lock-spawn-fail");
         let path = dir.join("test.lock");
-        let error = super::acquire_with(&path, |_| Err(std::io::Error::other("spawn failed")))
+        let error = super::acquire_with(&path, |_, _| Err(std::io::Error::other("spawn failed")))
             .err()
             .expect("spawn failure must propagate");
         assert_eq!(error.kind(), std::io::ErrorKind::Other);

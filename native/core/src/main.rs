@@ -224,19 +224,19 @@ mod heartbeat {
     pub(super) struct Beating(Sender<()>, Option<JoinHandle<()>>);
 
     pub(super) fn start() -> Beating {
-        start_with(|run| {
+        start_with(|wait| {
             std::thread::Builder::new()
                 .name("archkeel-heartbeat".into())
-                .spawn(run)
+                .spawn(move || beat(&wait))
         })
     }
 
     pub(super) fn start_with(
-        spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<JoinHandle<()>>,
+        spawn: impl FnOnce(Receiver<()>) -> io::Result<JoinHandle<()>>,
     ) -> Beating {
         let (stop, wait) = channel::<()>();
         // Keep answering requests even when thread spawning fails under `panic = "abort"`.
-        let thread = spawn(Box::new(move || beat(&wait))).ok();
+        let thread = spawn(wait).ok();
         Beating(stop, thread)
     }
 
