@@ -425,11 +425,18 @@ fn eval_permits_auto_granted_type_bindings_and_rejects_ungranted_operations() {
     let (mut root, mut provider, mut consumer) = (node("sys"), node("provider"), node("consumer"));
     root["rules"] = json!(door_rules());
     provider["provides"] = json!([{"id": "api", "operations": [
-        {"name": "allowed_op", "binding": "native.provider:allowed_op"},
+        {
+            "name": "allowed_op",
+            "binding": "native.provider:allowed_op",
+            "signature": {"parameters": [], "returns": "AllowedType"}
+        },
         {"name": "denied_op", "binding": "native.provider:denied_op"}
     ]}]);
-    provider["types"] = json!([{"kind": "opaque", "name": "AllowedType", "binding": "native.provider:AllowedType"}]);
-    consumer["requires"] = json!([{"component": "provider", "rationale": "Call allowed_op and name provider types.", "through": ["api.allowed_op"]}]);
+    provider["types"] = json!([
+        {"kind": "opaque", "name": "AllowedType", "binding": "native.provider:AllowedType"},
+        {"kind": "opaque", "name": "UnrelatedType", "binding": "native.provider:UnrelatedType"}
+    ]);
+    consumer["requires"] = json!([{"component": "provider", "rationale": "Call allowed_op and name its return type.", "through": ["api.allowed_op"]}]);
     let root_bytes = root.to_string().into_bytes();
     let built = tree(&[
         ("", root),
@@ -484,9 +491,10 @@ fn eval_permits_auto_granted_type_bindings_and_rejects_ungranted_operations() {
             None,
         )
     };
-    // Positive controls: explicitly granted operation and auto-granted provider type both PASS.
+    // Positive controls: explicitly granted operation and signature-referenced provider type both PASS.
     assert_eq!(verdict(&eval_with("allowed_op"), "REQUIRES").0, "PASS");
     assert_eq!(verdict(&eval_with("AllowedType"), "REQUIRES").0, "PASS");
-    // Negative control: ungranted operation fails REQUIRES even when provider types are granted.
+    // Negative controls: ungranted operation and unrelated provider type both FAIL REQUIRES (F4).
     assert_eq!(verdict(&eval_with("denied_op"), "REQUIRES").0, "FAIL");
+    assert_eq!(verdict(&eval_with("UnrelatedType"), "REQUIRES").0, "FAIL");
 }

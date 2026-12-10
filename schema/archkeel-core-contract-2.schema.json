@@ -336,11 +336,22 @@
           }
         },
         "type_bindings": {
-          "description": "The auto-granted provider type and constant bindings.",
+          "description": "The narrowed provider type bindings permitted by this grant.",
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "uses": {
+          "description": "The declared provider type members that the consumer may use (`grant.uses`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemberUse"
+          }
+        },
+        "required": {
+          "description": "True when the grant carries `obligation: \"required\"`.",
+          "type": "boolean"
         },
         "decided_by": {
           "description": "Who decided it.",
@@ -363,6 +374,34 @@
     "Selector": {
       "description": "A module selector of a rule or of an interface: a prefix, an exact module or `module:Name`.",
       "type": "string"
+    },
+    "MemberUse": {
+      "description": "One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.",
+      "type": "object",
+      "properties": {
+        "type_name": {
+          "description": "The declared provider type name (`Use.type`).",
+          "type": "string"
+        },
+        "type_binding": {
+          "description": "The provider type's explicit `module:Name` binding, when declared.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "members": {
+          "description": "The provider type members (fields, variants, or methods) that the consumer may use.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "type_name",
+        "members"
+      ]
     },
     "DecidedBy": {
       "description": "Who decided a component, an edge or a rule.",

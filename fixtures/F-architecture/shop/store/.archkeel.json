@@ -10,7 +10,16 @@
       "operations": [
         {
           "name": "vacuum",
-          "binding": "shop.store.sqlite:vacuum"
+          "binding": "shop.store.sqlite:vacuum",
+          "signature": {
+            "parameters": [
+              {
+                "name": "connection",
+                "type": "Connection"
+              }
+            ],
+            "returns": "unit"
+          }
         }
       ]
     }
@@ -19,7 +28,15 @@
     {
       "kind": "opaque",
       "name": "OrderRepository",
-      "binding": "shop.store.repository:OrderRepository"
+      "binding": "shop.store.repository:OrderRepository",
+      "methods": [
+        {
+          "name": "save"
+        },
+        {
+          "name": "load"
+        }
+      ]
     },
     {
       "kind": "opaque",

@@ -19,7 +19,6 @@ from archkeel.explorer_store import SnapshotIdentity
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "archkeel-target"
 SOURCE = ROOT / "native" / "eval" / "src" / "lib.rs"
-SOURCE_LINE = 166
 
 
 def _publish(tmp_path: Path, release_core: Path, root: Path) -> dict:
@@ -78,8 +77,8 @@ def test_declared_signature_is_the_signature_in_the_source(
     operation = _by_id(_publish(tmp_path, release_core, _copy(tmp_path)))["evaluation-evaluate"]
     signature = operation["signature"]
     arguments = ", ".join(f"{p['name']}: {p['annotation']}" for p in signature["parameters"])
-    declared = f"pub fn evaluate({arguments}) -> {signature['returns']} {{"
-    assert SOURCE.read_text().splitlines()[SOURCE_LINE - 1] == declared
+    declared = f"pub(crate) fn evaluate({arguments}) -> {signature['returns']} {{"
+    assert declared in SOURCE.read_text().splitlines()
 
 
 def test_published_uml_binds_provider_consumer_and_types(

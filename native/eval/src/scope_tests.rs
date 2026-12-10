@@ -318,7 +318,7 @@ fn a_layer_order_with_a_component_without_its_layer_holds_only_that_rule() {
     let broken = with(head("LAYERS", "layer_order"), json!({"layers": ["base"]}));
     let contract = contract(|c| add_rule(c, broken)).expect("contract");
     let reply = reply(unchanged).expect("reply");
-    let model = Model::derive(&contract, &reply, shop_settings()).expect("model");
+    let model = crate::tests::derive_model(&contract, &reply, shop_settings()).expect("model");
     let outcomes = evaluate(&model, None);
     // Positive control: the layer_order rule whose component lacks a layer holds UNKNOWN with LayerMetadata.
     let layers = outcomes

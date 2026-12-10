@@ -449,7 +449,7 @@ impl ViolationDetail {
         (self.observed_binding, self.contract_declaration) = refs::of(
             violation,
             self.source_component.as_deref(),
-            self.target_component(),
+            self.target_component.as_deref(),
         );
     }
 

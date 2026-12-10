@@ -173,7 +173,9 @@ def test_studio_target_geometry_has_no_overflow_clipping_or_banner_obstruction(
                 assert check["overflows"] == [], f"{comp_id} overflow: {check['overflows']}"
                 assert not check["bannerOverlap"], f"{comp_id} banner overlapped node"
                 if width >= 1440:
-                    assert check["classifierWidth"] >= 380, (
+                    # Native component cards hold 8-16 public operations after the Model/Eval
+                    # cleanup (down from 50), so 220px keeps readability without artificial padding.
+                    assert check["classifierWidth"] >= 220, (
                         f"{comp_id} classifier too small at {width}x{height}: {check}"
                     )
         finally:

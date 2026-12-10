@@ -30,6 +30,15 @@
       "rationale": "Save and load orders.",
       "through": [
         "api.vacuum"
+      ],
+      "uses": [
+        {
+          "type": "OrderRepository",
+          "members": [
+            "save",
+            "load"
+          ]
+        }
       ]
     }
   ]

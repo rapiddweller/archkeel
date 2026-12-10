@@ -10,7 +10,16 @@
       "operations": [
         {
           "name": "place",
-          "binding": "orders.checkout:place"
+          "binding": "orders.checkout:place",
+          "signature": {
+            "parameters": [
+              {"name": "sku", "type": "text"},
+              {"name": "quantity", "type": "integer"},
+              {"name": "region", "type": "text"},
+              {"name": "coupon", "type": {"optional": "text"}, "omittable": true}
+            ],
+            "returns": "Receipt"
+          }
         },
         {
           "name": "round_cents",

@@ -210,20 +210,33 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
             "provides": [{
                 "id": "api",
                 "operations": [
-                    {"name": "op1", "binding": "app.provider:op1"},
-                    {"name": "op2", "binding": "app.provider:op2"},
-                    {"name": "op3", "binding": "app.provider:op3"}
+                    {
+                        "name": "op1",
+                        "binding": "app.provider:op1",
+                        "signature": {"parameters": [{"name": "x", "type": "Type1"}], "returns": "unit"}
+                    },
+                    {
+                        "name": "op2",
+                        "binding": "app.provider:op2",
+                        "signature": {"parameters": [], "returns": "Type2"}
+                    },
+                    {
+                        "name": "op3",
+                        "binding": "app.provider:op3",
+                        "signature": {"parameters": [], "returns": "Type3"}
+                    }
                 ]
             }],
-            "types": types
+            "types": types,
+            "constants": [{"name": "CONST1", "type": "integer", "binding": "app.provider:CONST1"}]
         },
         "consumer": {
             "schema": "archkeel-contract-6",
             "id": "consumer",
-            "responsibilities": ["Consume two provider operations."],
+            "responsibilities": ["Consume two provider operations and their signature types."],
             "requires": [{
                 "component": "provider",
-                "rationale": "Call op1 and op2 while naming provider types.",
+                "rationale": "Call op1 and op2 using Type1 and Type2 only.",
                 "through": ["api.op1", "api.op2"]
             }]
         }
@@ -240,9 +253,10 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
         json!(["app.provider:op1", "app.provider:op2"])
     );
     assert_eq!(grant["granted_operations"], json!(["api.op1", "api.op2"]));
-    let type_bindings = grant["type_bindings"].as_array().unwrap();
-    assert_eq!(type_bindings.len(), 20);
-    assert!(type_bindings
-        .iter()
-        .all(|entry| entry.as_str().unwrap().starts_with("app.provider:Type")));
+    // F4: op grants include ONLY types referenced by granted operation signatures, never all
+    // unrelated provider types or constants.
+    assert_eq!(
+        grant["type_bindings"],
+        json!(["app.provider:Type1", "app.provider:Type2"])
+    );
 }

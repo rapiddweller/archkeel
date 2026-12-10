@@ -17,10 +17,10 @@ pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is 
 WRITTEN = "pub mod reply;\npub fn reply() {}\n"
 GLOBBED = "pub mod reply;\nmod other;\npub use other::*;\n"
 ALONE = "pub mod reply;\n"
-USE_FN = "use base_crate::reply;\npub fn f() {\n    reply();\n}\n"
-PATH_FN = "pub fn f() {\n    base_crate::reply();\n}\n"
-INTO_MODULE = "pub fn f() {\n    base_crate::reply::inner();\n}\n"
-USE_MODULE = "use base_crate::reply;\npub fn f() {\n    reply::inner();\n}\n"
+USE_FN = "use base_crate::reply;\nfn f() {\n    reply();\n}\n"
+PATH_FN = "fn f() {\n    base_crate::reply();\n}\n"
+INTO_MODULE = "fn f() {\n    base_crate::reply::inner();\n}\n"
+USE_MODULE = "use base_crate::reply;\nfn f() {\n    reply::inner();\n}\n"
 # (name, root of base, app, status of both rules)
 PLANTS = [
     ("use of the function beside a module", WRITTEN, USE_FN, "FAIL"),
