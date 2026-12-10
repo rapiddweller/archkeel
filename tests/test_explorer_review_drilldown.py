@@ -130,7 +130,9 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
             assert "group_by" not in registered["findings"]()
             place = expanded["items"][0]["locations"][0]
             assert place["path"] == "src/app/consumer/écrit.py"
-            source = query(snap, root, "source", {"reference": place["reference"]})
+            reference = expanded["items"][0]["source_references"][0]
+            assert "reference" not in place
+            source = query(snap, root, "source", {"reference": reference})
             assert source["path"] == place["path"] and source["line"] == place["line"]
 
             source_path.write_text("# edited\n", encoding="utf-8")

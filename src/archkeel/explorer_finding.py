@@ -180,10 +180,11 @@ def _located_finding(
     if not isinstance(finding, dict):
         return finding
     has_elements = _has_elements(db, cache)
-    projected = dict(finding)
+    links: list[str | None] = []
     if has_elements and isinstance(locations := finding.get("locations"), list):
-        projected["locations"] = [_linked_finding_location(db, place) for place in locations]
-    return projected | {
+        links = [_finding_location_reference(db, place) for place in locations]
+    return finding | {
+        **({"source_references": links} if any(links) else {}),
         "source_element": _element(db, "component", finding.get("source_component"), cache)
         if has_elements
         else None,
@@ -196,14 +197,13 @@ def _located_finding(
     }
 
 
-def _linked_finding_location(db: sqlite3.Connection, place: object) -> object:
+def _finding_location_reference(db: sqlite3.Connection, place: object) -> str | None:
     if not isinstance(place, dict):
-        return place
+        return None
     path, line = place.get("path"), place.get("line")
     if not isinstance(path, str) or type(line) is not int:
-        return place
-    reference = indexed_location_reference(db, path, line)
-    return place | {"reference": reference} if reference is not None else place
+        return None
+    return indexed_location_reference(db, path, line)
 
 
 def canonical_finding_fields(finding: Mapping[str, object]) -> dict[str, object]:

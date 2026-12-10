@@ -140,7 +140,7 @@ export function GroupedFindings({
                       </button>
                       {finding.locations.map((loc, locIdx) => (
                         <Source key={`${loc.path}:${loc.line}:${locIdx}`}
-                          reference={loc.reference} path={loc.path} line={loc.line}
+                          reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
                           label={`${loc.path}:${loc.line}`} />
                       ))}
                     </li>

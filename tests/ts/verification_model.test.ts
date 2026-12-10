@@ -171,3 +171,15 @@ test("isVerificationPage validates authoritative rule counts and origins while k
     false,
   );
 });
+
+test("source references must have one entry per canonical finding location", () => {
+  const withLocation = {
+    ...verification.findings[0],
+    locations: [{ path: "écrit.py", line: 1, column: 0, end_line: 1 }],
+  };
+  const framed = (source_references: readonly (string | null)[]) =>
+    page("current", { ...verification, findings: [{ ...withLocation, source_references }] });
+  assert.equal(isVerificationPage(framed(["indexed"])), true);
+  assert.equal(isVerificationPage(framed([null])), true);
+  assert.equal(isVerificationPage(framed([])), false);
+});
