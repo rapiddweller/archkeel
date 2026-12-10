@@ -28,6 +28,8 @@ fn decision() -> WindowDecision {
 
 fn published(with_premise: bool) -> Value {
     let mut publication = RulePublication::default();
+    publication.builtin_checks.insert("WINDOWS".to_owned());
+    publication.declared_rules.insert("CYCLES".to_owned());
     publication.rules.insert(
         "WINDOWS".to_owned(),
         ("windows_accepted".to_owned(), Conformity::ConditionalPass),
@@ -216,6 +218,8 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
         ..cycle.clone()
     };
     let mut publication = RulePublication::default();
+    publication.builtin_checks.insert("WINDOWS".to_owned());
+    publication.declared_rules.insert("CYCLES".to_owned());
     publication.rules.insert(
         "CYCLES".to_owned(),
         ("no_component_cycles".to_owned(), Conformity::Fail),
@@ -227,10 +231,7 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
             ViolationDetail::of(&Violation::Cycle(Box::new(empty_path_cycle)), |_| None),
         ],
     );
-    let parts = json!({"mode": "verification"})
-        .as_object()
-        .cloned()
-        .unwrap();
+    let parts = Map::from_iter([("mode".into(), json!("verification"))]);
     let run = Run {
         status: Conformity::Fail,
         scope: &RunScope::Complete,
@@ -249,13 +250,15 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
 
 #[test]
 fn published_counts_distinguish_declared_rules_builtin_checks_and_rule_origins() {
-    let mut publication = RulePublication::default();
-    for id in ["DECL-FAIL", "DECL-GAP", "DECL-PASS"] {
-        publication.declared_rules.insert(id.to_owned());
-    }
-    for id in ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"] {
-        publication.builtin_checks.insert(id.to_owned());
-    }
+    let mut publication = RulePublication {
+        declared_rules: ["DECL-FAIL", "DECL-GAP", "DECL-PASS"]
+            .map(str::to_owned)
+            .into(),
+        builtin_checks: ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"]
+            .map(str::to_owned)
+            .into(),
+        ..RulePublication::default()
+    };
     publication.rules.insert(
         "DECL-PASS".to_owned(),
         ("no_component_cycles".to_owned(), Conformity::Pass),
@@ -273,17 +276,13 @@ fn published_counts_distinguish_declared_rules_builtin_checks_and_rule_origins()
         ("windows_accepted".to_owned(), Conformity::ConditionalPass),
     );
     // DECL-GAP has a contract gap, so it is declared but has no evaluated verdict row.
-    let parts = json!({
-        "mode": "verification",
-        "gaps": [{
-            "kind": "contract_gap",
-            "subject": "DECL-GAP",
-            "reason": "unsupported declared rule"
-        }]
-    })
-    .as_object()
-    .cloned()
-    .unwrap();
+    let parts = Map::from_iter([
+        ("mode".into(), json!("verification")),
+        (
+            "gaps".into(),
+            json!([{"kind": "contract_gap", "subject": "DECL-GAP", "reason": "unsupported declared rule"}]),
+        ),
+    ]);
     let run = Run {
         status: Conformity::Fail,
         scope: &RunScope::Complete,
@@ -324,13 +323,24 @@ fn published_counts_distinguish_declared_rules_builtin_checks_and_rule_origins()
 }
 
 #[test]
-fn hand_constructed_publication_without_origin_sets_falls_back_to_evaluated_rules_len() {
-    let result = published(true);
-    assert_eq!(result["declared_rules_count"], 2);
+fn declared_rules_count_does_not_fall_back_to_evaluated_rules_len() {
+    let mut publication = RulePublication::default();
+    publication.rules.insert(
+        "SYNTHETIC".into(),
+        ("forbidden_dependency".into(), Conformity::Pass),
+    );
+    let parts = Map::from_iter([("mode".into(), json!("verification"))]);
+    let run = Run {
+        status: Conformity::Pass,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let result = serde_json::to_value(Verification::of(&run, &parts).unwrap()).unwrap();
+    assert_eq!(result["declared_rules_count"], 0);
     assert_eq!(result["builtin_checks_count"], 0);
-    assert_eq!(result["evaluated_rules_count"], 2);
-    let rows = result["rules"].as_array().unwrap();
-    assert!(rows.iter().all(|row| row["origin"] == "declared"));
+    assert_eq!(result["evaluated_rules_count"], 1);
 }
 
 fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation) -> Value {
@@ -346,10 +356,7 @@ fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation)
             Some(label.to_owned())
         })],
     );
-    let parts = json!({"mode": "verification"})
-        .as_object()
-        .cloned()
-        .unwrap();
+    let parts = Map::from_iter([("mode".into(), json!("verification"))]);
     let run = Run {
         status: Conformity::Fail,
         scope: &RunScope::Complete,

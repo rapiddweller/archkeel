@@ -78,26 +78,24 @@ def _system_identity(connection: sqlite3.Connection) -> tuple[str | None, str | 
 def _extract_frame_revision(document: Mapping[str, object]) -> tuple[str | None, str | None]:
     """Read `(contract_revision, git_head)` from a frame document without inventing an identity."""
     verification = document.get("verification")
-    revision = verification.get("revision") if isinstance(verification, dict) else None
-    raw_rev = (
-        revision.get("contract_revision")
-        if isinstance(revision, dict) and isinstance(revision.get("contract_revision"), str)
-        else document.get("contract_revision")
-    )
-    contract_revision = raw_rev if isinstance(raw_rev, str) else None
-    raw_head = revision.get("git_head") if isinstance(revision, dict) else None
-    git_head = raw_head if isinstance(raw_head, str) else None
-    if git_head is None:
-        coverage = document.get("coverage")
-        heads = {
-            snapshot.get("git_head")
-            for entry in (coverage if isinstance(coverage, list) else ())
-            if isinstance(entry, dict) and isinstance(snapshot := entry.get("snapshot"), dict)
-        }
-        if len(heads) == 1:
-            sole = next(iter(heads))
-            git_head = sole if isinstance(sole, str) else None
-    return contract_revision, git_head
+    if isinstance(verification, dict):
+        revision = verification.get("revision")
+        if not isinstance(revision, dict):
+            return None, None
+        raw_rev = revision.get("contract_revision")
+        raw_head = revision.get("git_head")
+        return (
+            raw_rev if isinstance(raw_rev, str) else None,
+            raw_head if isinstance(raw_head, str) else None,
+        )
+    coverage = document.get("coverage")
+    heads = {
+        snapshot.get("git_head")
+        for entry in (coverage if isinstance(coverage, list) else ())
+        if isinstance(entry, dict) and isinstance(snapshot := entry.get("snapshot"), dict)
+    }
+    git_head = sole if len(heads) == 1 and isinstance(sole := next(iter(heads)), str) else None
+    return None, git_head
 
 
 def _frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | None]:

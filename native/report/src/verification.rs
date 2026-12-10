@@ -220,13 +220,7 @@ fn rule_counts(publication: &RulePublication) -> (Counts, usize, usize, usize) {
             Conformity::Fail => counts.fail += 1,
         }
     }
-    // Hand-constructed unit-test publications may populate only `rules`; fall back only then.
-    let declared_rules_count =
-        if publication.declared_rules.is_empty() && publication.builtin_checks.is_empty() {
-            publication.rules.len()
-        } else {
-            publication.declared_rules.len()
-        };
+    let declared_rules_count = publication.declared_rules.len();
     let builtin_checks_count = publication.builtin_checks.len();
     let evaluated_rules_count =
         counts.pass + counts.conditional_pass + counts.unknown + counts.fail;

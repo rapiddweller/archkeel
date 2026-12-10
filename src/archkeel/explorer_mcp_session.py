@@ -120,9 +120,8 @@ def _rescan_summary(
             "outcome": "completed",
             "snapshot": current_path.stem,
             "previous_snapshot": previous.stem,
-            "git_head": rev.get("git_head") or verdict_row.get("git_head"),
-            "contract_revision": rev.get("contract_revision")
-            or verdict_row.get("contract_revision"),
+            "git_head": rev.get("git_head"),
+            "contract_revision": rev.get("contract_revision"),
             "contract_digest": verdict_row.get("contract_digest"),
             "status": published.get("status"),
             "counts": published.get("counts"),

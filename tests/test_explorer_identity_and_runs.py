@@ -50,8 +50,12 @@ def test_a_snapshot_without_the_revision_is_historical_and_makes_none_up(
         assert len(fresh["verification"]["revision"]["contract_revision"]) == 64
         _without_identity(scan.snapshot, old_name)
         old = scan.ask("verification")
+        verdict = scan.ask("verdict")
+        overview = scan.ask("overview")
     assert old["kind"] == "historical" and old["identity_known"] is False
     assert "contract_revision" not in old["verification"]["revision"]
+    assert verdict["kind"] == "historical" and verdict["contract_revision"] is None
+    assert overview["identity"]["contract_revision"] is None
 
 
 @pytest.mark.parametrize("old_name", [False, True], ids=["no revision", "old field name"])
