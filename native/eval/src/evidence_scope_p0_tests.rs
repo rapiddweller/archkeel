@@ -3,8 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! P0-A and P0-B controls:
-//! 1. Unrelated gaps (`syn` macro PairGaps beside complete `written_doors`, plus
-//!    `GenericOrVirtual` and `ClosureCall` dispatches on edge rules) do NOT hold rules.
+//! 1. Unrelated `syn` pair gaps and runtime windows do not hold static door rules.
 //! 2. Relevant gaps (unparsed Rust file, failed `written_doors`, genuine unresolved bindings) DO hold.
 //! 3. Proven violations stay FAIL despite additional gaps.
 //! 4. Genuinely unresolved dependencies (`UnresolvedBinding`, `UnresolvedOperation`, `NoTypeck`)
@@ -99,6 +98,29 @@ fn add_unresolved_site(
     }
 }
 
+fn add_external_site(
+    reply: &mut archkeel_facts::envelope::Reply,
+    source: &str,
+    path: &str,
+    evidence: &str,
+) {
+    reply.facts.evidence.push(evidence_for(evidence, path));
+    reply.facts.written_sites.as_mut().unwrap().configurations[0]
+        .sites
+        .push(Site {
+            source: source.into(),
+            target_kind: None,
+            other_crate: true,
+            evidence: evidence.into(),
+            identity: None,
+            used: Use::External {
+                krate: "ext_pkg".into(),
+                identity: "CRATE-ext_pkg".into(),
+                macro_path: None,
+            },
+        });
+}
+
 fn p0a_rules() -> Vec<Value> {
     vec![
         rule("ASSIGN", "complete_assignment", json!({"source": "native"})),
@@ -190,7 +212,7 @@ fn written_inventory_does_not_erase_a_scoped_gap() {
 }
 
 #[test]
-fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_doors_and_edges() {
+fn p0a_controls_1_and_5_unrelated_syn_and_closure_gaps_allow_static_doors_and_edges() {
     let nodes = p0a_nodes();
     let specs = [
         ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
@@ -200,20 +222,11 @@ fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_d
         add_syn_pair_gap(reply, "native.crate_a", "");
         add_unresolved_site(
             reply,
-            "EVD-unres-gv",
-            "native.crate_a",
-            UnresolvedCause::GenericOrVirtual,
-        );
-        add_unresolved_site(
-            reply,
             "EVD-unres-cc",
             "native.crate_b",
             UnresolvedCause::ClosureCall,
         );
-        reply
-            .facts
-            .evidence
-            .push(evidence_for("EVD-ext", "rs/a/lib.rs"));
+        add_external_site(reply, "native.crate_a", "rs/a/lib.rs", "EVD-ext");
         reply
             .facts
             .evidence
@@ -224,18 +237,6 @@ fn p0a_controls_1_and_5_unrelated_syn_and_generic_or_closure_gaps_allow_static_d
             name: "op".into(),
             identity: "native.crate_a::op".into(),
             exposed: true,
-        });
-        cfg.sites.push(Site {
-            source: "native.crate_a".into(),
-            target_kind: None,
-            other_crate: true,
-            evidence: "EVD-ext".into(),
-            identity: None,
-            used: Use::External {
-                krate: "ext_pkg".into(),
-                identity: "CRATE-ext_pkg".into(),
-                macro_path: None,
-            },
         });
         cfg.sites.push(Site {
             source: "native.crate_b".into(),
@@ -318,6 +319,36 @@ fn whole_scope_gap_holds_every_affected_rule() {
 }
 
 #[test]
+fn generic_callback_holds_only_relevant_dependency_rules() {
+    let mut nodes = p0a_nodes();
+    nodes[0].1["rules"].as_array_mut().unwrap().push(rule(
+        "NO-A-TO-B",
+        "forbidden_dependency",
+        json!({"source": "native.crate_a", "target": "native.crate_b", "include_type_checking": true}),
+    ));
+    let specs = [
+        ("FILE-a", "rs/a/lib.rs", "native.crate_a", "native"),
+        ("FILE-b", "rs/b/lib.rs", "native.crate_b", "native"),
+    ];
+    let model = rust_model(&specs, &nodes, |reply| {
+        add_unresolved_site(
+            reply,
+            "EVD-call",
+            "native.crate_a",
+            UnresolvedCause::GenericOrVirtual,
+        );
+        add_external_site(reply, "native.crate_a", "rs/a/lib.rs", "EVD-ext-control");
+    });
+    let (out, _) = eval_fixed(&model);
+    for id in ["NO-A-TO-B", "MOD-CYCLES"] {
+        assert_eq!(verdict(&out, id).0, "UNKNOWN", "{id}");
+    }
+    for id in ["NO-B-TO-A", "ASSIGN", "EXT-COMPLETE", "EXT-PKG"] {
+        assert_eq!(verdict(&out, id).0, "PASS", "{id}");
+    }
+}
+
+#[test]
 fn p0a_controls_2_3_and_4_relevant_gaps_unresolved_bindings_and_fail_dominance() {
     let nodes = p0a_nodes();
     let specs = [
@@ -382,23 +413,7 @@ fn p0a_controls_2_3_and_4_relevant_gaps_unresolved_bindings_and_fail_dominance()
             "native.crate_a",
             UnresolvedCause::UnresolvedBinding,
         );
-        reply
-            .facts
-            .evidence
-            .push(evidence_for("EVD-bad-ext", "rs/b/lib.rs"));
-        let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
-        cfg.sites.push(Site {
-            source: "native.crate_b".into(),
-            target_kind: None,
-            other_crate: true,
-            evidence: "EVD-bad-ext".into(),
-            identity: None,
-            used: Use::External {
-                krate: "ext_pkg".into(),
-                identity: "CRATE-ext_pkg".into(),
-                macro_path: None,
-            },
-        });
+        add_external_site(reply, "native.crate_b", "rs/b/lib.rs", "EVD-bad-ext");
     });
     let (fail_out, _) = eval_fixed(&fail_with_gaps);
     assert_eq!(verdict(&fail_out, "EXT-PKG").0, "FAIL");
