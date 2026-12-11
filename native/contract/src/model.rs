@@ -79,7 +79,7 @@ record!(
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         uses: Vec<crate::MemberUse>,
         /// True when the grant carries `obligation: "required"`.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[serde(default, skip_serializing_if = "is_false")]
         required: bool,
         /// Who decided it.
         #[serde(skip_serializing_if = "Option::is_none")]

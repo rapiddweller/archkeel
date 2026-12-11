@@ -144,6 +144,30 @@ fn foreign_component() -> Value {
 }
 
 #[test]
+fn the_serialized_grant_omits_required_unless_the_contract_requires_it() {
+    let mut consumer = node("consumer");
+    consumer["requires"] =
+        json!([{"component": "provider", "rationale": "Call op1.", "through": ["api.op1"]}]);
+    for required in [false, true] {
+        if required {
+            consumer["requires"][0]["obligation"] = json!("required");
+        }
+        let built = tree(&[
+            ("", consumer.clone()),
+            ("provider", rich_provider()),
+            ("other", foreign_component()),
+        ])
+        .unwrap();
+        let value =
+            serde_json::to_value(requirement_of(built.root(), "consumer", "provider")).unwrap();
+        assert_eq!(
+            value.get("required"),
+            required.then_some(&Value::Bool(true))
+        );
+    }
+}
+
+#[test]
 fn f4_op_grant_narrows_type_bindings_to_signature_and_transitive_types_only() {
     let mut consumer = node("consumer");
     consumer["requires"] = json!([{
