@@ -168,8 +168,8 @@ def _field_sources(
             and ids[0] in locations
         ):
             site = _object(locations[ids[0]])
-            if site.get("path") == path:
-                line = _number(site, "line", 1, 2**31 - 1)
+            line = site.get("line")
+            if site.get("path") == path and type(line) is int and 1 <= line <= 2**31 - 1:
                 field["declaration_evidence"] = [
                     site | {"evidence_id": ids[0], "reference": reference(path, line)}
                 ]

@@ -138,3 +138,24 @@ def test_ambiguous_missing_or_foreign_field_evidence_has_no_link() -> None:
     assert _field_sources(missing_class, files, locations, counts, ref) == missing_class
     wrong_module = [{"id": "FILE-1", "module": "other", "path": "sample.py"}]
     assert _field_sources(body, wrong_module, locations, counts, ref) == body
+
+
+@pytest.mark.parametrize("line", [None, 0, -1, True, False, "1", 1.5, 2**31])
+def test_invalid_field_line_never_creates_source_link(line: object) -> None:
+    from collections import Counter
+
+    from archkeel.explorer_elements import _field_sources
+
+    body = {
+        "module": "m",
+        "module_file": {"kind": "observed", "id": "FILE-1"},
+        "evidence_ids": ["class"],
+        "attributes": [{"definition_id": "F", "name": "x", "evidence_ids": ["field"]}],
+    }
+    files = [{"id": "FILE-1", "module": "m", "path": "m.py"}]
+    locations = {"class": {"path": "m.py", "line": 1}, "field": {"path": "m.py", "line": line}}
+    result = _field_sources(body, files, locations, Counter({"F": 1}), lambda p, n: f"{p}:{n}")
+    assert "declaration_evidence" not in result["attributes"][0]
+    del locations["field"]["line"]
+    result = _field_sources(body, files, locations, Counter({"F": 1}), lambda p, n: f"{p}:{n}")
+    assert "declaration_evidence" not in result["attributes"][0]
