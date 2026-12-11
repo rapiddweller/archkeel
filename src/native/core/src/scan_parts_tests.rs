@@ -318,6 +318,15 @@ fn the_topology_of_a_system_holds_the_edges_of_every_part() {
         modules.contains(&"a.x") && modules.contains(&"b.y"),
         "{modules:?}"
     );
+    for (name, part) in [("a.x", "alpha"), ("b.y", "beta")] {
+        let row = topology["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == name)
+            .expect("module present");
+        assert_eq!(row["part"], part, "{row}");
+    }
     let edges = topology["edges"].as_array().unwrap();
     assert!(
         edges.iter().any(|edge| edge["source"] == "b.y"

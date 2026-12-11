@@ -260,9 +260,11 @@ def _check_references(topology: "Topology") -> None:
     for edge in topology.edges:
         local = edge.resolution is _Resolution.RESOLVED
         part = edge.part if qualified else None
-        if qualified and part is None:
-            raise CoreError("topology: module edge has no part")
-        if not cut_modules and (part, edge.source) not in modules:
+        source_parts = holders.get(edge.source, set())
+        if not cut_modules and (
+            not source_parts
+            or (part is not None and part not in source_parts and None not in source_parts)
+        ):
             raise CoreError("topology: a module edge names no listed module")
         missing = (part, edge.target) not in modules
         if not cut_modules and local and not edge.target_file and missing:
@@ -322,11 +324,15 @@ def _read_topology(
         tuple(_layer_order(item) for item in lists["layers"]),
     )
     if any(module.part is not None for module in topology.modules):
-        if parts is None or any(module.part not in parts for module in topology.modules):
+        if parts is None or any(
+            module.part is not None and module.part not in parts for module in topology.modules
+        ):
             raise CoreError("topology: module part is missing or not a system part")
     all_edges = (*topology.edges, *topology.component_edges)
     if any(edge.part is not None for edge in all_edges):
-        if parts is None or any(edge.part not in parts for edge in all_edges):
+        if parts is None or any(
+            edge.part is not None and edge.part not in parts for edge in all_edges
+        ):
             raise CoreError("topology: edge part is missing or not a system part")
     identities = (
         ("components", Counter((None, item.id) for item in topology.components)),

@@ -179,6 +179,7 @@ pub(crate) fn evaluate(
     let trust = (run.trust)(run.namespace, engine.reply());
     let explorer_enabled = run.explorer && trust.gap.is_none();
     let tag = run.part_id.clone();
+    engine.set_part(tag.clone());
     let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
@@ -268,9 +269,14 @@ pub(crate) fn evaluate(
     let topology = run.topology.then(|| {
         let facts: Vec<_> = engine
             .reply()
+            .map(|reply| (tag.as_deref(), &reply.reply().facts))
             .into_iter()
-            .chain(engine.others().iter().map(|(reply, _)| reply))
-            .map(|reply| &reply.reply().facts)
+            .chain(
+                engine
+                    .others()
+                    .iter()
+                    .map(|(reply, _, part)| (part.as_deref(), &reply.reply().facts)),
+            )
             .collect();
         archkeel_report::project_topology(
             engine.models(),
@@ -336,7 +342,7 @@ pub(crate) fn evaluate(
         &parts.self_test.collect,
         tag.as_deref(),
     );
-    for ((id, snapshot), (reply, _)) in joined.ids.iter().zip(engine.others()) {
+    for ((id, snapshot), (reply, _, _)) in joined.ids.iter().zip(engine.others()) {
         let mut coverage = collection_frame::ScopedCoverage::of(reply, snapshot, Some(id));
         coverage.observe_records(reply, ruling.cited_facts());
         verification.coverage.push(coverage);

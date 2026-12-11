@@ -90,7 +90,7 @@ fn component_edge_budget_does_not_remove_declared_counts() {
     let model = crate::run_tests::model_of(&crate::run_tests::contract(&[]), &reply, true);
     let mut topology = super::project_topology(
         Ok(&model),
-        &[facts],
+        &[(None, facts)],
         &archkeel_eval::RunScope::Complete,
         &BTreeMap::new(),
         false,

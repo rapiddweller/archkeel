@@ -134,13 +134,29 @@ def test_system_edges_keep_identity_and_part(level: str) -> None:
     [
         [_edge("EDGE-1", 1) | {"part": "one"}, _edge("EDGE-1", 1) | {"part": "one"}],
         [_edge("EDGE-1", 1) | {"part": "other"}],
-        [_edge("EDGE-1", 1) | {"part": "one"}, _edge("EDGE-2", 1)],
         [_edge("EDGE-1", 1) | {"part": None}],
     ],
 )
 def test_system_refuses_forged_or_duplicate_edge_parts(edges: list[dict[str, object]]) -> None:
     with pytest.raises(CoreError):
         frame_topology(_system_frame(edges), {})
+
+
+def test_system_accepts_mixed_known_and_unknown_origin_without_guessing() -> None:
+    topology = frame_topology(
+        _system_frame(
+            [
+                _edge("EDGE-1", 1) | {"part": "one"},
+                _edge("EDGE-2", 2),
+            ]
+        ),
+        {},
+    )
+    assert topology is not None
+    assert [(edge.id, edge.part, edge.count) for edge in topology.component_edges] == [
+        ("EDGE-1", "one", 1),
+        ("EDGE-2", None, 2),
+    ]
 
 
 def test_single_part_frame_refuses_a_system_edge_part() -> None:
@@ -273,4 +289,36 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     modules[3]["name"] = "elsewhere"
     modules[4]["name"] = "elsewhere"
     with pytest.raises(CoreError, match="module edge names no listed module"):
+        frame_topology(frame, {})
+
+
+def test_system_reads_mixed_module_parts_without_inventing_edge_part() -> None:
+    frame = _system_frame([])
+    row = frame["topology"]
+    assert isinstance(row, dict)
+    row["modules"] = [
+        {
+            "name": "a",
+            "path": "a.py",
+            "part": "one",
+            "component": None,
+            "ownership": "unowned",
+            "language": "python",
+        },
+        {
+            "name": "b",
+            "path": "b.py",
+            "component": None,
+            "ownership": "unowned",
+            "language": "python",
+        },
+    ]
+    row["edges"] = [_edge("E", 1) | {"source": "a", "target": "b"}]
+    row["total"].update(modules=2, edges=1)
+    topology = frame_topology(frame, {})
+    assert topology is not None
+    assert [module.part for module in topology.modules] == ["one", None]
+    assert topology.edges[0].part is None
+    row["modules"][0]["part"] = "foreign"
+    with pytest.raises(CoreError, match="module part"):
         frame_topology(frame, {})

@@ -37,7 +37,8 @@ pub(crate) struct Engine {
     reply: Option<Ingested>,
     /// The other parts of a system run, each with its validated reply and its own settings. The model of the run
     /// joins them with the part above (`Graph::join`); a single scan has none.
-    others: Vec<(Ingested, Settings)>,
+    others: Vec<(Ingested, Settings, Option<String>)>,
+    part: Option<String>,
     /// Why a stored reply cannot supply evidence for this run.
     producer_hold: Option<Reason>,
     settings: Option<Settings>,
@@ -121,13 +122,18 @@ impl Engine {
     }
 
     /// Add a part to the system run: its reply and its settings. The model derives again.
-    pub(crate) fn add_part(&mut self, reply: Ingested, settings: Settings) {
-        self.others.push((reply, settings));
+    pub(crate) fn add_part(&mut self, reply: Ingested, settings: Settings, part: Option<String>) {
+        self.others.push((reply, settings, part));
+        self.derived = None;
+    }
+
+    pub(crate) fn set_part(&mut self, part: Option<String>) {
+        self.part = part;
         self.derived = None;
     }
 
     /// The replies and settings of the further parts of a system run, in the order that they were added.
-    pub(crate) fn others(&self) -> &[(Ingested, Settings)] {
+    pub(crate) fn others(&self) -> &[(Ingested, Settings, Option<String>)] {
         &self.others
     }
 
@@ -238,6 +244,7 @@ impl Engine {
             .unwrap_or_default();
         let (reply, settings) = (&self.reply, &self.settings);
         let others = &self.others;
+        let own_part = self.part.as_deref();
         let producer_hold = self.producer_hold.as_ref();
         let derivations = &mut self.derivations;
         let derived = self.derived.get_or_insert_with(|| {
@@ -249,7 +256,8 @@ impl Engine {
                 };
             }
             let inputs = (reply.as_ref(), settings.as_ref());
-            let (derived, joined) = derive_model(contract, (inputs, others), &needs, clock);
+            let (derived, joined) =
+                derive_model(contract, (inputs, others), own_part, &needs, clock);
             join_time = joined;
             derived
         });
@@ -316,7 +324,7 @@ impl Engine {
 /// The reply and the settings of the run, and the other parts of a system run.
 type Inputs<'a> = (
     (Option<&'a Ingested>, Option<&'a Settings>),
-    &'a [(Ingested, Settings)],
+    &'a [(Ingested, Settings, Option<String>)],
 );
 
 /// Derive the reply part, then the models when the run has a contract: one model for each
@@ -325,6 +333,7 @@ type Inputs<'a> = (
 fn derive_model(
     contract: Option<&Contract>,
     ((reply, settings), others): Inputs<'_>,
+    own_part: Option<&str>,
     needs: &Needs,
     clock: Option<&impl Fn() -> Duration>,
 ) -> (Derived, Duration) {
@@ -337,12 +346,22 @@ fn derive_model(
     };
     let graph = match (reply, settings) {
         (Some(reply), Some(settings)) => part(reply, settings).and_then(|own| {
+            let own = if let Some(id) = own_part {
+                own.with_part(id)
+            } else {
+                own
+            };
             if others.is_empty() {
                 return Ok(own);
             }
             let mut graphs = vec![own];
-            for (reply, settings) in others {
-                graphs.push(part(reply, settings)?);
+            for (reply, settings, id) in others {
+                let graph = part(reply, settings)?;
+                graphs.push(if let Some(id) = id {
+                    graph.with_part(id)
+                } else {
+                    graph
+                });
             }
             let joining = clock.map(|now| now());
             let joined = Graph::join(graphs);
@@ -388,14 +407,14 @@ fn derive_model(
 fn join_refusal_text<'a>(
     refusal: &JoinRefusal,
     first: (&'a Ingested, &'a Settings),
-    others: &'a [(Ingested, Settings)],
+    others: &'a [(Ingested, Settings, Option<String>)],
     part: &impl Fn(&Ingested, &Settings) -> Result<Graph, Reason>,
 ) -> String {
     // The part indices of the refusal are no name: say which parts hold the module.
     let JoinRefusal::DuplicateModule { module, .. } = refusal else {
         return format!("{refusal:?}");
     };
-    let parts = std::iter::once(first).chain(others.iter().map(|(r, s)| (r, s)));
+    let parts = std::iter::once(first).chain(others.iter().map(|(r, s, _)| (r, s)));
     let holders: Vec<String> = parts
         .filter(|(reply, settings)| {
             part(reply, settings)

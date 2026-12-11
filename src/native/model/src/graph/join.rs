@@ -102,20 +102,6 @@ fn names_and_builtins(groups: &[Graph]) -> (imports::Names, Vec<String>) {
     (named, builtins)
 }
 
-/// The profile of each module of a system of several profiles, by module name.
-fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, String> {
-    groups
-        .iter()
-        .flat_map(|group| {
-            let profile = group.settings.profile_name();
-            group
-                .modules
-                .iter()
-                .map(move |(_, module)| (module.name().to_owned(), profile.to_owned()))
-        })
-        .collect()
-}
-
 /// The macro bodies of the parts, as the topology reads them.
 fn macro_bodies_of(pairs: &[(String, String)]) -> Vec<MacroBody> {
     pairs
@@ -283,7 +269,11 @@ impl Graph {
         let (module_edges, package_edges) = edges::of_names(&module_names, &imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let module_profiles = module_profiles_of(&groups);
+        let module_profiles = super::profiles::module_profiles_of(&groups);
+        let module_parts = groups
+            .iter()
+            .flat_map(|group| group.module_parts.clone())
+            .collect();
         let facade_modules: HashSet<&str> = groups
             .iter()
             .filter(|group| group.observed().analysis().static_facade_reexports)
@@ -340,6 +330,7 @@ impl Graph {
             joined: true,
             lost_reach: groups.iter().any(|g| g.lost_reach),
             module_profiles,
+            module_parts,
             profile_graphs: groups,
         })
     }
@@ -401,6 +392,10 @@ impl Graph {
             crate::symbols::Symbols::join(tables)
         });
         let joined_platform_coverage = Self::joined_platform_coverage(&parts);
+        let module_parts = parts
+            .iter()
+            .flat_map(|part| part.module_parts.clone())
+            .collect();
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {
@@ -435,6 +430,7 @@ impl Graph {
             lost_reach,
             profile_graphs: Vec::new(),
             module_profiles: std::collections::BTreeMap::new(),
+            module_parts,
         })
     }
 }

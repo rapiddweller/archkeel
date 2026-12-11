@@ -39,7 +39,7 @@ fn runtime_of(a: Runtime, b: Runtime) -> Runtime {
 }
 
 /// A part of another profile with one module of its own.
-fn other_profile(profile: &str, module: &str) -> Graph {
+pub(crate) fn other_profile(profile: &str, module: &str) -> Graph {
     let mut part = first();
     part.settings = Settings::new(String::new(), profile.to_owned(), Vec::new());
     let rows: Vec<_> = part
