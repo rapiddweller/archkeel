@@ -92,12 +92,20 @@ def test_origin_evidence_uses_frame_ids_and_part(
         del locations["EVD-7"]
     origins = [
         {
-            "id": "SITE-same" if line <= 2 else f"SITE-{line}",
+            "id": "SITE-same",
             "part": "one",
             "provenance": "compiler",
-            "evidence_ids": [f"EVD-{line}"],
-        }
-        for line in range(1, 8)
+            "evidence_ids": ["EVD-1", "EVD-2"],
+        },
+        *[
+            {
+                "id": f"SITE-{line}",
+                "part": "one",
+                "provenance": "compiler",
+                "evidence_ids": [f"EVD-{line}"],
+            }
+            for line in range(3, 8)
+        ],
     ]
     topology = {
         "version": 1,

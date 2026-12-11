@@ -20,33 +20,39 @@ def _origin_locations(
         incomplete = True
         origin_rows = []
     origins: dict[tuple[str | None, str], Row] = {}
-    fact_parts: dict[str, set[str | None]] = {}
+    fact_counts: dict[str, int] = {}
     evidence_parts: dict[str, set[str | None]] = {}
     for origin in origin_rows:
         if not isinstance(origin, dict):
             continue
+        fact_id = origin.get("id")
+        if isinstance(fact_id, str) and fact_id.strip():
+            fact_counts[fact_id] = fact_counts.get(fact_id, 0) + 1
         part = origin.get("part")
         if part is not None and not isinstance(part, str):
             continue
-        fact_id = origin.get("id")
-        if isinstance(fact_id, str) and fact_id.strip():
-            fact_parts.setdefault(fact_id, set()).add(part)
         evidence_ids = origin.get("evidence_ids")
         if isinstance(evidence_ids, list):
             for evidence_id in evidence_ids:
                 if isinstance(evidence_id, str) and evidence_id.strip():
                     evidence_parts.setdefault(evidence_id, set()).add(part)
+    uncertain_evidence: set[str] = set()
+    for origin in origin_rows:
+        if not isinstance(origin, dict):
+            continue
+        fact_id = origin.get("id")
+        evidence_ids = origin.get("evidence_ids")
+        if (not isinstance(fact_id, str) or fact_counts.get(fact_id) != 1) and isinstance(
+            evidence_ids, list
+        ):
+            uncertain_evidence.update(id for id in evidence_ids if isinstance(id, str))
     for origin in origin_rows:
         if not isinstance(origin, dict):
             incomplete = True
             continue
         part = origin.get("part")
         fact_id = origin.get("id")
-        if (
-            not isinstance(fact_id, str)
-            or not fact_id.strip()
-            or len(fact_parts.get(fact_id, ())) != 1
-        ):
+        if not isinstance(fact_id, str) or not fact_id.strip() or fact_counts.get(fact_id) != 1:
             incomplete = True
             continue
         if (parts is None and part is not None) or (
@@ -68,7 +74,11 @@ def _origin_locations(
             incomplete = True
             continue
         for evidence_id in evidence_ids:
-            if not evidence_id.strip() or len(evidence_parts.get(evidence_id, ())) != 1:
+            if (
+                not evidence_id.strip()
+                or evidence_id in uncertain_evidence
+                or len(evidence_parts.get(evidence_id, ())) != 1
+            ):
                 incomplete = True
                 continue
             place = locations.get(evidence_id)
@@ -89,7 +99,10 @@ def _origin_locations(
         for item in refs
         if (
             not isinstance((evidence_id := item.get("evidence_id")), str)
-            or len(evidence_parts.get(evidence_id, ())) <= 1
+            or (
+                evidence_id not in uncertain_evidence
+                and len(evidence_parts.get(evidence_id, ())) <= 1
+            )
         )
         and (item.get("evidence_id"), item["reference"]) not in found
     ] + list(origins.values())
