@@ -327,6 +327,20 @@ export function VerificationPanel({
         </section>
         <section aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>
+          {head?.target_holds && !rule && !component && <details>
+            <summary>Unknown import targets · {rows.targetHolds?.length ?? 0} of {head.target_holds.total}</summary>
+            {head.target_holds.truncated && <p>The published topology omits additional imports.</p>}
+            <ol>{rows.targetHolds?.map((hold, index) => <li key={index}>
+              <strong>{hold.source}</strong> · {hold.part ?? "Part unknown"} · <code>{hold.fact_id}</code>
+              <p>Target UNKNOWN · {hold.evidence.length} of {hold.evidence_total} evidence records</p>
+              <ul>{hold.evidence.map((site, n) => <li key={n}><code>{site.id}</code>{site.part !== hold.part && ` · ${site.part ?? "Part unknown"}`}
+                {site.location?.reference && head.snapshot ? <Source snapshot={head.snapshot}
+                  reference={site.location.reference} path={site.location.path} line={site.location.line}
+                  label={`${site.location.path}:${site.location.line}`} />
+                  : <small> · {site.location && `${site.location.path}:${site.location.line} · `}source unavailable</small>}
+              </li>)}</ul>
+            </li>)}</ol>
+          </details>}
           <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule).map(row =>
             <li key={row.id} data-gap-id={row.id}>
               <details open={openGap === row.id} onToggle={event => {

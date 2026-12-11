@@ -97,7 +97,15 @@ export interface Verification {
 }
 
 // The reply of the shared query `verification`: one page of the rows, or `null` for a Discovery.
+export interface TargetHold {
+  fact_id: string; source: string; part: string | null;
+  evidence_total: number; evidence_truncated: boolean;
+  evidence: readonly { id: string; part: string | null;
+    location: { path: string; line: number; reference: string | null } | null }[];
+}
+
 export interface VerificationPage {
+  target_holds?: { items: readonly TargetHold[]; total: number; truncated: boolean };
   snapshot?: string;
   kind: SnapshotKind;
   verification: Verification | null;

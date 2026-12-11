@@ -477,11 +477,11 @@ def test_verification_projection_cache_key_includes_device_and_inode(
 
     cache = VerificationProjectionCache()
     with sqlite3.connect(first) as db1:
-        proj1, _ = cache.get_or_load(first, db1)
+        proj1, _, _ = cache.get_or_load(first, db1)
     assert proj1 == {"status": "PASS"}
 
     os.replace(second, first)
     assert first.stat().st_ino != st1.st_ino
     with sqlite3.connect(first) as db2:
-        proj2, _ = cache.get_or_load(first, db2)
+        proj2, _, _ = cache.get_or_load(first, db2)
     assert proj2 == {"status": "FAIL"}

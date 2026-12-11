@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, cast
 
+from .cli.core_topology import TargetHolds
 from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_finding import _cursor_scope, _parse_cursor, _with_source_references
 from .explorer_finding import _element as _element
@@ -32,34 +33,11 @@ from .explorer_verdict import (
     _stored,
     _untrusted,
 )
+from .explorer_verification_projection import _rows, _slots, read_target_holds, target_row
 
-# A list of the published result is paged. The names are read from the result, so a list that the
-# core adds is paged at once. Nested objects whose list member grows with the run are listed here.
-_NESTED = (("missing_packages", "packages"), ("access_conformance", "items"))
 _BIG_ROW = _ANSWER_BYTES // 4
 
-
-def _slots(published: Row) -> list[tuple[str, str | None]]:
-    """Every list of the result: `(name, None)`, or `(object, member)` for a nested list."""
-    found: list[tuple[str, str | None]] = [
-        (name, None) for name, value in published.items() if isinstance(value, list)
-    ]
-    found += [
-        (name, member)
-        for name, member in _NESTED
-        if isinstance(nested := published.get(name), dict) and isinstance(nested.get(member), list)
-    ]
-    return found
-
-
-def _rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:
-    name, member = slot
-    return cast(
-        "list[Any]", published[name] if member is None else cast("Row", published[name])[member]
-    )
-
-
-_Projection = tuple[dict[str, Any] | None, dict[str, Any] | None]
+_Projection = tuple[Row | None, Row | None, TargetHolds | None]
 
 
 def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
@@ -67,12 +45,13 @@ def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
     row = db.execute("SELECT document FROM frame").fetchone()
     document = json.loads(row[0]) if row is not None else {}
     if not isinstance(document, dict):
-        return None, None
+        return None, None, None
     published = document.get("verification")
     stated = document.get("rule_rationales")
     return (
         published if isinstance(published, dict) else None,
         stated if isinstance(stated, dict) else None,
+        read_target_holds(document),
     )
 
 
@@ -125,7 +104,7 @@ def _verification(
     `kind` is `current` only when the inputs of the snapshot match the tree now; any other
     snapshot is `historical`. A snapshot without the key (a Discovery) says `discovery`, no verdict.
     """
-    published, stated = (
+    published, stated, holds = (
         cache.get_or_load(path, db)
         if cache is not None and path is not None
         else _load_verification_projection(db)
@@ -140,7 +119,9 @@ def _verification(
         published = published | {
             "gaps": sorted(gaps, key=lambda gap: not _object(gap).get("locations"))
         }
-    slots = _slots(published)
+    slots: list[tuple[str, str | None] | None] = list(_slots(published))
+    if holds:
+        slots.append(None)
     # Older snapshots lack the evaluated contract revision and remain historical.
     revision = published.get("revision")
     named = revision.get("contract_revision") if isinstance(revision, dict) else None
@@ -148,7 +129,10 @@ def _verification(
     fresh = freshness["freshness"] == _Freshness.FRESH
     kind = "current" if fresh and identity_known else "historical"
 
-    def rows_of(slot: tuple[str, str | None], count: int) -> list[Any]:
+    def rows_of(slot: tuple[str, str | None] | None, count: int) -> list[Any]:
+        if slot is None:
+            assert holds is not None
+            return [target_row(db, hold) for hold in holds.items[start : start + count]]
         found = _rows(published, slot)[start : start + count]
         if slot == ("gaps", None):
             return [
@@ -168,6 +152,8 @@ def _verification(
     def answer(rows: int, size: int = 0) -> Row:
         """`rows` rows from `start`; with `size`, each big row at `start` is cut into parts."""
         page = dict(published)
+        topology = {}
+        names: set[str] = set()
         for slot in slots:
             found = rows_of(slot, rows)
             if size:
@@ -183,18 +169,29 @@ def _verification(
                     for row in found
                     if offset == 0 or len(json.dumps(row)) > _BIG_ROW
                 ]
+            if slot is None:
+                assert holds is not None
+                topology["target_holds"] = {
+                    "total": holds.total,
+                    "truncated": holds.truncated,
+                    "items": found,
+                }
+                continue
             name, member = slot
-            page[name] = found if member is None else page[name] | {member: found}
+            if member is None:
+                page[name] = found
+                names.update(
+                    row["rule"]
+                    for row in found
+                    if isinstance(row, dict) and isinstance(row.get("rule"), str)
+                )
+            else:
+                page[name] = _object(page[name]) | {member: found}
         rest = size and any(len(text) > offset + size for text in big)
         taken = start + (1 if size else rows)
-        more = any(len(_rows(published, slot)) > taken for slot in slots)
-        names = {
-            row["rule"]
-            for name, member in slots
-            if member is None
-            for row in page[name]
-            if isinstance(row, dict) and isinstance(row.get("rule"), str)
-        }
+        more = (holds is not None and len(holds.items) > taken) or any(
+            len(_rows(published, slot)) > taken for slot in slots if slot is not None
+        )
         return {
             "snapshot": snapshot,
             "kind": kind,
@@ -204,6 +201,7 @@ def _verification(
                 if isinstance(stated, dict) and rule in stated
             },
             "verification": page | {"kind": kind},
+            **topology,
             "identity_known": identity_known,
             "next_cursor": f"{start}:{offset + size}" if rest else str(taken) if more else None,
         } | freshness

@@ -202,3 +202,18 @@ test("gap source references align with their published locations, including unli
   assert.ok(!accepts({ locations: places, source_references: ["ref"] }));
   assert.ok(!accepts({ source_references: ["ref"] }));
 });
+
+
+test("target evidence is qualified by part and byte-paged independently of the verdict", () => {
+  const evidence = { id: "E", part: "one", location: { path: "a.py", line: 4, reference: "ref" } };
+  const hold = { fact_id: "I", part: "one", source: "app", evidence: [evidence], evidence_total: 1, evidence_truncated: false };
+  const answer = (item: unknown, cursor: string | null) => ({ ...page("current"),
+    target_holds: { total: 3, truncated: true, items: [item] }, next_cursor: cursor });
+  const text = JSON.stringify(hold);
+  const parts = [0, 20].map((offset, index) => answer({row_part: {offset, text: text.slice(offset, index ? undefined : 20)}}, index ? "1" : "0:20"));
+  const joined = joinRowParts(parts[0], [parts[1]]);
+  assert.deepEqual(joined, answer(hold, "1"));
+  assert.ok(isVerificationPage(joined));
+  assert.ok(!isVerificationPage(answer({ ...hold, part: "two" }, null)));
+  assert.ok(isVerificationPage(answer({ ...hold, evidence: [{...evidence, part: null, location: null}] }, null)));
+});

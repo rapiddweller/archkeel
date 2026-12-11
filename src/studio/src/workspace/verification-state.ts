@@ -54,6 +54,7 @@ export function useVerificationState(input: {
         if (!cursor) setVerificationHead(page);
         const more = page.verification;
         setVerificationRows(previous => ({
+          targetHolds: [...(cursor ? previous.targetHolds ?? [] : []), ...(page.target_holds?.items ?? [])],
           findings: [...(cursor ? previous.findings : []), ...(more?.findings ?? [])],
           gaps: [...(cursor ? previous.gaps : []), ...(more?.gaps ?? [])],
           unknown: [...(cursor ? previous.unknown : []), ...(more?.unknown ?? [])],

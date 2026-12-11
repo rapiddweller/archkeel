@@ -29,6 +29,10 @@ function locatedRow(row: Record<string, unknown>): boolean {
 export function isVerificationPage(value: unknown): value is VerificationPage {
   if (!isRecord(value)) return false;
   if (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) return false;
+  const holds = value.target_holds;
+  if (holds !== undefined && (!isRecord(holds) || !Array.isArray(holds.items) || !nonNegInt(holds.total) ||
+      typeof holds.truncated !== "boolean" || typeof holds.total !== "number" || holds.items.length > holds.total ||
+      !holds.items.every(isTargetHold))) return false;
   const { kind, verification, next_cursor: next, freshness } = value;
   if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
   if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;
@@ -42,6 +46,20 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
   if (value.action !== undefined && typeof value.action !== "string") return false;
   if (verification === null) return kind === "discovery";
   return kind !== "discovery" && isVerification(verification) && verification.kind === kind;
+}
+
+function isTargetHold(row: unknown): boolean {
+  if (!isRecord(row) || typeof row.fact_id !== "string" || !row.fact_id || typeof row.source !== "string" ||
+      !row.source || !nullableText(row.part) || !Array.isArray(row.evidence) ||
+      typeof row.evidence_total !== "number" || !nonNegInt(row.evidence_total) ||
+      row.evidence.length > row.evidence_total || row.evidence_truncated !== (row.evidence_total > row.evidence.length)) return false;
+  return row.evidence.every((site: unknown) => {
+    if (!isRecord(site) || typeof site.id !== "string" || !site.id || !nullableText(site.part)) return false;
+    const loc = site.location;
+    return loc === null || (typeof row.part === "string" && !!row.part && row.part === site.part &&
+      isRecord(loc) && typeof loc.path === "string" && !!loc.path && typeof loc.line === "number" &&
+      Number.isSafeInteger(loc.line) && loc.line > 0 && nullableText(loc.reference));
+  });
 }
 
 function isVerification(value: unknown): value is Verification {
@@ -76,10 +94,13 @@ function isVerification(value: unknown): value is Verification {
 // the next parts in the next answers. The texts of a list join to one row, which is read again as JSON.
 export function joinRowParts(first: unknown, later: readonly unknown[]): unknown {
   if (!isRecord(first) || !isRecord(first.verification)) return first;
-  const texts = new Map<string, string>();
+  const topology = Symbol("target_holds");
+  const texts = new Map<string | symbol, string>();
   const collect = (answer: unknown) => {
     if (!isRecord(answer) || !isRecord(answer.verification)) return;
-    for (const [name, list] of Object.entries(answer.verification)) {
+    const fields: [string | symbol, unknown][] = Object.entries(answer.verification);
+    if (isRecord(answer.target_holds)) fields.push([topology, answer.target_holds.items]);
+    for (const [name, list] of fields) {
       for (const row of Array.isArray(list) ? list : []) {
         if (isRecord(row) && isRecord(row.row_part) && typeof row.row_part.text === "string") {
           texts.set(name, (texts.get(name) ?? "") + row.row_part.text);
@@ -90,12 +111,18 @@ export function joinRowParts(first: unknown, later: readonly unknown[]): unknown
   [first, ...later].forEach(collect);
   if (texts.size === 0) return first;
   const verification: Record<string, unknown> = { ...first.verification };
+  function restore(name: string | symbol, list: unknown[]) {
+    return list.map(row => isRecord(row) && isRecord(row.row_part)
+      ? JSON.parse(texts.get(name) ?? "null") as unknown : row);
+  }
   for (const [name, list] of Object.entries(verification)) {
     if (Array.isArray(list)) {
-      verification[name] = list.map(row => isRecord(row) && isRecord(row.row_part)
-        ? JSON.parse(texts.get(name) ?? "null") as unknown : row);
+      verification[name] = restore(name, list);
     }
   }
   const last = later.length > 0 ? later[later.length - 1] : first;
-  return { ...first, verification, next_cursor: isRecord(last) ? last.next_cursor : null };
+  const targetHolds = first.target_holds;
+  const extra = isRecord(targetHolds) && Array.isArray(targetHolds.items)
+    ? { target_holds: { ...targetHolds, items: restore(topology, targetHolds.items) } } : {};
+  return { ...first, ...extra, verification, next_cursor: isRecord(last) ? last.next_cursor : null };
 }
