@@ -163,7 +163,9 @@ pub use violation::{
     Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
     Violation,
 };
-pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
+pub use window_approval::{
+    ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision, WindowReviews,
+};
 pub use window_effects::rule_window_kinds;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
@@ -176,7 +178,7 @@ pub(crate) fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
         model,
         hold,
         None,
-        &WindowApprovals::decide(model),
+        &WindowApprovals::decide(model, None),
         &proof::Scope::of(model),
     )
 }
@@ -214,6 +216,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         test_scope,
         uml,
         fixed,
+        window_reviews,
     } = request;
     let mut approvals = BTreeMap::new();
     let mut coverage = BTreeMap::new();
@@ -223,7 +226,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         .ok()
         .into_iter()
         .map(|(model, scope)| {
-            let decisions = WindowApprovals::decide(model);
+            let decisions = WindowApprovals::decide(model, window_reviews);
             let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
             coverage.insert(
                 model.serial(),

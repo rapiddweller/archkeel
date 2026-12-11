@@ -151,6 +151,7 @@ pub(crate) fn rule_with(
         test_scope: None,
         uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),
         fixed: named.fixed_runtime_load.as_ref(),
+        window_reviews: None,
     });
     let evaluated = archkeel_eval::decide_run(archkeel_eval::RunDecisionRequest {
         rows,

@@ -43,6 +43,11 @@ pub struct Scanned {
 }
 
 impl Scanned {
+    /// Read the operator-configured Git origin of the verified scan root.
+    pub fn git_origin(&self) -> Option<String> {
+        crate::git::origin(self.root.path())
+    }
+
     /// Read physical line counts in the selected paths of this repository.
     pub fn file_sizes(
         &self,

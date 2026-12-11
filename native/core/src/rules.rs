@@ -33,6 +33,7 @@ pub(crate) struct CoreInputs {
 /// Missing inputs for the base comparison and source coverage.
 #[derive(Default)]
 pub(crate) struct Holds {
+    pub(crate) window_reviews: Option<archkeel_eval::WindowReviews>,
     pub(crate) base: Option<String>,
     pub(crate) excluded_tests: Option<(Option<String>, String)>,
     pub(crate) allowance_paths: Vec<String>,
@@ -68,6 +69,7 @@ pub(crate) fn ruling(
         test_scope: test_scope.as_ref(),
         uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),
         fixed: inputs.fixed_runtime_load.as_ref(),
+        window_reviews: holds.window_reviews.as_ref(),
     });
     inputs.rules.extend(crate::hygiene::rule_allowances(
         &holds.allowance_paths,

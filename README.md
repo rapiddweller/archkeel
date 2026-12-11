@@ -66,14 +66,14 @@ Resolve an open window in one of two ways:
    The entry binds the site and approved content. It survives line shifts but becomes stale when the site changes.
 2. Change the code to turn the window into a door.
 
-An exact approval can close an eligible Python `eval` or `exec` site. An approved
-`window_patterns` entry can cover a finite set of eligible TypeScript platform global sites.
-Other pattern kinds remain open until a collector supplies their required typed evidence.
-An approval does not override a violation or waive a missing input.
-Each entry needs `authored_by`, `decided_by`, `approved_by`, a rationale and a premise ID.
-See [AD-1810](docs/architecture/decisions/ad-1810-independent-approval-closes-one-runtime-window.md)
-and [AD-1820](docs/architecture/decisions/ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
-for the fields and limits.
+A `window_patterns` entry covers one operation with a typed witness. The entry records its
+author and reviewer roles, the reviewer login, a rationale and a premise ID. In an owner-controlled
+checkout, set `ARCHKEEL_GITHUB_PR` to the PR number and sign in to the GitHub CLI. ArchKeel uses the
+checkout's GitHub `origin` and the exact clean PR head. The PR must satisfy a branch ruleset that
+requires an approving review. The eligible reviewer must approve that head and include one line
+`ArchKeel-Window: <entry_digest>` for each entry they approve. A bot, the PR author, a revoked review
+or an unverified reviewer cannot provide the decision. A scan without this review input keeps the
+window open. The approval never overrides a violation or missing evidence.
 Never hide a window to obtain PASS.
 
 ## Quick start

@@ -26,6 +26,7 @@ mod decode;
 mod dual_run;
 mod engine;
 mod gap_rows;
+mod github_window_reviews;
 mod hygiene;
 mod ingest;
 mod part;

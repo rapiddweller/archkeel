@@ -205,6 +205,7 @@ fn execution_pair_holds_coverage(
         test_scope: None,
         uml: None,
         fixed: Some(&FixedRuntimeLoadRule::Standalone),
+        window_reviews: None,
     });
     let named_checks = Default::default();
     let evaluated = crate::decide_run(crate::RunDecisionRequest {

@@ -173,6 +173,7 @@ fn eval_fixed(model: &Model) -> (Vec<crate::Outcome>, crate::Conformity) {
         test_scope: None,
         uml: None,
         fixed: Some(&fixed),
+        window_reviews: None,
     });
     let (_, fixed_out) = res.builtins.expect("builtins");
     (crate::evaluate(model, None), fixed_out.result.conformity())
