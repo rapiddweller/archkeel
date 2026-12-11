@@ -70,9 +70,9 @@ def locate_core(package: Path | None = None) -> Path:
         return bundled
     checkout = package.parent.parent
     in_checkout = package.parent.name == "src" and (checkout / "pyproject.toml").is_file()
-    if in_checkout and (checkout / "native" / "core" / "Cargo.toml").is_file():
+    if in_checkout and (checkout / "src" / "native" / "core" / "Cargo.toml").is_file():
         for profile in ("release", "debug"):
-            binary = checkout / "native" / "target" / profile / name
+            binary = checkout / "src" / "native" / "target" / profile / name
             if binary.is_file():
                 return binary
         raise CoreBinaryNotFound("the core binary is missing; run make core")

@@ -50,7 +50,7 @@ GOOD = "from app.lib.impl import decide\n\n\ndef run(a: int) -> bool:\n    retur
 
 @pytest.fixture(scope="module", autouse=True)
 def _core() -> None:
-    native = ROOT / "native" / "target"
+    native = ROOT / "src" / "native" / "target"
     if prebuilt_core(native / "release" / ("archkeel-core" + (".exe" * (os.name == "nt")))) is None:
         _build()
     check_build_tree(locate_core())

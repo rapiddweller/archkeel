@@ -50,7 +50,7 @@ def test_one_pinned_member_query_per_manifest(
     lines = trace.read_text().splitlines()
     queries = [line for line in lines if line.startswith("metadata ")]
     statuses = [int(line.split()[1]) for line in lines if line.startswith("metadata-status ")]
-    channel_file = Path(__file__).parents[1] / "native/rust-toolchain.toml"
+    channel_file = Path(__file__).parents[1] / "src/native/rust-toolchain.toml"
     pin = tomllib.loads(channel_file.read_text())["toolchain"]["channel"]
     assert len(queries) == (1 if manifest == "invalid" else 2), queries
     assert queries[0].startswith(f"metadata rustup run {pin} cargo metadata "), queries

@@ -17,7 +17,7 @@ from typing import Any
 import jsonschema
 import pytest
 
-SCHEMAS = Path(__file__).parents[1] / "native" / "facts" / "schema"
+SCHEMAS = Path(__file__).parents[1] / "src" / "native" / "facts" / "schema"
 
 SYMBOLS = {
     "name": "symbols",

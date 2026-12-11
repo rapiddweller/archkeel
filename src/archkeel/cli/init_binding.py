@@ -26,8 +26,8 @@ def _name(text: str) -> str:
 
 
 def _is_test(relative: Path) -> bool:
-    """`is_test_source` of the Python collector (`native/python/src/discover.rs`): a folder `test`,
-    `tests` or `__tests__` above the file, or a name `test_*.py` or `*_test.py`."""
+    """`is_test_source` of the Python collector (`src/native/python/src/discover.rs`):
+    a folder `test`, `tests` or `__tests__` above the file, or a name `test_*.py` or `*_test.py`."""
     name = relative.name
     named = (name.startswith("test_") and name.endswith(".py")) or name.endswith("_test.py")
     return named or any(part in {"test", "tests", "__tests__"} for part in relative.parts[:-1])

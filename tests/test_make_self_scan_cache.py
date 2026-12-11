@@ -32,7 +32,7 @@ GOOD: dict[str, Any] = {
     "details": {},
     "violations": {},
     "coverage": [{"part": "core"}],
-    "topology": {"total": {"modules": 1}, "modules": [{"path": "native/lib.rs"}]},
+    "topology": {"total": {"modules": 1}, "modules": [{"path": "src/native/lib.rs"}]},
     "self_test": {"collect": {"contract_files": {".archkeel.json": "0" * 64}}},
 }
 
@@ -64,7 +64,7 @@ def repo(tmp_path: Path) -> Path:
                     "snapshot": {"root": str(root)},
                     "inputs": [
                         {
-                            "path": "native/lib.rs",
+                            "path": "src/native/lib.rs",
                             "digest": "SCAN_DIGEST_VALUE",
                         }
                     ],
@@ -78,7 +78,7 @@ def repo(tmp_path: Path) -> Path:
         f'FAKE_UV="$0" exec "{sys.executable}" "{runner}" "$@";;\n'
         '  *archkeel\\ report*) echo scan >> "$SCAN_LOG"; for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
-        '[ -z "$MUTATE_INPUT" ] || printf changed > native/lib.rs; '
+        '[ -z "$MUTATE_INPUT" ] || printf changed > src/native/lib.rs; '
         f"printf '%s' '{scan}' > \"$out\"; "
         '[ -z "$MISMATCH_FRAME" ] || printf "{}" > "$out"; '
         'printf \'%s\' \'{"outcome":"\'"${RUN_OUTCOME:-verdict}"\'",'
@@ -94,10 +94,10 @@ def repo(tmp_path: Path) -> Path:
         (root / name).write_bytes((ROOT / name).read_bytes())
     for name, text in {
         ".gitignore": "__pycache__/\ntest-artifacts/\n",
-        "native/lib.rs": "// one\n",
-        "native/archkeel.toml": "[scan]\n",
+        "src/native/lib.rs": "// one\n",
+        "src/native/archkeel.toml": "[scan]\n",
         ".archkeel.json": '{"id": "archkeel"}',
-        "native/.archkeel.json": '{"id": "core"}',
+        "src/native/.archkeel.json": '{"id": "core"}',
     }.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
@@ -115,7 +115,7 @@ def make(
         **environment(),
         "SCAN_LOG": str(log),
         "SCAN_EXIT": str(scan_exit),
-        "CURRENT_DIGEST": hashlib.sha256((repo / "native/lib.rs").read_bytes()).hexdigest(),
+        "CURRENT_DIGEST": hashlib.sha256((repo / "src/native/lib.rs").read_bytes()).hexdigest(),
         **extra,
     }
     if cache is not None:
@@ -245,10 +245,10 @@ def test_a_nonverification_outcome_cannot_pass(repo: Path, mode: str, outcome: s
 
 def test_a_changed_input_or_a_damaged_entry_runs_the_scan(repo: Path) -> None:
     cache = saved(repo, GOOD)
-    (repo / "native/lib.rs").write_text("// two\n")
+    (repo / "src/native/lib.rs").write_text("// two\n")
     assert make(repo, cache).returncode == 0
     assert scans(repo) == 1
-    (repo / "native/lib.rs").write_text("// one\n")
+    (repo / "src/native/lib.rs").write_text("// one\n")
     (cache / "entry.json").write_text("{damaged")
     done = make(repo, cache)
     assert done.returncode == 0 and scans(repo) == 2, done.stdout + done.stderr

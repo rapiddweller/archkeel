@@ -85,9 +85,9 @@ def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside(tmp_p
     """The copy must hold files that a native Rust source includes from outside native/."""
     from frozen_native import live_files
 
-    source = tmp_path / "native/src/lib.rs"
+    source = tmp_path / "src/native/src/lib.rs"
     source.parent.mkdir(parents=True)
-    source.write_text('const DATA: &str = include_str!("../../schema/data.txt");\n')
+    source.write_text('const DATA: &str = include_str!("../../../schema/data.txt");\n')
     data = tmp_path / "schema/data.txt"
     data.parent.mkdir()
     data.write_text("data\n")

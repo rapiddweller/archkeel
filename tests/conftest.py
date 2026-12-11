@@ -79,7 +79,7 @@ def install_rust_toolchain(cargo: str) -> None:
     rustup installs a missing toolchain at the first `cargo` call. Two such calls at the same time
     fail to rename the same download, so a test that runs `cargo` without the lock calls this first.
     """
-    native = ROOT / "native"
+    native = ROOT / "src" / "native"
     ensure_target_dir(native)
     with FileLock(str(native / "target" / ".pytest-native-build.lock")):
         done = subprocess.run(
@@ -109,7 +109,7 @@ def build_native_copy(
         pytest.fail("CI must provide cargo for the native TypeScript collector tests.")
     if cargo is None:
         pytest.skip("cargo is not installed; install Rust to test changes in native/.")
-    native = ROOT / "native"
+    native = ROOT / "src" / "native"
     target = native / "target"
     command = [cargo, "build", "--manifest-path", str(native / "Cargo.toml"), "--locked"]
     if example is not None:

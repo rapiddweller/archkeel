@@ -17,7 +17,7 @@ from core_support import ensure_target_dir
 from filelock import FileLock
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "native"
+NATIVE = ROOT / "src" / "native"
 MODEL_BARRIERS = [NATIVE / "model/src" / f"{name}.rs" for name in ("ids", "model")]
 BARRIER_FILES = [*MODEL_BARRIERS, NATIVE / "report/src/lib.rs", NATIVE / "eval/src/lib.rs"]
 CRATES = ("archkeel-model", "archkeel-report", "archkeel-eval")

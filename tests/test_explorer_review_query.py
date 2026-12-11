@@ -40,7 +40,7 @@ def resolve_core_bin() -> Path:
     env_core = os.environ.get("ARCHKEEL_CORE_BIN")
     if env_core and Path(env_core).is_file():
         return Path(env_core)
-    candidate = ROOT / "native" / "target" / "release" / "archkeel-core"
+    candidate = ROOT / "src" / "native" / "target" / "release" / "archkeel-core"
     if candidate.is_file():
         return candidate
     pytest.skip("archkeel-core binary is not available")

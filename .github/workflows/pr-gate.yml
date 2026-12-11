@@ -46,10 +46,10 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: python3 tools/fetch_history.py "$PR_BASE"
 
-      # The hash is taken right after the checkout, before any build writes into native/.
+      # The hash is taken right after the checkout, before any build writes into src/native/.
       - name: Hash the native tree
         id: native
-        run: echo "hash=${{ hashFiles('native/**', '!native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "hash=${{ hashFiles('src/native/**', '!src/native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Install Node
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -74,21 +74,21 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --extra mcp
 
-      # AD-1047: the self-check reads native/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
+      # AD-1047: the self-check reads src/native/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
       - name: Install the pinned Rust toolchain
         run: make type-reach-setup
 
-      # AD-674: when native/ is the same as on a main run that saved its core, the PR downloads
-      # that core and builds nothing. When native/ changed, it restores the target directory of
+      # AD-674: when src/native/ is the same as on a main run that saved its core, the PR downloads
+      # that core and builds nothing. When src/native/ changed, it restores the target directory of
       # main and builds the core incrementally (this case takes longer).
       - name: Restore the core of main for this native tree
         id: core
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            native/target/CACHEDIR.TAG
-            native/target/release/archkeel-core
-            native/target/release/archkeel-core.tree
+            src/native/target/CACHEDIR.TAG
+            src/native/target/release/archkeel-core
+            src/native/target/release/archkeel-core.tree
           key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
       - name: Restore the Rust build cache of main
@@ -98,18 +98,18 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native/target
-          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-${{ github.sha }}
+            src/native/target
+          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
-            rust-gate-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
-            rust-gate-pr-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
+            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-
+            rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-
 
       # AD-2130: a new driver reuses Cargo dependency outputs and writes fresh workspace receipts.
       - name: Restore the compiler facts work of main
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/archkeel/rustc-facts
-          key: rustc-facts-main-${{ runner.os }}-deps-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml', 'tools/rustc-facts/Cargo.lock', 'tools/rustc-facts/rust-toolchain.toml') }}
+          key: rustc-facts-main-${{ runner.os }}-deps-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml', 'tools/rustc-facts/Cargo.lock', 'tools/rustc-facts/rust-toolchain.toml') }}
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-deps-
             rustc-facts-main-${{ runner.os }}-
@@ -196,17 +196,17 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native/target
-          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-${{ github.sha }}
+            src/native/target
+          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-${{ github.sha }}
 
       - name: Save the core for this native tree
         if: always() && steps.build.outcome == 'success' && steps.core.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            native/target/CACHEDIR.TAG
-            native/target/release/archkeel-core
-            native/target/release/archkeel-core.tree
+            src/native/target/CACHEDIR.TAG
+            src/native/target/release/archkeel-core
+            src/native/target/release/archkeel-core.tree
           key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
   area-checks:
@@ -240,7 +240,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 -- origin "$BASE"
-          changed="$(git diff --name-only "$BASE" HEAD -- native/ tools/rustc-facts/)"
+          changed="$(git diff --name-only "$BASE" HEAD -- src/native/ tools/rustc-facts/)"
           if [ -n "$changed" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
 
       # AD-1390, AD-2180: this job only reads the cache. The nightly Windows check on main saves it.
@@ -251,18 +251,18 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native/target
-          key: rust-windows-check-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+            src/native/target
+          key: rust-windows-check-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}
           restore-keys: |
             rust-windows-check-
 
       - name: Check Windows native tests
         if: steps.select.outputs.run == 'true'
-        working-directory: native
+        working-directory: src/native
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force ../test-artifacts/windows | Out-Null
-          cargo check --locked --tests 2>&1 | Tee-Object ../test-artifacts/windows/check.log
+          New-Item -ItemType Directory -Force ../../test-artifacts/windows | Out-Null
+          cargo check --locked --tests 2>&1 | Tee-Object ../../test-artifacts/windows/check.log
           exit $LASTEXITCODE
 
       - name: Upload Windows check log

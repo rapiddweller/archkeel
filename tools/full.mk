@@ -52,7 +52,7 @@ sdist: studio-ui-assets
 
 # The installed package with the release core of this checkout: the wheel of this host, then the
 # wheel that an installer builds from the sdist with the same prebuilt core (AD-436).
-SMOKE_CORE = $(abspath native/target/release/archkeel-core)
+SMOKE_CORE = $(abspath src/native/target/release/archkeel-core)
 smoke: core studio-ui-assets
 	rm -rf build/smoke
 	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) build --wheel --no-sources --out-dir build/smoke

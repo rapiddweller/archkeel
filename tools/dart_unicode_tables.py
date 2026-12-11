@@ -5,7 +5,7 @@
 
 The Python Dart collector uses `re` and `str` predicates whose Unicode data depends on the
 interpreter. The oracle is Python 3.11 with Unicode 14.0.0 (AD-369). This script asks that
-interpreter for each code point and writes `native/dart/src/unicode_tables.rs`:
+interpreter for each code point and writes `src/native/dart/src/unicode_tables.rs`:
 
 - `WORD`: `re.match(r"\\w", chr(c))` for a `str` pattern.
 - `SPACE`: `chr(c).isspace()`, which `re` `\\s`, `str.strip` and `str.split` use. The script
@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "native" / "dart" / "src" / "unicode_tables.rs"
+TARGET = ROOT / "src" / "native" / "dart" / "src" / "unicode_tables.rs"
 ORACLE = ((3, 11), "14.0.0")
 SURROGATES = range(0xD800, 0xE000)
 # The tables that the collector reads; the others only check a Rust predicate in a test.

@@ -42,7 +42,7 @@ _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
 # Git calls have no heartbeat: they keep one fixed limit.
 _GIT_TIMEOUT_SECONDS: Final = 1800
-# The fixed executable and the environment names of `native/collect/src/git.rs`, never `PATH`.
+# The fixed executable and the environment names of `src/native/collect/src/git.rs`, never `PATH`.
 _GIT: Final = "C:/Program Files/Git/cmd/git.exe" if sys.platform == "win32" else "/usr/bin/git"
 _GIT_ENVIRONMENT: Final = ("HOME", "USERPROFILE", "XDG_CONFIG_HOME", "SystemRoot", "SYSTEMROOT")
 _OID: Final = "# branch.oid "

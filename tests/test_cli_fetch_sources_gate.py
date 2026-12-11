@@ -25,8 +25,8 @@ ROOT = Path(__file__).parents[1]
 
 def test_a_change_that_can_alter_a_real_project_fetches_its_source() -> None:
     for path in (
-        "native/python/src/survey/hazards_comprehension.rs",
-        "native/dart/src/lib.rs",
+        "src/native/python/src/survey/hazards_comprehension.rs",
+        "src/native/dart/src/lib.rs",
         "tools/rustc-facts/src/main.rs",
         "fixtures/matrix.json",
         "fixtures/N-fastapi-realworld/SOURCE.json",
@@ -45,7 +45,7 @@ def test_other_changes_stay_offline() -> None:
 def test_the_selector_prints_the_decision(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for paths, expected in ((["native/core/src/main.rs"], "fetch"), (["docs/a.md"], "skip")):
+    for paths, expected in ((["src/native/core/src/main.rs"], "fetch"), (["docs/a.md"], "skip")):
         monkeypatch.setattr(select_areas, "changed", lambda base, paths=paths: paths)
         assert select_areas.main(["--fetch", "base"]) == 0
         assert capsys.readouterr().out == f"{expected}\n"
