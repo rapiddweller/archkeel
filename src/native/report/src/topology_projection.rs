@@ -31,7 +31,7 @@ const MAX_LAYER_ORDERS: usize = 4_096;
 /// Project the observed and declared topology within the publication budgets.
 pub fn project_topology(
     model: Result<&Model, Reason>,
-    facts: &[&Facts],
+    facts: &[(Option<&str>, &Facts)],
     scope: &RunScope,
     links: &BTreeMap<String, BTreeSet<String>>,
     explorer: bool,
@@ -52,11 +52,12 @@ pub fn project_topology(
     let mut layers = Vec::new();
     match (model, facts.is_empty()) {
         (Ok(model), false) => {
-            let relationships = model.observed_component_relationships(facts);
+            let collected: Vec<&Facts> = facts.iter().map(|(_, facts)| *facts).collect();
+            let relationships = model.observed_component_relationships(&collected);
             components = component_rows(model);
             modules = module_rows(model);
             (edges, component_edges) =
-                edge_rows(model, facts, links, &modules, &relationships, explorer);
+                edge_rows(model, &collected, links, &modules, &relationships, explorer);
             requires = declared::requires(
                 declared::pairs(model),
                 &model.observed_component_relationship_counts(&relationships),
@@ -166,7 +167,10 @@ fn module_rows(model: &Model) -> Vec<Module> {
             Module {
                 fact_id: module.fact_id().to_owned(),
                 evidence_id: module.evidence().to_owned(),
-                part: None,
+                part: model
+                    .graph()
+                    .part_of_module(module.name())
+                    .map(str::to_owned),
                 name: module.name().to_owned(),
                 path: module.file().to_owned(),
                 component,

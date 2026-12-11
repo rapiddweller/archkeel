@@ -74,8 +74,8 @@ pub(super) fn join_parts(
             part: other.id.clone(),
             collect: other.collect,
         });
+        engine.add_part(other.reply, settings, Some(other.id.clone()));
         joined.ids.push((other.id, other.snapshot));
-        engine.add_part(other.reply, settings);
     }
     Ok(joined)
 }

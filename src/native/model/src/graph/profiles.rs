@@ -6,12 +6,16 @@
 //! authorities that a join of several parts loses (AD-3432). A rule reads the graph of the profiles of the modules
 //! that it ranges over (`evidence_under`), never the union, which holds only the topology.
 
+use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
+use archkeel_store::Ingested;
 
 use super::{DoorInventory, Graph};
 use crate::constructs::Constructs;
 use crate::imports::Import;
 use crate::ownership::in_scope;
+use crate::reason::Reason;
+use crate::settings::Settings;
 
 /// An authority that exists only for the part that produced it: a joined graph does not have it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,4 +208,36 @@ impl Graph {
             .into_iter()
             .filter_map(|graph| graph.written_doors.as_ref())
     }
+}
+
+/// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
+pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, Reason> {
+    let facts = &reply.reply().facts;
+    let pinned = archkeel_store::standard_library(&facts.validation.standard_library);
+    settings
+        .check(facts.profile.as_str(), &pinned)
+        .map_err(Reason::Refused)?;
+    settings
+        .bind_roots(&facts.source.scope)
+        .map_err(Reason::Refused)?;
+    for file in &facts.files {
+        settings
+            .admits(file.module.as_str(), file.package.as_str())
+            .map_err(Reason::Refused)?;
+    }
+    Ok(facts)
+}
+
+/// The profile of each module of a system of several profiles, by module name.
+pub(super) fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, String> {
+    groups
+        .iter()
+        .flat_map(|group| {
+            let profile = group.settings.profile_name();
+            group
+                .modules
+                .iter()
+                .map(move |(_, module)| (module.name().to_owned(), profile.to_owned()))
+        })
+        .collect()
 }

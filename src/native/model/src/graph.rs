@@ -31,6 +31,7 @@ use crate::topology::{self, Measure};
 
 pub(crate) mod join;
 pub(crate) mod pair_cycles;
+mod part;
 mod profiles;
 mod written;
 
@@ -81,6 +82,7 @@ pub struct Graph {
     profile_graphs: Vec<Graph>,
     /// The profile of each module of a system of several profiles.
     module_profiles: std::collections::BTreeMap<String, String>,
+    module_parts: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl Graph {
@@ -92,7 +94,7 @@ impl Graph {
         needs: &Needs,
         reach: TrojanHorses,
     ) -> Result<Graph, Reason> {
-        let facts = admitted(reply, &settings)?;
+        let facts = profiles::admitted(reply, &settings)?;
         let mut graph = Self::from_facts(
             facts,
             reply.analysis_capabilities(),
@@ -225,6 +227,7 @@ impl Graph {
             lost_reach: false,
             profile_graphs: Vec::new(),
             module_profiles: std::collections::BTreeMap::new(),
+            module_parts: std::collections::BTreeMap::new(),
         })
     }
 
@@ -467,24 +470,6 @@ fn import_inputs(
     };
     split.names.declared = crate::published_items::declared(facts);
     (split, ranges)
-}
-
-/// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
-fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, Reason> {
-    let facts = &reply.reply().facts;
-    let pinned = archkeel_store::standard_library(&facts.validation.standard_library);
-    settings
-        .check(facts.profile.as_str(), &pinned)
-        .map_err(Reason::Refused)?;
-    settings
-        .bind_roots(&facts.source.scope)
-        .map_err(Reason::Refused)?;
-    for file in &facts.files {
-        settings
-            .admits(file.module.as_str(), file.package.as_str())
-            .map_err(Reason::Refused)?;
-    }
-    Ok(facts)
 }
 
 fn add_reexport_facades<'a>(
