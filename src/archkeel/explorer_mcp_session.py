@@ -209,7 +209,16 @@ def _rescan_call(
 
         previous, new_path = active.run_rescan()
         _, _, cache = active.current()
-        return _rescan_summary(previous, new_path, root, fingerprint, cache)
+        try:
+            return _rescan_summary(previous, new_path, root, fingerprint, cache)
+        except (CoreError, OSError, ValueError, sqlite3.Error) as error:
+            return {
+                "outcome": "failed",
+                "snapshot": new_path.stem,
+                "previous_snapshot": previous.stem,
+                "authorized": False,
+                "message": f"Snapshot published, but its summary is unavailable: {error}",
+            }
     except TargetRefused as error:
         return {
             "outcome": "refused",
