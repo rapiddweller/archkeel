@@ -141,7 +141,10 @@ def _field_sources(
         or owner.get("kind") != "observed"
     ):
         return body
-    matches = [file for file in files if file.get("id") == owner.get("id")]
+    file_id = owner.get("id")
+    if not isinstance(file_id, str) or not file_id.strip():
+        return body
+    matches = [file for file in files if file.get("id") == file_id]
     if len(matches) != 1 or matches[0].get("module") != body.get("module"):
         return body
     path = matches[0].get("path")

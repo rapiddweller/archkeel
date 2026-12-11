@@ -159,3 +159,27 @@ def test_invalid_field_line_never_creates_source_link(line: object) -> None:
     del locations["field"]["line"]
     result = _field_sources(body, files, locations, Counter({"F": 1}), lambda p, n: f"{p}:{n}")
     assert "declaration_evidence" not in result["attributes"][0]
+
+
+@pytest.mark.parametrize("file_id", [None, "", "  "])
+def test_missing_or_empty_file_identity_never_creates_source_link(file_id: object) -> None:
+    from collections import Counter
+
+    from archkeel.explorer_elements import _field_sources
+
+    body = {
+        "module": "m",
+        "module_file": {"kind": "observed", "id": file_id},
+        "evidence_ids": ["class"],
+        "attributes": [{"definition_id": "F", "name": "x", "evidence_ids": ["field"]}],
+    }
+    files = [{"id": file_id, "module": "m", "path": "m.py"}]
+    locations = {"class": {"path": "m.py", "line": 1}, "field": {"path": "m.py", "line": 2}}
+    assert (
+        _field_sources(body, files, locations, Counter({"F": 1}), lambda p, n: f"{p}:{n}") == body
+    )
+    del body["module_file"]["id"]
+    del files[0]["id"]
+    assert (
+        _field_sources(body, files, locations, Counter({"F": 1}), lambda p, n: f"{p}:{n}") == body
+    )
