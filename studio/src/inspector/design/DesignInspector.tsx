@@ -3,8 +3,8 @@ import { useState, type ReactNode } from "react";
 import type { DesignInspectorProps, DesignReviewContext, DesignScope } from "../../design-model/contracts.js";
 import type { ArtifactKind } from "../../model/studio-model.js";
 import { ComponentPanel, DependencyPanel, InterfacePanel, ScopePanel } from "./Panels.js";
-import { Muted } from "./parts.js";
-import { panelHead, resolveSelection } from "./view-model.js";
+import { InterfaceRows, Muted } from "./parts.js";
+import { itemName, panelHead, providedInterfaces, resolveSelection } from "./view-model.js";
 import type { Selection } from "./view-model.js";
 
 export { ContractJsonView } from "./ContractJson.js";
@@ -54,16 +54,34 @@ export function ExploreInterfaces({ scope, unavailable, operationEvidence, onClo
   operationEvidence(provider: string, interfaceName: string, operation: string): ReactNode;
 }) {
   const [selected, setSelected] = useState<{ owner: string; id: string } | null>(null);
-  return <section aria-label="Declared interfaces">
+  const selectedInterface = selected && selected.owner === scope?.owner.id ? selected.id : null;
+  const choose = (id: string | null) => setSelected(scope && id ? { owner: scope.owner.id, id } : null);
+  const groups = scope && scope.members.length ? [scope.owner, ...scope.members]
+    .map(provider => ({ provider, rows: providedInterfaces(scope, provider.id) }))
+    .filter(group => group.rows.length) : [];
+  return <section className="di-explore-interfaces" aria-label="Declared interfaces">
     <button type="button" onClick={onClose}>Back to Inspector</button>
     {scope ? <>
       <p>Declarations from the evaluated contract. Interfaces are not individually verified.</p>
-      <p>Select an operation to request its implementation evidence.</p>
-      <DesignInspector scope={scope} selectedId={scope.owner.id}
-        selectedInterfaceId={selected?.owner === scope.owner.id ? selected.id : null} selectedDependency={null}
-        operationEvidence={operationEvidence}
-        onSelectInterface={id => setSelected(id ? { owner: scope.owner.id, id } : null)}
-        onSelect={id => { onSelect(id); setSelected(null); }} />
+      {scope.members.length > 0 && !selectedInterface ? <>
+        <h2>Interfaces in {itemName(scope.owner)}</h2>
+        {(scope.interfaces.state === "partial" || scope.interfaces.state === "unknown") &&
+          <p role="status">{scope.interfaces.reason}</p>}
+        {groups.length === 0 && (scope.interfaces.state === "empty" || scope.interfaces.state === "complete") &&
+          <p>No interfaces published for this component or its direct children.</p>}
+        {groups.map(({ provider, rows }) => <section key={provider.id} className="di-provider" aria-label={itemName(provider)}>
+          <h3>{itemName(provider)}</h3>
+          <InterfaceRows rows={rows} onSelectInterface={choose} />
+        </section>)}
+      </> : <>
+        {selectedInterface && scope.members.length > 0 &&
+          <button type="button" onClick={() => choose(null)}>Back to interfaces in {itemName(scope.owner)}</button>}
+        <DesignInspector scope={scope} selectedId={scope.owner.id}
+          selectedInterfaceId={selectedInterface} selectedDependency={null}
+          operationEvidence={operationEvidence}
+          onSelectInterface={choose}
+          onSelect={id => { onSelect(id); setSelected(null); }} />
+      </>}
     </> : <p role="status">{unavailable}</p>}
   </section>;
 }

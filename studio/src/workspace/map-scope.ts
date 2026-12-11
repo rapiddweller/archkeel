@@ -1,6 +1,8 @@
+import { useState } from "react";
+import type { FacetId, NeighborFocus } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
-import { mapScope } from "./workspace-state.js";
+import { facets, mapScope } from "./workspace-state.js";
 
 export async function loadMapScope(current: StudioItem, active: () => boolean, tree = false): Promise<MapResponse | null> {
   const view = mapScope(current, tree);
@@ -34,4 +36,21 @@ export async function loadMapScope(current: StudioItem, active: () => boolean, t
     throw new Error("The map repeats a record.");
   }
   return { ...scope, next_cursor: null, scope_complete: true };
+}
+
+export function useNeighborFocus(
+  initial: NeighborFocus, response: MapResponse | null, facet: FacetId, selected: StudioItem | null, inspectingEdge: boolean,
+) {
+  const [direction, setDirection] = useState(initial);
+  const [previous, setPrevious] = useState<StudioItem | null>(null);
+  const item = selected ?? (inspectingEdge ? previous : null);
+  if (item !== previous) setPrevious(item);
+  const anchor = response && item && [response.items, response.groups, response.stubs]
+    .some(items => items.some(entry => entry.id === item.id)) ? item : null;
+  const kinds = facets.find(entry => entry.id === facet)?.kinds ?? [];
+  const refusal = !anchor ? "Select a card to filter its relationships."
+    : !response?.edges.some(edge => edge.drawn && edge.target !== null && kinds.includes(edge.kind))
+    ? "No drawn relationships in this facet." : null;
+  const neighborFocus: NeighborFocus = refusal ? "all" : direction;
+  return { neighborAnchor: anchor, neighborFocus, neighborRefusal: refusal, setNeighborFocus: setDirection };
 }

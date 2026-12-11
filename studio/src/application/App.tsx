@@ -420,7 +420,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
-              neighborFocus={workspace.neighborFocus} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
+              neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
               onSelect={item => { setExploreInterfaces(false); workspace.select(item); setShowInspector(true); }} onOpen={open}
               onSelectEdge={edge => { setExploreInterfaces(false); workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { setExploreInterfaces(false); workspace.selectBundle(next); setShowInspector(true); }}

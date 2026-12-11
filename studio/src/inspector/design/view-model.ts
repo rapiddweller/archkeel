@@ -210,7 +210,7 @@ export function interfaceModel(scope: DesignScope, declared: DesignInterface): I
   };
 }
 
-function providedInterfaces(scope: DesignScope, id: string): readonly InterfaceRef[] {
+export function providedInterfaces(scope: DesignScope, id: string): readonly InterfaceRef[] {
   return interfacesOf(scope)
     .filter(declared => declared.providerId === id)
     .map(declared => ({ id: declared.id, name: declared.name, operationCount: declared.operations.length, used: [] }));

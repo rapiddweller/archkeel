@@ -37,6 +37,19 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             )
             engine = '[data-id="component:engine"]'
             page.wait(f"document.querySelector({json.dumps(engine)}) !== null", timeout=30)
+            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.wait("document.querySelector('.di-provider [type=button]') !== null", timeout=30)
+            provider = json.dumps('.di-provider[aria-label="engine"]')
+            page.evaluate(
+                f"[...document.querySelector({provider}).querySelectorAll('button')]"
+                ".find(b => b.textContent.trim() === 'jobs').click()"
+            )
+            page.wait("document.querySelector('#selection-details').innerText.includes('submit')")
+            page.evaluate(
+                "[...document.querySelectorAll('#selection-details button')]"
+                ".find(b => b.textContent.startsWith('Back to interfaces in')).click()"
+            )
+            page.wait(f"document.querySelector({provider}) !== null")
             page.evaluate(f"document.querySelector({json.dumps(engine)}).click()")
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             page.wait(

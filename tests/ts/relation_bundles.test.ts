@@ -31,7 +31,7 @@ test("empty facets count only their own boundary relations", () => {
   const boundary = { ...edge("i", "import"), scope_class: "boundary" as const, count: 7 };
   const page = { parent: parent.id, items: [item("component:b")], edges: [boundary],
     scope_chain: [root, parent], scope_complete: true };
-  assert.equal(emptyFacetInfo("interfaces", page, true, 0, 0)?.detail, "no declared inter-part interfaces in this scope");
+  assert.equal(emptyFacetInfo("interfaces", page, true, 0, 0)?.detail, "no inter-part interface relationships published in this scope");
   assert.equal(emptyFacetInfo("declared", page, true, 0, 0)?.reason, "no local edges");
   for (const [facet, kind, expected] of [
     ["interfaces", "interface", "7 boundary interface edge(s) cross this scope"],
@@ -45,6 +45,14 @@ test("empty facets count only their own boundary relations", () => {
   assert.equal(emptyFacetInfo("interfaces", { ...page, scope_complete: false }, true, 0, 0)?.reason, "evidence missing or truncated");
 });
 
+
+test("incomplete coverage preserves known within-card calls and untargeted sites", () => {
+  const local = { ...edge("within", "call"), target: "component:a", count: 6, drawn: false };
+  const page = { parent: "system", items: [], edges: [local], scope_chain: [], scope_complete: false };
+  const result = emptyFacetInfo("calls", page, true, 10, 2);
+  assert.equal(result?.reason, "evidence missing or truncated");
+  assert.match(result?.detail ?? "", /6 sites within one card/);
+});
 
 test("a collector-resolved call without a linked definition explains why it is not drawn", () => {
   const unlinked: MapEdge = { ...edge("call", "call"), target: null, scope_class: "untargeted", drawn: false };

@@ -236,11 +236,7 @@ export function MapDiagram(props: PageProps) {
     bundleRelations(entries, response, drawn, collapsed), [collapsed, drawn, entries, response]);
   const page = useMemo(() => ({ ...(layers ? layerPage(response, layers) : response), stubs }), [layers, response, stubs]);
   const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
-  const [focusId, setFocusId] = useState<string | null>(props.selectedId);
-  useEffect(() => {
-    if (props.selectedId) setFocusId(props.selectedId);
-    else if (!props.edge && !props.bundle) setFocusId(null);
-  }, [props.selectedId, props.edge, props.bundle]);
+  const focusId = props.neighborAnchor?.id ?? null;
   const activeFocusId = focusMode === "all" ? null : focusId;
   const focused = useMemo(() => focusMap(page, lines, internal, focusMode, activeFocusId),
     [activeFocusId, focusMode, internal, lines, page]);
@@ -250,15 +246,16 @@ export function MapDiagram(props: PageProps) {
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = page.groups.length > 1 && (facet === "structure" || layers || lines.length > denseRelationLimit);
-  const facetLabel = facets.find(entry => entry.id === facet)?.label ?? facet;
+  const activeFacet = facets.find(entry => entry.id === facet);
+  const facetLabel = activeFacet?.label ?? facet;
   const underlyingSites = drawn.reduce((total, edge) => total + (edge.count ?? 1), 0);
-  const unresolvedSites = response.edges.reduce((total, edge) => (
-    edge.target === null || edge.resolution === "unresolved" || edge.resolution === "unknown"
+  const untargetedSites = response.edges.reduce((total, edge) => (
+    edge.target === null && activeFacet?.kinds.includes(edge.kind)
       ? total + (edge.count ?? 1)
       : total
   ), 0);
   const emptyInfo = drawn.length === 0
-    ? emptyFacetInfo(facet, response, props.hasScan, unresolvedSites, notDrawn.publisher)
+    ? emptyFacetInfo(facet, response, props.hasScan, untargetedSites, notDrawn.publisher)
     : null;
   const zeroHint = drawn.length > 0 ? null
     : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})`
@@ -286,7 +283,7 @@ export function MapDiagram(props: PageProps) {
         {focusMode !== "all" && internalCount > 0 && ` · ${shownInternal.toLocaleString()} visible internal bundles · ${(internalCount - shownInternal).toLocaleString()} hidden`}
         {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}
-        {unresolvedSites > 0 && ` · ${unresolvedSites.toLocaleString()} unresolved sites`}
+        {untargetedSites > 0 && ` · ${untargetedSites.toLocaleString()} sites without a linked target`}
         {truncatedScope && " · truncated"}
       </span>}
       {emptyInfo?.actionTarget && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"

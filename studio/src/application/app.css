@@ -55,6 +55,8 @@
   gap: 4px;
 }
 .studio-mode { margin-inline-start: 12px; }
+#neighbor-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+#neighbor-focus small { color: var(--studio-muted); }
 .studio-mode button { padding: 7px 15px; }
 .studio-mode-option { position: relative; }
 .studio-mode-option:focus-visible { outline: 2px solid var(--focus); border-radius: 7px; }
@@ -429,6 +431,13 @@
   }
   .studio-left { inset-inline-start: 0; }
   .studio-right { inset-inline-end: 0; }
+  .studio-right:has(.di-explore-interfaces) {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    height: min(72dvh, 640px);
+    border-top: 1px solid var(--studio-line);
+  }
   .studio-mobile-hidden { display: none; }
   .studio-mobile-toggle { display: inline-block; }
   .studio-status-hint { margin-inline-start: 0; }

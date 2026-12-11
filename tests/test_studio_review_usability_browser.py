@@ -431,6 +431,9 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         selected = "document.querySelector('[data-id=\"component:flat-3\"].selected')"
         page.evaluate("document.querySelector('[data-facet=imports]').click()")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 4", timeout=15)
+        page.evaluate("document.querySelector('[data-neighbor-focus=out]').click()")
+        assert page.evaluate("document.querySelector('[data-neighbor-focus=out]').disabled")
+        assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 4
         card = page.evaluate(card_box)
         original_card = page.evaluate(card_pos)
         _drag_mouse(page, card["x"], card["y"], card["x"] + 45, card["y"] + 35)

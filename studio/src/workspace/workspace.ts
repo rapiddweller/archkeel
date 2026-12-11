@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
+import type { FacetId, Workspace } from "./contracts.js";
 import { fetchSearch } from "../api/studio-api.js";
 import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import {
@@ -13,7 +13,7 @@ export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey
 export { useExploreInterfaceScope } from "./design-data.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
-import { loadMapScope } from "./map-scope.js";
+import { loadMapScope, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
   relationshipContextFromBundle, relationshipContextFromEdge,
@@ -48,7 +48,6 @@ export function useWorkspace(
     return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
   });
   const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? null);
-  const [neighborFocus, setNeighborFocus] = useState<NeighborFocus>(() => persisted.neighborFocus ?? "all");
   const [mode, setMode] = useState(() => {
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
@@ -209,6 +208,7 @@ export function useWorkspace(
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
   const activeFacet = response ? visibleFacet(response, kind, chosenFacet) : "structure";
+  const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", response, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
     active, snapshotId, artifactVersion, contractRevision: revision ?? null,
     relationshipContext, selection, scope, neighborFocus, contracts: design.scope?.contracts,
@@ -311,7 +311,7 @@ export function useWorkspace(
 
   return {
     artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response, status, error,
-    selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, review, entity, design, positions,
+    selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
