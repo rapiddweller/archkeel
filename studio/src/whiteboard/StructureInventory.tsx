@@ -24,8 +24,8 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect }: P
   const owner = response.scope_chain.at(-1);
   const labels = moduleLabels(response.items);
   const sections = [
-    { title: "Packages", items: response.items.filter(item => item.kind === "directory") },
-    { title: "File groups", items: response.items.filter(item => item.kind === "file_group") },
+    { title: "Directories", items: response.items.filter(item => item.kind === "directory") },
+    { title: "Inventory ranges", items: response.items.filter(item => item.kind === "file_group") },
     { title: "Modules", items: response.items.filter(item => item.kind === "module") },
   ];
   function row(item: StudioItem) {
@@ -41,7 +41,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect }: P
         {relativePath && relativePath !== name && <small>{relativePath}</small>}
       </button>
       {canOpen && <button type="button" className="ak-inventory-open"
-        aria-label={item.kind === "directory" ? `Expand package ${name}` : `Open ${name}`}
+        aria-label={item.kind === "directory" ? `Open directory ${name}` : `Open ${name}`}
         onClick={() => onOpen(item)}>Open <span aria-hidden="true">›</span></button>}
     </li>;
   }

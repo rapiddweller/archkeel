@@ -88,6 +88,8 @@ assert.equal(cardKind({ ...a, languages: ["rust"] }, true), "Package group · ru
 assert.equal(cardKind({ ...a, languages: ["rust"], language_unknown: true }, true),
   "Package group · rust, language unknown");
 assert.equal(cardKind(a, false), "«component»");
+assert.equal(cardKind({ ...a, kind: "directory", language: "rust" }, false), "Directory · rust");
+assert.equal(cardKind({ ...a, kind: "file_group" }, false), "Inventory range");
 const modules = [
   { id: "m", name: "native.lib", kind: "module" },
   { id: "n", name: "native.lib.types.node", kind: "module" },

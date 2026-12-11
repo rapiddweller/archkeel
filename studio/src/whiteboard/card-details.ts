@@ -36,10 +36,12 @@ export function isOperation(item: StudioItem) {
 }
 
 export function cardKind(item: StudioItem, observed: boolean) {
+  if (item.kind === "file_group") return "Inventory range";
   if (item.kind !== "directory" && !(observed && item.kind === "component")) return `«${item.kind}»`;
   const languages = item.languages?.length ? item.languages : item.language ? [item.language] : [];
   const known = !item.language_unknown && languages.length > 0;
-  return `Package group · ${known ? languages.join(", ") : [...languages, "language unknown"].join(", ")}`;
+  const kind = item.kind === "directory" ? "Directory" : "Package group";
+  return `${kind} · ${known ? languages.join(", ") : [...languages, "language unknown"].join(", ")}`;
 }
 
 export function itemName(item: StudioItem) {

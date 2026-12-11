@@ -56,7 +56,7 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
   const onKeyDown = useItemKeys(item);
   const details = cardDetails(item, observed);
   const name = itemName(item);
-  const expandablePackage = !outside && (item.collapsed === true || item.kind === "directory" || item.kind === "file_group");
+  const expandable = !outside && (item.collapsed === true || item.kind === "directory" || item.kind === "file_group");
   const compartmentTitle = item.kind === "component"
     ? (observed
       ? "Observed public symbols read from source (not a declared contract API)"
@@ -73,14 +73,14 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
         {details.join(" · ")}
       </span>}
     </button>
-    {expandablePackage && <button type="button" className="ak-wb-expand nodrag nopan"
-      aria-label={`Expand package ${name}`}
+    {expandable && <button type="button" className="ak-wb-expand nodrag nopan"
+      aria-label={item.kind === "directory" ? `Open directory ${name}` : `Open ${name}`}
       onClick={event => {
         event.stopPropagation();
         actions?.onOpen(item);
       }}
       onDoubleClick={event => event.stopPropagation()}>
-      Expand package
+      Open
     </button>}
     {internal && <InternalRelations bundles={internal} />}
   </div>;

@@ -80,6 +80,13 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
                 page.press("Enter")
                 module = """document.querySelector('li[data-id="module:pkg.core.api"]')"""
                 page.wait(module + " !== null")
+                page.evaluate("document.querySelector('.ak-structure-details summary').click()")
+                untargeted = page.evaluate(
+                    "[...document.querySelectorAll('.ak-structure-details dt')]"
+                    ".find(term => term.textContent === 'Untargeted sites')?.nextElementSibling"
+                    "?.textContent"
+                )
+                assert untargeted == "0"
                 page.evaluate(module + ".querySelector('.ak-inventory-item').focus()")
                 page.press(" ")
                 page.wait(

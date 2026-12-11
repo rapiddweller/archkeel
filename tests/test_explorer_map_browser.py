@@ -231,10 +231,9 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                 )
                 page.evaluate(entry + ".focus()")
                 page.press("Enter")
-                page.wait("document.querySelectorAll('.ak-wb-card').length === 40")
-                module = (
-                    "document.querySelector('[data-id=\"module:app.entry.0\"] .ak-wb-card-button')"
-                )
+                page.wait("document.querySelectorAll('.ak-inventory-item').length === 40")
+                row = """document.querySelector('li[data-id="module:app.entry.0"]')"""
+                module = row + ".querySelector('.ak-inventory-item')"
                 page.evaluate(module + ".focus()")
                 page.press(" ")
                 page.wait(
@@ -251,14 +250,15 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                     )
                     == "Entry"
                 )
-                page.press("Enter")
+                page.evaluate(row + ".querySelector('.ak-inventory-open').focus()")
+                page.press(" ")
                 page.wait("document.querySelector('.ak-wb-card [aria-label$=function]') !== null")
                 assert "run" in page.evaluate(
                     "document.querySelector('.studio-whiteboard').innerText"
                 )
                 page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
                 page.wait(entry + " !== null")
-                assert page.evaluate(module + " === null")
+                assert page.evaluate(row + " === null")
         finally:
             server.shutdown()
             running.result(timeout=5)

@@ -42,7 +42,7 @@ export function Whiteboard(props: WhiteboardProps) {
           </>}
           <dt>Boundary sites</dt><dd>{format(counts.boundary.underlying)}</dd>
           <dt>External sites</dt><dd>{format(counts.external.underlying)}</dd>
-          <dt>Unresolved or without a linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
+          <dt>Untargeted sites</dt><dd>{format(counts.untargeted.underlying)}</dd>
           <dt>Relations not drawn across all facets</dt><dd>{format(publisherNotDrawn)}</dd>
         </dl>
       </details> : <header className="ak-wb-summary">
@@ -53,7 +53,7 @@ export function Whiteboard(props: WhiteboardProps) {
           <dl>
             <dt>Boundary (underlying sites)</dt><dd>{format(counts.boundary.underlying)}</dd>
             <dt>External (underlying sites)</dt><dd>{format(counts.external.underlying)}</dd>
-            <dt>Unresolved / no linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
+            <dt>Untargeted sites</dt><dd>{format(counts.untargeted.underlying)}</dd>
           </dl>
         </details>
         <span title="Scope total across all facets of relations not drawn on the canvas (overlaps outside-scope relations)">
