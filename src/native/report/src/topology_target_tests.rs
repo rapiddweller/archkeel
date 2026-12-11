@@ -116,6 +116,53 @@ fn assert_previous_edges(
         && edge.count == 1));
 }
 
+fn assert_same_part_occurrences(
+    holds: &[Value],
+    one: &archkeel_store::Ingested,
+    two: &archkeel_store::Ingested,
+) {
+    let same_id: Vec<_> = holds
+        .iter()
+        .filter(|hold| hold["fact_id"] == FIRST)
+        .collect();
+    assert_eq!(same_id.len(), 2);
+    assert!(same_id
+        .iter()
+        .any(|hold| hold["source"].as_str().unwrap().starts_with("shop.")));
+    assert!(same_id
+        .iter()
+        .any(|hold| hold["source"].as_str().unwrap().starts_with("other.")));
+    assert!(same_id
+        .iter()
+        .all(|hold| !hold["evidence"].as_array().unwrap().is_empty()));
+    for (prefix, reply) in [("shop.", one), ("other.", two)] {
+        let hold = same_id
+            .iter()
+            .find(|hold| hold["source"].as_str().unwrap().starts_with(prefix))
+            .unwrap();
+        let expected = reply
+            .reply()
+            .facts
+            .sections
+            .iter()
+            .find_map(|section| match section {
+                archkeel_facts::Section::Imports(rows) => {
+                    rows.iter().find(|row| row.id.as_str() == FIRST)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let actual: Vec<_> = hold["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect();
+        let original: Vec<_> = expected.evidence_ids.iter().map(|id| id.as_str()).collect();
+        assert_eq!(actual, original);
+    }
+}
+
 fn assert_missing_origin(
     one: &archkeel_store::Ingested,
     two: &archkeel_store::Ingested,
@@ -172,20 +219,7 @@ fn assert_missing_origin(
     assert_eq!(wire["complete"], false);
     let holds = wire["target_holds"]["items"].as_array().unwrap();
     if same_part {
-        let same_id: Vec<_> = holds
-            .iter()
-            .filter(|hold| hold["fact_id"] == FIRST)
-            .collect();
-        assert_eq!(same_id.len(), 2);
-        assert!(same_id
-            .iter()
-            .any(|hold| hold["source"].as_str().unwrap().starts_with("shop.")));
-        assert!(same_id
-            .iter()
-            .any(|hold| hold["source"].as_str().unwrap().starts_with("other.")));
-        assert!(same_id
-            .iter()
-            .all(|hold| !hold["evidence"].as_array().unwrap().is_empty()));
+        assert_same_part_occurrences(holds, one, two);
     }
     let hold = holds
         .iter()
