@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchSource } from "../api/studio-api.js";
 import { colonLabel, SOURCE_LINES, SourceExcerpt, type SourcePage } from "./SourceExcerpt.js";
 
@@ -17,6 +17,7 @@ export function Source({
   className?: string;
   autoOpen?: boolean;
 }) {
+  const section = useRef<HTMLElement>(null);
   const [excerpt, setExcerpt] = useState<SourcePage | null>(null);
   const [loading, setLoading] = useState(false);
   const [requestedStart, setRequestedStart] = useState<number | undefined>();
@@ -40,13 +41,18 @@ export function Source({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen, reference]);
+  useEffect(() => {
+    if (autoOpen && (excerpt || error)) {
+      (section.current?.querySelector(".marked") ?? section.current)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [autoOpen, excerpt, error]);
   if (!reference) return <p className="inspector-muted">{label ? `${label}: ` : ""}Source reference is not published.</p>;
   const ariaLabel = label
     ? `Open source at ${label}`
     : path && line
       ? `Open source at ${path}:${line}`
       : "Open source";
-  return <section className={className}>
+  return <section ref={section} className={className}>
     {!excerpt && !error && !label && <p className="inspector-muted">Not loaded</p>}
     {(!excerpt || label) && (
       <button type="button" className="inspector-source-trigger" disabled={loading} aria-label={ariaLabel}

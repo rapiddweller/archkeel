@@ -61,6 +61,7 @@ export function VerificationPanel({
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
+  const [sourceFinding, setSourceFinding] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const resizeStart = useRef<{ pointerId: number; y: number; height: number } | null>(null);
 
@@ -278,8 +279,20 @@ export function VerificationPanel({
                   ? null : "This dependency is not drawn in the scope that is open.");
               }
             };
-            return <li key={row.id ?? `${row.rule}:${row.source}:${row.target}`} data-rule={row.rule}>
-              <details><summary>{row.rule}: {row.cause}</summary>
+            const findingKey = row.id ?? `${row.rule}:${row.source}:${row.target}`;
+            return <li key={findingKey} data-rule={row.rule}>
+              <details onToggle={event => {
+                if (!event.currentTarget.open) return;
+                setSourceFinding(findingKey);
+                setPanelHeight(height => Math.max(height ?? 0, clampHeight(window.innerHeight * 0.45)));
+                const finding = event.currentTarget;
+                requestAnimationFrame(() => finding.scrollIntoView({ block: "start" }));
+              }}><summary onKeyDown={event => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  event.currentTarget.click();
+                }
+              }}>{row.rule}: {row.cause}</summary>
                 <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
                 <p>Rationale: {head?.rationales[row.rule] ?? "none published for this rule"}</p>
                 <p>Action: {row.guidance ?? "none published for this finding"}</p>
@@ -302,7 +315,7 @@ export function VerificationPanel({
               {row.locations.length
                 ? row.locations.map((place, index) => (
                   <Source key={`${place.path}:${place.line}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
-                    label={`${place.path}:${place.line}`} />
+                    label={`${place.path}:${place.line}`} autoOpen={sourceFinding === findingKey && index === 0} />
                 ))
                 : <small> site not published</small>}
             </li>;
