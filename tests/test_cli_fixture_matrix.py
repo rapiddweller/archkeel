@@ -152,6 +152,21 @@ def test_fixture_matches_its_product_expectation(
     assert text.returncode == exit_code, text.stdout + text.stderr
 
 
+def test_nest_requires_holds_without_a_pinned_resolver_input(release_core: Path) -> None:
+    with fixture_tree(FIXTURES / "L-nest-realworld", cache=CACHE) as root:
+        package = root / "node_modules" / "@nestjs" / "core"
+        package.rename(root.parent / "withheld-nest-core")
+        result = command(release_core, root, "--json", verb="report", timeout=60)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    frame = json.loads(result.stdout)["frame"]
+    assert frame["rules"]["REQUIRES-COMPLETE"][1] == "UNKNOWN", frame.get("rule_holds")
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        gap["reason"] == "Unresolved module: @nestjs/core" for gap in frame["collection_gaps"]
+    )
+
+
 def _at(location: dict, site: dict) -> bool:
     """A site names the keys that it states (`path`, `line`); the location may add its range."""
     return all(location.get(key) == value for key, value in site.items())
