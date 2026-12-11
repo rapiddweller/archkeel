@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +16,14 @@ from rust_repository import (
     CRATE_RULES,
     claims,
     component,
+    outcome,
     report,
     repository,
     rule,
     statuses,
     validate,
 )
+from rustc_dev_support import needs_rustc_dev
 
 Capsys = pytest.CaptureFixture[str]
 APP_TO_BASE = "native.app -> native.base_crate: undeclared component dependency"
@@ -109,7 +112,6 @@ UNKNOWN = [
     ),
     ('include!("other.rs");', "The macro include! adds code that the scan does not read"),
     ("#[cfg(unix)]\nmod unix;", "A cfg condition gates a module: cfg(unix)"),
-    ("#[cfg(windows)]\nuse std::os::windows::fs;", "A cfg condition gates a use: cfg(windows)"),
     ('#[cfg_attr(unix, path = "x.rs")]\nmod x;', "A cfg_attr gates a module"),
     ('#[path = concat!("a", ".rs")]\nmod x;', "A path attribute is not a string literal"),
     ("#[tool::rewrite]\nmod x { }", "The attribute macro tool::rewrite can add code"),
@@ -132,6 +134,41 @@ def test_what_the_scan_cannot_read_is_unknown_with_its_reason(
     assert "FAIL" not in found.values(), found
     findings = claims(result)
     assert any(reason in claim for claim in findings), findings
+
+
+@needs_rustc_dev
+@pytest.mark.skipif(os.name == "nt", reason="Windows builds the use")
+def test_a_use_excluded_by_the_platform_is_listed(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={"crates/app/src/lib.rs": "#[cfg(windows)]\nuse std::os::windows::fs;\n"},
+    )
+    _, result = outcome(root)
+    assert result["status"] == "PASS", result
+    assert result["frame"]["platform_coverage"] == [
+        {"file": "crates/app/src/lib.rs", "line": 2, "cfg": "cfg(windows)"}
+    ]
+
+
+def test_a_platform_use_without_compiler_evidence_is_unknown(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={"crates/app/src/lib.rs": "#[cfg(windows)]\nuse std::os::windows::fs;\n"},
+    )
+    _, result = outcome(root, allow_build=False)
+    assert result["status"] == "UNKNOWN", result
+    assert any(
+        "A cfg condition gates a use: cfg(windows)" in gap["reason"]
+        for gap in result["frame"]["collection_gaps"]
+    )
 
 
 def test_an_attribute_expansion_with_an_unseen_target_is_unknown(
