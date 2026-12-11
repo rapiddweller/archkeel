@@ -11,13 +11,15 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from test_cli_core_only_boundary import frame as core_frame
 
+from archkeel.cli.core_frame import Status
 from archkeel.cli.native_scan import identity
 from tools import release_system
 
 
 @pytest.fixture
-def evidence(tmp_path):
+def evidence(tmp_path, monkeypatch):
     """A system of two parts, `one` and `two`, below one root node with two rules."""
     root = {
         "schema": "archkeel-contract-6",
@@ -41,46 +43,54 @@ def evidence(tmp_path):
         name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
         for name in (".archkeel.json", "one/.archkeel.json", "two/.archkeel.json")
     }
-    frame = {
-        "engine": "archkeel-core 1",
-        "protocol": "archkeel-core-frame-2",
-        "mode": "verification",
-        "outcome": "completed",
-        "status": "PASS",
-        "scope": "complete",
-        "contract_digest": files[".archkeel.json"],
-        "coverage": [{"part": "one"}, {"part": "two"}],
-        "collection_gaps": [],
-        "gaps": [],
-        "locations": {},
-        "sections": {},
-        "unsupported": {"sections": {}, "report": None, "rules": {}},
-        "measures": None,
-        "details": {},
-        "violations": {},
-        "explained": {},
-        "unknown_kinds": {},
-        "beyond": {},
-        "rules": {
-            "one": ["test", "PASS"],
-            "two": ["test", "PASS"],
-            "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
-            "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
-        },
-        "self_test": {
-            "reply": {"files": 2},
-            "collect": {
-                "contract_files": files,
-                "request": {
-                    "protocol_version": "10.0.0",
-                    "snapshot": {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False},
-                    "scope": {"roots": ["."], "namespace": ""},
-                    "resolver": {"language": "python", "phase": "imports"},
-                },
-            },
-        },
-        "premises": {"one": [{"kind": "external", "subject": "client"}]},
-    }
+    frame = json.loads(core_frame(Status.PASS))
+    rules = {row["id"]: row["kind"] for row in root["rules"]} | release_system.BUILT_IN_RULES
+    snapshot = {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False}
+    frame["rules"] = {name: [kind, "PASS"] for name, kind in rules.items()}
+    frame["contract_digest"] = files[".archkeel.json"]
+    frame["self_test"]["contract"]["rules"] = rules
+    frame["self_test"]["collect"]["request"]["snapshot"] = snapshot
+    frame["self_test"]["collect"]["contract_files"] = files
+    frame["coverage"] = [
+        dict(
+            part=name,
+            producer=dict(name="fixture", version="1", code_digest="a" * 64),
+            snapshot=snapshot,
+            source_digest="b" * 64,
+            roots=[name],
+            inputs=[],
+            selected_files=[],
+            states=None,
+            gap_ids=[],
+            linked=True,
+        )
+        for name in ("one", "two")
+    ]
+    published = frame["verification"]
+    published["revision"] = dict(
+        git_head="a" * 40, dirty=False, contract_revision=frame["contract_revision"]
+    )
+    published.update(declared_rules_count=2, builtin_checks_count=2, evaluated_rules_count=4)
+    published["counts"]["PASS"] = 4
+    published["rules"] = [
+        dict(
+            id=name,
+            kind=kind,
+            status="PASS",
+            rationale=None,
+            origin="built_in" if name in release_system.BUILT_IN_RULES else "declared",
+        )
+        for name, kind in rules.items()
+    ]
+    tree = dict(
+        issues=[],
+        architecture_revision=frame["contract_revision"],
+        documents={path: json.loads((tmp_path / path).read_bytes()) for path in files},
+    )
+    files["one/archkeel.toml"] = hashlib.sha256(
+        (tmp_path / "one/archkeel.toml").read_bytes()
+    ).hexdigest()
+    monkeypatch.setattr(release_system, "read_tree", lambda root, core: tree)
     header = dict(command="validate", outcome="verdict", status="PASS", exit_code=0)
     return tmp_path, wheel, {**header, "core": {"path": str(binary)}, "frame": frame}
 
@@ -112,14 +122,50 @@ def test_system_rejects_an_accepted_frame_from_a_failed_or_different_command(
     assert release_system.check(captured, root, wheel, "a" * 40)
 
 
+def conditional_result(result):
+    base = result["frame"]
+    published = base["verification"]
+    result["status"] = base["status"] = published["status"] = "CONDITIONAL_PASS"
+    base["rules"]["one"][1] = published["rules"][0]["status"] = "CONDITIONAL_PASS"
+    published["counts"].update(PASS=3, CONDITIONAL_PASS=1)
+    base["premises"] = {
+        "one": [
+            dict(
+                kind="approved_window",
+                subject="P1",
+                approval=dict(
+                    premise_id="P1",
+                    decided_by="architect",
+                    authored_by="agent",
+                    approved_by="reviewer",
+                    pattern_id="entry-1",
+                ),
+            )
+        ]
+    }
+
+
 @pytest.mark.parametrize(
-    ("status", "accepted"),
-    [("PASS", True), ("CONDITIONAL_PASS", True), ("FAIL", False), ("UNKNOWN", False)],
+    "change",
+    ["approved", "absent", "external", "wrong_rule", "verification", "revision", "contract_node"],
 )
-def test_rule_status_policy(evidence, status, accepted):
-    evidence[2]["frame"]["rules"]["one"][1] = status
-    evidence[2]["status"] = evidence[2]["frame"]["status"] = status
-    assert (check(evidence) == []) is accepted
+def test_system_binds_the_conditional_rule_and_every_marker(evidence, change):
+    result = evidence[2]
+    base = result["frame"]
+    conditional_result(result)
+    if change == "absent":
+        del base["premises"]
+    elif change == "external":
+        base["premises"]["one"].append({"kind": "external", "subject": "client"})
+    elif change == "wrong_rule":
+        base["premises"] = {"two": base["premises"]["one"]}
+    elif change == "verification":
+        base["verification"]["rules"][0]["status"] = "PASS"
+    elif change == "revision":
+        base["verification"]["revision"]["contract_revision"] = "e" * 64
+    elif change == "contract_node":
+        del base["self_test"]["collect"]["contract_files"]["one/.archkeel.json"]
+    assert (check(evidence) == []) is (change == "approved")
 
 
 @pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
@@ -137,19 +183,14 @@ def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
     if case == "absent":
         coverage.pop()
     elif case == "repeated":
-        coverage.append({"part": "two"})
+        coverage.append(dict(coverage[0], part="two"))
     elif case == "foreign":
-        coverage.append({"part": "three"})
+        coverage.append(dict(coverage[0], part="three"))
     else:
         (root / "two" / "archkeel.toml").unlink()
     assert release_system.check(result, root, wheel, "a" * 40) == [
         "the reported parts differ from the parts of the checkout"
     ]
-
-
-# Not claimed here (the gate is the integrator's): `self_check_gate.problems` read the retired
-# system document, so its checks of a refused part, of a result with no system parts and of a
-# malformed verification (`protocol`, `mode`, `outcome`) move with the gate to `validate --system`.
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
@@ -174,6 +215,7 @@ def test_a_real_dirty_checkout_is_refused(evidence):
     assert clean is not None and clean[1] is False
     snapshot = result["frame"]["self_test"]["collect"]["request"]["snapshot"]
     snapshot["git_head"] = clean[0]
+    result["frame"]["verification"]["revision"]["git_head"] = clean[0]
     assert release_system.check(result, root, wheel, clean[0]) == []
     (root / "untracked-source.py").write_text("pass\n")
     dirty = identity(root)
@@ -271,7 +313,20 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     if allow_build:
         monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-        observed = {"compiler_indirect_calls": {"provenance": {"rustc": "x"}}}
+        observed = dict(
+            files=[],
+            compiler_indirect_calls=dict(
+                complete=True,
+                milliseconds=0,
+                sites=[],
+                provenance=dict(
+                    rustc="x",
+                    target_triple="target",
+                    driver_sha256="a" * 64,
+                    cargo_lock_sha256="b" * 64,
+                ),
+            ),
+        )
         for row in result["frame"]["coverage"]:
             row["source_observations"] = observed
     else:
@@ -337,68 +392,14 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
 
 @pytest.mark.parametrize("conditional", [False, True])
 def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch):
-    from test_cli_core_only_boundary import frame
-
-    from archkeel.cli.core_frame import Status
-
     root, wheel, result = evidence
     commit = "a" * 40
-    base = json.loads(frame(Status.PASS))
-    contract = json.loads((root / ".archkeel.json").read_text())
-    contract["rules"] = [{"id": "R1", "kind": "forbidden_dependency"}]
-    (root / ".archkeel.json").write_text(json.dumps(contract))
-    digest = hashlib.sha256((root / ".archkeel.json").read_bytes()).hexdigest()
-    base["contract_digest"] = digest
-    files = result["frame"]["self_test"]["collect"]["contract_files"]
-    files[".archkeel.json"] = digest
-    base["self_test"]["collect"]["contract_files"] = files
-    tree = {
-        "issues": [],
-        "documents": {name: json.loads((root / name).read_bytes()) for name in files},
-        "architecture_revision": base["contract_revision"],
-    }
-    monkeypatch.setattr(release_system, "read_tree", lambda root, core: tree)
-    base["self_test"]["collect"]["request"]["snapshot"] = {
-        "root": str(root),
-        "git_head": commit,
-        "dirty": False,
-    }
+    base = result["frame"]
+    files = base["self_test"]["collect"]["contract_files"]
+    tree = release_system.read_tree(root, Path(result["core"]["path"]))
     published = base["verification"]
-    published["revision"] = {
-        "git_head": commit,
-        "dirty": False,
-        "contract_revision": base["contract_revision"],
-    }
-    for rule, kind in release_system.BUILT_IN_RULES.items():
-        base["rules"][rule] = [kind, "PASS"]
-        base["self_test"]["contract"]["rules"][rule] = kind
-        published["rules"].append(
-            dict(id=rule, kind=kind, status="PASS", origin="built_in", rationale=None)
-        )
-    published.update(declared_rules_count=1, builtin_checks_count=2, evaluated_rules_count=3)
-    published["counts"]["PASS"] = 3
     if conditional:
-        base["status"] = published["status"] = "CONDITIONAL_PASS"
-        base["rules"]["R1"][1] = published["rules"][0]["status"] = "CONDITIONAL_PASS"
-        published["counts"].update(PASS=2, CONDITIONAL_PASS=1)
-        base["premises"] = {
-            "R1": [
-                {
-                    "kind": "approved_window",
-                    "subject": "P1",
-                    "approval": {
-                        "premise_id": "P1",
-                        "decided_by": "architect",
-                        "authored_by": "agent",
-                        "approved_by": "reviewer",
-                        "pattern_id": "entry-1",
-                    },
-                }
-            ]
-        }
-    result.update(
-        command="validate", outcome="verdict", status=base["status"], frame=base, exit_code=0
-    )
+        conditional_result(result)
     monkeypatch.chdir(root)
 
     def candidate(command, **options):
@@ -439,10 +440,7 @@ def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch
     ],
 )
 def test_ce_keeps_and_refuses_negative_or_invalid_output(evidence, code, output, monkeypatch):
-    from test_cli_core_only_boundary import frame
-
     from archkeel.cli.core_exit import STATUS_EXIT
-    from archkeel.cli.core_frame import Status
 
     root, wheel, _ = evidence
     commit = "a" * 40
@@ -453,7 +451,7 @@ def test_ce_keeps_and_refuses_negative_or_invalid_output(evidence, code, output,
                 command="validate",
                 outcome="verdict",
                 status=status,
-                frame=json.loads(frame(status)),
+                frame=json.loads(core_frame(status)),
                 exit_code=STATUS_EXIT[status],
             )
         )

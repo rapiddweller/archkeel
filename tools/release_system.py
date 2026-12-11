@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 from archkeel.cli.core_contract import read_tree
-from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, STATUS_EXIT, Outcome
+from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
 from archkeel.cli.core_frame import CoreError, Status, read_frame
 from tools.release_inputs import Object, array, loads, obj, require, text
 from tools.system_parts import part_nodes
@@ -87,11 +87,28 @@ def check(
             envelope.get("command") == "validate" and envelope.get("outcome") == Outcome.VERDICT,
             "release validation did not complete with a verdict",
         )
+        verified = read_frame(
+            json.dumps({"frame": frame}).encode(), None, scan=True, require_protocol=True
+        )
         require(
-            envelope.get("status") == frame["status"]
+            envelope.get("status") == verified.status
             and type(envelope.get("exit_code")) is int
-            and envelope["exit_code"] == STATUS_EXIT[Status(text(frame["status"]))],
+            and envelope["exit_code"] == exit_for(Outcome.VERDICT, verified),
             "release envelope disagrees with the verified frame",
+        )
+        for rule, row in verified.rules.items():
+            if row.status is Status.CONDITIONAL_PASS:
+                require(
+                    bool(verified.premises.approved(rule))
+                    and not verified.premises.other_subjects(rule),
+                    f"rule {rule} has a premise without approval",
+                )
+        revision = obj(obj(frame["verification"])["revision"])
+        require(
+            revision["git_head"] == commit
+            and revision["dirty"] is False
+            and text(revision["contract_revision"]) == frame["contract_revision"],
+            "verification revision differs",
         )
         core = _verify_core(envelope, _core_bytes(wheel))
         collect = obj(obj(frame["self_test"])["collect"])
@@ -119,34 +136,23 @@ def check(
                 len(reported) == len(set(reported)) and set(reported) == set(parts.values()),
                 "the reported parts differ from the parts of the checkout",
             )
-        else:
-            tree = read_tree(root, core)
-            require(
-                tree["issues"] == []
-                and tree["architecture_revision"] == frame["contract_revision"],
-                "pinned CE Contract revision differs or is incomplete",
-            )
-            documents = obj(tree["documents"])
-            require(
-                NODE in documents and documents.keys() <= files.keys(),
-                "CE frame omits a Contract node from the pinned checkout",
-            )
+        tree = read_tree(root, core)
+        require(
+            tree["issues"] == [] and tree["architecture_revision"] == frame["contract_revision"],
+            "pinned Contract revision differs or is incomplete",
+        )
+        documents = obj(tree["documents"])
+        require(
+            NODE in documents and documents.keys() <= files.keys(),
+            "frame omits a Contract node from the pinned checkout",
+        )
         expected = root_rules(node)
-        rows = obj(frame["rules"])
-        require(set(rows) == set(expected), "system rule IDs differ from the contract")
-        failed = []
-        for name, kind in expected.items():
-            row = rows[name]
-            if (
-                not isinstance(row, list)
-                or len(row) != 2
-                or row[0] != kind
-                or row[1] not in ACCEPTED_STATUSES
-            ):
-                failed.append(name)
-        require(not failed, f"rules not accepted: {failed}")
+        require(
+            {name: row.kind for name, row in verified.rules.items()} == expected,
+            "reported rule IDs or kinds differ from the contract",
+        )
         return []
-    except (AssertionError, KeyError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
+    except (AssertionError, CoreError, *INVALID_EVIDENCE) as error:
         return [str(error) or f"invalid system evidence: {type(error).__name__}"]
 
 
@@ -274,32 +280,6 @@ def main(wheel: Path, commit: str) -> int:
     return 2 if problems else 0
 
 
-def check_ce(result: Object, root: Path, wheel: Path, commit: str) -> list[str]:
-    """Accept the pinned CE checkout only on the candidate's completed verification."""
-    document = obj(result["frame"])
-    frame = read_frame(
-        json.dumps({"frame": document}).encode(), None, scan=True, require_protocol=True
-    )
-    require(
-        frame.status.value in ACCEPTED_STATUSES, f"CE verification returned {frame.status.word}"
-    )
-    for rule, row in frame.rules.items():
-        if row.status is Status.CONDITIONAL_PASS:
-            require(
-                bool(frame.premises.approved(rule)) and not frame.premises.other_subjects(rule),
-                f"CE rule {rule} has a premise without approval",
-            )
-    verification = obj(document["verification"])
-    revision = obj(verification["revision"])
-    require(
-        revision["git_head"] == commit
-        and revision["dirty"] is False
-        and text(revision["contract_revision"]) == document["contract_revision"],
-        "CE verification revision differs",
-    )
-    return check(result, root, wheel, commit, system=False)
-
-
 def verify_ce(wheel: Path, commit: str, root: Path) -> int:
     root = root.resolve()
     evidence = Path("test-artifacts/release-ce-frame/frame.json")
@@ -310,7 +290,7 @@ def verify_ce(wheel: Path, commit: str, root: Path) -> int:
         require(commit == head, "CE checkout differs from the pinned commit")
         evidence.parent.mkdir(parents=True, exist_ok=True)
         result = _capture(wheel, root, "archkeel.toml", ce_evidence=evidence)
-        problems = check_ce(result, root, wheel, commit)
+        problems = check(result, root, wheel, commit, system=False)
     except (*INVALID_EVIDENCE, CoreError, subprocess.CalledProcessError) as error:
         problems = [str(error)]
     for problem in problems:
