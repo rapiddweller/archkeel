@@ -63,21 +63,18 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
             assert "Inbound grants" in boundary_text and "1 declared grants" in boundary_text
             assert "Declared (0)" not in boundary_text
 
-            page.evaluate("document.querySelector('#map-facets [data-facet=\"imports\"]').click()")
+            page.facet("imports")
+            page.show_line_counts()
             page_count = "document.querySelector('.ak-wb-page-count').innerText"
             page.wait(f"{page_count}.includes('published import records')")
             assert "drawn relationships" in page.evaluate(page_count)
-            page.evaluate(
-                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"in\"]').click()"
-            )
+            page.select_control("#neighbor-focus select", "in")
             page.wait("document.querySelectorAll('.ak-wb-edge-inbound').length >= 1", timeout=10)
             assert page.evaluate("document.querySelectorAll('.ak-wb-edge-outbound').length") == 0
             assert "hidden by in filter" in page.evaluate(page_count)
 
             # D3: Drill into IO and expand existing package/directory without new components.
-            page.evaluate(
-                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"both\"]').click()"
-            )
+            page.select_control("#neighbor-focus select", "both")
             page.wait(f"document.querySelector({json.dumps(io_btn)}) !== null", timeout=15)
             page.evaluate(
                 f"document.querySelector({json.dumps(io_btn)})"
@@ -105,8 +102,7 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
             )
             assert (
                 page.evaluate(
-                    "document.querySelector('#neighbor-focus [data-neighbor-focus=\"both\"]')"
-                    ".getAttribute('aria-pressed')"
+                    "String(document.querySelector('#neighbor-focus select')?.value === 'both')"
                 )
                 == "true"
             )
@@ -333,12 +329,14 @@ def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path
                     resolution: aggregate.resolution, source: aggregate.source,
                     target: aggregate.target
                   }));
-                  return Response.json({items, origin_counts: [], total: aggregate.count,
+                  return Response.json({snapshot: window.publishedSnapshot, items,
+                    origin_counts: [], total: aggregate.count,
                     next_cursor: end < aggregate.count ? items.at(-1).id : null});
                 }
                 if (url.pathname === "/api/v1/evidence") {
                   const relation = maps.find(edge => edge.id === url.searchParams.get("relation"));
-                  if (relation) return Response.json({relation, items: [], total: 0,
+                  if (relation) return Response.json({snapshot: window.publishedSnapshot,
+                    relation, items: [], total: 0,
                     evidence_total: 1, evidence_truncated: true, next_cursor: null});
                 }
                 const response = await request(...args);
@@ -346,6 +344,7 @@ def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path
                   return response;
                 }
                 const data = await response.json();
+                window.publishedSnapshot = data.snapshot;
                 data.edges = maps;
                 data.edge_total = maps.length;
                 data.scope_counts.internal = {drawn: maps.length, not_drawn: 0, underlying: 147};
@@ -354,7 +353,8 @@ def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path
             }""",
         )
         open_studio(page, url)
-        page.evaluate("document.querySelector('[data-facet=imports]').click()")
+        page.facet("imports")
+        page.show_line_counts()
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=15)
         assert "2 drawn relationships (4 published import records)" in page.evaluate(
             "document.querySelector('.ak-wb-page-count').innerText"
@@ -369,6 +369,13 @@ def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path
             )
 
         select_pair("flat-0")
+        preview = page.evaluate(
+            "document.querySelector('[aria-label=\"Published relationship\"]').innerText"
+        )
+        assert "import · resolved · 25 underlying" in preview
+        assert "import_site · local · 19 underlying" in preview
+        assert "44 underlying" not in preview
+        page.inspect_line()
         for kind, resolution, count in (("import", "resolved", 25), ("import_site", "local", 19)):
             selector = f'details[data-relation-id="component:flat-0-{kind}"]'
             row = f"document.querySelector({json.dumps(selector)})"
@@ -377,12 +384,16 @@ def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path
             text = page.evaluate(f"{row}.innerText")
             assert f"Kind\n{kind}" in text and f"Resolution\n{resolution}" in text
             assert f"Count\n{count}" in text
-            page.evaluate(f"{row}.querySelectorAll('details')[1].open = true")
+            page.evaluate(
+                f"[...{row}.querySelectorAll('details')]"
+                ".find(d => d.querySelector('summary').textContent==='Evidence sites').open=true"
+            )
             page.wait(
                 f"{row}.innerText.includes('Some source locations were not retained.')", timeout=10
             )
 
         select_pair("flat-1")
+        page.inspect_line()
         for kind, total in (("import", 51), ("import_site", 52)):
             selector = f'details[data-relation-id="component:flat-1-{kind}"]'
             row = f"document.querySelector({json.dumps(selector)})"
@@ -429,10 +440,11 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
             ".map(e => [e.dataset.id, e.style.transform])"
         )
         selected = "document.querySelector('[data-id=\"component:flat-3\"].selected')"
-        page.evaluate("document.querySelector('[data-facet=imports]').click()")
+        page.facet("imports")
+        page.show_line_counts()
         page.wait("document.querySelectorAll('.react-flow__edge').length === 4", timeout=15)
-        page.evaluate("document.querySelector('[data-neighbor-focus=out]').click()")
-        assert page.evaluate("document.querySelector('[data-neighbor-focus=out]').disabled")
+        page.select_control("#neighbor-focus select", "out")
+        assert page.evaluate("document.querySelector('#neighbor-focus select').disabled")
         assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 4
         card = page.evaluate(card_box)
         original_card = page.evaluate(card_pos)
@@ -445,7 +457,7 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         page.evaluate("document.querySelector('[data-id=\"component:flat-0\"]').click()")
         viewport = page.evaluate(viewport_pos)
         positions = page.evaluate(positions_expr)
-        page.evaluate("document.querySelector('[data-neighbor-focus=both]').click()")
+        page.select_control("#neighbor-focus select", "both")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
         assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 3
         assert "3 visible lines · 1 hidden" in page.evaluate(
@@ -466,10 +478,10 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
         assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 3
         for direction in ("in", "out"):
-            page.evaluate(f"document.querySelector('[data-neighbor-focus={direction}]').click()")
+            page.select_control("#neighbor-focus select", direction)
             page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=15)
             assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 2
-        page.evaluate("document.querySelector('[data-neighbor-focus=both]').click()")
+        page.select_control("#neighbor-focus select", "both")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
         page.evaluate(
             "document.querySelector('#search').value = 'flat-3'; "
@@ -485,11 +497,11 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         page.wait(f"{selected} !== null", timeout=15)
         assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 1
         assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 2
-        page.evaluate("document.querySelector('[data-neighbor-focus=all]').click()")
+        page.select_control("#neighbor-focus select", "all")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 4", timeout=15)
         page.wait(f"{viewport_pos} === {json.dumps(viewport)}", timeout=15)
         assert page.evaluate(positions_expr) == positions
-        page.evaluate("document.querySelector('[data-neighbor-focus=both]').click()")
+        page.select_control("#neighbor-focus select", "both")
         page.wait(f"{selected} !== null", timeout=15)
         page.evaluate(
             "document.querySelector('[data-id=\"component:flat-3\"]')"

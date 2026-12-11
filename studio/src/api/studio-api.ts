@@ -88,9 +88,9 @@ export interface EvidencePage {
 
 export async function fetchRelations(args: {
   element: string; direction?: string; kind?: string; scope?: string; cursor?: string; limit: number;
-}): Promise<Page<StudioEdge>> {
+}, snapshot?: string): Promise<Page<StudioEdge>> {
   const value = await request("relations", args);
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
       value.items.length > args.limit ||
       !value.items.every(edge =>
         (!args.kind || edge.kind === args.kind) &&
@@ -135,9 +135,9 @@ export async function fetchEvidence(relation: string, limit: number, cursor?: st
 }
 
 export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string } |
-  { id: string; limit: number }): Promise<Page<StudioItem>> {
+  { id: string; limit: number }, snapshot?: string | null): Promise<Page<StudioItem>> {
   const value = await request("search", args);
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
+  if (!isRecord(value) || (snapshot != null && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > args.limit ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       (value.total !== undefined && !isCount(value.total)) ||
@@ -220,16 +220,18 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
 }
 
 // One page of the published verification result, or the answer for a Discovery.
-export async function fetchVerification(cursor?: string, previous = false): Promise<VerificationPage> {
+export async function fetchVerification(cursor?: string, previous = false, snapshot?: string): Promise<VerificationPage> {
   const first = await request("verification", { cursor, limit: 50, previous: previous ? "1" : undefined });
   // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
   const later: unknown[] = [];
   let last: unknown = first;
   while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(":")) {
     last = await request("verification", { cursor: last.next_cursor, limit: 50, previous: previous ? "1" : undefined });
+    if (!isRecord(first) || !isRecord(last) || !first.snapshot || first.snapshot !== last.snapshot) throw new Error("Verification snapshot changed.");
     later.push(last);
   }
   const value = joinRowParts(first, later);
+  if (snapshot !== undefined && (!isRecord(value) || value.snapshot !== snapshot)) throw new Error("Verification snapshot changed.");
   if (!isVerificationPage(value)) throw new Error("Invalid verification reply.");
   return value;
 }
@@ -334,6 +336,7 @@ function decodeStory(value: unknown, id?: string): CheckedStory {
   }
   return {
     id: value.id, title: value.title, chapters: value.chapters,
+    snapshot: typeof value.snapshot === "string" && value.snapshot ? value.snapshot : undefined,
     steps: value.steps, coverage: value.coverage,
   };
 }

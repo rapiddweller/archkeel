@@ -123,7 +123,7 @@
 .ak-wb .ak-wb-edge-focused .react-flow__edge-textbg { fill: var(--studio-active); }
 .ak-wb .ak-relation-counts { max-width: 100%; }
 .ak-wb .ak-relation-counts > summary { cursor: pointer; font-weight: 600; }
-.ak-wb-card[data-component-card] .ak-wb-stereotype { display: none; }
+.ak-wb-card[data-component-card]:not(.ak-wb-planned):not(.ak-wb-stub) .ak-wb-stereotype { display: none; }
 .ak-wb-card[data-component-card] .ak-wb-purpose { margin-top: 3px; -webkit-line-clamp: 3; }
 .ak-wb-card[data-component-card] .ak-wb-compartment { visibility: hidden; }
 .ak-wb-card[data-component-card]:is(:hover,:focus-within) .ak-wb-compartment,

@@ -28,7 +28,7 @@ export function Inspector({
   const typeDefinition = item ? isTypeDefinition(item) : false;
   const error = errorType(item?.returns_shape, item?.returns_error_index);
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
-  const relationProps = { onOpenRelated, coverage: response.coverage, artifact };
+  const relationProps = { snapshot: response.snapshot, onOpenRelated, coverage: response.coverage, artifact };
   const scoped = item && (item.kind === "component" || item.kind === "part" ||
     response.groups.some(group => group.id === item.id));
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;

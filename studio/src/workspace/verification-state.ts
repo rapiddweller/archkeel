@@ -48,7 +48,7 @@ export function useVerificationState(input: {
     let current = true;
     const { cursor } = verificationRequest;
     setVerificationError(null);
-    void fetchVerification(cursor || undefined).then(
+    void fetchVerification(cursor || undefined, false, verificationRequest.snapshot).then(
       page => {
         if (!current) return;
         if (!cursor) setVerificationHead(page);

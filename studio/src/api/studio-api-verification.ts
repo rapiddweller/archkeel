@@ -21,6 +21,7 @@ function rows(value: unknown, check: (row: Record<string, unknown>) => boolean):
 // The reply of the query `verification`. The checks cover what the view reads: a wrong shape is refused, never repaired.
 export function isVerificationPage(value: unknown): value is VerificationPage {
   if (!isRecord(value)) return false;
+  if (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) return false;
   const { kind, verification, next_cursor: next, freshness } = value;
   if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
   if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;

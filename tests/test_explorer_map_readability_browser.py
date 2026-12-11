@@ -76,7 +76,7 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
             ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"
         )
         page.wait("document.querySelectorAll('.studio-whiteboard .ak-wb-name').length >= 6")
-        page.evaluate("document.querySelector('[data-facet=structure]').click()")
+        page.facet("structure")
         page.wait(
             "document.querySelector('[data-facet=structure]')"
             ".getAttribute('aria-pressed') === 'true'"
@@ -90,18 +90,15 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
         page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
         page.wait(f"{zoom} > {initial} + 0.01")
         structure = page.evaluate(zoom)
-        page.evaluate("document.querySelector('[data-facet=declared]').click()")
-        page.wait(
-            "document.querySelector('[data-facet=declared]')"
-            ".getAttribute('aria-pressed') === 'true'"
-        )
+        page.facet("declared")
+        page.wait("document.querySelector('#map-facets select')?.value === 'declared'")
         page.wait(f"Math.abs({zoom} - {structure}) > 0.01")
         declared_initial = page.evaluate(zoom)
         assert declared_initial >= 0.8
         page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
         page.wait(f"{zoom} > {declared_initial} + 0.01")
         declared = page.evaluate(zoom)
-        page.evaluate("document.querySelector('[data-facet=structure]').click()")
+        page.facet("structure")
         page.wait(f"Math.abs({zoom} - {structure}) < 0.001")
-        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        page.facet("declared")
         page.wait(f"Math.abs({zoom} - {declared}) < 0.001")

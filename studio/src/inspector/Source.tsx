@@ -3,7 +3,23 @@ import { fetchReview, fetchSource } from "../api/studio-api.js";
 import type { InterfaceImplementation } from "../model/review-model.js";
 import { colonLabel, SOURCE_LINES, SourceExcerpt, type SourcePage } from "./SourceExcerpt.js";
 
-export function Source({
+interface SourceProps {
+  reference?: string | null;
+  path?: string;
+  line?: number;
+  label?: string;
+  className?: string;
+  autoOpen?: boolean;
+  snapshot: string | null | undefined;
+  language?: string | null;
+}
+
+export function Source(props: SourceProps) {
+  if (!props.snapshot) return <p className="inspector-muted">Unknown: source snapshot is not published.</p>;
+  return <BoundSource key={JSON.stringify([props.snapshot, props.reference])} {...props} snapshot={props.snapshot} />;
+}
+
+function BoundSource({
   reference,
   path,
   line,
@@ -11,16 +27,7 @@ export function Source({
   className = "source",
   autoOpen = false,
   snapshot, language,
-}: {
-  reference?: string | null;
-  path?: string;
-  line?: number;
-  label?: string;
-  className?: string;
-  autoOpen?: boolean;
-  snapshot?: string;
-  language?: string | null;
-}) {
+}: SourceProps & { snapshot: string }) {
   const section = useRef<HTMLElement>(null);
   const request = useRef(0);
   const [excerpt, setExcerpt] = useState<SourcePage | null>(null);

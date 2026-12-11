@@ -5,8 +5,8 @@ import { canOpenScope } from "../workspace/workspace-state.js";
 
 type SearchRequest = { text: string; cursor?: string; previous: readonly (string | undefined)[] };
 
-export function Search({ parent, onOpen, onSelect }: {
-  parent?: string;
+export function Search({ parent, snapshot, onOpen, onSelect }: {
+  parent?: string; snapshot?: string;
   onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
 }) {
@@ -23,14 +23,14 @@ export function Search({ parent, onOpen, onSelect }: {
   useEffect(() => {
     if (!request) return;
     let active = true;
-    void fetchSearch({ text: request.text, cursor: request.cursor, parent, limit: 12 }).then(
+    void fetchSearch({ text: request.text, cursor: request.cursor, parent, limit: 12 }, snapshot).then(
       page => { if (active) setPage(page); },
       (error: unknown) => {
         if (active) setError(error instanceof Error ? error.message : "The search failed.");
       },
     );
     return () => { active = false; };
-  }, [request, parent]);
+  }, [request, parent, snapshot]);
 
   function search(next: SearchRequest | null) {
     setError(null);

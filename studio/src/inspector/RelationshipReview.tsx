@@ -15,7 +15,7 @@ function formatCount(value: number | null | undefined): string {
 
 function LocationButtons({
   locations, prefix, references, snapshot,
-}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[]; snapshot?: string }) {
+}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[]; snapshot: string }) {
   if (locations.length === 0) return <span className="inspector-muted">Site location not published.</span>;
   return <ul className="inspector-review-locations">
     {locations.map((loc, idx) => (
@@ -26,7 +26,7 @@ function LocationButtons({
   </ul>;
 }
 
-function AccessItem({ site, snapshot, withComponents }: { site: ReviewObservedAccess; snapshot?: string; withComponents?: boolean }) {
+function AccessItem({ site, snapshot, withComponents }: { site: ReviewObservedAccess; snapshot: string; withComponents?: boolean }) {
   return <li className="inspector-review-item" data-condition={site.condition}>
     {withComponents && <strong>{site.source_component ?? site.source_module ?? "Unknown source"} → {site.target_component ?? site.target_module ?? "Unknown target"}</strong>}
     <div className="inspector-review-row-head">
@@ -222,7 +222,7 @@ export function RelationshipReview({
                 <li key={`cand:${site.relation_id}`} className="inspector-review-item">
                   <code>{site.binding || site.symbol || site.relation_id}</code>{" "}
                   <span className="inspector-condition-badge" data-condition={site.condition}>{site.condition}</span>
-                  <LocationButtons locations={site.locations} prefix={`cand-${site.relation_id}`} />
+                  <LocationButtons snapshot={data.snapshot} locations={site.locations} prefix={`cand-${site.relation_id}`} />
                 </li>
               ))}
             </ul>
@@ -241,7 +241,7 @@ export function RelationshipReview({
           <p className="inspector-muted">No observed access sites in this scope.</p>
         ) : (
           <ul className="inspector-review-list">
-            {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} />)}
+            {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} snapshot={data.snapshot} />)}
           </ul>
         )}
         {data.truncated && data.next_cursor ? (
@@ -268,7 +268,7 @@ export function RelationshipReview({
           <p className="inspector-muted">0 unresolved sites in scope.</p>
         ) : (
           <ul className="inspector-review-list">
-            {data.unresolved_sites.map(site => <AccessItem key={`unres:${site.relation_id}`} site={site} />)}
+            {data.unresolved_sites.map(site => <AccessItem key={`unres:${site.relation_id}`} site={site} snapshot={data.snapshot} />)}
           </ul>
         )}
       </details>
@@ -293,7 +293,7 @@ export function RelationshipReview({
                 {finding.contract_declaration ? (
                   <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>
                 ) : null}
-                <LocationButtons locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
+                <LocationButtons snapshot={data.snapshot} locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
               </li>
             ))}
           </ul>

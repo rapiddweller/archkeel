@@ -41,7 +41,7 @@ export interface Story {
 type Intent =
   | { kind: "library"; selection?: string | null }
   | { kind: "story"; id: string }
-  | { kind: "source"; reference: string; start?: number }
+  | { kind: "source"; reference: string; start?: number; snapshot?: string }
   | { kind: "draft"; body: { prompt: string; element?: string; story?: string } };
 
 // The address keeps the open story, so a reload opens it again.
@@ -93,7 +93,8 @@ export function useStory(initialStory: string | null): Story {
             openStoryIf(await fetchStory(current.id));
             return;
           case "source": {
-            const page = await fetchSource(current.reference, SOURCE_LINES, current.start);
+            if (!current.snapshot) throw new Error("Unknown: this story has no published snapshot for source.");
+            const page = await fetchSource(current.reference, SOURCE_LINES, current.start, current.snapshot);
             if (!active) return;
             setError(null);
             setScreen(open => open?.kind === "story" ? { ...open, source: { reference: current.reference, page } } : open);
@@ -155,7 +156,7 @@ export function useStory(initialStory: string | null): Story {
         setPlaying(true);
       }
     },
-    showSource: (reference, start) => ask({ kind: "source", reference, start }),
+    showSource: (reference, start) => ask({ kind: "source", reference, start, snapshot: screen?.kind === "story" ? screen.story.snapshot : undefined }),
     closeSource() {
       setIntent(null);
       setScreen(current => current?.kind === "story" ? { ...current, source: null } : current);

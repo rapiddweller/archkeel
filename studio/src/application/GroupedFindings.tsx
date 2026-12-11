@@ -51,6 +51,7 @@ export function GroupedFindings({
     }).then(
       page => {
         if (!active) return;
+        if (page.snapshot !== snapshot) { setError("Grouped findings snapshot changed."); setLoading(false); return; }
         setGroups(page.items);
         setTotalFindings(page.total_findings);
         setLoading(false);
@@ -83,7 +84,9 @@ export function GroupedFindings({
       limit: 25,
     }).then(
       page => {
-        setExpanded(prev => ({ ...prev, [key]: { loading: false, error: null, items: page.items } }));
+        setExpanded(prev => ({ ...prev, [key]: page.snapshot === snapshot
+          ? { loading: false, error: null, items: page.items }
+          : { loading: false, error: "Finding snapshot changed.", items: [] } }));
       },
       (err: unknown) => {
         setExpanded(prev => ({
@@ -139,7 +142,7 @@ export function GroupedFindings({
                         <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
                       </button>
                       {finding.locations.map((loc, locIdx) => (
-                        <Source key={`${loc.path}:${loc.line}:${locIdx}`}
+                        <Source snapshot={snapshot ?? undefined} key={`${loc.path}:${loc.line}:${locIdx}`}
                           reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
                           label={`${loc.path}:${loc.line}`} />
                       ))}

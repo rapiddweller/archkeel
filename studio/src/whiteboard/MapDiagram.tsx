@@ -238,12 +238,12 @@ function Diagram({
           <button type="button" className="ak-link-close" aria-label="Close relationship" autoFocus onClick={closePreview}>×</button>
           <h3>{itemName(preview.source)} → {itemName(preview.target)}</h3>
           <p>{preview.kind} · {preview.relations.length} published {preview.relations.length === 1 ? "record" : "records"}
-            {" · "}{preview.relations.reduce((sum, record) => sum + (record.count ?? 1), 0)} underlying</p>
+            </p>
           <p>{response.scope_chain.at(-1)?.name ?? response.parent} · snapshot {response.snapshot.slice(0, 8)}
             {(!response.scope_complete || response.coverage?.complete !== true || response.coverage?.truncated) && " · incomplete"}</p>
           <ul>{preview.relations.map(record => <li key={record.id}>
             <button type="button" data-relation-id={record.id} onClick={() => { setPreviewId(null); onSelectEdge(record); }}>
-              {record.kind} · {record.resolution} · {record.count ?? 1} <span>Inspect evidence →</span>
+              {record.kind} · {record.resolution} · {record.count ?? 1} underlying <span>Inspect evidence →</span>
             </button>
             <details><summary>Published IDs</summary><code>{record.id}</code>
               {record.aggregate_id && <p>Aggregate <code>{record.aggregate_id}</code></p>}</details>

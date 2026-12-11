@@ -135,10 +135,12 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                 page.wait(READY, 60)
                 transform = "document.querySelector('.react-flow__viewport').style.transform"
                 for facet in ("structure", "imports"):
-                    page.evaluate(f"document.querySelector('[data-facet={facet}]').click()")
+                    page.facet(facet)
                     page.wait(
-                        f"document.querySelector('[data-facet={facet}]')"
-                        ".getAttribute('aria-pressed') === 'true'"
+                        "document.querySelector('[data-facet=structure]').ariaPressed === 'true'"
+                        if facet == "structure"
+                        else "document.querySelector('#map-facets select').value === "
+                        + json.dumps(facet)
                     )
                     page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
                     before_pan = page.evaluate(transform)
@@ -184,9 +186,7 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                     page.wait("!document.querySelector('#verification').open")
                     page.wait(f"{transform} === {before!r}", timeout=5)
                 # The violation is an import: the Imports facet draws it, in the fail colour.
-                page.evaluate(
-                    "document.querySelector('#map-facets [data-facet=\"imports\"]').click()"
-                )
+                page.facet("imports")
                 drawn = "document.querySelectorAll('.react-flow__edge.ak-wb-edge-violation')"
                 page.wait(f"{drawn}.length >= 1", timeout=20)
                 # The edge is drawn in the fail colour: its stroke is the colour of `--fail`.
@@ -226,6 +226,10 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                 )
                 viewport = page.evaluate(
                     "document.querySelector('.react-flow__viewport').style.transform"
+                )
+                page.evaluate(
+                    "document.querySelector('[data-verif-action=violations]')"
+                    ".closest('details').open = true"
                 )
                 page.evaluate(
                     "document.querySelector('[data-verif-action=violations]').focus(); "

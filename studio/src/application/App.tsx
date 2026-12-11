@@ -366,7 +366,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           <ExploreControls workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces}
             onMap={() => { setExploreInterfaces(false); setShowInspector(Boolean(selection)); }}
             onInterfaces={() => { setInterfaceAccess(null); onLoadExploreContract(); setExploreInterfaces(true); onTab("inspector"); setShowInspector(true); }} />
-          <Search key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
+          <Search snapshot={response?.snapshot} key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
             onOpen={open} onSelect={item => { setExploreInterfaces(false); workspace.showResult(item); setShowInspector(true); }} />
         </>}
         <button type="button" id="tree-toggle" className="studio-context-toggle" aria-pressed={showTree}

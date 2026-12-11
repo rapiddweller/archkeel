@@ -191,10 +191,10 @@ export function useWorkspace(
     const { id, from, text } = reveal;
     async function find(): Promise<StudioItem | undefined> {
       if (text === undefined) {
-        return (await fetchSearch({ id, limit: 1 })).items.find(row => row.id === id && !row.stub);
+        return (await fetchSearch({ id, limit: 1 }, snapshotId)).items.find(row => row.id === id && !row.stub);
       }
       const known = [...(response?.items ?? []), ...(response?.groups ?? []), ...(response?.stubs ?? []), ...(response?.scope_chain ?? [])];
-      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit })).items.find(entry => entry.id === id);
+      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit }, snapshotId)).items.find(entry => entry.id === id);
     }
     async function run() {
       let found: StudioItem | undefined;
@@ -347,7 +347,7 @@ export function useWorkspace(
       const owner = item.parent;
       setState(startLookup);
       // The reply applies only while the person has chosen and opened nothing else since.
-      void fetchSearch({ id: owner, limit: 1 }).then(
+      void fetchSearch({ id: owner, limit: 1 }, snapshotId).then(
         page => setState(state => finishLookup(
           state, asked, page.items.find(row => row.id === owner && !row.stub), item)),
         () => setState(state => finishLookup(state, asked, undefined, item)),

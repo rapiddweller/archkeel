@@ -3,7 +3,7 @@ import type { MapEdge, StudioEdge } from "../model/studio-model.js";
 import { EvidenceSites } from "./EvidenceSites.js";
 import { count, relationKind } from "./view-model.js";
 
-export function Relation({ edge, children, snapshot }: { edge: StudioEdge; children?: ReactNode; snapshot?: string }) {
+export function Relation({ edge, children, snapshot }: { edge: StudioEdge; children?: ReactNode; snapshot: string }) {
   const [opened, setOpened] = useState(false);
   return <details className="inspector-relation" data-relation-id={edge.id}
     onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
@@ -15,7 +15,7 @@ export function Relation({ edge, children, snapshot }: { edge: StudioEdge; child
   </details>;
 }
 
-export function Edge({ edge, open = false, origin, snapshot }: { edge: StudioEdge; open?: boolean; origin?: MapEdge["origin"]; snapshot?: string }) {
+export function Edge({ edge, open = false, origin, snapshot }: { edge: StudioEdge; open?: boolean; origin?: MapEdge["origin"]; snapshot: string }) {
   return <>
     <details open><summary>Relation</summary><dl>
       <dt>Kind</dt><dd>{edge.kind}</dd>

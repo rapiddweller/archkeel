@@ -5,6 +5,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from explorer_support import browser
@@ -298,6 +299,27 @@ def test_reopening_a_finding_reloads_anchor_and_refuses_changed_source(
                         f"{row}.innerText.includes('Unknown: Could not load source.')", timeout=15
                     )
                     assert not page.evaluate(f"Boolean({row}.querySelector('.source .marked'))")
+                    url = page.evaluate(
+                        "performance.getEntriesByType('resource').map(e => new URL(e.name))"
+                        ".filter(u => u.pathname === '/api/v1/source').at(-1).href"
+                    )
+                    params = parse_qs(urlsplit(url).query)
+                    assert params["snapshot"] == [scan.snapshot.stem]
+                    relpath, marked = label.rsplit(":", 1)
+                    content = source_path.read_text().splitlines(keepends=True)
+                    content[int(marked) - 1] = content[int(marked) - 1].rstrip() + "  # rescanned\n"
+                    source_path.write_text("".join(content))
+                    files = _plants() | {relpath: source_path.read_text()}
+                    with _scan(release_core, tmp_path / "replacement", files) as replacement:
+                        assert replacement.snapshot != scan.snapshot
+                        new_page = replacement.ask("source", reference=params["reference"][0])
+                        assert any("# rescanned" in line for line in new_page["lines"])
+                        server.state.snapshot = replacement.snapshot
+                        page.evaluate(f"{row}.querySelector('summary').click()")
+                        page.wait(f"!{row}.querySelector('details').open")
+                        page.evaluate(f"{row}.querySelector('summary').click()")
+                        page.wait(f"{row}.innerText.includes('Unknown: Could not load source.')")
+                        assert not page.evaluate(f"Boolean({row}.querySelector('.source .marked'))")
             finally:
                 server.shutdown()
                 running.result(timeout=5)

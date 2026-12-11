@@ -11,3 +11,7 @@ remains UNKNOWN without an exact binding.
 Cards and inventories use published language and classification fields.
 Definition source requests use the selection snapshot. Syntax highlighting
 preserves the original lines. Unsupported languages use plain text.
+
+Finding, story and field links use the snapshot that supplied their evidence.
+An unpublished field location has no source action. Import totals stay with
+their original records because different fact kinds can cover the same site.

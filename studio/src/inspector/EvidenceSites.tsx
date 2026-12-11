@@ -4,7 +4,7 @@ import type { EvidencePage } from "../api/studio-api.js";
 import { Source } from "./Source.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 
-export function EvidenceSites({ id, open = false, snapshot }: { id: string; open?: boolean; snapshot?: string }) {
+export function EvidenceSites({ id, open = false, snapshot }: { id: string; open?: boolean; snapshot: string }) {
   const [sites, setSites] = useState<EvidencePage["items"]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);

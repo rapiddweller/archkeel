@@ -87,7 +87,7 @@ export function VerificationPanel({
 
   function go(id: string, scope: boolean) {
     setLookup(null);
-    void fetchSearch({ id, limit: 1 }).then(page => {
+    void fetchSearch({ id, limit: 1 }, head?.snapshot).then(page => {
       const [item] = page.items;
       if (!item) setLookup(`${id} is not in this snapshot.`);
       else if (scope && canOpenScope(item)) onOpen(item);
@@ -239,8 +239,8 @@ export function VerificationPanel({
         </div>
         {lookup ? <p role="alert">{lookup}</p> : null}
         {shown("findings") && verification.findings_count > 0 ? (
-          <GroupedFindings open={open} available={available}
-            snapshot={head ? verification.revision.contract_revision ?? verification.scope : null}
+          <GroupedFindings key={JSON.stringify([head?.snapshot, rule, component])} open={open} available={available}
+            snapshot={head?.snapshot ?? null}
             rule={rule} component={component}
             onActivateFinding={input => onActivateRelationship?.(input)} />
         ) : null}
@@ -317,7 +317,7 @@ export function VerificationPanel({
                 : <span>Source {row.source}</span>}
               {row.locations.length
                 ? row.locations.map((place, index) => (
-                  <Source key={`${place.path}:${place.line}:${row.source_references?.[index] ?? ""}:${index}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
+                  <Source snapshot={head?.snapshot} key={`${head?.snapshot}:${place.path}:${place.line}:${row.source_references?.[index] ?? ""}:${index}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
                     label={`${place.path}:${place.line}`} autoOpen={sourceFinding === row && index === 0} />
                 ))
                 : <small> site not published</small>}
