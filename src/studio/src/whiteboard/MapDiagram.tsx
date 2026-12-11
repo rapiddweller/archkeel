@@ -363,7 +363,8 @@ export function MapDiagram(props: PageProps) {
               {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
             </>}
         </>}
-        {focusMode !== "all" && ` · ${focused.lines.length.toLocaleString()} visible lines · ${omittedByFilter.toLocaleString()} hidden by ${focusMode} filter`}
+        {reading ? ` · ${focused.lines.length} on this page · ${anchored.lines.length - focused.lines.length} on other pages · ${omittedByFilter} outside ${focusMode === "all" ? "this neighborhood" : "the selected direction and anchor"}`
+          : focusMode !== "all" && ` · ${focused.lines.length.toLocaleString()} visible lines · ${omittedByFilter.toLocaleString()} hidden by ${focusMode} filter`}
         {focusMode !== "all" && internalCount > 0 && ` · ${shownInternal.toLocaleString()} visible internal bundles · ${(internalCount - shownInternal).toLocaleString()} hidden`}
         {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}

@@ -75,7 +75,9 @@ export function ExploreInterfaces({ scope, unavailable, renderDiagram, operation
         {declared.items.length > 1 && <p className="di-interface-provenance">Showing {diagram.name} · {declared.items.length} declared interfaces in scope</p>}
         {renderDiagram({ ...scope, view: "interface", interfaces: { ...declared, items: [diagram] } }, selectedInterface, choose)}
         <section className="di-mobile-interface" aria-label="Interface connections">
-          <div><small>Declared consumers</small><strong>{[...new Set(diagram.consumers.map(row => row.componentId))].map(id => components.get(id) ?? id).join(", ") || "None published"}</strong></div>
+          <div><small>Declared consumers</small><strong>{[...new Set(diagram.consumers.map(row => row.componentId))]
+            .map(id => components.get(id) ?? id).join(", ") || (declared.state === "partial" ? "Unknown" : "None published")}</strong>
+            {declared.state === "partial" && <span role="status">{declared.reason}</span>}</div>
           <span aria-hidden="true">↓</span>
           <button type="button" onClick={() => choose(diagram.id)}><small>Interface</small><strong>{diagram.name}</strong>
             <span>{diagram.operations.length} operations →</span></button>

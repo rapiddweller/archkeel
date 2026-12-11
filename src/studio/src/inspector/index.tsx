@@ -22,6 +22,8 @@ export function sourceForLeaf(response: InspectorProps["response"]) {
   return <article className="studio-leaf-source" aria-label="Definition source">
     <header><span>{item.kind} · {item.language ?? "Language unpublished"}</span>
       <h2>{item.display_name ?? item.name}</h2></header>
+    {(!response.scope_complete || response.scope_truncated || response.coverage?.complete !== true || response.coverage.truncated) &&
+      <p className="inspector-muted" role="status">Incomplete scope. Additional contents or connections may be missing.</p>}
     {item.declaration_evidence?.length ? item.declaration_evidence.map((site, index) =>
       <Source key={site.evidence_id} snapshot={response.snapshot} reference={site.reference} language={item.language}
         path={site.path} line={site.line} label={`${site.path}:${site.line}`} autoOpen={index === 0} />)
