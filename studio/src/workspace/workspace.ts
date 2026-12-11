@@ -369,7 +369,7 @@ export function useWorkspace(
         if (mode === "explore") {
           // Unwrapped Design roots (e.g. component:archkeel) do not exist in Explore's map; route to system.
           const safe = designTree && ancestor.id === designTree.root.id && !tree?.items.has(ancestor.id) ? system : ancestor;
-          return beginScope(state, safe);
+          return beginScope(state, safe, undefined, state.scope[index + 1] ?? null);
         }
         const view = ancestor.id === activeTree?.root.id || ancestor.id === system.id ? "system" : "components";
         return beginScope(state, ancestor, view);

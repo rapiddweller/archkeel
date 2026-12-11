@@ -73,7 +73,7 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
 
             # D3: Drill into IO and expand existing package/directory without new components.
             page.evaluate(
-                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"all\"]').click()"
+                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"both\"]').click()"
             )
             page.evaluate(
                 f"document.querySelector({json.dumps(io_btn)})"
@@ -94,6 +94,15 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
                 ".find(b => b.textContent.trim().toLowerCase() === 'app').click()"
             )
             page.wait(f"document.querySelector({json.dumps(io_btn)}) !== null", timeout=15)
+            page.wait(
+                "document.querySelector('[data-id=\"component:io\"].selected') !== null"
+                " && document.querySelector('#selection-details')?.innerText.includes('io')",
+                timeout=15,
+            )
+            assert page.evaluate(
+                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"both\"]')"
+                ".getAttribute('aria-pressed')"
+            ) == "true"
 
             # D4: Section order + NO contradictory "No signatures or data types" text on IO!
             page.evaluate("document.getElementById('mode-design').click()")
