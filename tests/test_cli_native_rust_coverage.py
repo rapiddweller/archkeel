@@ -37,9 +37,12 @@ def _frame(
 
 def _holds(frame: dict, cause: str) -> list[str]:
     """The cited files of the REQUIRES audit rows that state this typed cause."""
+    audit = frame["explain"].get("audit")
+    if audit is None:
+        return []
     rows = [
         row
-        for page in frame["explain"]["audit"]["pages"]
+        for page in audit["pages"]
         for row in page
         if row["rule"] == "REQUIRES" and row.get("written_cause") == cause
     ]
