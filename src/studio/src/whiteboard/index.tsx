@@ -29,7 +29,7 @@ export function Whiteboard(props: WhiteboardProps) {
   const symbols = response.items.some(item => !!item.module);
   const switchable = componentList || symbols || inventory;
   const ranges = response.items.length > 0 && response.items.every(item => item.kind === "file_group");
-  const contentsList = choice?.facet === props.facet ? choice.list : ranges || (structure && inventory && !symbols);
+  const contentsList = choice?.facet === props.facet ? choice.list : structure && (ranges || inventory && !symbols);
   const setContentsList = (list: boolean) => setChoice({ facet: props.facet, list });
   const truncated = !response.scope_complete || response.scope_truncated === true || response.coverage?.complete === false || response.coverage?.truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
@@ -42,8 +42,8 @@ export function Whiteboard(props: WhiteboardProps) {
     </nav>}
     {active === "map" || !uml ? <>
       {switchable && <div className="ak-scope-views" role="group" aria-label="Architecture presentation">
-        <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>Diagram</button>
-        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>All items ({response.items.length})</button>
+        {structure && <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>Diagram</button>}
+        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(structure || !contentsList)}>All items ({response.items.length})</button>
       </div>}
       {structure ? <details className="ak-structure-details">
         <summary>Scope details{truncated && <span>Incomplete scope</span>}</summary>
@@ -79,9 +79,9 @@ export function Whiteboard(props: WhiteboardProps) {
         {(truncated) &&
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
-      {switchable && contentsList ? <StructureInventory {...props} />
-        : <MapDiagram {...props} observed={observed}
-          hasScan={artifact !== "target"} />}
+      {(!structure || !switchable || !contentsList) && <MapDiagram {...props} observed={observed}
+        hasScan={artifact !== "target"} />}
+      {switchable && contentsList && <StructureInventory {...props} />}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
       page={`declared:${response.snapshot}:${active}`} positions={props.positions} onMove={props.onMove}
       entity={props.entity} onSelectEntity={props.onSelectEntity} />}

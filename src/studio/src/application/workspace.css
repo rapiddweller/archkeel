@@ -197,3 +197,7 @@
   .di-mobile-interface button { border-color: var(--studio-accent); }
   .di-mobile-interface button span { color: var(--studio-accent); font-size: 12px; }
 }
+
+.ak-wb:has(> .ak-wb-stage):has(> .ak-inventory) { grid-template-rows: auto minmax(0,1fr) auto; }
+.ak-wb:has(> .ak-inventory) > .ak-wb-stage { min-height: 0; }
+.ak-wb:has(> .ak-wb-stage) > .ak-inventory { grid-row: 3; max-height: min(22vh, 15rem); padding: 10px 14px; border-top: 1px solid var(--wb-divider); }
