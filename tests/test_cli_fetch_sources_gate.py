@@ -16,9 +16,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from areas import fetch_sources
 
 from tools import select_areas
+from tools.areas import fetch_sources
 
 ROOT = Path(__file__).parents[1]
 
@@ -37,7 +37,7 @@ def test_a_change_that_can_alter_a_real_project_fetches_its_source() -> None:
 
 
 def test_other_changes_stay_offline() -> None:
-    for path in ("docs/known-limits.md", "src/archkeel/cli/main.py", "tests/areas.py", "README.md"):
+    for path in ("docs/known-limits.md", "src/archkeel/cli/main.py", "tools/areas.py", "README.md"):
         assert not fetch_sources([path]), path
     assert not fetch_sources([])
 
@@ -53,7 +53,7 @@ def test_the_selector_prints_the_decision(
 
 def test_the_selector_exits_non_zero_on_a_bad_ref() -> None:
     done = subprocess.run(
-        ["python3", "tools/select_areas.py", "--fetch", "no-such-ref"],
+        ["python3", "-m", "tools.select_areas", "--fetch", "no-such-ref"],
         cwd=ROOT,
         capture_output=True,
         text=True,

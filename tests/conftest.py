@@ -194,7 +194,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--area",
         action="append",
-        help="run only the test files of this area (tests/areas.py); repeat for more areas",
+        help="run only the test files of this area (tools/areas.py); repeat for more areas",
     )
 
 
@@ -235,7 +235,7 @@ DEBUG_BUILD_FIXTURES = frozenset(
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     # Imported here: some tests copy this file alone into a temporary project.
-    from areas import AREAS, area_of, is_heavy, is_slow
+    from tools.areas import AREAS, area_of, is_heavy, is_slow
 
     for item in items:
         if is_slow(item.path.name):
@@ -248,7 +248,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if wanted is not None:
         for area in wanted:
             if area not in AREAS:
-                raise pytest.UsageError(f"--area={area} is not an area in tests/areas.py")
+                raise pytest.UsageError(f"--area={area} is not an area in tools/areas.py")
         kept = [item for item in items if area_of(item.path.name) in wanted]
         if not kept:
             raise pytest.UsageError(f"--area={wanted} selects no tests")
@@ -268,7 +268,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     This runs after `-m` has deselected tests, so an area whose tests are all slow, heavy or debug
     builds cannot pass as an area that ran (AD-1250).
     """
-    from areas import AREAS, area_of
+    from tools.areas import AREAS, area_of
 
     wanted = session.config.getoption("area")
     if wanted is None:

@@ -60,7 +60,7 @@ A false PASS destroys trust, so a PASS must be hard to get. A false FAIL or UNKN
 - A false FAIL is a normal bug.
 
 Each CI run runs the fast tests, one area in each job (`make fast-test AREA=...`).
-The PR gate selects areas from changed paths with the rules of `tests/areas.py`. A native or CLI
+The PR gate selects areas from changed paths with the rules of `tools/areas.py`. A native or CLI
 source change runs the main-tier tests of its selected areas in parallel. A native report change
 selects the CLI and report areas. Other native and CLI changes select every area. A native change
 also runs `native-check`. Changes to the gate run all areas and the native check. Other changes
@@ -68,7 +68,7 @@ keep the PR-tier selection. A path that no rule names selects every area.
 Every Python file change selects every area
 ([AD-3000](docs/architecture/decisions/ad-3000-run-all-areas-when-python-imports-are-dynamic.md)).
 The slow files of `SLOW_FILES` in
-`tests/areas.py` (memory, large scans) carry the marker `slow` and run only in the nightly Full run.
+`tools/areas.py` (memory, large scans) carry the marker `slow` and run only in the nightly Full run.
 A requested area that holds no test after the marker filter fails. Samples do not replace testing the behavior you change.
 Python import rules run through the release core in `tests/test_cli_native_python_imports.py`.
 Dart import rules run through the release core in `tests/test_cli_native_dart_imports.py`.
@@ -127,12 +127,12 @@ Before release, compare FastAPI and bazel_worker with 4.0.1. These comparisons a
 Release 4.0.1 gave PASS for FastAPI (AD-530). Release 5 gives UNKNOWN with 10 gaps, all computed or literal dunder attribute reads (AD-1053, AD-1058). This difference is expected.
 
 A red job means its command failed: run the command in the third column to reproduce it.
-`tests/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`;
+`tools/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`;
 Full runs all tests, on `main` nightly, by dispatch, or when a release calls it. No PR runs Full. Full covers changes to these paths, and a PR that changes them gets no run before its merge:
 `.github/workflows/**`, `.github/actions/**`, `.python-version`, `pyproject.toml`, `uv.lock`,
 `tools/browser-runtime/package*.json`, `tests/conftest.py` and `tools/full.mk`. `tools/full.mk`
 holds each Make recipe that CI does not run, such as `full-test` and `shell-compat`. The `Makefile`, the
-`tests/areas.py` do not start Full. Tests in CI check that `tests/areas.py`
+`tools/areas.py` do not start Full. Tests in CI check that `tools/areas.py`
 still gives each area its files and matches the Full job matrix. A change to a `Makefile` variable
 (`UV`, `TEST_WORKERS`) does not start Full: the nightly run covers it. Full on `main` checks it
 after the merge. Name a new test file so that an area pattern matches it.

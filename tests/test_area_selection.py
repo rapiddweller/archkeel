@@ -5,11 +5,11 @@
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
-from areas import AREAS, area_of, areas_of_change, parallel_areas, rust_checks
+
+from tools.areas import AREAS, area_of, areas_of_change, parallel_areas, rust_checks
 
 ROOT = Path(__file__).parents[1]
 
@@ -26,7 +26,7 @@ def test_parallel_area_jobs_replace_the_base_area_tests(
         f'echo "$*" >> "{calls}"\n'
         'case "$*" in\n'
         f'  *"--job CLI and core"*) echo "{cli_selection}";;\n'
-        '  *"tools/select_areas.py"*) echo "--area reports --area \\"self-check and CI\\"";;\n'
+        '  *"tools.select_areas"*) echo "--area reports --area \\"self-check and CI\\"";;\n'
         "esac\n"
     )
     uv.chmod(0o755)
@@ -344,6 +344,7 @@ def test_a_shared_test_helper_and_the_area_table_select_every_area() -> None:
     for path in (
         "tests/conftest.py",
         "tests/areas.py",
+        "tools/areas.py",
         "tests/core_support.py",
         "tests/python_site_plants.py",
         "tests/rust_param_review_plants.py",
@@ -353,8 +354,7 @@ def test_a_shared_test_helper_and_the_area_table_select_every_area() -> None:
 
 def test_select_areas_reads_the_diff_without_rename_detection(tmp_path: Path) -> None:
     """AD-736: a rename of a helper lists the old and the new path, so each one selects."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from select_areas import changed
+    from tools.select_areas import changed
 
     def run(*arguments: str) -> None:
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]

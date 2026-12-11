@@ -45,7 +45,7 @@ decision-index:
 	@mkdir -p test-artifacts
 	$(UV) run --locked python tools/decision_index.py --write test-artifacts/decision-index.md
 
-# AD-674: the fast tests (everything but tests/areas.py SLOW_FILES). The main tier runs one area in each
+# AD-674: the fast tests (everything but tools/areas.py SLOW_FILES). The main tier runs one area in each
 # job (AREA=...); the PR tier runs the areas that the change selects (make pr-gate). An area that
 # holds no test after the marker filter fails (AD-1250).
 FAST_TEST = ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked python -m pytest -n 4 --dist=loadgroup --max-worker-restart=0 \
@@ -92,11 +92,11 @@ pr-native-lint:
 pr-selected-test: core browser-runtime-install
 	$(UV) run --locked python tools/rule_catalog.py
 	@if [ -n "$(PR_PARALLEL)" ]; then echo "tests run in parallel jobs"; exit 0; fi; \
-	parallel=$$($(UV) run --locked python tools/select_areas.py --job "CLI and core" "$(PR_BASE)") || exit $$?; \
-	areas=$$($(UV) run --locked python tools/select_areas.py "$(PR_BASE)") || exit $$?; \
+	parallel=$$($(UV) run --locked python -m tools.select_areas --job "CLI and core" "$(PR_BASE)") || exit $$?; \
+	areas=$$($(UV) run --locked python -m tools.select_areas "$(PR_BASE)") || exit $$?; \
 	echo "areas: $$areas"; \
 	if [ "$$parallel" = run ]; then \
-		native=$$($(UV) run --locked python tools/select_areas.py --job native "$(PR_BASE)") || exit $$?; \
+		native=$$($(UV) run --locked python -m tools.select_areas --job native "$(PR_BASE)") || exit $$?; \
 		status=0; \
 		if [ "$$native" = run ]; then $(MAKE) native-test || status=1; fi; \
 		eval "$(FAST_TEST) -m 'not native_wheel and not slow' $$areas" || status=1; \
@@ -116,7 +116,7 @@ CARGO_DENY_VERSION := 0.20.2
 CARGO_DENY_SHA256 := 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
 CARGO_AUDITABLE_VERSION := 0.7.7
 
-# AD-674: the Python tests of native/ (tests/areas.py) run in the area jobs of the main tier, so native-check
+# AD-674: the Python tests of native/ (tools/areas.py) run in the area jobs of the main tier, so native-check
 # holds the Rust checks only. The system check runs through self-check: with
 # compiler facts (AD-1047) its 9 cold `cargo check` runs do not fit into the 15-minute job of native-check.
 # Rust code in native/ (AD-316). Run from native/ so that rust-toolchain.toml selects the toolchain.

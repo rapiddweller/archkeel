@@ -190,6 +190,8 @@ def test_the_real_conftest_registers_the_guard(tmp_path: Path) -> None:
             sys.executable,
             "-m",
             "pytest",
+            "-c",
+            str(TESTS.parent / "pyproject.toml"),
             "-p",
             "conftest",
             "-p",
