@@ -292,6 +292,15 @@ def test_granted_import_and_unresolved_member_keep_their_own_sites(
     )
     snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
     current, digests = fp() or (None, None)
+    verification = query(snap, root, "verification", {}, current=current, digests=digests)[
+        "verification"
+    ]
+    requires = next(row for row in verification["rules"] if row["id"] == "REQUIRES")
+    assert (requires["kind"], requires["status"]) == ("complete_requires", "UNKNOWN")
+    unknown = next(row for row in verification["unknown"] if row["rule"] == requires["id"])
+    assert unknown["why"] == "no_receipt"
+    assert "unresolved member reference cannot verify grant.uses" in unknown["missing"]
+
     review = query(
         snap,
         root,
