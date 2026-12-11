@@ -1,0 +1,162 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use serde_json::json;
+
+use super::*;
+
+#[test]
+fn only_a_canonical_github_origin_names_the_repository() {
+    assert_eq!(
+        github_repo("https://github.com/org/product.git"),
+        Some(("org", "product"))
+    );
+    assert_eq!(
+        github_repo("git@github.com:org/product"),
+        Some(("org", "product"))
+    );
+    for other in [
+        "https://github.com.example.com/org/product",
+        "https://github.com/org/product/other",
+        "https://github.com/org/../other",
+        "https://github.com/org/product#99",
+    ] {
+        assert_eq!(github_repo(other), None, "{other}");
+    }
+}
+
+#[test]
+fn owner_can_authorize_their_own_exact_head_without_protection() {
+    let head = "a".repeat(40);
+    let entry = "b".repeat(64);
+    let review = json!({
+        "state":"COMMENTED", "lastEditedAt":null, "body":format!("ArchKeel-Window: {entry}"),
+        "commit":{"oid":head}, "author":{"__typename":"User","login":"owner"}
+    });
+    let mut pr = json!({
+        "headRefOid":head, "baseRefName":"main", "reviewDecision":null,
+        "author":{"login":"owner"},
+        "reviews":{"pageInfo":{"hasPreviousPage":false},"nodes":[review]}
+    });
+    let read =
+        |value: &serde_json::Value| serde_json::from_value::<PullRequest>(value.clone()).unwrap();
+    let owner = Actor {
+        login: "owner".into(),
+        kind: Some(ActorKind::User),
+    };
+    let authorized = |actor: &str| is_owner(&owner, actor, || None);
+    let expected = WindowReviews::from([(entry, ["owner".into()].into())]);
+    assert_eq!(
+        grants(&read(&pr), &head, Governance::Owner, authorized),
+        expected
+    );
+    assert!(grants(&read(&pr), &head, Governance::Independent, authorized).is_empty());
+    for (path, changed) in [
+        ("/headRefOid", json!("c".repeat(40))),
+        ("/reviews/nodes/0/commit/oid", json!("c".repeat(40))),
+        ("/reviews/nodes/0/author/login", json!("maintainer")),
+        ("/reviews/nodes/0/author/__typename", json!("Bot")),
+        ("/reviews/nodes/0/state", json!("PENDING")),
+        ("/reviews/nodes/0/state", json!("APPROVED")),
+        (
+            "/reviews/nodes/0/lastEditedAt",
+            json!("2026-12-11T00:00:00Z"),
+        ),
+        ("/reviews/nodes/0/body", json!("Agent proposal")),
+    ] {
+        let mut altered = pr.clone();
+        *altered.pointer_mut(path).unwrap() = changed;
+        assert!(
+            grants(&read(&altered), &head, Governance::Owner, authorized).is_empty(),
+            "{path}"
+        );
+    }
+    let mut withdrawn = review;
+    withdrawn["body"] = json!("Withdraw the window decisions.");
+    pr["reviews"]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(withdrawn);
+    assert!(grants(&read(&pr), &head, Governance::Owner, authorized).is_empty());
+}
+
+#[test]
+fn only_active_organization_owners_can_authorize() {
+    let org = Actor {
+        login: "org".into(),
+        kind: Some(ActorKind::Organization),
+    };
+    for (role, state, expected) in [
+        ("admin", "active", true),
+        ("member", "active", false),
+        ("admin", "pending", false),
+    ] {
+        assert_eq!(
+            is_owner(&org, "user", || {
+                serde_json::from_value(json!({"role":role,"state":state})).ok()
+            }),
+            expected
+        );
+    }
+    assert!(!is_owner(&org, "user", || None));
+}
+
+#[test]
+fn protected_reviews_bind_only_the_current_exact_entry() {
+    let head = "a".repeat(40);
+    let entry = "b".repeat(64);
+    let review = json!({
+        "state":"APPROVED", "body":format!("Reviewed.\nArchKeel-Window: {entry}"),
+        "commit":{"oid":head}, "author":{"__typename":"User","login":"reviewer"}
+    });
+    let mut pr = json!({
+        "headRefOid":head, "baseRefName":"main", "reviewDecision":"APPROVED",
+        "author":{"login":"writer"},
+        "reviews":{"pageInfo":{"hasPreviousPage":false},"nodes":[review]}
+    });
+    let read =
+        |value: &serde_json::Value| serde_json::from_value::<PullRequest>(value.clone()).unwrap();
+    let authorize = |actor: &str| actor == "reviewer";
+    assert_eq!(
+        grants(&read(&pr), &head, Governance::Independent, authorize),
+        WindowReviews::from([(entry, ["reviewer".to_owned()].into())])
+    );
+    assert!(grants(
+        &read(&pr),
+        &"c".repeat(40),
+        Governance::Independent,
+        authorize
+    )
+    .is_empty());
+    assert!(grants(&read(&pr), &head, Governance::Independent, |_| false).is_empty());
+    for (path, changed) in [
+        ("/author/login", json!("reviewer")),
+        ("/reviews/nodes/0/author/__typename", json!("Bot")),
+        ("/reviews/nodes/0/commit/oid", json!("c".repeat(40))),
+        ("/reviews/nodes/0/body", json!("Reviewed.")),
+        ("/reviews/nodes/0/state", json!("DISMISSED")),
+        ("/reviews/pageInfo/hasPreviousPage", json!(true)),
+        ("/reviewDecision", json!("REVIEW_REQUIRED")),
+    ] {
+        let mut altered = pr.clone();
+        *altered.pointer_mut(path).unwrap() = changed;
+        assert!(
+            grants(&read(&altered), &head, Governance::Independent, authorize).is_empty(),
+            "{path}"
+        );
+    }
+    let mut second = review.clone();
+    second["author"]["login"] = json!("reviewer-two");
+    let mut combined = pr.clone();
+    combined["reviews"]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    let simultaneous = grants(&read(&combined), &head, Governance::Independent, |_| true);
+    assert!(simultaneous.values().any(|reviewers| reviewers.len() == 2));
+    let mut revoked = review;
+    revoked["state"] = json!("CHANGES_REQUESTED");
+    pr["reviews"]["nodes"].as_array_mut().unwrap().push(revoked);
+    assert!(grants(&read(&pr), &head, Governance::Independent, authorize).is_empty());
+}
