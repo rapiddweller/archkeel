@@ -38,6 +38,7 @@ pub(crate) fn import(id: &str, source: &str, target: &str) -> Import {
             .to_owned()
     };
     Import {
+        origin_part: None,
         published: Published {
             complete: true,
             ..Published::default()

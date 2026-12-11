@@ -12,6 +12,7 @@ use crate::imports::{Import, Published, Resolved};
 
 fn import(id: &str, from: (&str, &str), to: (&str, &str), type_checking: bool) -> Import {
     Import {
+        origin_part: None,
         published: Published {
             complete: true,
             ..Published::default()

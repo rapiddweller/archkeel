@@ -410,6 +410,7 @@ fn imports(site: &Site) -> Vec<Import> {
         };
         let id = stable_id("SITE", &parts);
         Import {
+            origin_part: None,
             id: id.as_str().to_owned(),
             declared: false,
             source_module: site.source.clone(),

@@ -53,6 +53,7 @@ pub(super) fn declared(
     let mut evidence = horse.evidence.clone();
     evidence.sort_unstable();
     Import {
+        origin_part: None,
         id,
         declared: true,
         source_module: horse.module.to_owned(),

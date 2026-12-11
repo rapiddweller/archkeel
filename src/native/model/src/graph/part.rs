@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::Graph;
+use archkeel_facts::envelope::{Facts, Target};
 
 #[derive(Clone, Debug)]
 pub(super) enum Origin {
@@ -40,6 +41,30 @@ pub(super) fn indexes(
     (imports, evidence)
 }
 
+pub(super) fn source_targets(facts: &Facts) -> BTreeMap<String, Option<Target>> {
+    let mut targets = BTreeMap::new();
+    for target in &facts.imports {
+        targets
+            .entry(target.import_id().as_str().to_owned())
+            .and_modify(|known| *known = None)
+            .or_insert_with(|| Some(target.clone()));
+    }
+    targets
+}
+
+pub(super) fn join_targets<'a>(
+    maps: impl Iterator<Item = &'a BTreeMap<(String, String), Option<Target>>>,
+) -> BTreeMap<(String, String), Option<Target>> {
+    let mut joined = BTreeMap::new();
+    for (id, target) in maps.flat_map(|map| map.iter()) {
+        joined
+            .entry(id.clone())
+            .and_modify(|known| *known = None)
+            .or_insert_with(|| target.clone());
+    }
+    joined
+}
+
 pub(super) fn join_origins<'a>(
     maps: impl Iterator<Item = &'a BTreeMap<String, Origin>>,
 ) -> BTreeMap<String, Origin> {
@@ -53,13 +78,31 @@ pub(super) fn join_origins<'a>(
     joined
 }
 
+type JoinedOrigins = (
+    BTreeMap<(String, String), Option<Target>>,
+    BTreeMap<String, Origin>,
+    BTreeMap<String, Origin>,
+);
+
+pub(super) fn join_graphs(graphs: &[Graph]) -> JoinedOrigins {
+    (
+        join_targets(graphs.iter().map(|graph| &graph.origin_targets)),
+        join_origins(graphs.iter().map(|graph| &graph.import_parts)),
+        join_origins(graphs.iter().map(|graph| &graph.evidence_parts)),
+    )
+}
+
+fn bind_one(origin: &mut Origin, part: &str) {
+    match origin {
+        Origin::Unbound if !part.trim().is_empty() => *origin = Origin::Known(part.to_owned()),
+        Origin::Known(known) if known == part => {}
+        _ => *origin = Origin::Unknown,
+    }
+}
+
 fn bind(origins: &mut BTreeMap<String, Origin>, part: &str) {
     for origin in origins.values_mut() {
-        match origin {
-            Origin::Unbound if !part.trim().is_empty() => *origin = Origin::Known(part.to_owned()),
-            Origin::Known(known) if known == part => {}
-            _ => *origin = Origin::Unknown,
-        }
+        bind_one(origin, part);
     }
 }
 
@@ -78,6 +121,21 @@ impl Graph {
         }
         bind(&mut self.import_parts, part);
         bind(&mut self.evidence_parts, part);
+        bind_one(&mut self.part_binding, part);
+        for import in &mut self.imports {
+            import.origin_part = known(&self.import_parts, import.id()).map(str::to_owned);
+        }
+        if let Origin::Known(part) = &self.part_binding {
+            for (id, target) in &self.source_targets {
+                self.origin_targets
+                    .entry((part.clone(), id.clone()))
+                    .or_insert_with(|| target.clone());
+            }
+        } else {
+            for target in self.origin_targets.values_mut() {
+                *target = None;
+            }
+        }
         for (_, module) in self.modules.iter() {
             let stated = (!part.trim().is_empty()).then(|| part.to_owned());
             self.module_parts
@@ -88,6 +146,13 @@ impl Graph {
                 .or_insert(stated);
         }
         self
+    }
+
+    /// The unique collector target for one explicit part and import ID.
+    pub fn target_of_import(&self, part: &str, import_id: &str) -> Option<&Target> {
+        self.origin_targets
+            .get(&(part.to_owned(), import_id.to_owned()))
+            .and_then(Option::as_ref)
     }
 
     /// The explicit part of an unambiguous observed import.
@@ -213,5 +278,75 @@ mod tests {
         let joined =
             Graph::join(vec![graph.with_part("one"), other.with_part("one")]).expect("join");
         assert_eq!(joined.part_of_import(&id), None);
+    }
+
+    #[test]
+    fn targets_are_bound_to_parts_and_same_part_collisions_are_unknown() {
+        let first_graph = first();
+        let import = first_graph
+            .imports
+            .iter()
+            .find(|row| {
+                !row.declared()
+                    && first_graph
+                        .source_targets
+                        .get(row.id())
+                        .is_some_and(Option::is_some)
+            })
+            .expect("recorded import");
+        let id = import.id().to_owned();
+        let target = first_graph.source_targets[&id].as_ref().unwrap().clone();
+        let mut copied = import.clone();
+        copied.source_module = "py.other".to_owned();
+        let mut other = other_profile("python", "py.other");
+        other.imports.push(copied);
+        let different = Target::Builtin {
+            import_id: target.import_id().clone(),
+            name: "other".to_owned(),
+        };
+        other
+            .source_targets
+            .insert(id.clone(), Some(different.clone()));
+        let joined =
+            Graph::join(vec![first_graph.with_part("one"), other.with_part("two")]).expect("join");
+        assert_eq!(joined.part_of_import(&id), None);
+        assert_eq!(joined.target_of_import("one", &id), Some(&target));
+        assert_eq!(joined.target_of_import("two", &id), Some(&different));
+        assert_eq!(joined.target_of_import("missing", &id), None);
+        let mut parts = joined
+            .imports()
+            .iter()
+            .filter(|row| row.id() == id)
+            .filter_map(|row| row.origin_part())
+            .collect::<Vec<_>>();
+        parts.sort_unstable();
+        assert_eq!(parts, ["one", "two"]);
+
+        let mut same = other_profile("python", "py.other");
+        same.source_targets.insert(id.clone(), Some(different));
+        let joined =
+            Graph::join(vec![first().with_part("one"), same.with_part("one")]).expect("join");
+        assert_eq!(joined.target_of_import("one", &id), None);
+        assert_eq!(first().target_of_import("one", &id), None);
+    }
+
+    #[test]
+    fn compiler_site_keeps_explicit_part_without_a_collector_target() {
+        let mut graph = first();
+        let mut site = graph.imports[0].clone();
+        site.id = "SITE-synthetic".to_owned();
+        site.declared = false;
+        graph.imports.push(site);
+        graph
+            .import_parts
+            .insert("SITE-synthetic".to_owned(), Origin::Unbound);
+        let graph = graph.with_part("compiler");
+        let site = graph
+            .imports()
+            .iter()
+            .find(|row| row.id() == "SITE-synthetic")
+            .unwrap();
+        assert_eq!(site.origin_part(), Some("compiler"));
+        assert_eq!(graph.target_of_import("compiler", site.id()), None);
     }
 }

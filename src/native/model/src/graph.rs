@@ -85,6 +85,10 @@ pub struct Graph {
     module_parts: std::collections::BTreeMap<String, Option<String>>,
     import_parts: std::collections::BTreeMap<String, part::Origin>,
     evidence_parts: std::collections::BTreeMap<String, part::Origin>,
+    part_binding: part::Origin,
+    source_targets: std::collections::BTreeMap<String, Option<archkeel_facts::envelope::Target>>,
+    origin_targets:
+        std::collections::BTreeMap<(String, String), Option<archkeel_facts::envelope::Target>>,
 }
 
 fn cycles_for_inputs(
@@ -249,6 +253,9 @@ impl Graph {
             module_parts: std::collections::BTreeMap::new(),
             import_parts,
             evidence_parts,
+            part_binding: part::Origin::Unbound,
+            source_targets: part::source_targets(facts),
+            origin_targets: std::collections::BTreeMap::new(),
         })
     }
 
