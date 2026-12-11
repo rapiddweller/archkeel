@@ -70,11 +70,12 @@ def attach_rescan(
         lease = ExitStack()
         try:
             path, identity = rescan(lease)
+            run = _run(path, lease)
             on_published(identity)
         except BaseException:
             lease.close()
             raise
-        history.append(_run(path, lease))
+        history.append(run)
         for dropped in history[:-KEPT]:
             if dropped.lease:
                 dropped.lease.close()

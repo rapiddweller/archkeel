@@ -97,3 +97,38 @@ def test_full_cache_retries_population_and_edge_callbacks(tmp_path: Path, monkey
     assert calls == ["populate", "edges", "populate", "edges"]
     with store.open_snapshot(path, identity) as db:
         assert db.execute("SELECT count(*) FROM control").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("failure", ["missing", "unreadable"])
+def test_unreadable_published_file_closes_lease_before_notification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    old = tmp_path / "old.sqlite"
+    new = tmp_path / "new.sqlite"
+    old.touch()
+    server = Server(old)
+    events: list[str] = []
+    if failure == "unreadable":
+        new.touch()
+        original_stat = Path.stat
+
+        def stat(path: Path, *, follow_symlinks: bool = True):
+            if path == new:
+                raise PermissionError("unreadable snapshot")
+            return original_stat(path, follow_symlinks=follow_symlinks)
+
+        monkeypatch.setattr(Path, "stat", stat)
+
+    def scan(lease: ExitStack) -> tuple[Path, SnapshotIdentity]:
+        lease.callback(events.append, "closed")
+        return new, SnapshotIdentity("r", "c", "s")
+
+    with ExitStack() as owner:
+        attach_rescan(server, scan, owner, lambda _: events.append("announced"))
+        assert server.publish is not None
+        with pytest.raises(OSError):
+            server.publish()
+        assert events == ["closed"]
+        assert [run.path for run in server.runs] == [old]
+        assert server.snapshot == old
+    assert events == ["closed"]
