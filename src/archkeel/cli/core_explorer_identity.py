@@ -9,6 +9,7 @@ import os
 import sqlite3
 import stat
 import sys
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot, read_snapshot_context
@@ -22,6 +23,16 @@ from .native_scan import identity, tracked_and_unignored
 ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
 # The name of the switch in `native/collect/src/rustc_facts_preparation.rs` (AD-1130).
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
+
+
+_FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
+
+
+def _unpack_fingerprint(
+    fingerprint: Callable[[], _FingerprintResult] | None,
+) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
+    value = fingerprint() if fingerprint else None
+    return value if isinstance(value, tuple) else (value, None)
 
 
 def _file_digest(file: Path, info: os.stat_result | None = None) -> str:

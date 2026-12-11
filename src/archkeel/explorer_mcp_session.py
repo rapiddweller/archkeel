@@ -12,14 +12,20 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
-from .cli.core_explorer_identity import snapshot_identity
+from .cli.core_explorer_identity import (
+    _FingerprintResult as _FingerprintResult,
+)
+from .cli.core_explorer_identity import (
+    _unpack_fingerprint as _unpack_fingerprint,
+)
+from .cli.core_explorer_identity import (
+    snapshot_identity,
+)
 from .cli.core_explorer_runs import Run, attach_rescan
 from .explorer_map import MapScopePages
 from .explorer_queries import Row, query
-from .explorer_store import SnapshotIdentity
 from .explorer_verification import VerificationProjectionCache
 
-_FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
 _PINNED_REFUSAL = (
     "This MCP session is pinned to a static snapshot file; start archkeel-mcp "
     "with --root (and optionally --system or --config) to run fresh verification."
@@ -106,13 +112,6 @@ class _ActiveSession:
 
 def _session_of(source: Path | _Session) -> _Session:
     return _ActiveSession(source, pinned=True) if isinstance(source, Path) else source
-
-
-def _unpack_fingerprint(
-    fingerprint: Callable[[], _FingerprintResult] | None,
-) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
-    value = fingerprint() if fingerprint else None
-    return value if isinstance(value, tuple) else (value, None)
 
 
 def _rescan_summary(

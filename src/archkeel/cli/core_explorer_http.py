@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -17,11 +17,11 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 from archkeel.explorer_agent import _create_story
 from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
 from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
+from .core_explorer_identity import _FingerprintResult, _unpack_fingerprint
 from .core_frame import CoreError
 
 _ASSETS = Path(__file__).with_name("assets")
@@ -72,15 +72,6 @@ _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
-
-
-_FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
-
-
-def _unpack_fingerprint(
-    value: _FingerprintResult,
-) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
-    return value if isinstance(value, tuple) else (value, None)
 
 
 class _RunEntry(Protocol):
@@ -442,11 +433,7 @@ class _Browse(BaseHTTPRequestHandler):
                     self._reply(404, b"There is no previous run.")
                     return
                 run = runs[-2] if previous else runs[-1] if runs else None
-                current, digests = (
-                    (None, None)
-                    if previous or not state.fingerprint
-                    else _unpack_fingerprint(state.fingerprint())
-                )
+                current, digests = _unpack_fingerprint(None if previous else state.fingerprint)
                 path = run.path if run else state.snapshot
                 result = query(
                     path,
@@ -462,9 +449,7 @@ class _Browse(BaseHTTPRequestHandler):
                     "has_previous": len(runs) >= 2,
                 }
             elif operation in _FINGERPRINTED:
-                current, digests = (
-                    _unpack_fingerprint(state.fingerprint()) if state.fingerprint else (None, None)
-                )
+                current, digests = _unpack_fingerprint(state.fingerprint)
                 query_op = "relationship_review" if operation == "review" else operation
                 result = query(
                     state.snapshot,
