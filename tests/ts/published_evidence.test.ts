@@ -32,6 +32,8 @@ test("fields accept published source sites and keep older fields without source"
   const field = { name: "total", annotation: "int", declaration_evidence: [site] };
   assert.ok(isItem({ ...item, attributes: [field, { name: "quantity" }] }));
   assert.ok(isItem(item));
+  assert.ok(isItem({ ...item, member_inventories: [{ kind: "method", definition_ids: ["method-id"] }] }));
+  assert.equal(isItem({ ...item, member_inventories: [{ kind: "method", definition_ids: [42] }] }), false);
   assert.equal(isItem({ ...item, attributes: [{ ...field, declaration_evidence: [{ ...site, line: 0 }] }] }), false);
   assert.equal(isItem({ ...item, attributes: [{ ...field, declaration_evidence: [{ path: "models.py", line: 12 }] }] }), false);
 });

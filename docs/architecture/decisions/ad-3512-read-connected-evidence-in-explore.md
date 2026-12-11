@@ -17,3 +17,8 @@ Architecture keeps the scope and its definitions visible while the user
 chooses a relationship type. A symbol opens its cited source. Inventory
 ranges are navigation pages. Part-qualified search results keep their own
 identity. A matching module name does not prove common ownership.
+
+A class card shows two published field names or variants and the indexed method
+count. Attributes and methods keep their separate inventory status. Variant
+names alone do not prove complete coverage. The inspector retains every
+published field, source reference and the route to indexed child methods.

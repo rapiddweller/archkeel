@@ -1,5 +1,5 @@
 import type { Page } from "../api/studio-api.js";
-import type { StudioItem } from "../model/studio-model.js";
+import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
 import type { TypeShape } from "../model/type-shape.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 
@@ -69,12 +69,9 @@ export function visibilityLabel(detail: StudioItem["visibility_detail"]): string
 }
 
 export function attributeCoverage(item: StudioItem): string {
-  const rows = item.member_inventories?.filter(row => row.kind === "attribute");
-  if (rows?.length !== 1) return "UNKNOWN";
-  const { status, reason } = rows[0];
-  if (status === "complete") return "complete";
-  if (status === "partial") return reason ? `partial · ${reason}` : "partial";
-  return "UNKNOWN";
+  const row = memberInventory(item, "attribute");
+  const status = inventoryStatus(row);
+  return status === "partial" && row?.reason ? `partial · ${row.reason}` : status;
 }
 
 export function classifierLabel(item: StudioItem): string {
