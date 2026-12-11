@@ -163,17 +163,38 @@ fn by_graph(
             continue;
         };
         let (route, local) = walk(member, &members, &graph, &pkgs);
+        // Missing or malformed graph entries cannot prove a resolved dependency identity.
+        let mut nodes = full
+            .pointer("/resolve/nodes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|node| text(node, "id") == Some(member));
+        let complete = nodes
+            .next()
+            .and_then(|node| node.get("deps"))
+            .and_then(Value::as_array)
+            .is_some_and(|deps| {
+                deps.iter().all(|dep| {
+                    text(dep, "pkg")
+                        .and_then(|id| pkgs.get(id))
+                        .and_then(|pkg| pkg.name.as_deref())
+                        .is_some_and(|name| !name.is_empty())
+                })
+            })
+            && nodes.next().is_none();
         // The resolved identity must prove that every matching dependency is a scanned member.
         let patched = pkgs[member].declared.iter().any(|(name, path)| {
             if *path || !cx.names.contains(name) {
                 return false;
             }
-            if pkgs[member]
-                .declared
-                .iter()
-                .filter(|(other, _)| other == name)
-                .count()
-                != 1
+            if !complete
+                || pkgs[member]
+                    .declared
+                    .iter()
+                    .filter(|(other, _)| other == name)
+                    .count()
+                    != 1
                 || graph
                     .get(member)
                     .is_none_or(|deps| deps.iter().any(|id| !pkgs.contains_key(*id)))
@@ -446,6 +467,23 @@ mod tests {
         });
         let held = |metadata: &Value| by_graph(metadata, &app, &cx, &|_, _, _, _| None);
         assert!(!held(&full).contains(&app_dir));
+        let node = full["resolve"]["nodes"][0].clone();
+        full["resolve"]["nodes"].as_array_mut().unwrap().push(node);
+        assert!(held(&full).contains(&app_dir));
+        full["resolve"]["nodes"].as_array_mut().unwrap().pop();
+        full["resolve"]["nodes"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("deps");
+        assert!(held(&full).contains(&app_dir));
+        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {}]);
+        assert!(held(&full).contains(&app_dir));
+        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {"pkg":"unnamed"}]);
+        full["packages"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"unnamed"}));
+        assert!(held(&full).contains(&app_dir));
         full["resolve"]["nodes"][0]["deps"] = json!([]);
         assert!(held(&full).contains(&app_dir));
         full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"other"}]);
