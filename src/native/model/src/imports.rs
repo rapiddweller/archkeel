@@ -47,6 +47,7 @@ pub(crate) use publication::Published;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Import {
     pub(crate) id: String,
+    pub(crate) origin_part: Option<String>,
     pub(crate) declared: bool,
     pub(crate) source_module: String,
     pub(crate) target_module: String,
@@ -102,6 +103,11 @@ impl Import {
             site_id: None,
             evidence: self.evidence().to_vec(),
         }
+    }
+
+    /// The explicit part that supplied this import, when known.
+    pub fn origin_part(&self) -> Option<&str> {
+        self.origin_part.as_deref()
     }
 
     /// The id of the import record.
@@ -408,6 +414,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
             Some(Target::Local { .. }) | None => Resolved::Local,
         };
         found.imports.push(Import {
+            origin_part: None,
             id: record.id.as_str().to_owned(),
             declared: false,
             source_module: data.source_module.as_str().to_owned(),

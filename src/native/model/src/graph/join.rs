@@ -274,10 +274,7 @@ impl Graph {
         let module_measured = topology::modules(&modules, &module_edges, &bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let module_profiles = super::profiles::module_profiles_of(&groups);
-        let import_parts =
-            super::part::join_origins(groups.iter().map(|group| &group.import_parts));
-        let evidence_parts =
-            super::part::join_origins(groups.iter().map(|group| &group.evidence_parts));
+        let (origin_targets, import_parts, evidence_parts) = super::part::join_graphs(&groups);
         let module_parts = groups
             .iter()
             .flat_map(|group| group.module_parts.clone())
@@ -341,6 +338,9 @@ impl Graph {
             module_parts,
             import_parts,
             evidence_parts,
+            part_binding: super::part::Origin::Unknown,
+            source_targets: Default::default(),
+            origin_targets,
             profile_graphs: groups,
         })
     }
@@ -402,9 +402,7 @@ impl Graph {
             crate::symbols::Symbols::join(tables)
         });
         let joined_platform_coverage = Self::joined_platform_coverage(&parts);
-        let import_parts = super::part::join_origins(parts.iter().map(|part| &part.import_parts));
-        let evidence_parts =
-            super::part::join_origins(parts.iter().map(|part| &part.evidence_parts));
+        let (origin_targets, import_parts, evidence_parts) = super::part::join_graphs(&parts);
         let module_parts = parts
             .iter()
             .flat_map(|part| part.module_parts.clone())
@@ -446,6 +444,9 @@ impl Graph {
             module_parts,
             import_parts,
             evidence_parts,
+            part_binding: super::part::Origin::Unknown,
+            source_targets: Default::default(),
+            origin_targets,
         })
     }
 }
