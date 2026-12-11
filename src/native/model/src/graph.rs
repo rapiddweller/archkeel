@@ -83,6 +83,8 @@ pub struct Graph {
     /// The profile of each module of a system of several profiles.
     module_profiles: std::collections::BTreeMap<String, String>,
     module_parts: std::collections::BTreeMap<String, Option<String>>,
+    import_parts: std::collections::BTreeMap<String, part::Origin>,
+    evidence_parts: std::collections::BTreeMap<String, part::Origin>,
 }
 
 impl Graph {
@@ -186,6 +188,15 @@ impl Graph {
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
         drop(names);
         let constructs = Constructs::derive(facts);
+        let import_parts = part::identities(
+            split
+                .imports
+                .iter()
+                .filter(|import| !import.declared())
+                .map(|import| import.id()),
+        );
+        let evidence_parts =
+            part::identities(facts.evidence.iter().map(|evidence| evidence.id.as_str()));
         Ok(Graph {
             symbol_counts: modules::symbol_counts(facts, &modules),
             modules,
@@ -228,6 +239,8 @@ impl Graph {
             profile_graphs: Vec::new(),
             module_profiles: std::collections::BTreeMap::new(),
             module_parts: std::collections::BTreeMap::new(),
+            import_parts,
+            evidence_parts,
         })
     }
 
