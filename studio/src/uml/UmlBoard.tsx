@@ -1,4 +1,4 @@
-import { Background, Controls, Panel, ReactFlow, useNodesInitialized, useReactFlow, useStore, type NodeChange, type XYPosition } from "@xyflow/react";
+import { Background, Controls, getViewportForBounds, Panel, ReactFlow, useNodesInitialized, useReactFlow, useStore, type NodeChange, type XYPosition } from "@xyflow/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import "@xyflow/react/dist/style.css";
 import "./uml.css";
@@ -10,7 +10,7 @@ import {
 import { CardActions, type BoardActions } from "./board-actions.js";
 import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
 import { placeEdgeLabel, shiftRoute, type Rectangle } from "./uml-geometry.js";
-import { buildInterfaceLayout, buildUmlLayout, cardName, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
+import { buildInterfaceLayout, buildUmlLayout, cardName, ownerCoordinates, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
 
 type Layout = Placement;
 const noPositions: ReadonlyMap<string, XYPosition> = new Map();
@@ -36,7 +36,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
   const boxes = new Map<string, Rectangle>();
   const offsets = new Map<string, XYPosition>();
   const nodes: BoardNode[] = [];
-  for (const { id, position: start, parentId, width, height } of layout.nodes) {
+  for (const { id, position: start, parentId, width, height } of ownerCoordinates(layout.nodes, drawing.cards, positions)) {
     const card = drawing.cards.get(id);
     const position = positions.get(id) ?? start;
     const frame = parentId ? offsets.get(parentId) ?? zero : zero;
@@ -45,7 +45,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
     if (!card) continue;
     moved.set(id, { x: position.x - start.x, y: position.y - start.y });
     boxes.set(id, { ...placed, width, height });
-    const background = card.kind === "package" || card.kind === "interface-row";
+    const background = card.kind === "package" || card.kind === "interface-row" || card.kind === "layer";
     const hasParentCard = Boolean(parentId && drawing.cards.has(parentId));
     nodes.push({
       id, position: parentId && !drawing.cards.has(parentId) ? placed : position,
@@ -54,7 +54,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
       // ELK sizes the fixed cards. Keep React Flow's controlled nodes initialized on layout updates.
       width, height, measured: { width, height }, type: "umlCard", data: { card },
       draggable: !named && !background, selectable: false,
-      zIndex: background ? 0 : 4,
+      zIndex: card.kind === "layer" ? 1 : background ? 0 : 4,
       style: background ? { pointerEvents: "none" } : undefined,
     });
   }
@@ -80,7 +80,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
   const occupied = nodes.flatMap(node => {
     const box = boxes.get(node.id);
     if (!box) return [];
-    return [node.data.card.kind === "package" ? { ...box, height: 34 } : box];
+    return [node.data.card.kind === "package" || node.data.card.kind === "layer" ? { ...box, height: 34 } : box];
   });
   const labels = new Map<string, Rectangle>();
   for (const line of drawing.lines) {
@@ -95,15 +95,16 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
 }
 
 function ViewportSync({
-  viewport, viewportRestoreKey = 0, onViewportChange, fitTrigger,
+  viewport, viewportRestoreKey = 0, onViewportChange, fitTrigger, fitNode,
 }: {
   viewport?: BoardViewport | null;
   viewportRestoreKey?: number;
   onViewportChange?: (viewport: BoardViewport) => void;
   fitTrigger: number;
+  fitNode?: string;
 }) {
   const initialized = useNodesInitialized();
-  const { fitView, setViewport, getViewport } = useReactFlow();
+  const { fitView, setViewport, getViewport, getNode, getNodesBounds } = useReactFlow();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const didInitRef = useRef(false);
@@ -129,10 +130,20 @@ function ViewportSync({
   useEffect(() => {
     if (!initialized || fitTrigger === lastFitRef.current) return;
     lastFitRef.current = fitTrigger;
+    const node = fitNode && getNode(fitNode);
+    if (node) {
+      const bounds = getNodesBounds([node]);
+      // On a phone, start at the header and let the person pan through a tall layer.
+      const view = getViewportForBounds(bounds, width, height, 0.85, fitOptions.maxZoom, fitOptions.padding);
+      if (bounds.height * view.zoom > height - 24) view.y = 12 - bounds.y * view.zoom;
+      if (bounds.width * view.zoom > width - 24) view.x = 12 - bounds.x * view.zoom;
+      void setViewport(view, { duration: 150 }).then(() => onViewportChange?.(getViewport()));
+      return;
+    }
     void fitView({ ...fitOptions, duration: 150 }).then(() => {
       onViewportChange?.(getViewport());
     });
-  }, [initialized, fitTrigger, fitView, getViewport, onViewportChange]);
+  }, [initialized, fitTrigger, fitNode, fitView, getNode, getNodesBounds, getViewport, setViewport, width, height, onViewportChange]);
 
   return null;
 }
@@ -160,11 +171,12 @@ type PlacedProps = {
   viewportRestoreKey?: number;
   onViewportChange?(viewport: BoardViewport): void;
   fitTrigger?: number;
+  fitNode?: string;
 };
 
 export function PlacedBoard({
   drawing, layout, named, behavior, positions, onMove, panMode = false, viewport, viewportRestoreKey = 0,
-  onViewportChange, fitTrigger = 0,
+  onViewportChange, fitTrigger = 0, fitNode,
 }: PlacedProps) {
   const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
@@ -263,7 +275,7 @@ export function PlacedBoard({
           onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
           onPaneClick={clearSelection}>
           <ViewportSync viewport={viewport} viewportRestoreKey={viewportRestoreKey}
-            onViewportChange={onViewportChange} fitTrigger={fitTrigger} />
+            onViewportChange={onViewportChange} fitTrigger={fitTrigger} fitNode={fitNode} />
           <Background gap={19} color="#30343b" />
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
           {legend && <Panel position="bottom-right"><Legend /></Panel>}
@@ -343,17 +355,22 @@ function HoldsDetails({ holds }: { holds: readonly DeclaredHold[] }) {
 }
 
 export function UmlBoard(props: DesignBoardProps) {
-  const { view, owner, members, context, dependencies, provider, interfaces } = props.scope;
+  const { view, owner, members, context, dependencies, provider, interfaces, contracts } = props.scope;
   const items = interfaceItems(interfaces);
   const named = view === "interface" && items.length > 0;
   const drawing = useMemo(() => named
     ? buildInterfaceLayout({ owner, members, context, provider, interfaces: items })
-    : buildUmlLayout({ view, owner, members, context, dependencies, provider }),
-  [named, view, owner, members, context, dependencies, provider, interfaces]);
+    : buildUmlLayout({ view, owner, members, context, dependencies, provider, contracts }),
+  [named, view, owner, members, context, dependencies, provider, interfaces, contracts]);
   const empty = drawing.cards.size === 0;
   const layout = usePlacement(empty ? null : drawing.graph);
   const storageKey = `${owner.id}:${view}`;
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [fitNode, setFitNode] = useState<string>();
+  function fit(id?: string) {
+    setFitNode(id);
+    setFitTrigger(value => value + 1);
+  }
   // Keep last resolved layout for the same scope/view so live contract refreshes update nodes in place
   // without unmounting React Flow or resetting zoom and pan.
   const stableRef = useRef<{ key: string; drawing: UmlDrawing; layout: Placement } | null>(null);
@@ -364,6 +381,7 @@ export function UmlBoard(props: DesignBoardProps) {
       : null;
 
   const activeDrawing = activeBoard?.drawing ?? drawing;
+  const layers = [...activeDrawing.cards.values()].filter(card => card.kind === "layer");
   const activeLayout = activeBoard?.layout ?? layout;
   const noRoute = activeLayout ? activeDrawing.lines.filter(line => !activeLayout.routes.has(line.id)).length : 0;
   const title = boardTitle(props.scope);
@@ -385,35 +403,43 @@ export function UmlBoard(props: DesignBoardProps) {
         ELK did not route {noRoute} {noRoute === 1 ? "line" : "lines"}.
       </p>}
       {activeLayout && !empty ? <div className="ak-uml-actions" role="group" aria-label="Diagram layout controls">
+        {layers.length > 0 && <select className="ak-uml-action" aria-label="Focus layer" value=""
+          onChange={event => fit(event.currentTarget.value)}>
+          <option value="" disabled>Focus layer</option>
+          {layers.map(layer => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
+        </select>}
         {!named ? <button type="button" id="uml-auto-arrange" className="ak-uml-action"
           title="Recompute deterministic ELK positions and fit diagram"
           onClick={() => {
             props.onAutoArrange?.(storageKey);
-            setFitTrigger(n => n + 1);
+            fit();
           }}>Auto arrange</button> : null}
         <button type="button" id="uml-fit-view" className="ak-uml-action"
           title="Fit diagram to viewport"
-          onClick={() => setFitTrigger(n => n + 1)}>Fit</button>
+          onClick={() => fit()}>Fit</button>
         {!named ? <button type="button" id="uml-reset-layout" className="ak-uml-action"
           disabled={!hasSavedPositions}
           title="Clear manually positioned cards and reset viewport"
           onClick={() => {
             props.onResetLayout?.(storageKey);
-            setFitTrigger(n => n + 1);
+            fit();
           }}>Reset layout</button> : null}
+        {layers.length > 0 && <details className="ak-uml-layer-key"><summary className="ak-uml-action">Legend</summary>
+          <Legend />
+        </details>}
       </div> : null}
     </div>}
     {empty ? <p role="status">No components in this diagram.</p>
       : activeLayout === undefined ? <p role="status">Arranging the diagram…</p>
       : activeBoard ? <PlacedBoard key={storageKey} drawing={activeBoard.drawing} layout={activeBoard.layout} named={named}
-        behavior={{ ...designBehavior(props, named), title: "" }}
+        behavior={{ ...designBehavior(props, named), legend: !named && !layers.length, title: "" }}
         positions={props.positions.get(storageKey) ?? noPositions}
         onMove={(card, point) => props.onMove(storageKey, card, point)}
         panMode={props.panMode}
         viewport={props.viewport}
         viewportRestoreKey={props.viewportRestoreKey}
         onViewportChange={props.onViewportChange}
-        fitTrigger={fitTrigger} />
+        fitTrigger={fitTrigger} fitNode={fitNode} />
       : <p role="alert">The diagram layout failed.</p>}
   </section>;
 }

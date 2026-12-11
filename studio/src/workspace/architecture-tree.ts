@@ -1,5 +1,5 @@
 import { fetchChildren } from "../api/studio-api.js";
-import type { ContractDocumentSnapshot, ContractNodeView, JsonValue } from "../design-model/contracts.js";
+import { declaredLayer, type ContractDocumentSnapshot, type ContractNodeView, type JsonValue } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 import type { ArchitectureTree } from "./contracts.js";
 import { system } from "./workspace-state.js";
@@ -93,7 +93,7 @@ export function treeFromContract(
         has_children: hasChild.has(elementId),
         responsibilities: stringList(node.responsibilities),
         forbidden_responsibilities: stringList(node.forbidden_responsibilities),
-        layer: typeof node.layer === "string" ? node.layer : null,
+        layer: declaredLayer(node),
         is_planned: node.lifecycle === "planned",
         ...(publicNames.length ? { public: publicNames } : {}),
       };

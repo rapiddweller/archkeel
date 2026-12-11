@@ -45,6 +45,11 @@ export interface ContractNodeView {
   node: JsonValue | null;
 }
 
+export function declaredLayer(node: JsonValue | undefined): string | null {
+  return node && typeof node === "object" && "layer" in node &&
+    typeof node.layer === "string" && node.layer.trim() ? node.layer : null;
+}
+
 // A declaration that the build reads but cannot check yet. A verdict must not rest on it.
 export type DeclaredHold = NonNullable<MapResponse["declared_hold"]>[number];
 

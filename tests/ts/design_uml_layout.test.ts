@@ -1,9 +1,48 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureScope } from "../explorer_uml_scope.js";
-import { buildUmlLayout, dependencyLabel, publicSurface } from "../../studio/src/uml/uml-layout.js";
+import { buildUmlLayout, dependencyLabel, ownerCoordinates, publicSurface } from "../../studio/src/uml/uml-layout.js";
 import { UML_CARD_METRICS, classifierSize, conciseSummary, dataTypeSize } from "../../studio/src/uml/uml-geometry.js";
 import { moduleLabels } from "../../studio/src/whiteboard/card-details.js";
+
+test("Design groups only direct members with a layer in their contract document", () => {
+  const scope = fixtureScope("components", "core");
+  const [a, b, ...rest] = scope.members;
+  const contracts = new Map([
+    [a.id, { path: "a", node: { id: a.id, layer: "foundation" } }],
+    [b.id, { path: "b", node: { id: b.id, layer: "foundation" } }],
+    [scope.context[0].id, { path: "external", node: { layer: "foundation" } }],
+  ]);
+  const model = { ...scope, contracts, members: [a, b, ...rest.map(item => ({ ...item, layer: "unverified" }))] };
+  const drawing = buildUmlLayout(model);
+  const frames = [...drawing.cards.values()].filter(card => card.kind === "layer");
+  assert.deepEqual(frames.map(card => card.name), ["foundation"]);
+  const frame = drawing.graph.children.find(node => node.id === frames[0].id);
+  assert.deepEqual(frame.children.map(node => drawing.cards.get(node.id).item.id), [a.id, b.id]);
+  assert.deepEqual(drawing.lines, buildUmlLayout({ ...model, contracts: new Map() }).lines);
+  const nested = buildUmlLayout({ ...model, view: "internal" });
+  const owner = nested.graph.children.find(node => nested.cards.get(node.id).kind === "package");
+  assert.ok(owner.children.some(node => node.id === frame.id));
+  assert.ok(nested.graph.children.some(node => nested.cards.get(node.id).context));
+});
+
+test("saved component coordinates remain relative to the owner across a new layer frame", () => {
+  const cards = new Map([["layer-id", { id: "layer-id", name: "domain", kind: "layer" }]]);
+  const nodes = [
+    { id: "layer-id", parentId: "package-id", position: { x: 120, y: 80 }, width: 280, height: 190 },
+    { id: "member", parentId: "layer-id", position: { x: 18, y: 40 }, width: 224, height: 96 },
+  ];
+  const [original, inside] = ownerCoordinates(nodes, cards, new Map());
+  assert.deepEqual(original, nodes[0]);
+  assert.equal(inside.parentId, "package-id");
+  assert.deepEqual(inside.position, { x: 138, y: 120 });
+  const saved = new Map([["member", { x: 450, y: 240 }]]);
+  const [frame, child] = ownerCoordinates(nodes, cards, saved);
+  assert.deepEqual(child, inside);
+  assert.ok(frame.position.x < 450 && frame.position.x + frame.width >= 450 + child.width);
+  assert.ok(frame.position.y < 240 && frame.position.y + frame.height >= 240 + child.height);
+  assert.deepEqual(ownerCoordinates(nodes, cards, new Map())[0], original);
+});
 
 test("test_design_layout_uses_published_records", () => {
 

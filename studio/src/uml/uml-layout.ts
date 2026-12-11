@@ -1,6 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import type { DeclaredEntity, StudioItem } from "../model/studio-model.js";
-import { memberLines, signatureLine } from "../design-model/contracts.js";
+import type { DeclaredEntity, Point, StudioItem } from "../model/studio-model.js";
+import type { PlacedNode } from "./placement.js";
+import { declaredLayer, memberLines, signatureLine } from "../design-model/contracts.js";
 import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
 import {
   UML_CARD_METRICS, classifierSize, dataTypeSize, edgeLabelSize, surfaceSize,
@@ -27,6 +28,7 @@ type ComponentCard = { item: StudioItem } & (
 );
 
 export type UmlCard = { id: string } & (ComponentCard
+  | { kind: "layer"; name: string }
   | { kind: "classifier"; definition: DesignInterface; operations: readonly string[]; omittedTypeCount: number }
   | { kind: "joint"; definition: DesignInterface; ball: boolean; sockets: readonly Socket[] }
   | { kind: "type"; dataType: DesignDataType }
@@ -48,6 +50,36 @@ export type UmlDrawing = { cards: Map<string, UmlCard>; lines: UmlLine[]; graph:
 const cardWidth = UML_CARD_METRICS.componentWidth;
 const cardHeight = UML_CARD_METRICS.componentHeight;
 const componentId = (id: string) => `component-card:${id}`;
+const layerTop = 40;
+const layerInset = 18;
+
+// Saved positions use the component owner's coordinates, including positions saved before layers were drawn.
+export function ownerCoordinates(nodes: readonly PlacedNode[], cards: ReadonlyMap<string, UmlCard>, saved: ReadonlyMap<string, Point>) {
+  const frames = new Map(nodes.filter(node => cards.get(node.id)?.kind === "layer").map(node => [node.id, node]));
+  if (!frames.size) return nodes;
+  const bounds = new Map<string, { left: number; top: number; right: number; bottom: number }>();
+  const moved = new Set<string>();
+  const flattened = nodes.map(node => {
+    const frame = node.parentId && frames.get(node.parentId);
+    if (!frame) return node;
+    const position = { x: node.position.x + frame.position.x, y: node.position.y + frame.position.y };
+    const placed = saved.get(node.id) ?? position;
+    if (saved.has(node.id)) moved.add(frame.id);
+    const rect = bounds.get(frame.id);
+    bounds.set(frame.id, {
+      left: Math.min(rect?.left ?? Infinity, placed.x - layerInset),
+      top: Math.min(rect?.top ?? Infinity, placed.y - layerTop),
+      right: Math.max(rect?.right ?? -Infinity, placed.x + node.width + layerInset),
+      bottom: Math.max(rect?.bottom ?? -Infinity, placed.y + node.height + layerInset),
+    });
+    return { ...node, parentId: frame.parentId, position };
+  });
+  return flattened.map(node => {
+    const rect = moved.has(node.id) && bounds.get(node.id);
+    return rect ? { ...node, position: { x: rect.left, y: rect.top },
+      width: rect.right - rect.left, height: rect.bottom - rect.top } : node;
+  });
+}
 
 // Keep canvas edge labels compact so ELK does not stretch dense graphs; full lists stay in Inspector.
 // Never count auto-granted type bindings as operations.
@@ -68,6 +100,7 @@ export function dependencyLabel(
 
 export function cardName(card: UmlCard) {
   const { kind } = card;
+  if (kind === "layer") return card.name;
   if (kind === "joint" || kind === "classifier") return card.definition.name;
   if (kind === "interface-row") return "Interface connection";
   if (kind === "type") return card.dataType.name;
@@ -78,7 +111,7 @@ export function cardName(card: UmlCard) {
 }
 
 export function buildUmlLayout(
-  scope: Pick<DesignScope, "view" | "owner" | "members" | "context" | "dependencies" | "provider">,
+  scope: Pick<DesignScope, "view" | "owner" | "members" | "context" | "dependencies" | "provider" | "contracts">,
 ): UmlDrawing {
   const cards = new Map<string, UmlCard>();
   const members = new Map(scope.members.map(item => [item.id, item]));
@@ -123,7 +156,27 @@ export function buildUmlLayout(
     children.push({ id, ...surfaceSize(operations) }, providerCard);
     lines.push({ id: "surface-link", kind: "surface-link", source: providerCard.id, target: id, label: "" });
   } else if (scope.view !== "interface") {
-    const inside = Array.from(members.values(), item => component(item, false));
+    const inside: ElkNode[] = [];
+    const layers = new Map<string, ElkNode[]>();
+    for (const item of members.values()) {
+      const child = component(item, false);
+      const name = item.parent === scope.owner.id && declaredLayer(scope.contracts.get(item.id)?.node);
+      if (!name) {
+        inside.push(child);
+        continue;
+      }
+      let contents = layers.get(name);
+      if (!contents) {
+        contents = [];
+        layers.set(name, contents);
+        const id = JSON.stringify(["design-layer", scope.owner.id, name]);
+        cards.set(id, { id, kind: "layer", name });
+        inside.push({ id, children: contents, layoutOptions: {
+          "elk.padding": `[top=${layerTop},left=${layerInset},bottom=${layerInset},right=${layerInset}]`,
+        } });
+      }
+      contents.push(child);
+    }
     if (scope.view === "internal") {
       const item = scope.owner;
       const id = `package-frame:${item.id}`;
@@ -160,7 +213,9 @@ export function buildUmlLayout(
     }
   }
 
-  const denseComponents = scope.view === "components" && (children.length > 6 || lines.length > 8);
+  const layerCount = [...cards.values()].filter(card => card.kind === "layer").length;
+  const denseComponents = scope.view === "components" && (cards.size - layerCount > 6 || lines.length > 8);
+  const direction = scope.view === "components" && !layerCount ? "DOWN" : "RIGHT";
   const edges: ElkExtendedEdge[] = lines.map(({ id, source, target, kind, label }) => {
     // The provider stays to the right of its public surface. The renderer restores the direction of the line.
     if (kind === "surface-link") return { id, sources: [target], targets: [source] };
@@ -173,7 +228,7 @@ export function buildUmlLayout(
     layoutOptions: denseComponents ? {
       "elk.algorithm": "layered",
       "elk.edgeRouting": "ORTHOGONAL",
-      "elk.direction": "DOWN",
+      "elk.direction": direction,
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.separateConnectedComponents": "false",
       "elk.aspectRatio": "1.6",
@@ -188,7 +243,7 @@ export function buildUmlLayout(
     } : {
       "elk.algorithm": "layered",
       "elk.edgeRouting": "ORTHOGONAL",
-      "elk.direction": scope.view === "components" ? "DOWN" : "RIGHT",
+      "elk.direction": direction,
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.separateConnectedComponents": "false",
       "elk.layered.mergeEdges": "false",

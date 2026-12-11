@@ -48,6 +48,9 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
   const { kind } = card;
   const actions = useContext(CardActions);
   const name = cardName(card);
+  if (kind === "layer") return <div className="ak-uml-layer" role="group" title={name} aria-label={`Declared layer ${name}`}>
+    <span>Layer</span><strong>{name}</strong>
+  </div>;
   if (kind === "interface-row") return <Handle type="source" position={Position.Bottom} isConnectable={false} />;
   if (kind === "entity") return <EntityCard entity={card.entity} members={card.members} />;
   if (kind === "joint") {
