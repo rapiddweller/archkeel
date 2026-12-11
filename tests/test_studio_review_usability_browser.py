@@ -497,4 +497,5 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         )
         page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
         page.wait(f"{selected} !== null", timeout=15)
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1", timeout=15)
         assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 1
