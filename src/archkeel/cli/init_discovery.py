@@ -441,7 +441,8 @@ def create_contract(out: Path, plan: Skeleton) -> list[str]:
                 if written not in files:
                     files.append(written)
             if not result.applied or result.revision is None:
-                leftover = _rollback_created(out, files, preexisting_dirs)
+                pending, files = files, []
+                leftover = _rollback_created(out, pending, preexisting_dirs)
                 hint = (
                     "; could not remove partial files: " + ", ".join(leftover)
                     if leftover
