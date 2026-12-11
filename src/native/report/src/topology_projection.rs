@@ -9,18 +9,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::Lifecycle;
 use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
-use archkeel_facts::Section;
 use archkeel_model::{claims, ComponentRelationship, Graph, Model, Reason};
 
 use crate::topology_declared as declared;
 use edge_rows::{finish, observed_target, Bucket, Edge, Key, Location, Resolution, MAX_EVIDENCE};
 pub use system_join::Topology;
-use system_join::{Component, Counts, Module};
+use system_join::{Component, Counts, Module, TargetHold, TargetHolds};
+use target_holds::{add_unresolved, component_edges, raw_ids, target_hold};
 
 #[path = "topology_edge_rows.rs"]
 mod edge_rows;
 #[path = "topology_join.rs"]
 mod system_join;
+#[path = "topology_target_holds.rs"]
+mod target_holds;
 
 const MAX_COMPONENTS: usize = 4_096;
 const MAX_MODULES: usize = 10_000;
@@ -37,6 +39,7 @@ pub fn project_topology(
     explorer: bool,
 ) -> Topology {
     let mut gaps = BTreeSet::new();
+    let mut holds = Vec::new();
     // The scope is the one the frame carries: read it from the ruling, not decide it again.
     match scope {
         RunScope::Complete => {}
@@ -58,12 +61,12 @@ pub fn project_topology(
             modules = module_rows(model);
             (edges, component_edges) = edge_rows(
                 model,
-                &collected,
+                facts,
                 links,
                 &modules,
                 &relationships,
                 explorer,
-                facts.len() > 1 || facts.iter().any(|(part, _)| part.is_some()),
+                (&mut gaps, &mut holds),
             );
             requires = declared::requires(
                 declared::pairs(model),
@@ -97,6 +100,11 @@ pub fn project_topology(
         version: 1,
         complete: gaps.is_empty(),
         gaps: gaps.into_iter().collect(),
+        target_holds: (!holds.is_empty()).then_some(TargetHolds {
+            total: holds.len(),
+            items: holds,
+            truncated: false,
+        }),
         truncated: false,
         total,
         budgets: Counts {
@@ -195,16 +203,17 @@ fn module_rows(model: &Model) -> Vec<Module> {
 
 fn edge_rows(
     model: &Model,
-    facts: &[&Facts],
+    facts: &[(Option<&str>, &Facts)],
     links: &BTreeMap<String, BTreeSet<String>>,
     modules: &[Module],
     relationships: &[ComponentRelationship<'_>],
     explorer: bool,
-    parts_requested: bool,
+    missing: (&mut BTreeSet<String>, &mut Vec<TargetHold>),
 ) -> (Vec<Edge>, Vec<Edge>) {
+    let parts_requested = facts.len() > 1 || facts.iter().any(|(part, _)| part.is_some());
     let locations: BTreeMap<_, _> = facts
         .iter()
-        .flat_map(|facts| facts.evidence.iter())
+        .flat_map(|(_, facts)| facts.evidence.iter())
         .map(|e| {
             (
                 e.id.as_str(),
@@ -218,15 +227,16 @@ fn edge_rows(
         .collect();
     let targets: BTreeMap<&str, &Target> = facts
         .iter()
-        .flat_map(|facts| facts.imports.iter())
+        .flat_map(|(_, facts)| facts.imports.iter())
         .map(|target| (target.import_id().as_str(), target))
         .collect();
+    let raw = raw_ids(facts);
     let mut buckets = BTreeMap::new();
     let listed: BTreeSet<&str> = modules.iter().map(|m| m.name.as_str()).collect();
     let graph = model.graph();
     let any_written = facts
         .iter()
-        .any(|facts| facts.analysis_capabilities().written_sites_required);
+        .any(|(_, facts)| facts.analysis_capabilities().written_sites_required);
     for import in model
         .graph()
         .imports()
@@ -236,8 +246,29 @@ fn edge_rows(
         let written_sites = graph
             .analysis_of(import.source_module())
             .is_some_and(|analysis| analysis.written_sites_required);
-        let Some((target, resolution, file)) =
-            observed_target(import, targets.get(import.id()).copied(), written_sites)
+        let target = if !parts_requested {
+            targets.get(import.id()).copied()
+        } else {
+            import
+                .origin_part()
+                .and_then(|part| graph.target_of_import(part, import.id()))
+        };
+        if parts_requested && !written_sites && target.is_none() {
+            missing
+                .0
+                .insert(format!("unknown import target: {}", import.id()));
+            if !raw.contains(&(import.origin_part(), import.id())) {
+                missing.1.push(target_hold(
+                    import.id(),
+                    import.source_module(),
+                    import.origin_part(),
+                    import.evidence().iter().map(String::as_str),
+                    graph,
+                ));
+            }
+            continue;
+        }
+        let Some((target, resolution, file)) = observed_target(import, target, written_sites)
         else {
             continue;
         };
@@ -257,50 +288,19 @@ fn edge_rows(
             (explorer && any_written).then(|| model.has_written_coverage()),
         );
     }
-    for section in facts.iter().flat_map(|facts| facts.sections.iter()) {
-        if let Section::Imports(records) = section {
-            for record in records.iter().filter(|row| {
-                matches!(
-                    targets.get(row.id.as_str()),
-                    Some(Target::Unresolved { .. })
-                )
-            }) {
-                let data = record.data.data();
-                add(
-                    &mut buckets,
-                    (
-                        data.source_module.as_str(),
-                        data.target_module.as_str(),
-                        Resolution::Unresolved,
-                        None,
-                    ),
-                    record.id.as_str(),
-                    record.evidence_ids.iter().map(|id| id.as_str()),
-                    (&locations, links, parts_requested.then_some(graph)),
-                    None,
-                );
-            }
-        }
-    }
-    let mut aggregated: BTreeMap<Key, Bucket> = BTreeMap::new();
-    for relationship in relationships {
-        for import in &relationship.imports {
-            add(
-                &mut aggregated,
-                (
-                    relationship.source,
-                    relationship.target,
-                    Resolution::Resolved,
-                    None,
-                ),
-                import.id(),
-                import.evidence().iter().map(String::as_str),
-                (&locations, links, parts_requested.then_some(graph)),
-                (explorer && any_written).then(|| model.has_written_coverage()),
-            );
-        }
-    }
-    (finish(buckets, "module"), finish(aggregated, "component"))
+    add_unresolved(
+        &mut buckets,
+        facts,
+        &targets,
+        (&locations, links, parts_requested.then_some(graph)),
+        missing,
+    );
+    let components = component_edges(
+        relationships,
+        (&locations, links, parts_requested.then_some(graph)),
+        (explorer && any_written).then(|| model.has_written_coverage()),
+    );
+    (finish(buckets, "module"), components)
 }
 
 type EvidenceContext<'a> = (
@@ -362,3 +362,7 @@ fn add<'a>(
 #[cfg(test)]
 #[path = "topology_projection_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "topology_target_tests.rs"]
+mod target_tests;

@@ -90,6 +90,7 @@ fn topology(id: &str, edge: Edge) -> Topology {
         layers: 0,
     };
     let mut topology = Topology {
+        target_holds: None,
         version: 1,
         complete: true,
         gaps: Vec::new(),
@@ -226,4 +227,50 @@ fn joining_keeps_edge_identity_evidence_and_fact_coverage() {
     assert!(origin.evidence_ids.contains(&"EVD-1".to_owned()));
     assert!(row.facts_truncated && result.truncated && !result.complete);
     assert_eq!(result.gaps, ["open coverage"]);
+}
+
+#[test]
+fn target_holds_keep_totals_when_evidence_and_items_are_bounded() {
+    use super::{TargetEvidence, TargetHold, TargetHolds};
+    let mut row = topology("one", edge("one", "a.py", 1, 1));
+    row.complete = false;
+    row.gaps.push("unknown import target".to_owned());
+    row.budgets.edges = 1;
+    row.budgets.evidence_per_edge = 1;
+    let hold = || TargetHold {
+        fact_id: "I".to_owned(),
+        source: "a".to_owned(),
+        part: None,
+        evidence: vec![
+            TargetEvidence {
+                id: "E1".to_owned(),
+                part: None,
+            },
+            TargetEvidence {
+                id: "E2".to_owned(),
+                part: None,
+            },
+        ],
+        evidence_total: 2,
+        evidence_truncated: false,
+    };
+    row.target_holds = Some(TargetHolds {
+        items: vec![hold(), hold()],
+        total: 2,
+        truncated: false,
+    });
+    row.apply_budgets();
+    let holds = row.target_holds.unwrap();
+    assert_eq!(
+        (holds.total, holds.items.len(), holds.truncated),
+        (2, 1, true)
+    );
+    assert_eq!(
+        (
+            holds.items[0].evidence_total,
+            holds.items[0].evidence.len(),
+            holds.items[0].evidence_truncated
+        ),
+        (2, 1, true)
+    );
 }

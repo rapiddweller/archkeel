@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from .core_evidence import Location
+from .core_evidence import Location, read_locations
 from .core_json import CoreError, as_count, as_object, as_text
 
 LIMITS: Final = {
@@ -108,6 +108,36 @@ class LayerOrder:
 
 
 @dataclass(frozen=True, slots=True)
+class TargetEvidence:
+    """One original evidence reference and its optional safe location."""
+
+    id: str
+    part: str | None
+    location: Location | None
+
+
+@dataclass(frozen=True, slots=True)
+class TargetHold:
+    """An import whose target is unknown."""
+
+    fact_id: str
+    source: str
+    part: str | None
+    evidence: tuple[TargetEvidence, ...]
+    evidence_total: int
+    evidence_truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TargetHolds:
+    """The bounded unknown-target imports."""
+
+    items: tuple[TargetHold, ...]
+    total: int
+    truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Topology:
     """The topology part of a frame: components, modules and edges."""
 
@@ -121,6 +151,7 @@ class Topology:
     component_edges: tuple[_Edge, ...]
     requires: tuple[Require, ...]
     layers: tuple[LayerOrder, ...]
+    target_holds: TargetHolds | None = None
 
 
 def _bool(value: object) -> bool:
@@ -281,8 +312,77 @@ def _check_references(topology: "Topology") -> None:
             raise CoreError("topology: a requirement names no listed component")
 
 
+def _target_holds(
+    value: object, parts: set[str] | None, locations: Mapping[str, Location]
+) -> TargetHolds | None:
+    if value is None:
+        return None
+    row = as_object(value, "topology.target_holds")
+    total = as_count(row["total"], "target_holds.total")
+    truncated = _bool(row["truncated"])
+    items = _list(row["items"], LIMITS["edges"])
+    if (
+        total < 1
+        or len(items) != min(total, LIMITS["edges"])
+        or truncated != (total > LIMITS["edges"])
+    ):
+        raise CoreError("topology: inconsistent target holds")
+    observed: dict[str, set[str | None]] = {}
+    for item in items:
+        for evidence in _list(
+            as_object(item, "target_hold")["evidence"], LIMITS["evidence_per_edge"]
+        ):
+            ref = as_object(evidence, "target evidence")
+            observed.setdefault(as_text(ref["id"], "evidence.id"), set()).add(
+                _optional(ref.get("part"))
+            )
+    holds = []
+    for item in items:
+        hold = as_object(item, "target_hold")
+        part = _optional(hold.get("part"))
+        if part is not None and (not part.strip() or parts is None or part not in parts):
+            raise CoreError("topology: invalid target hold part")
+        evidence_total = as_count(hold["evidence_total"], "target_hold.evidence_total")
+        evidence_truncated = _bool(hold["evidence_truncated"])
+        refs = _list(hold["evidence"], LIMITS["evidence_per_edge"])
+        if len(refs) != min(evidence_total, LIMITS["evidence_per_edge"]) or evidence_truncated != (
+            evidence_total > LIMITS["evidence_per_edge"]
+        ):
+            raise CoreError("topology: inconsistent target hold evidence")
+        evidence_out: list[TargetEvidence] = []
+        for value in refs:
+            ref = as_object(value, "target evidence")
+            identity = as_text(ref["id"], "evidence.id")
+            ref_part = _optional(ref.get("part"))
+            if not identity.strip() or (
+                ref_part is not None
+                and (not ref_part.strip() or parts is None or ref_part not in parts)
+            ):
+                raise CoreError("topology: invalid target evidence identity")
+            location = (
+                locations.get(identity)
+                if part is not None and ref_part == part and observed[identity] == {part}
+                else None
+            )
+            evidence_out.append(TargetEvidence(identity, ref_part, location))
+        fact_id = as_text(hold["fact_id"], "target_hold.fact_id")
+        source = as_text(hold["source"], "target_hold.source")
+        if not fact_id.strip() or not source.strip():
+            raise CoreError("topology: invalid target hold identity")
+        holds.append(
+            TargetHold(
+                fact_id, source, part, tuple(evidence_out), evidence_total, evidence_truncated
+            )
+        )
+    return TargetHolds(tuple(holds), total, truncated)
+
+
 def _read_topology(
-    value: object, scope: str, rules: Mapping[str, object], parts: set[str] | None
+    value: object,
+    scope: str,
+    rules: Mapping[str, object],
+    parts: set[str] | None,
+    locations: Mapping[str, Location],
 ) -> Topology:
     """Read the topology part of a frame into typed values and fail closed."""
 
@@ -311,6 +411,8 @@ def _read_topology(
         or (scope != "complete" and scope not in gaps)
     ):
         raise CoreError("topology: inconsistent completeness")
+    if row.get("target_holds") is not None and not gaps:
+        raise CoreError("topology: target holds require an incomplete scope")
     topology = Topology(
         complete,
         truncated,
@@ -322,6 +424,7 @@ def _read_topology(
         tuple(_edge(item, rules) for item in lists["component_edges"]),
         tuple(_require(item) for item in lists["requires"]),
         tuple(_layer_order(item) for item in lists["layers"]),
+        _target_holds(row.get("target_holds"), parts, locations),
     )
     if any(module.part is not None for module in topology.modules):
         if parts is None or any(
@@ -372,4 +475,10 @@ def frame_topology(frame: Mapping[str, object], rules: Mapping[str, object]) -> 
         system = as_object(frame["system"], "system")
         rows = _list(system["parts"], 100_000)
         parts = {as_text(as_object(row, "system.parts[]")["id"], "system.parts.id") for row in rows}
-    return _read_topology(frame["topology"], as_text(frame["scope"], "scope"), rules, parts)
+    return _read_topology(
+        frame["topology"],
+        as_text(frame["scope"], "scope"),
+        rules,
+        parts,
+        read_locations(frame.get("locations", {})),
+    )
