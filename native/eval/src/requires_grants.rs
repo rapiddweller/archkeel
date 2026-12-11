@@ -30,11 +30,11 @@ pub(super) fn check(
     decisions.append(&mut audit.decisions);
     for d in decisions.iter_mut() {
         if d.verdict == AccessVerdict::Covered && d.uses_constrained {
-            if let Some(reason) = audit.held_uses.get(&d.source_component) {
+            if let Some(reason) = audit.hold_for(d) {
                 d.verdict = AccessVerdict::Undecided;
                 d.contract_declaration = None;
                 d.granted_operation = None;
-                d.reason = Some((*reason).to_owned());
+                d.reason = Some(reason.to_owned());
             }
         }
     }
