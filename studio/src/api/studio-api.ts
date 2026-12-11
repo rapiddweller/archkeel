@@ -152,9 +152,12 @@ export async function fetchSearch(args: { text: string; parent?: string; limit: 
     ...(value.coverage !== undefined ? { coverage: value.coverage } : {}) };
 }
 
-export async function fetchChildren(parent: string, limit: number, cursor?: string): Promise<Page<StudioItem>> {
+export async function fetchChildren(
+  parent: string, limit: number, cursor?: string, snapshot?: string,
+): Promise<Page<StudioItem>> {
   const value = await request("children", { parent, limit, cursor });
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) ||
+      !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > limit ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       new Set(value.items.map(item => item.id)).size !== value.items.length ||
