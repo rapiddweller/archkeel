@@ -141,3 +141,35 @@ fn class_construction_must_not_hide_a_metaclass() {
         );
     }
 }
+
+#[test]
+fn same_spelling_does_not_make_two_classes_one_identity() {
+    let owner = "class Processor:\n    def put(self):\n        self.item = 1\n";
+    for (consumer, held) in [
+        ("class Processor: pass\nProcessor()\n", false),
+        (
+            "from app.owner import Processor\nProcessor.put(other)\n",
+            true,
+        ),
+        (
+            "import app.owner as mod\nclass Processor: pass\nmod.Processor.put(other)\n",
+            true,
+        ),
+        (
+            "class Processor: pass\nProcessor = other\nProcessor()\n",
+            true,
+        ),
+    ] {
+        let found = surveyed(&[("src/app/owner.py", owner), ("src/app/client.py", consumer)]);
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/owner.py")
+                    && data.line == Some(3)
+            }),
+            held,
+            "{consumer}"
+        );
+    }
+}

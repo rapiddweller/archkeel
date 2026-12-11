@@ -59,7 +59,14 @@ pub(super) fn escaped(
     let imported_edges = import_origins.iter().flat_map(|((importer, _), targets)| {
         targets.iter().map(|(target, _)| (*importer, *target))
     });
-    let unproven = proof::unproven(modules.iter().chain(outside), imported_edges, &stars);
+    let unproven = proof::unproven(
+        modules
+            .iter()
+            .zip(binders)
+            .chain(outside.iter().zip(outside_binders)),
+        imported_edges,
+        &stars,
+    );
     let scan = Scan {
         unproven,
         modules: modules.iter().map(|module| module.name.as_str()).collect(),

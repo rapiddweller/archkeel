@@ -107,7 +107,13 @@ fn check_symbol_edges(
                 let reason = "unresolved member reference cannot verify grant.uses";
                 let first = emitted_unresolved.insert(source_comp.id());
                 holds.extend(first.then(|| Cause::Receipt(reason).into()));
-                audit.push_undecided(rule_id, source_comp, None, &edge.evidence, reason);
+                audit.push_undecided(
+                    rule_id,
+                    source_comp,
+                    None,
+                    (&edge.evidence, edge.fact_id.as_deref()),
+                    reason,
+                );
             }
             continue;
         }
@@ -169,7 +175,7 @@ fn check_symbol_edges(
                     rule_id,
                     source_comp,
                     Some(target_comp),
-                    &edge.evidence,
+                    (&edge.evidence, edge.fact_id.as_deref()),
                     reason,
                 );
             }

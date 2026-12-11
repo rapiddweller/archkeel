@@ -19,7 +19,8 @@ from core_support import EMPTY_GRAPH
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from v6_projects import project as v6_project
-from v6_tree import node
+from v6_projects import rule
+from v6_tree import node, provides
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
 COMPONENT = {
@@ -353,3 +354,82 @@ def test_a_component_cycle_fails(release_core: Path, tmp_path: Path) -> None:
     }
     result = verdict(release_core, project(tmp_path, files))
     assert rows(result)["CYCLES"] == "FAIL", result
+
+
+@pytest.mark.parametrize(
+    ("member", "expected"), [("create_tables", "UNKNOWN"), ("internal_reset", "FAIL")]
+)
+def test_a_resolved_facade_access_keeps_its_proof_beside_an_unresolved_call(
+    release_core: Path, tmp_path: Path, member: str, expected: str
+) -> None:
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/io/__init__.py": "",
+        "src/app/io/session.py": (
+            "class Session:\n    def create_tables(self):\n        return 1\n"
+            "    def internal_reset(self):\n        return 0\n"
+        ),
+        "src/app/io/registry.py": "def buffered_exporter_names():\n    return ('csv',)\n",
+        "src/app/io/api.py": (
+            "from app.io.session import Session\n"
+            "from app.io.registry import buffered_exporter_names\n"
+            "__all__ = ['Session', 'buffered_exporter_names']\n"
+        ),
+        "src/app/runtime/__init__.py": (
+            "from app.io.api import Session, buffered_exporter_names\n\n"
+            "def create(session: Session):\n"
+            "    buffered_exporter_names()\n"
+            f"    return session.{member}()\n\n"
+            "def unresolved(session: Session, name: str):\n"
+            "    return getattr(session, name)()\n"
+        ),
+    }
+    io = node(
+        "io",
+        provides=provides({"buffered_exporter_names": "app.io.api:buffered_exporter_names"}),
+        types=[
+            {
+                "kind": "opaque",
+                "name": "Session",
+                "binding": "app.io.api:Session",
+                "methods": [
+                    {"name": "create_tables", "binding": "app.io.api.Session:create_tables"}
+                ],
+            }
+        ],
+    )
+    runtime = node(
+        "runtime",
+        requires=[
+            {
+                "component": "io",
+                "rationale": "Use the published export operations.",
+                "through": ["api.buffered_exporter_names"],
+                "uses": [{"type": "Session", "members": ["create_tables"]}],
+            }
+        ],
+    )
+    root = v6_project(
+        tmp_path,
+        "python",
+        files,
+        rules=[rule("REQUIRES", "complete_requires")],
+        nodes={"src/app/io": io, "src/app/runtime": runtime},
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    decisions = [
+        row
+        for row in result["frame"]["verification"]["access_conformance"]["items"]
+        if row["rule"] == "REQUIRES" and row["source_component"] == "runtime"
+    ]
+    covered = {row["observed_binding"] for row in decisions if row["verdict"] == "covered"}
+    assert {
+        "app.io.api:buffered_exporter_names",
+        "app.io.registry:buffered_exporter_names",
+    } <= covered
+    assert (f"app.io.session:Session.{member}" in covered) is (member == "create_tables")
+    assert any(
+        row["verdict"] == "undecided" and row["fact_id"] and not row["target_component"]
+        for row in decisions
+    )

@@ -10,7 +10,7 @@
 //! no flow and no alias. A class is NOT proven when:
 //! - its own module reads its name other than as the callee of `C(...)` or in an annotation (a
 //!   base of another class is such a read: any subclass), or lists it in `__all__`;
-//! - its name occurs as an identifier, an attribute or an imported name in any other module;
+//! - its name occurs in another module, except a bare name with its own distinct class binding;
 //! - a star import takes its module;
 //! - its module, or a module that imports its module, reads `getattr`, `vars`, `setattr`,
 //!   `delattr`, `type(x)`, `__class__` or `__dict__`.
@@ -23,6 +23,8 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprCall, Stmt};
 
 use crate::module::Module;
+
+use super::super::binders::Binders;
 
 /// The classes of the scan whose own state is not proven, by module and class name.
 #[derive(Default)]
@@ -45,6 +47,8 @@ impl Unproven {
 struct Reads {
     names: HashSet<String>,
     exposed: HashSet<String>,
+    qualified: HashSet<String>,
+    local_classes: HashSet<String>,
     classes: Vec<String>,
     listed: Vec<String>,
     dynamic: bool,
@@ -52,6 +56,34 @@ struct Reads {
 }
 
 impl Reads {
+    fn of(module: &Module, binders: &Binders) -> Self {
+        let mut reads = Self::default();
+        reads.visit_body(&module.tree.body);
+        if !reads.dynamic
+            && !binders.accesses_namespace
+            && !reads.names.contains("exec")
+            && !reads.names.contains("eval")
+        {
+            for stmt in &module.tree.body {
+                if let Stmt::ClassDef(class) = stmt {
+                    let name = class.name.as_str();
+                    if binders.count(name) == Some(1)
+                        && class.decorator_list.is_empty()
+                        && class.arguments.is_none()
+                    {
+                        reads.local_classes.insert(name.to_owned());
+                    }
+                }
+            }
+        }
+        reads
+    }
+
+    fn may_name_foreign_class(&self, name: &str) -> bool {
+        self.qualified.contains(name)
+            || (self.names.contains(name) && !self.local_classes.contains(name))
+    }
+
     fn name(&mut self, text: &str, neutral: bool) {
         self.names.insert(text.to_owned());
         if !neutral && !self.annotation {
@@ -72,7 +104,7 @@ impl<'a> Visitor<'a> for Reads {
             Stmt::ClassDef(node) => self.classes.push(node.name.to_string()),
             Stmt::ImportFrom(node) => {
                 for alias in &node.names {
-                    self.name(alias.name.as_str(), true);
+                    self.qualified.insert(alias.name.to_string());
                     self.name(alias.asname.as_ref().map_or("", |name| name.as_str()), true);
                 }
             }
@@ -114,6 +146,7 @@ impl<'a> Visitor<'a> for Reads {
             }
             Expr::Attribute(node) => {
                 self.dynamic |= ["__class__", "__dict__"].contains(&node.attr.as_str());
+                self.qualified.insert(node.attr.to_string());
                 self.name(node.attr.as_str(), false);
                 self.visit_expr(&node.value);
             }
@@ -129,16 +162,12 @@ fn is_all(target: &Expr) -> bool {
 
 /// The classes of the scan that are not proven, from one pass over each module.
 pub(super) fn unproven<'m>(
-    modules: impl Iterator<Item = &'m Module>,
+    modules: impl Iterator<Item = (&'m Module, &'m Binders)>,
     imported_edges: impl Iterator<Item = (&'m str, &'m str)>,
     stars: &HashSet<String>,
 ) -> Unproven {
     let reads: Vec<(&str, Reads)> = modules
-        .map(|module| {
-            let mut reads = Reads::default();
-            reads.visit_body(&module.tree.body);
-            (module.name.as_str(), reads)
-        })
+        .map(|(module, binders)| (module.name.as_str(), Reads::of(module, binders)))
         .collect();
     let mut found = Unproven::default();
     for module in stars {
@@ -162,7 +191,7 @@ pub(super) fn unproven<'m>(
         for class in &own.classes {
             let named_elsewhere = reads
                 .iter()
-                .any(|(m, r)| m != name && r.names.contains(class));
+                .any(|(m, r)| m != name && r.may_name_foreign_class(class));
             let cause = if named_elsewhere {
                 "the class is named in another module"
             } else if own.exposed.contains(class) {

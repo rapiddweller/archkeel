@@ -17,6 +17,7 @@ use crate::requires::requires_aliases::ReexportAliases;
 #[derive(Default)]
 pub(crate) struct UsesAudit {
     pub(crate) held_uses: HashMap<String, &'static str>,
+    held_sites: HashMap<String, &'static str>,
     pub(crate) decisions: Vec<AccessDecision>,
 }
 
@@ -25,6 +26,18 @@ impl UsesAudit {
         self.held_uses
             .entry(comp.label().as_text().to_owned())
             .or_insert(reason);
+    }
+
+    pub(crate) fn hold_for(&self, decision: &AccessDecision) -> Option<&'static str> {
+        self.held_uses
+            .get(&decision.source_component)
+            .or_else(|| {
+                decision
+                    .evidence
+                    .iter()
+                    .find_map(|id| self.held_sites.get(id))
+            })
+            .copied()
     }
 
     pub(crate) fn hold_profile(&mut self, model: &Model, graph: &Graph, reason: &'static str) {
@@ -45,14 +58,19 @@ impl UsesAudit {
         rule_id: &str,
         source: &Component,
         target: Option<&Component>,
-        ev: &[String],
+        (ev, fact_id): (&[String], Option<&str>),
         reason: &'static str,
     ) {
-        self.hold_comp(source, reason);
+        if ev.is_empty() {
+            self.hold_comp(source, reason);
+        }
+        for id in ev {
+            self.held_sites.entry(id.clone()).or_insert(reason);
+        }
         self.decisions.push(AccessDecision {
             rule: rule_id.to_owned(),
             verdict: AccessVerdict::Undecided,
-            fact_id: None,
+            fact_id: fact_id.map(str::to_owned),
             evidence: ev.to_vec(),
             source_component: source.label().as_text().to_owned(),
             target_component: target.map_or_else(String::new, |t| t.label().as_text().to_owned()),
