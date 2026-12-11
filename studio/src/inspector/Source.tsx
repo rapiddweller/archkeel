@@ -18,23 +18,28 @@ export function Source({
   autoOpen?: boolean;
 }) {
   const section = useRef<HTMLElement>(null);
+  const request = useRef(0);
   const [excerpt, setExcerpt] = useState<SourcePage | null>(null);
   const [loading, setLoading] = useState(false);
   const [requestedStart, setRequestedStart] = useState<number | undefined>();
   const [error, setError] = useState(false);
   const load = async (start?: number) => {
+    const current = ++request.current;
     setRequestedStart(start);
     setLoading(true);
+    setExcerpt(null);
     setError(false);
     try {
       if (!reference) throw new Error("Missing source reference.");
-      setExcerpt(await fetchSource(reference, SOURCE_LINES, start));
+      const result = await fetchSource(reference, SOURCE_LINES, start);
+      if (current === request.current) setExcerpt(result);
     } catch {
-      setError(true);
+      if (current === request.current) setError(true);
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   };
+  useEffect(() => () => { request.current++; }, []);
   useEffect(() => {
     if (autoOpen && reference) {
       void load();

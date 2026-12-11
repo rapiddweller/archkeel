@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchSearch } from "../api/studio-api.js";
 import type { ReviewLocation } from "../model/review-model.js";
 import type { StudioItem } from "../model/studio-model.js";
-import { selectFindings, shownStatus, type VerdictWord } from "../model/verification-model.js";
+import { selectFindings, shownStatus, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
 import type { VerificationState } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
@@ -61,7 +61,7 @@ export function VerificationPanel({
   const [component, setComponent] = useState("");
   const [lookup, setLookup] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
-  const [sourceFinding, setSourceFinding] = useState<string | null>(null);
+  const [sourceFinding, setSourceFinding] = useState<VerificationFinding | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const resizeStart = useRef<{ pointerId: number; y: number; height: number } | null>(null);
 
@@ -264,7 +264,7 @@ export function VerificationPanel({
         </section>
         <section aria-label="Findings" hidden={!shown("findings")}>
           <h3>Proven violations</h3>
-          {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map(row => {
+          {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map((row, rowIndex) => {
             const activate = () => {
               if (onActivateRelationship) {
                 onActivateRelationship({
@@ -279,11 +279,14 @@ export function VerificationPanel({
                   ? null : "This dependency is not drawn in the scope that is open.");
               }
             };
-            const findingKey = row.id ?? `${row.rule}:${row.source}:${row.target}`;
+            const findingKey = `${row.id ?? "finding"}:${rowIndex}`;
             return <li key={findingKey} data-rule={row.rule}>
               <details onToggle={event => {
-                if (!event.currentTarget.open) return;
-                setSourceFinding(findingKey);
+                if (!event.currentTarget.open) {
+                  setSourceFinding(current => current === row ? null : current);
+                  return;
+                }
+                setSourceFinding(row);
                 setPanelHeight(height => Math.max(height ?? 0, clampHeight(window.innerHeight * 0.45)));
                 const finding = event.currentTarget;
                 requestAnimationFrame(() => finding.scrollIntoView({ block: "start" }));
@@ -314,8 +317,8 @@ export function VerificationPanel({
                 : <span>Source {row.source}</span>}
               {row.locations.length
                 ? row.locations.map((place, index) => (
-                  <Source key={`${place.path}:${place.line}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
-                    label={`${place.path}:${place.line}`} autoOpen={sourceFinding === findingKey && index === 0} />
+                  <Source key={`${place.path}:${place.line}:${row.source_references?.[index] ?? ""}:${index}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
+                    label={`${place.path}:${place.line}`} autoOpen={sourceFinding === row && index === 0} />
                 ))
                 : <small> site not published</small>}
             </li>;
