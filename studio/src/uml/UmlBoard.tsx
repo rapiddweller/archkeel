@@ -10,7 +10,7 @@ import {
 import { CardActions, type BoardActions } from "./board-actions.js";
 import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
 import { placeEdgeLabel, shiftRoute, type Rectangle } from "./uml-geometry.js";
-import { buildInterfaceLayout, buildUmlLayout, cardName, ownerCoordinates, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
+import { buildInterfaceLayout, buildUmlLayout, cardName, connectionsOf, ownerCoordinates, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
 
 type Layout = Placement;
 const noPositions: ReadonlyMap<string, XYPosition> = new Map();
@@ -31,14 +31,17 @@ function relationDescription(line: UmlLine, source: string, target: string) {
   }
 }
 
-function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: ReadonlyMap<string, XYPosition>, named: boolean) {
+function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: ReadonlyMap<string, XYPosition>, named: boolean, labelFor?: string | null) {
   const moved = new Map<string, XYPosition>();
   const boxes = new Map<string, Rectangle>();
   const offsets = new Map<string, XYPosition>();
+  const ownerOffsets = new Map<string, XYPosition>();
   const nodes: BoardNode[] = [];
-  for (const { id, position: start, parentId, width, height } of ownerCoordinates(layout.nodes, drawing.cards, positions)) {
+  for (const { id, position: start, parentId, width, height, ownerOffset } of ownerCoordinates(layout.nodes, drawing.cards, positions)) {
     const card = drawing.cards.get(id);
-    const position = positions.get(id) ?? start;
+    const saved = positions.get(id);
+    if (ownerOffset) ownerOffsets.set(id, ownerOffset);
+    const position = saved && ownerOffset ? { x: saved.x - ownerOffset.x, y: saved.y - ownerOffset.y } : saved ?? start;
     const frame = parentId ? offsets.get(parentId) ?? zero : zero;
     const placed = { x: position.x + frame.x, y: position.y + frame.y };
     offsets.set(id, placed);
@@ -84,6 +87,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
   });
   const labels = new Map<string, Rectangle>();
   for (const line of drawing.lines) {
+    if (labelFor !== undefined && labelFor !== line.id) continue;
     const route = routes.get(line.id);
     const label = route && placeEdgeLabel(line.label, route, occupied);
     if (label) {
@@ -91,7 +95,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
       labels.set(line.id, label);
     }
   }
-  return { nodes, boxes, routes, labels };
+  return { nodes, boxes, routes, labels, ownerOffsets };
 }
 
 function ViewportSync({
@@ -172,20 +176,26 @@ type PlacedProps = {
   onViewportChange?(viewport: BoardViewport): void;
   fitTrigger?: number;
   fitNode?: string;
+  selectedLabelOnly?: boolean;
 };
 
 export function PlacedBoard({
   drawing, layout, named, behavior, positions, onMove, panMode = false, viewport, viewportRestoreKey = 0,
-  onViewportChange, fitTrigger = 0, fitNode,
+  onViewportChange, fitTrigger = 0, fitNode, selectedLabelOnly,
 }: PlacedProps) {
   const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [dragPositions, setDragPositions] = useState<ReadonlyMap<string, XYPosition> | null>(null);
   const activePositions = dragPositions ?? positions;
   const marker = useId();
-  const geometry = useMemo(() => drawingGeometry(drawing, layout, activePositions, named),
-    [drawing, layout, activePositions, named]);
+  const labelFor = selectedLabelOnly ? selectedLine : undefined;
+  const geometry = useMemo(() => drawingGeometry(drawing, layout, activePositions, named, labelFor),
+    [drawing, layout, activePositions, named, labelFor]);
   const { nodes, routes, labels } = geometry;
+  function ownerPosition(id: string, position: XYPosition) {
+    const offset = geometry.ownerOffsets.get(id);
+    return offset ? { x: position.x + offset.x, y: position.y + offset.y } : position;
+  }
   const actions: BoardActions = {
     ...behavior.actions,
     onSelect(id) {
@@ -205,7 +215,7 @@ export function PlacedBoard({
       if (change.type !== "position" || !change.position) continue;
       if (change.dragging) {
         if (!nextDrag) nextDrag = new Map(activePositions);
-        nextDrag.set(change.id, change.position);
+        nextDrag.set(change.id, ownerPosition(change.id, change.position));
       } else {
         setDragPositions(null);
       }
@@ -259,7 +269,7 @@ export function PlacedBoard({
           onNodeDragStop={(_, node) => {
             if (named) return;
             setDragPositions(null);
-            onMove(node.id, node.position);
+            onMove(node.id, ownerPosition(node.id, node.position));
           }}
           nodesDraggable={!named && !panMode} panOnDrag={true}
           nodesConnectable={false} nodesFocusable={false} deleteKeyCode={null}
@@ -367,6 +377,8 @@ export function UmlBoard(props: DesignBoardProps) {
   const storageKey = `${owner.id}:${view}`;
   const [fitTrigger, setFitTrigger] = useState(0);
   const [fitNode, setFitNode] = useState<string>();
+  const [focus, setFocus] = useState<{ page: string; card: string } | null>(null);
+  const [allLabels, setAllLabels] = useState(false);
   function fit(id?: string) {
     setFitNode(id);
     setFitTrigger(value => value + 1);
@@ -383,6 +395,15 @@ export function UmlBoard(props: DesignBoardProps) {
   const activeDrawing = activeBoard?.drawing ?? drawing;
   const layers = [...activeDrawing.cards.values()].filter(card => card.kind === "layer");
   const activeLayout = activeBoard?.layout ?? layout;
+  const activeFocus = layers.length && focus?.page === storageKey ? activeDrawing.cards.get(focus.card) : undefined;
+  const selected = layers.length ? [...activeDrawing.cards.values()].find(card =>
+    card.kind === "component" && card.item.id === props.selectedId) : undefined;
+  const visible = useMemo(() => activeFocus ? { ...activeDrawing, lines: connectionsOf(activeDrawing.lines, activeFocus.id) }
+    : activeDrawing, [activeDrawing, activeFocus]);
+  const routed = activeDrawing.lines.filter(line => activeLayout?.routes.has(line.id));
+  const focusedCount = selected && connectionsOf(routed, selected.id).length;
+  const shown = visible.lines.filter(line => activeLayout?.routes.has(line.id));
+  const labels = shown.filter(line => line.label).length;
   const noRoute = activeLayout ? activeDrawing.lines.filter(line => !activeLayout.routes.has(line.id)).length : 0;
   const title = boardTitle(props.scope);
   const notice = view === "interface" ? interfaceNotice(interfaces) : null;
@@ -403,6 +424,14 @@ export function UmlBoard(props: DesignBoardProps) {
         ELK did not route {noRoute} {noRoute === 1 ? "line" : "lines"}.
       </p>}
       {activeLayout && !empty ? <div className="ak-uml-actions" role="group" aria-label="Diagram layout controls">
+        {activeFocus && <><span role="status">{cardName(activeFocus)} · {shown.length} of {routed.length} connections</span>
+          <button type="button" className="ak-uml-action" onClick={() => { setFocus(null); fit(); }}>Show all {routed.length}</button></>}
+        {selected && selected.id !== activeFocus?.id && <button type="button" className="ak-uml-action"
+          onClick={() => { setFocus({ page: storageKey, card: selected.id }); fit(selected.id); }}>Connections of {cardName(selected)} ({focusedCount})</button>}
+        {layers.length > 0 && labels > 0 && <select className="ak-uml-action" aria-label="Dependency labels"
+          value={allLabels ? "all" : "selection"} onChange={event => setAllLabels(event.currentTarget.value === "all")}>
+          <option value="selection">Labels on selection</option><option value="all">All labels ({labels})</option>
+        </select>}
         {layers.length > 0 && <select className="ak-uml-action" aria-label="Focus layer" value=""
           onChange={event => fit(event.currentTarget.value)}>
           <option value="" disabled>Focus layer</option>
@@ -431,7 +460,7 @@ export function UmlBoard(props: DesignBoardProps) {
     </div>}
     {empty ? <p role="status">No components in this diagram.</p>
       : activeLayout === undefined ? <p role="status">Arranging the diagram…</p>
-      : activeBoard ? <PlacedBoard key={storageKey} drawing={activeBoard.drawing} layout={activeBoard.layout} named={named}
+      : activeBoard ? <PlacedBoard key={storageKey} drawing={visible} layout={activeBoard.layout} named={named}
         behavior={{ ...designBehavior(props, named), legend: !named && !layers.length, title: "" }}
         positions={props.positions.get(storageKey) ?? noPositions}
         onMove={(card, point) => props.onMove(storageKey, card, point)}
@@ -439,7 +468,7 @@ export function UmlBoard(props: DesignBoardProps) {
         viewport={props.viewport}
         viewportRestoreKey={props.viewportRestoreKey}
         onViewportChange={props.onViewportChange}
-        fitTrigger={fitTrigger} fitNode={fitNode} />
+        fitTrigger={fitTrigger} fitNode={fitNode} selectedLabelOnly={layers.length > 0 && !allLabels} />
       : <p role="alert">The diagram layout failed.</p>}
   </section>;
 }

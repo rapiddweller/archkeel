@@ -47,14 +47,21 @@ export type UmlLine = { id: string; source: string; target: string; label: strin
 
 export type UmlDrawing = { cards: Map<string, UmlCard>; lines: UmlLine[]; graph: ElkNode; dropped: number };
 
+export function connectionsOf(lines: readonly UmlLine[], card: string) {
+  return lines.filter(line => line.source === card || line.target === card);
+}
+
 const cardWidth = UML_CARD_METRICS.componentWidth;
 const cardHeight = UML_CARD_METRICS.componentHeight;
 const componentId = (id: string) => `component-card:${id}`;
 const layerTop = 40;
 const layerInset = 18;
+const packageTop = 50;
+const packageInset = 22;
+type OwnerNode = PlacedNode & { ownerOffset?: Point };
 
 // Saved positions use the component owner's coordinates, including positions saved before layers were drawn.
-export function ownerCoordinates(nodes: readonly PlacedNode[], cards: ReadonlyMap<string, UmlCard>, saved: ReadonlyMap<string, Point>) {
+export function ownerCoordinates(nodes: readonly PlacedNode[], cards: ReadonlyMap<string, UmlCard>, saved: ReadonlyMap<string, Point>): readonly OwnerNode[] {
   const frames = new Map(nodes.filter(node => cards.get(node.id)?.kind === "layer").map(node => [node.id, node]));
   if (!frames.size) return nodes;
   const bounds = new Map<string, { left: number; top: number; right: number; bottom: number }>();
@@ -74,10 +81,31 @@ export function ownerCoordinates(nodes: readonly PlacedNode[], cards: ReadonlyMa
     });
     return { ...node, parentId: frame.parentId, position };
   });
-  return flattened.map(node => {
+  const adjusted = flattened.map(node => {
     const rect = moved.has(node.id) && bounds.get(node.id);
     return rect ? { ...node, position: { x: rect.left, y: rect.top },
       width: rect.right - rect.left, height: rect.bottom - rect.top } : node;
+  });
+  // Grow the enclosing package around a boundary move without changing its saved coordinate origin.
+  const packages = new Map<string, { x: number; y: number; right: number; bottom: number }>();
+  for (const node of adjusted) {
+    if (!moved.has(node.id) || !node.parentId || cards.get(node.parentId)?.kind !== "package") continue;
+    const box = packages.get(node.parentId);
+    packages.set(node.parentId, {
+      x: Math.min(box?.x ?? 0, node.position.x - packageInset),
+      y: Math.min(box?.y ?? 0, node.position.y - packageTop),
+      right: Math.max(box?.right ?? 0, node.position.x + node.width + packageInset),
+      bottom: Math.max(box?.bottom ?? 0, node.position.y + node.height + packageInset),
+    });
+  }
+  if (!packages.size) return adjusted;
+  return adjusted.map(node => {
+    const box = packages.get(node.id);
+    if (box) return { ...node, position: { x: node.position.x + box.x, y: node.position.y + box.y },
+      width: Math.max(node.width, box.right) - box.x, height: Math.max(node.height, box.bottom) - box.y };
+    const parent = node.parentId && packages.get(node.parentId);
+    return parent ? { ...node, position: { x: node.position.x - parent.x, y: node.position.y - parent.y },
+      ownerOffset: { x: parent.x, y: parent.y } } : node;
   });
 }
 
@@ -188,7 +216,7 @@ export function buildUmlLayout(
         layoutOptions: {
           "elk.nodeSize.constraints": "MINIMUM_SIZE",
           "elk.nodeSize.minimum": `(${width},92)`,
-          "elk.padding": "[top=50,left=22,bottom=22,right=22]",
+          "elk.padding": `[top=${packageTop},left=${packageInset},bottom=${packageInset},right=${packageInset}]`,
         },
       });
     } else {

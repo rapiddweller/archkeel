@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureScope } from "../explorer_uml_scope.js";
-import { buildUmlLayout, dependencyLabel, ownerCoordinates, publicSurface } from "../../studio/src/uml/uml-layout.js";
+import { buildUmlLayout, connectionsOf, dependencyLabel, ownerCoordinates, publicSurface } from "../../studio/src/uml/uml-layout.js";
 import { UML_CARD_METRICS, classifierSize, conciseSummary, dataTypeSize } from "../../studio/src/uml/uml-geometry.js";
 import { moduleLabels } from "../../studio/src/whiteboard/card-details.js";
 
@@ -42,6 +42,32 @@ test("saved component coordinates remain relative to the owner across a new laye
   assert.ok(frame.position.x < 450 && frame.position.x + frame.width >= 450 + child.width);
   assert.ok(frame.position.y < 240 && frame.position.y + frame.height >= 240 + child.height);
   assert.deepEqual(ownerCoordinates(nodes, cards, new Map())[0], original);
+});
+
+test("the enclosing package grows at all four saved-position boundaries", () => {
+  const id = "package-id";
+  const cards = new Map([[id, { kind: "package" }], ["layer", { kind: "layer" }]]);
+  const nodes = [
+    { id, position: { x: 200, y: 120 }, width: 430, height: 190 },
+    { id: "layer", parentId: id, position: { x: 30, y: 50 }, width: 270, height: 135 },
+    { id: "child", parentId: "layer", position: { x: 18, y: 40 }, width: 210, height: 80 },
+  ];
+  for (const x of [0, 220]) for (const y of [0, 110]) {
+    const [owner, frame, child] = ownerCoordinates(nodes, cards, new Map([["child", { x, y }]]));
+    const offset = child.ownerOffset;
+    assert.ok(frame.position.x >= 0 && frame.position.y >= 0);
+    assert.ok(owner.width >= frame.position.x + frame.width && owner.height >= frame.position.y + frame.height);
+    assert.ok(frame.position.y + 40 <= y - offset.y);
+    assert.equal(owner.position.x + x - offset.x, 200 + x);
+    assert.equal(owner.position.y + y - offset.y, 120 + y);
+  }
+});
+
+test("a component focus preserves each touching grant and counts a self edge once", () => {
+  const lines = [["a", "b"], ["b", "a"], ["a", "a"], ["a", "b"], ["b", "c"]]
+    .map(([source, target], id) => ({ id, source, target }));
+  assert.deepEqual(connectionsOf(lines, "a"), lines.slice(0, 4));
+  assert.deepEqual(connectionsOf(lines, "absent"), []);
 });
 
 test("test_design_layout_uses_published_records", () => {
