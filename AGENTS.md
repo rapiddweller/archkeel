@@ -50,16 +50,7 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. It owns the setup, the
   pre-push gate, the decision-record rule and the writing standard.
-- Start from the existing frame of your base commit when one exists. During the work and before you report
-  the change ready, run the focused tests of the changed responsibility, not the full self-check.
-  When several changes are integrated on one candidate branch, `make self-check` runs once on the exact
-  candidate commit, not once for each change. For a single change that goes straight to a PR, run it once
-  before you open the PR. It prints at most 40 lines: the verdicts, the violations, the largest UNKNOWN
-  causes, the size of files and the import hotspots. The `file_size` rules enforce the limit. The summary
-  keeps the gate's exit code
-  ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
-  A read-only review changes no code, so it does not run its own full self-check. It reads the existing
-  frame of the reviewed commit. A targeted, executable counter-example on a small fixture is allowed.
+- Reuse the base frame and follow the verification policy in [CONTRIBUTING.md](CONTRIBUTING.md#before-you-push).
 - ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
 - Keep agent plans, working specs and evidence out of the repository. A final checked story may
   live at `.archkeel/stories/<id>.story.json` under
@@ -121,9 +112,6 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   Split a file only at a responsibility seam
   ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
   An interface shows what a caller depends on. It does not prove which implementation runs.
-- Run ArchKeel on the change before you open the PR (`make self-check`, once on the commit of the PR). A change
-  that integrates through a candidate branch opens no PR of its own; the candidate's run covers it. For a new feature, also run it on
-  a real repository and write the command and its result in the PR text. A unit test alone is not enough.
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
   A false PASS destroys trust, so this duty is hard. The full rule is in
   [CONTRIBUTING.md](CONTRIBUTING.md#counter-examples-for-a-pass), merge rule 1.

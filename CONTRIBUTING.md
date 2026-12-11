@@ -27,25 +27,33 @@ Python collectors are deleted; the Python collectors are gone, and a release 4.0
 
 ## Before you push
 
-```bash
-make ci-pr-check BASE=origin/main        # lint, types and a fixed set of tests
-```
+Find affected consumers and tests before implementation. Run focused tests during work.
+Reuse evidence when the code, inputs and environment are unchanged; check only the affected delta.
+The lead coordinates builds and self-checks. The reviewer challenges the change and its evidence;
+the reviewer does not repeat the author's full checks by default.
 
-`make pr-precheck` runs the cheap static checks in about 20 seconds: format, lint and `cargo fmt`. Run it before every push. `make pr-gate-report` (or `make pr-gate KEEP_GOING=1`) runs every step of the PR gate and prints one table of failures. CI keeps independent checks running after a failure and collects their results (AD-2240).
+Before integration, run relevant tests and `make ci-pr-static`. `make pr-precheck` is a cheap
+format, lint and Rust format check, not a complete gate. Reuse its overlapping results when valid.
+Run `make native-check` for native changes. Use `make pr-gate-report` only for a keep-going
+diagnostic. `make ci-pr-check` includes a self-check and selected tests; do not run it after an
+equivalent check without a relevant change.
 
+Run comprehensive verification on a stable integrated candidate. Coordinate one `make self-check`
+for the candidate and reuse its frame for review when the scanned inputs match. If integration
+changes those inputs, verify the affected delta. For a new feature, check a real repository too.
 
-Merge only when local verification and the required `PR gate` check pass, and the review is done. A PR that deletes a whole feature says in its text that the owner approved the deletion; no label is needed ([AD-1270](docs/architecture/decisions/ad-1270-the-merge-tools-are-deleted-and-github-enforces-the-pr-gate.md)). Never `git reset --soft` onto a moved `origin/main`: your tree is then compared with a newer main and reverts what landed in between.
+One independent review covers the change. Fix its findings and run targeted checks. Use false-PASS
+counter-examples where the change can enable a PASS. Record unrelated findings in the existing
+register. Once a bounded work package is reviewed and integrated, reopen it only for new evidence.
 
-Merge rules ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md), updated by [AD-348](docs/architecture/decisions/ad-348-a-pr-gets-one-class-and-the-lead-dispatches-full.md), 2026-11-10):
+Integrate an authorized change without waiting for hosted CI. Respect enforced branch protection.
+Integration, architecture acceptance and final release acceptance are separate decisions. The release
+condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
 
-1. One review per PR. The review checks the responsibility of each new file, module and crate against the contract (see "Keep the contract true"), and the PR text shows the dog-food run (AGENTS.md). A PR that can enable a PASS also gets the false-PASS probes (`tests/test_collector_false_pass_*.py`); a probe expects UNKNOWN or FAIL, never PASS. See "Counter-examples for a PASS". The author fixes the findings and the lead checks the fixes. There is no second review round. A problem found later becomes a follow-up issue. The goal is a good solution, not perfection.
-   A change against [the one model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md) is not accepted.
-2. Local gate on the final head: `make ci-pr-static BASE=origin/main`, the area tests, `make native-check` when `native/` changes, and the lead's merge-tree check. Push only on a green local gate.
-3. The required `PR gate` must pass before merge. The owner restores branch protection and `enforce_admins` after AD-2240 merges. Codex review stays active.
-4. Do not update the branch unless the merge-tree shows a real conflict.
-5. Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
-6. Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
-7. Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.
+- Do not update the branch unless the merge-tree shows a real conflict.
+- Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
+- Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
+- Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.
 
 ### Counter-examples for a PASS
 
