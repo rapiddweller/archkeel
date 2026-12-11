@@ -71,6 +71,7 @@ pub(super) struct Edge {
 pub(super) struct Bucket {
     pub(super) count: usize,
     pub(super) evidence: BTreeSet<Location>,
+    pub(super) evidence_ids: BTreeSet<String>,
     pub(super) facts: BTreeSet<String>,
     pub(super) origins: Option<BTreeMap<String, Vec<String>>>,
     pub(super) origins_complete: Option<bool>,
@@ -147,7 +148,7 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
                 resolution,
                 target_file,
                 count: bucket.count,
-                evidence_total: bucket.evidence.len(),
+                evidence_total: bucket.evidence_ids.len(),
                 evidence: bucket.evidence.into_iter().take(MAX_EVIDENCE).collect(),
                 facts_truncated: bucket.facts.len() > MAX_EVIDENCE,
                 origin_facts_complete: bucket.origins_complete,

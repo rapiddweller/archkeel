@@ -61,7 +61,15 @@ fn component_edges_project_model_relationships_and_original_links() {
     let import = relationship.imports.first().expect("an observed import");
     let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
     let modules = module_rows(&model);
-    let (_, edges) = edge_rows(&model, &[facts], &links, &modules, &relationships, true);
+    let (_, edges) = edge_rows(
+        &model,
+        &[facts],
+        &links,
+        &modules,
+        &relationships,
+        true,
+        false,
+    );
     let edge = edges
         .iter()
         .find(|edge| edge.source == relationship.source && edge.target == relationship.target)
@@ -129,7 +137,7 @@ fn origin_facts_keep_all_evidence_and_count_each_site_once() {
         key,
         "SITE-1",
         ids.into_iter(),
-        (&locations, &links),
+        (&locations, &links, None),
         Some(true),
     );
     add(
@@ -137,7 +145,7 @@ fn origin_facts_keep_all_evidence_and_count_each_site_once() {
         key,
         "SITE-1",
         ["e1"].into_iter(),
-        (&locations, &links),
+        (&locations, &links, None),
         Some(true),
     );
     add(
@@ -145,7 +153,7 @@ fn origin_facts_keep_all_evidence_and_count_each_site_once() {
         key,
         "SITE-2",
         ["e1"].into_iter(),
-        (&locations, &links),
+        (&locations, &links, None),
         Some(true),
     );
     let edge = finish(buckets, "module").remove(0);
@@ -175,4 +183,80 @@ fn module_language_is_published_from_its_model_profile() {
         unknown.language = None;
         assert!(serde_json::to_value(unknown).unwrap()["language"].is_null());
     }
+}
+
+#[test]
+fn ambiguous_evidence_keeps_its_count_but_not_a_guessed_location() {
+    use archkeel_model::{Graph, Needs, Settings, TrojanHorses};
+    let reply = crate::run_tests::reply();
+    let facts = &reply.reply().facts;
+    let graph = Graph::derive_for(
+        &reply,
+        Settings::new(
+            "shop".to_owned(),
+            facts.profile.as_str().to_owned(),
+            Vec::new(),
+        ),
+        &Needs::default(),
+        TrojanHorses::default(),
+    )
+    .unwrap()
+    .with_part("one");
+    let import = graph
+        .imports()
+        .iter()
+        .find(|row| {
+            !row.evidence().is_empty()
+                && row
+                    .evidence()
+                    .iter()
+                    .all(|id| graph.part_of_evidence(id) == Some("one"))
+        })
+        .expect("recorded import with evidence");
+    let import_id = import.id().to_owned();
+    let evidence_ids = import.evidence().to_vec();
+    let locations = facts
+        .evidence
+        .iter()
+        .map(|row| {
+            (
+                row.id.as_str(),
+                Location {
+                    path: row.file.clone(),
+                    line: row.line.max(0),
+                    evidence_id: row.id.as_str().to_owned(),
+                },
+            )
+        })
+        .collect();
+    let links = BTreeMap::new();
+    let key = ("a", "b", Resolution::Resolved, None);
+    let mut known = BTreeMap::new();
+    add(
+        &mut known,
+        key,
+        &import_id,
+        evidence_ids.iter().map(String::as_str),
+        (&locations, &links, Some(&graph)),
+        Some(true),
+    );
+    let known = finish(known, "module").remove(0);
+    assert!(!known.evidence.is_empty());
+    assert_eq!(known.origin_facts_complete, Some(true));
+    let conflicting = graph.with_part("two");
+    let mut ambiguous = BTreeMap::new();
+    add(
+        &mut ambiguous,
+        key,
+        &import_id,
+        evidence_ids.iter().map(String::as_str),
+        (&locations, &links, Some(&conflicting)),
+        Some(true),
+    );
+    let ambiguous = finish(ambiguous, "module").remove(0);
+    assert_eq!(ambiguous.id, known.id);
+    assert_eq!(ambiguous.count, known.count);
+    assert_eq!(ambiguous.evidence_total, known.evidence_total);
+    assert!(ambiguous.evidence.is_empty());
+    assert_eq!(ambiguous.origin_facts_complete, Some(false));
 }
