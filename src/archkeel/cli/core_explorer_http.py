@@ -96,6 +96,7 @@ class _ExplorerState:
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
     ) -> None:
+        self._snapshot_lock = Lock()
         self.snapshot = path
         self.map_pages = MapScopePages()
         self.verification_cache = VerificationProjectionCache()
@@ -114,6 +115,10 @@ class _ExplorerState:
             route: ((root_assets / file).read_bytes(), content)
             for route, (file, content) in _ROUTES.items()
         }
+
+    def map_current(self) -> tuple[Path, MapScopePages]:
+        with self._snapshot_lock:
+            return self.snapshot, self.map_pages
 
     def set_rescan(
         self,
@@ -134,9 +139,10 @@ class _ExplorerState:
         if publish is None:
             raise ValueError("rescan is not configured")
         path, kept_runs = publish()
-        self.runs = list(kept_runs)
-        self.snapshot = path
-        self.map_pages = MapScopePages()
+        with self._snapshot_lock:
+            self.runs = list(kept_runs)
+            self.snapshot = path
+            self.map_pages = MapScopePages()
         return path.stem
 
 
@@ -460,12 +466,13 @@ class _Browse(BaseHTTPRequestHandler):
                     digests=digests,
                 )
             elif operation == "map":
+                path, map_pages = state.map_current()
                 result = query(
-                    state.snapshot,
+                    path,
                     state.root,
                     operation,
                     arguments,
-                    map_pages=state.map_pages,
+                    map_pages=map_pages,
                 )
             else:
                 path = state.snapshot
