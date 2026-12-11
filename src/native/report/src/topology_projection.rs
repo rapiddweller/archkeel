@@ -325,10 +325,28 @@ fn add<'a>(
             target_file.map(str::to_owned),
         ))
         .or_default();
-    if bucket.facts.insert(import.to_owned()) {
-        bucket.count += 1;
-    }
     let evidence: Vec<_> = evidence.collect();
+    let part = graph.and_then(|graph| {
+        let part = graph.part_of_import(import)?;
+        (!evidence.is_empty()
+            && evidence
+                .iter()
+                .all(|id| graph.part_of_evidence(id) == Some(part)))
+        .then(|| part.to_owned())
+    });
+    match bucket.facts.entry(import.to_owned()) {
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            entry.insert(part.clone());
+            bucket.count += 1;
+        }
+        std::collections::btree_map::Entry::Occupied(mut entry) => {
+            if entry.get() != &part {
+                entry.insert(None);
+            }
+        }
+    }
+    bucket.parts_required |= graph.is_some();
+    bucket.origin_unknown |= graph.is_some() && part.is_none();
     if let Some(complete) = origins_complete {
         let complete = complete
             && !evidence.is_empty()
@@ -366,3 +384,7 @@ mod tests;
 #[cfg(test)]
 #[path = "topology_target_tests.rs"]
 mod target_tests;
+
+#[cfg(test)]
+#[path = "topology_fact_origin_tests.rs"]
+mod fact_origin_tests;
