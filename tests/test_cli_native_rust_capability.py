@@ -92,7 +92,7 @@ def test_rust_uml_import_never_passes_without_compiler_facts(
         monkeypatch.setenv("PATH", _without_rustup(tmp_path))
         monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     code, result = outcome(root, allow_build=configured)
-    assert code == 2, result
+    assert code == 3, result
     # AD-3426: without the permission the rule is UNKNOWN with its cause, as with a failed compiler.
     rows = result["frame"]["rules"]
     assert any(
@@ -120,7 +120,7 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
     code, document = outcome(root, "validate", allow_build=False)
     assert "Rust door rules need compiler facts" not in json.dumps(document)
     assert document["frame"]["rules"]["ASSIGNED"][1] == "PASS", document["frame"]["explained"]
-    assert code in (0, 2)
+    assert code in (0, 3)
 
 
 @pytest.mark.parametrize(
@@ -140,7 +140,7 @@ def test_each_door_without_the_permission_is_unknown_with_its_cause(
         rules=DOORS,
     )
     code, result = outcome(root, allow_build=False)
-    assert code == 2, result
+    assert code == 3, result
     assert result["frame"]["rules"][name][1] == "UNKNOWN", result["frame"]["rules"]
     reasons = [hold["reason"] for hold in result["frame"]["rule_holds"][name]]
     assert any("operator_not_allowed" in why for why in reasons), (kind, reasons)
@@ -162,7 +162,7 @@ def test_each_door_is_unknown_when_the_configured_compiler_fails(
     monkeypatch.setenv("PATH", _without_rustup(tmp_path))
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     code, result = outcome(root)
-    assert code == 2, result
+    assert code == 3, result
     assert {
         entry["id"]: result["frame"]["rules"][entry["id"]][1] for entry in DOORS
     } == dict.fromkeys((entry["id"] for entry in DOORS), "UNKNOWN"), result

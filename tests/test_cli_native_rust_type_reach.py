@@ -229,7 +229,7 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     """AD-1116: a premise declaration does not configure compiler facts."""
     root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES)
     code, result = outcome(root, allow_build=False)
-    assert code == 2, result
+    assert code == 3, result
     # AD-3426: the declaration is no permission and no evidence: UNKNOWN with the cause.
     assert result["outcome"] == "verdict"
     rows = result["frame"]["rules"]
@@ -276,7 +276,7 @@ def test_an_existing_unknown_keeps_its_hold(
     code, result = run("validate", "--root", str(root))
     frame = result["frame"]
     rule = "RESERVATION-NO-STOCK"
-    assert code == 2 and result["status"] == "UNKNOWN", result
+    assert code == 3 and result["status"] == "UNKNOWN", result
     assert frame["rules"][rule][1] == "UNKNOWN"
     reasons = [hold["reason"] for hold in frame["rule_holds"][rule]]
     assert any("selects no module" in reason for reason in reasons), reasons

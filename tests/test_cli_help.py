@@ -41,7 +41,7 @@ def test_the_tool_help_lists_the_commands_and_the_exit_table(
     assert core_only.run(["--help"]) == 0
     text = capsys.readouterr().out
     assert all(f"  {name}" in text for name in ("validate", "report", "skill"))
-    assert "  2  UNKNOWN" in text and "#" not in text
+    assert "  2  REFUSED" in text and "  3  UNKNOWN" in text and "#" not in text
 
 
 def test_the_help_documents_only_flags_that_work() -> None:

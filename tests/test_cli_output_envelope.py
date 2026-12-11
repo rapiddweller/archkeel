@@ -118,6 +118,6 @@ def test_a_run_starts_with_the_head_and_keeps_its_fields(
     code, document = _json(capsys, "validate", "--root", str(root))
     assert list(document)[:4] == HEAD
     assert (document["command"], document["outcome"]) == ("validate", "verdict")
-    assert (document["status"], document["exit_code"], code) == ("UNKNOWN", 2, 2)
+    assert (document["status"], document["exit_code"], code) == ("UNKNOWN", 3, 3)
     for key in ("frame", "core", "gaps"):
         assert key in document, key

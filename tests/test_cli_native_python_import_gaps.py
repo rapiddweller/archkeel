@@ -139,7 +139,7 @@ def test_an_unreadable_entry_gives_no_pass(release_core: Path, tmp_path: Path, e
     finally:
         (root / entry).chmod(0o755)
     result = json.loads(done.stdout)
-    assert done.returncode == 2, result
+    assert done.returncode == (3 if entry.endswith(".py") else 2), result
     if entry.endswith(".py"):
         assert result["status"] == "UNKNOWN", result
         assert set(rows(result).values()) == {"UNKNOWN"}, result

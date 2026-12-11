@@ -185,7 +185,7 @@ Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 In JSON, a refusal has the field `refusal` with `kind` and `message`. A command refusal has no frame. A collection refusal or a failed file write keeps its frame. In text, it starts with `REFUSED:`.
 The result of a run that gave a frame also has `refusals`, which lists each refusal in order;
 `refusal` is the first. A run that could not write a file keeps its frame.
-Only a verdict of the core gives exit 0 or 1. A refusal, and a file that was not written, exit 2.
+A core verdict exits 0, 1 or 3. A refusal, and a file that was not written, exit 2.
 A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN with the gap `rule_kind_not_ported`.
 
 <a id="core-only-architecture-gate"></a>
@@ -196,9 +196,8 @@ A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN 
 They never draft configuration or Contract files. Run `archkeel init` when you want a draft.
 `--no-init` is accepted for compatibility and has no effect.
 The core reads the configuration and the Git state, collects the source and decides the architecture rules.
-The shell prints the frame. PASS exits 0, FAIL exits 1, and UNKNOWN or a refusal exits 2.
-Use `--distinct-unknown` with `validate` or `report` to exit 3 for a completed, consistent UNKNOWN verification.
-A refusal, inconsistent result or failed delivery exits 2. UNKNOWN remains UNKNOWN; exit 3 is not a pass.
+The shell prints the frame. PASS and CONDITIONAL PASS exit 0, FAIL exits 1, and UNKNOWN exits 3.
+A refusal, inconsistent result or failed delivery exits 2. UNKNOWN is not a pass.
 The shell also compares the root, the commit and the dirty state of the frame with its request.
 A difference is a refusal. The rule rows are trusted to the located core binary.
 

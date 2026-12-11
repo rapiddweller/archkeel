@@ -108,7 +108,7 @@ def test_a_global_read_beside_a_prototype_read_holds_unknown(
 
     The scan decides imports, not what `window.dispatchEvent` runs: the resolution of a prototype
     patch is retired (rule 11), so a patched `b` and an unpatched `b` look the same from `a`. The
-    read of `window` in `a` is missing evidence, not a PASS: UNKNOWN (exit 2), the gap at the read.
+    read of `window` in `a` is missing evidence, not a PASS: UNKNOWN (exit 3), the gap at the read.
     """
     root = _project(tmp_path, MODULE + PRECISION[name], USE)
     code, document = _verdict(root, release_core)

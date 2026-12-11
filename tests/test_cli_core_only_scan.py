@@ -114,7 +114,7 @@ def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -
     with case_root(HONEST) as root:
         (root / "src/b/t.ts").write_text("export type T = ;\n")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--text")
-    assert done.returncode == 2, done.stdout + done.stderr
+    assert done.returncode == 3, done.stdout + done.stderr
     assert "src/b/t.ts" in done.stdout
     assert "Coverage gaps (not violations)" in done.stdout
 
@@ -193,7 +193,7 @@ def test_a_supported_profile_with_no_source_stays_undecided(built: Path, languag
             f'[scan]\nlanguage = "{language}"\nroots = ["src"]\nnamespace = "app"\n'
         )
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
-    assert done.returncode == 2, done.stdout + done.stderr
+    assert done.returncode == 3, done.stdout + done.stderr
     result = json.loads(done.stdout)
     assert result["frame"]["self_test"]["collect"]["request"]["resolver"]["language"] == language
     assert result["status"] == "UNKNOWN"
@@ -207,7 +207,7 @@ def test_a_dart_scan_of_a_tree_without_dart_sources_is_unknown(built: Path) -> N
             '[scan]\nlanguage = "dart"\nroots = ["src"]\nnamespace = "app"\n'
         )
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
-    assert done.returncode == 2, done.stdout + done.stderr
+    assert done.returncode == 3, done.stdout + done.stderr
     assert "no pubspec.yaml at the snapshot root" in done.stdout
     frame = json.loads(done.stdout)["frame"]
     # No rule reads PASS, and the counter of PASS rules is zero (the counter key is named `PASS`).
@@ -237,7 +237,7 @@ def test_zero_decided_rules_stay_unknown_and_nonzero(
     }
     root = project(tmp_path, "python", files, rules=[], nodes=nodes)
     done = command(release_core, root, "--json")
-    assert done.returncode == 2, done.stdout + done.stderr
+    assert done.returncode == 3, done.stdout + done.stderr
     result = json.loads(done.stdout)
     assert result["status"] == "UNKNOWN"
     assert any(gap["kind"] == "no_decided_rule" for gap in result["gaps"])
@@ -326,13 +326,13 @@ def test_an_unreadable_config_names_no_contract_parse_gap(built: Path) -> None:
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])
-def test_distinct_unknown_keeps_native_fail_when_another_rule_is_unknown(release_core, verb):
+def test_unknown_keeps_native_fail_when_another_rule_is_unknown(release_core, verb):
     with case_root(HONEST) as root:
         (root / "src/a/a.ts").write_text(
             'import type { T } from "../b/t";\nexport const a: T = 1;\n'
         )
         (root / "src/b/unrelated.ts").write_text("export type T = ;\n")
-        done = command(release_core, root, "--json", "--distinct-unknown", verb=verb)
+        done = command(release_core, root, "--json", verb=verb)
         result = json.loads(done.stdout)
         assert done.returncode == result["exit_code"] == 1
         assert result["status"] == "FAIL"
@@ -341,10 +341,10 @@ def test_distinct_unknown_keeps_native_fail_when_another_rule_is_unknown(release
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])
-def test_distinct_unknown_names_a_native_unknown_without_approving_it(release_core, verb):
+def test_unknown_names_a_native_unknown_without_approving_it(release_core, verb):
     with case_root(HONEST) as root:
         (root / "src/b/t.ts").write_text("export type T = ;\n")
-        done = command(release_core, root, "--json", "--distinct-unknown", verb=verb)
+        done = command(release_core, root, "--json", verb=verb)
         result = json.loads(done.stdout)
         assert done.returncode == result["exit_code"] == 3
         assert result["status"] == "UNKNOWN"

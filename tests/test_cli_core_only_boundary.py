@@ -15,7 +15,7 @@ from archkeel.cli.core_exit import Outcome
 from archkeel.cli.core_frame import CoreError, RefusalKind, Status
 
 HEAD = "a" * 40
-EXIT = {Status.PASS: 0, Status.FAIL: 1, Status.UNKNOWN: 2}
+EXIT = {Status.PASS: 0, Status.FAIL: 1, Status.UNKNOWN: 3}
 OLD_STAGE_ONE_VARIABLE = "ARCHKEEL_NATIVE_CORE"
 CORE_ONLY_VARIABLE = "ARCHKEEL_CORE_ONLY"
 
@@ -124,6 +124,7 @@ def _stated_once_frame() -> dict:
     document["verification"] = result(
         "UNKNOWN",
         {"UNKNOWN": 1},
+        rules=document["verification"]["rules"],
         gaps_count=1,
         gaps=[
             gap(
@@ -240,7 +241,17 @@ _VERIFICATION = {
 
 def frame(status: Status = Status.PASS) -> bytes:
     document = _document(status)
-    document["verification"] = _VERIFICATION[status]
+    document["verification"] = _VERIFICATION[status] | {
+        "rules": [
+            {
+                "id": "R1",
+                "kind": "forbidden_dependency",
+                "origin": "declared",
+                "status": status,
+                "rationale": None,
+            }
+        ]
+    }
     return json.dumps(document).encode()
 
 

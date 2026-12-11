@@ -30,7 +30,7 @@ from .core_evidence import (
     read_windows,
 )
 from .core_explain import Explain, read_explain
-from .core_frame_gaps import _gaps, _word
+from .core_frame_gaps import PROBLEM_KINDS, _gaps, _word
 from .core_json import CoreError as CoreError
 from .core_json import (
     CoreExecutionError,
@@ -262,33 +262,43 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
     return found, response
 
 
-def _check_verification(frame: Mapping[str, object], status: Status) -> None:
-    """Reject a publication that contradicts the core frame, before mapping an exit code."""
+def _check_verification(
+    frame: Mapping[str, object], status: Status, rules: Mapping[str, _RuleVerdict]
+) -> None:
+    """Check both wire projections of the same native publication."""
     published = frame.get("verification")
     if not isinstance(published, Mapping):
-        if status in {Status.PASS, Status.CONDITIONAL_PASS}:
-            raise CoreError("the core frame passes without a verification result")
-        return
-    if published.get("status") != status:
+        raise CoreError("the completed core frame has no verification result")
+    if _word(Status, published.get("status"), "verification.status") is not status:
         raise CoreError("the core frame and verification result have different statuses")
-    if status is Status.FAIL:
-        return
-    counts = as_object(published.get("counts"), "verification.counts")
     rows = published.get("rules")
-    allowed = {Status.PASS}
-    if status in {Status.CONDITIONAL_PASS, Status.UNKNOWN}:
-        allowed.add(Status.CONDITIONAL_PASS)
-    if status is Status.UNKNOWN:
-        allowed.add(Status.UNKNOWN)
-    if (
-        any(counts.get(word.value) != 0 for word in Status if word not in allowed)
-        or published.get("findings_count") != 0
-        or published.get("findings") != []
-        or (status is not Status.UNKNOWN and published.get("unknown") != [])
-        or not isinstance(rows, list)
-        or any(as_object(row, "verification.rules").get("status") not in allowed for row in rows)
+    if not isinstance(rows, list):
+        raise CoreError("the verification result has no rule rows")
+    projected: dict[str, _RuleVerdict] = {}
+    for value in rows:
+        row = as_object(value, "verification.rules")
+        rule = as_text(row.get("id"), "verification.rules.id")
+        if rule in projected:
+            raise CoreError(f"the verification result repeats rule {rule}")
+        projected[rule] = _RuleVerdict(
+            as_text(row.get("kind"), "verification.rules.kind"),
+            _word(Status, row.get("status"), "verification.rules.status"),
+        )
+    if projected != rules:
+        raise CoreError("the core frame and verification result have different rules")
+    counts = as_object(published.get("counts"), "verification.counts")
+    if any(
+        as_count(counts.get(word.value), "verification.counts")
+        != sum(row.status is word for row in rules.values())
+        for word in Status
     ):
-        raise CoreError("the verification result has a weaker rule than its status")
+        raise CoreError("the verification rule counts differ from the rule rows")
+    if status is not Status.FAIL and (
+        published.get("findings_count") != 0 or published.get("findings") != []
+    ):
+        raise CoreError("the verification result has findings without a FAIL verdict")
+    if status in {Status.PASS, Status.CONDITIONAL_PASS} and published.get("unknown") != []:
+        raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
 
 
 def _require_completed(frame: Mapping[str, object]) -> None:
@@ -385,8 +395,8 @@ def read_frame(
     default_protocol = None if require_protocol else FRAME_PROTOCOL
     _word(_FrameProtocol, frame.get("protocol", default_protocol), "protocol")
     status = _word(Status, frame["status"], "status")
-    _check_verification(frame, status)
     rules = _rules(frame)
+    _check_verification(frame, status, rules)
     counts = as_object(frame["violations"], "violations")
     violations = {rule: as_count(count, f"violations.{rule}") for rule, count in counts.items()}
     explained = as_texts(frame["explained"], "explained")
@@ -401,6 +411,8 @@ def read_frame(
     as_object(frame["sections"], "sections")
     measures = check_measures(frame.get("measures"))
     gaps, missing, derived = _gaps(frame, scan)
+    if missing or any(gap.kind in PROBLEM_KINDS for gap in gaps):
+        raise CoreError("the completed core frame contains a refused input")
     if request is not None and derived is not None:
         bind_request(frame, request, derived, started_ns)
     by_status = {

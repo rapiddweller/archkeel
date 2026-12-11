@@ -28,7 +28,7 @@ from archkeel.cli.core_frame import CoreError, Status
 
 
 @pytest.mark.parametrize(
-    "status,expected", [(Status.PASS, 0), (Status.FAIL, 1), (Status.UNKNOWN, 2)]
+    "status,expected", [(Status.PASS, 0), (Status.FAIL, 1), (Status.UNKNOWN, 3)]
 )
 def test_one_decoded_frame_selects_command_exit_and_supplies_the_report(
     monkeypatch: pytest.MonkeyPatch,
@@ -78,7 +78,7 @@ def test_text_names_each_unknown_kind_cause_location_and_action(
     monkeypatch.setattr(
         core_only, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.UNKNOWN))), 0)
     )
-    assert core_only.run(["validate", "--text"]) == 2
+    assert core_only.run(["validate", "--text"]) == 3
     text = capsys.readouterr().out
     for word in ("R1", "pair gap", "src/a.ts:4"):
         assert word in text
@@ -97,12 +97,13 @@ def test_an_unported_rule_names_its_missing_kind(
     document["verification"] = result(
         "UNKNOWN",
         {"PASS": 1},
+        rules=document["verification"]["rules"],
         gaps_count=1,
         gaps=[gap("R2", "rule_kind_not_ported", reason, source="contract")],
     )
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(document), 3))
-    assert core_only.run(["validate", "--text"]) == 2
+    assert core_only.run(["validate", "--text"]) == 3
     text = capsys.readouterr().out
     assert "R2" in text and "rule kind that the core does not decide yet" in text
     assert "symbol_placement" in text and "rule_kind_not_ported" not in text

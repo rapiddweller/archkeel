@@ -405,7 +405,7 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
         timings = read_timings(sink[0], refused=False)
     failures = _deliver(options, frame, document, timings)
     outcome = outcome_of(delivered=not failures)
-    code = exit_for(outcome, frame, distinct_unknown=options.distinct_unknown)
+    code = exit_for(outcome, frame)
     result = (
         envelope(options.command, outcome, frame.status, code, frame)
         | project.as_json(config_optional=not options.config_given)

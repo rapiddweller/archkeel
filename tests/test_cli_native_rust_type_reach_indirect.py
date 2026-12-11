@@ -135,7 +135,7 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
         },
     )
     code, before = outcome(root, allow_build=False)
-    assert code == 2, before
+    assert code == 3, before
     # AD-3426: no permission gives UNKNOWN with its cause; the run is no verdict of the inventory.
     assert before["frame"]["rules"]["NO-CYCLES"][1] == "UNKNOWN", before["frame"]["rules"]
     assert any(

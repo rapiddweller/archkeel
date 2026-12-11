@@ -73,7 +73,7 @@ def test_missing_input_does_not_pass_the_door(release_core: Path, tmp_path: Path
     root = _project(tmp_path, "import app.missing\n")
     result = verdict(release_core, root)
     assert rows(result)["FORBID"] == "UNKNOWN"
-    assert result["exit_code"] == 2
+    assert result["exit_code"] == 3
     assert result["frame"]["windows"][WINDOWS] == []
     assert "FORBID" not in result["frame"].get("rule_windows", {})
 

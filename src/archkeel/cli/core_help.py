@@ -31,7 +31,6 @@ _COMMON: Final = """\
   --json          Print JSON also in a terminal.
   --text          Print text also without a terminal.
   --summary       Print at most fifteen lines of text: for a CI log.
-  --distinct-unknown  Exit 3 for a completed, consistent UNKNOWN result. Refusals exit 2.
   --all           List every violation, rule and gap, not the first few of each group.
   --no-color      Disable ANSI color in text output.
   --verbose       Also print the core binary, its engine and its code digest.
@@ -44,7 +43,7 @@ _COMMON: Final = """\
 _VALIDATE: Final = """\
 usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
                          [--json | --text | --summary] [--all] [--no-color]
-                         [--verbose] [--distinct-unknown]
+                         [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 
@@ -72,7 +71,6 @@ _REPORT: Final = """\
 usage: archkeel report [--root PATH] [--config PATH] [--system]
                        [--output FILE [--format json|markdown]] [--topology] [--timings FILE]
                        [--json | --text | --summary] [--all] [--no-color] [--verbose]
-                       [--distinct-unknown]
 
 Print the frame of the core as a report. With --output, write one file and print one line.
 Verification requires a contract. Use `archkeel init` to draft it, then review the draft.

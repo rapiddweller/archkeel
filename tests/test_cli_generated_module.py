@@ -14,7 +14,7 @@ def test_a_git_ignored_missing_module_stays_a_gap(release_core: Path, tmp_path: 
     (root / "src/app/client/__init__.py").write_text("from app.gen import Thing\n")
     (root / ".gitignore").write_text("# generated\nsrc/app/gen.py\n")
     done = command(release_core, root, "--text")
-    assert done.returncode == 2, done.stdout
+    assert done.returncode == 3, done.stdout
     assert "1 x an imported module that has no file in the scan" in done.stdout
     assert "src/app/client/__init__.py:1:0: app.gen" in done.stdout
     assert "ignore rule" not in done.stdout
@@ -30,9 +30,9 @@ def test_a_missing_module_without_an_ignore_rule_does_not_claim_one(
     root = target_project(tmp_path)
     (root / "src/app/client/__init__.py").write_text("from app.gen import Thing\n")
     done = command(release_core, root, "--text")
-    assert done.returncode == 2, done.stdout
+    assert done.returncode == 3, done.stdout
     assert "app.gen" in done.stdout
     assert "ignore rule" not in done.stdout
     # Three rules pass at their doors; the open gap keeps the run UNKNOWN, never PASS.
-    assert done.stdout.startswith("validate: UNKNOWN -> exit 2 (PASS 3 ")
+    assert done.stdout.startswith("validate: UNKNOWN -> exit 3 (PASS 3 ")
     assert "coverage gaps: 1" in done.stdout
