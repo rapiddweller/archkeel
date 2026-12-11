@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { fetchChildren } from "../api/studio-api.js";
 import { declaredLayer, type ContractDocumentSnapshot, type ContractNodeView, type JsonValue } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
@@ -160,12 +161,17 @@ function isComponent(item: StudioItem): boolean {
   return item.kind === "component" || item.kind === "part";
 }
 
+export function treeMatchesSnapshot(tree: ArchitectureTree | null, snapshot: string): boolean {
+  return !!tree?.snapshot && tree.snapshot === snapshot;
+}
+
 export async function loadArchitectureTree(
   active: () => boolean,
   systemName?: string | null,
 ): Promise<ArchitectureTree | null> {
   const base = systemName ? { ...system, name: systemName, display_name: systemName } : system;
   const pages: StudioItem[][] = [];
+  let snapshot: string | undefined;
   let parents = [base];
   const scheduled = new Set([base.id]);
   while (parents.length && active()) {
@@ -176,6 +182,10 @@ export async function loadArchitectureTree(
       do {
         const page = await fetchChildren(parent.id, 100, cursor);
         if (!active()) return;
+        if (!page.snapshot || (snapshot && snapshot !== page.snapshot)) {
+          throw new Error("The architecture tree pages do not describe the same snapshot.");
+        }
+        snapshot = page.snapshot;
         const components = page.items.filter(isComponent);
         pages.push(components);
         for (const item of components) {
@@ -191,7 +201,35 @@ export async function loadArchitectureTree(
     });
     parents = next;
   }
-  return active() ? buildTree(base, pages) : null;
+  return active() ? { ...buildTree(base, pages), snapshot } : null;
+}
+
+export function useArchitectureTree(active: boolean, version: number, systemName: string | null) {
+  const [tree, setTree] = useState<ArchitectureTree | null>(null);
+  const [treeError, setTreeError] = useState<string | null>(null);
+  const [request, setRequest] = useState(0);
+  const loaded = useRef<string | null>(null);
+  const failed = useRef<string | null>(null);
+  const key = `${version}:${request}:${systemName ?? ""}`;
+  useEffect(() => {
+    if (!active || loaded.current === key) return;
+    let current = true;
+    setTreeError(null);
+    void loadArchitectureTree(() => current, systemName).then(
+      result => {
+        if (result && current) { loaded.current = key; setTree(result); setTreeError(null); }
+      },
+      (error: unknown) => {
+        if (current) { failed.current = key; setTreeError(error instanceof Error ? error.message : "The architecture tree request failed."); }
+        current = false;
+      },
+    );
+    return () => { current = false; };
+  }, [active, key, systemName]);
+  return {
+    tree, treeError, treeCurrent: loaded.current === key, treeFailed: failed.current === key,
+    retryTree() { loaded.current = null; setTreeError(null); setRequest(value => value + 1); },
+  };
 }
 
 export async function forEachPublished<T>(

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
 } from "../../studio/src/workspace/workspace-state.js";
+import { buildTree, loadArchitectureTree, treeMatchesSnapshot } from "../../studio/src/workspace/architecture-tree.js";
+import { reconcileExploreState } from "../../studio/src/workspace/context-persistence.js";
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/model/studio-model.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
@@ -19,6 +21,34 @@ const reply = (snapshot: string): MapResponse => ({
     external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
   },
   next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+});
+
+test("tree pages must all publish the same nonempty snapshot", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const [first, second, accepted] of [
+      ["s1", "s1", true], ["s1", "s2", false], [undefined, "s1", false], ["s1", "", false],
+    ] as const) {
+      globalThis.fetch = async (input) => {
+        const parent = new URL(String(input), "http://localhost").searchParams.get("parent");
+        const root = parent === "system";
+        return new Response(JSON.stringify({
+          ...(root ? first === undefined ? {} : { snapshot: first } : { snapshot: second }),
+          items: root ? [{ ...item("shell"), parent: "system", has_children: true }] : [], next_cursor: null,
+        }));
+      };
+      if (accepted) assert.equal((await loadArchitectureTree(() => true))?.snapshot, "s1");
+      else await assert.rejects(() => loadArchitectureTree(() => true));
+    }
+  } finally { globalThis.fetch = original; }
+});
+
+test("rescan reconciliation needs the tree and map from the same snapshot", () => {
+  const tree = { ...buildTree(system, []), snapshot: "s2" };
+  assert.equal(treeMatchesSnapshot(tree, "s2"), true);
+  assert.equal(treeMatchesSnapshot(tree, "s1"), false);
+  assert.equal(treeMatchesSnapshot(buildTree(system, []), "s2"), false);
+  assert.equal(treeMatchesSnapshot(null, "s2"), false);
 });
 
 test("a published file group opens under its owner only in the same snapshot", () => {
@@ -83,6 +113,46 @@ test("a choice during loading survives only its own scope reply", () => {
   assert.equal(finishScope(second, first.request, reply("old")), second);
   assert.equal(readyScopeState(second, second.request, other, [system, other]).selection, null);
   assert.equal(finishScope(second, second.request, { ...reply("new"), scope_chain: [other] }, other).selection, null);
+});
+
+test("a choice during rescan remains on the reconciliation path", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const scanning = beginScope(ready, system, undefined, null, true);
+  const selected = choose(scanning, item("shell"));
+  assert.equal(selected.after, null);
+  assert.equal(selected.preserveSelection, true);
+  const arrived = finishScope(selected, scanning.request, reply("s2"));
+  assert.equal(arrived.selection?.id, "shell");
+});
+
+test("a rescan reconciles a choice made while its page loads", () => {
+  const old = { ...item("shell"), parent: "system" };
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const scanning = beginScope(ready, system, undefined, null, true);
+  const selected = choose(scanning, old);
+  assert.equal(selected.after, null);
+  const refreshed = { ...old, name: "renamed" };
+  for (const [entries, expected] of [
+    [[old], old],
+    [[refreshed], refreshed],
+    [[], null],
+  ] as const) {
+    const tree = buildTree(system, [entries]);
+    const page = { ...reply("s2"), items: [...entries] };
+    const finished = finishScope(selected, scanning.request, page);
+    const result = reconcileExploreState({
+      response: page, tree, scope: finished.scope, selection: selected.selection,
+      edge: selected.edge, bundle: selected.bundle, entity: selected.entity,
+    });
+    assert.deepEqual(result.selection, expected);
+  }
+  const outside = { ...item("outside"), parent: "system" };
+  const tree = buildTree(system, [[outside]]);
+  const page = reply("s2");
+  const result = reconcileExploreState({
+    response: page, tree, scope: [system], selection: outside, edge: null, bundle: null, entity: null,
+  });
+  assert.deepEqual(result.selection, outside);
 });
 
 test("a later clear replaces a queued selection while loading", () => {

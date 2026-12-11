@@ -20,6 +20,7 @@ export interface VerificationState {
 }
 
 export interface ArchitectureTree {
+  snapshot?: string;
   root: StudioItem;
   items: ReadonlyMap<string, StudioItem>;
   children: ReadonlyMap<string, readonly StudioItem[]>;

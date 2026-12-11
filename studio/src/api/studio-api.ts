@@ -21,6 +21,7 @@ export interface Page<T> {
   total?: number | null;
   count?: number | null;
   coverage?: StudioCoverage | null;
+  snapshot?: string;
 }
 
 async function request(
@@ -162,11 +163,13 @@ export async function fetchChildren(parent: string, limit: number, cursor?: stri
         value.next_cursor !== value.items.at(-1)?.id)) ||
       (value.total !== undefined && !isCount(value.total)) ||
       (value.count !== undefined && !isCount(value.count)) ||
+      (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) ||
       (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
     throw new Error("Invalid children reply.");
   }
   return {
     items: value.items, next_cursor: value.next_cursor,
+    ...(value.snapshot !== undefined ? { snapshot: value.snapshot } : {}),
     ...(value.total !== undefined ? { total: value.total } : {}),
     ...(value.count !== undefined ? { count: value.count } : {}),
     ...(value.coverage !== undefined ? { coverage: value.coverage } : {}),

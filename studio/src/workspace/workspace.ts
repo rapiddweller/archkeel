@@ -3,7 +3,7 @@ import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
 import { fetchSearch } from "../api/studio-api.js";
-import { loadArchitectureTree, publishedRoot, treeFromContract, type ArchitectureTree } from "./architecture-tree.js";
+import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import {
   collectDeclaredLayoutPositions, layoutStorageKey, loadPersistedContext, loadSavedPositions, nearestValidParent,
   projectStorageKey, reconcileDesignState, reconcileExploreState, savePersistedContext, savePositionsStore,
@@ -53,10 +53,8 @@ export function useWorkspace(
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
   });
-  const [tree, setTree] = useState<ArchitectureTree | null>(null);
-  const [treeError, setTreeError] = useState<string | null>(null);
-  const [treeRequest, setTreeRequest] = useState(0);
-  const loadedTreeKeyRef = useRef<string | null>(null);
+  const { tree, treeError, treeCurrent, treeFailed, retryTree } =
+    useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null);
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
   positionsRef.current = positions;
@@ -73,27 +71,6 @@ export function useWorkspace(
   const { verification, verificationSummary } = useVerificationState({
     artifact, snapshotId, observedOnly, contractSnapshot, rescanning, artifactVersion,
   });
-
-  const systemName = artifact.identity?.system_name ?? null;
-  const treeLoadKey = `${artifactVersion}:${treeRequest}:${systemName ?? ""}`;
-  useEffect(() => {
-    if (!active || loadedTreeKeyRef.current === treeLoadKey) return;
-    let current = true;
-    void loadArchitectureTree(() => current, systemName).then(
-      loaded => {
-        if (loaded && current) {
-          loadedTreeKeyRef.current = treeLoadKey;
-          setTree(loaded);
-          setTreeError(null);
-        }
-      },
-      (error: unknown) => {
-        if (current) setTreeError(error instanceof Error ? error.message : "The architecture tree request failed.");
-        current = false;
-      },
-    );
-    return () => { current = false; };
-  }, [active, treeLoadKey, systemName]);
 
   // Reload the current scope in place when a rescan produces a new server snapshot without remounting Studio.
   useEffect(() => {
@@ -112,6 +89,12 @@ export function useWorkspace(
 
   useEffect(() => {
     if (!active || !loading) return;
+    if (state.preserveSelection && mode === "explore" && !treeCurrent) {
+      if (treeFailed) {
+        setState(previous => failScope(previous, request, "The current architecture tree is unavailable."));
+      }
+      return;
+    }
     // Wait until the live contract tree arrives (or fails) before restoring/rendering Verification Design scope.
     if (mode === "design" && kind === "verification" && !designSourceTree) return;
     // In Design mode on a Verification artifact, navigate the live ContractTree without querying `/api/v1/map`
@@ -148,6 +131,10 @@ export function useWorkspace(
           if (owner.id !== system.id) page = await loadMapScope(owner, () => current);
         }
         if (page && current) {
+          if (state.preserveSelection && mode === "explore" && !treeMatchesSnapshot(tree, page.snapshot)) {
+            setState(previous => failScope(previous, request, "The architecture tree and map describe different snapshots."));
+            return;
+          }
           refreshMapOnRescanRef.current = false;
           const completed = page;
           setState(previous => {
@@ -196,7 +183,8 @@ export function useWorkspace(
     }
     void readScope();
     return () => { current = false; };
-  }, [active, loading, mode, kind, designSourceTree, activeTree, request, target]);
+  }, [active, loading, mode, kind, designSourceTree, activeTree, request, target,
+    state.preserveSelection, tree, treeCurrent, treeFailed]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -490,10 +478,6 @@ export function useWorkspace(
     retry() {
       setState(state => beginScope(state, state.target));
     },
-    retryTree() {
-      loadedTreeKeyRef.current = null;
-      setTreeError(null);
-      setTreeRequest(request => request + 1);
-    },
+    retryTree,
   };
 }
