@@ -380,9 +380,7 @@ export function useWorkspace(
     setFacet(facet) {
       if (!facetRefusal(facet, kind, response?.coverage?.observed_only === true)) setChosenFacet(facet);
     },
-    setNeighborFocus(next) {
-      setNeighborFocus(next);
-    },
+    setNeighborFocus,
     setView(view) {
       if (mode !== "design" || !activeTree) return;
       setState(state => {
