@@ -262,7 +262,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     captured_snapshot: list[Path] = []
 
     def stop_immediately(server: core_explorer_http._ExplorerServer) -> None:
-        captured_confirm.append(server.confirm)
+        captured_confirm.append(server.state.confirm)
         captured_snapshot.append(server.snapshot)
 
     monkeypatch.setattr(core_explorer, "_fingerprint", spy_fp)
