@@ -133,7 +133,7 @@ export function RelationshipReview({
       </div>
     ) : null}
 
-    <details open className="inspector-review-section" data-review-section="grants">
+    <details className="inspector-review-section" data-review-section="grants">
       <summary>Contract declarations &amp; grants ({data.contract_grants.length})</summary>
       {data.contract_grants.length === 0 ? (
         <p className="inspector-muted">No declared requires grant matches this scope.</p>

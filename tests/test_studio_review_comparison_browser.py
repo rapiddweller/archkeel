@@ -226,6 +226,8 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             grants_sel = '#selection-details [data-review-section="grants"]'
             page.wait(f"document.querySelector({json.dumps(grants_sel)}) !== null", timeout=15)
 
+            assert page.evaluate(f"document.querySelector({json.dumps(grants_sel)}).open") is False
+            page.evaluate(f"document.querySelector({json.dumps(grants_sel + ' summary')}).click()")
             inspector_text = page.evaluate("document.querySelector('#selection-details').innerText")
             # A2 & A3: Consumer/provider, 4 conditions, grants, findings, known vs unresolved.
             assert "Consumer: runtime" in inspector_text and "Provider: io" in inspector_text
