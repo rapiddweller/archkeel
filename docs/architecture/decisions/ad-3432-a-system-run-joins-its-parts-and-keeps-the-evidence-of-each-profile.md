@@ -75,3 +75,9 @@ is built from the verdicts of each part, or of each profile group, is excluded (
 `model/src/graph/join_tests.rs` (the join, the profile table, the authorities, with mutations);
 `eval/src/join_tests.rs`, `eval/src/joined_authority_tests.rs`;
 `core/src/scan_parts_tests.rs` (the system cases over `fixtures/U-two-parts`, `U-two-ts`, `U-mixed`).
+
+MCP and Studio page published unknown import targets beside the verification
+result. Each occurrence keeps its source module, optional part, original
+evidence IDs and bounds. A source link requires the typed reader's qualified
+location and a digest in the same snapshot. The ruling and its counts stay
+as published. Older snapshots can omit this section.
