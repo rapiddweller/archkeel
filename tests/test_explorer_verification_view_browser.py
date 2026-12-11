@@ -121,6 +121,8 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
             "component:store",
         )
         assert row["source_module_element"] == "module:shop.model.entities"
+        location = row["locations"][0]
+        assert location["path"] == "shop/model/entities.py" and location["line"] == 11
         map_ids = {
             item["id"] for item in scan.ask("map", parent="system", view="components")["items"]
         }
@@ -150,8 +152,51 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                     "probe.remove(); return color; })()"
                 )
                 assert stroke == fail != ""
-                page.evaluate("document.getElementById('studio-more').open = true")
-                page.evaluate("document.getElementById('verification').open = true")
+                edges = ".react-flow__edge[role=button]"
+                page.wait(f"document.querySelectorAll('{edges}').length >= 2", timeout=10)
+                for index, key, code, number in ((0, "Enter", "Enter", 13), (1, " ", "Space", 32)):
+                    page.evaluate(f"document.querySelectorAll('{edges}')[{index}].focus()")
+                    for action in ("keyDown", "keyUp"):
+                        page.send(
+                            "Input.dispatchKeyEvent",
+                            type=action,
+                            key=key,
+                            code=code,
+                            windowsVirtualKeyCode=number,
+                            nativeVirtualKeyCode=number,
+                        )
+                    page.wait(
+                        f"document.querySelectorAll('{edges}')[{index}]"
+                        ".getAttribute('aria-selected') === 'true'",
+                        timeout=10,
+                    )
+                page.wait("!!document.querySelector('[data-verif-action=violations]')", timeout=10)
+                before = page.evaluate(
+                    "document.querySelector('.studio-whiteboard').getBoundingClientRect().height"
+                )
+                viewport = page.evaluate(
+                    "document.querySelector('.react-flow__viewport').style.transform"
+                )
+                page.evaluate(
+                    "document.querySelector('[data-verif-action=violations]').focus(); "
+                    "document.activeElement.click()"
+                )
+                page.wait("document.querySelector('#verification').open", timeout=10)
+                after = page.evaluate(
+                    "document.querySelector('.studio-whiteboard').getBoundingClientRect().height"
+                )
+                assert after >= before * 0.8, (before, after)
+                page.evaluate("document.querySelector('.verification-close-btn').click()")
+                page.wait("!document.querySelector('#verification').open", timeout=10)
+                page.wait(
+                    "document.activeElement?.dataset.verifAction === 'violations'", timeout=10
+                )
+                page.wait(
+                    "document.querySelector('.react-flow__viewport').style.transform === "
+                    f"{viewport!r}",
+                    timeout=10,
+                )
+                page.evaluate("document.querySelector('[data-verif-action=violations]').click()")
                 page.wait(f"{PANEL} === 'FAIL'", timeout=15)
                 row = (
                     "[...document.querySelectorAll('#verification-findings li')]"
@@ -171,6 +216,22 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                     ".includes('model') && document.querySelector('#selection-details')"
                     ".innerText.includes('store')",
                     timeout=10,
+                )
+                page.wait(
+                    "[...document.querySelectorAll('.react-flow__edge[aria-selected=true]')]"
+                    ".some(edge => edge.getAttribute('aria-label')?.includes('model') && "
+                    "edge.getAttribute('aria-label')?.includes('store'))",
+                    timeout=10,
+                )
+                # The finding opens the exact source line it cites.
+                page.evaluate(f"{row}.querySelector('.inspector-source-trigger').click()")
+                page.wait(
+                    f"{row}.querySelector('.source pre .marked')?.textContent.startsWith('11:')",
+                    timeout=10,
+                )
+                assert (
+                    page.evaluate(f"{row}.querySelector('.source h2').textContent")
+                    == location["path"]
                 )
                 # The source location: the inspector shows the module that holds the import.
                 click("Source")

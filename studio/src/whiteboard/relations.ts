@@ -11,7 +11,7 @@ export interface EmptyFacetInfo {
 
 export function emptyFacetInfo(
   facet: FacetId,
-  response: Pick<MapResponse, "parent" | "items" | "edges" | "scope_counts" | "scope_chain" | "scope_complete" | "coverage">,
+  response: Pick<MapResponse, "parent" | "items" | "edges" | "scope_chain" | "scope_complete" | "coverage">,
   hasScan: boolean,
   unresolvedSites: number,
   notDrawnPublisher: number,
@@ -19,8 +19,9 @@ export function emptyFacetInfo(
   if (facet === "structure") return null;
   const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
   const hasComponents = response.items.some(item => item.kind === "component" || item.kind === "part");
-  const boundaryFacetCount = response.edges.filter(edge => kinds.includes(edge.kind) && edge.scope_class === "boundary").length;
-  const boundaryTotal = Math.max(boundaryFacetCount, response.scope_counts.boundary.underlying);
+  const boundaryEdges = response.edges.filter(edge => kinds.includes(edge.kind) && edge.scope_class === "boundary");
+  const boundaryFacetCount = boundaryEdges.length;
+  const boundaryTotal = boundaryEdges.reduce((total, edge) => total + (edge.count ?? 1), 0);
   const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
   const parentTarget = response.parent !== "system"
     ? response.scope_chain.at(-2) ?? { id: "system", name: "System", kind: "system" }
@@ -141,7 +142,9 @@ export function selectRelations(edges: readonly MapEdge[], facet: FacetId, ids: 
     else if (edge.drawn !== true) {
       notDrawn.publisher++;
       const { scope_class, reason, resolution } = edge;
-      const label = [scope_class, reason ?? resolution].filter(Boolean).join(" · ");
+      const label = edge.kind === "call" && edge.target === null && resolution === "resolved" && reason == null
+        ? "No linked target definition"
+        : [scope_class, reason ?? resolution].filter(Boolean).join(" · ");
       undrawnReasons.set(label, (undrawnReasons.get(label) ?? 0) + 1);
     } else if (!hasTarget(edge) || !ids.has(edge.source) || !ids.has(edge.target)) notDrawn.missingEndpoint++;
     else drawn.push(edge);
