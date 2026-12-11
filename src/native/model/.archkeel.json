@@ -8,7 +8,8 @@
     "Keep the observed records that rules read as typed values: constructs, public items, symbols, written doors, page loads of the scan and runtime windows.",
     "Name the reasons and causes that leave a part of a run without a result, so an absent value is never an empty result.",
     "State the capability of each profile as typed needs.",
-    "Preserve the explicit originating part of each module through the existing system graph join. Associate a module only with the part that supplied it; absent or conflicting provenance remains unknown. Keep one topology and preserve duplicate-module refusals and profile evidence."
+    "Preserve the explicit originating part of each module through the existing system graph join. Associate a module only with the part that supplied it; absent or conflicting provenance remains unknown. Keep one topology and preserve duplicate-module refusals and profile evidence.",
+    "A module part lookup returns a part only when the joined model retained one explicit origin for the exact module identity. Missing or conflicting origins return no part; duplicate module names retain the existing join refusal."
   ],
   "forbidden_responsibilities": [
     "Giving a verdict, a hold of a rule or a judgement that a finding conforms.",
@@ -1208,6 +1209,42 @@
             ],
             "returns": {
               "list": "Graph"
+            }
+          }
+        },
+        {
+          "name": "with_part",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Graph"
+              },
+              {
+                "name": "part",
+                "type": "text"
+              }
+            ],
+            "returns": "Graph"
+          }
+        },
+        {
+          "name": "part_of_module",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Graph"
+              },
+              {
+                "name": "module",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "text"
             }
           }
         }

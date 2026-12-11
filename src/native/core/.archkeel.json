@@ -456,7 +456,9 @@
         },
         {
           "type": "Graph",
-          "members": []
+          "members": [
+            "with_part"
+          ]
         },
         {
           "type": "Hygiene",
