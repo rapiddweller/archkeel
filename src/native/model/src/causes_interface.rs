@@ -39,6 +39,8 @@ pub enum InterfaceGap {
     UnreadBinding,
     /// The route by which the target publishes the name is not proven.
     PublicationRoute,
+    /// A withheld facade route could refer to a declared constant.
+    ConstantPublicationRoute,
     /// The published surface of the target is not read.
     PublicationSurface,
     /// The type that the interface publishes is not proven.
@@ -50,7 +52,7 @@ impl InterfaceGap {
     pub fn word(self) -> &'static str {
         match self {
             Self::UnreadBinding => "unread_binding",
-            Self::PublicationRoute => "publication_route",
+            Self::PublicationRoute | Self::ConstantPublicationRoute => "publication_route",
             Self::PublicationSurface => "publication_surface",
             Self::TypePublication => "type_publication",
         }
@@ -61,6 +63,7 @@ impl InterfaceGap {
         match self {
             Self::UnreadBinding => "unread import binding",
             Self::PublicationRoute => "unproven publication route",
+            Self::ConstantPublicationRoute => "unproven constant publication route",
             Self::PublicationSurface => "incomplete publication surface",
             Self::TypePublication => "unproven named type publication",
         }

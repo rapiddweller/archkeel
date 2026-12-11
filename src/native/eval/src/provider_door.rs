@@ -325,15 +325,12 @@ fn constant_reexport(
         .last()
         .filter(|hop| *hop != &entry && chain.first() == Some(&entry));
     let Some((module, constant)) = endpoint.and_then(|hop| hop.rsplit_once('.')) else {
-        // A withheld one-hop route has no defining target. Only the same written
-        // name is a candidate here, and it can never prove publication.
+        // A withheld route may rename a provider constant. Without its endpoint,
+        // the written alias supplies neither identity nor proof of absence.
         return (withheld.is_some()
             && import.written_exposure().is_none()
-            && active_bindings().any(|port| {
-                port.split_once(':')
-                    .is_some_and(|(_, symbol)| symbol == name)
-            }))
-        .then_some(Err(InterfaceGap::PublicationRoute));
+            && active_bindings().next().is_some())
+        .then_some(Err(InterfaceGap::ConstantPublicationRoute));
     };
     if model.component_by_id(owner_of(model, module)?)? != provider {
         return None;

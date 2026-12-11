@@ -13,6 +13,8 @@ fn python_written_constant_reexport_checks_exact_permit() {
         ("ungranted", "LIMIT", false, "FAIL"),
         ("absent", "MISSING", true, "FAIL"),
         ("unresolved", "LIMIT", true, "UNKNOWN"),
+        ("unresolved-alias", "PUBLIC", true, "UNKNOWN"),
+        ("ungranted-constant", "PUBLIC", true, "FAIL"),
         ("unrelated", "LIMIT", true, "FAIL"),
     ] {
         let repo = fixture_repository(name, "S-python-open-contract");
@@ -33,27 +35,32 @@ fn python_written_constant_reexport_checks_exact_permit() {
         direct["requires"] = json!([{
             "component": "provider", "rationale": "Read the same canonical limit directly.", "through": [], "constants": ["LIMIT"]
         }]);
-        let direct_symbol = if name == "unrelated" {
+        let operation_only = name == "unrelated";
+        if operation_only {
             provider.as_object_mut().unwrap().remove("constants");
+        }
+        let direct_symbol = if matches!(name, "unrelated" | "ungranted-constant") {
             provider["provides"] = json!([{"id": "operations", "operations": [
                 {"name": "read", "binding": "shop.provider.values:read"}
             ]}]);
-            for caller in [&mut consumer, &mut direct] {
-                caller["requires"] = json!([{
-                    "component": "provider", "rationale": "Call the declared operation only.", "through": ["operations.read"]
-                }]);
+            let operation_grant = json!([{
+                "component": "provider", "rationale": "Call the declared operation only.", "through": ["operations.read"]
+            }]);
+            consumer["requires"] = operation_grant.clone();
+            if operation_only {
+                direct["requires"] = operation_grant;
+                "read"
+            } else {
+                "LIMIT"
             }
-            "read"
         } else {
             "LIMIT"
         };
-        let exports = if matches!(name, "unresolved" | "unrelated") {
-            "list(('LIMIT', 'OTHER'))"
-        } else {
-            "['LIMIT', 'OTHER']"
+        let facade = match name {
+            "unresolved-alias" | "ungranted-constant" => "from shop.provider.values import LIMIT as PUBLIC, OTHER\n__all__ = list(('PUBLIC', 'OTHER'))\n",
+            "unresolved" | "unrelated" => "from shop.provider.values import LIMIT, OTHER\n__all__ = list(('LIMIT', 'OTHER'))\n",
+            _ => "from shop.provider.values import LIMIT, OTHER\n__all__ = ['LIMIT', 'OTHER']\n",
         };
-        let facade =
-            format!("from shop.provider.values import LIMIT, OTHER\n__all__ = {exports}\n");
         for (path, content) in [
             (
                 "archkeel.toml",
@@ -67,7 +74,7 @@ fn python_written_constant_reexport_checks_exact_permit() {
                 "shop/provider/values.py",
                 "LIMIT = 1\nOTHER = 2\ndef read():\n    return LIMIT\n".to_owned(),
             ),
-            ("shop/provider/api.py", facade),
+            ("shop/provider/api.py", facade.to_owned()),
             ("shop/consumer/.archkeel.json", consumer.to_string()),
             ("shop/consumer/__init__.py", String::new()),
             ("shop/direct/.archkeel.json", direct.to_string()),
