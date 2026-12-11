@@ -226,7 +226,9 @@ def test_component_import_pair_keeps_both_evidence_kinds() -> None:
     check_javascript(
         r"""
 import assert from "node:assert/strict";
-import { bundleRelations, selectRelations } from "./src/archkeel/cli/assets/whiteboard/relations.js";
+import {
+  bundleRelations, selectRelations,
+} from "./src/archkeel/cli/assets/whiteboard/relations.js";
 
 const items = ["a", "b", "c"].map(id => ({ id, kind: "component" }));
 const entries = new Map(items.map(item => [item.id, item]));

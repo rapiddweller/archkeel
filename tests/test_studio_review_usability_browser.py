@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY, open_studio, publish, studio
+from studio_dataset import READY, open_studio, publish, studio, topology
 from test_explorer_review_query import node, scan_repo
 from test_studio_review_comparison_browser import write_review_repo
 
@@ -291,3 +291,100 @@ def test_studio_partial_call_list_and_target_missing_verification_disclosure(
         finally:
             t_server.shutdown()
             running.result(timeout=5)
+
+
+def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology([], 2, part=False, requires=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source=r"""{
+              const request = window.fetch;
+              const observed = (source, target, total, kind, resolution) => {
+                const id = source + "-" + kind;
+                return {id, aggregate_id: id + "-aggregate", source, target, count: total, kind,
+                        resolution, origin: "observed_static", drawn: true, scope_class: "internal",
+                        aggregate: true};
+              };
+              const maps = [
+                observed("component:flat-0", "component:flat-1", 25, "import", "resolved"),
+                observed("component:flat-0", "component:flat-1", 19, "import_site", "local"),
+                observed("component:flat-1", "component:flat-0", 51, "import", "resolved"),
+                observed("component:flat-1", "component:flat-0", 52, "import_site", "local"),
+              ];
+              window.fetch = async (...args) => {
+                const url = new URL(args[0], location.href);
+                const aggregateId = url.searchParams.get("aggregate");
+                const aggregate = maps.find(edge => edge.aggregate_id === aggregateId);
+                if (url.pathname === "/api/v1/relations" && aggregate) {
+                  const limit = Number(url.searchParams.get("limit"));
+                  const cursor = url.searchParams.get("cursor");
+                  const start = cursor ? Number(cursor.slice(cursor.lastIndexOf("-") + 1)) + 1 : 1;
+                  const end = Math.min(aggregate.count, start + limit - 1);
+                  const items = Array.from({length: end - start + 1}, (_, offset) => ({
+                    id: aggregate.id + "-" + (start + offset), kind: aggregate.kind,
+                    resolution: aggregate.resolution, source: aggregate.source,
+                    target: aggregate.target
+                  }));
+                  return Response.json({items, origin_counts: [], total: aggregate.count,
+                    next_cursor: end < aggregate.count ? items.at(-1).id : null});
+                }
+                if (url.pathname === "/api/v1/evidence") {
+                  const relation = maps.find(edge => edge.id === url.searchParams.get("relation"));
+                  if (relation) return Response.json({relation, items: [], total: 0,
+                    evidence_total: 1, evidence_truncated: true, next_cursor: null});
+                }
+                const response = await request(...args);
+                if (url.pathname !== "/api/v1/map" || url.searchParams.get("parent") !== "system") {
+                  return response;
+                }
+                const data = await response.json();
+                data.edges = maps;
+                data.edge_total = maps.length;
+                data.scope_counts.internal = {drawn: maps.length, not_drawn: 0, underlying: 147};
+                return Response.json(data);
+              };
+            }""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.querySelector('[data-facet=imports]').click()")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=15)
+        assert "2 drawn relationships (4 published import records)" in page.evaluate(
+            "document.querySelector('.ak-wb-page-count').innerText"
+        )
+
+        def select_pair(source: str) -> None:
+            prefix = json.dumps(f"Observed relation · {source} · ")
+            page.evaluate(
+                "[...document.querySelectorAll('.react-flow__edge')]"
+                f".find(edge => edge.ariaLabel.startsWith({prefix}))"
+                ".dispatchEvent(new MouseEvent('click', {bubbles:true}))"
+            )
+
+        select_pair("flat-0")
+        for kind, resolution, count in (("import", "resolved", 25), ("import_site", "local", 19)):
+            selector = f'details[data-relation-id="component:flat-0-{kind}"]'
+            row = f"document.querySelector({json.dumps(selector)})"
+            page.wait(f"{row} !== null", timeout=10)
+            page.evaluate(f"{row}.open = true; {row}.querySelector('details').open = true")
+            text = page.evaluate(f"{row}.innerText")
+            assert f"Kind\n{kind}" in text and f"Resolution\n{resolution}" in text
+            assert f"Count\n{count}" in text
+            page.evaluate(f"{row}.querySelectorAll('details')[1].open = true")
+            page.wait(
+                f"{row}.innerText.includes('Some source locations were not retained.')", timeout=10
+            )
+
+        select_pair("flat-1")
+        for kind, total in (("import", 51), ("import_site", 52)):
+            selector = f'details[data-relation-id="component:flat-1-{kind}"]'
+            row = f"document.querySelector({json.dumps(selector)})"
+            group = f"{row}.querySelector('details[data-aggregate-id]')"
+            page.wait(f"{row} !== null", timeout=10)
+            aggregate_id = f"component:flat-1-{kind}-aggregate"
+            assert page.evaluate(f"{group}.dataset.aggregateId") == aggregate_id
+            page.evaluate(f"{row}.open = true; {group}.open = true")
+            page.wait(f"{group}.querySelectorAll('.inspector-relation').length === 50", timeout=10)
+            page.evaluate(f"{group}.querySelector('button').click()")
+            child_count = f"{group}.querySelectorAll('.inspector-relation').length"
+            page.wait(f"{child_count} === {total}", timeout=10)

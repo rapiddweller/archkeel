@@ -19,15 +19,18 @@ export function Bundle({ bundle, complete }: { bundle: EdgeBundle; complete: boo
     </dl>
     <h3>Published relations</h3>
     <p className="inspector-muted">{state.label}{state.reason && `: ${state.reason}`}</p>
-    {bundle.relations.slice(0, limit).map(edge => <details key={edge.id} onToggle={event => {
-      if (event.currentTarget.open && bundle.kind === "imports" && edge.aggregate_id && !opened.has(edge.id)) {
-        setOpened(previous => new Set([...previous, edge.id]));
-      }
-    }}>
+    {bundle.relations.slice(0, limit).map(edge => <details key={edge.id} data-relation-id={edge.id}>
       <summary>{edge.source_display_name ?? edge.source_name ?? edge.source} → {edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved target"} · {edge.kind} · {edge.resolution}</summary>
-      {bundle.kind === "imports" && edge.aggregate_id
-        ? opened.has(edge.id) && <Aggregate id={edge.aggregate_id} />
-        : <Edge edge={edge} />}
+      <Edge edge={edge} origin={bundle.kind === "imports" ? edge.origin : undefined} />
+      {bundle.kind === "imports" && edge.aggregate_id &&
+        <details data-aggregate-id={edge.aggregate_id} onToggle={event => {
+          if (event.currentTarget.open && !opened.has(edge.id)) {
+            setOpened(previous => new Set([...previous, edge.id]));
+          }
+        }}>
+          <summary>Inspect all published relations</summary>
+          {opened.has(edge.id) && <Aggregate id={edge.aggregate_id} />}
+        </details>}
     </details>)}
     {limit < bundle.relations.length && <button onClick={() => setLimit(limit + PAGE_SIZE)}>Show more</button>}
   </>;
