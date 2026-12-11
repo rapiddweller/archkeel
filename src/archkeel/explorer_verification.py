@@ -14,10 +14,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, cast
 
-from .explorer_finding import (
-    _cursor_scope,
-    _parse_cursor,
-)
+from .explorer_finding import _cursor_scope, _parse_cursor, _with_source_references
 from .explorer_finding import _element as _element
 from .explorer_finding import _located_finding as _located_finding
 from .explorer_finding import _module_element as _module_element
@@ -139,9 +136,12 @@ def _verification(
     row_text, _, part_text = (_text(args, "cursor", "0") or "0").partition(":")
     start, offset = int(row_text), int(part_text or 0)
     limit = _number(args, "limit", 25, 200)
+    if args.get("gap_order") == "located_first" and isinstance(gaps := published.get("gaps"), list):
+        published = published | {
+            "gaps": sorted(gaps, key=lambda gap: not _object(gap).get("locations"))
+        }
     slots = _slots(published)
-    # An older snapshot does not record the revision that it evaluated (no `contract_revision`; the
-    # old name `contract_digest` does not count). It is never `current`, and none is made up for it.
+    # Older snapshots lack the evaluated contract revision and remain historical.
     revision = published.get("revision")
     named = revision.get("contract_revision") if isinstance(revision, dict) else None
     identity_known = isinstance(named, str) and bool(named.strip())
@@ -150,6 +150,10 @@ def _verification(
 
     def rows_of(slot: tuple[str, str | None], count: int) -> list[Any]:
         found = _rows(published, slot)[start : start + count]
+        if slot == ("gaps", None):
+            return [
+                _with_source_references(db, row) if isinstance(row, dict) else row for row in found
+            ]
         return [_located_finding(db, row) for row in found] if slot == ("findings", None) else found
 
     # A row over this size is sent in parts: the text of the row is cut, not its structure, so a

@@ -224,12 +224,13 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
 
 // One page of the published verification result, or the answer for a Discovery.
 export async function fetchVerification(cursor?: string, previous = false, snapshot?: string): Promise<VerificationPage> {
-  const first = await request("verification", { cursor, limit: 50, previous: previous ? "1" : undefined });
+  const options = { limit: 50, gap_order: "located_first", previous: previous ? "1" : undefined };
+  const first = await request("verification", { ...options, cursor });
   // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
   const later: unknown[] = [];
   let last: unknown = first;
   while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(":")) {
-    last = await request("verification", { cursor: last.next_cursor, limit: 50, previous: previous ? "1" : undefined });
+    last = await request("verification", { ...options, cursor: last.next_cursor });
     if (!isRecord(first) || !isRecord(last) || !first.snapshot || first.snapshot !== last.snapshot) throw new Error("Verification snapshot changed.");
     later.push(last);
   }

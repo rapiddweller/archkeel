@@ -37,6 +37,8 @@ export interface VerificationFinding {
 
 // A coverage or contract gap: never a violation, never a dependency.
 export interface VerificationGap {
+  locations?: readonly Located[];
+  source_references?: readonly (string | null)[];
   id: string;
   source: "collection" | "contract";
   kind: string;

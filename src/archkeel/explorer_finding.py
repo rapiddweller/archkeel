@@ -168,6 +168,21 @@ def _has_elements(
     return present
 
 
+def _with_source_references(db: sqlite3.Connection, row: Row) -> Row:
+    """Only the index of the selected snapshot can publish source references."""
+    result = dict(row)
+    result.pop("source_references", None)
+    places = row.get("locations")
+    if not isinstance(places, list) or not places:
+        return result
+    if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='location'").fetchone():
+        return result
+    links = [_finding_location_reference(db, place) for place in places]
+    if any(links):
+        result["source_references"] = links
+    return result
+
+
 def _located_finding(
     db: sqlite3.Connection,
     finding: object,
@@ -181,11 +196,7 @@ def _located_finding(
     if not isinstance(finding, dict):
         return finding
     has_elements = _has_elements(db, cache)
-    links: list[str | None] = []
-    if has_elements and isinstance(locations := finding.get("locations"), list):
-        links = [_finding_location_reference(db, place) for place in locations]
-    return finding | {
-        **({"source_references": links} if any(links) else {}),
+    return _with_source_references(db, finding) | {
         "source_element": _element(db, "component", finding.get("source_component"), cache)
         if has_elements
         else None,
