@@ -237,9 +237,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const loading = status === "loading" || (target && design.loading);
   const scopeState = activeError ? "partial" : loading ? "loading" : "complete";
   const designScope = design.scope;
+  const exploreViewportKey = `explore:${response?.parent}:${facet}`;
   const activeViewportKey = target && designScope
     ? `design:${designScope.owner.id}:${designScope.view}`
-    : response ? `explore:${response.parent}` : null;
+    : response ? exploreViewportKey : null;
   const { viewportRestoreKey, openVerification } = useVerificationDrawerFocus({
     verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
   });
@@ -406,9 +407,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition}
-              viewport={workspace.getViewport(`explore:${response.parent}:${facet}`)}
+              viewport={workspace.getViewport(exploreViewportKey)}
               viewportRestoreKey={viewportRestoreKey}
-              onViewportChange={vp => workspace.setViewport(`explore:${response.parent}:${facet}`, vp)} /> : null}
+              onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} /> : null}
         </section>
         <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <>

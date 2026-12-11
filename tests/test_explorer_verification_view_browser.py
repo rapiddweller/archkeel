@@ -133,6 +133,56 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
             try:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 page.wait(READY, 60)
+                transform = "document.querySelector('.react-flow__viewport').style.transform"
+                for facet in ("structure", "imports"):
+                    page.evaluate(f"document.querySelector('[data-facet={facet}]').click()")
+                    page.wait(
+                        f"document.querySelector('[data-facet={facet}]')"
+                        ".getAttribute('aria-pressed') === 'true'"
+                    )
+                    page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
+                    before_pan = page.evaluate(transform)
+                    point = page.evaluate(
+                        "(() => { const r = document.querySelector('.react-flow__pane')"
+                        ".getBoundingClientRect(); return {x: r.left + 30, y: r.top + 30}; })()"
+                    )
+                    page.send("Input.dispatchMouseEvent", type="mouseMoved", **point)
+                    page.send(
+                        "Input.dispatchMouseEvent",
+                        type="mousePressed",
+                        **point,
+                        button="left",
+                        buttons=1,
+                        clickCount=1,
+                    )
+                    moved = {"x": point["x"] + 45, "y": point["y"] + 30}
+                    page.send(
+                        "Input.dispatchMouseEvent",
+                        type="mouseMoved",
+                        **moved,
+                        button="left",
+                        buttons=1,
+                    )
+                    page.send(
+                        "Input.dispatchMouseEvent",
+                        type="mouseReleased",
+                        **moved,
+                        button="left",
+                        clickCount=1,
+                    )
+                    page.wait(f"{transform} !== {before_pan!r}")
+                    page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
+                    page.wait("new Promise(resolve => setTimeout(() => resolve(true), 300))")
+                    before = page.evaluate(transform)
+                    page.evaluate(
+                        "document.querySelector('[data-verif-action=violations]').click()"
+                    )
+                    page.wait("document.querySelector('#verification').open")
+                    page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
+                    page.wait(f"{transform} !== {before!r}")
+                    page.evaluate("document.querySelector('.verification-close-btn').click()")
+                    page.wait("!document.querySelector('#verification').open")
+                    page.wait(f"{transform} === {before!r}", timeout=5)
                 # The violation is an import: the Imports facet draws it, in the fail colour.
                 page.evaluate(
                     "document.querySelector('#map-facets [data-facet=\"imports\"]').click()"
