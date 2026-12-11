@@ -13,8 +13,10 @@ from test_explorer_review_query import make_repo, node, req, scan_repo
 
 from archkeel.explorer_queries import query
 from archkeel.explorer_review_budget import (
+    build_access_conformance_index,
     build_finding_index,
     fit_review_answer,
+    match_access_conformance,
     match_indexed_findings,
 )
 
@@ -23,6 +25,32 @@ from archkeel.explorer_review_budget import (
 def studio_assets() -> None:
     """Allow API-only review budget tests to run when Studio Node assets are absent."""
     return
+
+
+def test_access_conformance_cannot_move_between_sites_with_the_same_binding() -> None:
+    scope = {"source_component": "consumer", "target_component": "provider"}
+    binding = "app.provider.api:run"
+    covered = scope | {
+        "fact_id": "IMP-1",
+        "observed_binding": binding,
+        "evidence": ["EVD-1"],
+        "verdict": "covered",
+    }
+    index = build_access_conformance_index([covered])
+    site = scope | {"fact_id": "IMP-1", "binding": binding, "evidence_ids": ["EVD-1"]}
+    assert match_access_conformance(site, index) == covered
+    assert (
+        match_access_conformance(site | {"fact_id": "IMP-2", "evidence_ids": ["EVD-2"]}, index)
+        is None
+    )
+    assert match_access_conformance(site | {"fact_id": "IMP-2"}, index) is None
+    assert match_access_conformance(site | {"target_component": "other"}, index) is None
+    evidence_index = build_access_conformance_index([covered | {"fact_id": None}])
+    assert match_access_conformance(site, evidence_index) == covered | {"fact_id": None}
+    assert (
+        match_access_conformance(site | {"binding": "app.provider.api:other"}, evidence_index)
+        is None
+    )
 
 
 def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_counts(
@@ -57,7 +85,10 @@ def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_co
     encoded = json.dumps(reply).encode("utf-8")
     assert len(encoded) <= 16 * 1024, len(encoded)
     assert reply["truncated"] is True
-    assert reply["condition_counts"]["covered"] == 80
+    # Eval publishes a decision for each granted import in this fixture.
+    # A call to the same binding still needs its own conformance evidence.
+    assert reply["condition_counts"]["covered"] == 40
+    assert reply["condition_counts"]["undecided"] == 40
     assert reply["condition_counts"]["uncovered"] == 200
     assert reply["condition_counts"]["planned_unobserved"] == 1
     assert reply["counts"]["underlying_sites"] == fn_count * 2
