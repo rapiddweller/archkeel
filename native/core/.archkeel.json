@@ -10,7 +10,8 @@
     "Add the metadata of the engine, the source locations of the evidence and the hygiene findings of Eval to the frame of Report.",
     "Decode the request protocols and the reply bytes that the request kinds share.",
     "Read and publish the declared target without a source scan (AD-3210), and the rule catalog without a scan (AD-1830).",
-    "Apply a contract edit through the single Writer of the contract crate and report its outcome."
+    "Apply a contract edit through the single Writer of the contract crate and report its outcome.",
+    "Pass each system collector reply and its explicit part identity together to the existing model join. Preserve one joined model and one Eval decision; missing or conflicting part identity stays unknown."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule, assessing a hygiene finding or deciding a verdict: Eval decides and Report publishes.",

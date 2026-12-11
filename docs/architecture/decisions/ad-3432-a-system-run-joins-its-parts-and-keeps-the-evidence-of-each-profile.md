@@ -49,8 +49,14 @@ is built from the verdicts of each part, or of each profile group, is excluded (
    joins two languages, so no code-level edge is inferred. A rule that needs code-level evidence of such an edge is
    UNKNOWN and names its rule id. The measures of one part do not state a system of several parts: the frame says
    `measures_state: "NOT_MEASURED"`.
-7. **The frame.** Every row of a system frame names its part (`part`); a single scan has no `part` in any row. The
-   self-test lists the request and the contract files of every part.
+7. **The frame.** A row with one proven originating part names that part; a single scan has no `part` in any row.
+   A joined component-edge aggregate keeps its existing identity and count when facts come from several parts. Each
+   fact names its part only when the collector origin proves it. Mixed origins do not prove one aggregate part.
+   Missing, conflicting or truncated origins leave provenance UNKNOWN. The self-test lists the request and the
+   contract files of every part. Readers retain valid older unqualified frames and reject conflicting identities.
+
+   Counter-examples: two parts on one aggregate; an absent or conflicting origin; omitted facts under a budget; an
+   older unqualified frame; and a cross-part edge. Preserve counts, IDs, pagination and each published source.
 
 ## Consequences
 

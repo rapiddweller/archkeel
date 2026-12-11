@@ -7,7 +7,8 @@
     "Join the graphs of the parts of a system into one topology, and keep the evidence of each profile with the profile of each module.",
     "Keep the observed records that rules read as typed values: constructs, public items, symbols, written doors, page loads of the scan and runtime windows.",
     "Name the reasons and causes that leave a part of a run without a result, so an absent value is never an empty result.",
-    "State the capability of each profile as typed needs."
+    "State the capability of each profile as typed needs.",
+    "Preserve the explicit originating part of each module through the existing system graph join. Associate a module only with the part that supplied it; absent or conflicting provenance remains unknown. Keep one topology and preserve duplicate-module refusals and profile evidence."
   ],
   "forbidden_responsibilities": [
     "Giving a verdict, a hold of a rule or a judgement that a finding conforms.",
