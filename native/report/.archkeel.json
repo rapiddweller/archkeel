@@ -6,7 +6,11 @@
     "Preserve the semantics of Eval: write each status and rule verdict as Eval decided it, with the violation evidence, the explain part and the premises of each pass (AD-2610, AD-484, AD-664).",
     "Encode the run proof and the rule kinds; name ruling errors and the reasons of UNKNOWN.",
     "Build the bounded topology and the Explorer records from the model and the validated source records, and project the typed data of the harness rows.",
-    "Write the bytes of one engine frame of the core, and refuse a part of the core that holds a key of the ruling."
+    "Write the bytes of one engine frame of the core, and refuse a part of the core that holds a key of the ruling.",
+    "Publish the module part retained by the existing model in the existing optional topology part field. Do not infer a part from names, paths, FILE identities, contracts or missing data; unavailable or conflicting provenance remains unknown.",
+    "Preserve the joined system topology, its cross-part relationships, identities, counts, bounds and completeness when publishing part provenance. Do not present an unknown module or edge part as known.",
+    "Preserve each published fact or origin fact with its own known part and its existing truncation or completeness limits. Do not assign one part to a component-edge aggregate that combines parts or whose contributing part is unknown. Keep every observed relation and its counts visible; do not infer missing part attribution from a bounded evidence list.",
+    "Keep each existing joined component-edge aggregate, its ID and count when it combines parts. Publish a fact part only from its explicit collector origin; unknown or truncated contributors leave aggregate provenance unknown, not complete."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a run verdict, or inferring one from the model, the evaluator or the contract.",
