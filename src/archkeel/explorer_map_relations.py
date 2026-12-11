@@ -14,7 +14,7 @@ from .explorer_finding import _dict_list, _str_list
 from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
 from .explorer_layers import _layer_of
 from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
-from .explorer_records import _OPEN_MODULE, _owned_elements
+from .explorer_records import _OPEN_MODULE, _key, _module_endpoint, _owned_elements
 from .explorer_source import Row
 
 
@@ -317,24 +317,26 @@ def _collect_grants(
     return grants
 
 
-def _has_observed_impl(db: sqlite3.Connection, binding: str) -> bool:
-    qname = binding.replace(":", ".")
-    if db.execute(
-        "SELECT 1 FROM element WHERE kind NOT IN ('system','part','component','module',"
-        "'directory','layer','file_group') AND name=? LIMIT 1",
-        (qname,),
-    ).fetchone():
-        return True
-    mod, _, sym = binding.partition(":")
-    return bool(
-        sym
-        and db.execute(
-            "SELECT 1 FROM relation WHERE kind IN ('import_site','inferred_receiver') "
-            "AND json_extract(body,'$.target_module')=? "
-            "AND json_extract(body,'$.symbol')=? LIMIT 1",
-            (mod, sym),
-        ).fetchone()
-    )
+def _has_observed_impl(db: sqlite3.Connection, binding: str) -> bool | None:
+    module, separator, symbol = binding.partition(":")
+    if not separator or not module or not symbol or ":" in symbol or "*" in binding:
+        return None
+    rows = db.execute(
+        "SELECT id,body FROM element WHERE name=? AND kind IN ('function','method') LIMIT 2",
+        (f"{module}.{symbol}",),
+    ).fetchall()
+    if len(rows) != 1:
+        return False if not rows else None
+    key, raw = rows[0]
+    body = json.loads(raw)
+    fact, part, file = body.get("fact_id"), body.get("part"), body.get("module_file")
+    if not isinstance(fact, str) or not fact or type(part) not in (str, type(None)) or part == "":
+        return None
+    if not isinstance(file, dict) or file.get("kind") != "observed" or not file.get("id"):
+        return None
+    if (body.get("id"), body.get("module"), key) != (key, module, _key("definition", fact, part)):
+        return None
+    return True if _module_endpoint(db, module, part, file) else None
 
 
 def _collect_planned(
