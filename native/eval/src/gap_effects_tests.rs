@@ -437,6 +437,7 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             test_scope: Some(&held),
             uml: None,
             fixed: Some(&rule),
+            window_reviews: None,
         });
         let approval = rows.approvals(&model).ok_or("approval decisions")?;
         check_neighbor_and_copies(approval, duplicate);

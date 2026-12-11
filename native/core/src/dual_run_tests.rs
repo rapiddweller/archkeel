@@ -374,6 +374,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 .contracts;
         let answered = crate::dual_run::run(
             Run {
+                window_reviews: None,
                 case: "paired-held-sections".to_owned(),
                 path: ".archkeel.json".to_owned(),
                 contract: contract.clone(),

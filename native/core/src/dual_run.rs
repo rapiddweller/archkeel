@@ -106,6 +106,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
     let (profile, standard_library) = (request.profile, request.standard_library);
     run(
         Run {
+            window_reviews: None,
             topology: false,
             explorer: false,
             case: request.case,
@@ -251,6 +252,7 @@ pub(crate) fn evaluate(
         .map(FixedRuntimeLoadRule::id);
     let holds = crate::rules::Holds {
         base,
+        window_reviews: run.window_reviews,
         allowance_paths: hygiene.allowance_paths,
         excluded_tests: run.scope_hold.map(|why| (None, why)),
     };

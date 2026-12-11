@@ -141,6 +141,11 @@ pub(super) fn decide(
         .unwrap_or_else(|| Arc::new(scan_contracts::file_sizes(&scanned, &tree, MAX_BYTES)));
     let scope_hold = scanned.test_scope_hold();
     let entry_points = options.explorer.then(|| scanned.entry_points()).flatten();
+    let window_reviews = if others.is_empty() {
+        crate::github_window_reviews::fetch(&scanned)
+    } else {
+        None
+    };
     let Scanned {
         roots,
         namespace,
@@ -164,6 +169,7 @@ pub(super) fn decide(
         .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
     let mut evaluated = dual_run::evaluate(
         Run {
+            window_reviews,
             case: "scan".to_owned(),
             path,
             contract,

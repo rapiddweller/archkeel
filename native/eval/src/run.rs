@@ -210,6 +210,8 @@ pub struct VerificationRequest<'m, 'a> {
     pub uml: Option<(String, &'a UmlTarget)>,
     /// Optional fixed runtime load rule for built-in checks.
     pub fixed: Option<&'a FixedRuntimeLoadRule>,
+    /// Per-entry decisions verified by the trusted scan host for the current review commit.
+    pub window_reviews: Option<&'a crate::WindowReviews>,
 }
 
 impl<'m, 'a> VerificationRequest<'m, 'a> {
@@ -221,6 +223,7 @@ impl<'m, 'a> VerificationRequest<'m, 'a> {
             test_scope: None,
             uml: None,
             fixed: None,
+            window_reviews: None,
         }
     }
 }
@@ -313,6 +316,7 @@ mod tests {
             test_scope: Some(&test),
             uml: None,
             fixed: None,
+            window_reviews: None,
         });
         let (scope, holds, complete) = run_scope(Err(&missing), Some(&test), &rows);
         assert_eq!(scope, RunScope::Open(missing.clone()));

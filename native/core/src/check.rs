@@ -92,6 +92,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
         });
     dual_run::run(
         Run {
+            window_reviews: None,
             explorer: false,
             topology: false,
             case: "check".to_owned(),

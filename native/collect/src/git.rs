@@ -75,6 +75,21 @@ fn work_tree(root: &Path) -> Command {
     command
 }
 
+/// Read the sole locally configured origin. Project files and shell Git overrides cannot set it.
+pub(crate) fn origin(root: &Path) -> Option<String> {
+    let output = work_tree(root)
+        .args(["config", "--local", "--get-all", "remote.origin.url"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    let mut urls = text.lines();
+    let remote = urls.next()?;
+    urls.next().is_none().then(|| remote.to_owned())
+}
+
 /// Read tracked and untracked changes through the fixed system executable, never PATH.
 pub(crate) fn dirty(root: &Path) -> Result<bool, String> {
     #[cfg(feature = "test-prep-count")]

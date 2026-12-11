@@ -65,6 +65,7 @@ pub(crate) struct ExtraPart {
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
 /// (`answer`) or the check request of the shell (`check.rs`). The two kinds differ only here.
 pub(crate) struct Run<B, T> {
+    pub(crate) window_reviews: Option<archkeel_eval::WindowReviews>,
     pub(crate) explorer: bool,
     pub(crate) topology: bool,
     pub(crate) case: String,

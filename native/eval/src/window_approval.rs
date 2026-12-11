@@ -12,6 +12,9 @@ use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
 use archkeel_model::{Model, Window};
 use serde::Serialize;
 
+/// Authenticated reviewer logins for each exact contract entry digest.
+pub type WindowReviews = BTreeMap<String, BTreeSet<String>>;
+
 /// The approved contract decision that a finding or a passing row uses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct WindowDecision {
@@ -63,7 +66,7 @@ type Key<'a> = (WindowKind, &'a str, &'a str, &'a str);
 
 impl WindowApprovals {
     /// Evaluate each window against the confirmed contract of this model.
-    pub(crate) fn decide(model: &Model) -> Self {
+    pub(crate) fn decide(model: &Model, reviews: Option<&WindowReviews>) -> Self {
         if !model.graph().linked() {
             return Self::default();
         }
@@ -98,6 +101,7 @@ impl WindowApprovals {
                     site,
                     site.ambiguous || ambiguous.contains(&key),
                     entries,
+                    reviews,
                 );
             }
         }
@@ -110,14 +114,31 @@ impl WindowApprovals {
         site: &RuntimeSite,
         ambiguous: bool,
         entries: &[&WindowPattern],
+        reviews: Option<&WindowReviews>,
     ) {
         for entry in entries {
-            let reason = if ambiguous {
+            let reason = if ambiguous || entries.len() != 1 {
                 ApprovalRejection::AmbiguousOperation
             } else if !same_effect(&site.witness, &entry.site.witness) {
                 ApprovalRejection::WitnessChanged
             } else if !entry.digest_matches() {
                 ApprovalRejection::DigestChanged
+            } else if let Some(reviewer) = reviews
+                .and_then(|reviews| reviews.get(&entry.entry_digest))
+                .filter(|_| entry.decided_by == DecidedBy::Architect)
+                .and_then(|reviewers| reviewers.get(&entry.approved_by.to_ascii_lowercase()))
+            {
+                self.applied.insert(
+                    id.to_owned(),
+                    WindowDecision {
+                        premise_id: entry.premise_id().to_owned(),
+                        decided_by: entry.decided_by,
+                        authored_by: entry.authored_by,
+                        approved_by: reviewer.clone(),
+                        pattern_id: entry.id().to_owned(),
+                    },
+                );
+                continue;
             } else {
                 ApprovalRejection::HumanAuthorizationMissing
             };
@@ -249,60 +270,120 @@ mod tests {
             ambiguous,
         };
         let mut found = WindowApprovals::default();
-        found.match_window("unique", &site(false, digest.clone()), false, &entries);
-        assert!(found.get("unique").is_none());
-        assert_eq!(
-            found.rejected("unique")[0].reason,
-            ApprovalRejection::HumanAuthorizationMissing
-        );
-        assert_eq!(
-            serde_json::to_string(&found.rejected("unique")[0].reason)
-                .map_err(|why| why.to_string())?,
-            "\"human_authorization_missing\""
-        );
-        for id in ["first-copy", "second-copy"] {
-            found.match_window(id, &site(true, digest.clone()), true, &entries);
-            assert!(found.get(id).is_none());
-            assert_eq!(
-                found.rejected(id)[0].reason,
-                ApprovalRejection::AmbiguousOperation
-            );
-        }
-        found.match_window("changed", &site(false, "e".repeat(64)), false, &entries);
-        assert!(found.get("changed").is_none());
-        assert_eq!(
-            found.rejected("changed")[0].reason,
-            ApprovalRejection::WitnessChanged
-        );
-        let mut stale = entry.clone();
-        stale.entry_digest = "0".repeat(64);
-        found.match_window("stale", &site(false, digest.clone()), false, &[&stale]);
-        assert_eq!(
-            found.rejected("stale")[0].reason,
-            ApprovalRejection::DigestChanged
-        );
+        let trusted =
+            WindowReviews::from([(entry.entry_digest.clone(), ["reviewer".to_owned()].into())]);
         found.match_window(
-            "ambiguous-stale",
-            &site(true, "e".repeat(64)),
-            true,
-            &[&stale],
-        );
-        assert_eq!(
-            found.rejected("ambiguous-stale")[0].reason,
-            ApprovalRejection::AmbiguousOperation
-        );
-        found.match_window(
-            "changed-stale",
-            &site(false, "e".repeat(64)),
+            "authorized",
+            &site(false, digest.clone()),
             false,
-            &[&stale],
+            &entries,
+            Some(&trusted),
         );
-        assert_eq!(
-            found.rejected("changed-stale")[0].reason,
-            ApprovalRejection::WitnessChanged
-        );
+        let decision = found.get("authorized").ok_or("missing approved decision")?;
+        assert_eq!(decision.premise_id, "P");
+        for (start, expected) in [
+            (crate::Conformity::Pass, crate::Conformity::ConditionalPass),
+            (crate::Conformity::Unknown, crate::Conformity::Unknown),
+            (crate::Conformity::Fail, crate::Conformity::Fail),
+        ] {
+            let rule = crate::decide::RuleResult::new(start).approved([decision]);
+            assert_eq!(rule.conformity(), expected);
+        }
+        reject_missing_stale_and_ambiguous(&entry, &site, &digest, &trusted);
         forged_approvals_do_not_apply(raw, &entry, &site, &digest)?;
         Ok(())
+    }
+
+    fn reject_missing_stale_and_ambiguous(
+        entry: &WindowPattern,
+        site: &impl Fn(bool, String) -> RuntimeSite,
+        digest: &str,
+        trusted: &WindowReviews,
+    ) {
+        let mut found = WindowApprovals::default();
+        let wrong = WindowReviews::from([(
+            entry.entry_digest.clone(),
+            ["someone-else".to_owned()].into(),
+        )]);
+        let mut stale = entry.clone();
+        stale.entry_digest = "0".repeat(64);
+        let changed = "e".repeat(64);
+        use ApprovalRejection::{
+            AmbiguousOperation, DigestChanged, HumanAuthorizationMissing, WitnessChanged,
+        };
+        for (id, observed, ambiguous, candidate, reviews, reason) in [
+            (
+                "missing",
+                digest,
+                false,
+                entry,
+                None,
+                HumanAuthorizationMissing,
+            ),
+            (
+                "wrong-reviewer",
+                digest,
+                false,
+                entry,
+                Some(&wrong),
+                HumanAuthorizationMissing,
+            ),
+            (
+                "first-copy",
+                digest,
+                true,
+                entry,
+                Some(trusted),
+                AmbiguousOperation,
+            ),
+            (
+                "second-copy",
+                digest,
+                true,
+                entry,
+                Some(trusted),
+                AmbiguousOperation,
+            ),
+            (
+                "changed",
+                &changed,
+                false,
+                entry,
+                Some(trusted),
+                WitnessChanged,
+            ),
+            ("stale", digest, false, &stale, Some(trusted), DigestChanged),
+            (
+                "ambiguous-stale",
+                &changed,
+                true,
+                &stale,
+                Some(trusted),
+                AmbiguousOperation,
+            ),
+            (
+                "changed-stale",
+                &changed,
+                false,
+                &stale,
+                Some(trusted),
+                WitnessChanged,
+            ),
+        ] {
+            found.match_window(
+                id,
+                &site(ambiguous, observed.to_owned()),
+                ambiguous,
+                &[candidate],
+                reviews,
+            );
+            assert!(found.get(id).is_none());
+            assert_eq!(found.rejected(id)[0].reason, reason);
+        }
+        assert_eq!(
+            serde_json::to_value(HumanAuthorizationMissing).unwrap(),
+            "human_authorization_missing"
+        );
     }
 
     fn forged_approvals_do_not_apply(
@@ -325,7 +406,13 @@ mod tests {
         ));
         let forged: WindowPattern =
             serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
-        found.match_window("forged", &site(false, digest.to_owned()), false, &[&forged]);
+        found.match_window(
+            "forged",
+            &site(false, digest.to_owned()),
+            false,
+            &[&forged],
+            None,
+        );
         assert!(found.get("forged").is_none());
         assert_eq!(
             found.rejected("forged")[0].reason,
@@ -336,6 +423,7 @@ mod tests {
             &site(false, digest.to_owned()),
             false,
             &[entry, &forged],
+            None,
         );
         assert!(found.get("multiple").is_none());
         assert_eq!(
@@ -344,7 +432,7 @@ mod tests {
                 .iter()
                 .map(|item| item.reason)
                 .collect::<Vec<_>>(),
-            vec![ApprovalRejection::HumanAuthorizationMissing; 2]
+            vec![ApprovalRejection::AmbiguousOperation; 2]
         );
         raw["site"]["witness"]["exact_operation"]["digest"] = json!("f".repeat(64));
         raw.as_object_mut()
@@ -360,6 +448,7 @@ mod tests {
             &site(false, digest.to_owned()),
             false,
             &[entry, &other],
+            None,
         );
         assert!(found.get("same-key").is_none());
         assert_eq!(
@@ -368,10 +457,7 @@ mod tests {
                 .iter()
                 .map(|item| item.reason)
                 .collect::<Vec<_>>(),
-            vec![
-                ApprovalRejection::HumanAuthorizationMissing,
-                ApprovalRejection::WitnessChanged
-            ]
+            vec![ApprovalRejection::AmbiguousOperation; 2]
         );
         Ok(())
     }
