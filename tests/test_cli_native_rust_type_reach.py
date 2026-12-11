@@ -321,14 +321,7 @@ def test_cargo_requirement_is_survey_data_until_a_written_site_uses_it(
     expected = "FAIL" if use_dependency else "PASS"
     assert {"FORBID", "REQUIRES"} <= frame["rules"].keys(), result["gaps"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["rules"]
-    if patch_registry and not use_dependency:
-        assert frame["rules"]["FORBID"][1] == "UNKNOWN", frame["rules"]
-        assert any(
-            gap["subjects"] == ["native.app"] and "not read" in gap["reason"]
-            for gap in frame["collection_gaps"]
-        )
-    else:
-        assert frame["rules"]["FORBID"][1] == expected, frame["rules"]
+    assert frame["rules"]["FORBID"][1] == expected, frame["rules"]
     assert not any(
         "native.app.cargo_toml" in gap["subjects"] and "registry or git" in gap["reason"]
         for gap in frame["collection_gaps"]

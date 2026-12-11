@@ -78,6 +78,7 @@ fn array<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
 
 /// One package of the resolve graph.
 struct Pkg {
+    name: Option<String>,
     dir: Option<String>,
     /// A path or git package: its source is no registry. It needs proof that it reads no member.
     local: bool,
@@ -115,6 +116,7 @@ fn packages(full: &Value, names: &BTreeSet<String>) -> BTreeMap<String, Pkg> {
         // A path package and a git package are code that the scan does not read and that can include a member file.
         let local = source.is_none_or(|s| s.starts_with("git+"));
         let pkg = Pkg {
+            name: text(package, "name").map(str::to_owned),
             dir,
             local,
             runs_code,
@@ -161,11 +163,33 @@ fn by_graph(
             continue;
         };
         let (route, local) = walk(member, &members, &graph, &pkgs);
-        // A dependency that names a member but is no path (a patch) is an edge that the scan does not read.
-        let patched = pkgs[member]
-            .declared
-            .iter()
-            .any(|(name, path)| !path && cx.names.contains(name));
+        // The resolved identity must prove that every matching dependency is a scanned member.
+        let patched = pkgs[member].declared.iter().any(|(name, path)| {
+            if *path || !cx.names.contains(name) {
+                return false;
+            }
+            if pkgs[member]
+                .declared
+                .iter()
+                .filter(|(other, _)| other == name)
+                .count()
+                != 1
+                || graph
+                    .get(member)
+                    .is_none_or(|deps| deps.iter().any(|id| !pkgs.contains_key(*id)))
+            {
+                return true;
+            }
+            let matches: Vec<_> = graph
+                .get(member)
+                .into_iter()
+                .flatten()
+                .filter(|id| {
+                    pkgs.get(**id).and_then(|pkg| pkg.name.as_deref()) == Some(name.as_str())
+                })
+                .collect();
+            matches.is_empty() || matches.iter().any(|id| !members.contains(**id))
+        });
         if route || patched {
             held.insert(dir.clone());
         }
@@ -387,4 +411,50 @@ fn patch_text(meta: &Value) -> Option<String> {
         .iter()
         .any(|k| all.contains(k))
         .then_some(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn patch_needs_a_unique_resolved_scanned_member() {
+        let app = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let base = app.join("src").canonicalize().unwrap();
+        let app_dir = app.to_string_lossy().replace('\\', "/");
+        let base_dir = base.to_string_lossy().replace('\\', "/");
+        let dirs = BTreeMap::from([
+            (app_dir.clone(), BTreeSet::new()),
+            (base_dir, BTreeSet::new()),
+        ]);
+        let names = BTreeSet::from(["base".to_owned()]);
+        let cx = Cx {
+            dirs: &dirs,
+            names: &names,
+            build: false,
+        };
+        let mut full = json!({
+            "workspace_members": ["app", "base"],
+            "packages": [
+                {"id":"app", "name":"app", "manifest_path":app.join("Cargo.toml"),
+                 "dependencies":[{"name":"base"}]},
+                {"id":"base", "name":"base", "manifest_path":base.join("Cargo.toml")}
+            ],
+            "resolve":{"nodes":[{"id":"app", "deps":[{"pkg":"base"}]},
+                                  {"id":"base", "deps":[]}]}
+        });
+        let held = |metadata: &Value| by_graph(metadata, &app, &cx, &|_, _, _, _| None);
+        assert!(!held(&full).contains(&app_dir));
+        full["resolve"]["nodes"][0]["deps"] = json!([]);
+        assert!(held(&full).contains(&app_dir));
+        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"other"}]);
+        assert!(held(&full).contains(&app_dir));
+        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}]);
+        full["workspace_members"] = json!(["app"]);
+        assert!(held(&full).contains(&app_dir));
+        full["workspace_members"] = json!(["app", "base"]);
+        full["packages"][0]["dependencies"] = json!([{"name":"base"}, {"name":"base"}]);
+        assert!(held(&full).contains(&app_dir));
+    }
 }
