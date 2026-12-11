@@ -177,10 +177,7 @@ def test_a_platform_only_dependency_is_outside_the_checked_scope(
 def test_a_platform_gap_does_not_hide_a_production_violation(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
-    source = (
-        "#[cfg(not(unix))] mod other { use base_crate::make; }\n"
-        "use base_crate::make;\n"
-    )
+    source = "#[cfg(not(unix))] mod other { use base_crate::make; }\nuse base_crate::make;\n"
     frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["rules"]
     assert any("base_crate" in row["target"] for row in frame["details"]["REQUIRES"])
@@ -190,10 +187,7 @@ def test_a_platform_gap_does_not_hide_a_production_violation(
 def test_a_platform_row_does_not_hide_an_unknown_feature_on_the_same_line(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
-    source = (
-        CLEAN
-        + '#[cfg(not(unix))] mod other {} #[cfg(feature = "missing")] mod unknown {}\n'
-    )
+    source = CLEAN + '#[cfg(not(unix))] mod other {} #[cfg(feature = "missing")] mod unknown {}\n'
     frame = _frame(tmp_path, release_core, monkeypatch, source)
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
     assert any("feature" in gap["reason"] for gap in frame["collection_gaps"])

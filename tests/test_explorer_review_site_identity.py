@@ -48,11 +48,21 @@ def test_access_conformance_cannot_move_between_sites_with_the_same_binding() ->
 
 
 def test_finding_identity_requires_pair_and_site() -> None:
-    finding = {"id": "f", "source_component": "a", "target_component": "b",
-               "fact_ids": ["IMP-1"], "evidence": ["EVD-1"],
-               "observed_binding": "pkg:run"}
-    site = {"source_component": "a", "target_component": "b", "fact_id": "IMP-1",
-            "evidence_ids": ["EVD-1"], "binding": "pkg:run"}
+    finding = {
+        "id": "f",
+        "source_component": "a",
+        "target_component": "b",
+        "fact_ids": ["IMP-1"],
+        "evidence": ["EVD-1"],
+        "observed_binding": "pkg:run",
+    }
+    site = {
+        "source_component": "a",
+        "target_component": "b",
+        "fact_id": "IMP-1",
+        "evidence_ids": ["EVD-1"],
+        "binding": "pkg:run",
+    }
     index = build_finding_index([finding])
     assert match_indexed_findings(site, index) == [finding]
     assert not match_indexed_findings(site | {"fact_id": "IMP-2"}, index)
@@ -69,15 +79,33 @@ def test_finding_identity_requires_pair_and_site() -> None:
 def test_classify_sites_keeps_colliding_binding_undecided() -> None:
     from archkeel.explorer_review import _classify_sites
 
-    site = {"source_component": "a", "target_component": "b", "resolution": "resolved",
-            "target_module": "pkg", "fact_id": "IMP-1", "evidence_ids": ["EVD-1"],
-            "binding": "pkg:run"}
-    finding = {"id": "f", "rule": "R", "source_component": "a", "target_component": "b",
-               "fact_ids": ["IMP-1"], "evidence": ["EVD-1"], "observed_binding": "pkg:run"}
+    site = {
+        "source_component": "a",
+        "target_component": "b",
+        "resolution": "resolved",
+        "target_module": "pkg",
+        "fact_id": "IMP-1",
+        "evidence_ids": ["EVD-1"],
+        "binding": "pkg:run",
+    }
+    finding = {
+        "id": "f",
+        "rule": "R",
+        "source_component": "a",
+        "target_component": "b",
+        "fact_ids": ["IMP-1"],
+        "evidence": ["EVD-1"],
+        "observed_binding": "pkg:run",
+    }
     other = site | {"fact_id": "IMP-2", "evidence_ids": ["EVD-2"]}
     wrong_pair = site | {"source_component": "other"}
     rows, _, _, counts = _classify_sites(
-        [site, other, wrong_pair], [], [finding], [], True, 0,
+        [site, other, wrong_pair],
+        [],
+        [finding],
+        [],
+        True,
+        0,
         build_access_conformance_index([]),
     )
     assert [row["condition"] for row in rows] == ["uncovered", "undecided", "undecided"]
@@ -87,33 +115,82 @@ def test_classify_sites_keeps_colliding_binding_undecided() -> None:
 def test_classify_sites_keeps_eval_covered_site_separate_from_failing_site() -> None:
     from archkeel.explorer_review import _classify_sites
 
-    site = {"source_component": "a", "target_component": "b", "resolution": "resolved",
-            "target_module": "pkg", "fact_id": "IMP-1", "evidence_ids": ["EVD-1"],
-            "binding": "pkg:run"}
-    finding = {"id": "f", "rule": "R", "source_component": "a", "target_component": "b",
-               "fact_ids": ["IMP-1"], "evidence": ["EVD-1"], "observed_binding": "pkg:run"}
+    site = {
+        "source_component": "a",
+        "target_component": "b",
+        "resolution": "resolved",
+        "target_module": "pkg",
+        "fact_id": "IMP-1",
+        "evidence_ids": ["EVD-1"],
+        "binding": "pkg:run",
+    }
+    finding = {
+        "id": "f",
+        "rule": "R",
+        "source_component": "a",
+        "target_component": "b",
+        "fact_ids": ["IMP-1"],
+        "evidence": ["EVD-1"],
+        "observed_binding": "pkg:run",
+    }
     covered_site = site | {"fact_id": "IMP-2", "evidence_ids": ["EVD-2"]}
-    covered = {"source_component": "a", "target_component": "b", "fact_id": "IMP-2",
-               "evidence": ["EVD-2"], "observed_binding": "pkg:run", "verdict": "covered"}
+    covered = {
+        "source_component": "a",
+        "target_component": "b",
+        "fact_id": "IMP-2",
+        "evidence": ["EVD-2"],
+        "observed_binding": "pkg:run",
+        "verdict": "covered",
+    }
     rows, _, _, _ = _classify_sites(
-        [site, covered_site], [], [finding], [], True, 0,
+        [site, covered_site],
+        [],
+        [finding],
+        [],
+        True,
+        0,
         build_access_conformance_index([covered]),
     )
     assert [row["condition"] for row in rows] == ["uncovered", "covered"]
 
+
 def test_empty_finding_fact_ids_do_not_claim_an_independently_covered_site() -> None:
     from archkeel.explorer_review import _classify_sites
 
-    site = {"source_component": "a", "target_component": "b", "resolution": "resolved",
-            "target_module": "pkg", "fact_id": "SITE-2", "evidence_ids": ["EVD-1"],
-            "binding": "pkg:run"}
-    synthetic_fail = {"id": "f", "rule": "R", "source_component": "a",
-                      "target_component": "b", "fact_ids": [], "evidence": ["EVD-1"],
-                      "observed_binding": "pkg:run"}
-    covered = {"source_component": "a", "target_component": "b", "fact_id": "SITE-2",
-               "evidence": ["EVD-1"], "observed_binding": "pkg:run", "verdict": "covered"}
+    site = {
+        "source_component": "a",
+        "target_component": "b",
+        "resolution": "resolved",
+        "target_module": "pkg",
+        "fact_id": "SITE-2",
+        "evidence_ids": ["EVD-1"],
+        "binding": "pkg:run",
+    }
+    synthetic_fail = {
+        "id": "f",
+        "rule": "R",
+        "source_component": "a",
+        "target_component": "b",
+        "fact_ids": [],
+        "evidence": ["EVD-1"],
+        "observed_binding": "pkg:run",
+    }
+    covered = {
+        "source_component": "a",
+        "target_component": "b",
+        "fact_id": "SITE-2",
+        "evidence": ["EVD-1"],
+        "observed_binding": "pkg:run",
+        "verdict": "covered",
+    }
     rows, _, _, _ = _classify_sites(
-        [site], [], [synthetic_fail], [], True, 0, build_access_conformance_index([covered]),
+        [site],
+        [],
+        [synthetic_fail],
+        [],
+        True,
+        0,
+        build_access_conformance_index([covered]),
     )
     assert rows[0]["condition"] == "covered"
     assert not match_indexed_findings(site, build_finding_index([synthetic_fail]))

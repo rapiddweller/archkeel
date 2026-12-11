@@ -99,10 +99,13 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
                 " && document.querySelector('#selection-details')?.innerText.includes('io')",
                 timeout=15,
             )
-            assert page.evaluate(
-                "document.querySelector('#neighbor-focus [data-neighbor-focus=\"both\"]')"
-                ".getAttribute('aria-pressed')"
-            ) == "true"
+            assert (
+                page.evaluate(
+                    "document.querySelector('#neighbor-focus [data-neighbor-focus=\"both\"]')"
+                    ".getAttribute('aria-pressed')"
+                )
+                == "true"
+            )
 
             # D4: Section order + NO contradictory "No signatures or data types" text on IO!
             page.evaluate("document.getElementById('mode-design').click()")
