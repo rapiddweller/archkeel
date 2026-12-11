@@ -56,8 +56,15 @@ pub fn project_topology(
             let relationships = model.observed_component_relationships(&collected);
             components = component_rows(model);
             modules = module_rows(model);
-            (edges, component_edges) =
-                edge_rows(model, &collected, links, &modules, &relationships, explorer);
+            (edges, component_edges) = edge_rows(
+                model,
+                &collected,
+                links,
+                &modules,
+                &relationships,
+                explorer,
+                facts.len() > 1 || facts.iter().any(|(part, _)| part.is_some()),
+            );
             requires = declared::requires(
                 declared::pairs(model),
                 &model.observed_component_relationship_counts(&relationships),
@@ -193,6 +200,7 @@ fn edge_rows(
     modules: &[Module],
     relationships: &[ComponentRelationship<'_>],
     explorer: bool,
+    parts_requested: bool,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let locations: BTreeMap<_, _> = facts
         .iter()
@@ -245,7 +253,7 @@ fn edge_rows(
             (import.source_module(), target, resolution, target_file),
             import.id(),
             import.evidence().iter().map(String::as_str),
-            (&locations, links),
+            (&locations, links, parts_requested.then_some(graph)),
             (explorer && any_written).then(|| model.has_written_coverage()),
         );
     }
@@ -268,7 +276,7 @@ fn edge_rows(
                     ),
                     record.id.as_str(),
                     record.evidence_ids.iter().map(|id| id.as_str()),
-                    (&locations, links),
+                    (&locations, links, parts_requested.then_some(graph)),
                     None,
                 );
             }
@@ -287,7 +295,7 @@ fn edge_rows(
                 ),
                 import.id(),
                 import.evidence().iter().map(String::as_str),
-                (&locations, links),
+                (&locations, links, parts_requested.then_some(graph)),
                 (explorer && any_written).then(|| model.has_written_coverage()),
             );
         }
@@ -295,15 +303,18 @@ fn edge_rows(
     (finish(buckets, "module"), finish(aggregated, "component"))
 }
 
+type EvidenceContext<'a> = (
+    &'a BTreeMap<&'a str, Location>,
+    &'a BTreeMap<String, BTreeSet<String>>,
+    Option<&'a archkeel_model::Graph>,
+);
+
 fn add<'a>(
     buckets: &mut BTreeMap<Key, Bucket>,
     (source, target, resolution, target_file): (&str, &str, Resolution, Option<&str>),
     import: &str,
     evidence: impl Iterator<Item = &'a str>,
-    (locations, links): (
-        &BTreeMap<&str, Location>,
-        &BTreeMap<String, BTreeSet<String>>,
-    ),
+    (locations, links, graph): EvidenceContext<'_>,
     origins_complete: Option<bool>,
 ) {
     let bucket = buckets
@@ -321,7 +332,12 @@ fn add<'a>(
     if let Some(complete) = origins_complete {
         let complete = complete
             && !evidence.is_empty()
-            && evidence.iter().all(|id| locations.contains_key(id));
+            && evidence.iter().all(|id| locations.contains_key(id))
+            && graph.is_none_or(|graph| {
+                evidence
+                    .iter()
+                    .all(|id| graph.part_of_evidence(id).is_some())
+            });
         *bucket.origins_complete.get_or_insert(true) &= complete;
         bucket
             .origins
@@ -330,11 +346,14 @@ fn add<'a>(
             .or_default()
             .extend(evidence.iter().map(|id| (*id).to_owned()));
     }
-    bucket.evidence.extend(
-        evidence
-            .into_iter()
-            .filter_map(|id| locations.get(id).cloned()),
-    );
+    for id in evidence {
+        if let Some(location) = locations.get(id) {
+            bucket.evidence_ids.insert(id.to_owned());
+            if graph.is_none_or(|graph| graph.part_of_evidence(id).is_some()) {
+                bucket.evidence.insert(location.clone());
+            }
+        }
+    }
     if let Some(rules) = links.get(import) {
         bucket.rules.extend(rules.iter().cloned());
     }

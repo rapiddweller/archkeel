@@ -144,6 +144,8 @@ def _relations(
     interfaces = _records(topology.get("interfaces"))
     locations = _object(topology.get("locations", {}))
     parts = topology.get("system_part_ids")
+    if parts is None and (system_parts := list(_records(topology.get("system_parts")))):
+        parts = [_text(part, "id") for part in system_parts]
     sections: tuple[tuple[str, str, str | None, Iterable[Row]], ...] = (
         ("call", "call", None, (row for group in calls for row in group)),
         ("source_call", "source_call", "module", _source_calls(topology)),
