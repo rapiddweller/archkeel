@@ -14,7 +14,7 @@ from .explorer_finding import _dict_list, _str_list
 from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
 from .explorer_layers import _layer_of
 from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
-from .explorer_records import _OPEN_MODULE, _key, _module_endpoint, _owned_elements
+from .explorer_records import _OPEN_MODULE, _element_owners, _key, _module_endpoint, _owned_elements
 from .explorer_source import Row
 
 
@@ -222,10 +222,7 @@ def _classify(
     return classified, counts
 
 
-_PLANNED_NOTE = (
-    "Planned declaration has no observed implementation or call evidence in this snapshot; "
-    "absence of observation is not absence."
-)
+_PLANNED_NOTE = "No sufficient definition evidence; absence of observation is not absence."
 
 
 def _scope_clauses(
@@ -317,26 +314,29 @@ def _collect_grants(
     return grants
 
 
-def _has_observed_impl(db: sqlite3.Connection, binding: str) -> bool | None:
+def _has_observed_impl(db: sqlite3.Connection, binding: str, component: str) -> bool | None:
     module, separator, symbol = binding.partition(":")
     if not separator or not module or not symbol or ":" in symbol or "*" in binding:
         return None
     rows = db.execute(
-        "SELECT id,body FROM element WHERE name=? AND kind IN ('function','method') LIMIT 2",
+        "SELECT id,kind,body FROM element WHERE name=? AND id GLOB 'definition[:@]*' LIMIT 2",
         (f"{module}.{symbol}",),
     ).fetchall()
     if len(rows) != 1:
         return False if not rows else None
-    key, raw = rows[0]
-    body = json.loads(raw)
+    key, kind, raw = rows[0]
+    body = json.loads(raw) if kind in ("function", "method") else {}
     fact, part, file = body.get("fact_id"), body.get("part"), body.get("module_file")
     if not isinstance(fact, str) or not fact or type(part) not in (str, type(None)) or part == "":
         return None
-    if not isinstance(file, dict) or file.get("kind") != "observed" or not file.get("id"):
+    if not isinstance(file, dict) or file.get("kind") != "observed":
+        return None
+    if not isinstance(file.get("id"), str) or not file["id"]:
         return None
     if (body.get("id"), body.get("module"), key) != (key, module, _key("definition", fact, part)):
         return None
-    return True if _module_endpoint(db, module, part, file) else None
+    owner = _module_endpoint(db, module, part, file)
+    return True if owner and _element_owners(db, {owner}, {component: component}) else None
 
 
 def _collect_planned(
@@ -387,7 +387,7 @@ def _collect_planned(
             if (cname, entry) in seen:
                 continue
             seen.add((cname, entry))
-            observed = _has_observed_impl(db, entry) if has_scan else None
+            observed = _has_observed_impl(db, entry, cid) if has_scan else None
             if observed is True:
                 continue
             iid, op_name = op_names.get((cname, entry), ("", entry.rpartition(":")[2] or entry))
