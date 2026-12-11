@@ -74,14 +74,20 @@ pub(super) fn hazard_gap(
         } else {
             RuntimeSiteKind::PythonRuntime
         };
-        // The sites of one statement share its witness: it is built once for each statement, item and
-        // caller, not once for each site (#2530: 8,000 sites in one statement were quadratic).
+        // Share the enclosing statement digest across sites. The witness also names the
+        // observed effect so unrelated hazards in the statement do not share an identity.
         let witness = site
             .statement
             .filter(|range| range.contains_range(site.range))
             .and_then(|range| {
                 let caller = site.scope.named().unwrap_or(&module.name);
-                witnesses.of(index, module, range, (site.scope.item(), caller))
+                witnesses.of(
+                    index,
+                    module,
+                    range,
+                    (site.scope.item(), caller),
+                    (site.kind, &site.detail, site.binding.as_deref()),
+                )
             });
         if let Some(runtime_site) = witness {
             data.runtime_site = Some(runtime_site);
