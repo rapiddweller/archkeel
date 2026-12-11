@@ -71,8 +71,8 @@ function isLegacyOverview(value: Record<string, unknown>): boolean {
         value.next_cursor === value.items[0]?.id));
 }
 
-export async function fetchSource(reference: string, limit: number, start?: number) {
-  const value = await request("source", { reference, limit, start });
+export async function fetchSource(reference: string, limit: number, start?: number, snapshot?: string) {
+  const value = await request("source", { reference, limit, start, snapshot });
   return decodeSource(value, limit, start);
 }
 

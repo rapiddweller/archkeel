@@ -286,7 +286,8 @@ export function resolveSelection(
   return item === null ? { kind: "missing", id: selectedId } : { kind: "component", model: componentModel(scope, item) };
 }
 
-export function panelHead(selection: Selection): PanelHead {
+export function panelHead(selection: Selection, declared = false): PanelHead {
+  const note = declared ? "Declared · read-only" : "Target · read-only";
   switch (selection.kind) {
     case "dependency": {
       const { source, target } = selection.dependency;
@@ -295,11 +296,11 @@ export function panelHead(selection: Selection): PanelHead {
       };
     }
     case "interface":
-      return { label: "UML INTERFACE", title: selection.model.name, note: "Target · read-only", badges: selection.model.badges };
+      return { label: "UML INTERFACE", title: selection.model.name, note, badges: selection.model.badges };
     case "component":
-      return { label: "UML COMPONENT", title: selection.model.name, note: "Target · read-only", badges: [] };
+      return { label: "UML COMPONENT", title: selection.model.name, note, badges: [] };
     case "scope":
-      return { label: "Scope", title: selection.model.name, note: "Target · read-only", badges: [] };
+      return { label: "Scope", title: selection.model.name, note, badges: [] };
     case "missing":
       return {
         label: "Not in this view", title: selection.id, note: "No published item has this id in the current view.", badges: [],

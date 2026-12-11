@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { contractsFromSnapshot, forEachPublished, type ArchitectureTree } from "./architecture-tree.js";
+import { contractsFromSnapshot, forEachPublished, matchesEvaluatedContract, treeFromContract, validContractDocuments, type ArchitectureTree } from "./architecture-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
 import type { DesignData, StudioMode } from "./contracts.js";
 import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";
@@ -151,4 +151,24 @@ async function readRequires(element: string, active: () => boolean): Promise<Stu
     cursor = page.next_cursor ?? undefined;
   } while (cursor);
   return [...relations.values()];
+}
+
+// A snapshot can reuse live documents only when Core identified the complete evaluated revision.
+export function useExploreInterfaceScope(input: {
+  snapshot: ContractDocumentSnapshot | null; tree: ArchitectureTree | null; owner: StudioItem | undefined;
+  live: string | null; evaluated: string | null; issues: readonly unknown[]; verified: boolean;
+}) {
+  const { snapshot, tree, owner, live, evaluated, issues, verified } = input;
+  return useMemo(() => {
+    if (!verified || !snapshot || !validContractDocuments(snapshot) || !matchesEvaluatedContract(live, evaluated, issues)) return null;
+    const contractTree = treeFromContract(snapshot, tree);
+    if (!contractTree) return null;
+    const provider = owner?.id === "system" ? contractTree.root : contractTree.items.get(owner?.id ?? "");
+    if (!provider || provider.kind !== "component") return null;
+    const contracts = contractsFromSnapshot(snapshot);
+    if (!contracts.get(provider.id)?.node) return null;
+    const relations = relationsFromContracts([provider], contractTree.items, contracts);
+    const base = scopeFromPublished("interface", provider, [provider], contractTree.items, relations, contracts).scope;
+    return { ...base, interfaces: interfacesForScope(base) };
+  }, [verified, snapshot, tree, owner, live, evaluated, issues]);
 }

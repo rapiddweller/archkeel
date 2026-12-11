@@ -152,6 +152,17 @@ export interface ReviewCounts {
   readonly scope: string;
 }
 
+export interface InterfaceImplementation {
+  readonly provider: string;
+  readonly interface: string;
+  readonly operation: string;
+  readonly binding: string | null;
+  readonly definition_id: string | null;
+  readonly definition_evidence: "observed" | "unknown";
+  readonly source_reference: string | null;
+  readonly source_evidence: "reference_published" | "unknown";
+}
+
 export interface ReviewResponse {
   readonly snapshot: string;
   readonly snapshot_id: string;
@@ -184,6 +195,8 @@ export interface ReviewResponse {
   readonly counts: ReviewCounts;
   readonly truncated: boolean;
   readonly next_cursor: string | null;
+  readonly interface_implementations?: readonly InterfaceImplementation[] | null;
+  readonly interface_operation_status?: "matched" | "not_published" | "unavailable";
 }
 
 export interface GroupedFindingRow {

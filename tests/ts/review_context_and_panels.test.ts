@@ -108,6 +108,14 @@ test("review and grouped findings decoders validate contract shapes strictly", (
     next_cursor: null,
   };
   assert.equal(decodeReviewResponse(validReview).observed_accesses[0].condition, "covered");
+  const evidence = { provider: "io", interface: "api", operation: "run", binding: "app.io:run",
+    definition_id: "definition:1", definition_evidence: "observed", source_reference: "source:1",
+    source_evidence: "reference_published" };
+  assert.equal(decodeReviewResponse({ ...validReview, interface_operation_status: "matched",
+    interface_implementations: [evidence] }).interface_implementations?.[0].definition_id, "definition:1");
+  assert.throws(() => decodeReviewResponse({ ...validReview, interface_implementations: [{ ...evidence, source_evidence: "proven" }] }));
+  assert.throws(() => decodeReviewResponse({ ...validReview, interface_operation_status: "pass" }));
+
   assert.throws(() => decodeReviewResponse({
     ...validReview,
     freshness: "bogus",

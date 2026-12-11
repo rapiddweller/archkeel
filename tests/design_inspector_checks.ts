@@ -5,6 +5,7 @@ import { interfaceItems, type DesignDependency, type DesignInterface, type Desig
 import type { StudioItem } from "../studio/src/model/studio-model.js";
 import { signatureLine } from "../studio/src/design-model/contracts.js";
 import * as vm from "../studio/src/inspector/design/view-model.js";
+import { matchesEvaluatedContract, validContractDocuments } from "../studio/src/workspace/architecture-tree.js";
 import { CORE, MODEL, SYSTEM, evaluationScope, item, modelSurfaceScope } from "./design_inspector_scope.js";
 
 const names = (links: readonly vm.DependencyLink[]) => links.map(link => vm.itemName(link.item));
@@ -185,6 +186,7 @@ test("selection and heads", () => {
   assert.deepEqual(head(resolve(evaluation, null, null, "evaluation")), {
     label: "UML INTERFACE", title: "Evaluation", note: "Target · read-only", badges: ["Planned"],
   });
+  assert.equal(head(resolve(core, "component:model", null), true).note, "Declared · read-only");
   const orch = core.dependencies.find(d => d.source.id === "component:orchestration" && d.target.id === "component:model");
   assert.ok(orch);
   assert.deepEqual(head({ kind: "dependency", dependency: orch }),
@@ -252,4 +254,23 @@ test("the Inspector says what each interface state means, and an empty list neve
   ]);
   assert.equal(new Set(notes).size, notes.length);
   assert.deepEqual(withState({ state: "partial", items: [], reason: "r2" }).providedInterfaces, []);
+});
+
+test("snapshot contract requires the complete evaluated revision", () => {
+  const revision = "a".repeat(64);
+  assert.equal(matchesEvaluatedContract(revision, revision, []), true);
+  assert.equal(matchesEvaluatedContract(revision, "b".repeat(64), []), false);
+  assert.equal(matchesEvaluatedContract(revision.slice(0, 8), revision, []), false);
+  assert.equal(matchesEvaluatedContract(null, null, []), false);
+  assert.equal(matchesEvaluatedContract(revision, revision, ["incomplete"]), false);
+});
+
+
+test("interface projection requires complete unique document identities", () => {
+  const snapshot = (documents: Record<string, { id?: string }>) => ({ revision: "x", architectureRevision: "x", documents });
+  assert.equal(validContractDocuments(snapshot({})), false);
+  assert.equal(validContractDocuments(snapshot({ a: {} })), false);
+  assert.equal(validContractDocuments(snapshot({ a: { id: "" } })), false);
+  assert.equal(validContractDocuments(snapshot({ a: { id: "same" }, b: { id: "same" } })), false);
+  assert.equal(validContractDocuments(snapshot({ a: { id: "a" }, b: { id: "b" } })), true);
 });

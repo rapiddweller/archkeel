@@ -33,6 +33,21 @@ function providedOperations(node: JsonObject): string[] {
   return names;
 }
 
+export function matchesEvaluatedContract(live: string | null, evaluated: string | null, issues: readonly unknown[]): boolean {
+  return issues.length === 0 && live !== null && evaluated !== null && /^[a-f0-9]{64}$/.test(live) && live === evaluated;
+}
+
+export function validContractDocuments(snapshot: ContractDocumentSnapshot): boolean {
+  const nodes = Object.values(snapshot.documents);
+  const ids = new Set<string>();
+  if (nodes.length === 0) return false;
+  for (const node of nodes) {
+    if (!isJsonObject(node) || typeof node.id !== "string" || !node.id.trim() || ids.has(node.id)) return false;
+    ids.add(node.id);
+  }
+  return true;
+}
+
 export function contractsFromSnapshot(snapshot: ContractDocumentSnapshot): ReadonlyMap<string, ContractNodeView> {
   const result = new Map<string, ContractNodeView>();
   for (const [path, node] of Object.entries(snapshot.documents)) {

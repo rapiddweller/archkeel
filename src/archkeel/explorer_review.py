@@ -6,25 +6,27 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
-from .explorer_finding import _is_sha256_text, _str_list
-from .explorer_map_relations import _collect_grants, _collect_planned
+from .explorer_finding import _cursor_scope, _is_sha256_text, _parse_cursor, _str_list
+from .explorer_map_relations import _collect_grants, _collect_planned, _component_boundary
 from .explorer_records import _artifact, _component_catalog, _declared_docs
 from .explorer_review_budget import (
     AccessConformanceIndex,
     build_access_conformance_index,
     build_finding_index,
+    fit_review_answer,
     grant_declaration_index,
     load_access_conformance,
     match_access_conformance,
     match_indexed_findings,
     project_conformance_site,
 )
-from .explorer_review_sites import _collect_sites
-from .explorer_source import Row
+from .explorer_review_sites import _collect_sites, _interface_evidence
+from .explorer_source import Row, _number, _text
 from .explorer_store import SnapshotIdentity
 from .explorer_verdict import (
     _file_matches,
@@ -237,6 +239,7 @@ def _review_scope_data(
     current: SnapshotIdentity | None,
     digests: Mapping[str, str] | None,
     scope_args: tuple[str, str, str, str, str, bool, int],
+    interface_operation: str = "",
 ) -> tuple[Row, list[Row], dict[str, list[str]]]:
     """Collect identity, declarations, sites, findings, gaps, and classifications for a scope."""
     consumer, provider, component, direction, dir_label, scope_only, limit = scope_args
@@ -287,6 +290,32 @@ def _review_scope_data(
             scope_only=scope_only,
             contract_grants=grants,
             planned_declarations=planned,
+            interface_implementations=(
+                _interface_evidence(
+                    db,
+                    docs,
+                    comp_bodies,
+                    consumer,
+                    provider,
+                    component,
+                    direction,
+                    grants,
+                    has_scan,
+                    interface_operation,
+                )
+                if docs
+                and (
+                    not provider
+                    or (
+                        provider.removeprefix("component:") in docs
+                        and any(
+                            cid.removeprefix("component:") == provider.removeprefix("component:")
+                            for cid in comp_bodies
+                        )
+                    )
+                )
+                else None
+            ),
             migration_candidates=_migration_candidates(planned, classified, limit),
             known_targets=sorted(known_targets),
             unresolved_sites=unresolved_sites,
@@ -296,3 +325,95 @@ def _review_scope_data(
         )
     )
     return base, classified, comp_ids_by_name
+
+
+def _bool_arg(args: Row, name: str) -> bool:
+    raw = args.get(name, False)
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in {"true", "1", "yes"}:
+        return True
+    if isinstance(raw, str) and raw.strip().lower() in {"", "false", "0", "no"}:
+        return False
+    raise ValueError(f"invalid {name}: expected boolean")
+
+
+def _relationship_review(
+    db: sqlite3.Connection,
+    root: Path,
+    args: Row,
+    snap: str,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None,
+) -> Row:
+    consumer, provider = _text(args, "consumer", ""), _text(args, "provider", "")
+    component, direction = _text(args, "component", ""), _text(args, "direction", "")
+    if direction not in {"", "both", "in", "out"}:
+        raise ValueError("invalid direction: expected '', 'both', 'in', or 'out'")
+    scope_only, cursor = _bool_arg(args, "scope_only"), _text(args, "cursor", "")
+    interface_operation = _text(args, "interface_operation", "")
+    if interface_operation and (
+        not provider
+        or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*", interface_operation)
+    ):
+        raise ValueError("interface_operation requires provider and interface.operation")
+    limit, dir_label = _number(args, "limit", 50, 200), direction or ("both" if component else "")
+    scope = _cursor_scope(snap, consumer, provider, component, dir_label, scope_only)
+    base, classified, comp_ids_by_name = _review_scope_data(
+        db,
+        root,
+        snap,
+        current,
+        digests,
+        (consumer, provider, component, direction, dir_label, scope_only, limit),
+        interface_operation,
+    )
+    if interface_operation:
+        implementations = base["interface_implementations"]
+        base["interface_operation_status"] = (
+            "unavailable"
+            if implementations is None
+            else "matched"
+            if implementations
+            else "not_published"
+        )
+    has_scan = base["verification_mode"] != "target"
+    grant_count = len(base["contract_grants"]) if isinstance(base["contract_grants"], list) else 0
+    unres_count = len(base["unresolved_sites"]) if isinstance(base["unresolved_sites"], list) else 0
+    total = len(classified)
+    offset = _parse_cursor(cursor, scope, total, "review")
+    scope_desc = (
+        f"pair:{consumer}->{provider}"
+        if consumer and provider
+        else f"component:{component}:{dir_label}"
+        if component
+        else f"consumer:{consumer}"
+        if consumer
+        else f"provider:{provider}"
+        if provider
+        else "system"
+    )
+
+    initial_limit = min(limit, max(0, total - offset))
+    answer: Row = base | {"observed_accesses": classified[offset : offset + initial_limit]}
+    return fit_review_answer(
+        answer,
+        has_scan=has_scan,
+        grant_count=grant_count,
+        total=total,
+        offset=offset,
+        scope=scope,
+        scope_desc=scope_desc,
+        unres_count=unres_count,
+        boundary_for=lambda drawn: _component_boundary(
+            db, comp_ids_by_name, component, has_scan, drawn
+        ),
+        scope_params={
+            "consumer": consumer,
+            "provider": provider,
+            "component": component,
+            "direction": direction,
+            "scope_only": scope_only,
+            "interface_operation": interface_operation,
+        },
+    )

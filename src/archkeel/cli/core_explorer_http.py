@@ -483,7 +483,12 @@ class _Browse(BaseHTTPRequestHandler):
                     map_pages=state.map_pages,
                 )
             else:
-                result = query(state.snapshot, state.root, operation, arguments)
+                path = state.snapshot
+                if operation == "source" and "snapshot" in arguments:
+                    expected_snapshot = arguments.pop("snapshot")
+                    if expected_snapshot != path.stem:
+                        raise ValueError("snapshot changed; refresh the evidence")
+                result = query(path, state.root, operation, arguments)
         except (OSError, ValueError, sqlite3.Error) as error:
             if operation == "source":
                 reason = str(error) if isinstance(error, ValueError) else "source cannot be read"
