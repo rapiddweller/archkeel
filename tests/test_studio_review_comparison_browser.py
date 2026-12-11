@@ -255,6 +255,22 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
                 "Stored integrity",
             ):
                 assert label in prov_text, label
+            for label in ("Review scope", "Loaded sites", "Total sites", "Sites not loaded"):
+                assert label in prov_text, label
+            assert "drawn relationships" not in prov_text
+            site_counts = page.evaluate(
+                f"Object.fromEntries([...document.querySelector({json.dumps(prov_sel)})"
+                ".querySelectorAll('dt')].map(t => "
+                "[t.textContent, t.nextElementSibling.textContent]))"
+            )
+            loaded = int(site_counts["Loaded sites"].replace(",", ""))
+            observed_sites = '[data-review-section="observed-accesses"] > ul > li'
+            assert loaded == page.evaluate(
+                f"document.querySelectorAll({json.dumps(observed_sites)}).length"
+            )
+            assert int(site_counts["Total sites"].replace(",", "")) == loaded + int(
+                site_counts["Sites not loaded"].replace(",", "")
+            )
 
             # Clickable source evidence opens SourceExcerpt (<pre> with line numbers).
             src_btn = "#selection-details .inspector-review .inspector-source-trigger"
