@@ -19,9 +19,9 @@ pub(crate) struct Entry<'a> {
 /// The parts of a node that every node holds, root or not.
 pub(crate) struct Parts<'a> {
     pub(crate) id: &'a str,
-    pub(crate) responsibilities: Vec<&'a str>,
-    pub(crate) forbidden: Vec<&'a str>,
-    pub(crate) layer: Option<&'a str>,
+    pub(crate) responsibilities: &'a [Text],
+    pub(crate) forbidden: &'a [Text],
+    pub(crate) layer: Option<&'a Text>,
     pub(crate) lifecycle: Option<&'a Lifecycle>,
     pub(crate) decided_by: Option<&'a DecidedBy>,
     pub(crate) modules: &'a [ModulePath],
@@ -37,12 +37,12 @@ pub(crate) fn parts(node: &Node6) -> Parts<'_> {
         ($n:expr) => {
             Parts {
                 id: $n.id.as_str(),
-                responsibilities: $n.responsibilities.0.iter().map(Text::as_str).collect(),
+                responsibilities: &$n.responsibilities.0,
                 forbidden: $n
                     .forbidden_responsibilities
                     .as_ref()
-                    .map_or_else(Vec::new, |l| l.0.iter().map(Text::as_str).collect()),
-                layer: $n.layer.as_ref().map(Text::as_str),
+                    .map_or(&[], |list| list.0.as_slice()),
+                layer: $n.layer.as_ref(),
                 lifecycle: $n.lifecycle.as_ref(),
                 decided_by: $n.decided_by.as_ref(),
                 modules: $n.modules.as_ref().map_or(&[], |m| m.0.as_slice()),

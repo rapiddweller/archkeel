@@ -171,6 +171,33 @@ fn a_binding_names_an_item_and_never_a_module_path() {
 }
 
 #[test]
+fn projected_components_keep_the_node_text_in_order() {
+    for (mut document, is_root) in [(root(), true), (child(), false)] {
+        let project = |node: &Value| {
+            let parsed = parse_node6(node.to_string().as_bytes(), is_root).unwrap();
+            crate::node6_projection::project(&parsed).unwrap().component
+        };
+        let absent = project(&document);
+        assert!(absent.forbidden_responsibilities().is_empty());
+        assert!(absent.layer().is_none());
+
+        document["responsibilities"] = json!(["Second.", "First."]);
+        document["forbidden_responsibilities"] = json!(["Two.", "One."]);
+        document["layer"] = json!("transport");
+        let component = project(&document);
+        assert_eq!(
+            component.responsibilities().as_slice(),
+            ["Second.", "First."]
+        );
+        assert_eq!(
+            component.forbidden_responsibilities().as_slice(),
+            ["Two.", "One."]
+        );
+        assert_eq!(component.layer().as_deref(), Some("transport"));
+    }
+}
+
+#[test]
 fn only_the_root_holds_rules_declarations_and_scan_exclude() {
     refused_child(|v| v["rules"] = json!([]));
     refused_child(|v| v["declarations"] = json!({}));

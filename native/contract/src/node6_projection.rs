@@ -379,9 +379,13 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
         responsibilities: p
             .responsibilities
             .iter()
-            .map(|text| (*text).to_owned())
+            .map(|text| text.as_str().to_owned())
             .collect(),
-        forbidden_responsibilities: p.forbidden.iter().map(|text| (*text).to_owned()).collect(),
+        forbidden_responsibilities: p
+            .forbidden
+            .iter()
+            .map(|text| text.as_str().to_owned())
+            .collect(),
         requires: None,
         public: selectors(public),
         planned: selectors(planned),
@@ -389,7 +393,7 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
             node6::DecidedBy::Architect => DecidedBy::Architect,
             node6::DecidedBy::Agent => DecidedBy::Agent,
         }),
-        layer: p.layer.map(str::to_owned),
+        layer: p.layer.map(|text| text.as_str().to_owned()),
         lifecycle: planned_component.then_some(Lifecycle::Planned),
         path: None,
         scan: match node {
