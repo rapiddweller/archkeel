@@ -42,3 +42,45 @@ fn a_package_of_another_part_is_foreign_alone_and_inside_when_joined() {
 fn an_empty_namespace_would_hide_the_finding() {
     assert!(flagged("other.thing", Some(vec![""])).is_empty());
 }
+
+#[test]
+fn standard_type_bindings_do_not_claim_scope() {
+    use archkeel_contract::testing::{node, tree};
+    use archkeel_model::Settings;
+
+    let mut root = node("root");
+    root["types"] = json!([{"name":"PythonRandom","kind":"opaque","binding":"random:Random"}]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{
+        "component":"root", "rationale":"Use the declared type.",
+        "through":[], "uses":[{"type":"PythonRandom","members":[]}]
+    }]);
+    let built = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
+    let settings = Settings::new("shop".into(), "python".into(), vec!["random".into()]);
+    assert!(outside_namespace(built.comparison(), &settings).is_empty());
+    let unknown = Settings::new("shop".into(), "python".into(), vec![]);
+    assert_eq!(
+        outside_namespace(built.comparison(), &unknown),
+        ["random", "random"]
+    );
+    root["provides"] = json!([{
+        "id":"api", "operations":[{"name":"create","binding":"random:Random"}]
+    }]);
+    let operation = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
+    assert_eq!(
+        outside_namespace(operation.comparison(), &settings),
+        ["random"]
+    );
+    consumer["requires"][0]["through"] = json!(["api.create"]);
+    let granted = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
+    assert_eq!(
+        outside_namespace(granted.comparison(), &settings),
+        ["random", "random"]
+    );
+    root["modules"] = json!(["random"]);
+    let claimed = tree(&[("", root), ("consumer", consumer)]).unwrap();
+    assert_eq!(
+        outside_namespace(claimed.comparison(), &settings),
+        ["random", "random", "random"]
+    );
+}
