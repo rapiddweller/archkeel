@@ -52,6 +52,15 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
+export function openDependencies(workspace: Workspace, observedOnly: boolean) {
+  if (workspace.facet !== "structure") return;
+  const edges = workspace.response?.edges ?? [];
+  const available = facets.filter(entry => entry.kinds.length && !facetRefusal(entry.id, workspace.artifact, observedOnly));
+  const first = available.find(entry => edges.some(edge => edge.drawn && entry.kinds.includes(edge.kind)))
+    ?? available.find(entry => edges.some(edge => entry.kinds.includes(edge.kind))) ?? available[0];
+  if (first) workspace.setFacet(first.id);
+}
+
 export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap }: {
   workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(): void; onMap(): void;
 }) {
@@ -61,10 +70,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
   const blocked = workspace.neighborRefusal;
   function dependencies() {
     onMap();
-    if (workspace.facet !== "structure") return;
-    const available = relationships.filter(entry => !facetRefusal(entry.id, workspace.artifact, observedOnly));
-    const first = available.find(entry => edges.some(edge => edge.drawn && entry.kinds.includes(edge.kind)));
-    if (first ?? available[0]) workspace.setFacet((first ?? available[0]).id);
+    openDependencies(workspace, observedOnly);
   }
   return <nav className="studio-workspace-nav" aria-label="Explore workspace">
     <div className="studio-workspace-tabs">

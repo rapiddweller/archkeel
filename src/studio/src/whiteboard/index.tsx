@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import "@xyflow/react/dist/style.css";
 import "./whiteboard.css";
 import type { WhiteboardProps } from "../workspace/contracts.js";
@@ -16,10 +16,9 @@ const views: { id: View; text: string }[] = [
   { id: "classes", text: "UML classes" },
 ];
 
-export function Whiteboard(props: WhiteboardProps & { leafSource?: ReactNode }) {
+export function Whiteboard(props: WhiteboardProps) {
   const { response, artifact } = props;
   const [view, setView] = useState<View>("map");
-  const [leafMap, setLeafMap] = useState(false);
   const [listChoice, setContentsList] = useState<boolean | null>(null);
   const { scope_counts: counts, declared_uml: uml } = response;
   const { outside, publisherNotDrawn } = relationSummary(counts);
@@ -33,17 +32,7 @@ export function Whiteboard(props: WhiteboardProps & { leafSource?: ReactNode }) 
   const truncated = !response.scope_complete || response.scope_truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
   const format = (count: number) => count.toLocaleString();
-  const leaf = structure && props.leafSource;
-  const hasMap = response.stubs.length > 0 || response.edges.length > 0;
-  const switchView = leaf && hasMap ? <nav className="ak-scope-views" aria-label="Definition presentation">
-    <button type="button" aria-pressed={!leafMap} onClick={() => setLeafMap(false)}>Source</button>
-    <button type="button" aria-pressed={leafMap} onClick={() => setLeafMap(true)}>
-      Scope map · {response.edges.length} relationship records · {response.stubs.length} outside endpoints
-    </button>
-  </nav> : null;
-  if (leaf && (!leafMap || !hasMap)) return <>{switchView}{leaf}</>;
   return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
-    {switchView}
     {uml && <nav className="ak-wb-views" aria-label="Declared UML views">
       {views.map(({ id, text }) =>
         <button key={id} type="button" aria-pressed={active === id} onClick={() => setView(id)}>{text}</button>)}
@@ -88,7 +77,7 @@ export function Whiteboard(props: WhiteboardProps & { leafSource?: ReactNode }) 
         {(!response.scope_complete || response.coverage?.complete === false || response.coverage?.truncated === true) &&
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
-      {structure && !leaf && (switchable ? contentsList : inventory) ? <StructureInventory {...props} />
+      {structure && (switchable ? contentsList : inventory) ? <StructureInventory {...props} />
         : <MapDiagram {...props} observed={observed}
           hasScan={artifact !== "target"} />}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
