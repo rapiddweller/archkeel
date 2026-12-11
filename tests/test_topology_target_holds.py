@@ -12,7 +12,7 @@ from archkeel.cli.core_topology import LIMITS, frame_topology
 def frame(items: list[dict[str, object]]) -> dict[str, object]:
     return {
         "scope": "complete",
-        "system": {"parts": [{"id": "one"}, {"id": "two"}]},
+        "coverage": [{"part": "one"}, {"part": "two"}],
         "locations": {"E": {"path": "a.py", "line": 4}},
         "topology": {
             "version": 1,
@@ -97,3 +97,43 @@ def test_generated_schema_accepts_typed_hold() -> None:
 
     topology = frame([hold("one", "one")])["topology"]
     assert _validator("archkeel-core-frame-2.schema.json", "Topology")(topology) is None
+
+
+@pytest.mark.parametrize(
+    ("part", "coverage", "accepted"),
+    [
+        ("one", [{"part": "one"}, {"part": "two"}], True),
+        ("one", [{"part": "one"}], True),
+        ("invented", [{"part": "one"}, {"part": "two"}], False),
+        ("one", [], False),
+        (None, [{"part": None}], True),
+    ],
+)
+def test_module_part_requires_native_coverage(
+    part: str | None, coverage: list[dict[str, str | None]], accepted: bool
+) -> None:
+    document = frame([])
+    document["coverage"] = coverage
+    topology = document["topology"]
+    assert isinstance(topology, dict)
+    del topology["target_holds"]
+    totals = topology["total"]
+    assert isinstance(totals, dict)
+    totals["modules"] = 1
+    module = {
+        "name": "pkg.a",
+        "path": "a.py",
+        "component": None,
+        "ownership": "unowned",
+        "language": "python",
+    }
+    if part is not None:
+        module["part"] = part
+    topology["modules"] = [module]
+    if accepted:
+        result = frame_topology(document, {})
+        assert result is not None
+        assert result.modules[0].part == part
+    else:
+        with pytest.raises(CoreError, match="module part is missing or not a system part"):
+            frame_topology(document, {})

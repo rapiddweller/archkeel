@@ -470,15 +470,15 @@ def frame_topology(frame: Mapping[str, object], rules: Mapping[str, object]) -> 
     """The decoded section of a frame, or `None` when the frame has none."""
     if "topology" not in frame:
         return None
-    parts = None
-    if frame.get("system") is not None:
-        system = as_object(frame["system"], "system")
-        rows = _list(system["parts"], 100_000)
-        parts = {as_text(as_object(row, "system.parts[]")["id"], "system.parts.id") for row in rows}
+    parts = {
+        as_text(part, "coverage.part")
+        for value in _list(frame.get("coverage", []), 100_000)
+        if (part := as_object(value, "coverage[]").get("part")) is not None
+    }
     return _read_topology(
         frame["topology"],
         as_text(frame["scope"], "scope"),
         rules,
-        parts,
+        parts or None,
         read_locations(frame.get("locations", {})),
     )
