@@ -118,7 +118,7 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
     )
     assert "  system fan-in: m3 3, m2 2, m1 1" in lines
     assert "  system fan-out: m0 3, m1 2, m2 1" in lines
-    assert lines[0] == "self-check: system UNKNOWN (exit 2)"
+    assert lines[0] == "self-check: system UNKNOWN (exit 3)"
 
 
 def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:

@@ -24,7 +24,7 @@ ALIAS = "pub fn f(_: base_crate::Lang) {}\n"
     ("source", "allow_build", "expected"),
     [
         (ALIAS, True, "FAIL"),
-        (ALIAS, False, "REFUSED"),
+        (ALIAS, False, "UNKNOWN"),
         ('#[cfg(feature = "hidden")]\n' + ALIAS, True, "UNKNOWN"),
         ("pub fn f() { base_crate::make(); }\n", True, "PASS"),
     ],
@@ -60,9 +60,9 @@ def test_target_symbol_needs_compiler_binding(
     commit_tree(tmp_path)
     _rustc_accepts(tmp_path)
     code, result = outcome(tmp_path, allow_build=allow_build)
-    if expected == "REFUSED":
+    if not allow_build:
         # AD-3426: no permission to build gives UNKNOWN with its cause, never a PASS.
-        assert code == 2
+        assert code == 3
         assert result["status"] == "UNKNOWN"
         assert runtime_statuses(result)["NO-PROFILE"] == "UNKNOWN"
         assert any(
