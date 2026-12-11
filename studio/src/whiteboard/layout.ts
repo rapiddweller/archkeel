@@ -103,7 +103,7 @@ export function packMap({ groups, items }: MapPage, relationCount: number) {
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
-  collapsed: ReadonlySet<string> = new Set()): { graph: ElkNode; vertical: boolean } {
+  collapsed: ReadonlySet<string> = new Set(), narrow = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
@@ -172,6 +172,9 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
           },
         };
       }
+      if (item.kind === "component" && !outside.has(item.id)) {
+        return { id: item.id, width: 232, height: item.responsibilities?.length ? 112 : 76, layoutOptions: partition };
+      }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
       if (packed && !wide) return { id: item.id, width: 158, height: 58 };
@@ -198,7 +201,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.layered.spacing.nodeNodeBetweenLayers": String(interfaceGap),
       ...dense,
-    } : packed ? { ...packing, "elk.spacing.nodeNode": String(packedGap), "elk.aspectRatio": "2.25" } : packing,
+    } : packed ? { ...packing, "elk.spacing.nodeNode": String(packedGap), "elk.aspectRatio": "2.25" } : narrow ? { ...packing, "elk.aspectRatio": "0.6" } : packing,
     children: branch(page.parent),
     edges: routed.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
   };

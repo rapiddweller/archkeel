@@ -45,6 +45,13 @@ export interface RelationshipContext {
   readonly scopeId?: string | null;
 }
 
+export interface InterfaceAccessScope {
+  provider: string;
+  consumer: string | null;
+  snapshot: string;
+  revision: string;
+}
+
 export interface ReviewState {
   readonly status: "idle" | "loading" | "ready" | "error";
   readonly data: ReviewResponse | null;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, Workspace } from "./contracts.js";
+import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
 import { fetchSearch } from "../api/studio-api.js";
 import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import {
@@ -35,6 +35,7 @@ export function useWorkspace(
   artifactVersion = 0,
   onPersistLayout?: (positions: CardPositions, reset?: boolean) => void,
   contractFailed = false,
+  interfaceAccess: InterfaceAccessScope | null = null,
 ): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
@@ -47,7 +48,7 @@ export function useWorkspace(
     const savedView = persisted.view;
     return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
   });
-  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? null);
+  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? "structure");
   const [mode, setMode] = useState(() => {
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
@@ -210,7 +211,7 @@ export function useWorkspace(
   const activeFacet = response ? visibleFacet(response, kind, chosenFacet) : "structure";
   const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", response, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
-    active, snapshotId, artifactVersion, contractRevision: revision ?? null,
+    active, snapshotId, artifactVersion, contractRevision: revision ?? null, interfaceAccess,
     relationshipContext, selection, scope, neighborFocus, contracts: design.scope?.contracts,
   });
 

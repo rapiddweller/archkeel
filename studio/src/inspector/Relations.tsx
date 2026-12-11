@@ -127,7 +127,7 @@ function ConnectionGroup({ title, origin, partial, edges, relatedItem }: {
   </details>;
 }
 
-export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: StudioEdge): ReactNode }) {
+export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot?: string; relatedItem?(edge: StudioEdge): ReactNode }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [error, setError] = useState(false);
@@ -135,7 +135,7 @@ export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: 
   const [pending, setPending] = useState(true);
   useEffect(() => {
     let active = true;
-    void fetchAggregate(id, PAGE_SIZE, request.cursor).then(page => {
+    void fetchAggregate(id, PAGE_SIZE, request.cursor, snapshot).then(page => {
       if (!active) return;
       setEdges(previous => request.cursor ? [...previous, ...page.items] : page.items);
       setCursor(page.next_cursor);
@@ -146,14 +146,14 @@ export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: 
       setPending(false);
     });
     return () => { active = false; };
-  }, [id, request]);
+  }, [id, request, snapshot]);
   function load(next?: string) {
     setError(false);
     setPending(true);
     setRequest({ cursor: next });
   }
   return <>
-    {edges.map(edge => <Relation key={edge.id} edge={edge}>{relatedItem?.(edge)}</Relation>)}
+    {edges.map(edge => <Relation key={edge.id} edge={edge} snapshot={snapshot}>{relatedItem?.(edge)}</Relation>)}
     {pending && <p role="status">Loading relations…</p>}
     {error && <p role="alert">Could not load relations. <button onClick={() => load(request.cursor)}>Retry</button></p>}
     {cursor && !pending && !error && <button onClick={() => load(cursor)}>Show more relations</button>}

@@ -3,7 +3,7 @@ import type { MapEdge, StudioEdge } from "../model/studio-model.js";
 import { EvidenceSites } from "./EvidenceSites.js";
 import { count, relationKind } from "./view-model.js";
 
-export function Relation({ edge, children }: { edge: StudioEdge; children?: ReactNode }) {
+export function Relation({ edge, children, snapshot }: { edge: StudioEdge; children?: ReactNode; snapshot?: string }) {
   const [opened, setOpened] = useState(false);
   return <details className="inspector-relation" data-relation-id={edge.id}
     onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
@@ -11,11 +11,11 @@ export function Relation({ edge, children }: { edge: StudioEdge; children?: Reac
       <wbr />{" · "}{relationKind(edge.kind)}
       {edge.kind === "call" && edge.expression && <>{" · "}<code className="inspector-expression">{edge.expression}</code></>}
       {edge.kind === "call" && edge.evidence?.[0] && <>{" · "}{edge.evidence[0].path}:{edge.evidence[0].line}</>}</summary>
-    {opened && <><Edge edge={edge} open />{children}</>}
+    {opened && <><Edge edge={edge} open snapshot={snapshot} />{children}</>}
   </details>;
 }
 
-export function Edge({ edge, open = false, origin }: { edge: StudioEdge; open?: boolean; origin?: MapEdge["origin"] }) {
+export function Edge({ edge, open = false, origin, snapshot }: { edge: StudioEdge; open?: boolean; origin?: MapEdge["origin"]; snapshot?: string }) {
   return <>
     <details open><summary>Relation</summary><dl>
       <dt>Kind</dt><dd>{edge.kind}</dd>
@@ -25,6 +25,7 @@ export function Edge({ edge, open = false, origin }: { edge: StudioEdge; open?: 
       <dt>Provenance</dt><dd>{typeof edge.provenance === "object" ?
         `${edge.provenance.document} · ${edge.provenance.declaration_id}` : edge.provenance ?? "not established"}</dd>
     </dl></details>
-    <EvidenceSites id={edge.id} open={open} />
+    <details><summary>Published relation ID</summary><code>{edge.id}</code></details>
+    <EvidenceSites snapshot={snapshot} id={edge.id} open={open} />
   </>;
 }

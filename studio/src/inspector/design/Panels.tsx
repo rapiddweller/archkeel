@@ -175,10 +175,12 @@ export function ScopePanel({ model }: { model: ComponentModel }) {
   </>;
 }
 
-export function InterfacePanel({ model, onSelect, operationEvidence }: SelectProps & {
+export function InterfacePanel({ model, onSelect, operationEvidence, onShowAccess }: SelectProps & {
   model: InterfaceModel;
   operationEvidence?(provider: string, interfaceName: string, operation: string): ReactNode;
+  onShowAccess?(provider: string, consumer: string | null): void;
 }) {
+  const provider = model.declared.providerId;
   return <>
     <Section title="Provider">
       {model.provider ? <ComponentButton component={model.provider} onSelect={onSelect} /> : <Muted>No provider published.</Muted>}
@@ -216,12 +218,18 @@ export function InterfacePanel({ model, onSelect, operationEvidence }: SelectPro
       </ul>}
     </Section>
     <Section title="Consumers">
+      {onShowAccess && provider && <button type="button" onClick={() => onShowAccess(provider, null)}>
+        Review observed accesses to provider
+      </button>}
       {model.incompleteNotice && <p className="di-muted" role="status">{model.incompleteNotice}</p>}
       {model.consumers.length === 0 && !model.incompleteNotice && <Muted>No consumers published.</Muted>}
       {model.consumers.length > 0 && <ul className="di-rows">
         {model.consumers.map(row => <li key={`${row.ref.id}:${row.basis}`} className="di-row">
           <ComponentButton component={row.ref} onSelect={onSelect} />
           <span className="di-chip di-basis">{row.basisLabel}</span>
+          {onShowAccess && provider && <button type="button" onClick={() => onShowAccess(provider, row.ref.id)}>
+            Review accesses from {row.ref.name}
+          </button>}
           {row.used.length ? <Chips names={row.used} label={`Operations used by ${row.ref.name}`} /> :
             <span className="di-muted">{NO_OPERATION_LIST}</span>}
         </li>)}

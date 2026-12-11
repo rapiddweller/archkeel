@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
-  Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, ReactFlow, useNodesInitialized,
+  Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
@@ -29,14 +29,15 @@ const VIEW_MARGIN = 24;
 function InitialView({
   viewport,
   viewportRestoreKey = 0,
-  onViewportChange,
+  focusId, onViewportChange,
 }: {
   viewport?: { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
+  focusId?: string | null;
   onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
 }) {
   const initialized = useNodesInitialized();
-  const { getNodes, setViewport, getViewport } = useReactFlow();
+  const { getNodes, getNodesBounds: boundsOf, setViewport, getViewport } = useReactFlow();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const [done, setDone] = useState(false);
@@ -59,13 +60,19 @@ function InitialView({
       void setViewport(fitted).then(() => onViewportChange?.(getViewport()));
       return;
     }
+    if (focusId && getNodes().some(node => node.id === focusId)) {
+      const anchor = boundsOf([focusId]);
+      void setViewport({ x: width / 2 - (anchor.x + anchor.width / 2) * READABLE_ZOOM,
+        y: height / 2 - (anchor.y + anchor.height / 2) * READABLE_ZOOM, zoom: READABLE_ZOOM });
+      return;
+    }
     const scaledWidth = bounds.width * READABLE_ZOOM;
     const x = scaledWidth <= width - 2 * VIEW_MARGIN
       ? (width - scaledWidth) / 2 - bounds.x * READABLE_ZOOM
       : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
     void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM })
       .then(() => onViewportChange?.(getViewport()));
-  }, [done, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
+  }, [boundsOf, done, focusId, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
   return null;
 }
 
@@ -125,16 +132,35 @@ function Diagram({
   const [hovered, setHovered] = useState<string | null>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
   // The Workspace owns the selected relation. A single-relation line has the id of its relation.
-  const selectedEdge = bundle ? bundleId(bundle) : edge?.id ?? null;
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const preview = previewId ? relations.find(line => bundleId(line) === previewId) : undefined;
+  const selectedEdge = preview ? bundleId(preview) : bundle ? bundleId(bundle) : edge?.id ?? null;
   const [fitView, setFitView] = useState<ReactFlowInstance<MapNode>["fitView"]>();
   const actions = useMemo(() => ({ onOpen, onSelect, onSelectBundle }), [onOpen, onSelect, onSelectBundle]);
-  const shownNodes = useMemo<MapNode[]>(() =>
-    nodes.map(node => ({ ...node, selected: node.id === selectedId })), [nodes, selectedId]);
+  const highlighted = useMemo(() => {
+    const active = selectedId ?? hovered;
+    if (!relations.length || (!active && !selectedEdge && !relationshipContext)) return null;
+    const groups = new Set(response.groups.map(group => group.id));
+    const visible = new Set(active ? [active] : []);
+    for (const line of relations) {
+      if ((active && (isWithin(items, groups, line.source.id, active) || isWithin(items, groups, line.target.id, active)))
+        || bundleId(line) === selectedEdge || (relationshipContext && bundleMatchesContext(line, relationshipContext, items))) {
+        visible.add(line.source.id);
+        visible.add(line.target.id);
+      }
+    }
+    return visible;
+  }, [hovered, items, relations, relationshipContext, response.groups, selectedEdge, selectedId]);
+  const shownNodes = useMemo<MapNode[]>(() => nodes.map(node => ({
+    ...node, selected: node.id === selectedId,
+    className: highlighted && node.type !== "scopeGroup" && !highlighted.has(node.id) ? "ak-wb-context-card" : undefined,
+  })), [highlighted, nodes, selectedId]);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  const inspect = useCallback((bundle: EdgeBundle) => {
-    if (bundle.relations.length === 1) onSelectEdge(bundle.relations[0]);
-    else onSelectBundle(bundle);
-  }, [onSelectBundle, onSelectEdge]);
+  const inspect = useCallback((line: EdgeBundle) => setPreviewId(bundleId(line)), []);
+  function closePreview() {
+    setPreviewId(null);
+    if (previewId) document.querySelector<SVGGElement>(`.react-flow__edge[data-id="${CSS.escape(previewId)}"]`)?.focus();
+  }
   const violations = useContext(ViolationContext);
   const stubIds = useMemo(() => new Set(response.stubs.map(stub => stub.id)), [response.stubs]);
   const directionFor = useCallback((candidate: EdgeBundle): "in" | "out" | null => {
@@ -168,14 +194,13 @@ function Diagram({
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
       else if (packed && start && end) route = packedRoute(start, end, index);
-      const muted = !focused && ((active !== null && relations.length > denseRelationLimit) ||
-        (!layers && relations.length > denseRelationLimit));
+      const muted = !focused && (highlighted !== null || (!layers && relations.length > denseRelationLimit));
       return mapEdge(
         bundle, route, focused, muted, inspect,
         violations.has(`${source.id}\u0000${target.id}`), directionFor(bundle),
       );
     });
-  }, [byId, directionFor, hovered, inspect, items, layers, layout, packed, relationshipContext, selectedEdge, selectedId, violations, relations]);
+  }, [byId, directionFor, highlighted, hovered, inspect, items, layers, layout, packed, relationshipContext, selectedEdge, selectedId, violations, relations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
   const focusSelected = () => {
     if (!selected || !fitView) return;
@@ -198,15 +223,37 @@ function Diagram({
       nodesConnectable={false} nodesFocusable={false} disableKeyboardA11y deleteKeyCode={null}
       zIndexMode="manual"
       minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
-      onNodeClick={(_, node) => onSelect(node.data.item)}
+      onNodeClick={(_, node) => { setPreviewId(null); onSelect(node.data.item); }}
       onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
       onNodeDragStop={(_, node) => { if (neighborFocus === "all") onMove(layoutKey, node.id, node.position); }}
       onMoveEnd={(_, nextViewport) => { if (neighborFocus === "all") onViewportChange?.(nextViewport); }}
-      onPaneClick={() => onSelect(null)}
+      onPaneClick={() => { setPreviewId(null); onSelect(null); }}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
-      <InitialView key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? viewport : null}
+      {preview && <Panel position="top-right" className="ak-link-preview nodrag nopan nowheel">
+        <section role="dialog" aria-label="Published relationship" onKeyDown={event => {
+          if (event.key === "Escape") { event.stopPropagation(); closePreview(); }
+        }}>
+          <button type="button" className="ak-link-close" aria-label="Close relationship" autoFocus onClick={closePreview}>×</button>
+          <h3>{itemName(preview.source)} → {itemName(preview.target)}</h3>
+          <p>{preview.kind} · {preview.relations.length} published {preview.relations.length === 1 ? "record" : "records"}
+            {" · "}{preview.relations.reduce((sum, record) => sum + (record.count ?? 1), 0)} underlying</p>
+          <p>{response.scope_chain.at(-1)?.name ?? response.parent} · snapshot {response.snapshot.slice(0, 8)}
+            {(!response.scope_complete || response.coverage?.complete !== true || response.coverage?.truncated) && " · incomplete"}</p>
+          <ul>{preview.relations.map(record => <li key={record.id}>
+            <button type="button" data-relation-id={record.id} onClick={() => { setPreviewId(null); onSelectEdge(record); }}>
+              {record.kind} · {record.resolution} · {record.count ?? 1} <span>Inspect evidence →</span>
+            </button>
+            <details><summary>Published IDs</summary><code>{record.id}</code>
+              {record.aggregate_id && <p>Aggregate <code>{record.aggregate_id}</code></p>}</details>
+          </li>)}</ul>
+          {preview.relations.length > 1 && <button type="button" onClick={() => { setPreviewId(null); onSelectBundle(preview); }}>
+            Inspect all records
+          </button>}
+        </section>
+      </Panel>}
+      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? viewport : null}
         viewportRestoreKey={viewportRestoreKey} onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
       <Background gap={20} color="var(--wb-dot, #344557)" />
       <Controls showInteractive={false}>
@@ -227,6 +274,13 @@ function Diagram({
 
 export function MapDiagram(props: PageProps) {
   const { response, facet } = props;
+  const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 600px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 600px)");
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const entries = useMemo(() => pageItems(response), [response]);
   const { drawn, notDrawn, undrawnReasons } = useMemo(() =>
     selectRelations(response.edges, facet, new Set(entries.keys())), [entries, facet, response.edges]);
@@ -240,7 +294,7 @@ export function MapDiagram(props: PageProps) {
   const activeFocusId = focusMode === "all" ? null : focusId;
   const focused = useMemo(() => focusMap(page, lines, internal, focusMode, activeFocusId),
     [activeFocusId, focusMode, internal, lines, page]);
-  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed), [collapsed, focused]);
+  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow), [collapsed, focused, narrow]);
   const empty = !input.children?.length;
   const layout = usePlacement(empty ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
@@ -266,7 +320,9 @@ export function MapDiagram(props: PageProps) {
   const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   return <>
     {(facet !== "structure" || showFitGroup) && <div className="ak-wb-page-count">
-      {facet !== "structure" && <span>
+      {facet !== "structure" && <details className="ak-relation-counts">
+        <summary>{focused.lines.length} {focusMode === "all" ? "lines" : `of ${lines.length} lines`}
+          {truncatedScope ? " · incomplete scope" : ""}</summary><span>
         {facetLabel} facet ({response.parent === "system" ? "system scope" : "component scope"}): {zeroHint ?? <>
           {focusMode !== "all" ? `${lines.length.toLocaleString()} lines on the full page`
             : facet === "imports"
@@ -285,7 +341,7 @@ export function MapDiagram(props: PageProps) {
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}
         {untargetedSites > 0 && ` · ${untargetedSites.toLocaleString()} sites without a linked target`}
         {truncatedScope && " · truncated"}
-      </span>}
+      </span></details>}
       {emptyInfo?.actionTarget && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
         onClick={() => props.onOpen(emptyInfo.actionTarget!)}>{emptyInfo.actionLabel}</button>}
       {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">

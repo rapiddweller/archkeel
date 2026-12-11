@@ -1,3 +1,5 @@
+import { useMemo, type ReactNode } from "react";
+import { sourceTokens } from "./source-syntax.js";
 import type { fetchSource } from "../api/studio-api.js";
 
 export type SourcePage = Awaited<ReturnType<typeof fetchSource>>;
@@ -7,10 +9,11 @@ export const SOURCE_LINES = 32;
 export const colonLabel = (number: number) => `${number}: `;
 export const paddedLabel = (number: number) => `${String(number).padStart(4)}  `;
 
-export function SourceExcerpt({ excerpt, label, busy = false, onPage }: {
-  excerpt: SourcePage; label(number: number): string; busy?: boolean; onPage(start: number): void;
+export function SourceExcerpt({ excerpt, label, busy = false, onPage, language }: {
+  excerpt: SourcePage; language?: string | null; label(number: number): string; busy?: boolean; onPage(start: number): void;
 }) {
   const { start, lines, line, truncated_lines: truncated } = excerpt;
+  const syntax = useMemo(() => sourceTokens(lines, language), [lines, language]);
   return <>
     <h2>{excerpt.path}</h2>
     {truncated === null && <p className="unknown">Source truncation is unknown.</p>}
@@ -19,7 +22,8 @@ export function SourceExcerpt({ excerpt, label, busy = false, onPage }: {
       return <div key={number} className={number === line ? "marked" : undefined}>
         {label(number)}
         {truncated?.includes(number) && <span className="unknown">[Line truncated]  </span>}
-        {text}
+        {syntax?.[index]?.map((token, i): ReactNode => token.classes
+          ? <span key={i} className={token.classes}>{token.text}</span> : token.text) ?? text}
       </div>;
     })}</pre>
     {start > 1 && <button type="button" disabled={busy} onClick={() => onPage(Math.max(1, start - SOURCE_LINES))}>Previous lines</button>}

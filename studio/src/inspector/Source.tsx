@@ -10,7 +10,7 @@ export function Source({
   label,
   className = "source",
   autoOpen = false,
-  snapshot,
+  snapshot, language,
 }: {
   reference?: string | null;
   path?: string;
@@ -19,6 +19,7 @@ export function Source({
   className?: string;
   autoOpen?: boolean;
   snapshot?: string;
+  language?: string | null;
 }) {
   const section = useRef<HTMLElement>(null);
   const request = useRef(0);
@@ -75,7 +76,7 @@ export function Source({
         <button type="button" onClick={() => void load(requestedStart)}>Retry</button>
       </p>
     )}
-    {excerpt && <SourceExcerpt excerpt={excerpt} label={colonLabel} busy={loading} onPage={start => void load(start)} />}
+    {excerpt && <SourceExcerpt excerpt={excerpt} language={language} label={colonLabel} busy={loading} onPage={start => void load(start)} />}
   </section>;
 }
 

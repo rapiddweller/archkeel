@@ -115,10 +115,10 @@ export async function fetchRelations(args: {
   };
 }
 
-export async function fetchEvidence(relation: string, limit: number, cursor?: string): Promise<EvidencePage> {
+export async function fetchEvidence(relation: string, limit: number, cursor?: string, snapshot?: string): Promise<EvidencePage> {
   const value = await request("evidence", { relation, limit, cursor });
   const offset = cursor ? Number(cursor) : 0;
-  if (!isRecord(value) || !isEdge(value.relation) || value.relation.id !== relation ||
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !isEdge(value.relation) || value.relation.id !== relation ||
       !Array.isArray(value.items) || !value.items.every(isEvidenceSite) || value.items.length > limit ||
       !isCount(value.total) || !isCount(value.evidence_total) || value.evidence_total < value.total ||
       typeof value.evidence_truncated !== "boolean" ||
@@ -187,9 +187,9 @@ interface AggregatePage extends Page<StudioEdge> {
   origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
 }
 
-export async function fetchAggregate(aggregate: string, limit: number, cursor?: string | null): Promise<AggregatePage> {
+export async function fetchAggregate(aggregate: string, limit: number, cursor?: string | null, snapshot?: string): Promise<AggregatePage> {
   const value = await request("relations", { aggregate, limit, cursor });
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
       value.items.length > limit || !Array.isArray(value.origin_counts) ||
       !value.origin_counts.every(origin => isRecord(origin) &&
         (origin.part === null || typeof origin.part === "string") && typeof origin.kind === "string" &&
