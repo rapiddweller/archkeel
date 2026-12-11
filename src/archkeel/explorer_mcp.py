@@ -108,9 +108,13 @@ def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
             path, root, "evidence", {"relation": relation, "limit": limit, "cursor": cursor}
         )
 
-    def source_excerpt(reference: str, limit: int = 24, start: int | None = None) -> Row:
+    def source_excerpt(
+        reference: str, limit: int = 24, start: int | None = None, snapshot: str | None = None
+    ) -> Row:
         """Read a bounded source excerpt at an evidence location."""
         path, _, _ = active.current()
+        if snapshot is not None and snapshot != path.stem:
+            raise ValueError("snapshot changed; refresh the evidence")
         arguments: Row = {"reference": reference, "limit": limit}
         if start is not None:
             arguments["start"] = start
