@@ -13,7 +13,7 @@
     "newLine": "lf",
     "verbatimModuleSyntax": true,
     "rootDir": "src",
-    "outDir": "../src/archkeel/cli/assets"
+    "outDir": "../archkeel/cli/assets"
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

@@ -165,7 +165,7 @@ file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`
 
 ## Browser assets
 
-Edit the Studio TypeScript in `studio/src/`. Run `make studio-ui-generate` to build the assets
+Edit the Studio TypeScript in `src/studio/src/`. Run `make studio-ui-generate` to build the assets
 in `src/archkeel/cli/assets/`. Git ignores the generated files. Run `make studio-ui-check` to
 type-check Studio and check the assets in a clean build. Both targets install the pinned Studio
 dependencies. After installation, `uv run --locked python tools/studio_ui.py` can build the assets
@@ -201,7 +201,7 @@ full result is in ignored `test-artifacts/validation-system/result.json`.
 
 The system check reads the contract tree: the root node `.archkeel.json` and the nodes of the
 Rust core in `src/native/`, the Python shell in `src/archkeel` ([shell](docs/architecture/shell.md), AD-478)
-and the Studio UI in `studio/`. One run scans each part once
+and the Studio UI in `src/studio/`. One run scans each part once
 ([AD-1380](docs/architecture/decisions/ad-1380-the-self-check-scans-each-part-once.md)). To scan
 one part alone, run `archkeel report --config <its configuration>`. The tools have no architecture
 contract.

@@ -21,7 +21,7 @@ import pytest
 from test_studio_validator_baseline import baseline_cases, bundle_validators
 
 ROOT = Path(__file__).resolve().parents[1]
-STUDIO = ROOT / "studio"
+STUDIO = ROOT / "src/studio"
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 COMPARE = """

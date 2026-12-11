@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildTree, contractsFromSnapshot, treeFromContract } from "../../studio/src/workspace/architecture-tree.js";
-import { modeFor, modeRefusal, viewOwner } from "../../studio/src/workspace/design-navigation.js";
-import { contractExport, projectSystemContainerDependencies, relationsFromContracts, scopeFromPublished } from "../../studio/src/design-interface/design-scope.js";
+import { buildTree, contractsFromSnapshot, treeFromContract } from "../../src/studio/src/workspace/architecture-tree.js";
+import { modeFor, modeRefusal, viewOwner } from "../../src/studio/src/workspace/design-navigation.js";
+import { contractExport, projectSystemContainerDependencies, relationsFromContracts, scopeFromPublished } from "../../src/studio/src/design-interface/design-scope.js";
 
 // The design shell uses only the published records. This ran as an inline probe on the unbundled generated
 // modules, which cannot load the standard AJV validator (it uses `require`). It runs on the bundle now.
@@ -94,8 +94,8 @@ test("live contract snapshot builds hierarchy with contract identity and cross-c
         provides: [{ id: "studio-http", operations: [{ name: "map" }] }],
         requires: [{ component: "native-core", rationale: "Run core scans.", through: ["core-api.scan"] }],
       },
-      "studio/src/.archkeel.json": { id: "studio", responsibilities: ["Browser UI."] },
-      "studio/src/api/.archkeel.json": {
+      "src/studio/src/.archkeel.json": { id: "studio", responsibilities: ["Browser UI."] },
+      "src/studio/src/api/.archkeel.json": {
         id: "api",
         responsibilities: ["Fetch Studio API."],
         requires: [{ component: "shell", rationale: "Read map over HTTP.", through: ["studio-http.map"] }],

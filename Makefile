@@ -26,7 +26,7 @@ ci-pr-check: pr-gate
 ci-pr-static: lint typecheck
 
 studio-ui-install: browser-runtime-install
-	npm ci --prefix studio --no-audit --no-fund
+	npm ci --prefix src/studio --no-audit --no-fund
 
 studio-ui-generate: studio-ui-install
 	$(UV) run --locked python tools/studio_ui.py

@@ -102,7 +102,7 @@ jobs:
 
       - name: Install locked Studio dependencies for self-check
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: npm ci --prefix studio --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix src/studio --ignore-scripts --no-audit --no-fund
 
       - id: selfcheck
         name: Check the system with the core, each part once (AD-1064, AD-1380)

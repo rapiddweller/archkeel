@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isVerificationPage, joinRowParts } from "../../studio/src/api/studio-api-verification.js";
+import { isVerificationPage, joinRowParts } from "../../src/studio/src/api/studio-api-verification.js";
 import {
   componentHasViolation,
   selectFindings,
@@ -10,7 +10,7 @@ import {
   type Verification,
   type VerificationFinding,
   type VerificationPage,
-} from "../../studio/src/model/verification-model.js";
+} from "../../src/studio/src/model/verification-model.js";
 
 const finding = (id: string, rule: string, source: string | null, target: string | null): VerificationFinding => ({
   id, rule, status: "FAIL", source_component: source, target_component: target,

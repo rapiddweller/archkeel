@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interfacesFromDocuments, typeText } from "../../studio/src/design-interface/declared-v6.js";
-import { verificationLabel } from "../../studio/src/design-model/contracts.js";
-import { memberLines, signatureLine } from "../../studio/src/design-model/contracts.js";
-import { interfaceModel } from "../../studio/src/inspector/design/view-model.js";
-import { buildInterfaceLayout } from "../../studio/src/uml/uml-layout.js";
+import { interfacesFromDocuments, typeText } from "../../src/studio/src/design-interface/declared-v6.js";
+import { verificationLabel } from "../../src/studio/src/design-model/contracts.js";
+import { memberLines, signatureLine } from "../../src/studio/src/design-model/contracts.js";
+import { interfaceModel } from "../../src/studio/src/inspector/design/view-model.js";
+import { buildInterfaceLayout } from "../../src/studio/src/uml/uml-layout.js";
 
 const api = {
   schema: "archkeel-contract-6", id: "api", responsibilities: ["Serve."],

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DesignScope } from "../../studio/src/design-model/contracts.js";
-import { typeKindExplanation, type CardPositions, type MapEdge, type MapResponse, type StudioItem } from "../../studio/src/model/studio-model.js";
-import { buildTree } from "../../studio/src/workspace/architecture-tree.js";
+import type { DesignScope } from "../../src/studio/src/design-model/contracts.js";
+import { typeKindExplanation, type CardPositions, type MapEdge, type MapResponse, type StudioItem } from "../../src/studio/src/model/studio-model.js";
+import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
 import {
   collectDeclaredLayoutPositions, reconcileDesignState, reconcileExploreState,
-} from "../../studio/src/workspace/context-persistence.js";
+} from "../../src/studio/src/workspace/context-persistence.js";
 
 const comp = (id: string, parent = "system", extra: Partial<StudioItem> = {}): StudioItem => ({
   id: `component:${id}`, name: id, display_name: id, kind: "component", parent, ...extra,

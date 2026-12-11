@@ -10,7 +10,7 @@
       ".venv",
       "node_modules",
       "src/native/target",
-      "studio/node_modules",
+      "src/studio/node_modules",
       "tests/golden",
       "tests/timing_reference"
     ]
@@ -602,37 +602,37 @@
         },
         {
           "symbol": "archkeel.explorer_queries:query",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/* (studio-http.query, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/* (studio-http.query, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         },
         {
           "symbol": "archkeel.cli.core_contract:read_tree",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/contract (studio-http.contract, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract (studio-http.contract, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         },
         {
           "symbol": "archkeel.cli.core_contract:read_revision",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/contract/revision (studio-http.contract_revision, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract/revision (studio-http.contract_revision, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         },
         {
           "symbol": "archkeel.cli.core_contract:run_edit",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/contract/edit (studio-http.contract_edit, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract/edit (studio-http.contract_edit, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         },
         {
           "symbol": "archkeel.cli.core_explorer_runs:attach_rescan",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/rescan (studio-http.rescan, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/rescan (studio-http.rescan, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         },
         {
           "symbol": "archkeel.explorer_stories:list_stories",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/stories (studio-http.stories, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/stories (studio-http.stories, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         },
         {
           "symbol": "archkeel.explorer_stories:read_story",
-          "consumer": "Studio API client (studio/src/api) over local HTTP /api/v1/stories/<id> (studio-http.story, OD-5)",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/stories/<id> (studio-http.story, OD-5)",
           "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
         }
       ]
@@ -692,7 +692,7 @@
       "id": "STUDIO-ASSIGNMENT-COMPLETE",
       "rationale": "Each Studio module belongs to one component.",
       "provenance": [
-        "studio/architecture.md"
+        "src/studio/architecture.md"
       ],
       "decided_by": "agent",
       "source": "studio"
@@ -702,7 +702,7 @@
       "id": "STUDIO-LAYER-ORDER",
       "rationale": "Startup can use presentation and foundation components. No component can require a higher layer.",
       "provenance": [
-        "studio/architecture.md"
+        "src/studio/architecture.md"
       ],
       "decided_by": "agent",
       "layers": [
@@ -963,13 +963,13 @@
       "decided_by": "agent",
       "source": {
         "include": [
-          "studio/src/**/*.py",
-          "studio/src/**/*.cjs",
-          "studio/src/**/*.mjs",
-          "studio/src/**/*.js",
-          "studio/src/**/*.ts",
-          "studio/src/**/*.tsx",
-          "studio/src/**/*.css"
+          "src/studio/src/**/*.py",
+          "src/studio/src/**/*.cjs",
+          "src/studio/src/**/*.mjs",
+          "src/studio/src/**/*.js",
+          "src/studio/src/**/*.ts",
+          "src/studio/src/**/*.tsx",
+          "src/studio/src/**/*.css"
         ]
       },
       "max_lines": 500
@@ -983,7 +983,7 @@
         "docs/architecture/decisions/ad-604-the-rust-collector-states-the-item-and-route-of-each-import.md",
         "docs/architecture/native.md",
         "docs/architecture/shell.md",
-        "studio/architecture.md"
+        "src/studio/architecture.md"
       ],
       "decided_by": "agent",
       "include_type_checking": true

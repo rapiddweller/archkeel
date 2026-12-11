@@ -42,7 +42,7 @@ def shell_tree(tmp_path: Path) -> Iterator[Path]:
         shutil.copy2(ROOT / name, root / name)
     # Include the remaining contract nodes so root rules scoped to named native/studio
     # components (e.g. LAYERS) resolve cleanly without copying non-shell scan configs.
-    for folder in ("native", "studio"):
+    for folder in ("src/native", "src/studio"):
         for node in (ROOT / folder).rglob(".archkeel.json"):
             rel = node.relative_to(ROOT)
             if "target" in rel.parts or "node_modules" in rel.parts:

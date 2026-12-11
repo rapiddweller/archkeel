@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isEditAnswer } from "../../studio/src/api/studio-api-contract.js";
+import { isEditAnswer } from "../../src/studio/src/api/studio-api-contract.js";
 import {
   afterLostAnswer, describeEdit, mergeOperation, operationFields, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
-} from "../../studio/src/model/contract-edit-model.js";
+} from "../../src/studio/src/model/contract-edit-model.js";
 
 const answer = (fields: Partial<EditAnswer>): EditAnswer => ({
   outcome: "refused", cause: "stale", revision: "r2", files: [], message: "m", authorized: false,

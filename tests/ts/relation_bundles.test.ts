@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MapEdge, StudioItem } from "../../studio/src/model/studio-model.js";
-import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "../../studio/src/whiteboard/relations.js";
+import type { MapEdge, StudioItem } from "../../src/studio/src/model/studio-model.js";
+import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "../../src/studio/src/whiteboard/relations.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
 const edge = (id: string, kind: MapEdge["kind"]): MapEdge => ({

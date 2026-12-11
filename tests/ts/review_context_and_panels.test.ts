@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   decodeCanonicalFindingsPage, decodeGroupedFindingsPage, decodeReviewResponse,
-} from "../../studio/src/api/studio-api-review.js";
-import type { DesignScope } from "../../studio/src/design-model/contracts.js";
-import { componentModel } from "../../studio/src/inspector/design/view-model.js";
-import type { MapEdge, StudioItem } from "../../studio/src/model/studio-model.js";
+} from "../../src/studio/src/api/studio-api-review.js";
+import type { DesignScope } from "../../src/studio/src/design-model/contracts.js";
+import { componentModel } from "../../src/studio/src/inspector/design/view-model.js";
+import type { MapEdge, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import {
   findMatchingMapEdge, matchesRelationship, relationshipContextFromEdge, relationshipContextFromPair,
-} from "../../studio/src/workspace/relationship-context.js";
+} from "../../src/studio/src/workspace/relationship-context.js";
 
 test("relationship context preserves direction and ignores display_name-only collisions", () => {
   const runtime: StudioItem = {

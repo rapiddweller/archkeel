@@ -24,7 +24,7 @@ from archkeel.cli import core_explorer_http
 from archkeel.cli.core_contract import read_tree
 
 ROOT = Path(__file__).resolve().parents[1]
-STUDIO = ROOT / "studio"
+STUDIO = ROOT / "src/studio"
 _SCOPE_CLASSES = ("internal", "boundary", "external", "untargeted")
 pytestmark = pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
 

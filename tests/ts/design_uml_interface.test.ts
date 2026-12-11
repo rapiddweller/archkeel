@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { signatureLine } from "../../studio/src/design-model/contracts.js";
-import { buildInterfaceLayout } from "../../studio/src/uml/uml-layout.js";
+import { signatureLine } from "../../src/studio/src/design-model/contracts.js";
+import { buildInterfaceLayout } from "../../src/studio/src/uml/uml-layout.js";
 
 test("test_named_interface_draws_only_the_published_signature_and_types", () => {
 

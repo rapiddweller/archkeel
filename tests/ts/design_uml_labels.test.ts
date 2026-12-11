@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   placeEdgeLabel, shiftRoute, routeHitsCard, routesShareSegment,
-} from "../../studio/src/uml/uml-geometry.js";
+} from "../../src/studio/src/uml/uml-geometry.js";
 
 test("test_design_labels_keep_clear_of_cards_and_other_labels", () => {
 

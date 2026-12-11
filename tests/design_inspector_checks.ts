@@ -1,11 +1,11 @@
 // Checks of the design Inspector derivations on real Target replies. Run by test_design_inspector.py.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { interfaceItems, type DesignDependency, type DesignInterface, type DesignOperation, type DesignScope } from "../studio/src/design-model/contracts.js";
-import type { StudioItem } from "../studio/src/model/studio-model.js";
-import { signatureLine } from "../studio/src/design-model/contracts.js";
-import * as vm from "../studio/src/inspector/design/view-model.js";
-import { matchesEvaluatedContract, validContractDocuments } from "../studio/src/workspace/architecture-tree.js";
+import { interfaceItems, type DesignDependency, type DesignInterface, type DesignOperation, type DesignScope } from "../src/studio/src/design-model/contracts.js";
+import type { StudioItem } from "../src/studio/src/model/studio-model.js";
+import { signatureLine } from "../src/studio/src/design-model/contracts.js";
+import * as vm from "../src/studio/src/inspector/design/view-model.js";
+import { matchesEvaluatedContract, validContractDocuments } from "../src/studio/src/workspace/architecture-tree.js";
 import { CORE, MODEL, SYSTEM, evaluationScope, item, modelSurfaceScope } from "./design_inspector_scope.js";
 
 const names = (links: readonly vm.DependencyLink[]) => links.map(link => vm.itemName(link.item));

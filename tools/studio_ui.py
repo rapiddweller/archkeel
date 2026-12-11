@@ -20,7 +20,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src/archkeel/cli/assets"
-STUDIO = ROOT / "studio"
+STUDIO = ROOT / "src/studio"
 MODULES = STUDIO / "node_modules"
 COMPILER = ROOT / "tools/browser-runtime/node_modules/typescript/bin/tsc"
 BUNDLE = Path("explorer-app.js")

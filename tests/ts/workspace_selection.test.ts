@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
-} from "../../studio/src/workspace/workspace-state.js";
-import { buildTree, loadArchitectureTree, treeMatchesSnapshot } from "../../studio/src/workspace/architecture-tree.js";
-import { reconcileExploreState } from "../../studio/src/workspace/context-persistence.js";
-import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/model/studio-model.js";
+} from "../../src/studio/src/workspace/workspace-state.js";
+import { buildTree, loadArchitectureTree, treeMatchesSnapshot } from "../../src/studio/src/workspace/architecture-tree.js";
+import { reconcileExploreState } from "../../src/studio/src/workspace/context-persistence.js";
+import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
 const relation: MapEdge = {
