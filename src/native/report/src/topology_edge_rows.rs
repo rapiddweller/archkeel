@@ -72,7 +72,9 @@ pub(super) struct Bucket {
     pub(super) count: usize,
     pub(super) evidence: BTreeSet<Location>,
     pub(super) evidence_ids: BTreeSet<String>,
-    pub(super) facts: BTreeSet<String>,
+    pub(super) facts: BTreeMap<String, Option<String>>,
+    pub(super) parts_required: bool,
+    pub(super) origin_unknown: bool,
     pub(super) origins: Option<BTreeMap<String, Vec<String>>>,
     pub(super) origins_complete: Option<bool>,
     pub(super) rules: BTreeSet<String>,
@@ -151,13 +153,17 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
                 evidence_total: bucket.evidence_ids.len(),
                 evidence: bucket.evidence.into_iter().take(MAX_EVIDENCE).collect(),
                 facts_truncated: bucket.facts.len() > MAX_EVIDENCE,
-                origin_facts_complete: bucket.origins_complete,
+                origin_facts_complete: bucket.origins_complete.map(|complete| {
+                    complete
+                        && !bucket.origin_unknown
+                        && (!bucket.parts_required || bucket.facts.len() <= MAX_EVIDENCE)
+                }),
                 origin_facts: bucket.origins.map(|origins| {
                     origins
                         .into_iter()
                         .map(|(id, evidence_ids)| OriginFact {
+                            part: bucket.facts.get(&id).cloned().flatten(),
                             id,
-                            part: None,
                             provenance: OriginProvenance::Compiler,
                             evidence_ids,
                         })
@@ -167,7 +173,7 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
                     .facts
                     .into_iter()
                     .take(MAX_EVIDENCE)
-                    .map(|id| EdgeFact { id, part: None })
+                    .map(|(id, part)| EdgeFact { id, part })
                     .collect(),
                 rules: bucket.rules,
             }
