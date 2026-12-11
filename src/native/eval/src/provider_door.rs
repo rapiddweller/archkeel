@@ -292,13 +292,9 @@ fn python_written_entry(
     {
         return publication;
     }
-    if name.is_some() && exposure.is_none() {
-        if import.route_withheld().0.is_some() {
-            return Err(InterfaceGap::PublicationRoute);
-        }
-        if published_path(provider, module, None, false, false) {
-            return Err(InterfaceGap::PublicationSurface);
-        }
+    if name.is_some() && exposure.is_none() && published_path(provider, module, None, false, false)
+    {
+        return Err(InterfaceGap::PublicationSurface);
     }
     Ok(false)
 }
@@ -310,23 +306,40 @@ fn constant_reexport(
     import: &Import,
     name: &str,
 ) -> Option<Result<bool, InterfaceGap>> {
-    let (chain, complete) = if import.route_complete() {
-        (import.reexport_chain(), true)
+    let complete = import.route_complete();
+    let (withheld, held_hops) = import.route_withheld();
+    let chain = if complete {
+        import.reexport_chain()
     } else {
-        (import.route_withheld().1, false)
+        held_hops
     };
     let entry = format!("{}.{name}", import.target_module());
-    let endpoint = chain.last().filter(|_| chain.first() == Some(&entry))?;
-    let (module, constant) = endpoint.rsplit_once('.')?;
-    if endpoint == &entry || model.component_by_id(owner_of(model, module)?)? != provider {
+    let active_bindings = || {
+        model.declared_constants().iter().filter_map(|declared| {
+            (declared.component == provider.label().as_text() && declared.lifecycle.is_none())
+                .then_some(declared.binding.as_deref())
+                .flatten()
+        })
+    };
+    let endpoint = chain
+        .last()
+        .filter(|hop| *hop != &entry && chain.first() == Some(&entry));
+    let Some((module, constant)) = endpoint.and_then(|hop| hop.rsplit_once('.')) else {
+        // A withheld one-hop route has no defining target. Only the same written
+        // name is a candidate here, and it can never prove publication.
+        return (withheld.is_some()
+            && import.written_exposure().is_none()
+            && active_bindings().any(|port| {
+                port.split_once(':')
+                    .is_some_and(|(_, symbol)| symbol == name)
+            }))
+        .then_some(Err(InterfaceGap::PublicationRoute));
+    };
+    if model.component_by_id(owner_of(model, module)?)? != provider {
         return None;
     }
     let port = format!("{module}:{constant}");
-    if !model.declared_constants().iter().any(|declared| {
-        declared.component == provider.label().as_text()
-            && declared.binding.as_deref() == Some(port.as_str())
-            && declared.lifecycle.is_none()
-    }) {
+    if !active_bindings().any(|binding| binding == port) {
         return None;
     }
 

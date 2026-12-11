@@ -13,6 +13,7 @@ fn python_written_constant_reexport_checks_exact_permit() {
         ("ungranted", "LIMIT", false, "FAIL"),
         ("absent", "MISSING", true, "FAIL"),
         ("unresolved", "LIMIT", true, "UNKNOWN"),
+        ("unrelated", "LIMIT", true, "FAIL"),
     ] {
         let repo = fixture_repository(name, "S-python-open-contract");
         let mut root = root();
@@ -32,7 +33,21 @@ fn python_written_constant_reexport_checks_exact_permit() {
         direct["requires"] = json!([{
             "component": "provider", "rationale": "Read the same canonical limit directly.", "through": [], "constants": ["LIMIT"]
         }]);
-        let exports = if name == "unresolved" {
+        let direct_symbol = if name == "unrelated" {
+            provider.as_object_mut().unwrap().remove("constants");
+            provider["provides"] = json!([{"id": "operations", "operations": [
+                {"name": "read", "binding": "shop.provider.values:read"}
+            ]}]);
+            for caller in [&mut consumer, &mut direct] {
+                caller["requires"] = json!([{
+                    "component": "provider", "rationale": "Call the declared operation only.", "through": ["operations.read"]
+                }]);
+            }
+            "read"
+        } else {
+            "LIMIT"
+        };
+        let exports = if matches!(name, "unresolved" | "unrelated") {
             "list(('LIMIT', 'OTHER'))"
         } else {
             "['LIMIT', 'OTHER']"
@@ -50,7 +65,7 @@ fn python_written_constant_reexport_checks_exact_permit() {
             ("shop/provider/__init__.py", String::new()),
             (
                 "shop/provider/values.py",
-                "LIMIT = 1\nOTHER = 2\n".to_owned(),
+                "LIMIT = 1\nOTHER = 2\ndef read():\n    return LIMIT\n".to_owned(),
             ),
             ("shop/provider/api.py", facade),
             ("shop/consumer/.archkeel.json", consumer.to_string()),
@@ -58,7 +73,7 @@ fn python_written_constant_reexport_checks_exact_permit() {
             ("shop/direct/.archkeel.json", direct.to_string()),
             (
                 "shop/direct/use_value.py",
-                "from shop.provider.values import LIMIT\n".to_owned(),
+                format!("from shop.provider.values import {direct_symbol}\n"),
             ),
             (
                 "shop/consumer/use_value.py",
