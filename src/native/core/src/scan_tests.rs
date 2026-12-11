@@ -138,7 +138,7 @@ pub(crate) fn fixture_repository(name: &str, fixture: &str) -> Scratch {
     );
     let _ = fs::remove_dir_all(&root);
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures")
+        .join("../../../fixtures")
         .join(fixture);
     copy(&fixture, &root);
     for args in [
