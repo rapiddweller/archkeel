@@ -84,6 +84,18 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         return PublicUse::default();
     };
     let users = Users::of(model);
+    let incomplete_users: HashSet<_> = model
+        .graph()
+        .evidence_all()
+        .into_iter()
+        .filter(|graph| {
+            crate::written_coverage::profile_gap(graph).is_some()
+                || graph
+                    .written_doors()
+                    .is_some_and(|doors| doors.unresolved().next().is_some())
+        })
+        .map(|graph| graph.settings().profile_name())
+        .collect();
     let exempt: HashSet<&str> = rule
         .external_users()
         .iter()
@@ -97,16 +109,15 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
             .graph()
             .analysis_of(&item.module)
             .is_some_and(|analysis| analysis.signatures_need_public_types);
-        let unresolved = model
+        let incomplete = model
             .graph()
             .evidence_of(&item.module)
-            .and_then(archkeel_model::Graph::written_doors)
-            .is_some_and(|doors| doors.unresolved().next().is_some());
+            .is_some_and(|graph| incomplete_users.contains(graph.settings().profile_name()));
         let Some(unused) = users.judge(
             item,
             model.graph().renamed(&item.name),
             signatures,
-            unresolved,
+            incomplete,
         ) else {
             continue;
         };
@@ -339,7 +350,7 @@ impl<'a> Users<'a> {
         item: &PublicItem,
         renamed: bool,
         signatures: bool,
-        unresolved: bool,
+        incomplete: bool,
     ) -> Option<Unused<'a>> {
         if !item.named {
             return Some(Unused::Undecided(
@@ -374,8 +385,8 @@ impl<'a> Users<'a> {
                 Unused::Undecided(
                     "a signature of a used item may need it; the facts state no signature types",
                 )
-            } else if unresolved {
-                Unused::Undecided("an unresolved written site can hide a use")
+            } else if incomplete {
+                Unused::Undecided("incomplete written user coverage can hide a use")
             } else {
                 Unused::NoObservedUser
             },
