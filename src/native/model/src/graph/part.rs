@@ -26,6 +26,20 @@ pub(super) fn identities<'a>(ids: impl Iterator<Item = &'a str>) -> BTreeMap<Str
     result
 }
 
+pub(super) fn indexes(
+    facts: &archkeel_facts::envelope::Facts,
+    imports: &[crate::imports::Import],
+) -> (BTreeMap<String, Origin>, BTreeMap<String, Origin>) {
+    let imports = identities(
+        imports
+            .iter()
+            .filter(|row| !row.declared())
+            .map(|row| row.id()),
+    );
+    let evidence = identities(facts.evidence.iter().map(|row| row.id.as_str()));
+    (imports, evidence)
+}
+
 pub(super) fn join_origins<'a>(
     maps: impl Iterator<Item = &'a BTreeMap<String, Origin>>,
 ) -> BTreeMap<String, Origin> {
@@ -59,20 +73,19 @@ fn known<'a>(origins: &'a BTreeMap<String, Origin>, id: &str) -> Option<&'a str>
 impl Graph {
     /// Retain the explicitly supplied system part of each module.
     pub fn with_part(mut self, part: &str) -> Self {
-        if !self.joined {
-            bind(&mut self.import_parts, part);
-            bind(&mut self.evidence_parts, part);
-            for (_, module) in self.modules.iter() {
-                let stated = (!part.trim().is_empty()).then(|| part.to_owned());
-                self.module_parts
-                    .entry(module.name().to_owned())
-                    .and_modify(|known| {
-                        if *known != stated {
-                            *known = None;
-                        }
-                    })
-                    .or_insert(stated);
-            }
+        if self.joined {
+            return self;
+        }
+        bind(&mut self.import_parts, part);
+        bind(&mut self.evidence_parts, part);
+        for (_, module) in self.modules.iter() {
+            let stated = (!part.trim().is_empty()).then(|| part.to_owned());
+            self.module_parts
+                .entry(module.name().to_owned())
+                .and_modify(|known| {
+                    *known = known.take().filter(|value| Some(value) == stated.as_ref());
+                })
+                .or_insert(stated);
         }
         self
     }

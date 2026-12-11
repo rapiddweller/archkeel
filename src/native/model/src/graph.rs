@@ -87,6 +87,29 @@ pub struct Graph {
     evidence_parts: std::collections::BTreeMap<String, part::Origin>,
 }
 
+fn cycles_for_inputs(
+    modules: &Table<ModuleId, Module>,
+    packages: &Table<PackageId, Package>,
+    facts: &Facts,
+    settings: &Settings,
+    imports: &[Import],
+    configurations: Option<&[std::ops::Range<usize>]>,
+    static_facades: bool,
+) -> Vec<Cycle> {
+    if let Some(configurations) = configurations {
+        cycles::compiled(
+            modules,
+            packages,
+            &facts.files,
+            settings,
+            configurations.iter().map(|range| &imports[range.clone()]),
+            |_| static_facades,
+        )
+    } else {
+        cycles::from_imports(modules, packages, imports, settings, |_| static_facades)
+    }
+}
+
 impl Graph {
     /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
     /// symbol table (AD-512), when the collector of the profile states symbol facts.
@@ -143,22 +166,15 @@ impl Graph {
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let static_facades = analysis.static_facade_reexports;
-        let cycles = if let Some(configurations) = &configuration_imports {
-            cycles::compiled(
-                &modules,
-                &packages,
-                &facts.files,
-                &settings,
-                configurations
-                    .iter()
-                    .map(|range| &split.imports[range.clone()]),
-                |_| static_facades,
-            )
-        } else {
-            cycles::from_imports(&modules, &packages, &split.imports, &settings, |_| {
-                static_facades
-            })
-        };
+        let cycles = cycles_for_inputs(
+            &modules,
+            &packages,
+            facts,
+            &settings,
+            &split.imports,
+            configuration_imports.as_deref(),
+            static_facades,
+        );
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
             modules.iter().map(|(_, module)| module.name()).collect();
@@ -188,15 +204,7 @@ impl Graph {
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
         drop(names);
         let constructs = Constructs::derive(facts);
-        let import_parts = part::identities(
-            split
-                .imports
-                .iter()
-                .filter(|import| !import.declared())
-                .map(|import| import.id()),
-        );
-        let evidence_parts =
-            part::identities(facts.evidence.iter().map(|evidence| evidence.id.as_str()));
+        let (import_parts, evidence_parts) = part::indexes(facts, &split.imports);
         Ok(Graph {
             symbol_counts: modules::symbol_counts(facts, &modules),
             modules,

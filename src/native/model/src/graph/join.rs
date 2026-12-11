@@ -85,6 +85,20 @@ fn imports_of(parts: &mut [Graph]) -> Result<Vec<Import>, JoinRefusal> {
         .collect())
 }
 
+fn distinct_group_modules(groups: &[Graph]) -> Result<(), JoinRefusal> {
+    let names: Vec<Vec<&str>> = groups
+        .iter()
+        .map(|group| {
+            group
+                .modules
+                .iter()
+                .map(|(_, module)| module.name())
+                .collect()
+        })
+        .collect();
+    distinct_modules(&names)
+}
+
 /// The names that the records bind and the platform names of the groups, united.
 fn names_and_builtins(groups: &[Graph]) -> (imports::Names, Vec<String>) {
     let mut named = imports::Names::default();
@@ -230,17 +244,7 @@ impl Graph {
     /// The union of graphs of several profiles: the topology (modules, packages, imports, edges, cycles, gaps). The
     /// evidence of each profile stays in its own graph, which this graph holds.
     fn mixed(groups: Vec<Graph>) -> Result<Graph, JoinRefusal> {
-        let names: Vec<Vec<&str>> = groups
-            .iter()
-            .map(|group| {
-                group
-                    .modules
-                    .iter()
-                    .map(|(_, module)| module.name())
-                    .collect()
-            })
-            .collect();
-        distinct_modules(&names)?;
+        distinct_group_modules(&groups)?;
         let capacity = |reason: Reason| JoinRefusal::Capacity(reason.to_string());
         let (modules, packages) = modules::union(
             &groups
