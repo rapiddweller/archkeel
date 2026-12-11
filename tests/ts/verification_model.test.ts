@@ -183,3 +183,10 @@ test("source references must have one entry per canonical finding location", () 
   assert.equal(isVerificationPage(framed([null])), true);
   assert.equal(isVerificationPage(framed([])), false);
 });
+
+test("isVerificationPage accepts the published gap split and rejects inconsistent totals", () => {
+  const withSplit = { ...verification, gaps_count: 7, gap_breakdown: { collection: 5, contract: 2 } };
+  assert.equal(isVerificationPage(page("current", withSplit)), true);
+  assert.equal(isVerificationPage(page("current", { ...withSplit, gaps_count: 6 })), false);
+  assert.equal(isVerificationPage(page("current", verification)), true);
+});

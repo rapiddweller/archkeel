@@ -219,7 +219,10 @@ export function VerificationPanel({
         <ul id="verification-counts" aria-label="Rules by verdict">
           {WORDS.map(word => <li key={word} data-verdict={word}>{label(word)}: {verification.counts[word]}</li>)}
         </ul>
-        <p>{verification.findings_count} proven violations · {verification.gaps_count} coverage or contract gaps</p>
+        <p>{verification.findings_count} proven violations · {verification.gaps_count} coverage or contract gaps
+          {verification.gap_breakdown ?
+            ` (${verification.gap_breakdown.collection} collection + ${verification.gap_breakdown.contract} contract)` : null}
+        </p>
         <div className="verification-filters" role="group" aria-label="Filter">
           <label>Verdict <select id="verification-verdict" value={verdict}
             onChange={event => onVerdictChange(event.currentTarget.value as VerdictWord | "")}>

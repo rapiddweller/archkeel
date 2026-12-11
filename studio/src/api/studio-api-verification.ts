@@ -10,8 +10,8 @@ function nullableText(value: unknown): boolean {
   return value === null || typeof value === "string";
 }
 
-function nonNegInt(value: unknown): boolean {
-  return Number.isSafeInteger(value) && Number(value) >= 0;
+function nonNegInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function rows(value: unknown, check: (row: Record<string, unknown>) => boolean): boolean {
@@ -38,12 +38,15 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
 
 function isVerification(value: unknown): value is Verification {
   if (!isRecord(value) || !WORDS.some(word => word === value.status) || typeof value.scope !== "string") return false;
-  const { counts, revision } = value;
+  const { counts, revision, gap_breakdown: gapBreakdown } = value;
   return isRecord(counts) && WORDS.every(word => nonNegInt(counts[word])) &&
     (value.declared_rules_count === undefined || nonNegInt(value.declared_rules_count)) &&
     (value.builtin_checks_count === undefined || nonNegInt(value.builtin_checks_count)) &&
     (value.evaluated_rules_count === undefined || nonNegInt(value.evaluated_rules_count)) &&
     nonNegInt(value.findings_count) && nonNegInt(value.gaps_count) &&
+    (gapBreakdown === undefined || (isRecord(gapBreakdown) &&
+      nonNegInt(gapBreakdown.collection) && nonNegInt(gapBreakdown.contract) &&
+      gapBreakdown.collection + gapBreakdown.contract === value.gaps_count)) &&
     isRecord(revision) && nullableText(revision.git_head) && typeof revision.dirty === "boolean" &&
     (revision.contract_revision === undefined || nullableText(revision.contract_revision)) &&
     rows(value.findings, row => typeof row.rule === "string" && row.status === "FAIL" &&
