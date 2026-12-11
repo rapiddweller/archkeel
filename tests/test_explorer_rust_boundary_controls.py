@@ -100,8 +100,12 @@ def operation_inspector(
                 page.wait((card % "component:eval") + " !== null")
                 page.evaluate((card % "component:eval") + ".focus()")
                 page.press("Enter")
-                page.wait((card % "module:native.archkeel_eval.run") + " !== null")
-                page.evaluate((card % "module:native.archkeel_eval.run") + ".focus()")
+                module = (
+                    'document.querySelector(\'[data-id="module:native.archkeel_eval.run"] '
+                    ".ak-inventory-open')"
+                )
+                page.wait(module + " !== null")
+                page.evaluate(module + ".focus()")
                 page.press("Enter")
                 page.wait(
                     "document.querySelector('.ak-wb-card [aria-label$=\"function\"]') !== null"

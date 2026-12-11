@@ -68,10 +68,12 @@ def _calls_text(tmp_path: Path, located: bool) -> str:
                 page.wait(READY)
                 card = "document.querySelector('[data-id=\"%s\"] .ak-wb-card-button')"
                 page.wait((card % "component:A") + " !== null")
-                for element in ("component:A", "module:a.main"):
-                    page.wait((card % element) + " !== null")
-                    page.evaluate((card % element) + ".focus()")
-                    page.press("Enter")
+                page.evaluate((card % "component:A") + ".focus()")
+                page.press("Enter")
+                module = "document.querySelector('[data-id=\"module:a.main\"] .ak-inventory-open')"
+                page.wait(module + " !== null")
+                page.evaluate(module + ".focus()")
+                page.press("Enter")
                 function = "document.querySelector('.ak-wb-card [aria-label$=\"function\"]')"
                 page.wait(function + " !== null")
                 page.evaluate(function + ".click()")

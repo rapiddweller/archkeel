@@ -258,7 +258,7 @@ class Browser:
             "modifiers": modifiers,
             "windowsVirtualKeyCode": codes.get(key, ord(key[0].upper())),
         }
-        text = {"text": key} if len(key) == 1 else {}
+        text = {"text": "\r"} if key == "Enter" else {"text": key} if len(key) == 1 else {}
         self.send("Input.dispatchKeyEvent", type="keyDown", **common, **text)
         self.send("Input.dispatchKeyEvent", type="keyUp", **common)
 

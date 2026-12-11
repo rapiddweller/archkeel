@@ -54,10 +54,13 @@ def _type_page(tmp_path: Path, name: str, symbols: list[dict[str, Any]]) -> str:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 page.wait(READY)
                 card = "document.querySelector('[data-id=\"%s\"] .ak-wb-card-button')"
-                for element in ("component:core", "module:pkg.api"):
-                    page.wait((card % element) + " !== null")
-                    page.evaluate((card % element) + ".focus()")
-                    page.press("Enter")
+                page.wait((card % "component:core") + " !== null")
+                page.evaluate((card % "component:core") + ".focus()")
+                page.press("Enter")
+                module = "document.querySelector('[data-id=\"module:pkg.api\"] .ak-inventory-open')"
+                page.wait(module + " !== null")
+                page.evaluate(module + ".focus()")
+                page.press("Enter")
                 target = card % f"definition:{name}"
                 page.wait(target + " !== null")
                 page.evaluate(target + ".click()")
