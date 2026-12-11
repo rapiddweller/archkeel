@@ -54,7 +54,7 @@ pub fn project_topology(
         (Ok(model), false) => {
             let relationships = model.observed_component_relationships(facts);
             components = component_rows(model);
-            modules = module_rows(model, model.graph().language());
+            modules = module_rows(model);
             (edges, component_edges) =
                 edge_rows(model, facts, links, &modules, &relationships, explorer);
             requires = declared::requires(
@@ -149,7 +149,7 @@ fn component_rows(model: &Model) -> Vec<Component> {
     rows
 }
 
-fn module_rows(model: &Model, language: &'static str) -> Vec<Module> {
+fn module_rows(model: &Model) -> Vec<Module> {
     let mut rows: Vec<Module> = Graph::module_rows(model.graph())
         .map(|(id, module)| {
             let component = model
@@ -171,7 +171,10 @@ fn module_rows(model: &Model, language: &'static str) -> Vec<Module> {
                 path: module.file().to_owned(),
                 component,
                 ownership,
-                language,
+                language: model
+                    .graph()
+                    .analysis_of(module.name())
+                    .map(|analysis| analysis.language),
             }
         })
         .collect();

@@ -223,6 +223,19 @@ def test_a_builtin_import_is_a_module_edge_and_no_component_edge(release_core: P
     assert topology["component_edges"] == []
 
 
+def test_module_language_can_be_unknown_in_a_frame(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        frame = topology_frame(release_core, root)
+    module = frame["topology"]["modules"][0]
+    module["language"] = None
+    topology = read_frame(wire(frame), 0, scan=True).topology
+    assert topology is not None
+    assert topology.modules[0].language is None
+    module["language"] = 123
+    with pytest.raises(CoreError):
+        read_frame(wire(frame), 0, scan=True)
+
+
 def test_module_names_are_unique_in_a_real_frame_and_a_repeat_is_refused(
     release_core: Path,
 ) -> None:

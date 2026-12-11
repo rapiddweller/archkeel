@@ -71,7 +71,7 @@ pub(super) struct Module {
     pub(super) component: Option<String>,
     pub(super) ownership: &'static str,
     /// The language of the collector reply that names the module.
-    pub(super) language: &'static str,
+    pub(super) language: Option<&'static str>,
 }
 
 impl Topology {
