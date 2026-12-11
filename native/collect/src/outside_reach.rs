@@ -54,9 +54,37 @@ pub(crate) fn dependents(
     let root = meta.get("workspace_root").and_then(Value::as_str);
     let resolved = root.and_then(|r| (runs.resolve)(Path::new(r)));
     match (resolved, root) {
-        (Some(full), Some(root)) => by_graph(&full, Path::new(root), &cx, &runs.check),
+        (Some(full), Some(root)) if consistent_members(meta, &full, ids) => {
+            by_graph(&full, Path::new(root), &cx, &runs.check)
+        }
+        (Some(_), Some(_)) => dirs.keys().cloned().collect(),
         _ => by_direct_facts(meta, ids, &cx),
     }
+}
+
+/// Both Cargo queries must identify the same workspace members and their manifests.
+fn consistent_members(meta: &Value, full: &Value, ids: &BTreeSet<&str>) -> bool {
+    let Some(members) = full.get("workspace_members").and_then(Value::as_array) else {
+        return false;
+    };
+    let actual: BTreeSet<_> = members.iter().filter_map(Value::as_str).collect();
+    if actual != *ids || members.len() != ids.len() {
+        return false;
+    }
+    ids.iter().all(|id| {
+        let package = |value| {
+            let mut matching = array(value, "packages").filter(|p| text(p, "id") == Some(id));
+            let first = matching.next()?;
+            matching.next().is_none().then_some(first)
+        };
+        let (Some(before), Some(after)) = (package(meta), package(full)) else {
+            return false;
+        };
+        ["name", "manifest_path"].iter().all(|key| {
+            text(before, key)
+                .is_some_and(|value| !value.is_empty() && text(after, key) == Some(value))
+        })
+    })
 }
 
 fn real_dir(path: &str) -> Option<String> {
@@ -108,7 +136,12 @@ fn packages(full: &Value, names: &BTreeSet<String>) -> BTreeMap<String, Pkg> {
                 .into_iter()
                 .any(|k| k == "proc-macro" || k == "custom-build");
         let declared = array(package, "dependencies")
-            .filter_map(|d| Some((text(d, "name")?.to_owned(), d.get("path").is_some())))
+            .filter_map(|d| {
+                Some((
+                    text(d, "name")?.to_owned(),
+                    text(d, "path").is_some_and(|path| !path.is_empty()),
+                ))
+            })
             .collect();
         let source = text(package, "source");
         let named = text(package, "name").is_some_and(|n| names.contains(n));
@@ -138,6 +171,44 @@ fn edges(full: &Value) -> BTreeMap<&str, Vec<&str>> {
     found
 }
 
+/// Every reachable Cargo node and dependency must have an unambiguous resolved identity.
+fn reachable_complete<'a>(member: &'a str, full: &'a Value, pkgs: &BTreeMap<String, Pkg>) -> bool {
+    let Some(nodes) = full.pointer("/resolve/nodes").and_then(Value::as_array) else {
+        return false;
+    };
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![member];
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let mut matching = nodes.iter().filter(|node| text(node, "id") == Some(id));
+        let Some(node) = matching.next() else {
+            return false;
+        };
+        if matching.next().is_some() {
+            return false;
+        }
+        let Some(deps) = node.get("deps").and_then(Value::as_array) else {
+            return false;
+        };
+        for dep in deps {
+            let Some(dep_id) = text(dep, "pkg") else {
+                return false;
+            };
+            if !pkgs
+                .get(dep_id)
+                .and_then(|pkg| pkg.name.as_deref())
+                .is_some_and(|name| !name.is_empty())
+            {
+                return false;
+            }
+            pending.push(dep_id);
+        }
+    }
+    true
+}
+
 /// The graph analysis (point 1 and 2 above).
 fn by_graph(
     full: &Value,
@@ -163,26 +234,7 @@ fn by_graph(
             continue;
         };
         let (route, local) = walk(member, &members, &graph, &pkgs);
-        // Missing or malformed graph entries cannot prove a resolved dependency identity.
-        let mut nodes = full
-            .pointer("/resolve/nodes")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|node| text(node, "id") == Some(member));
-        let complete = nodes
-            .next()
-            .and_then(|node| node.get("deps"))
-            .and_then(Value::as_array)
-            .is_some_and(|deps| {
-                deps.iter().all(|dep| {
-                    text(dep, "pkg")
-                        .and_then(|id| pkgs.get(id))
-                        .and_then(|pkg| pkg.name.as_deref())
-                        .is_some_and(|name| !name.is_empty())
-                })
-            })
-            && nodes.next().is_none();
+        let complete = reachable_complete(member, full, &pkgs);
         // The resolved identity must prove that every matching dependency is a scanned member.
         let patched = pkgs[member].declared.iter().any(|(name, path)| {
             if *path || !cx.names.contains(name) {
@@ -211,7 +263,7 @@ fn by_graph(
                 .collect();
             matches.is_empty() || matches.iter().any(|id| !members.contains(**id))
         });
-        if route || patched {
+        if !complete || route || patched {
             held.insert(dir.clone());
         }
         outside.insert(member, local);
@@ -435,64 +487,5 @@ fn patch_text(meta: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn patch_needs_a_unique_resolved_scanned_member() {
-        let app = std::env::current_dir().unwrap().canonicalize().unwrap();
-        let base = app.join("src").canonicalize().unwrap();
-        let app_dir = app.to_string_lossy().replace('\\', "/");
-        let base_dir = base.to_string_lossy().replace('\\', "/");
-        let dirs = BTreeMap::from([
-            (app_dir.clone(), BTreeSet::new()),
-            (base_dir, BTreeSet::new()),
-        ]);
-        let names = BTreeSet::from(["base".to_owned()]);
-        let cx = Cx {
-            dirs: &dirs,
-            names: &names,
-            build: false,
-        };
-        let mut full = json!({
-            "workspace_members": ["app", "base"],
-            "packages": [
-                {"id":"app", "name":"app", "manifest_path":app.join("Cargo.toml"),
-                 "dependencies":[{"name":"base"}]},
-                {"id":"base", "name":"base", "manifest_path":base.join("Cargo.toml")}
-            ],
-            "resolve":{"nodes":[{"id":"app", "deps":[{"pkg":"base"}]},
-                                  {"id":"base", "deps":[]}]}
-        });
-        let held = |metadata: &Value| by_graph(metadata, &app, &cx, &|_, _, _, _| None);
-        assert!(!held(&full).contains(&app_dir));
-        let node = full["resolve"]["nodes"][0].clone();
-        full["resolve"]["nodes"].as_array_mut().unwrap().push(node);
-        assert!(held(&full).contains(&app_dir));
-        full["resolve"]["nodes"].as_array_mut().unwrap().pop();
-        full["resolve"]["nodes"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove("deps");
-        assert!(held(&full).contains(&app_dir));
-        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {}]);
-        assert!(held(&full).contains(&app_dir));
-        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {"pkg":"unnamed"}]);
-        full["packages"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"unnamed"}));
-        assert!(held(&full).contains(&app_dir));
-        full["resolve"]["nodes"][0]["deps"] = json!([]);
-        assert!(held(&full).contains(&app_dir));
-        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"other"}]);
-        assert!(held(&full).contains(&app_dir));
-        full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}]);
-        full["workspace_members"] = json!(["app"]);
-        assert!(held(&full).contains(&app_dir));
-        full["workspace_members"] = json!(["app", "base"]);
-        full["packages"][0]["dependencies"] = json!([{"name":"base"}, {"name":"base"}]);
-        assert!(held(&full).contains(&app_dir));
-    }
-}
+#[path = "outside_reach_tests.rs"]
+mod tests;
