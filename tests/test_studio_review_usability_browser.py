@@ -388,3 +388,53 @@ def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path
             page.evaluate(f"{group}.querySelector('button').click()")
             child_count = f"{group}.querySelectorAll('.inspector-relation').length"
             page.wait(f"{child_count} === {total}", timeout=10)
+
+
+def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology([], 4, part=False, requires=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send("Page.addScriptToEvaluateOnNewDocument", source=r"""{
+          const original = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await original(...args);
+            const url = new URL(args[0], location.href);
+            if (url.pathname !== '/api/v1/map' || url.searchParams.get('parent') !== 'system') return response;
+            const data = await response.json();
+            data.edges = [[0, 0], [1, 0], [0, 2], [2, 3]].map(([a, b], i) => ({
+              id: `edge-${i}`, source: `component:flat-${a}`, target: `component:flat-${b}`,
+              kind: 'import', resolution: 'resolved', origin: 'observed_static', drawn: true,
+              scope_class: 'internal'
+            }));
+            data.edge_total = data.edges.length;
+            return Response.json(data);
+          };
+        }""")
+        open_studio(page, url)
+        page.evaluate("document.querySelector('[data-facet=imports]').click()")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 4", timeout=15)
+        page.evaluate("document.querySelector('[data-id=\"component:flat-0\"]').click()")
+        viewport = page.evaluate("document.querySelector('.react-flow__viewport').style.transform")
+        positions = page.evaluate("[...document.querySelectorAll('.react-flow__node')].map(e => [e.dataset.id, e.style.transform])")
+        page.evaluate("document.querySelector('[data-neighbor-focus=both]').click()")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
+        assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 3
+        assert "3 visible lines · 1 hidden" in page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
+        page.evaluate("document.querySelector('.react-flow__edge').dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
+        assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 3
+        for direction in ("in", "out"):
+            page.evaluate(f"document.querySelector('[data-neighbor-focus={direction}]').click()")
+            page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=15)
+            assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 2
+        page.evaluate("document.querySelector('[data-neighbor-focus=both]').click()")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
+        page.evaluate("document.querySelector('#search').value = 'flat-3'; document.querySelector('#search-form').requestSubmit()")
+        page.wait("document.querySelector('[data-result-id=\"component:flat-3\"] button') !== null", timeout=15)
+        page.evaluate("document.querySelector('[data-result-id=\"component:flat-3\"] button').click()")
+        page.wait("document.querySelector('[data-id=\"component:flat-3\"].selected') !== null", timeout=15)
+        assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 1
+        assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 2
+        page.evaluate("document.querySelector('[data-neighbor-focus=all]').click()")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 4", timeout=15)
+        page.wait("document.querySelector('.react-flow__viewport').style.transform === " + json.dumps(viewport), timeout=15)
+        assert page.evaluate("[...document.querySelectorAll('.react-flow__node')].map(e => [e.dataset.id, e.style.transform])") == positions

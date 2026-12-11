@@ -26,7 +26,6 @@ import {
 
 const searchLimit = 50;
 const definitionFailed = "Could not open the published type definition.";
-
 export function useWorkspace(
   artifact: StudioArtifact,
   active: boolean,
@@ -217,7 +216,6 @@ export function useWorkspace(
     }
     void run();
   }, [reveal]);
-
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
@@ -344,6 +342,9 @@ export function useWorkspace(
       else setState(state => choose(state, item));
     },
     showResult(item) {
+      if (mode === "explore" && neighborFocus !== "all" && response &&
+        [...response.items, ...response.groups, ...response.stubs].some(entry => entry.id === item.id))
+        return setState(state => choose(state, item));
       if (canOpenScope(item) && mode === "explore") {
         setState(state => beginScope(state, item, undefined, item));
         return;

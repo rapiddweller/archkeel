@@ -32,7 +32,7 @@ import {
   bundleRelations, selectRelations, relationSummary,
 } from "./src/archkeel/cli/assets/whiteboard/relations.js";
 import {
-  buildLayoutGraph, packedRoute, pageItems,
+  buildLayoutGraph, focusMap, packedRoute, pageItems,
 } from "./src/archkeel/cli/assets/whiteboard/layout.js";
 import { readLayout } from "./src/archkeel/cli/assets/uml/placement.js";
 
@@ -105,6 +105,16 @@ assert.deepEqual(input.children[0].children.map(node => node.id), ["a", "b"]);
 assert.equal(input.children[0].children[0].height, input.children[0].children[1].height);
 assert.deepEqual(input.edges.map(edge => edge.id), ["one", "four"]);
 assert.deepEqual(input.edges[0].targets, ["b"]);
+const focused = focusMap({ ...page, stubs: bundles.stubs }, bundles.lines, "both", "a");
+assert.deepEqual(focused.page.groups.map(item => item.id), ["layer"]);
+assert.deepEqual(focused.page.items.map(item => item.id), ["a", "b"]);
+assert.deepEqual(focused.page.stubs.map(item => item.id), ["stub"]);
+assert.deepEqual(focused.lines.map(line => line.relations[0].id), ["one", "four"]);
+assert.equal(buildLayoutGraph(focused.page, focused.lines).graph.children.length, 2);
+const cyclic = { ...page, groups: [{ ...group, parent: "layer" }] };
+assert.equal(focusMap(cyclic, bundles.lines, "both", "a").page.groups.length, 1);
+assert.equal(focusMap(page, bundles.lines, "both", "missing").page.items.length, 0);
+
 assert.deepEqual(buildLayoutGraph({ ...page, stubs: [] }, []).graph.children.map(node => node.id),
   ["layer"]);
 const ranked = buildLayoutGraph({

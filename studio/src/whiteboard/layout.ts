@@ -1,5 +1,5 @@
 import type { ElkNode } from "elkjs";
-import type { EdgeBundle } from "../workspace/contracts.js";
+import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
@@ -48,6 +48,34 @@ export function pageItems({ groups, items, stubs }: MapPage) {
   const entries = new Map(stubs.map((item) => [item.id, item]));
   for (const item of [...groups, ...items]) entries.set(item.id, item);
   return entries;
+}
+
+export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[], mode: NeighborFocus, focusId: string | null) {
+  if (mode === "all") return { page, lines };
+  const outside = new Set(page.stubs.map(item => item.id));
+  const matching = lines.filter(({ source, target }) => {
+    const inbound = focusId ? target.id === focusId : outside.has(source.id);
+    const outbound = focusId ? source.id === focusId : outside.has(target.id);
+    return (mode !== "out" && inbound) || (mode !== "in" && outbound);
+  });
+  const keep = new Set(matching.flatMap(({ source, target }) => [source.id, target.id]));
+  if (focusId) keep.add(focusId);
+  const entries = pageItems(page);
+  const groups = new Set(page.groups.map(group => group.id));
+  for (const id of [...keep]) {
+    const seen = new Set<string>();
+    let item = entries.get(id);
+    while (item && !seen.has(item.id)) {
+      seen.add(item.id);
+      const parent = item.layer_group ?? item.parent;
+      if (!parent || !groups.has(parent)) break;
+      keep.add(parent);
+      item = entries.get(parent);
+    }
+  }
+  return { page: { ...page, groups: page.groups.filter(item => keep.has(item.id)),
+    items: page.items.filter(item => keep.has(item.id)), stubs: page.stubs.filter(item => keep.has(item.id)) },
+  lines: matching };
 }
 
 export function packMap({ groups, items }: MapPage, relationCount: number) {
