@@ -264,10 +264,9 @@ def test_fit_review_answer_exposes_drilldown_for_every_truncated_collection() ->
     assert dd["migration_candidates"]["operation"] == "relationship_review"
 
 
-def test_incomplete_member_evidence_with_matching_grant_is_never_covered(
+def test_granted_import_and_unresolved_member_keep_their_own_sites(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Negative control (§2): matching grant + uses without Eval member evidence -> undecided."""
     root = tmp_path / "incomplete_uses"
     prov = node(
         "provider",
@@ -301,11 +300,35 @@ def test_incomplete_member_evidence_with_matching_grant_is_never_covered(
         current=current,
         digests=digests,
     )
-    assert review["condition_counts"]["covered"] == 0
-    assert review["condition_counts"]["undecided"] >= 1
-    assert all(s["condition"] != "covered" for s in review["observed_accesses"])
-    undecided = [s for s in review["observed_accesses"] if s["condition"] == "undecided"]
-    assert undecided and any(s.get("reason") for s in undecided)
+    assert review["condition_counts"]["covered"] == 1
+    assert review["condition_counts"]["undecided"] == 0
+    (imported,) = review["observed_accesses"]
+    assert (imported["binding"], imported["condition"], imported["granted_operation"]) == (
+        "app.provider.api:Item",
+        "covered",
+        "api.Item",
+    )
+    assert imported["locations"][0]["line"] == 1
+    assert review["unresolved_sites"] == []
+
+    outgoing = query(
+        snap,
+        root,
+        "relationship_review",
+        {"component": "consumer", "direction": "out"},
+        current=current,
+        digests=digests,
+    )
+    assert outgoing["condition_counts"]["covered"] == outgoing["condition_counts"]["undecided"] == 1
+    (unresolved,) = outgoing["unresolved_sites"]
+    assert (unresolved["binding"], unresolved["condition"]) == ("item.ok", "undecided")
+    assert unresolved["reason"] and unresolved["target_component"] is None
+    assert unresolved["locations"][0]["line"] == 4
+    assert unresolved["evidence_id"] != imported["evidence_id"]
+    assert {row["fact_id"]: row["condition"] for row in outgoing["observed_accesses"]} == {
+        imported["fact_id"]: "covered",
+        unresolved["fact_id"]: "undecided",
+    }
 
 
 def test_complete_grant_uses_is_covered_via_eval_conformance_and_gap_breakdown(
