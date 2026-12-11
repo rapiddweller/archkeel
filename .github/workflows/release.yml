@@ -103,6 +103,16 @@ jobs:
               dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
           fi
 
+      - name: Require a pinned DATAMIMIC CE commit
+        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        env:
+          CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
+        run: |
+          [[ "$CE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Set ARCHKEEL_5_CE_COMMIT to the full DATAMIMIC CE commit SHA."
+            exit 2
+          }
+
       - name: Check out DATAMIMIC CE
         if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,30 +123,15 @@ jobs:
           path: test-artifacts/release-ce
           persist-credentials: false
 
-      # A CE FAIL is work of the CE team. A CE UNKNOWN is a defect of ArchKeel. Neither blocks the release.
-      - name: Scan DATAMIMIC CE with the candidate wheel
+      - name: Verify DATAMIMIC CE with the candidate wheel
         if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        env:
+          CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
+          PYTHONPATH: ${{ github.workspace }}/src
         run: |
-          mkdir -p test-artifacts/release-ce-frame
-          out=test-artifacts/release-ce-frame/frame.json
-          (cd "$RUNNER_TEMP" && env -u PYTHONPATH uv run --isolated --no-project \
-            --with "$GITHUB_WORKSPACE"/dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl \
-            python -m archkeel.cli validate --root "$GITHUB_WORKSPACE/test-artifacts/release-ce" \
-            --config archkeel.toml --json) > "$out" || true
-          python3 - "$out" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          try:
-              status = json.load(open(sys.argv[1]))["status"]
-          except (OSError, ValueError, KeyError):
-              status = "NO FRAME"
-          print(f"### DATAMIMIC CE scan: {status}")
-          if status == "UNKNOWN":
-              print("An UNKNOWN is an ArchKeel defect. It does not block the release.")
-          elif status == "FAIL":
-              print("A FAIL is work of the CE team. It does not block the release.")
-          elif status == "NO FRAME":
-              print("The scan wrote no frame. This is an ArchKeel defect. It does not block the release.")
-          PY
+          python3 -m tools.release_system \
+            dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$CE_COMMIT" \
+            --ce-root test-artifacts/release-ce
 
       - name: Upload the CE frame
         if: ${{ always() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}

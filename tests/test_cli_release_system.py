@@ -314,3 +314,130 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     assert options["cwd"] != str(root)
     assert "PYTHONPATH" not in options["env"]
     assert options["env"].get("ARCHKEEL_ALLOW_BUILD") == ("1" if allow_build else None)
+
+
+@pytest.mark.parametrize("conditional", [False, True])
+def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch):
+    from test_cli_core_only_boundary import frame
+
+    from archkeel.cli.core_frame import Status
+
+    root, wheel, result = evidence
+    commit = "a" * 40
+    base = json.loads(frame(Status.PASS))
+    contract = json.loads((root / ".archkeel.json").read_text())
+    contract["rules"] = [{"id": "R1", "kind": "forbidden_dependency"}]
+    (root / ".archkeel.json").write_text(json.dumps(contract))
+    digest = hashlib.sha256((root / ".archkeel.json").read_bytes()).hexdigest()
+    base["contract_digest"] = digest
+    base["self_test"]["collect"]["contract_files"] = {".archkeel.json": digest}
+    base["self_test"]["collect"]["request"]["snapshot"] = {
+        "root": str(root),
+        "git_head": commit,
+        "dirty": False,
+    }
+    published = base["verification"]
+    published["revision"] = {
+        "git_head": commit,
+        "dirty": False,
+        "contract_revision": base["contract_revision"],
+    }
+    for rule, kind in release_system.BUILT_IN_RULES.items():
+        base["rules"][rule] = [kind, "PASS"]
+        base["self_test"]["contract"]["rules"][rule] = kind
+        published["rules"].append(
+            dict(id=rule, kind=kind, status="PASS", origin="built_in", rationale=None)
+        )
+    published.update(declared_rules_count=1, builtin_checks_count=2, evaluated_rules_count=3)
+    published["counts"]["PASS"] = 3
+    if conditional:
+        base["status"] = published["status"] = "CONDITIONAL_PASS"
+        base["rules"]["R1"][1] = published["rules"][0]["status"] = "CONDITIONAL_PASS"
+        published["counts"].update(PASS=2, CONDITIONAL_PASS=1)
+        base["premises"] = {
+            "R1": [
+                {
+                    "kind": "approved_window",
+                    "subject": "P1",
+                    "approval": {
+                        "premise_id": "P1",
+                        "decided_by": "architect",
+                        "authored_by": "agent",
+                        "approved_by": "reviewer",
+                        "pattern_id": "entry-1",
+                    },
+                }
+            ]
+        }
+    result.update(
+        command="validate", outcome="verdict", status=base["status"], frame=base, exit_code=0
+    )
+    monkeypatch.chdir(root)
+
+    def candidate(command, **options):
+        assert "--system" not in command and "--isolated" in command
+        assert options["cwd"] != root
+        return subprocess.CompletedProcess(command, 0, json.dumps(result), "")
+
+    monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
+    monkeypatch.setattr(release_system.subprocess, "run", candidate)
+    assert release_system.verify_ce(wheel, commit, root) == 0
+    assert json.loads((root / "test-artifacts/release-ce-frame/frame.json").read_text()) == result
+    if conditional:
+        del base["premises"]
+        assert release_system.verify_ce(wheel, commit, root) != 0
+    else:
+        published["revision"]["git_head"] = "b" * 40
+        assert release_system.verify_ce(wheel, commit, root) != 0
+
+
+@pytest.mark.parametrize(
+    ("code", "output"),
+    [
+        (1, "FAIL"),
+        (3, "UNKNOWN"),
+        (0, "FAIL"),
+        (1, "PASS"),
+        (2, '{"command":"validate","outcome":"command_refused","status":null,"exit_code":2}'),
+        (0, '{"command":"validate","outcome":"verdict","status":"PASS","exit_code":0}'),
+        (0, ""),
+        (0, "bad"),
+    ],
+)
+def test_ce_keeps_and_refuses_negative_or_invalid_output(evidence, code, output, monkeypatch):
+    from test_cli_core_only_boundary import frame
+
+    from archkeel.cli.core_exit import STATUS_EXIT
+    from archkeel.cli.core_frame import Status
+
+    root, wheel, _ = evidence
+    commit = "a" * 40
+    if output in {"PASS", "FAIL", "UNKNOWN"}:
+        status = Status(output)
+        output = json.dumps(
+            dict(
+                command="validate",
+                outcome="verdict",
+                status=status,
+                frame=json.loads(frame(status)),
+                exit_code=STATUS_EXIT[status],
+            )
+        )
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
+    monkeypatch.setattr(
+        release_system.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess([], code, output, ""),
+    )
+    assert release_system.verify_ce(wheel, commit, root) != 0
+    assert (root / "test-artifacts/release-ce-frame/frame.json").read_text() == output
+
+
+def test_ce_workflow_requires_full_sha_before_checkout():
+    workflow = Path(".github/workflows/release.yml").read_text()
+    pin = workflow.index('[[ "$CE_COMMIT" =~ ^[0-9a-f]{40}$ ]]')
+    assert pin < workflow.index("name: Check out DATAMIMIC CE")
+    assert workflow.index("--ce-root test-artifacts/release-ce") < workflow.index(
+        "name: Upload distributions"
+    )

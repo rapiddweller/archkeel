@@ -16,7 +16,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE
+from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
+from archkeel.cli.core_frame import CoreError, Status, read_frame
 from tools.release_inputs import Object, array, loads, obj, require, text
 from tools.system_parts import part_nodes
 
@@ -70,7 +71,9 @@ def root_rules(node: Object) -> dict[str, str]:
     return rules
 
 
-def check(result: object, root: Path, wheel: Path, commit: str) -> list[str]:
+def check(
+    result: object, root: Path, wheel: Path, commit: str, *, system: bool = True
+) -> list[str]:
     """Read decisions, not a badge or exit code. A malformed or unbound frame is refused."""
     try:
         envelope = obj(result)
@@ -96,13 +99,14 @@ def check(result: object, root: Path, wheel: Path, commit: str) -> list[str]:
         require(NODE in files, "the root contract node is not bound")
         node = obj(loads((root / NODE).read_bytes().decode()))
         require(frame["contract_digest"] == files[NODE], "contract digest differs")
-        parts = part_nodes(root)
-        require(bool(parts), "no part holds an archkeel.toml and a contract node")
-        reported = [text(obj(row)["part"]) for row in array(frame["coverage"])]
-        require(
-            len(reported) == len(set(reported)) and set(reported) == set(parts.values()),
-            "the reported parts differ from the parts of the checkout",
-        )
+        if system:
+            parts = part_nodes(root)
+            require(bool(parts), "no part holds an archkeel.toml and a contract node")
+            reported = [text(obj(row)["part"]) for row in array(frame["coverage"])]
+            require(
+                len(reported) == len(set(reported)) and set(reported) == set(parts.values()),
+                "the reported parts differ from the parts of the checkout",
+            )
         expected = root_rules(node)
         rows = obj(frame["rules"])
         require(set(rows) == set(expected), "system rule IDs differ from the contract")
@@ -168,7 +172,8 @@ def _capture(
     *,
     python: str | None = None,
     allow_build: bool | None = None,
-) -> object:
+    ce_evidence: Path | None = None,
+) -> Object:
     command = [
         "uv",
         "run",
@@ -180,7 +185,7 @@ def _capture(
         "-m",
         "archkeel.cli",
         "validate",
-        "--system",
+        *(["--system"] if ce_evidence is None else []),
         "--root",
         str(root),
         "--config",
@@ -190,12 +195,16 @@ def _capture(
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
+    if ce_evidence is not None:
+        env.pop("ARCHKEEL_CORE", None)
     if python is not None:
         env["UV_PYTHON"] = python
     if allow_build is not None:
         env[ALLOW_BUILD] = "1" if allow_build else "0"
     with tempfile.TemporaryDirectory() as directory:
         run = subprocess.run(command, cwd=directory, env=env, capture_output=True, text=True)
+    if ce_evidence is not None:
+        ce_evidence.write_text(run.stdout, encoding="utf-8")
     if not run.stdout.strip():
         raise ValueError(f"core produced no frame: {run.stderr.strip()}")
     return read_scan_result(run.stdout, run.returncode)
@@ -241,11 +250,69 @@ def main(wheel: Path, commit: str) -> int:
     return 2 if problems else 0
 
 
+def check_ce(result: Object, root: Path, wheel: Path, commit: str) -> list[str]:
+    """Accept the pinned CE checkout only on the candidate's completed verification."""
+    require(
+        result.get("command") == "validate" and result.get("outcome") == Outcome.VERDICT,
+        "CE validation did not complete with a verdict",
+    )
+    document = obj(result["frame"])
+    frame = read_frame(
+        json.dumps({"frame": document}).encode(), None, scan=True, require_protocol=True
+    )
+    require(
+        result["status"] == frame.status
+        and result["exit_code"] == exit_for(Outcome.VERDICT, frame),
+        "CE envelope disagrees with the verified frame",
+    )
+    require(
+        frame.status.value in ACCEPTED_STATUSES, f"CE verification returned {frame.status.word}"
+    )
+    for rule, row in frame.rules.items():
+        if row.status is Status.CONDITIONAL_PASS:
+            require(
+                bool(frame.premises.approved(rule)) and not frame.premises.other_subjects(rule),
+                f"CE rule {rule} has a premise without approval",
+            )
+    verification = obj(document["verification"])
+    revision = obj(verification["revision"])
+    require(
+        revision["git_head"] == commit
+        and revision["dirty"] is False
+        and text(revision["contract_revision"]) == document["contract_revision"],
+        "CE verification revision differs",
+    )
+    return check(result, root, wheel, commit, system=False)
+
+
+def verify_ce(wheel: Path, commit: str, root: Path) -> int:
+    root = root.resolve()
+    evidence = Path("test-artifacts/release-ce-frame/frame.json")
+    try:
+        head = subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+        ).strip()
+        require(commit == head, "CE checkout differs from the pinned commit")
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        result = _capture(wheel, root, "archkeel.toml", ce_evidence=evidence)
+        problems = check_ce(result, root, wheel, commit)
+    except (*INVALID_EVIDENCE, CoreError, subprocess.CalledProcessError) as error:
+        problems = [str(error)]
+    for problem in problems:
+        print(f"release refused: {problem}", file=sys.stderr)
+    if not problems:
+        print(f"CE verification accepted at {commit}: {result['status']}")
+    return 2 if problems else 0
+
+
 def cli(args: list[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("wheel", type=Path)
     parser.add_argument("commit")
+    parser.add_argument("--ce-root", type=Path)
     command = parser.parse_args(args)
+    if command.ce_root is not None:
+        return verify_ce(command.wheel, command.commit, command.ce_root)
     return main(command.wheel, command.commit)
 
 
