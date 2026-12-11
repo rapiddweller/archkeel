@@ -138,10 +138,13 @@ function ViewportSync({
     if (node) {
       const bounds = getNodesBounds([node]);
       // On a phone, start at the header and let the person pan through a tall layer.
-      const view = getViewportForBounds(bounds, width, height, 0.85, fitOptions.maxZoom, fitOptions.padding);
-      if (bounds.height * view.zoom > height - 24) view.y = 12 - bounds.y * view.zoom;
-      if (bounds.width * view.zoom > width - 24) view.x = 12 - bounds.x * view.zoom;
-      void setViewport(view, { duration: 150 }).then(() => onViewportChange?.(getViewport()));
+      const { x, y, zoom } = getViewportForBounds(bounds, width, height, 0.85, fitOptions.maxZoom, fitOptions.padding);
+      const viewport = {
+        x: bounds.width * zoom > width - 24 ? 12 - bounds.x * zoom : x,
+        y: bounds.height * zoom > height - 24 ? 12 - bounds.y * zoom : y,
+        zoom,
+      };
+      void setViewport(viewport, { duration: 150 }).then(() => onViewportChange?.(getViewport()));
       return;
     }
     void fitView({ ...fitOptions, duration: 150 }).then(() => {
