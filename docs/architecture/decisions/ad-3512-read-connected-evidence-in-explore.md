@@ -1,0 +1,9 @@
+# AD-3512: Read connected evidence in Explore
+
+**Status.** Proposed.
+
+Dense import views open on one published endpoint and page its connections.
+The full diagram keeps every relationship in the selected scope and facet.
+Explore draws interfaces from the evaluated contract projection. Consumer
+grants do not prove operation calls. Empty definition scopes open the source
+reference from the same snapshot. Missing source stays unknown.

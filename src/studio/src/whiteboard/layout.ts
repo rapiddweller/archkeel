@@ -62,6 +62,19 @@ export function isWithin(entries: ReadonlyMap<string, StudioItem>, groups: Reado
   return false;
 }
 
+// Rank only published endpoints. The default focus is a navigation choice, never an ownership claim.
+export function connectionAnchors(lines: readonly EdgeBundle[]) {
+  const anchors = new Map<string, { item: StudioItem; count: number }>();
+  for (const { source, target } of lines) {
+    for (const item of source.id === target.id ? [source] : [source, target]) {
+      const existing = anchors.get(item.id);
+      if (existing) existing.count++;
+      else anchors.set(item.id, { item, count: 1 });
+    }
+  }
+  return [...anchors.values()].sort((a, b) => b.count - a.count || a.item.name.localeCompare(b.item.name) || a.item.id.localeCompare(b.item.id));
+}
+
 export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[],
   internal: ReadonlyMap<string, readonly EdgeBundle[]>, mode: NeighborFocus, focusId: string | null) {
   if (mode === "all" || !focusId) return { page, lines, internal };
@@ -103,7 +116,7 @@ export function packMap({ groups, items }: MapPage, relationCount: number) {
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
-  collapsed: ReadonlySet<string> = new Set(), narrow = false): { graph: ElkNode; vertical: boolean } {
+  collapsed: ReadonlySet<string> = new Set(), narrow = false, reading = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
@@ -177,6 +190,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
+      if (reading && item.kind === "module") return { id: item.id, width: narrow ? 150 : 226, height: 74, layoutOptions: partition };
       if (packed && !wide) return { id: item.id, width: 158, height: 58 };
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };
       return { id: item.id, width: wide ? 388 : item.kind === "module" ? 196 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,

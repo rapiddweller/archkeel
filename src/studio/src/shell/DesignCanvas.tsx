@@ -1,5 +1,6 @@
+import type { Workspace } from "../workspace/contracts.js";
 import { useEffect, useState } from "react";
-import type { DesignBoardProps } from "../design-model/contracts.js";
+import type { DesignBoardProps, DesignScope } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 
@@ -31,6 +32,16 @@ function contractIdOf(item: StudioItem): string {
 function findScopeItem(board: DesignBoardProps, id: string): StudioItem | null {
   const all = [board.scope.owner, ...board.scope.members, ...board.scope.context];
   return all.find(item => item.id === id) ?? null;
+}
+
+export function exploreInterfaceDiagram(workspace: Workspace, open: (item: StudioItem) => void) {
+  return (scope: DesignScope, selected: string | null, choose: (id: string | null) => void) =>
+    <div className="studio-explore-interface-map" aria-label="Declared interface diagram"><DesignCanvas dropped={0} board={{
+      scope, selectedId: null, selectedInterfaceId: selected, onSelectInterface: choose,
+      onSelect: id => { if (id) workspace.select(workspace.tree?.items.get(id) ?? null); },
+      onOpenComponent: open, onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
+      positions: workspace.positions, onMove: workspace.movePosition,
+    }} /></div>;
 }
 
 export function DesignCanvas({ board, dropped, authoring }: {
@@ -191,7 +202,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
     </form> : null}
     {wrappedBoard ? <div className="studio-canvas-view">
       <UmlBoard {...wrappedBoard} panMode={tool === "pan"} />
-      {wrappedBoard.scope.members.length === 0 ? <p className="studio-canvas-note">No components in this scope.</p> : null}
+      {wrappedBoard.scope.view !== "interface" && wrappedBoard.scope.members.length === 0 ? <p className="studio-canvas-note">No components in this scope.</p> : null}
     </div> : null}
     {dropped ? <p className="studio-dependency-notice" role="note">
       {dropped} {dropped === 1 ? "dependency has" : "dependencies have"} an unknown end and cannot be drawn.

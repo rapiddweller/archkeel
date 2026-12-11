@@ -22,7 +22,7 @@ export function publicSurface({ provider, dependencies }: Pick<DesignScope, "pro
 }
 
 type ComponentCard = { item: StudioItem } & (
-  | { kind: "component"; context: boolean }
+  | { kind: "component"; context: boolean; interfaceRole?: "provider" | "consumer" }
   | { kind: "package" }
   | { kind: "surface"; operations: readonly Operation[] }
 );
@@ -324,7 +324,7 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
 
     function component(item: StudioItem, kind: "provider" | "consumer"): ElkNode {
       const key = id(kind, item.id);
-      cards.set(key, { id: key, kind: "component", item, context: context.has(item.id) });
+      cards.set(key, { id: key, kind: "component", item, context: context.has(item.id), interfaceRole: kind });
       return {
         id: key,
         width: UML_CARD_METRICS.interfaceComponentWidth,
