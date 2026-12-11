@@ -11,8 +11,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import ContractRevision, Row, populate
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 from .core_binary import confirm
 from .core_json import (

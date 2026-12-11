@@ -16,8 +16,8 @@ from jsonschema import validate
 from archkeel import explorer_agent
 from archkeel.cli import core_only, core_target
 from archkeel.cli.core_json import CoreError
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
 from archkeel.explorer_queries import ContractRevision, populate, query
-from archkeel.explorer_store import SnapshotIdentity, open_snapshot, publish_snapshot
 from archkeel.explorer_stories import list_stories
 from archkeel.explorer_verdict import VerdictRows
 

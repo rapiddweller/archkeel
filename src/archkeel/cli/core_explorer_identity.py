@@ -12,7 +12,7 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from archkeel.explorer_store import SnapshotIdentity, open_snapshot, read_snapshot_context
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context
 
 from .core_binary import locate_core
 from .core_binding import ProjectRoot

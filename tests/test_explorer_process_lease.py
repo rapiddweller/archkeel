@@ -48,7 +48,7 @@ except RuntimeError as error:
 _COMPETE = r"""
 import sqlite3, sys
 from pathlib import Path
-from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
 path = Path(sys.argv[1])
 cache = path.parent.parent
 cap = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file())
@@ -68,7 +68,7 @@ else:
 _EXCLUSIVE = r"""
 import sys
 from pathlib import Path
-from archkeel.explorer_store import _lease, _lock
+from archkeel.explorer.snapshot.store import _lease, _lock
 with _lock(_lease(Path(sys.argv[1])), exclusive=True, timeout=1):
     print('LEASE RELEASED')
 """

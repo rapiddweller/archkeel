@@ -20,8 +20,8 @@ from urllib.request import urlopen
 import pytest
 
 from archkeel.cli import core_explorer, core_target
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "fixtures"

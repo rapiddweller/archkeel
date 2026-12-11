@@ -26,7 +26,7 @@ from test_explorer_identity_freshness import (
 from archkeel import explorer_queries, explorer_verification
 from archkeel.cli import core_explorer, core_explorer_http, core_explorer_identity
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.explorer_store import (
+from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,
     publish_snapshot,

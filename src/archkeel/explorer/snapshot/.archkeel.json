@@ -17,43 +17,35 @@
       "operations": [
         {
           "name": "open_snapshot",
-          "binding": "archkeel.explorer.snapshot.store:open_snapshot",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:open_snapshot"
         },
         {
           "name": "publish_snapshot",
-          "binding": "archkeel.explorer.snapshot.store:publish_snapshot",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:publish_snapshot"
         },
         {
           "name": "cache_path",
-          "binding": "archkeel.explorer.snapshot.store:cache_path",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:cache_path"
         },
         {
           "name": "repository_writer",
-          "binding": "archkeel.explorer.snapshot.store:repository_writer",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:repository_writer"
         },
         {
           "name": "snapshot_lease",
-          "binding": "archkeel.explorer.snapshot.store:snapshot_lease",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:snapshot_lease"
         },
         {
           "name": "read_snapshot_context",
-          "binding": "archkeel.explorer.snapshot.store:read_snapshot_context",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:read_snapshot_context"
         },
         {
           "name": "read_system_map",
-          "binding": "archkeel.explorer.snapshot.store:read_system_map",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.store:read_system_map"
         },
         {
           "name": "attach_rescan",
-          "binding": "archkeel.explorer.snapshot.runs:attach_rescan",
-          "lifecycle": "planned"
+          "binding": "archkeel.explorer.snapshot.runs:attach_rescan"
         }
       ]
     }
@@ -63,7 +55,6 @@
       "kind": "record",
       "name": "SnapshotIdentity",
       "binding": "archkeel.explorer.snapshot.store:SnapshotIdentity",
-      "lifecycle": "planned",
       "fields": [
         {
           "name": "revision",
@@ -82,14 +73,12 @@
     {
       "kind": "opaque",
       "name": "Path",
-      "binding": "archkeel.explorer.snapshot.runs:Path",
-      "lifecycle": "planned"
+      "binding": "archkeel.explorer.snapshot.runs:Path"
     },
     {
       "kind": "record",
       "name": "Run",
       "binding": "archkeel.explorer.snapshot.runs:Run",
-      "lifecycle": "planned",
       "fields": [
         {
           "name": "path",
@@ -101,6 +90,5 @@
         }
       ]
     }
-  ],
-  "lifecycle": "planned"
+  ]
 }

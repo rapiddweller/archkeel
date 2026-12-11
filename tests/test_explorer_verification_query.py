@@ -14,8 +14,8 @@ from pathlib import Path
 
 from test_explorer_verdict import ENTITIES, EVAL_LINE, _plants, _scan
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity
 
 WORDS = {"PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"}
 

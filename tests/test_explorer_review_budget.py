@@ -417,9 +417,9 @@ def test_verification_paginates_large_access_conformance_within_16kib_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """R1 Must-Fix #1: nested `access_conformance.items` pages cleanly under 16 KiB."""
+    from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
     from archkeel.explorer_finding import VerdictRows
     from archkeel.explorer_queries import populate
-    from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
     from tests.verification_literals import result as verif_result
 
     rows_data = [

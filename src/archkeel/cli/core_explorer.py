@@ -16,8 +16,7 @@ from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
-from archkeel.explorer_queries import populate, system_map_edges
-from archkeel.explorer_store import (
+from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     cache_path,
     open_snapshot,
@@ -25,6 +24,7 @@ from archkeel.explorer_store import (
     repository_writer,
     snapshot_lease,
 )
+from archkeel.explorer_queries import populate, system_map_edges
 
 from .core_arguments import Options, OutputMode
 from .core_binary import locate_core

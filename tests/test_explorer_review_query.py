@@ -20,8 +20,8 @@ from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_http import _ROUTES, _ExplorerServer
 from archkeel.cli.core_explorer_identity import snapshot_identity
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity
 
 ROOT = Path(__file__).resolve().parents[1]
 

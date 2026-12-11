@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query, system_map_edges
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:

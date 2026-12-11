@@ -11,6 +11,7 @@ import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
+from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_finding import _cursor_scope, _is_sha256_text, _parse_cursor, _str_list
 from .explorer_map_relations import _collect_grants, _collect_planned, _component_boundary
 from .explorer_records import _artifact, _component_catalog, _declared_docs
@@ -27,7 +28,6 @@ from .explorer_review_budget import (
 )
 from .explorer_review_sites import _collect_sites, _interface_evidence
 from .explorer_source import Row, _number, _text
-from .explorer_store import SnapshotIdentity
 from .explorer_verdict import (
     _file_matches,
     _freshness,

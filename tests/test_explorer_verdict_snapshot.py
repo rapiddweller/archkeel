@@ -22,8 +22,13 @@ from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_explorer_identity import current_identity
+from archkeel.explorer.snapshot.store import (
+    SnapshotIdentity,
+    cache_path,
+    open_snapshot,
+    publish_snapshot,
+)
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity, cache_path, open_snapshot, publish_snapshot
 
 CONFIG = "archkeel.toml"  # the config of the honest corpus project
 

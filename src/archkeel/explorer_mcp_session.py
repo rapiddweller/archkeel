@@ -21,7 +21,7 @@ from .cli.core_explorer_identity import (
 from .cli.core_explorer_identity import (
     snapshot_identity,
 )
-from .cli.core_explorer_runs import Run, attach_rescan
+from .explorer.snapshot.runs import Run, attach_rescan
 from .explorer_map import MapScopePages
 from .explorer_queries import Row, query
 from .explorer_verification import VerificationProjectionCache

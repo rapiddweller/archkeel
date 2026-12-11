@@ -5,8 +5,8 @@
 
 from pathlib import Path
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 def test_signature_links_require_a_published_definition(tmp_path: Path) -> None:

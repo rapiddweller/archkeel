@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 from .cli.core_output import write_new_at
+from .explorer.snapshot.store import open_snapshot
 from .explorer_queries import query
-from .explorer_store import open_snapshot
 from .explorer_story_evidence import _Location, _relation
 from .explorer_story_external import _external, _ExternalRow
 from .explorer_story_spec import _ID, _Chapter, _Step, _StorySnapshot, _StorySpec, _validate

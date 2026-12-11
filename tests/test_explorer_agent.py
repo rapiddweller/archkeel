@@ -100,8 +100,8 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
     from types import SimpleNamespace
 
     from archkeel import explorer_mcp
+    from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
     from archkeel.explorer_queries import populate, query
-    from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
 
     active = SnapshotIdentity("old", "policy", "source")
     replacement = SnapshotIdentity("new", "policy", "source")

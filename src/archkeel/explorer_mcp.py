@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from .cli.core_binary import installed_version
 from .cli.core_catalog import rule_catalog
 from .cli.core_help import CONTRACT_OPERATIONS
+from .explorer.snapshot.store import open_snapshot
 from .explorer_mcp_diagnostics import EXISTING_MCP_TOOLS, register_session_diagnostics
 from .explorer_mcp_session import (
     _contract_edit_call,
@@ -31,7 +32,6 @@ from .explorer_mcp_session import (
     _unpack_fingerprint,
 )
 from .explorer_queries import Row, query
-from .explorer_store import open_snapshot
 from .explorer_stories import list_stories, read_story, save_story
 
 if TYPE_CHECKING:

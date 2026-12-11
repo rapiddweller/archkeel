@@ -20,9 +20,9 @@ from archkeel import explorer_mcp
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_identity import _fingerprint, current_identity
+from archkeel.explorer.snapshot.store import publish_snapshot
 from archkeel.explorer_proposals import SIDECAR
 from archkeel.explorer_queries import populate
-from archkeel.explorer_store import publish_snapshot
 
 
 class _Served:

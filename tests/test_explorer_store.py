@@ -12,7 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_store import SnapshotIdentity, cache_path, open_snapshot, publish_snapshot
+from archkeel.explorer.snapshot.store import (
+    SnapshotIdentity,
+    cache_path,
+    open_snapshot,
+    publish_snapshot,
+)
 
 
 def _populate(db: sqlite3.Connection) -> None:
@@ -161,7 +166,7 @@ def test_process_crash_keeps_last_snapshot(tmp_path: Path) -> None:
             "-c",
             """import os, sys
 from pathlib import Path
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 def crash(db):
     db.execute("CREATE TABLE partial(x)")

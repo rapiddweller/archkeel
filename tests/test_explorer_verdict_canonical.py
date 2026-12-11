@@ -25,9 +25,9 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_explorer_verdict import _canonical_findings
 from archkeel.cli.core_frame import CoreFrame, Status
 from archkeel.cli.core_topology import Component, Topology, _Module, _Ownership
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_finding import CANONICAL_FINDING_FIELDS
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_verdict import Basis, Finding, VerdictRows
 
 ELEMENT_LINK_FIELDS = ("source_element", "target_element", "source_module_element")

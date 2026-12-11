@@ -37,9 +37,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from archkeel.explorer_queries import query
 from archkeel.explorer_records import _artifact
-from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
 from .core_binary import locate_core
 from .core_binding import CONTRACT_FILE

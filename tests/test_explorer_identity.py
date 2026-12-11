@@ -7,9 +7,9 @@ import json
 import sqlite3
 from pathlib import Path
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_records import ContractRevision
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 TOPOLOGY = {"version": 1, "components": [], "modules": [], "edges": []}
 HEAD = "a" * 40

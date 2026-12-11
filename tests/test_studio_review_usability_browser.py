@@ -19,7 +19,7 @@ from test_studio_ux_context_browser import _drag_mouse
 
 from archkeel.cli import core_target
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_store import SnapshotIdentity
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

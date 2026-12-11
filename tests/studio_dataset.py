@@ -16,8 +16,8 @@ from explorer_support import Browser, browser
 
 from archkeel.cli import core_explorer_http, core_target
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_verdict import VerdictRows
 
 Row = dict[str, Any]
