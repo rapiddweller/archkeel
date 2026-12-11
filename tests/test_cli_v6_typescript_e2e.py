@@ -249,7 +249,7 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
         rules=rules,
         nodes=nodes,
     )
-    assert code == 2, unknown_param
+    assert code == 3, unknown_param
     assert unknown_param["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
     assert "annotation missing: name" in json.dumps(unknown_param["frame"]["rule_holds"]["SIG"])
 
@@ -264,7 +264,7 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
         rules=rules,
         nodes=nodes,
     )
-    assert code == 2, unknown_ret
+    assert code == 3, unknown_ret
     assert unknown_ret["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
     assert "annotation missing: return" in json.dumps(unknown_ret["frame"]["rule_holds"]["SIG"])
 
@@ -276,7 +276,7 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
         rules=rules,
         nodes={"src/provider": _signature_provider_node(PROVIDER_TSX, include_ctor=True)},
     )
-    assert code == 2, ctor_unknown
+    assert code == 3, ctor_unknown
     assert ctor_unknown["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
 
 
@@ -353,7 +353,7 @@ def test_records_enums_opaque_fields_and_grant_uses_honest_verdict(
         nodes={"src/provider": provider, "src/consumer": consumer},
     )
     # native/typescript/src/records.rs states dependency_symbols: Unsupported, so REQ stays UNKNOWN.
-    assert code == 2, uses_run
+    assert code == 3, uses_run
     assert uses_run["frame"]["rules"]["REQ"] == ["complete_requires", "UNKNOWN"]
     assert uses_run["frame"]["rule_holds"].get("REQ"), uses_run["frame"]["rule_holds"]
 

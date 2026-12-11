@@ -85,7 +85,7 @@ The Rust core decides `validate` and `report`. There is no Python fallback. In a
 run `make core` to build the core binary first.
 
 - `archkeel validate [--root PATH] [--config PATH] [--system] [--json | --text | --summary]`
-  checks the contract. PASS exits 0, FAIL exits 1, UNKNOWN and a refusal exit 2.
+  checks the contract. PASS and CONDITIONAL PASS exit 0, FAIL exits 1, UNKNOWN exits 3, and a refusal exits 2.
   Pass `--system` to verify all parts of a multi-part contract tree together.
   Read `WINDOWS-ACCEPTED` for each frame. An unapproved window fails this rule and the run.
   Keep every measured window in the inventory. Missing evidence holds only the results that read it.

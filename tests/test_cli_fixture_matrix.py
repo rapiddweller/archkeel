@@ -86,7 +86,7 @@ def test_fixture_matches_its_product_expectation(
     exit_code = (
         expected["exit_code"]
         if "exit_code" in expected
-        else {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}[entry["intent"]]
+        else {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 3}[entry["intent"]]
     )
     assert result.returncode == exit_code, result.stdout + result.stderr
     envelope = json.loads(result.stdout)

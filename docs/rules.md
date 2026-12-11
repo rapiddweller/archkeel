@@ -318,7 +318,7 @@ An exception entry that no subject of its rule uses is a named defect
 It protects nothing and can hide a new violation later. The core reports it as the gap
 `unused_allowance` with the rule id, the field and the entry. Its count is UNKNOWN, not FAIL:
 the contract is stale, and the code is not wrong. The rule keeps its own verdict. The row holds
-back a PASS: a run without a FAIL reads UNKNOWN with exit 2. A subject is an import, class, call, construct or public facade that the
+back a PASS: a run without a FAIL reads UNKNOWN with exit 3. A subject is an import, class, call, construct or public facade that the
 rule judges before its exceptions apply. The check covers these fields:
 
 - `forbidden_dependency.allowed_sources`

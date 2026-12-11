@@ -50,6 +50,17 @@ class _CollectRead(StrEnum):
     REQUEST = "request"
 
 
+#: A named part that is an error of the input, not a limit of the scan: it is printed first.
+PROBLEM_KINDS = frozenset(
+    {
+        GapKind.CONTRACT_REFUSED,
+        GapKind.REPLY_REFUSED,
+        GapKind.REPLY_ABSENT,
+        GapKind.REQUEST_DIFFERS,
+    }
+)
+
+
 def _contract_gaps(value: object) -> tuple[list[Gap], tuple[str, ...]]:
     tag, found = _one(value, "self_test.contract", _ContractRead)
     if tag is _ContractRead.NOT_READ:

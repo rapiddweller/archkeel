@@ -5,7 +5,7 @@
 
 The command is the request `system: true` of the core (D1): `--config` names the `archkeel.toml` of
 any part and the core finds the other parts from the root. The CLI maps the outcome with its one
-table: PASS 0, FAIL 1, UNKNOWN 2, and exit 2 for every run without a verdict (a refusal names the
+table: PASS 0, FAIL 1, UNKNOWN 3, and exit 2 for every run without a verdict (a refusal names the
 part).
 """
 
@@ -76,7 +76,7 @@ def test_a_typescript_import_across_the_parts_holds_the_run_by_its_named_gap(
 ) -> None:
     root = _repo(tmp_path, "U-two-ts")
     code, document = _json(root, release_core, monkeypatch)
-    assert (code, document["status"], document["exit_code"]) == (2, "UNKNOWN", 2)
+    assert (code, document["status"], document["exit_code"]) == (3, "UNKNOWN", 3)
     gaps = [g for g in document["frame"]["collection_gaps"] if g["kind"] == "source_resolution_gap"]
     assert gaps and gaps[0]["part"] == "beta" and "alpha/src/a/x.ts" in gaps[0]["reason"]
 
@@ -102,14 +102,14 @@ def test_a_cycle_that_exists_only_across_the_parts_exits_1(
     assert document["frame"]["rules"]["CYCLES"][1] == "FAIL"
 
 
-def test_a_part_without_its_configuration_holds_the_run_unknown_with_exit_2(
+def test_a_part_without_its_configuration_holds_the_run_unknown_with_exit_3(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _repo(tmp_path, "U-two-parts")
     (root / "beta/src/b/archkeel.toml").unlink()
     commit_tree(root)
     code, document = _json(root, release_core, monkeypatch)
-    assert (code, document["status"]) == (2, "UNKNOWN"), document.get("refusal")
+    assert (code, document["status"]) == (3, "UNKNOWN"), document.get("refusal")
     rules = document["frame"]["rules"]
     assert rules["REQUIRES"][1] == "UNKNOWN" and rules["CYCLES"][1] == "UNKNOWN"
 

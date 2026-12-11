@@ -170,7 +170,7 @@ def test_init_keeps_production_test_named_modules_and_omits_exclude_test_sources
     _commit(repo)
 
     code, doc = _cli(release_core, monkeypatch, "validate", "--root", str(repo))
-    assert code in (0, 1, 2), doc
+    assert code in (0, 1, 3), doc
     selected = doc["frame"]["coverage"][0]["selected_files"]
     assert "datamimic_ce/engine/test_result_exporter.py" in selected
     assert "datamimic_ce/interfaces/data_mimic_test.py" in selected
@@ -184,7 +184,7 @@ def test_scan_exclude_positive_and_negative_outside_controls_and_member_pass(
     repo_ok = _datamimic_like_tree(tmp_path / "ok")
     _write_datamimic_contract(repo_ok, exclude=["tests_ce"], members=["summary"])
     code, doc_ok = _cli(release_core, monkeypatch, "validate", "--root", str(repo_ok))
-    assert code in (0, 2), doc_ok
+    assert code in (0, 3), doc_ok
     assert _rule_status(doc_ok, "REQUIRES-COMPLETE") == "PASS"
     assert _rule_status(doc_ok, "INTERFACE-BOUNDARY") == "PASS"
     assert doc_ok["frame"].get("measures") is not None
@@ -202,7 +202,7 @@ def test_scan_exclude_positive_and_negative_outside_controls_and_member_pass(
     repo_no_excl = _datamimic_like_tree(tmp_path / "no_excl")
     _write_datamimic_contract(repo_no_excl, exclude=[], members=["summary"])
     code, doc_no_excl = _cli(release_core, monkeypatch, "validate", "--root", str(repo_no_excl))
-    assert code == 2, doc_no_excl
+    assert code == 3, doc_no_excl
     assert _rule_status(doc_no_excl, "REQUIRES-COMPLETE") == "UNKNOWN"
     assert any(
         "outside_file_withholds_symbols" in gap.get("reason", "")
@@ -217,7 +217,7 @@ def test_scan_exclude_positive_and_negative_outside_controls_and_member_pass(
     )
     _write_datamimic_contract(repo_script, exclude=["tests_ce"], members=["summary"])
     code, doc_script = _cli(release_core, monkeypatch, "validate", "--root", str(repo_script))
-    assert code == 2, doc_script
+    assert code == 3, doc_script
     assert _rule_status(doc_script, "REQUIRES-COMPLETE") == "UNKNOWN"
     assert any(
         "outside_file_withholds_symbols" in gap.get("reason", "")
@@ -270,7 +270,7 @@ def test_member_unauthorized_internal_import_and_unresolved_controls(
     )
     _write_datamimic_contract(repo_unk, exclude=["tests_ce"], members=["summary"])
     code, doc_unk = _cli(release_core, monkeypatch, "validate", "--root", str(repo_unk))
-    assert code == 2, doc_unk
+    assert code == 3, doc_unk
     assert _rule_status(doc_unk, "REQUIRES-COMPLETE") == "UNKNOWN"
 
     # 4. Undeclared/dynamic attribute reads (`runner._secret`, `self._secret`) stay Unresolved.
@@ -289,7 +289,7 @@ def test_member_unauthorized_internal_import_and_unresolved_controls(
     )
     _write_datamimic_contract(repo_dyn, exclude=["tests_ce"], members=["summary"])
     code, doc_dyn = _cli(release_core, monkeypatch, "validate", "--root", str(repo_dyn))
-    assert code == 2, doc_dyn
+    assert code == 3, doc_dyn
     assert _rule_status(doc_dyn, "REQUIRES-COMPLETE") == "UNKNOWN"
 
     # 5. `@staticmethod` explicit parameter annotation resolves `runner.summary()` cleanly,
@@ -312,7 +312,7 @@ def test_member_unauthorized_internal_import_and_unresolved_controls(
     repo_static_ok = _datamimic_like_tree(tmp_path / "static_ok", extra_files=static_src)
     _write_datamimic_contract(repo_static_ok, exclude=["tests_ce"], members=["summary"])
     code, doc_so = _cli(release_core, monkeypatch, "validate", "--root", str(repo_static_ok))
-    assert code in (0, 2), doc_so
+    assert code in (0, 3), doc_so
     assert _rule_status(doc_so, "REQUIRES-COMPLETE") == "PASS"
     assert _rule_status(doc_so, "INTERFACE-BOUNDARY") == "PASS"
     assert not doc_so["frame"].get("rule_holds")

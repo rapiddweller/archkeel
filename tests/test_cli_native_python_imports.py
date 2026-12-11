@@ -190,7 +190,7 @@ def test_a_grant_that_the_contract_also_forbids_holds_the_run(
     """
     decided = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), "validate")
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+    assert result["status"] == "UNKNOWN" and result["exit_code"] == 3
     [gap] = result["frame"]["gaps"]
     assert gap["kind"] == "closed_world.observed_forbidden"
     assert "client -> service" in gap["subject"]
@@ -315,7 +315,7 @@ def test_a_relative_import_above_the_package_is_not_a_proven_forbidden_edge(
     source = "from ... import service\n"
     result = verdict(release_core, project(tmp_path, {**BASE, "src/app/client.py": source}))
     assert rows(result)["FORBID"] == "UNKNOWN", result["frame"]
-    assert result["exit_code"] == 2
+    assert result["exit_code"] == 3
     assert not result["frame"]["details"].get("FORBID")
     assert any(
         gap["kind"] == "source_resolution_gap" and "relative_import_beyond_top" in gap["reason"]

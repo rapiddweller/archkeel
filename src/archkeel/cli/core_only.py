@@ -201,8 +201,8 @@ def _print_text(
             scanned=scanned,
             style=terminal_style(sys.stdout, os.environ, no_color=options.no_color),
         )
-        print("\n".join(lines))
         _write_github_summary(options, document)
+        print("\n".join(lines))
     else:
         system = document.get("system")
         lines = render(
@@ -217,12 +217,12 @@ def _print_text(
             contract_files=_contract_files(document),
             style=terminal_style(sys.stdout, os.environ, no_color=options.no_color),
         )
+        _write_github_summary(options, document)
         print("\n".join(lines))
         if isinstance(target, str):
             print(target)
         if options.output is not None and not failures:
             print(f"Report written to {options.output}")
-        _write_github_summary(options, document)
         if options.verbose:
             print(f"Core: {binary}; engine: {frame.engine}; code digest: {frame.code_digest}")
 

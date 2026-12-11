@@ -24,6 +24,7 @@ def test_a_pass_under_a_premise_is_never_the_bare_word(capsys: pytest.CaptureFix
     document["verification"] = result(
         "PASS",
         {"PASS": 1},
+        rules=document["verification"]["rules"],
         premises=[
             {
                 "rule": rule,

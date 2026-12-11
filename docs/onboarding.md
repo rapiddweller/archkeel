@@ -86,7 +86,7 @@ Open decisions usually give `UNKNOWN`. A proved violation still gives `FAIL`.
 The result lists decisions that need your input:
 
 ```text
-validate: UNKNOWN -> exit 2 (0 of 2 rules cannot be decided)
+validate: UNKNOWN -> exit 3 (0 of 2 rules cannot be decided)
 Parts that are not decided (8):
   4 x a component without a written responsibility
       architecture-contract.json/components/0/responsibilities billing: The architect-decided component has no substantive responsibility.
@@ -161,7 +161,7 @@ archkeel validate --text
 - **CONDITIONAL PASS**: the result depends on an approved premise. Read the premise before relying on it.
 - **FAIL** (exit 1): the code breaks a decision or has an unapproved window. Fix the code, or change
   the decision on purpose.
-- **UNKNOWN** (exit 2): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
+- **UNKNOWN** (exit 3): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
 
 Commit the contract and configuration files. Run `archkeel validate --summary` in CI;
 `archkeel report --output report.md --format markdown` writes a Markdown report.

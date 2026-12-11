@@ -4,7 +4,7 @@
 """AD-1070: an exception entry that no subject of its rule uses is a named gap `unused_allowance`.
 
 Consumer: a CI job that reads the exit code and the gaps. The entry protects nothing and can hide a
-new violation later, so the run reads UNKNOWN (exit 2) until a person deletes or corrects it.
+new violation later, so the run reads UNKNOWN (exit 3) until a person deletes or corrects it.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def test_a_stale_entry_in_a_clean_run_is_unknown_and_not_fail(
     rule = {**FORBID, "allowed_sources": ["app.does_not_exist"]}
     result = run(release_core, tmp_path, rule, BASE)
     assert len(unused(result)) == 1, result["gaps"]
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2), result
+    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 3), result
 
 
 def test_an_entry_that_matches_a_real_import_is_no_defect(

@@ -110,14 +110,14 @@ def test_an_invalid_node_file_never_gives_pass(
     recommit(root)
     for verb, form in (("validate", "--json"), ("report", "--text")):
         done = command(release_core, root, form, verb=verb)
-        assert done.returncode == 2, done.stdout + done.stderr
+        assert done.returncode == (3 if fault == "directory-link" else 2), done.stdout + done.stderr
         assert "[PASS]" not in done.stdout and '"status":"PASS"' not in done.stdout
         if form == "--json":
             result = json.loads(done.stdout)
             # AD-735: a refusal has no verdict, so its status is null. A linked directory is no
             # node: the tree has no `leaf`, the scan finds a module without owner: UNKNOWN.
             expected = "UNKNOWN" if fault == "directory-link" else None
-            assert result["status"] == expected and result["exit_code"] == 2
+            assert result["status"] == expected and result["exit_code"] == (3 if expected else 2)
 
 
 def test_a_valid_node_file_over_the_byte_bound_is_refused_by_the_bound_alone(

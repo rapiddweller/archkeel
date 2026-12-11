@@ -72,7 +72,7 @@ def test_python_target_mismatch_keeps_the_gap_and_names_both_versions(
     config = root / "archkeel.toml"
     config.write_text(config.read_text() + 'python = "3.12"\n')
     done = command(release_core, root, "--text")
-    assert done.returncode == 2, done.stdout
+    assert done.returncode == 3, done.stdout
     assert "Python 3.12" in done.stdout and ">=3.13,<3.14" in done.stdout
 
 
@@ -100,7 +100,7 @@ def test_a_configured_python_target_does_not_forgive_an_invalid_requirement(
     config.write_text(config.read_text() + 'python = "3.13"\n')
     (root / "pyproject.toml").write_text(f"[project]\nrequires-python = {requirement}\n")
     done = command(release_core, root, "--json")
-    assert done.returncode == 2, done.stdout
+    assert done.returncode == 3, done.stdout
     assert json.loads(done.stdout)["status"] == "UNKNOWN", done.stdout
 
 

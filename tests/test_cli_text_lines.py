@@ -37,6 +37,7 @@ def _violations(count: int) -> dict:
     document["verification"] = result(
         "FAIL",
         {"FAIL": 1},
+        rules=document["verification"]["rules"],
         findings_count=count,
         findings=[finding("R1", f"app.m{n}", "app.b") for n in range(count)],
     )

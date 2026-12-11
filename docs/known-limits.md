@@ -213,7 +213,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   `--baseline` and `--write-baseline` are retired and refused by name ([reference](reference.md#baselines)).
 - `report --output PATH` writes one static HTML page or the JSON frame (`--format json`). It has no graph.
   The parent must exist. Safe file output needs POSIX directory handles; Windows refuses `--output` with exit 2 (`io_error`), writes no file and keeps the frame.
-- A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 2.
+- A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 3.
 - The core compares the module and import part of `declarations.uml` (AD-494) and the symbol part
   for TypeScript (AD-512) and Dart (AD-796) and, for the declarations only, for Python (AD-518).
   Rust gives no symbol facts, and Python gives no site (base, call, reference, `creates`,
@@ -269,7 +269,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   A root with more than 1,000,000 entries below such directories is refused by name.
   A tool that writes build output without this file gets no exclusion.
 - The exclusion selects no source. A Rust module that a `#[path]` attribute places below `target/` or
-  below another tagged directory gives UNKNOWN, exit 2, with "impossible collection coverage counts".
+  below another tagged directory gives UNKNOWN, exit 3, with "impossible collection coverage counts".
   An `include!` of a generated file is a `collection_gap`. A TypeScript source below a tagged directory
   is still collected.
 - The shell trusts the rule rows of the core binary that it located. It checks the root, the commit,

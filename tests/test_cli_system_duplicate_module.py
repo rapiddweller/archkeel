@@ -5,7 +5,7 @@
 
 The Core joins the parts into one namespace. A module name that two parts hold would blur their
 identity scopes, so the join refuses it (`JoinRefusal::DuplicateModule`, `distinct_modules` in
-`native/model/src/graph_join.rs`). The run reads UNKNOWN (exit 2): every rule is held
+`native/model/src/graph_join.rs`). The run reads UNKNOWN (exit 3): every rule is held
 with the named refusal and
 none reads PASS.
 """
@@ -137,8 +137,8 @@ def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
     _same_module_in_beta(root)
     _with_every_class(root)
     code, document = _validate(root, release_core, monkeypatch, "report", "--topology")
-    # A refusal by name: the run is UNKNOWN (exit 2) and no rule reads PASS.
-    assert (code, document["status"], document["exit_code"]) == (2, "UNKNOWN", 2)
+    # A refusal by name: the run is UNKNOWN (exit 3) and no rule reads PASS.
+    assert (code, document["status"], document["exit_code"]) == (3, "UNKNOWN", 3)
     frame = document["frame"]
     assert "PASS" not in {verdict for _, verdict in frame["rules"].values()}
     # (1) The refusal names the module and each part that holds it, by namespace and scan roots.

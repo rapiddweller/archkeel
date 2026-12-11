@@ -100,7 +100,7 @@ def test_a_rust_source_below_a_cache_name_is_not_dropped_without_a_named_gap(
 
     status = statuses(result).get("NO-PLANT-TO-B")
     assert status != "PASS", claims(result)
-    assert (result["status"], result["exit_code"]) in {("FAIL", 1), ("UNKNOWN", 2)}, claims(result)
+    assert (result["status"], result["exit_code"]) in {("FAIL", 1), ("UNKNOWN", 3)}, claims(result)
     if status != "FAIL":
         # The run did not prove the edge, so it must say what it did not read.
         named = [gap["reason"] for gap in result["gaps"]]

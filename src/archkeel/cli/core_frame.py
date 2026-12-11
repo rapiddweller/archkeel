@@ -30,7 +30,7 @@ from .core_evidence import (
     read_windows,
 )
 from .core_explain import Explain, read_explain
-from .core_frame_gaps import _gaps, _word
+from .core_frame_gaps import PROBLEM_KINDS, _gaps, _word
 from .core_json import CoreError as CoreError
 from .core_json import (
     CoreExecutionError,
@@ -262,6 +262,45 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
     return found, response
 
 
+def _check_verification(
+    frame: Mapping[str, object], status: Status, rules: Mapping[str, _RuleVerdict]
+) -> None:
+    """Check both wire projections of the same native publication."""
+    published = frame.get("verification")
+    if not isinstance(published, Mapping):
+        raise CoreError("the completed core frame has no verification result")
+    if _word(Status, published.get("status"), "verification.status") is not status:
+        raise CoreError("the core frame and verification result have different statuses")
+    rows = published.get("rules")
+    if not isinstance(rows, list):
+        raise CoreError("the verification result has no rule rows")
+    projected: dict[str, _RuleVerdict] = {}
+    for value in rows:
+        row = as_object(value, "verification.rules")
+        rule = as_text(row.get("id"), "verification.rules.id")
+        if rule in projected:
+            raise CoreError(f"the verification result repeats rule {rule}")
+        projected[rule] = _RuleVerdict(
+            as_text(row.get("kind"), "verification.rules.kind"),
+            _word(Status, row.get("status"), "verification.rules.status"),
+        )
+    if projected != rules:
+        raise CoreError("the core frame and verification result have different rules")
+    counts = as_object(published.get("counts"), "verification.counts")
+    if any(
+        as_count(counts.get(word.value), "verification.counts")
+        != sum(row.status is word for row in rules.values())
+        for word in Status
+    ):
+        raise CoreError("the verification rule counts differ from the rule rows")
+    if status is not Status.FAIL and (
+        published.get("findings_count") != 0 or published.get("findings") != []
+    ):
+        raise CoreError("the verification result has findings without a FAIL verdict")
+    if status in {Status.PASS, Status.CONDITIONAL_PASS} and published.get("unknown") != []:
+        raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
+
+
 def _require_completed(frame: Mapping[str, object]) -> None:
     """A refused run is the refusal of its part (`collection_refused`, or the parse work limit); any
     other stop is a failure of the core."""
@@ -357,6 +396,7 @@ def read_frame(
     _word(_FrameProtocol, frame.get("protocol", default_protocol), "protocol")
     status = _word(Status, frame["status"], "status")
     rules = _rules(frame)
+    _check_verification(frame, status, rules)
     counts = as_object(frame["violations"], "violations")
     violations = {rule: as_count(count, f"violations.{rule}") for rule, count in counts.items()}
     explained = as_texts(frame["explained"], "explained")
@@ -371,6 +411,8 @@ def read_frame(
     as_object(frame["sections"], "sections")
     measures = check_measures(frame.get("measures"))
     gaps, missing, derived = _gaps(frame, scan)
+    if missing or any(gap.kind in PROBLEM_KINDS for gap in gaps):
+        raise CoreError("the completed core frame contains a refused input")
     if request is not None and derived is not None:
         bind_request(frame, request, derived, started_ns)
     by_status = {
@@ -386,6 +428,8 @@ def read_frame(
     # A run PASS needs each row PASS (AD-390, review S1). A CONDITIONAL PASS run has the same rows
     # and at least one CONDITIONAL PASS row (AD-2260 rule 9). Scope completeness is eval's decision.
     verdicts = {verdict.status for verdict in rules.values()}
+    if status is not Status.FAIL and RuleStatus.FAIL in verdicts:
+        raise CoreError("the core frame has a FAIL rule but is not FAIL")
     allowed = {RuleStatus.PASS}
     if status is Status.CONDITIONAL_PASS:
         allowed.add(RuleStatus.CONDITIONAL_PASS)

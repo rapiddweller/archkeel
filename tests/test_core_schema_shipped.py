@@ -156,9 +156,10 @@ def test_legacy_finding_without_fact_ids_fits_frame_schema() -> None:
     legacy = finding("R", "a", "b")
     definition = schema["$defs"]["Finding"]
     assert core_schema._problem(legacy, definition, schema, "finding") is None
-    assert core_schema._problem(
-        legacy | {"fact_ids": ["IMP-1"]}, definition, schema, "finding"
-    ) is None
-    assert core_schema._problem(
-        legacy | {"fact_ids": [1]}, definition, schema, "finding"
-    ) is not None
+    assert (
+        core_schema._problem(legacy | {"fact_ids": ["IMP-1"]}, definition, schema, "finding")
+        is None
+    )
+    assert (
+        core_schema._problem(legacy | {"fact_ids": [1]}, definition, schema, "finding") is not None
+    )

@@ -93,7 +93,7 @@ def decided() -> dict[str, str]:
 
 def all_unknown(result: dict[str, Any]) -> None:
     assert rows(result) == dict.fromkeys(RULES, "UNKNOWN"), result["frame"]["explained"]
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+    assert result["status"] == "UNKNOWN" and result["exit_code"] == 3
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])
@@ -314,7 +314,7 @@ def test_each_survey_gap_holds_each_rule_that_reads_it(
         if name in {"DartMirrors", "DartIsolate"}:
             assert result["status"] == "FAIL" and result["exit_code"] == 1
         else:
-            assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+            assert result["status"] == "UNKNOWN" and result["exit_code"] == 3
     else:
         all_unknown(result)
     assert name in json.dumps(result["frame"]["collection_gaps"]), result["frame"]["scope"]

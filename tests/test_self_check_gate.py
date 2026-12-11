@@ -46,7 +46,7 @@ def red(done, *shown: str) -> None:  # type: ignore[no-untyped-def]
 
 def test_a_real_result_with_an_unknown_rule_and_a_gap_is_red() -> None:
     result = real("frame2.json")
-    assert result["frame"]["status"] == "UNKNOWN" and result["exit_code"] == 2
+    assert result["frame"]["status"] == "UNKNOWN" and result["exit_code"] == 3
     done = gate(str(FIXTURES / "frame2.json"))
     red(done, "UNKNOWN")
 
@@ -129,7 +129,7 @@ def test_missing_or_invalid_frame_status_is_red(
 def test_an_exit_code_that_its_statuses_do_not_give_is_red(tmp_path: Path) -> None:
     unknown = real("frame2.json")
     unknown["exit_code"] = 0  # UNKNOWN must not read as PASS
-    red(gate(save(tmp_path, "u.json", unknown)), "exit code 0 differs from 2")
+    red(gate(save(tmp_path, "u.json", unknown)), "exit code 0 differs from 3")
     counted = real("frame2.json")
     violation(counted)
     counted["frame"]["details"] = {}
@@ -210,7 +210,7 @@ def test_a_conditional_pass_result_is_historical(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("status", "code", "accepted"),
-    [("PASS", 0, True), ("CONDITIONAL_PASS", 0, True), ("FAIL", 1, False), ("UNKNOWN", 2, False)],
+    [("PASS", 0, True), ("CONDITIONAL_PASS", 0, True), ("FAIL", 1, False), ("UNKNOWN", 3, False)],
 )
 def test_rule_status_policy(tmp_path: Path, status: str, code: int, accepted: bool) -> None:
     result = real("frame2.json")
@@ -235,7 +235,7 @@ def test_an_overall_fail_with_no_fail_rows_is_red(tmp_path: Path, system: bool) 
 def test_a_system_exit_code_must_match_its_status(tmp_path: Path) -> None:
     frame = system_frame(tmp_path)
     result = {"frame": frame, "status": "UNKNOWN", "exit_code": 0}
-    red(gate(save(tmp_path, "exit.json", result)), "exit code 0 differs from 2")
+    red(gate(save(tmp_path, "exit.json", result)), "exit code 0 differs from 3")
     result["status"] = "FAIL"
     result["exit_code"] = 2
     red(gate(save(tmp_path, "status.json", result)), "result status FAIL differs from UNKNOWN")

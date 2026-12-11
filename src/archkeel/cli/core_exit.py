@@ -6,8 +6,8 @@
 The table is the only place that says what an exit code means. The help prints it, the text header
 states the code with its reason, and a test asserts that the printed word and the code agree.
 
-`exit_for` is the only exit decision. Only a verdict gives 0 or 1: a run that did not give a
-verdict, or a file that was not written, exits 2.
+`exit_for` is the only exit decision. A verdict gives 0, 1 or 3. A run without a verdict,
+or a file that was not written, exits 2.
 """
 
 from __future__ import annotations
@@ -30,15 +30,16 @@ EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
         "a rule is violated",
     ),
     2: (
-        Status.UNKNOWN.value,
-        "something is not decided (UNKNOWN is not PASS), or the command could not run",
+        "REFUSED",
+        "the command could not complete or deliver its result",
     ),
+    3: (Status.UNKNOWN.value, "verification completed with UNKNOWN (UNKNOWN is not PASS)"),
 }
 STATUS_EXIT: Final[Mapping[Status, int]] = {
     Status.PASS: 0,
     Status.CONDITIONAL_PASS: 0,
     Status.FAIL: 1,
-    Status.UNKNOWN: 2,
+    Status.UNKNOWN: 3,
 }
 ACCEPTED_STATUSES = frozenset(status.value for status, code in STATUS_EXIT.items() if code == 0)
 
@@ -68,7 +69,7 @@ def outcome_of(*, delivered: bool) -> Outcome:
 
 
 def exit_for(outcome: Outcome, frame: CoreFrame | None) -> int:
-    """The exit code of a command."""
+    """Map the execution outcome and the core verdict to the process exit."""
     match outcome:
         case Outcome.VERDICT:
             if frame is None:

@@ -180,6 +180,7 @@ def test_the_summary_is_text_in_a_pipe(
     document["verification"] = result(
         "FAIL",
         {"FAIL": 1},
+        rules=document["verification"]["rules"],
         findings_count=40,
         findings=[finding("R1", f"app.m{n}", "app.b") for n in range(40)],
     )
@@ -196,7 +197,7 @@ def test_the_summary_does_not_truncate_short_pass_output(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     document = json.loads(frame(Status.PASS))
-    document["verification"] = result("PASS", {"PASS": 1})
+    document["verification"] = result("PASS", {"PASS": 1}, rules=document["verification"]["rules"])
     done, text = _run(document, ["validate", "--summary"], capsys)
     lines = text.splitlines()
     assert done == 0 and len(lines) <= 15
@@ -247,6 +248,7 @@ def _hygiene_gaps(kinds: list[str]) -> dict:
     document["verification"] = result(
         "UNKNOWN",
         {"PASS": 1},
+        rules=document["verification"]["rules"],
         gaps_count=len(kinds),
         gaps=[
             gap(
@@ -267,7 +269,7 @@ def test_a_draft_with_missing_rationales_lists_each_open_decision_and_stays_unkn
     """K13: every rule passes; the missing draft content holds the run, and each gap is named."""
     kinds = ["rationale.placeholder", "rationale.placeholder", "responsibility.missing"]
     done, text = _run(_hygiene_gaps(kinds), ["validate", "--text"], capsys)
-    assert done == 2 and text.splitlines()[0].startswith("validate: UNKNOWN -> exit 2 (")
+    assert done == 3 and text.splitlines()[0].startswith("validate: UNKNOWN -> exit 3 (")
     assert "ArchKeel verification: [UNKNOWN]" in text and "coverage gaps: 3" in text
     assert text.count("a rationale that is still a placeholder (contract)") == 2
     assert text.count("a component without a written responsibility (contract)") == 1
@@ -281,7 +283,7 @@ def test_a_gap_of_another_kind_is_listed_under_its_own_name(
         ["validate", "--text"],
         capsys,
     )
-    assert done == 2 and "contract draft" not in text
+    assert done == 3 and "contract draft" not in text
     assert "coverage gaps: 2" in text and "a component without a written responsibility" in text
 
 
@@ -299,11 +301,12 @@ def test_a_rule_without_a_row_is_named_and_the_run_is_not_a_pass(
     document["verification"] = result(
         "UNKNOWN",
         {"PASS": 1},
+        rules=document["verification"]["rules"],
         gaps_count=1,
         gaps=[gap("PROTOCOLS-IN-SERVICE", "rule_kind_not_ported", reason, source="contract")],
     )
     done, text = _run(document, ["validate", "--text"], capsys)
-    assert done == 2 and "all 1 rules pass" not in text.splitlines()[0]
+    assert done == 3 and "all 1 rules pass" not in text.splitlines()[0]
     assert "ArchKeel verification: [UNKNOWN]" in text
     assert "PROTOCOLS-IN-SERVICE" in text and "rule kind that the core does not decide yet" in text
 
@@ -335,7 +338,7 @@ def test_system_invalid_contract_refusal_unwraps_core_envelope_and_provenance_ke
         }
     ]
     (root / ".archkeel.json").write_text(json.dumps(doc), encoding="utf-8")
-    assert core_only.run(["validate", "--root", str(root), "--text"]) == 2
+    assert core_only.run(["validate", "--root", str(root), "--text"]) == 3
     prov_text = capsys.readouterr().out
     assert "provenance files AD-001:" in prov_text, prov_text
     assert "provenance files :" not in prov_text, prov_text

@@ -121,9 +121,10 @@ inspect and author the declared contract tree without collecting source. Edits w
 
 | Verdict | Meaning | Default exit |
 | --- | --- | --- |
-| PASS | Every required rule passes under the stated premises. | 0 |
+| PASS | Every required rule passes. | 0 |
+| CONDITIONAL PASS | Every required rule passes under approved premises. | 0 |
 | FAIL | At least one rule has a recorded violation. | 1 |
-| UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 2 |
+| UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 3 |
 
 A refusal also exits 2. The violation baseline is retired in 5.0 ([reference](docs/reference.md#baselines)).
 

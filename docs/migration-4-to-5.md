@@ -12,7 +12,7 @@ it is linked to a merged pull request or decision record. Each command in the bl
 - The Rust core decides each run ([AD-432](architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md)).
   The command line prints its frame. Read the JSON.
 - `check` and `report --input` are refused with exit 2 ([#2020](https://github.com/rapiddweller/archkeel/pull/2020)).
-- Exit codes: `0` is PASS. `1` is FAIL. `2` is UNKNOWN, or a gap.
+- Exit codes: `0` is PASS. `1` is FAIL. `2` is a refusal or a delivery failure. `3` is UNKNOWN.
   UNKNOWN never exits 0.
 
 ## 2. Old command or import, new command, JSON key
@@ -53,7 +53,7 @@ The core measures calls and typing. A run prints these counters in `frame.measur
 `calls_unresolved`, `unresolved_self`, `unresolved_attribute`, `unresolved_name`,
 `unresolved_dynamic`, `typing_positions`, `untyped_private_accesses`.
 
-A budget that the run does not measure gives the gap `budget.unmeasured`, exit 2
+A budget that the run does not measure gives the gap `budget.unmeasured`, exit 3
 ([AD-1090](architecture/decisions/ad-1090-baseline-1-4-0-compares-the-three-call-and-type-budgets.md)).
 
 ## 4. Baseline and budgets (retired)
@@ -66,7 +66,7 @@ ratchet is not carried into 5.0. Delete `--baseline` and `--write-baseline` from
 ## 5. HTML report
 
 `archkeel report --output architecture.html` writes one HTML page. It prints one line. The exit code
-is the exit code of the run: 2 when UNKNOWN stays open. Without `--output`, no file is written.
+is the exit code of the run: 3 when UNKNOWN stays open. Without `--output`, no file is written.
 Use `--format json` with `--output` to write the JSON frame to a file.
 
 ## 6. Steps for the CE gate
@@ -84,9 +84,9 @@ comment is the exit code that the line must give.
 
 ```migration-check
 archkeel --version                                          # exit 0
-archkeel validate --json                                    # exit 2
-archkeel report --json                                      # exit 2
-archkeel report --output architecture.html                  # exit 2
-archkeel report --output architecture.json --format json    # exit 2
+archkeel validate --json                                    # exit 3
+archkeel report --json                                      # exit 3
+archkeel report --output architecture.html                  # exit 3
+archkeel report --output architecture.json --format json    # exit 3
 archkeel report --input architecture.json --only architecture --full --json  # exit 2
 ```

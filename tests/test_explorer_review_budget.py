@@ -223,8 +223,7 @@ def test_match_indexed_findings_matches_evidence_location_pair_and_preserves_ord
         "target_module": "app.io",
         "binding": "app.io:Helper.read",
     }
-    assert [f["id"] for f in match_indexed_findings(site_member, index)] == [
-    ]
+    assert [f["id"] for f in match_indexed_findings(site_member, index)] == []
 
 
 def test_fit_review_answer_exposes_drilldown_for_every_truncated_collection() -> None:

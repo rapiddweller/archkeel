@@ -32,7 +32,7 @@ def test_rust_uml_import_needs_compiler_facts(
                 )
             )
         result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.returncode == 3, result.stdout + result.stderr
     envelope = json.loads(result.stdout)
     assert envelope["outcome"] == "verdict"
     assert any(

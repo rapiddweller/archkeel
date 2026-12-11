@@ -220,7 +220,7 @@ self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
 # ArchKeel as one system: one core run reads the contract tree, collects each part with its own
 # `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
 # when the core gave no usable answer, or says FAIL, UNKNOWN or a violation for any rule. A FAIL or
-# UNKNOWN exit (1 or 2) of the run does not stop the gate from reporting its result, but never
+# UNKNOWN exit (1 or 3) of the run does not stop the gate from reporting its result, but never
 # passes the target.
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
 SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log

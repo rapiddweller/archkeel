@@ -210,7 +210,7 @@ def test_the_installed_core_has_the_digest_that_the_wheel_records(
     [
         ("PASS", 0, None),
         ("FAIL", 1, "from app.service.model import run\nimport app.service.secret\n"),
-        ("UNKNOWN", 2, "from app.service.model import run\nimport app.missing\n"),
+        ("UNKNOWN", 3, "from app.service.model import run\nimport app.missing\n"),
         ("FAIL", 1, "from app.service.model import run\n"),
     ],
 )
