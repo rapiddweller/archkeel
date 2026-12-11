@@ -10,4 +10,4 @@ holds the layout rule.
 
 Rejecting the type or hiding the whole-run hold would lose the diagnostic.
 The native scan test covers clean layout, clean layout with a foreign type,
-and an extra child with that same type.
+an extra child, an unreadable child, and a root outside the scan.

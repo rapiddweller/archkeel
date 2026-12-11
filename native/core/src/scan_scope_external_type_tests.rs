@@ -62,4 +62,17 @@ fn external_type_holds_the_run_but_not_local_root_layout() {
     let extra = scan(&contract);
     assert_eq!(extra["rules"]["ENGINE-LAYOUT"][1], "FAIL", "{extra}");
     assert_eq!(extra["violations"]["ENGINE-LAYOUT"], 1);
+    fs::remove_file(root.join("example/engine/extra.py")).unwrap();
+    fs::write(root.join("example/engine/worker.py"), [0xff]).unwrap();
+    let unreadable = scan(&contract);
+    assert_eq!(
+        unreadable["rules"]["ENGINE-LAYOUT"][1], "UNKNOWN",
+        "{unreadable}"
+    );
+
+    fs::write(root.join("example/engine/worker.py"), "VALUE = True\n").unwrap();
+    contract["rules"][0]["root"] = json!("foreign.engine");
+    contract["rules"][0]["allowed_children"] = json!(["foreign.engine.worker"]);
+    let outside = scan(&contract);
+    assert_eq!(outside["rules"]["ENGINE-LAYOUT"][1], "UNKNOWN", "{outside}");
 }

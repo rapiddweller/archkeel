@@ -180,8 +180,8 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
     let contract = model.contract();
     let (mut holds, unread) = profile_state(contract, graph);
     let mut contract_holds = Vec::new();
-    // AD-450 review: the reference engine refuses a contract that names a module outside the
-    // namespace, so no rule of such a run passes here.
+    // Keep foreign contract references as run holds (AD-450). The rule receipt
+    // decides which holds can affect its evidence (AD-2534).
     contract_holds.extend(
         outside_namespace(contract, graph.settings())
             .into_iter()
