@@ -16,6 +16,7 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
     if (disclosure.current) disclosure.current.open = false;
     action(item);
   }
+  const [wholeSnapshot, setWholeSnapshot] = useState(false);
   const [request, setRequest] = useState<SearchRequest | null>(null);
   const [page, setPage] = useState<Page<StudioItem> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,14 +24,14 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
   useEffect(() => {
     if (!request) return;
     let active = true;
-    void fetchSearch({ text: request.text, cursor: request.cursor, parent, limit: 12 }, snapshot).then(
+    void fetchSearch({ text: request.text, cursor: request.cursor, parent: wholeSnapshot ? undefined : parent, limit: 12 }, snapshot).then(
       page => { if (active) setPage(page); },
       (error: unknown) => {
         if (active) setError(error instanceof Error ? error.message : "The search failed.");
       },
     );
     return () => { active = false; };
-  }, [request, parent, snapshot]);
+  }, [request, parent, snapshot, wholeSnapshot]);
 
   function search(next: SearchRequest | null) {
     setError(null);
@@ -46,6 +47,10 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
 
   return <details className="studio-structure-search" ref={disclosure}><summary>Search</summary>
     <section className="studio-search" aria-label="Search">
+    {parent && <label>Search in <select value={wholeSnapshot ? "snapshot" : "scope"}
+      onChange={event => { setWholeSnapshot(event.currentTarget.value === "snapshot"); if (request) search({ text: request.text, previous: [] }); }}>
+      <option value="scope">This scope</option><option value="snapshot">Entire snapshot</option>
+    </select></label>}
     <form id="search-form" onSubmit={submit}>
       <input id="search" name="search" aria-label="Search structure" placeholder="Search structure"
         type="search" required maxLength={180} onChange={event => {
@@ -62,7 +67,7 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
           const name = item.display_name ?? item.name;
           return <li key={item.id} data-result-id={item.id}>
             <button type="button" onClick={() => choose(onSelect, item)}>{name}</button>
-            {item.path ? <small>{item.path}</small> : null}
+            <small>{item.class_kind ?? item.kind}{item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}</small>
             {canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
               onClick={() => choose(onOpen, item)}>Open</button> : null}
           </li>;

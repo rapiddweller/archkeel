@@ -332,7 +332,7 @@ export function MapDiagram(props: PageProps) {
   const zeroHint = drawn.length > 0 ? null
     : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})`
     : "no local edges";
-  const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
+  const truncatedScope = !response.scope_complete || response.scope_truncated === true || response.coverage?.complete === false || response.coverage?.truncated === true;
   const omittedByFilter = lines.length - anchored.lines.length;
   const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
@@ -397,7 +397,7 @@ export function MapDiagram(props: PageProps) {
       </select>}
     </div>}
     <div className="ak-wb-stage" data-connection-focus={reading || undefined}>
-      {empty ? <p className="ak-wb-state">No items in this scope.</p>
+      {empty ? <p className="ak-wb-state">{truncatedScope ? "No items published for this incomplete scope." : "No items in this scope."}</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
         : layout ? <Diagram key={reading ? `connections:${anchor}:${mode}:${offset}` : focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
           relations={focused.lines} internal={focused.internal} layers={layers} focusId={reading ? anchor : focusId} neighborFocus={mode}

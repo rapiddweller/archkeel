@@ -147,7 +147,7 @@ export function isItem(value: unknown): value is StudioItem {
   for (const key of ["path", "display_name", "annotation", "class_kind", "layer_group"]) {
     if (value[key] !== undefined && typeof value[key] !== "string") return false;
   }
-  for (const key of ["parent", "module", "language", "layer", "returns", "source"]) {
+  for (const key of ["parent", "part", "module", "language", "layer", "returns", "source"]) {
     if (value[key] !== undefined && value[key] !== null && typeof value[key] !== "string") return false;
   }
   for (const key of ["system_part", "language_unknown", "is_planned", "stub", "has_children",

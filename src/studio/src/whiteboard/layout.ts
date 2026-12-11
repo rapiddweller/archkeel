@@ -190,6 +190,8 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
+      if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
+        height: wide || detail ? 90 : 68, layoutOptions: partition };
       if (reading && item.kind === "module") return { id: item.id, width: narrow ? 150 : 226, height: 74, layoutOptions: partition };
       if (packed && !wide) return { id: item.id, width: 158, height: 58 };
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };

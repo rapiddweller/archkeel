@@ -425,7 +425,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
-              onSelect={item => { setExploreInterfaces(false); workspace.select(item); setShowInspector(Boolean(item) && facet === "structure"); }} onOpen={open}
+              onSelect={item => { setExploreInterfaces(false); workspace.select(item); setShowInspector(Boolean(item)); }}
+              onOpen={item => { if (item.module) { workspace.select(item); setShowInspector(true); } else open(item); }}
               onSelectEdge={edge => { setExploreInterfaces(false); workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { setExploreInterfaces(false); workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition}

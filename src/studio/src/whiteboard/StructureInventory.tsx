@@ -104,6 +104,15 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect }: P
       </details>
     </section>;
   }
+  function rangeRow(item: StudioItem, index: number) {
+    return <li key={item.id} data-id={item.id}><button className="ak-inventory-item ak-range-row" type="button"
+      title={itemName(item)} aria-pressed={selectedId === item.id}
+      onClick={event => event.shiftKey ? onSelect(item) : onOpen(item)}
+      onKeyDown={event => { if (event.key === " ") { event.preventDefault(); onSelect(item); } }}>
+      <strong>Page {index + 1}</strong><span>{itemName(item)}</span>
+      {item.module_count != null && <small>{item.module_count} modules</small>}
+    </button></li>;
+  }
   const modules = response.items.filter(item => item.kind === "module");
   const marker = regularPackage(modules);
   return <section className="ak-inventory" aria-label="Scope contents">
@@ -113,7 +122,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect }: P
       <button type="button" onClick={() => onSelect(owner)}>Inspect {itemName(owner)}</button>}</p>}
     {sections.map(({ title, items }) => items.length > 0 && <section key={title} aria-label={title}>
         <h3>{title} <span>{items.length.toLocaleString()}</span></h3>
-        {title === "Directories" && groups ? items.map(folderGroup) :
+        {title === "Inventory ranges" ? <ul>{items.map(rangeRow)}</ul> : title === "Directories" && groups ? items.map(folderGroup) :
           title === "Modules" && marker ? <section className="ak-package-boundary" aria-label={`Python package ${marker.name}`}>
             <header><strong>{marker.name}</strong><span>Python package · {items.length} direct modules</span></header>
             <ul>{items.map(row)}</ul>

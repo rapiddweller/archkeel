@@ -78,8 +78,7 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
         page.wait("document.querySelectorAll('.studio-whiteboard .ak-wb-name').length >= 6")
         page.facet("structure")
         page.wait(
-            "document.querySelector('[data-facet=structure]')"
-            ".getAttribute('aria-pressed') === 'true'"
+            "document.querySelector('#map-facets select').value === 'structure'"
         )
         page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
         zoom = (
@@ -98,6 +97,17 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
         page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
         page.wait(f"{zoom} > {declared_initial} + 0.01")
         declared = page.evaluate(zoom)
+        edges = "[...document.querySelectorAll('.react-flow__edge')].map(e => e.dataset.id).sort()"
+        page.wait(f"{edges}.length > 0")
+        drawn = page.evaluate(edges)
+        items = "document.querySelector('.ak-scope-views button:last-child')"
+        page.evaluate(f"{items}.click()")
+        page.wait("document.querySelector('.ak-inventory') !== null")
+        assert page.evaluate(edges) == drawn
+        assert page.evaluate(zoom) == declared
+        page.evaluate(f"{items}.click()")
+        page.wait("document.querySelector('.ak-inventory') === null")
+        assert page.evaluate(edges) == drawn
         page.facet("structure")
         page.wait(f"Math.abs({zoom} - {structure}) < 0.001")
         page.facet("declared")

@@ -38,7 +38,7 @@ export function sourceForLeaf(response: InspectorProps["response"], onDependenci
 
 export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
-  onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
+  onOpen, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
 }: InspectorProps) {
   if (!item && !edge && !bundle && !relationshipContext && !entity) {
     return <aside aria-label="Inspector">Select an item or relation.</aside>;
@@ -66,11 +66,11 @@ export function Inspector({
         {item.recorded_calls === null ? <p>Calls: {count(item.recorded_calls)}</p> :
           item.unresolved_calls != null && item.recorded_calls !== undefined ? <p>{item.unresolved_calls.toLocaleString()} of {item.recorded_calls.toLocaleString()} indexed call sites have no linked target</p> :
           callable && <p className="inspector-muted">Indexed call-site counts are not published.</p>}
-        {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map(site => <li key={site.evidence_id}>
-          <Source className="evidence-source" snapshot={response.snapshot} language={item.language} reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
+        {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map((site, index) => <li key={site.evidence_id}>
+          <Source className="evidence-source" autoOpen={!!item.module && index === 0} snapshot={response.snapshot} language={item.language} reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
         </li>)}</ul> :
           <p className="inspector-muted">Declaration evidence is not published.</p>}
-        {source ? <Source snapshot={response.snapshot} language={item.language} reference={source} /> : <p className="inspector-muted">Source reference is not published.</p>}
+        {source ? <Source autoOpen={!!item.module && !item.declaration_evidence?.length} snapshot={response.snapshot} language={item.language} reference={source} /> : <p className="inspector-muted">Source reference is not published.</p>}
       </details>);
   return <aside aria-label="Inspector" className="inspector">
     <header>
@@ -83,6 +83,8 @@ export function Inspector({
       </strong>
       <h2>{entity ? entity.qualified_name : relTitle ?? item?.display_name ?? item?.name}</h2>
     </header>
+    {!entity && !isRelationship && item?.module && item.has_children && <button type="button"
+      onClick={() => onOpen(item)}>Explore members</button>}
     {!entity && !isRelationship && (typeDefinition || callable) && sourceDetails}
     {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
       <button type="button" onClick={() => onSelectEntity(null)}>Close</button>

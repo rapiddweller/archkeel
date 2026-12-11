@@ -57,3 +57,6 @@
 .ak-package-boundary summary { cursor: pointer; }
 .ak-package-boundary :is(header, summary) > span { margin-inline-start: .8em; color: var(--wb-muted); }
 .ak-package-boundary > details > :is(button, small, section) { margin: 4px 12px; }
+
+.ak-range-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+.ak-range-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wb-muted); }
