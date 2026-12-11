@@ -67,19 +67,17 @@ pub struct Graph {
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
     written_doors: Option<DoorInventory>,
+    joined_platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
     configuration_imports: Option<Vec<std::ops::Range<usize>>>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
-    /// True for the join of the graphs of several parts (`Graph::join`): an authority that exists only for the part
-    /// that produced it is absent.
+    /// Joins lack authority that belongs only to a part.
     joined: bool,
     /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
     /// but not the declarations that justify them.
     lost_reach: bool,
-    /// For a system of several profiles: the graph of each profile, joined within the profile. The evidence that
-    /// belongs to a profile (capabilities, limits, constructs, doors) is read there, never from this union, which
-    /// holds only the topology. Empty for a graph of one profile.
+    /// Profile graphs retain profile evidence. Empty for a single profile.
     profile_graphs: Vec<Graph>,
     /// The profile of each module of a system of several profiles.
     module_profiles: std::collections::BTreeMap<String, String>,
@@ -219,6 +217,7 @@ impl Graph {
             constructs,
             symbols: None,
             written_doors,
+            joined_platform_coverage: Vec::new(),
             configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
@@ -237,6 +236,13 @@ impl Graph {
     /// The compiler's written sites and their bound imports, when supplied.
     pub fn written_doors(&self) -> Option<&DoorInventory> {
         self.written_doors.as_ref()
+    }
+
+    pub(crate) fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
+        self.written_doors.as_ref().map_or(
+            &self.joined_platform_coverage,
+            DoorInventory::platform_coverage,
+        )
     }
 
     pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
