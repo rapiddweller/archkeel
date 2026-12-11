@@ -4,8 +4,7 @@
 
 //! The native Dart collector of Archkeel as a library (#880, AD-454).
 //!
-//! `typed_reply` assembles the import survey as a reply with the sections `imports` and
-//! `unknowns`. The binary
+//! `typed_reply` assembles the survey with symbols, imports and unknowns. The binary
 //! `archkeel-dart-collector` decodes a request and still writes no reply. `archkeel-collect`
 //! links this crate and runs `typed_reply` in the process of the core (AD-468).
 
@@ -22,6 +21,7 @@ mod pubspec;
 mod pytext;
 mod records;
 mod sdk;
+mod symbols;
 mod syntax;
 mod tree;
 mod unicode_tables;

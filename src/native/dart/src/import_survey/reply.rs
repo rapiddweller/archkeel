@@ -11,17 +11,19 @@ use archkeel_facts::envelope::{
 };
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::DartRequest;
-use archkeel_facts::{GapFact, ImportFact};
+use archkeel_facts::{GapFact, ImportFact, SymbolFact};
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 
 use super::survey;
 
-/// The sections of the survey reply, in their order (AD-796). No other section is collected.
-const SURVEY_SECTIONS: [SectionName; 2] = [SectionName::Imports, SectionName::Unknowns];
+/// The sections of the survey reply, in their order (AD-796).
+const SURVEY_SECTIONS: [SectionName; 3] = [
+    SectionName::Symbols,
+    SectionName::Imports,
+    SectionName::Unknowns,
+];
 
-/// The validation table of the survey (AD-688, AD-468, AD-796): exactly the sections `imports`,
-/// `unknowns`, `symbols`, `calls` and `references`, no feature and no construct capability. The interface statement needs no feature
-/// (AD-749). The standard library is `dart`, and its owner also names the SDK libraries.
+/// Register the emitted sections without claiming dependency-symbol resolution.
 fn validation() -> Validation {
     Validation {
         registered: vec![Registered::of(&SURVEY_SECTIONS, &[])],
@@ -40,7 +42,7 @@ pub fn decode(payload: &[u8]) -> Result<DartRequest, String> {
     archkeel_wire::request::decode_dart(payload)
 }
 
-/// The typed reply of one request: the survey with the sections `imports` and `unknowns`.
+/// The typed reply of one request: explicit symbols, imports and unknowns.
 /// `provenance` names the build of the caller.
 pub fn typed_reply(
     request: &DartRequest,
@@ -66,6 +68,7 @@ pub fn typed_reply(
         validation: validation(),
     };
     let imports = found.imports;
+    let symbols = found.symbols;
     let tail = Tail {
         measures: None,
         selected_files: found.coverage.selected_files,
@@ -74,6 +77,7 @@ pub fn typed_reply(
         evidence: found.evidence,
     };
     let mut reply = archkeel_wire::typed::assemble(version, head, |writer| {
+        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
         writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
         Ok(tail)

@@ -11,6 +11,7 @@ use tree_sitter::{Node, Parser};
 use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
 use crate::pytext::{is_assigned, is_space_byte};
+use crate::symbols::{self, Declaration};
 use crate::syntax::{Concern, ConcernKind, Directive, Span, Syntax};
 use crate::tree::{children, walk, Source};
 
@@ -39,12 +40,11 @@ impl DartParser {
         })
     }
 
-    /// The directives, the concerns and the language version of one source, without the
-    /// definitions and the sites: the import survey reads no more (AD-454).
+    /// Parse directives, supported declarations and runtime-operation sites once.
     pub(crate) fn directives(
         &mut self,
         content: &[u8],
-    ) -> (Syntax, Vec<Operation>, Vec<Operation>) {
+    ) -> (Syntax, Vec<Operation>, Vec<Operation>, Vec<Declaration>) {
         let source = Source::new(content);
         self.work_permille = 0;
         match self.front(content, &source) {
@@ -54,9 +54,10 @@ impl DartParser {
                     finish(front.directives, front.concerns, front.language_version),
                     loader,
                     mirrors,
+                    symbols::declarations(front.tree.root_node(), &source),
                 )
             }
-            Err(stopped) => (*stopped, Vec::new(), Vec::new()),
+            Err(stopped) => (*stopped, Vec::new(), Vec::new(), Vec::new()),
         }
     }
 
@@ -88,6 +89,19 @@ impl DartParser {
         let language_version = language_version(source, &mut concerns);
         let directives = directives(root, source, &mut concerns);
         concerns.extend(unsupported_concerns(root, source));
+        for span in symbols::unsupported(root, source) {
+            if !concerns.iter().any(|c| {
+                c.kind == ConcernKind::UnsupportedDeclaration
+                    && c.span.start_byte == span.start_byte
+            }) {
+                concerns.push(Concern {
+                    kind: ConcernKind::UnsupportedDeclaration,
+                    message: "Dart declaration is not represented by the symbol collector."
+                        .to_owned(),
+                    span,
+                });
+            }
+        }
         Ok(Front {
             tree,
             concerns,
