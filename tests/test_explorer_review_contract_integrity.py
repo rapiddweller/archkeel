@@ -58,6 +58,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
     assert baseline["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
     assert any(p["operation"] == "future" for p in baseline["planned_declarations"])
     for changes in (
+        {"outcome": "refused"},
         {"issues": [{"kind": "duplicate_id"}]},
         {"issues": None},
         {"issues": {}},
@@ -65,6 +66,11 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         {"revision": {"digest": rev[:-1]}},
         {"revision": {"digest": "z" * 64}},
         {"revision": {"digest": "f" * 64}},
+        {"documents": None},
+        {"documents": {}},
+        {"documents": {"bad": None}},
+        {"documents": {"bad": {"responsibilities": []}}},
+        {"documents": {"one": {"id": "provider"}, "two": {"id": "provider"}}},
     ):
         response = good | changes
         held = query(snap, root, "relationship_review", args)
@@ -72,7 +78,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         assert not any(p["operation"] == "future" for p in held["planned_declarations"])
         assert held["findings"] == baseline["findings"]
         assert query(snap, root, "verdict", {}) == verdict
-    for missing in ("issues", "revision"):
+    for missing in ("issues", "revision", "outcome", "documents"):
         response = {key: value for key, value in good.items() if key != missing}
         held = query(snap, root, "relationship_review", args)
         assert held["contract_grants"][0]["uses"] == []

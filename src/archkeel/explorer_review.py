@@ -65,15 +65,15 @@ def _live_contract(root: Path) -> tuple[str | None, dict[str, Row]]:
     if tree.get("issues") != [] or not _is_sha256_text(rev):
         return None, {}
     raw_docs = tree.get("documents")
-    docs = (
-        {
-            cid: doc
-            for doc in raw_docs.values()
-            if isinstance(doc, dict) and isinstance(cid := doc.get("id"), str)
-        }
-        if isinstance(raw_docs, dict)
-        else {}
-    )
+    if not isinstance(raw_docs, dict) or not raw_docs:
+        return None, {}
+    docs: dict[str, Row] = {}
+    for doc in raw_docs.values():
+        if not isinstance(doc, dict) or not isinstance(cid := doc.get("id"), str) or not cid:
+            return None, {}
+        if cid in docs:
+            return None, {}
+        docs[cid] = doc
     assert isinstance(rev, str)
     return rev, docs
 

@@ -202,15 +202,6 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
     raw = _ask(root, binary, {"mode": "contract_v2"})
     try:
         document = as_object(json.loads(raw, object_pairs_hook=unique_fields), "contract")
-        revision = document.get("document_revision")
-        if isinstance(revision, str):
-            return {
-                "revision": revision,
-                "documents": document.get("documents", {}),
-                "issues": document.get("issues"),
-                # The tree revision without the layout part, as the Core publishes it. Read only.
-                "architecture_revision": _architecture_revision(document),
-            }
         if as_text(document["outcome"], "outcome") != "completed":
             raw_issues = document.get("issues")
             issues = raw_issues if isinstance(raw_issues, list) else []
@@ -223,6 +214,15 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
             raise RevisionUnavailable(
                 RevisionReason.CORE_REFUSED_THE_CONTRACT, detail, issues=issues
             )
+        revision = document.get("document_revision")
+        if isinstance(revision, str):
+            return {
+                "revision": revision,
+                "documents": document.get("documents"),
+                "issues": document.get("issues"),
+                # The tree revision without the layout part, as the Core publishes it. Read only.
+                "architecture_revision": _architecture_revision(document),
+            }
         generation = document.get("contract_schema")
         cause = document.get("document_revision_error")
         raise RevisionUnavailable(

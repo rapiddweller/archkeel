@@ -3,9 +3,9 @@
 **Status.** Proposed with the change.
 
 **Decision.** Relationship review uses live Contract documents only when the
-Core read contains an explicit empty `issues` list and a complete SHA-256
-architecture revision. The existing snapshot revision match still applies.
-A missing `issues` field stays missing, not an empty list. Stored snapshot
+Core read is completed and contains an explicit empty `issues` list, valid
+documents with unique IDs, and a complete SHA-256 architecture revision. The existing snapshot revision match still applies.
+Missing `issues` or `documents` fields stay missing, not empty values. Stored snapshot
 evidence and Core verdicts stay unchanged.
 
 **Reason.** A partial or contradictory read with a matching revision could
