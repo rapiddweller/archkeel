@@ -29,11 +29,12 @@ impl Published {
             && data.symbol.as_deref().is_some_and(|name| name != "*");
         let chain = data.reexport_chain.clone().unwrap_or_default();
         let withheld = data.withheld();
-        let complete = if needs_item_route_end {
-            data.route_complete == Some(true) && !chain.is_empty() && withheld.is_none()
-        } else {
-            data.route_complete != Some(false)
-        };
+        let complete = withheld.is_none()
+            && if needs_item_route_end {
+                data.route_complete == Some(true) && !chain.is_empty()
+            } else {
+                data.route_complete != Some(false)
+            };
         Self {
             written_binding: data.written_binding,
             written_exposure: data.written_exposure,

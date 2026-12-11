@@ -10,7 +10,9 @@ use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{owner_of, Graph, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
-use crate::crossing::{published_names, published_path, publishes_nothing, Crossing, Publication};
+use crate::crossing::{
+    constant_binding, published_names, published_path, publishes_nothing, Crossing, Publication,
+};
 
 /// Crossings and their relation to the target component's published names.
 pub(crate) fn interface_crossings<'m>(
@@ -197,7 +199,7 @@ pub(crate) fn import_publication(
         return Ok(false);
     }
     if let Some(resolved) = import.written_binding() {
-        return python_written_entry(target, import, resolved, module_object);
+        return python_written_entry(model, target, import, resolved, module_object);
     }
     if import.under_type_checking()
         && (!import.symbols_known()
@@ -260,6 +262,7 @@ pub(crate) fn import_publication(
 }
 
 fn python_written_entry(
+    model: &Model,
     provider: &Component,
     import: &Import,
     resolved: bool,
@@ -284,11 +287,64 @@ fn python_written_entry(
     {
         return Ok(true);
     }
+    if let Some(publication) =
+        name.and_then(|name| constant_reexport(model, provider, import, name))
+    {
+        return publication;
+    }
     if name.is_some() && exposure.is_none() && published_path(provider, module, None, false, false)
     {
         return Err(InterfaceGap::PublicationSurface);
     }
     Ok(false)
+}
+
+/// A written facade can carry the declared literal without publishing its module.
+fn constant_reexport(
+    model: &Model,
+    provider: &Component,
+    import: &Import,
+    name: &str,
+) -> Option<Result<bool, InterfaceGap>> {
+    let complete = import.route_complete();
+    let (withheld, held_hops) = import.route_withheld();
+    let chain = if complete {
+        import.reexport_chain()
+    } else {
+        held_hops
+    };
+    let entry = format!("{}.{name}", import.target_module());
+    let active_bindings = || {
+        model.declared_constants().iter().filter_map(|declared| {
+            (declared.component == provider.label().as_text() && declared.lifecycle.is_none())
+                .then_some(declared.binding.as_deref())
+                .flatten()
+        })
+    };
+    let endpoint = chain
+        .last()
+        .filter(|hop| *hop != &entry && chain.first() == Some(&entry));
+    let Some((module, constant)) = endpoint.and_then(|hop| hop.rsplit_once('.')) else {
+        // A withheld route may rename a provider constant. Without its endpoint,
+        // the written alias supplies neither identity nor proof of absence.
+        return (withheld.is_some()
+            && import.written_exposure().is_none()
+            && active_bindings().next().is_some())
+        .then_some(Err(InterfaceGap::ConstantPublicationRoute));
+    };
+    if model.component_by_id(owner_of(model, module)?)? != provider {
+        return None;
+    }
+    let port = format!("{module}:{constant}");
+    if !active_bindings().any(|binding| binding == port) {
+        return None;
+    }
+
+    Some(match import.written_exposure() {
+        Some(false) => Ok(false),
+        Some(true) if complete => constant_binding(model, &port).ok_or(InterfaceGap::UnreadBinding),
+        _ => Err(InterfaceGap::PublicationRoute),
+    })
 }
 
 fn module_object_granted(rule: &InterfaceBoundary, import: &Import) -> bool {

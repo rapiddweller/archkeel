@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use archkeel_contract::{CompleteRequires, Component, Contract, Rule, RuleKind};
 use archkeel_facts::envelope::LimitSupport;
 
-use archkeel_model::{in_scope, owner_of, ComponentId, Graph, Import, Model, OwnedImport, PairGap};
+use archkeel_model::{
+    in_scope, owner_of, ComponentId, Graph, Import, InterfaceGap, Model, OwnedImport, PairGap,
+};
 
 use crate::crossing::{
     any_covered, grant_covers, has_grants, port_matches, published_path, Crossing,
@@ -149,11 +151,16 @@ fn profile_crossings<'m>(
                 reexport_hop_granted(import, source, target, model, &mut owner),
             ]);
         }
-        let public = import_publication(model, target, import, false).ok();
+        let publication = import_publication(model, target, import, false);
+        let public = publication.ok();
         if grant == Some(false)
             && public.is_none()
             && import.incomplete_item_route()
-            && has_target_grant(source, target)
+            && has_target_grant(
+                source,
+                target,
+                publication == Err(InterfaceGap::ConstantPublicationRoute),
+            )
         {
             grant = None;
         }
@@ -208,10 +215,14 @@ fn reexport_hop_granted<'a>(
     }))
 }
 
-fn has_target_grant(source: &Component, target: &Component) -> bool {
+fn has_target_grant(source: &Component, target: &Component, constant: bool) -> bool {
     source.requires().iter().flatten().any(|entry| {
         entry.component() == target.label()
-            && (entry.effective_selectors().next().is_some() || !entry.uses().is_empty())
+            && if constant {
+                !entry.constant_bindings().is_empty()
+            } else {
+                entry.effective_selectors().next().is_some() || !entry.uses().is_empty()
+            }
     })
 }
 

@@ -138,6 +138,10 @@ fn match_kind(
     {
         return path;
     }
+    constant_binding(model, port)
+}
+
+pub(crate) fn constant_binding(model: &Model, port: &str) -> Option<bool> {
     match model.related_declaration(Some(port)) {
         SignatureRelation::Matched(entity) => match entity.kind {
             EntityKind::Constant => Some(true),
