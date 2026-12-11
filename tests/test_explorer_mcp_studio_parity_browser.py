@@ -265,8 +265,34 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 assert count("/api/v1/contract") == 0
 
                 # Switching to Edit triggers deferred GET /api/v1/contract once; tabs never refetch.
+                page.evaluate("""(() => {
+                    const realFetch = window.fetch;
+                    window.contractAttempts = 0;
+                    window.fetch = (...args) => {
+                      if (args[0] !== "/api/v1/contract") return realFetch(...args);
+                      window.contractAttempts++;
+                      return new Promise(resolve => { window.releaseContract = () => {
+                        window.fetch = realFetch;
+                        resolve(realFetch(...args));
+                      }; });
+                    };
+                })()""")
                 page.evaluate("document.getElementById('studio-tab-edit').click()")
-                page.wait("document.getElementById('ce-load-error') !== null", 15)
+                page.wait("typeof window.releaseContract === 'function'", 15)
+                assert page.evaluate(
+                    "document.getElementById('ce-load-error')?.textContent"
+                    ".includes('Reading the Contract')"
+                )
+                assert count("/api/v1/contract") == 0, requests
+                assert page.evaluate("window.contractAttempts") == 1
+                page.evaluate("window.releaseContract()")
+                page.wait(
+                    "document.getElementById('ce-revision') !== null || "
+                    "(document.getElementById('ce-load-error') !== null && "
+                    "!document.getElementById('ce-load-error').textContent"
+                    ".includes('Reading the Contract'))",
+                    15,
+                )
                 assert count("/api/v1/contract") == 1, requests
                 page.evaluate("document.getElementById('studio-tab-changes').click()")
                 page.evaluate("document.getElementById('studio-tab-inspector').click()")
