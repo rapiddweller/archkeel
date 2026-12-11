@@ -19,7 +19,8 @@ query($owner:String!,$repo:String!,$number:Int!) {
   repository(owner:$owner,name:$repo) {
     owner { __typename login }
     pullRequest(number:$number) {
-      headRefOid baseRefName reviewDecision author { login }
+      headRefOid baseRefName merged reviewDecision author { login }
+      mergeCommit { oid parents(first:2) { totalCount nodes { oid } } }
       reviews(last:100) {
         pageInfo { hasPreviousPage }
         nodes { state body lastEditedAt commit { oid } author { __typename login } }
@@ -50,6 +51,8 @@ struct Repository {
 struct PullRequest {
     head_ref_oid: String,
     base_ref_name: String,
+    merged: bool,
+    merge_commit: Option<MergeCommit>,
     review_decision: Option<ReviewState>,
     author: Actor,
     reviews: Reviews,
@@ -93,6 +96,47 @@ enum ReviewState {
 #[derive(Deserialize)]
 struct Commit {
     oid: String,
+}
+
+#[derive(Deserialize)]
+struct MergeCommit {
+    oid: String,
+    parents: CommitNodes,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitNodes {
+    total_count: usize,
+    nodes: Vec<Commit>,
+}
+
+#[derive(Deserialize)]
+struct CommitComparison {
+    status: ComparisonStatus,
+    base_commit: ComparedCommit,
+    merge_base_commit: ComparedCommit,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum ComparisonStatus {
+    Ahead,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+struct ComparedCommit {
+    sha: String,
+}
+
+impl CommitComparison {
+    fn proves_descendant(&self, ancestor: &str) -> bool {
+        self.status == ComparisonStatus::Ahead
+            && self.base_commit.sha == ancestor
+            && self.merge_base_commit.sha == ancestor
+    }
 }
 
 #[derive(Deserialize)]
@@ -221,19 +265,59 @@ fn is_owner(
     }
 }
 
+fn reviewed_head<'a>(
+    pr: &'a PullRequest,
+    scanned: &str,
+    governance: Governance,
+    descends_from: impl FnOnce(&str, &str) -> bool,
+) -> Option<&'a str> {
+    if governance == Governance::Independent || !pr.merged {
+        return (pr.head_ref_oid == scanned).then_some(pr.head_ref_oid.as_str());
+    }
+
+    let merge = pr.merge_commit.as_ref()?;
+    let parents = merge.parents.nodes.as_slice();
+    if merge.parents.total_count != parents.len()
+        || !digest(&merge.oid, 40)
+        || parents
+            .iter()
+            .any(|parent| !digest(&parent.oid, 40) || parent.oid == merge.oid)
+    {
+        return None;
+    }
+    match parents {
+        [base]
+            if digest(&pr.head_ref_oid, 40)
+                && pr.head_ref_oid == scanned
+                && merge.oid != scanned
+                && base.oid != scanned =>
+        {
+            Some(pr.head_ref_oid.as_str())
+        }
+        // The second parent is fixed at integration. The PR's current head ref can move.
+        [base, reviewed] if base.oid != reviewed.oid => {
+            (reviewed.oid == scanned || merge.oid == scanned || descends_from(&merge.oid, scanned))
+                .then_some(reviewed.oid.as_str())
+        }
+        _ => None,
+    }
+}
+
 fn grants(
     pr: &PullRequest,
-    head: &str,
+    scanned: &str,
     governance: Governance,
     authorized: impl Fn(&str) -> bool,
+    descends_from: impl FnOnce(&str, &str) -> bool,
 ) -> WindowReviews {
-    if pr.head_ref_oid != head
-        || (governance == Governance::Independent
-            && pr.review_decision != Some(ReviewState::Approved))
+    if (governance == Governance::Independent && pr.review_decision != Some(ReviewState::Approved))
         || pr.reviews.page_info.has_previous_page
     {
         return WindowReviews::new();
     }
+    let Some(head) = reviewed_head(pr, scanned, governance, descends_from) else {
+        return WindowReviews::new();
+    };
     let mut latest = BTreeMap::new();
     for review in &pr.reviews.nodes {
         if let Some(actor) = review.author.as_ref().filter(|actor| {
@@ -323,11 +407,22 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
         return None;
     }
     if governance == Governance::Owner {
-        return Some(grants(&pr, &source.git_head, governance, |reviewer| {
-            is_owner(&repo_owner, reviewer, || {
-                gh(&[&format!("orgs/{owner}/memberships/{reviewer}")])
-            })
-        }));
+        return Some(grants(
+            &pr,
+            &source.git_head,
+            governance,
+            |reviewer| {
+                is_owner(&repo_owner, reviewer, || {
+                    gh(&[&format!("orgs/{owner}/memberships/{reviewer}")])
+                })
+            },
+            |integrated, scanned| {
+                gh::<CommitComparison>(&[&format!(
+                    "repos/{repo}/compare/{integrated}...{scanned}?per_page=1"
+                )])
+                .is_some_and(|comparison| comparison.proves_descendant(integrated))
+            },
+        ));
     }
     let base = pr
         .base_ref_name
@@ -346,18 +441,23 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
     }) {
         return None;
     }
-    Some(grants(&pr, &source.git_head, governance, |actor| {
-        gh::<Permission>(&[&format!("repos/{repo}/collaborators/{actor}/permission")]).is_some_and(
-            |p| {
-                matches!(
-                    p.permission,
-                    RepositoryPermission::Admin
-                        | RepositoryPermission::Maintain
-                        | RepositoryPermission::Write
-                )
-            },
-        )
-    }))
+    Some(grants(
+        &pr,
+        &source.git_head,
+        governance,
+        |actor| {
+            gh::<Permission>(&[&format!("repos/{repo}/collaborators/{actor}/permission")])
+                .is_some_and(|p| {
+                    matches!(
+                        p.permission,
+                        RepositoryPermission::Admin
+                            | RepositoryPermission::Maintain
+                            | RepositoryPermission::Write
+                    )
+                })
+        },
+        |_, _| false,
+    ))
 }
 
 #[cfg(test)]

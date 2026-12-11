@@ -67,9 +67,9 @@ Resolve an open window in one of two ways:
 2. Change the code to turn the window into a door.
 
 A `window_patterns` entry covers one operation with a typed witness. The entry records its
-author and reviewer roles, the reviewer login, a rationale and a premise ID. In an owner-controlled
-checkout, set `ARCHKEEL_GITHUB_PR` to the PR number and sign in to the GitHub CLI. ArchKeel uses the
-checkout's GitHub `origin` and the exact clean PR head. Include one line
+author and reviewer roles, the reviewer login, a rationale and a premise ID. Set
+`ARCHKEEL_GITHUB_PR` to the PR number and sign in to the GitHub CLI. ArchKeel uses the clean
+checkout's GitHub `origin`. Include one line
 `ArchKeel-Window: <entry_digest>` per decision in the submitted review.
 
 - **Owner-controlled.** Set `ARCHKEEL_GITHUB_GOVERNANCE=owner` in the trusted scan or MCP server
@@ -78,7 +78,9 @@ checkout's GitHub `origin` and the exact clean PR head. Include one line
   The latest submitted owner review is the decision for that owner. To withdraw a decision, omit
   its digest from the next submitted review. Submit a new review to change a decision. For an
   organization, the verifier credential needs read access to membership (Members: read for a
-  fine-grained token).
+  fine-grained token). After a GitHub-attested two-parent merge, ArchKeel uses its second parent
+  as the reviewed commit. Scan the merge commit or a descendant that GitHub can verify. After a squash or rebase, scan
+  the exact reviewed PR head. Supply the original PR number for each scan.
 - **Independent.** This is the default. GitHub must report approval for a protected PR, and an
   eligible reviewer other than its author must approve the exact head.
 
