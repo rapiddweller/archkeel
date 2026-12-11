@@ -17,8 +17,8 @@ from test_explorer_verdict import Scan, _rows, _synthetic
 
 from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_verdict import Basis, Finding
 
 

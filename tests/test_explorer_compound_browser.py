@@ -20,8 +20,8 @@ from studio_dataset import (
 )
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.snapshot.store import open_snapshot
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import open_snapshot
 
 # The readable zoom of the map fit (`MapDiagram.tsx`): names stay near 10 px.
 READABLE_ZOOM = 0.79

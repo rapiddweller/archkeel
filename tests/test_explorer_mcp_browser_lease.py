@@ -20,7 +20,7 @@ from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import Command, Options, OutputMode
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_store import (
+from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     _lease,
     _lock,

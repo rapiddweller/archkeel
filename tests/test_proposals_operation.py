@@ -24,6 +24,7 @@ from archkeel import explorer_proposals
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
 from archkeel.explorer_proposals import (
     SIDECAR,
     OpenGap,
@@ -32,7 +33,6 @@ from archkeel.explorer_proposals import (
     ProposedOperation,
 )
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, open_snapshot, publish_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-proposals.schema.json").read_text("utf-8")

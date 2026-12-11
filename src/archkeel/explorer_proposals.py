@@ -20,7 +20,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
-from .explorer_store import SnapshotIdentity
+from .explorer.snapshot.store import SnapshotIdentity
 
 SIDECAR = ".archkeel.draft.json"
 # The real sidecar of ArchKeel `src/native/` (47 grants, 103 operations, 879 gaps) is

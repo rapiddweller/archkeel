@@ -12,8 +12,8 @@ from urllib.request import urlopen
 import pytest
 
 from archkeel.cli.core_explorer_http import _ROUTES, _ExplorerServer
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 @pytest.mark.parametrize("language", ["python", "rust", "typescript"])

@@ -14,13 +14,13 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, cast
 
+from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_finding import _cursor_scope, _parse_cursor, _with_source_references
 from .explorer_finding import _element as _element
 from .explorer_finding import _located_finding as _located_finding
 from .explorer_finding import _module_element as _module_element
 from .explorer_records import _object, _records
 from .explorer_source import Row, _number, _text
-from .explorer_store import SnapshotIdentity
 from .explorer_verdict import (
     _ANSWER_BYTES,
     _NO_VERDICT,

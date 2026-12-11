@@ -12,8 +12,8 @@ import pytest
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_binary, core_explorer, core_only, core_target
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import SnapshotIdentity
 
 
 def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) -> None:

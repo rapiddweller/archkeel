@@ -69,7 +69,6 @@
       "component": "shell-snapshot",
       "rationale": "Open, publish and pin snapshots and share rescan history across Studio and MCP.",
       "decided_by": "agent",
-      "lifecycle": "planned",
       "through": [
         "snapshots.open_snapshot",
         "snapshots.publish_snapshot",

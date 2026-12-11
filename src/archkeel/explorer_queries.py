@@ -10,6 +10,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
 from .cli.core_words import readable
+from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_elements import _elements, _Reference, _symbols
 from .explorer_finding import _is_sha256_text
 from .explorer_hierarchy import _element_status
@@ -54,7 +55,6 @@ from .explorer_source import (
     _text,
     location_reference,
 )
-from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_verdict import _ANSWERS, VerdictRows, _store
 from .explorer_verification import (
     VerificationProjectionCache,

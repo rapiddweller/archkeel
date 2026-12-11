@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .cli.story_model import ask_story_model
-from .explorer_store import open_snapshot
+from .explorer.snapshot.store import open_snapshot
 from .explorer_stories import read_story, save_story
 
 _TEMPLATE_LIMIT = 16 * 1024

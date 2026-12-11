@@ -21,9 +21,9 @@ from studio_dataset import READY
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_finding import Basis, Finding, finding_row_body
 from archkeel.explorer_queries import populate
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_verdict import VerdictRows
 
 pytestmark = pytest.mark.usefixtures("studio_assets")

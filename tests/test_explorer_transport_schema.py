@@ -11,10 +11,10 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_map_nodes import _STRUCTURAL_KINDS, _MapNode
 from archkeel.explorer_map_relations import _ScopedEdge
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-map-page.schema.json").read_text("utf-8")

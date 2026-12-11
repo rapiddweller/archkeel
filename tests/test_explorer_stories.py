@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_stories import list_stories, read_story, save_story
 
 

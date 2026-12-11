@@ -11,8 +11,8 @@ import pytest
 
 from archkeel.cli.core_json import CoreError
 from archkeel.cli.core_topology import LIMITS, frame_topology
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 def _edge(edge_id: str, count: int) -> dict[str, object]:

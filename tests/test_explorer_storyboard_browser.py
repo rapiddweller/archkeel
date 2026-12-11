@@ -11,8 +11,8 @@ from explorer_support import browser
 from studio_dataset import READY, open_story
 
 from archkeel.cli import core_explorer_http
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

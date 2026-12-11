@@ -23,11 +23,11 @@ from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_frame import CoreError, CoreFrame, Status
 from archkeel.cli.core_topology import LIMITS, frame_topology
-from archkeel.explorer_queries import query
-from archkeel.explorer_store import (
+from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,
 )
+from archkeel.explorer_queries import query
 
 
 def _init_repo(tmp_path: Path) -> tuple[Path, Path]:

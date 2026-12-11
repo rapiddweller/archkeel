@@ -15,6 +15,7 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
+from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_finding import Basis as Basis
 from .explorer_finding import Finding as Finding
 from .explorer_finding import Unknown as Unknown
@@ -29,7 +30,6 @@ from .explorer_finding import (
 from .explorer_map_relations import _scope_clauses
 from .explorer_records import _frame_revision
 from .explorer_source import Row, _number, _source_path, _text
-from .explorer_store import SnapshotIdentity
 
 _ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300

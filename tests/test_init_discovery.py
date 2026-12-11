@@ -24,9 +24,9 @@ from archkeel.cli.init_discovery import (
     skeleton,
     write_sidecar,
 )
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate
 from archkeel.explorer_records import ContractRevision
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 CORE_MODULE = "native.archkeel_core.scan"
 EVAL_MODULE = "native.archkeel_eval.run"
