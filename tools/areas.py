@@ -182,7 +182,7 @@ HEAVY_FILES = frozenset(
 ALL = "all"
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
-    ("studio/*", ("core scans", "CLI and core", "reports", "self-check and CI")),
+    ("src/studio/*", ("core scans", "CLI and core", "reports", "self-check and CI")),
     ("src/archkeel/cli/*", ALL),
     ("src/*", ("core scans", "CLI and core", "self-check and CI")),
     ("schema/*", ("core scans", "CLI and core", "self-check and CI")),

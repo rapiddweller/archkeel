@@ -45,12 +45,12 @@ console.log(JSON.stringify(
 
 def bundle_validators(out: Path) -> None:
     """Bundle the two tracked generated modules: their ajv helpers are installed packages."""
-    esbuild = ROOT / "studio/node_modules/.bin/esbuild"
+    esbuild = ROOT / "src/studio/node_modules/.bin/esbuild"
     if not esbuild.is_file():
         pytest.skip("the Studio packages are not installed")
     for name, source in (
-        ("map", "studio/src/api/map-page-validate.ts"),
-        ("contract", "studio/src/design-interface/contract-validate.ts"),
+        ("map", "src/studio/src/api/map-page-validate.ts"),
+        ("contract", "src/studio/src/design-interface/contract-validate.ts"),
     ):
         subprocess.run(
             [

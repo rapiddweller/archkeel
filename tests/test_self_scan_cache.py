@@ -28,7 +28,7 @@ FILES = {
         {"provenance": ["docs/guide.md", "not a path:"]}
     ),
     "src/archkeel/cli.py": "x = 1\n",
-    "studio/src/a.ts": "export const a = 1;\n",
+    "src/studio/src/a.ts": "export const a = 1;\n",
     "schema/frame.json": "{}\n",
     "tools/rustc-facts/driver.rs": "fn main() {}\n",
     ".archkeel.json": '{"id": "archkeel"}\n',
@@ -106,7 +106,7 @@ def test_a_file_that_the_scan_does_not_read_keeps_the_key(repo: Path, name: str)
 STATIC = [
     "native/src/lib.rs",
     "src/archkeel/cli.py",
-    "studio/src/a.ts",
+    "src/studio/src/a.ts",
     "schema/frame.json",
     "tools/rustc-facts/driver.rs",
     "native/archkeel.toml",

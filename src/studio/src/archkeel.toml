@@ -1,0 +1,6 @@
+[scan]
+root = "../../.."
+language = "typescript"
+namespace = "studio"
+tsconfig = "src/studio/tsconfig.json"
+roots = ["src/studio/src"]

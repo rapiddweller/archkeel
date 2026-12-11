@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ESBUILD = ROOT / "studio/node_modules/.bin/esbuild"
+ESBUILD = ROOT / "src/studio/node_modules/.bin/esbuild"
 TYPESCRIPT = ROOT / "tools/browser-runtime/node_modules/typescript/lib/typescript.js"
 TS_TESTS = Path(__file__).parent / "ts"
 
@@ -19,7 +19,7 @@ TS_TESTS = Path(__file__).parent / "ts"
 def toolchain_missing() -> str | None:
     """The reason the TypeScript tests cannot run here, or None."""
     if not ESBUILD.exists():
-        return "studio/node_modules is not installed"
+        return "src/studio/node_modules is not installed"
     return None if TYPESCRIPT.exists() else "tools/browser-runtime/node_modules is not installed"
 
 

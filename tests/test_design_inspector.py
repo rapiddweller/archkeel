@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-ESBUILD = ROOT / "studio/node_modules/.bin/esbuild"
+ESBUILD = ROOT / "src/studio/node_modules/.bin/esbuild"
 
 
 def test_design_inspector_derivations() -> None:

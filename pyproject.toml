@@ -66,7 +66,7 @@ replacement = '](https://github.com/rapiddweller/archkeel/blob/main/\1)'
 exclude = [
     "/src/archkeel/cli/assets/SKILL.md",
     "/src/archkeel/cli/assets/**/*.js",
-    "/studio/node_modules",
+    "/src/studio/node_modules",
 ]
 # Hatch includes artifacts even when Git or the exclude list ignores them.
 artifacts = [
@@ -97,7 +97,7 @@ path = "src/native/hatch_build.py"
 # A wheel from the sdist needs a prebuilt core in ARCHKEEL_BUNDLE_NATIVE (AD-436).
 only-include = [
     "src/archkeel", "schema", "README.md", "skills", "src/native/hatch_build.py",
-    "studio",
+    "src/studio",
     "tools/studio_ui.py", "tools/browser-runtime/package.json", "tools/browser-runtime/package-lock.json",
 ]
 

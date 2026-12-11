@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureScope } from "../explorer_uml_scope.js";
-import { buildUmlLayout, connectionsOf, dependencyLabel, ownerCoordinates, publicSurface } from "../../studio/src/uml/uml-layout.js";
-import { UML_CARD_METRICS, classifierSize, conciseSummary, dataTypeSize } from "../../studio/src/uml/uml-geometry.js";
-import { moduleLabels } from "../../studio/src/whiteboard/card-details.js";
+import { buildUmlLayout, connectionsOf, dependencyLabel, ownerCoordinates, publicSurface } from "../../src/studio/src/uml/uml-layout.js";
+import { UML_CARD_METRICS, classifierSize, conciseSummary, dataTypeSize } from "../../src/studio/src/uml/uml-geometry.js";
+import { moduleLabels } from "../../src/studio/src/whiteboard/card-details.js";
 
 test("Design groups only direct members with a layer in their contract document", () => {
   const scope = fixtureScope("components", "core");

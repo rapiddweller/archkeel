@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope,
-} from "../studio/src/design-model/contracts.js";
-import type { DeclaredUml, MapEdge, StudioItem } from "../studio/src/model/studio-model.js";
+} from "../src/studio/src/design-model/contracts.js";
+import type { DeclaredUml, MapEdge, StudioItem } from "../src/studio/src/model/studio-model.js";
 
 interface Reply {
   items: StudioItem[];

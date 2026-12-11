@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DeclaredUml } from "../../studio/src/model/studio-model.js";
-import { declaredDrawing } from "../../studio/src/uml/declared-drawing.js";
-import { layoutGraph } from "../../studio/src/uml/layout-engine.js";
-import { readLayout } from "../../studio/src/uml/placement.js";
+import type { DeclaredUml } from "../../src/studio/src/model/studio-model.js";
+import { declaredDrawing } from "../../src/studio/src/uml/declared-drawing.js";
+import { layoutGraph } from "../../src/studio/src/uml/layout-engine.js";
+import { readLayout } from "../../src/studio/src/uml/placement.js";
 
 // Studio places every drawing with its own typed engine module (the pinned ELK).
 

@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="session")
 def studio_assets() -> None:
     """Allow API-only Explorer tests to run when Studio Node assets are absent in a worktree."""
-    if (ROOT / "studio" / "node_modules").exists():
+    if (ROOT / "src/studio" / "node_modules").exists():
         from tools.studio_ui import assets_are_current
 
         if assets_are_current():

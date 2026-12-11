@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attributeCoverage } from "../../studio/src/inspector/ObservedSurfaceModel.js";
-import { isItem } from "../../studio/src/api/studio-api-records.js";
-import { fetchAggregate, fetchEvidence } from "../../studio/src/api/studio-api.js";
+import { attributeCoverage } from "../../src/studio/src/inspector/ObservedSurfaceModel.js";
+import { isItem } from "../../src/studio/src/api/studio-api-records.js";
+import { fetchAggregate, fetchEvidence } from "../../src/studio/src/api/studio-api.js";
 
 test("relationship members and source sites must belong to the selected snapshot", async (t) => {
   const edge = {

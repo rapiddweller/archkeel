@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import published from "../design_interface_published.json";
-import type { ContractNodeView } from "../../studio/src/design-model/contracts.js";
-import type { StudioEdge, StudioItem } from "../../studio/src/model/studio-model.js";
+import type { ContractNodeView } from "../../src/studio/src/design-model/contracts.js";
+import type { StudioEdge, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import {
   contractExport,
   interfacesForScope,
   scopeFromPublished,
-} from "../../studio/src/design-interface/design-scope.js";
+} from "../../src/studio/src/design-interface/design-scope.js";
 
 // The fixture is the real reply of `studio --target` on fixtures/archkeel-target: the `map` reply of the
 // `core` scope and the `relations` replies of `eval` and `model`.

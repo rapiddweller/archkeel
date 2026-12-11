@@ -123,7 +123,7 @@ def test_whiteboard_layout_failure_can_retry(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("studio_assets")
 def test_the_bundle_holds_the_layout_engine_exactly_once() -> None:
     root = Path(__file__).resolve().parents[1]
-    engine = root / "studio/node_modules/elkjs/lib/elk.bundled.js"
+    engine = root / "src/studio/node_modules/elkjs/lib/elk.bundled.js"
     bundle = root / "src/archkeel/cli/assets/explorer-app.js"
     marker = b"org.eclipse.elk.layered"
     assert engine.read_bytes().count(marker) > 0

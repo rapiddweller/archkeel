@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interfaceItems, interfaceNotice, type DesignScope } from "../../studio/src/design-model/contracts.js";
-import { interfacesForScope, scopeFromPublished } from "../../studio/src/design-interface/design-scope.js";
-import { resolveSelection } from "../../studio/src/inspector/design/view-model.js";
+import { interfaceItems, interfaceNotice, type DesignScope } from "../../src/studio/src/design-model/contracts.js";
+import { interfacesForScope, scopeFromPublished } from "../../src/studio/src/design-interface/design-scope.js";
+import { resolveSelection } from "../../src/studio/src/inspector/design/view-model.js";
 import { CORE, item } from "../design_inspector_scope.js";
 
 const idOnly = (contracts: DesignScope["contracts"]): DesignScope["contracts"] => new Map([...contracts].map(([key, view]) => {
