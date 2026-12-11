@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, startLookup, system,
+  applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
 } from "../../studio/src/workspace/workspace-state.js";
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/model/studio-model.js";
 
@@ -70,6 +70,26 @@ test("a scope change clears the selection when the new page arrives, not before"
   const arrived = finishScope(loading, loading.request, reply("s2"));
   assert.deepEqual([arrived.selection, arrived.edge, arrived.bundle, arrived.entity, arrived.back, arrived.reveal], [null, null, null, null, null, null]);
   assert.equal(arrived.response?.snapshot, "s2");
+});
+
+test("a choice during loading survives only its own scope reply", () => {
+  const first = beginScope(initialScope(), system);
+  const selected = choose(first, item("shell"));
+  assert.equal(readyScopeState(selected, first.request, system, [system]).selection?.id, "shell");
+  assert.equal(finishScope(selected, first.request, reply("s1")).selection?.id, "shell");
+  const other = item("other");
+  const second = beginScope(selected, other);
+  assert.equal(readyScopeState(second, first.request, system, [system]), second);
+  assert.equal(finishScope(second, first.request, reply("old")), second);
+  assert.equal(readyScopeState(second, second.request, other, [system, other]).selection, null);
+  assert.equal(finishScope(second, second.request, { ...reply("new"), scope_chain: [other] }, other).selection, null);
+});
+
+test("a later clear replaces a queued selection while loading", () => {
+  const pending = beginScope(initialScope(), system, undefined, item("old"));
+  const cleared = choose(pending, null);
+  assert.equal(readyScopeState(cleared, pending.request, system, [system]).selection, null);
+  assert.equal(finishScope(cleared, pending.request, reply("s1")).selection, null);
 });
 
 test("a map reply for an older request is dropped", () => {

@@ -142,6 +142,7 @@ export function finishScope(
 export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
   return {
     ...state, selection, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
+    ...(state.status === "loading" ? { after: selection } : {}),
     lookup: state.lookup + 1, reveal: null, revealError: null, ...patch,
   };
 }
