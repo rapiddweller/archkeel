@@ -1,0 +1,106 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-snapshot",
+  "responsibilities": [
+    "Publish, lease and read immutable Explorer snapshots with their identity and coverage.",
+    "Own snapshot metadata, the optional system edge table and the existing shared rescan history: keep current and previous leases and release dropped or failed runs. Callers own their projection schema and transport state.",
+    "Serialize repository writers and publication. Hold each lease until its read-only SQLite connection closes. Run supplied population and edge callbacks inside the private build transaction; a full cache can retry them. Reject invalid identity, coverage or budget and propagate read and publication failures.",
+    "The shared attach_rescan accepts the existing target, rescan callback, ExitStack and optional publication callback. The target receives publish() -> (pathlib.Path, Sequence[Run]) and the initial Sequence[Run]; rescan(ExitStack) -> (pathlib.Path, SnapshotIdentity). Run.path is pathlib.Path and Run.at is float; the provider owns Run.lease (ExitStack or None). Marker 6 cannot fully express Python callbacks, context managers or external standard-library types; preserve the real Python signatures and treat unprovable signature coverage as UNKNOWN.",
+    "If rescan or the publication callback raises before history advances, close the new lease and propagate the failure. Keep the existing current and previous run history and release dropped leases. The caller owns atomic replacement of its active transport state."
+  ],
+  "forbidden_responsibilities": [
+    "Collect facts, decide a verdict, serve HTTP or MCP, or interpret query projections and their caches."
+  ],
+  "provides": [
+    {
+      "id": "snapshots",
+      "operations": [
+        {
+          "name": "open_snapshot",
+          "binding": "archkeel.explorer.snapshot.store:open_snapshot",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "publish_snapshot",
+          "binding": "archkeel.explorer.snapshot.store:publish_snapshot",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "cache_path",
+          "binding": "archkeel.explorer.snapshot.store:cache_path",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "repository_writer",
+          "binding": "archkeel.explorer.snapshot.store:repository_writer",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "snapshot_lease",
+          "binding": "archkeel.explorer.snapshot.store:snapshot_lease",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "read_snapshot_context",
+          "binding": "archkeel.explorer.snapshot.store:read_snapshot_context",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "read_system_map",
+          "binding": "archkeel.explorer.snapshot.store:read_system_map",
+          "lifecycle": "planned"
+        },
+        {
+          "name": "attach_rescan",
+          "binding": "archkeel.explorer.snapshot.runs:attach_rescan",
+          "lifecycle": "planned"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "SnapshotIdentity",
+      "binding": "archkeel.explorer.snapshot.store:SnapshotIdentity",
+      "lifecycle": "planned",
+      "fields": [
+        {
+          "name": "revision",
+          "type": "text"
+        },
+        {
+          "name": "contract",
+          "type": "text"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Path",
+      "binding": "archkeel.explorer.snapshot.runs:Path",
+      "lifecycle": "planned"
+    },
+    {
+      "kind": "record",
+      "name": "Run",
+      "binding": "archkeel.explorer.snapshot.runs:Run",
+      "lifecycle": "planned",
+      "fields": [
+        {
+          "name": "path",
+          "type": "Path"
+        },
+        {
+          "name": "at",
+          "type": "number"
+        }
+      ]
+    }
+  ],
+  "lifecycle": "planned"
+}

@@ -10,7 +10,8 @@
     "Allow an exact provider and declared interface operation selector on relationship_review so bounded results can be completed without guessing; return the same snapshot definition evidence and preserve existing access pagination.",
     "Read explicit optional system module part provenance and retain unknowns when it is absent or conflicting. Continue to accept valid older unqualified topology frames and partly unknown provenance; validate every published identity and preserve cross-part edges, counts, source evidence and the stored verdict. Never infer ownership from names or paths.",
     "Read joined component-edge aggregates without assigning a single part to mixed or unknown origins. Preserve aggregate IDs, counts, pagination and source evidence; accept valid older unqualified frames and reject conflicting identities. Missing or truncated provenance stays unknown.",
-    "Treat incomplete or conflicting part provenance as unknown, including omitted facts under a bounded topology. Do not treat a partial frame as complete or invent, discard or merge its evidence, identities or counts. Validate the existing frame and preserve valid older unqualified frames."
+    "Treat incomplete or conflicting part provenance as unknown, including omitted facts under a bounded topology. Do not treat a partial frame as complete or invent, discard or merge its evidence, identities or counts. Validate the existing frame and preserve valid older unqualified frames.",
+    "Preserve the existing studio-http.rescan Python binding when the shared rescan owner moves: the old module directly re-exports the same attach_rescan function. Do not duplicate its implementation or add a wrapper. The function identity and external import stay compatible."
   ],
   "forbidden_responsibilities": [
     "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it.",
@@ -62,6 +63,43 @@
         "core-protocol.contract",
         "core-protocol.contract_edit",
         "core-protocol.rules"
+      ]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Open, publish and pin snapshots and share rescan history across Studio and MCP.",
+      "decided_by": "agent",
+      "lifecycle": "planned",
+      "through": [
+        "snapshots.open_snapshot",
+        "snapshots.publish_snapshot",
+        "snapshots.cache_path",
+        "snapshots.repository_writer",
+        "snapshots.snapshot_lease",
+        "snapshots.read_snapshot_context",
+        "snapshots.read_system_map",
+        "snapshots.attach_rescan"
+      ],
+      "uses": [
+        {
+          "type": "SnapshotIdentity",
+          "members": [
+            "revision",
+            "contract",
+            "source"
+          ]
+        },
+        {
+          "type": "Run",
+          "members": [
+            "path",
+            "at"
+          ]
+        },
+        {
+          "type": "Path",
+          "members": []
+        }
       ]
     }
   ]
