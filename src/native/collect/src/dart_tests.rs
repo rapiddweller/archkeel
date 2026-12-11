@@ -199,7 +199,7 @@ fn a_part_with_two_owners_is_refused() {
     assert!(refused(reply).contains("no unique owner"));
 }
 
-/// The survey registers its import sections and no symbol section (Dart is import level in 5.0); the interface statement needs no feature.
+/// The section does not claim that dependency symbols are resolved.
 #[test]
 fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
     use archkeel_facts::envelope::{LimitSupport, SectionName};
@@ -213,7 +213,7 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
             .iter()
             .filter(|section| **section == SectionName::Symbols)
             .count(),
-        0
+        1
     );
     assert_eq!(
         symbols
@@ -222,7 +222,11 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
             .iter()
             .filter(|section| matches!(section, archkeel_facts::Section::Symbols(_)))
             .count(),
-        0
+        1
+    );
+    assert_eq!(
+        symbols.facts.profile_limits.unwrap().dependency_symbols,
+        LimitSupport::Unsupported
     );
     archkeel_store::ingest_typed(symbols).expect("the published sections are registered");
     let mut interface = reply(&tree);
@@ -230,4 +234,37 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
         limits.interface_boundary = LimitSupport::Supported;
     }
     archkeel_store::ingest_typed(interface).expect("the interface statement needs no feature");
+}
+
+#[test]
+fn the_store_accepts_physical_part_symbol_evidence_and_rejects_foreign_sites() {
+    let tree = project();
+    fs::write(
+        tree.root.join("lib/p.dart"),
+        "part of 'a.dart';\nclass PartItem { final String name; }\n",
+    )
+    .unwrap();
+    let reply = reply(&tree);
+    bound(&root(&tree), &reply).unwrap();
+    archkeel_store::ingest_typed(reply.clone()).unwrap();
+    let mut invalid = reply;
+    let other = invalid
+        .facts
+        .evidence
+        .iter()
+        .find(|ev| ev.file == "lib/b.dart")
+        .unwrap()
+        .id
+        .clone();
+    let rows = invalid
+        .facts
+        .sections
+        .iter_mut()
+        .find_map(|section| match section {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    rows[0].evidence_ids = vec![other];
+    assert!(refused(invalid).contains("evidence disagrees"));
 }

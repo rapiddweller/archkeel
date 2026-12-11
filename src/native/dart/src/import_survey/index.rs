@@ -29,6 +29,7 @@ pub(crate) struct Index<'a> {
     pub(crate) package_dir: &'a str,
     pub(crate) sources: &'a [Source],
     pub(crate) syntax: Vec<Option<Syntax>>,
+    pub(crate) declarations: Vec<Vec<crate::symbols::Declaration>>,
     pub(crate) kinds: Vec<Kind>,
     pub(crate) by_rel: HashMap<&'a str, usize>,
     /// The module of each selected source.

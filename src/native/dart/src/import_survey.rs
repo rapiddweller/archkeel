@@ -6,9 +6,8 @@
 //! fact of each library, the owner of each part, the import records with their targets and a
 //! gap for each case that the survey does not prove.
 //!
-//! The survey is not the whole collection. It parses the directives only, so it gives no
-//! symbol, call, reference or binding, and the reply declares the sections `imports` and
-//! `unknowns` only. Each import record states the names that its directive binds (AD-749).
+//! The survey publishes explicit class and enum symbols, imports and unknowns. Calls,
+//! references and dependency symbols remain unsupported.
 
 pub(crate) mod binding;
 mod budget;
@@ -16,7 +15,7 @@ pub(crate) mod claims;
 mod config;
 mod edges;
 pub(crate) mod index;
-mod names;
+pub(crate) mod names;
 mod package;
 mod package_map;
 mod parts;
@@ -30,7 +29,7 @@ use archkeel_facts::envelope::{Coverage, Evidence, FileFact, Input, Target};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
-use archkeel_facts::{GapFact, ImportFact, Record};
+use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 use archkeel_snapshot::Snapshot;
 
 use crate::discover::{discover, scan_roots, Discovery};
@@ -70,6 +69,7 @@ pub(crate) struct Survey {
     pub parts: Vec<PartOwner>,
     /// Sorted by id; `targets` holds one target for each record, in the same order.
     pub imports: Vec<Record<ImportFact>>,
+    pub symbols: Vec<Record<SymbolFact>>,
     /// The target of each import record, in the order of `imports`.
     pub targets: Vec<Target>,
     /// Sorted by id.
@@ -124,6 +124,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
             part_module: ModuleName::new(&found.sources[*part].module),
         })
         .collect();
+    let symbols = crate::symbols::records(&index, &owners, &mut gaps);
     let unknowns: Vec<Record<GapFact>> = gaps.records.into_values().collect();
     #[cfg(test)]
     let named = gaps
@@ -150,6 +151,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         files,
         parts,
         imports: built.imports,
+        symbols,
         targets: built.targets,
         unknowns,
         #[cfg(test)]
@@ -178,6 +180,7 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
         .map(|problem| problem.path.as_str())
         .collect();
     let mut syntax = Vec::with_capacity(found.sources.len());
+    let mut declarations = Vec::with_capacity(found.sources.len());
     let mut kinds = Vec::with_capacity(found.sources.len());
     for source in &found.sources {
         if let Err(reason) = budget.charge(&source.content) {
@@ -188,10 +191,12 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
                 &message,
             );
             syntax.push(None);
+            declarations.push(Vec::new());
             kinds.push(Kind::Unknown);
             continue;
         }
-        let (parsed, loader, mirrors) = parser.directives(&source.content);
+        let (parsed, loader, mirrors, found_declarations) = parser.directives(&source.content);
+        declarations.push(found_declarations);
         for operation in &loader {
             gaps.named(
                 GapName::Isolate,
@@ -245,6 +250,7 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             .map(|(at, source)| (source.rel_path.as_str(), at))
             .collect(),
         syntax,
+        declarations,
         kinds,
         packages: package_map::PackageMap::default(),
     })
