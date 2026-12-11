@@ -2,7 +2,9 @@
   "schema": "archkeel-contract-6",
   "id": "native-dart",
   "responsibilities": [
-    "Survey the Dart sources of one request: the discovery, the directives (imports, exports and parts, with their conditional forms) and the SDK constraints, and write the typed reply with the sections `imports` and `unknowns` (AD-454, AD-468)."
+    "Survey the Dart sources of one request: discovery, directives and SDK constraints; publish typed imports, unknowns and directly written class and enum declarations with their source evidence. Preserve the existing unique library and part ownership.",
+    "Keep unsupported declarations, parse errors, ambiguous or missing part ownership, duplicate identities and incomplete member inventories visible as unknown. Do not strengthen import, dependency-symbol, interface, rule or verdict coverage from symbol observations. Reuse the existing projection and digest-checked source query.",
+    "Use the existing Tree-sitter parse and typed Facts for named classes and enums. Bind each definition to its physical file, exact line and unique library owner. For a directly written field publish its own definition_id and evidence for the same physical file and field line, including in part files. Publish attribute and method member inventories as partial unless complete membership is proven. Do not infer generated members, data-class semantics, types, bindings, resolver results or runtime behavior."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
@@ -93,6 +95,46 @@
         },
         {
           "type": "Version",
+          "members": []
+        },
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
           "members": []
         }
       ]
