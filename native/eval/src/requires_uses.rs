@@ -43,11 +43,7 @@ pub(super) fn check(
         // Scope grant.uses evidence checks to components belonging to this profile so a grant.uses
         // in one language profile does not hold an unrelated profile lacking symbol_sites.
         let profile_uses = model.component_rows().any(|c| {
-            crate::profiles::component_in_evidence(model, c, graph)
-                && c.requires()
-                    .iter()
-                    .flat_map(|list| list.iter())
-                    .any(|r| !r.uses().is_empty())
+            crate::profiles::component_in_evidence(model, c, graph) && has_member_grants(c)
         });
         if let Some(symbols) = symbols {
             check_symbol_edges(
@@ -81,6 +77,14 @@ pub(super) fn check(
     audit
 }
 
+fn has_member_grants(component: &Component) -> bool {
+    component
+        .requires()
+        .iter()
+        .flatten()
+        .any(|grant| !grant.uses().is_empty())
+}
+
 fn check_symbol_edges(
     rule_id: &str,
     model: &Model,
@@ -97,13 +101,8 @@ fn check_symbol_edges(
         let Some(source_comp) = entity_owner(model, symbols, &edge.source) else {
             continue;
         };
-        let has_uses = source_comp
-            .requires()
-            .iter()
-            .flat_map(|list| list.iter())
-            .any(|r| !r.uses().is_empty());
         if edge.resolution != ResolutionKind::Resolved || edge.target.is_none() {
-            if has_uses {
+            if has_member_grants(source_comp) {
                 let reason = "unresolved member reference cannot verify grant.uses";
                 let first = emitted_unresolved.insert(source_comp.id());
                 holds.extend(first.then(|| Cause::Receipt(reason).into()));

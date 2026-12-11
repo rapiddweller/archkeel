@@ -350,7 +350,7 @@ mod access_decision_tests {
     use crate::decide::AccessVerdict;
     use crate::evidence_scope_tests::add_import;
     use archkeel_facts::envelope::{Reply, Target};
-    use archkeel_facts::ids::{FactId, ModuleName};
+    use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
     use archkeel_facts::sections::Section;
     use archkeel_facts::vocab::Status;
     use serde_json::json;
@@ -414,31 +414,55 @@ mod access_decision_tests {
     }
 
     #[test]
-    fn holds_uses_grant_decision_as_undecided_without_symbol_sites() {
+    fn an_unresolved_member_holds_the_rule_and_only_shared_import_evidence() {
         let reqs = json!([{
             "component": "provider",
             "rationale": "Read Order.total.",
             "through": ["api.ping"],
             "uses": [{"type": "Order", "members": ["total"]}]
         }]);
-        let outcomes = eval_python_requires(reqs, |reply| {
-            add_ping_import(reply);
-            push_python_provider_symbols(reply);
-            push_ref_edge(reply, "REF-unres", None, Status::Unresolved);
-        });
-        let req = outcomes.iter().find(|o| o.rule() == "REQ");
-        let decisions = req.map_or(&[][..], |o| o.access_decisions());
-        assert!(
-            decisions
+        for (reference_evidence, expected_import) in [
+            ("EVD-FILE-c", AccessVerdict::Covered),
+            ("EVD-IMP-1", AccessVerdict::Undecided),
+        ] {
+            let outcomes = eval_python_requires(reqs.clone(), |reply| {
+                add_ping_import(reply);
+                push_python_provider_symbols(reply);
+                push_ref_edge(reply, "REF-unres", None, Status::Unresolved);
+                let reference = reply
+                    .facts
+                    .sections
+                    .iter_mut()
+                    .find_map(|section| match section {
+                        Section::References(rows) => rows.last_mut(),
+                        _ => None,
+                    })
+                    .expect("reference");
+                reference.evidence_ids = vec![EvidenceId::new(reference_evidence)];
+            });
+            assert_eq!(crate::tree_tests::verdict(&outcomes, "REQ").0, "UNKNOWN");
+            let decisions = outcomes
                 .iter()
-                .all(|d| d.verdict != AccessVerdict::Covered),
-            "incomplete grant.uses evidence must never emit Covered: {decisions:?}"
-        );
-        assert!(decisions.iter().any(|d| {
-            d.verdict == AccessVerdict::Undecided
-                && d.reason
-                    .as_deref()
-                    .is_some_and(|r| r.contains("grant.uses"))
-        }));
+                .find(|o| o.rule() == "REQ")
+                .expect("rule")
+                .access_decisions();
+            let import = decisions
+                .iter()
+                .find(|d| d.fact_id.as_deref() == Some("IMP-1"))
+                .expect("import");
+            assert_eq!(import.verdict, expected_import);
+            assert_eq!(
+                (&*import.source_component, &*import.target_component),
+                ("consumer", "provider")
+            );
+            let reference = decisions
+                .iter()
+                .find(|d| d.fact_id.as_deref() == Some("REF-unres"))
+                .expect("reference");
+            assert_eq!(reference.verdict, AccessVerdict::Undecided);
+            assert_eq!(reference.source_component, "consumer");
+            assert!(reference.target_component.is_empty());
+            assert_eq!(reference.evidence, [reference_evidence]);
+        }
     }
 }

@@ -376,7 +376,9 @@ fn grant_uses_and_opaque_member_checks_pass_fail_and_unknown() {
                 Status::Resolved,
             );
         }
+        push_ref_edge(reply, "REF-unresolved", None, Status::Unresolved);
     });
+    assert_eq!(verdict(&two_sites, "REQ").0, "FAIL");
     let rows: Vec<_> = two_sites
         .iter()
         .flat_map(|outcome| outcome.violations())

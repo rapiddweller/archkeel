@@ -59,21 +59,23 @@ impl Reads {
     fn of(module: &Module, binders: &Binders) -> Self {
         let mut reads = Self::default();
         reads.visit_body(&module.tree.body);
-        if !reads.dynamic
-            && !binders.accesses_namespace
-            && !reads.names.contains("exec")
-            && !reads.names.contains("eval")
+        if reads.dynamic
+            || binders.accesses_namespace
+            || reads.names.contains("exec")
+            || reads.names.contains("eval")
         {
-            for stmt in &module.tree.body {
-                if let Stmt::ClassDef(class) = stmt {
-                    let name = class.name.as_str();
-                    if binders.count(name) == Some(1)
-                        && class.decorator_list.is_empty()
-                        && class.arguments.is_none()
-                    {
-                        reads.local_classes.insert(name.to_owned());
-                    }
-                }
+            return reads;
+        }
+        for stmt in &module.tree.body {
+            let Stmt::ClassDef(class) = stmt else {
+                continue;
+            };
+            let name = class.name.as_str();
+            if binders.count(name) == Some(1)
+                && class.decorator_list.is_empty()
+                && class.arguments.is_none()
+            {
+                reads.local_classes.insert(name.to_owned());
             }
         }
         reads
