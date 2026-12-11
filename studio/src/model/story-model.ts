@@ -43,6 +43,7 @@ export interface StorySummary {
 }
 
 export interface CheckedStory extends StorySummary {
+  snapshot?: string;
   title: string;
   chapters: { id: string; title: string }[];
   coverage: { observed_only?: boolean };

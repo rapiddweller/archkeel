@@ -210,6 +210,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
                 f"document.querySelector({json.dumps(app_btn)})"
                 ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
             )
+            page.facet("declared")
             page.wait("document.querySelectorAll('.react-flow__edge').length >= 1", timeout=20)
 
             # A1 + D5: Select Runtime -> IO edge by keyboard in Declared facet.
@@ -219,6 +220,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
                 ".toLowerCase().includes('runtime')); e.focus(); })()"
             )
             page.press("Enter")
+            page.inspect_line()
             page.wait(
                 "document.querySelector('#selection-details .inspector-review') !== null",
                 timeout=15,
@@ -285,9 +287,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             endpoints = "#selection-details .inspector-review-endpoints"
             focused_edge = ".react-flow__edge.selected, .react-flow__edge.ak-wb-edge-focused"
             for facet in ("imports", "calls", "structure"):
-                page.evaluate(
-                    f"document.querySelector('#map-facets [data-facet=\"{facet}\"]').click()"
-                )
+                page.facet(facet)
                 page.wait(
                     f"document.querySelector({json.dumps(endpoints)})"
                     "?.dataset.consumer === 'runtime'",
@@ -336,6 +336,9 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             )
             pre_open_vp = page.evaluate(viewport)
             viol_btn = '#verification-summary button[data-verif-action="violations"]'
+            page.evaluate(
+                f"document.querySelector({json.dumps(viol_btn)}).closest('details').open = true"
+            )
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).focus()")
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).click()")
             page.wait("document.getElementById('verification').open === true", timeout=15)

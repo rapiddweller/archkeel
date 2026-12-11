@@ -45,6 +45,13 @@ export interface RelationshipContext {
   readonly scopeId?: string | null;
 }
 
+export interface InterfaceAccessScope {
+  provider: string;
+  consumer: string | null;
+  snapshot: string;
+  revision: string;
+}
+
 export interface ReviewState {
   readonly status: "idle" | "loading" | "ready" | "error";
   readonly data: ReviewResponse | null;
@@ -124,6 +131,8 @@ export interface Workspace {
   /** Directional published relationship identity preserved across view and mode switches. */
   relationshipContext: RelationshipContext | null;
   neighborFocus: NeighborFocus;
+  neighborAnchor: StudioItem | null;
+  neighborRefusal: string | null;
   review: ReviewState;
   /** A declared UML entity. It shares the one selection slot with `selection`, `edge` and `bundle`. */
   entity: DeclaredEntity | null;
@@ -175,6 +184,7 @@ export interface WhiteboardProps {
   bundle: EdgeBundle | null;
   relationshipContext?: RelationshipContext | null;
   neighborFocus?: NeighborFocus;
+  neighborAnchor?: StudioItem | null;
   entity: DeclaredEntity | null;
   onSelect(item: StudioItem | null): void;
   onSelectEntity(entity: DeclaredEntity | null): void;

@@ -13,7 +13,7 @@ export function emptyFacetInfo(
   facet: FacetId,
   response: Pick<MapResponse, "parent" | "items" | "edges" | "scope_chain" | "scope_complete" | "coverage">,
   hasScan: boolean,
-  unresolvedSites: number,
+  untargetedSites: number,
   notDrawnPublisher: number,
 ): EmptyFacetInfo | null {
   if (facet === "structure") return null;
@@ -28,7 +28,7 @@ export function emptyFacetInfo(
     : undefined;
   const parentLabel = parentTarget ? (parentTarget.display_name ?? parentTarget.name) : "System";
 
-  if (truncatedScope) {
+  if (truncatedScope && facet !== "calls") {
     return { reason: "evidence missing or truncated", detail: "this scope response is truncated" };
   }
   if ((facet === "calls" || facet === "imports") && !hasScan) {
@@ -53,7 +53,7 @@ export function emptyFacetInfo(
         reason: "inter-part view",
         detail: !hasComponents && parentTarget
           ? "interfaces connect components or parts across boundaries"
-          : "no declared inter-part interfaces in this scope",
+          : "no inter-part interface relationships published in this scope",
         actionTarget: !hasComponents ? parentTarget : undefined,
         actionLabel: !hasComponents && parentTarget ? `Open ${parentLabel}` : undefined,
       };
@@ -68,10 +68,12 @@ export function emptyFacetInfo(
     }
     return { reason: "no local edges", detail: "none declared between visible components in this scope" };
   }
-  if (facet === "calls" && unresolvedSites > 0) {
+  if (facet === "calls") {
+    const withinCard = response.edges.filter(edge => kinds.includes(edge.kind) && edge.source === edge.target && !edge.drawn)
+      .reduce((total, edge) => total + (edge.count ?? 1), 0);
     return {
-      reason: "evidence missing or truncated",
-      detail: `no resolved local calls (${unresolvedSites.toLocaleString()} unresolved sites)`,
+      reason: (untargetedSites > 0 || truncatedScope) ? "evidence missing or truncated" : "no local edges",
+      detail: `no calls drawn between cards · ${withinCard.toLocaleString()} sites within one card`,
       actionTarget: boundaryFacetCount > 0 ? parentTarget : undefined,
       actionLabel: boundaryFacetCount > 0 && parentTarget ? `Open ${parentLabel}` : undefined,
     };

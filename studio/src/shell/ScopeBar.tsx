@@ -48,6 +48,7 @@ export function ScopeBar({
 
   return <>
     <div className="studio-sub">
+      <div className="studio-scope-heading">
       <nav id="scope-breadcrumbs" className="studio-crumb" aria-label="Current scope">
         {chain.map((item, index) => {
           const shown = index === 0 && item.id === "system" && tree?.root.id === "system" ? tree.root : item;
@@ -65,6 +66,8 @@ export function ScopeBar({
         {interfaceLabel ? <><span aria-hidden="true">/</span>
           <strong aria-current="page">{itemLabel(interfaceLabel, true)} interface</strong></> : null}
       </nav>
+      <h1>{owner ? itemLabel(owner, design, false) : "Architecture"}</h1>
+      </div>
       {design ? <div className="studio-seg" role="group" aria-label="UML diagrams">
         <span>UML diagrams</span>
         {views.map(({ id, label, refusal }) => {
@@ -79,6 +82,14 @@ export function ScopeBar({
       <strong className="studio-verdict-badge" data-verdict={verification.status}>
         {verdictLabel(verification.status)}
       </strong>
+      <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
+        {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"
+          data-verdict={word} aria-pressed={verificationOpen && verificationVerdict === word}
+          onClick={() => onSelectVerification?.(word)}>
+          {verdictLabel(word)} {verification.counts[word]}
+        </button>)}
+      </span>
+      <details className="studio-measurements"><summary>Snapshot details</summary><div>
       <span className="studio-verif-group" role="group" aria-label="Rule counts">
         <span className="studio-verif-metric" data-metric="declared">
           Declared {verification.declaredRulesCount ?? "not published"}
@@ -92,13 +103,7 @@ export function ScopeBar({
           Evaluated {verification.evaluatedRulesCount ?? "not published"}
         </button>
       </span>
-      <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
-        {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"
-          data-verdict={word} aria-pressed={verificationOpen && verificationVerdict === word}
-          onClick={() => onSelectVerification?.(word)}>
-          {verdictLabel(word)} {verification.counts[word]}
-        </button>)}
-      </span>
+
       <span className="studio-verif-group" role="group" aria-label="Proven violations and gaps">
         <button type="button" className="studio-verif-btn" data-verif-action="violations"
           onClick={() => onSelectVerification?.("FAIL")}>
@@ -119,6 +124,7 @@ export function ScopeBar({
       <span className="studio-verif-meta" title={verification.snapshot}>
         Snapshot: <code>{verification.snapshot.slice(0, 8)}</code>
       </span>
+      </div></details>
       <span className="studio-freshness" data-freshness={shownFreshness ?? verification.freshness}
         data-snapshot-kind={verification.kind}>
         {freshnessLabel(verification)}

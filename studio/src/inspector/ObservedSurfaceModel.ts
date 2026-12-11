@@ -68,6 +68,15 @@ export function visibilityLabel(detail: StudioItem["visibility_detail"]): string
   }
 }
 
+export function attributeCoverage(item: StudioItem): string {
+  const rows = item.member_inventories?.filter(row => row.kind === "attribute");
+  if (rows?.length !== 1) return "UNKNOWN";
+  const { status, reason } = rows[0];
+  if (status === "complete") return "complete";
+  if (status === "partial") return reason ? `partial · ${reason}` : "partial";
+  return "UNKNOWN";
+}
+
 export function classifierLabel(item: StudioItem): string {
   const kind = item.class_kind ?? item.kind;
   if (item.language === "rust" && item.class_kind === Classifier.Protocol) return "trait";

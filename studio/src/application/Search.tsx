@@ -1,15 +1,21 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchSearch, type Page } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 
 type SearchRequest = { text: string; cursor?: string; previous: readonly (string | undefined)[] };
 
-export function Search({ parent, onOpen, onSelect }: {
-  parent?: string;
+export function Search({ parent, snapshot, onOpen, onSelect }: {
+  parent?: string; snapshot?: string;
   onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
 }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  function choose(action: (item: StudioItem) => void, item: StudioItem) {
+    search(null);
+    if (disclosure.current) disclosure.current.open = false;
+    action(item);
+  }
   const [request, setRequest] = useState<SearchRequest | null>(null);
   const [page, setPage] = useState<Page<StudioItem> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,14 +23,14 @@ export function Search({ parent, onOpen, onSelect }: {
   useEffect(() => {
     if (!request) return;
     let active = true;
-    void fetchSearch({ text: request.text, cursor: request.cursor, parent, limit: 12 }).then(
+    void fetchSearch({ text: request.text, cursor: request.cursor, parent, limit: 12 }, snapshot).then(
       page => { if (active) setPage(page); },
       (error: unknown) => {
         if (active) setError(error instanceof Error ? error.message : "The search failed.");
       },
     );
     return () => { active = false; };
-  }, [request, parent]);
+  }, [request, parent, snapshot]);
 
   function search(next: SearchRequest | null) {
     setError(null);
@@ -38,7 +44,8 @@ export function Search({ parent, onOpen, onSelect }: {
     if (typeof input === "string" && input.trim()) search({ text: input.trim(), previous: [] });
   }
 
-  return <section className="studio-search" aria-label="Search">
+  return <details className="studio-structure-search" ref={disclosure}><summary>Search</summary>
+    <section className="studio-search" aria-label="Search">
     <form id="search-form" onSubmit={submit}>
       <input id="search" name="search" aria-label="Search structure" placeholder="Search structure"
         type="search" required maxLength={180} onChange={event => {
@@ -54,10 +61,10 @@ export function Search({ parent, onOpen, onSelect }: {
         : <ul>{page.items.map(item => {
           const name = item.display_name ?? item.name;
           return <li key={item.id} data-result-id={item.id}>
-            <button type="button" onClick={() => { search(null); onSelect(item); }}>{name}</button>
+            <button type="button" onClick={() => choose(onSelect, item)}>{name}</button>
             {item.path ? <small>{item.path}</small> : null}
             {canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
-              onClick={() => { search(null); onOpen(item); }}>Open</button> : null}
+              onClick={() => choose(onOpen, item)}>Open</button> : null}
           </li>;
         })}</ul>}
       {request.previous.length ? <button type="button" onClick={() => search({
@@ -69,5 +76,5 @@ export function Search({ parent, onOpen, onSelect }: {
         });
       }}>More results</button> : null}
     </section> : null}
-  </section>;
+  </section></details>;
 }

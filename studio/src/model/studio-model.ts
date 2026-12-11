@@ -1,6 +1,14 @@
 import type { DeclaredUml, MapCoverage, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./map-page.js";
 import type { TypeShape } from "./type-shape.js";
 
+export interface DeclarationSite {
+  path: string; line: number; evidence_id: string; reference: string;
+}
+
+export interface StudioField {
+  name?: string; annotation?: string | null; declaration_evidence?: DeclarationSite[];
+}
+
 export interface StudioItem {
   system_part?: boolean;
   id: string;
@@ -34,6 +42,7 @@ export interface StudioItem {
   unresolved_calls?: number | null;
   property_names?: string[];
   member_coverage?: Record<string, string>;
+  member_inventories?: { kind?: string; status?: string; reason?: string | null }[];
   members_complete?: boolean;
   annotation?: string | null;
   visibility_detail?: { kind: string; basis: string; spelling: string | null };
@@ -45,7 +54,8 @@ export interface StudioItem {
   returns_shape?: TypeShape;
   returns_error_index?: number;
   evidence_ids?: string[];
-  declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
+  declaration_evidence?: DeclarationSite[];
+  attributes?: StudioField[];
   open_target?: "map" | "source";
 }
 

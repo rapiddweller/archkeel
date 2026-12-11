@@ -2,18 +2,18 @@ import "./inspector.css";
 import type { InspectorProps } from "../workspace/contracts.js";
 import { typeKindExplanation } from "../model/studio-model.js";
 import { errorType } from "../model/type-shape.js";
-import { Bundle } from "./Bundle.js";
+import { AggregateDisclosure, Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
-import { classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
+import { attributeCoverage, classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
 import { Relations } from "./Relations.js";
-import { RelationshipReview } from "./RelationshipReview.js";
+import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
 import { OperationEvidence, Source } from "./Source.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
-export { OperationEvidence, RelationshipReview, Source };
+export { InterfaceAccesses, OperationEvidence, RelationshipReview, Source };
 
 export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
@@ -28,7 +28,7 @@ export function Inspector({
   const typeDefinition = item ? isTypeDefinition(item) : false;
   const error = errorType(item?.returns_shape, item?.returns_error_index);
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
-  const relationProps = { onOpenRelated, coverage: response.coverage, artifact };
+  const relationProps = { snapshot: response.snapshot, onOpenRelated, coverage: response.coverage, artifact };
   const scoped = item && (item.kind === "component" || item.kind === "part" ||
     response.groups.some(group => group.id === item.id));
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
@@ -40,6 +40,17 @@ export function Inspector({
         ? `${relationshipContext.consumer || relationshipContext.sourceId} → ${relationshipContext.provider || relationshipContext.targetId || "unresolved"}`
         : null;
   const isRelationship = Boolean(bundle || edge || relationshipContext);
+  const sourceDetails = item && (<details key={`${response.snapshot}:${item.id}`} open><summary>Evidence</summary>
+        {item.path && <p className="inspector-id">{item.path}</p>}
+        {item.recorded_calls === null ? <p>Calls: {count(item.recorded_calls)}</p> :
+          item.unresolved_calls != null && item.recorded_calls !== undefined ? <p>{item.unresolved_calls.toLocaleString()} of {item.recorded_calls.toLocaleString()} indexed call sites have no linked target</p> :
+          callable && <p className="inspector-muted">Indexed call-site counts are not published.</p>}
+        {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map(site => <li key={site.evidence_id}>
+          <Source className="evidence-source" snapshot={response.snapshot} language={item.language} reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
+        </li>)}</ul> :
+          <p className="inspector-muted">Declaration evidence is not published.</p>}
+        {source ? <Source snapshot={response.snapshot} language={item.language} reference={source} /> : <p className="inspector-muted">Source reference is not published.</p>}
+      </details>);
   return <aside aria-label="Inspector" className="inspector">
     <header>
       <strong>
@@ -51,14 +62,18 @@ export function Inspector({
       </strong>
       <h2>{entity ? entity.qualified_name : relTitle ?? item?.display_name ?? item?.name}</h2>
     </header>
+    {!entity && !isRelationship && (typeDefinition || callable) && sourceDetails}
     {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
       <button type="button" onClick={() => onSelectEntity(null)}>Close</button>
       <strong>{entity.qualified_name}</strong>
       <pre>{JSON.stringify(entity, null, 2)}</pre>
     </aside> : isRelationship ? <div key={`${response.snapshot}:${relationshipContext?.consumer ?? ""}:${relationshipContext?.provider ?? ""}:${edge?.id ?? ""}`}>
       {review ? <RelationshipReview review={review} mode="pair" /> : null}
-      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> : null}
-      {!bundle && edge ? <Edge key={`${response.snapshot}:${edge.id}`} edge={edge} origin={edge.origin} /> : null}
+      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} snapshot={response.snapshot} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> : null}
+      {!bundle && edge ? <div key={`${response.snapshot}:${edge.id}`}>
+        <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} />
+        {edge.aggregate_id && <AggregateDisclosure id={edge.aggregate_id} snapshot={response.snapshot} />}
+      </div> : null}
     </div> : item && <div key={`${response.snapshot}:${item.id}`}>
       {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
       {revealError ? <p role="alert">{revealError}</p> : null}
@@ -76,18 +91,29 @@ export function Inspector({
       </details> : null}
       {typeDefinition ? <section><h3>Type definition</h3>
         <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
+        {(item.attributes !== undefined || item.enum_members === undefined) &&
+          <p className="inspector-muted">Attribute inventory: {attributeCoverage(item)}</p>}
+        {item.attributes?.length ? <details open><summary>Published fields ({item.attributes.length})</summary>
+          <ul>{item.attributes.map((field, index) => <li key={index}>
+            <strong>{field.name ?? "Name unpublished"}</strong>{field.annotation && <> · <code>{field.annotation}</code></>}
+            {field.declaration_evidence?.length ? field.declaration_evidence.map(site =>
+              <Source key={site.evidence_id} reference={site.reference} snapshot={response.snapshot}
+                language={item.language} label={`${site.path}:${site.line}`} />)
+              : <small className="inspector-muted"> · source unpublished</small>}
+          </li>)}</ul>
+        </details> : null}
         {item.enum_members !== undefined ? <>
           <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p>
           <p className="inspector-muted" title={typeKindExplanation("enumeration")?.summary}>
             Enumeration: {typeKindExplanation("enumeration")?.summary}
           </p>
         </> : item.property_names !== undefined ? <>
-          <p>Fields: <code>{item.property_names.join(", ") || "none"}</code>
+          <p>Fields: <code>{item.property_names.join(", ") || "no names published"}</code>
             {item.members_complete === false ? " (the list is incomplete)" : null}</p>
           <p className="inspector-muted" title={typeKindExplanation("record")?.summary}>
             Record: {typeKindExplanation("record")?.summary}
           </p>
-        </> : <>
+        </> : item.attributes?.length ? null : <>
           <p className="inspector-muted">Fields: not published</p>
           <p className="inspector-muted" title={typeKindExplanation("opaque")?.summary}>
             Opaque: {typeKindExplanation("opaque")?.summary}
@@ -132,17 +158,7 @@ export function Inspector({
       {!callable && !typeDefinition ? <details><summary>Exchanged types</summary>
         <p className="inspector-muted">Unknown: Member types are not published.</p>
       </details> : null}
-      <details open><summary>Evidence</summary>
-        {item.path && <p className="inspector-id">{item.path}</p>}
-        {item.recorded_calls === null ? <p>Calls: {count(item.recorded_calls)}</p> :
-          item.unresolved_calls != null && item.recorded_calls !== undefined ? <p>{item.unresolved_calls.toLocaleString()} of {item.recorded_calls.toLocaleString()} indexed call sites have no linked target</p> :
-          callable && <p className="inspector-muted">Indexed call-site counts are not published.</p>}
-        {item.declaration_evidence?.length ? <ul>{item.declaration_evidence.map(site => <li key={site.evidence_id}>
-          <Source className="evidence-source" reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />
-        </li>)}</ul> :
-          <p className="inspector-muted">Declaration evidence is not published.</p>}
-        {source ? <Source reference={source} /> : <p className="inspector-muted">Source reference is not published.</p>}
-      </details>
+      {!typeDefinition && !callable && sourceDetails}
       <details><summary>Technical identity</summary><dl className="inspector-identity">
         {details?.rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd className={row.monospace ? "inspector-id" : undefined}>{row.value}</dd></div>)}
       </dl>{details && unpublished(details.missing) && <p className="inspector-muted">{unpublished(details.missing)}</p>}</details>

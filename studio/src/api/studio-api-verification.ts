@@ -18,9 +18,17 @@ function rows(value: unknown, check: (row: Record<string, unknown>) => boolean):
   return Array.isArray(value) && value.every(row => isRecord(row) && check(row));
 }
 
+function locatedRow(row: Record<string, unknown>): boolean {
+  const { locations, source_references: references } = row;
+  return rows(locations, place => typeof place.path === "string" && Number.isSafeInteger(place.line)) &&
+    (references === undefined || (Array.isArray(references) && Array.isArray(locations) &&
+      references.length === locations.length && references.every(nullableText)));
+}
+
 // The reply of the query `verification`. The checks cover what the view reads: a wrong shape is refused, never repaired.
 export function isVerificationPage(value: unknown): value is VerificationPage {
   if (!isRecord(value)) return false;
+  if (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) return false;
   const { kind, verification, next_cursor: next, freshness } = value;
   if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
   if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;
@@ -53,12 +61,9 @@ function isVerification(value: unknown): value is Verification {
       nullableText(row.id) && nullableText(row.source_component) && nullableText(row.target_component) && nullableText(row.source_element) &&
       nullableText(row.target_element) && nullableText(row.source_module_element) &&
       typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
-      Array.isArray(row.evidence) && rows(row.locations, place =>
-        typeof place.path === "string" && Number.isSafeInteger(place.line)) &&
-      (row.source_references === undefined || (Array.isArray(row.source_references) &&
-        Array.isArray(row.locations) && row.source_references.length === row.locations.length &&
-        row.source_references.every(nullableText))) && nullableText(row.guidance)) &&
+      Array.isArray(row.evidence) && locatedRow(row) && nullableText(row.guidance)) &&
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
+      ((row.locations === undefined && row.source_references === undefined) || locatedRow(row)) &&
       (row.source === "collection" || row.source === "contract") && nullableText(row.rule) && nullableText(row.action)) &&
     rows(value.unknown, row => typeof row.rule === "string" && nullableText(row.why) && nullableText(row.missing)) &&
     rows(value.premises, row => typeof row.rule === "string" && typeof row.subject === "string") &&

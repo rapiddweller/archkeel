@@ -37,6 +37,8 @@ export interface VerificationFinding {
 
 // A coverage or contract gap: never a violation, never a dependency.
 export interface VerificationGap {
+  locations?: readonly Located[];
+  source_references?: readonly (string | null)[];
   id: string;
   source: "collection" | "contract";
   kind: string;
@@ -96,6 +98,7 @@ export interface Verification {
 
 // The reply of the shared query `verification`: one page of the rows, or `null` for a Discovery.
 export interface VerificationPage {
+  snapshot?: string;
   kind: SnapshotKind;
   verification: Verification | null;
   // The rationale of each rule that a row of this page names, as the frame publishes it (`rule_rationales`).

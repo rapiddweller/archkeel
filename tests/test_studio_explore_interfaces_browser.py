@@ -37,6 +37,19 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             )
             engine = '[data-id="component:engine"]'
             page.wait(f"document.querySelector({json.dumps(engine)}) !== null", timeout=30)
+            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.wait("document.querySelector('.di-provider [type=button]') !== null", timeout=30)
+            provider = json.dumps('.di-provider[aria-label="engine"]')
+            page.evaluate(
+                f"[...document.querySelector({provider}).querySelectorAll('button')]"
+                ".find(b => b.textContent.trim() === 'jobs').click()"
+            )
+            page.wait("document.querySelector('#selection-details').innerText.includes('submit')")
+            page.evaluate(
+                "[...document.querySelectorAll('#selection-details button')]"
+                ".find(b => b.textContent.startsWith('Back to interfaces in')).click()"
+            )
+            page.wait(f"document.querySelector({provider}) !== null")
             page.evaluate(f"document.querySelector({json.dumps(engine)}).click()")
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             page.wait(
@@ -58,30 +71,31 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             assert "token: JobToken" in text and "JobResult" in text
             page.evaluate(
                 "[...document.querySelectorAll('#selection-details button')]"
-                ".find(b => b.textContent.trim() === 'Back to Inspector').click()"
+                ".find(b => b.textContent.trim() === 'Back to map').click()"
             )
             page.wait(
                 "!document.querySelector('#selection-details').innerText"
-                ".includes('Declarations from the evaluated contract')",
+                ".includes('Evaluated contract · declared interfaces')",
                 timeout=10,
             )
             # Selecting even the same card must return to the normal Inspector.
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             page.wait(
                 "document.querySelector('#selection-details').innerText"
-                ".includes('Declarations from the evaluated contract')",
+                ".includes('Evaluated contract · declared interfaces')",
                 timeout=10,
             )
+            page.facet("structure")
             page.evaluate(f"document.querySelector({json.dumps(engine)}).click()")
             page.wait(
                 "document.getElementById('explore-declared-interfaces')"
                 ".getAttribute('aria-pressed') === 'false'",
                 timeout=10,
             )
-            assert "Declarations from the evaluated contract" not in page.evaluate(
+            assert "Evaluated contract · declared interfaces" not in page.evaluate(
                 "document.querySelector('#selection-details').innerText"
             )
-            page.evaluate("document.querySelector('[data-facet=declared]').click()")
+            page.facet("declared")
             page.wait("document.querySelector('.ak-wb .react-flow__edge') !== null", timeout=10)
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             page.wait(
@@ -89,6 +103,7 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
                 ".getAttribute('aria-pressed') === 'true'",
                 timeout=10,
             )
+            page.facet("declared")
             page.evaluate(
                 "document.querySelector('.ak-wb .react-flow__edge')"
                 ".dispatchEvent(new MouseEvent('click', {bubbles:true}))"

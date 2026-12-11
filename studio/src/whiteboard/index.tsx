@@ -19,10 +19,12 @@ const views: { id: View; text: string }[] = [
 export function Whiteboard(props: WhiteboardProps) {
   const { response, artifact } = props;
   const [view, setView] = useState<View>("map");
+  const [contentsList, setContentsList] = useState(false);
   const { scope_counts: counts, declared_uml: uml } = response;
   const { outside, publisherNotDrawn } = relationSummary(counts);
   const active = uml ? view : "map";
   const structure = props.facet === "structure";
+  const componentList = structure && response.items.length > 0 && response.items.every(item => item.kind === "component" || item.kind === "part");
   const truncated = !response.scope_complete || response.scope_truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
   const format = (count: number) => count.toLocaleString();
@@ -33,6 +35,10 @@ export function Whiteboard(props: WhiteboardProps) {
       <span>Declared UML · whole contract</span>
     </nav>}
     {active === "map" || !uml ? <>
+      {componentList && <div className="ak-scope-views" role="group" aria-label="Structure presentation">
+        <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>Diagram</button>
+        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>List ({response.items.length})</button>
+      </div>}
       {structure ? <details className="ak-structure-details">
         <summary>Scope details{truncated && <span>Incomplete scope</span>}</summary>
         <dl>
@@ -45,7 +51,7 @@ export function Whiteboard(props: WhiteboardProps) {
           <dt>Untargeted sites</dt><dd>{format(counts.untargeted.underlying)}</dd>
           <dt>Relations not drawn across all facets</dt><dd>{format(publisherNotDrawn)}</dd>
         </dl>
-      </details> : <header className="ak-wb-summary">
+      </details> : <details className="ak-structure-details"><summary>Map details</summary><div className="ak-wb-summary">
         {artifact === "target" && !uml && <span>UML not declared</span>}
         <RelationLegend />
         <details className="ak-wb-outside">
@@ -66,8 +72,8 @@ export function Whiteboard(props: WhiteboardProps) {
         </span>
         {(!response.scope_complete || response.coverage?.complete === false || response.coverage?.truncated === true) &&
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
-      </header>}
-      {structure && isInventory(response) ? <StructureInventory {...props} />
+      </div></details>}
+      {structure && (isInventory(response) || (componentList && contentsList)) ? <StructureInventory {...props} />
         : <MapDiagram {...props} observed={observed}
           hasScan={artifact !== "target"} />}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}

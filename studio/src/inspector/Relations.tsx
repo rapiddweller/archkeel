@@ -5,10 +5,10 @@ import { Relation } from "./Edge.js";
 import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
 type Kind = "requires" | "import" | "call" | "interface";
-export function Relations({ item, kind, direction, title, onOpenRelated, coverage, artifact, projected }: {
+export function Relations({ item, kind, direction, title, onOpenRelated, coverage, artifact, projected, snapshot }: {
   item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
   onOpenRelated(id: string, name: string): void; coverage?: StudioCoverage | null; artifact: ArtifactKind;
-  projected?: StudioEdge[];
+  projected?: StudioEdge[]; snapshot: string;
 }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
   useEffect(() => {
     if (!request) return;
     let active = true;
-    fetchRelations({ element: item.id, kind: kind === "import" ? undefined : kind, direction, limit: PAGE_SIZE, cursor: request.cursor }).then(page => {
+    fetchRelations({ element: item.id, kind: kind === "import" ? undefined : kind, direction, limit: PAGE_SIZE, cursor: request.cursor }, snapshot).then(page => {
       if (!active) return;
       const selected = page.items.filter(matches);
       setEdges(previous => request.cursor ? [...previous, ...selected] : selected);
@@ -97,7 +97,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
       </div>
     )}
     {loading && <p>Loading…</p>}
-    {groupConnections(listed).map(group => <ConnectionGroup key={group.id}
+    {groupConnections(listed).map(group => <ConnectionGroup key={group.id} snapshot={snapshot}
       title={`${direction === "in" ? "Incoming" : "Outgoing"} ${group.label} × ${group.count.toLocaleString()} · ${group.resolution}`}
       origin={group.origin} partial={cursor !== null}
       edges={group.relations} relatedItem={relatedItem} />)}
@@ -115,19 +115,19 @@ function CallSites({ edge, missing }: { edge: StudioEdge; missing: string }) {
     : <div className="inspector-muted">{missing}</div>;
 }
 
-function ConnectionGroup({ title, origin, partial, edges, relatedItem }: {
-  title: string; origin?: string; partial: boolean; edges: StudioEdge[]; relatedItem(edge: StudioEdge): ReactNode;
+function ConnectionGroup({ title, origin, partial, edges, relatedItem, snapshot }: {
+  title: string; origin?: string; partial: boolean; snapshot: string; edges: StudioEdge[]; relatedItem(edge: StudioEdge): ReactNode;
 }) {
   const [opened, setOpened] = useState(false);
   return <details className="inspector-connections" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
     <summary>{title}{origin && <span className="inspector-muted"> · {origin}</span>}{partial && " · loaded"}</summary>
     {opened && edges.map(edge => edge.aggregate_id
-      ? <Aggregate key={edge.id} id={edge.aggregate_id} relatedItem={relatedItem} />
-      : <Relation key={edge.id} edge={edge}>{relatedItem(edge)}</Relation>)}
+      ? <Aggregate snapshot={snapshot} key={edge.id} id={edge.aggregate_id} relatedItem={relatedItem} />
+      : <Relation key={edge.id} edge={edge} snapshot={snapshot}>{relatedItem(edge)}</Relation>)}
   </details>;
 }
 
-export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: StudioEdge): ReactNode }) {
+export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot: string; relatedItem?(edge: StudioEdge): ReactNode }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [error, setError] = useState(false);
@@ -135,7 +135,7 @@ export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: 
   const [pending, setPending] = useState(true);
   useEffect(() => {
     let active = true;
-    void fetchAggregate(id, PAGE_SIZE, request.cursor).then(page => {
+    void fetchAggregate(id, PAGE_SIZE, request.cursor, snapshot).then(page => {
       if (!active) return;
       setEdges(previous => request.cursor ? [...previous, ...page.items] : page.items);
       setCursor(page.next_cursor);
@@ -146,14 +146,14 @@ export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: 
       setPending(false);
     });
     return () => { active = false; };
-  }, [id, request]);
+  }, [id, request, snapshot]);
   function load(next?: string) {
     setError(false);
     setPending(true);
     setRequest({ cursor: next });
   }
   return <>
-    {edges.map(edge => <Relation key={edge.id} edge={edge}>{relatedItem?.(edge)}</Relation>)}
+    {edges.map(edge => <Relation key={edge.id} edge={edge} snapshot={snapshot}>{relatedItem?.(edge)}</Relation>)}
     {pending && <p role="status">Loading relations…</p>}
     {error && <p role="alert">Could not load relations. <button onClick={() => load(request.cursor)}>Retry</button></p>}
     {cursor && !pending && !error && <button onClick={() => load(cursor)}>Show more relations</button>}

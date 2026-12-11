@@ -249,6 +249,35 @@ class Browser:
             features=[{"name": "prefers-color-scheme", "value": scheme}],
         )
 
+    def facet(self, value: str) -> None:
+        if value == "structure":
+            self.evaluate("document.querySelector('[data-facet=structure]').click()")
+            return
+        self.evaluate("document.getElementById('explore-dependencies').click()")
+        self.wait("document.querySelector('#map-facets select') !== null")
+        self.select_control("#map-facets select", value)
+
+    def inspect_line(self) -> None:
+        panel = "document.querySelector('[aria-label=\"Published relationship\"]')"
+        self.wait(f"{panel} !== null", timeout=10)
+        self.evaluate(
+            f"(() => {{const panel = {panel}; "
+            "const all = [...panel.querySelectorAll('button')]"
+            ".find(b => b.textContent.trim() === 'Inspect all records'); "
+            "(all ?? panel.querySelector('[data-relation-id]')).click();})()"
+        )
+
+    def show_line_counts(self) -> None:
+        self.wait("document.querySelector('.ak-relation-counts') !== null", timeout=10)
+        self.evaluate("document.querySelector('.ak-relation-counts').open = true")
+
+    def select_control(self, selector: str, value: str) -> None:
+        self.evaluate(
+            f"(() => {{const el = document.querySelector({json.dumps(selector)}); "
+            f"if (!el.disabled) {{el.value = {json.dumps(value)}; "
+            "el.dispatchEvent(new Event('change', {bubbles: true}));}})()"
+        )
+
     def press(self, key: str, *, code: str | None = None, modifiers: int = 0) -> None:
         """Press one key on the focused element (modifiers: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift)."""
         codes = {"Enter": 13, "Escape": 27, "ArrowUp": 38, "ArrowDown": 40, " ": 32}

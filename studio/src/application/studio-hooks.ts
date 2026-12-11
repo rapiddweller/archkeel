@@ -59,6 +59,8 @@ export function useVerificationDrawerFocus(input: {
   const openVerification = useCallback((verdict: VerdictWord | "") => {
     if (!verificationOpen && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
       previousFocusRef.current = document.activeElement;
+      const details = document.activeElement.closest<HTMLDetailsElement>(".studio-measurements");
+      if (details) details.open = false;
     }
     setVerificationVerdict(verdict);
     setVerificationOpen(true);
@@ -82,6 +84,8 @@ export function useVerificationDrawerFocus(input: {
       const targetEl = previousFocusRef.current;
       previousFocusRef.current = null;
       if (targetEl?.isConnected) {
+        const details = targetEl.closest<HTMLDetailsElement>(".studio-measurements");
+        if (details) details.open = true;
         targetEl.focus();
         requestAnimationFrame(() => {
           if (targetEl.isConnected && document.activeElement !== targetEl) targetEl.focus();

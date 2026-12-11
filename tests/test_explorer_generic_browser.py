@@ -97,7 +97,7 @@ def measure(tmp_path: Path, name: str, facet: str | None = None) -> dict:
         open_studio(page, url)
         open_scope(page, "part:main", "main")
         if facet:
-            page.evaluate(f"document.querySelector('[data-facet=\"{facet}\"]').click()")
+            page.facet(facet)
         return measure_diagram(page, "part:main")
 
 
@@ -151,6 +151,8 @@ def test_outside_scope_opens_with_a_mouse(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")
+        page.facet("declared")
+        page.evaluate("document.querySelector('.ak-structure-details').open = true")
         point = page.evaluate("""(() => {
           const r = document.querySelector('.ak-wb-outside summary').getBoundingClientRect();
           return {x: r.x + r.width / 2, y: r.y + r.height / 2};
@@ -172,7 +174,7 @@ def test_interface_route_clears_cards_and_port_badges(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, data)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        page.evaluate("document.querySelector('[data-facet=interfaces]').click()")
+        page.facet("interfaces")
         page.wait("document.querySelector('.react-flow__edge-path') !== null")
         result = measure_diagram(page, "system")
         [edge] = result["edges"]
@@ -197,12 +199,13 @@ def test_collapsed_layer_bundle_keeps_every_published_relation(tmp_path: Path) -
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")
-        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        page.facet("declared")
         edge = "document.querySelector('.react-flow__edge')"
         page.wait(edge + " !== null", timeout=5)
         assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 1
         assert "21" in page.evaluate(edge + ".textContent")
         page.evaluate(edge + ".dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+        page.inspect_line()
         heading = "document.querySelector('#selection-details h2')?.textContent"
         page.wait(f"{heading} === 'Cedar → Hazel'", timeout=5)
         details = "document.getElementById('selection-details').innerText"
@@ -226,7 +229,7 @@ def test_opposite_layer_bundles_have_separate_paths_and_selections(tmp_path: Pat
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")
-        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        page.facet("declared")
         edges = "document.querySelectorAll('.react-flow__edge')"
         page.wait(edges + ".length === 2", timeout=5)
         points = page.evaluate(f"""[...{edges}].map(edge => {{
@@ -243,6 +246,7 @@ def test_opposite_layer_bundles_have_separate_paths_and_selections(tmp_path: Pat
             edge = f"{edges}[{index}]"
             page.evaluate(f"{edge}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
             page.wait(f"{edge}.classList.contains('ak-wb-edge-focused')", timeout=5)
+            page.inspect_line()
             page.wait(f"{details}.includes('hazel-1') && {details}.includes('cedar-1')", timeout=5)
             text = page.evaluate(details)
             direction = page.evaluate(heading)

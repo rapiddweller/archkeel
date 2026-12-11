@@ -190,3 +190,15 @@ test("isVerificationPage accepts the published gap split and rejects inconsisten
   assert.equal(isVerificationPage(page("current", { ...withSplit, gaps_count: 6 })), false);
   assert.equal(isVerificationPage(page("current", verification)), true);
 });
+
+
+test("gap source references align with their published locations, including unlinked places", () => {
+  const accepts = (fields: Record<string, unknown>) => isVerificationPage(page("current", {
+    ...verification, gaps: [{ ...verification.gaps[0], ...fields }],
+  }));
+  const places = [{ path: "item.rs", line: 12 }, { path: "item.rs", line: 14 }];
+  assert.ok(accepts({}));
+  assert.ok(accepts({ locations: places, source_references: [null, "ref"] }));
+  assert.ok(!accepts({ locations: places, source_references: ["ref"] }));
+  assert.ok(!accepts({ source_references: ["ref"] }));
+});

@@ -167,8 +167,10 @@ export function useExploreInterfaceScope(input: {
     if (!provider || provider.kind !== "component") return null;
     const contracts = contractsFromSnapshot(snapshot);
     if (!contracts.get(provider.id)?.node) return null;
-    const relations = relationsFromContracts([provider], contractTree.items, contracts);
-    const base = scopeFromPublished("interface", provider, [provider], contractTree.items, relations, contracts).scope;
+    const members = (contractTree.children.get(provider.id) ?? []).filter(item => item.kind === "component");
+    const subjects = [provider, ...members];
+    const relations = relationsFromContracts(subjects, contractTree.items, contracts);
+    const base = scopeFromPublished(members.length ? "components" : "interface", provider, members, contractTree.items, relations, contracts).scope;
     return { ...base, interfaces: interfacesForScope(base) };
   }, [verified, snapshot, tree, owner, live, evaluated, issues]);
 }

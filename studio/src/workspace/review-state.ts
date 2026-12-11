@@ -3,7 +3,7 @@ import { fetchReview, type ReviewQueryArgs } from "../api/studio-api.js";
 import type { ContractNodeView } from "../design-model/contracts.js";
 import type { ReviewResponse } from "../model/review-model.js";
 import type { StudioItem } from "../model/studio-model.js";
-import type { NeighborFocus, RelationshipContext, ReviewState } from "./contracts.js";
+import type { InterfaceAccessScope, NeighborFocus, RelationshipContext, ReviewState } from "./contracts.js";
 import { componentKeyOf } from "./relationship-context.js";
 
 function buildReviewArgs(input: {
@@ -35,6 +35,7 @@ function buildReviewArgs(input: {
 
 export function useReviewState(input: {
   active: boolean;
+  interfaceAccess?: InterfaceAccessScope | null;
   snapshotId: string | null;
   artifactVersion: number;
   contractRevision: string | null;
@@ -46,11 +47,13 @@ export function useReviewState(input: {
 }): ReviewState {
   const {
     active, snapshotId, artifactVersion, contractRevision, relationshipContext, selection, scope, neighborFocus,
-    contracts,
+    contracts, interfaceAccess,
   } = input;
   const baseArgs = useMemo(
-    () => buildReviewArgs({ relationshipContext, selection, scope, neighborFocus, contracts }),
-    [relationshipContext, selection, scope, neighborFocus, contracts],
+    () => interfaceAccess ? {
+      provider: interfaceAccess.provider, ...(interfaceAccess.consumer ? { consumer: interfaceAccess.consumer } : {}), limit: 50,
+    } : buildReviewArgs({ relationshipContext, selection, scope, neighborFocus, contracts }),
+    [interfaceAccess, relationshipContext, selection, scope, neighborFocus, contracts],
   );
   const queryKey = baseArgs
     ? JSON.stringify([snapshotId ?? "", artifactVersion, contractRevision ?? "", baseArgs])
@@ -102,6 +105,11 @@ export function useReviewState(input: {
         if (epoch !== epochRef.current) return;
         setState(prev => {
           if (prev.key !== queryKey || !prev.data) return prev;
+          if (reply.snapshot !== prev.data.snapshot || reply.evaluated_contract_revision !== prev.data.evaluated_contract_revision ||
+              reply.provider !== prev.data.provider || reply.consumer !== prev.data.consumer ||
+              reply.component !== prev.data.component || reply.direction !== prev.data.direction) {
+            return { key: queryKey, status: "error", data: null, error: "The review pages describe different scopes or snapshots." };
+          }
           const seen = new Set(prev.data.observed_accesses.map(item => item.relation_id));
           const mergedAccesses = [
             ...prev.data.observed_accesses,

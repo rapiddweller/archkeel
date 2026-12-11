@@ -1,3 +1,4 @@
+import { LanguageMarks } from "./LanguageMarks.js";
 import { createContext, useContext, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
@@ -56,18 +57,22 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
   const onKeyDown = useItemKeys(item);
   const details = cardDetails(item, observed);
   const name = itemName(item);
-  const expandable = !outside && (item.collapsed === true || item.kind === "directory" || item.kind === "file_group");
+  const component = !outside && item.kind === "component";
+  const expandable = !outside && (component && item.has_children === true || item.collapsed === true || item.kind === "directory" || item.kind === "file_group");
   const compartmentTitle = item.kind === "component"
     ? (observed
       ? "Observed public symbols read from source (not a declared contract API)"
       : "Declared public bindings (operations and types in the contract); open Inspector for observed pub")
     : undefined;
-  return <div className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
+  return <div data-component-card={component || undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     <CardHandles vertical={vertical} />
     <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.kind}`}
       aria-pressed={selected} title={name} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className="ak-wb-name">{label ?? name}</strong>
+      {(component || item.kind === "module") && <LanguageMarks item={item} />}
+      {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
+        title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}
       {details.length > 0 && <span title={compartmentTitle}
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}
@@ -80,7 +85,7 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
         actions?.onOpen(item);
       }}
       onDoubleClick={event => event.stopPropagation()}>
-      Open
+      {component ? <span aria-hidden="true">↗</span> : "Open"}
     </button>}
     {internal && <InternalRelations bundles={internal} />}
   </div>;

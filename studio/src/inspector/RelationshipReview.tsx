@@ -1,7 +1,7 @@
 import type {
   ReviewLocation, ReviewObservedAccess, ReviewResponse,
 } from "../model/review-model.js";
-import type { ReviewState } from "../workspace/contracts.js";
+import type { InterfaceAccessScope, ReviewState } from "../workspace/contracts.js";
 import { Source } from "./Source.js";
 
 function shortRev(value: string | null): string {
@@ -14,20 +14,21 @@ function formatCount(value: number | null | undefined): string {
 }
 
 function LocationButtons({
-  locations, prefix, references,
-}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[] }) {
+  locations, prefix, references, snapshot,
+}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[]; snapshot: string }) {
   if (locations.length === 0) return <span className="inspector-muted">Site location not published.</span>;
   return <ul className="inspector-review-locations">
     {locations.map((loc, idx) => (
       <li key={`${prefix}:${loc.path}:${loc.line}:${idx}`}>
-        <Source reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />
+        <Source snapshot={snapshot} reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />
       </li>
     ))}
   </ul>;
 }
 
-function AccessItem({ site }: { site: ReviewObservedAccess }) {
+function AccessItem({ site, snapshot, withComponents }: { site: ReviewObservedAccess; snapshot: string; withComponents?: boolean }) {
   return <li className="inspector-review-item" data-condition={site.condition}>
+    {withComponents && <strong>{site.source_component ?? site.source_module ?? "Unknown source"} → {site.target_component ?? site.target_module ?? "Unknown target"}</strong>}
     <div className="inspector-review-row-head">
       <span className="inspector-condition-badge" data-condition={site.condition}>{site.condition}</span>
       <code className="inspector-id">{site.binding || site.symbol || site.relation_id}</code>
@@ -51,8 +52,28 @@ function AccessItem({ site }: { site: ReviewObservedAccess }) {
         {site.gap_ids?.length ? ` · Gaps: ${site.gap_ids.join(", ")}` : ""}
       </div>
     ) : null}
-    <LocationButtons locations={site.locations} prefix={site.relation_id} />
+    <LocationButtons locations={site.locations} prefix={site.relation_id} snapshot={snapshot} />
   </li>;
+}
+
+export function InterfaceAccesses({ scope, review }: { scope: InterfaceAccessScope; review: ReviewState }) {
+  const { data } = review;
+  const bound = data && data.snapshot === scope.snapshot && data.evaluated_contract_revision === scope.revision &&
+    data.provider === scope.provider && data.consumer === (scope.consumer ?? "");
+  return <section className="di-access" aria-label="Observed provider accesses">
+    <h2>{scope.consumer ? `${scope.consumer} → ${scope.provider}` : `Accesses to ${scope.provider}`}</h2>
+    <p>Evidence scope: provider accesses. Caller attribution to this interface operation: UNKNOWN.</p>
+    {review.status === "loading" || review.status === "idle" ? <p role="status">Loading observed accesses…</p>
+      : !bound ? <p role="status">Observed accesses: UNKNOWN. <button onClick={review.retry}>Retry</button></p>
+      : <>
+        <p>{data.observed_accesses.length} loaded of {formatCount(data.counts.underlying_sites)} underlying sites
+          {" · "}{formatCount(data.counts.unresolved_sites)} unresolved</p>
+        <ul className="inspector-review-list">{data.observed_accesses.map(site =>
+          <AccessItem key={site.relation_id} site={site} snapshot={scope.snapshot} withComponents />)}</ul>
+        {data.truncated && data.next_cursor && <button type="button" onClick={review.loadMore}>Load more observed sites</button>}
+        {!data.observed_accesses.length && <p>No observed accesses are published on this page.</p>}
+      </>}
+  </section>;
 }
 
 export function BoundarySummary({ data }: { data: ReviewResponse }) {
@@ -201,7 +222,7 @@ export function RelationshipReview({
                 <li key={`cand:${site.relation_id}`} className="inspector-review-item">
                   <code>{site.binding || site.symbol || site.relation_id}</code>{" "}
                   <span className="inspector-condition-badge" data-condition={site.condition}>{site.condition}</span>
-                  <LocationButtons locations={site.locations} prefix={`cand-${site.relation_id}`} />
+                  <LocationButtons snapshot={data.snapshot} locations={site.locations} prefix={`cand-${site.relation_id}`} />
                 </li>
               ))}
             </ul>
@@ -220,7 +241,7 @@ export function RelationshipReview({
           <p className="inspector-muted">No observed access sites in this scope.</p>
         ) : (
           <ul className="inspector-review-list">
-            {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} />)}
+            {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} snapshot={data.snapshot} />)}
           </ul>
         )}
         {data.truncated && data.next_cursor ? (
@@ -247,7 +268,7 @@ export function RelationshipReview({
           <p className="inspector-muted">0 unresolved sites in scope.</p>
         ) : (
           <ul className="inspector-review-list">
-            {data.unresolved_sites.map(site => <AccessItem key={`unres:${site.relation_id}`} site={site} />)}
+            {data.unresolved_sites.map(site => <AccessItem key={`unres:${site.relation_id}`} site={site} snapshot={data.snapshot} />)}
           </ul>
         )}
       </details>
@@ -272,7 +293,7 @@ export function RelationshipReview({
                 {finding.contract_declaration ? (
                   <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>
                 ) : null}
-                <LocationButtons locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
+                <LocationButtons snapshot={data.snapshot} locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
               </li>
             ))}
           </ul>

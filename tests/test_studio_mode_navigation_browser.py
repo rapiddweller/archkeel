@@ -190,6 +190,8 @@ def _verify_edge_activation(page: Browser, stage: str, edge_sel: str, active_sel
             f"(() => {{ document.querySelector({pane}).click(); "
             f"const edge = document.querySelector({target}); {event_js} }})()"
         )
+        if stage == ".ak-wb":
+            page.inspect_line()
         page.wait(active_sel, timeout=10)
 
 
@@ -228,7 +230,7 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
             page.wait(f"document.querySelector({json.dumps(native_card)}) !== null", timeout=15)
 
             # P0-4 on Explore map SVG edges: keyboard Enter / Space and MouseEvent click.
-            page.evaluate("document.querySelector('#map-facets [data-facet=\"imports\"]').click()")
+            page.facet("imports")
             _wait_edges(page)
             _verify_edge_activation(
                 page,
@@ -296,14 +298,14 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
                 "document.querySelector('#scope-breadcrumbs')?.textContent.includes('shell')",
                 timeout=20,
             )
-            page.evaluate("document.querySelector('[data-facet=\"declared\"]').click()")
+            page.facet("declared")
             page.wait(
                 "document.querySelector('.ak-wb-page-count')?.textContent"
                 ".includes('grants cross this boundary')",
                 timeout=10,
             )
             assert page.evaluate("Boolean(document.querySelector('.ak-wb-facet-link'))")
-            page.evaluate("document.querySelector('[data-facet=\"interfaces\"]').click()")
+            page.facet("interfaces")
             page.wait(
                 "document.querySelector('.ak-wb-page-count')?.textContent"
                 ".includes('inter-part view')",
@@ -316,7 +318,7 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
                 "document.querySelector('#scope-breadcrumbs')?.textContent.includes('util')",
                 timeout=15,
             )
-            page.evaluate("document.querySelector('[data-facet=\"calls\"]').click()")
+            page.facet("calls")
             page.wait(
                 "document.querySelector('.ak-wb-page-count')?.textContent"
                 ".includes('no local edges')",

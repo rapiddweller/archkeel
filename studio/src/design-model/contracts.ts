@@ -226,6 +226,7 @@ export interface DesignInspectorProps {
   onSelect(id: string): void;
   onSelectInterface?(id: string | null): void;
   operationEvidence?(provider: string, interfaceName: string, operation: string): ReactNode;
+  onShowAccess?(provider: string, consumer: string | null): void;
 }
 
 // The Contract JSON tab shows the parsed node of the selected component, read-only.

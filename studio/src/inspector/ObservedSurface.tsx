@@ -50,7 +50,7 @@ function SurfaceSection({ item, artifact, response, onSelect, onLink }: SurfaceP
     }
     save({ status: "loading" });
     try {
-      const reply = await fetchChildren(id, PAGE_SIZE);
+      const reply = await fetchChildren(id, PAGE_SIZE, undefined, response.snapshot);
       if (reply.items.some(item => item.parent !== id)) throw new Error("The reply contains a different parent.");
       save({ status: "loaded", page: reply });
     } catch {

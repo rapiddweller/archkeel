@@ -64,15 +64,14 @@ export function isWithin(entries: ReadonlyMap<string, StudioItem>, groups: Reado
 
 export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[],
   internal: ReadonlyMap<string, readonly EdgeBundle[]>, mode: NeighborFocus, focusId: string | null) {
-  if (mode === "all") return { page, lines, internal };
-  const outside = new Set(page.stubs.map(item => item.id));
+  if (mode === "all" || !focusId) return { page, lines, internal };
   const entries = pageItems(page);
   const groups = new Set(page.groups.map(group => group.id));
-  function matches({ source, target }: EdgeBundle) {
-    const inbound = focusId ? isWithin(entries, groups, target.id, focusId) : outside.has(source.id);
-    const outbound = focusId ? isWithin(entries, groups, source.id, focusId) : outside.has(target.id);
+  const matches = ({ source, target }: EdgeBundle) => {
+    const inbound = isWithin(entries, groups, target.id, focusId);
+    const outbound = isWithin(entries, groups, source.id, focusId);
     return (mode !== "out" && inbound) || (mode !== "in" && outbound);
-  }
+  };
   const matching = lines.filter(matches);
   const matchedInternal = new Map<string, readonly EdgeBundle[]>();
   for (const [id, bundles] of internal) {
@@ -81,7 +80,7 @@ export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[
   }
   const keep = new Set(matching.flatMap(({ source, target }) => [source.id, target.id]));
   for (const id of matchedInternal.keys()) keep.add(id);
-  if (focusId) keep.add(focusId);
+  keep.add(focusId);
   for (const id of [...keep]) {
     const seen = new Set<string>();
     let item = entries.get(id);
@@ -104,7 +103,7 @@ export function packMap({ groups, items }: MapPage, relationCount: number) {
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
-  collapsed: ReadonlySet<string> = new Set()): { graph: ElkNode; vertical: boolean } {
+  collapsed: ReadonlySet<string> = new Set(), narrow = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
@@ -173,6 +172,9 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
           },
         };
       }
+      if (item.kind === "component" && !outside.has(item.id)) {
+        return { id: item.id, width: 232, height: item.responsibilities?.length ? 112 : 76, layoutOptions: partition };
+      }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
       if (packed && !wide) return { id: item.id, width: 158, height: 58 };
@@ -199,7 +201,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.layered.spacing.nodeNodeBetweenLayers": String(interfaceGap),
       ...dense,
-    } : packed ? { ...packing, "elk.spacing.nodeNode": String(packedGap), "elk.aspectRatio": "2.25" } : packing,
+    } : packed ? { ...packing, "elk.spacing.nodeNode": String(packedGap), "elk.aspectRatio": "2.25" } : narrow ? { ...packing, "elk.aspectRatio": "0.6" } : packing,
     children: branch(page.parent),
     edges: routed.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
   };

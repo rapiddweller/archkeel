@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
+import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
 import { fetchSearch } from "../api/studio-api.js";
 import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import {
@@ -13,7 +13,7 @@ export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey
 export { useExploreInterfaceScope } from "./design-data.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
-import { loadMapScope } from "./map-scope.js";
+import { loadMapScope, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
   relationshipContextFromBundle, relationshipContextFromEdge,
@@ -35,6 +35,7 @@ export function useWorkspace(
   artifactVersion = 0,
   onPersistLayout?: (positions: CardPositions, reset?: boolean) => void,
   contractFailed = false,
+  interfaceAccess: InterfaceAccessScope | null = null,
 ): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
@@ -47,8 +48,7 @@ export function useWorkspace(
     const savedView = persisted.view;
     return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
   });
-  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? null);
-  const [neighborFocus, setNeighborFocus] = useState<NeighborFocus>(() => persisted.neighborFocus ?? "all");
+  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? "structure");
   const [mode, setMode] = useState(() => {
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
@@ -191,10 +191,10 @@ export function useWorkspace(
     const { id, from, text } = reveal;
     async function find(): Promise<StudioItem | undefined> {
       if (text === undefined) {
-        return (await fetchSearch({ id, limit: 1 })).items.find(row => row.id === id && !row.stub);
+        return (await fetchSearch({ id, limit: 1 }, snapshotId)).items.find(row => row.id === id && !row.stub);
       }
       const known = [...(response?.items ?? []), ...(response?.groups ?? []), ...(response?.stubs ?? []), ...(response?.scope_chain ?? [])];
-      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit })).items.find(entry => entry.id === id);
+      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit }, snapshotId)).items.find(entry => entry.id === id);
     }
     async function run() {
       let found: StudioItem | undefined;
@@ -209,8 +209,9 @@ export function useWorkspace(
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
   const activeFacet = response ? visibleFacet(response, kind, chosenFacet) : "structure";
+  const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", response, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
-    active, snapshotId, artifactVersion, contractRevision: revision ?? null,
+    active, snapshotId, artifactVersion, contractRevision: revision ?? null, interfaceAccess,
     relationshipContext, selection, scope, neighborFocus, contracts: design.scope?.contracts,
   });
 
@@ -311,7 +312,7 @@ export function useWorkspace(
 
   return {
     artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response, status, error,
-    selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, review, entity, design, positions,
+    selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
@@ -346,7 +347,7 @@ export function useWorkspace(
       const owner = item.parent;
       setState(startLookup);
       // The reply applies only while the person has chosen and opened nothing else since.
-      void fetchSearch({ id: owner, limit: 1 }).then(
+      void fetchSearch({ id: owner, limit: 1 }, snapshotId).then(
         page => setState(state => finishLookup(
           state, asked, page.items.find(row => row.id === owner && !row.stub), item)),
         () => setState(state => finishLookup(state, asked, undefined, item)),

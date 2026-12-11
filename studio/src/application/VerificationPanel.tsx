@@ -62,6 +62,7 @@ export function VerificationPanel({
   const [lookup, setLookup] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   const [sourceFinding, setSourceFinding] = useState<VerificationFinding | null>(null);
+  const [openGap, setOpenGap] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const resizeStart = useRef<{ pointerId: number; y: number; height: number } | null>(null);
 
@@ -87,7 +88,7 @@ export function VerificationPanel({
 
   function go(id: string, scope: boolean) {
     setLookup(null);
-    void fetchSearch({ id, limit: 1 }).then(page => {
+    void fetchSearch({ id, limit: 1 }, head?.snapshot).then(page => {
       const [item] = page.items;
       if (!item) setLookup(`${id} is not in this snapshot.`);
       else if (scope && canOpenScope(item)) onOpen(item);
@@ -239,8 +240,8 @@ export function VerificationPanel({
         </div>
         {lookup ? <p role="alert">{lookup}</p> : null}
         {shown("findings") && verification.findings_count > 0 ? (
-          <GroupedFindings open={open} available={available}
-            snapshot={head ? verification.revision.contract_revision ?? verification.scope : null}
+          <GroupedFindings key={JSON.stringify([head?.snapshot, rule, component])} open={open} available={available}
+            snapshot={head?.snapshot ?? null}
             rule={rule} component={component}
             onActivateFinding={input => onActivateRelationship?.(input)} />
         ) : null}
@@ -317,7 +318,7 @@ export function VerificationPanel({
                 : <span>Source {row.source}</span>}
               {row.locations.length
                 ? row.locations.map((place, index) => (
-                  <Source key={`${place.path}:${place.line}:${row.source_references?.[index] ?? ""}:${index}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
+                  <Source snapshot={head?.snapshot} key={`${head?.snapshot}:${place.path}:${place.line}:${row.source_references?.[index] ?? ""}:${index}`} reference={row.source_references?.[index]} path={place.path} line={place.line}
                     label={`${place.path}:${place.line}`} autoOpen={sourceFinding === row && index === 0} />
                 ))
                 : <small> site not published</small>}
@@ -327,8 +328,25 @@ export function VerificationPanel({
         <section aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>
           <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule).map(row =>
-            <li key={row.id}>{row.rule ? `${row.rule}: ` : ""}{row.reason}{row.action ? ` · Action: ${row.action}` : ""}
-              {row.rule && head?.rationales[row.rule] ? ` · Rationale: ${head.rationales[row.rule]}` : ""}</li>)}</ul>
+            <li key={row.id} data-gap-id={row.id}>
+              <details open={openGap === row.id} onToggle={event => {
+                if (event.currentTarget.open) {
+                  setOpenGap(row.id);
+                  setPanelHeight(height => Math.max(height ?? 0, clampHeight(window.innerHeight * 0.45)));
+                } else setOpenGap(current => current === row.id ? null : current);
+              }}>
+                <summary>{row.rule ? `${row.rule}: ` : ""}{row.reason}{!!row.locations?.length && <small>
+                  {row.locations.length === 1 ? ` · ${row.locations[0].path}:${row.locations[0].line}` : ` · ${row.locations.length} locations`}
+                </small>}</summary>
+                {row.action && <p>Action: {row.action}</p>}
+                {row.rule && head?.rationales[row.rule] && <p>Rationale: {head.rationales[row.rule]}</p>}
+                {openGap === row.id && (row.locations?.length ? row.locations.map((place, index) =>
+                  <Source key={`${row.id}:${index}`} snapshot={head?.snapshot} reference={row.source_references?.[index]}
+                    path={place.path} line={place.line} label={`${place.path}:${place.line}`}
+                    autoOpen={index === row.source_references?.findIndex(Boolean)} />)
+                  : <p className="inspector-muted">Source location not published.</p>)}
+              </details>
+            </li>)}</ul>
         </section>
         <section aria-label="Undecided rules" hidden={!shown("unknown")}>
           <h3>Undecided rules</h3>

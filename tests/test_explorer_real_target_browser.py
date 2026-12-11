@@ -65,6 +65,7 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
             assert "Verification · snapshot " in text
             assert "PASS" not in text and "FAIL" not in text
             if name == "target-shop":
+                page.facet("declared")
                 assert all(item in text for item in ("cli", "render", "store", "model"))
                 page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=10)
                 edges = page.evaluate(
@@ -90,6 +91,9 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                 assert page.evaluate("document.querySelectorAll('marker .arrow').length > 0")
                 assert page.evaluate(
                     "document.querySelectorAll('marker .arrowclosed').length === 0"
+                )
+                page.evaluate(
+                    "document.querySelector('[data-id=\"component:store\"] button').focus()"
                 )
                 assert "1 public" in page.evaluate(
                     "document.querySelector('[data-id=\"component:store\"]').innerText"
@@ -181,7 +185,7 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                     "})()"
                 )
                 moved = page.evaluate(rel_expr)
-                page.evaluate("document.querySelector('[data-facet=\"structure\"]').click()")
+                page.facet("structure")
                 try:
                     page.wait(
                         f"{rel_expr} === {json.dumps(moved)}",
@@ -197,10 +201,10 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                         f"{before['id']} should keep relative {moved} after the facet change;"
                         f" before the drag it was {before['transform']}; the nodes now are {held}"
                     ) from error
-                page.evaluate("document.querySelector('[data-facet=\"declared\"]').click()")
+                page.facet("declared")
                 page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=5)
             else:
-                assert "planned" in text
+                assert "planned" in text.lower()
             page.screenshot(root / "test-artifacts" / f"react-{name}.png")
     finally:
         if process.poll() is None:
