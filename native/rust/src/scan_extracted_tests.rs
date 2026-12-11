@@ -37,7 +37,7 @@ fn the_count_leaves_out_what_the_scan_leaves_out_of_a_test_build() {
     assert_eq!(expected, 3);
     let (all, read) = counted(text, false);
     assert_eq!(all, read);
-    assert!(all > expected);
+    assert_eq!(all, expected);
 }
 
 #[test]

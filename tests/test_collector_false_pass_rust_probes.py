@@ -56,7 +56,7 @@ def test_a_rust_source_that_hides_a_crate_edge_gives_no_pass(
 # AD-2406 (accepted 2026-12-02): test-only code (`cfg(test)`) is outside the checked scope. The
 # probe `module` above has no `cfg(test)`, so its edge is production code and must not pass. The
 # same edge in test-only code is outside the scope: the rule `REQUIRES` reads PASS, and the frame
-# states the scope. The scan keeps its gap for the shadowing name, so the run is not PASS.
+# states the scope. The only reference to the shadowed name is outside that scope.
 TEST_ONLY = "pub mod base_crate {}\n#[cfg(test)]\nmod tests { fn t() { base_crate::make(); } }\n"
 
 
@@ -72,7 +72,7 @@ def test_a_crate_edge_in_test_only_code_is_outside_the_checked_scope(
         "test-only code (`cfg(test)`) is not part of the checked scope"
         in result["frame"]["premise"]
     )
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "PASS"
 
 
 # 5b-2c: the module `a` of the app crate must not use the module `b`. Each source below uses `b`

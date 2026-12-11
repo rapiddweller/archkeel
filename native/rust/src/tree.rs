@@ -65,8 +65,7 @@ pub(crate) struct Walked {
     pub problems: Vec<Problem>,
     /// The files that no module tree reaches are those of `files` that are not here.
     pub claimed: BTreeSet<String>,
-    /// The test scope of a request that excludes tests: the files that the walk read for their
-    /// `mod x;` declarations and then left out. They are claimed, but they are no modules.
+    /// Files read for `mod x;` declarations but excluded from the checked scope.
     pub tests: BTreeSet<String>,
     /// The module ids that the walk gave out.
     names: BTreeSet<String>,
@@ -76,7 +75,7 @@ pub(crate) struct Walked {
 impl Walked {
     /// Whether the request leaves this file out as test scope.
     pub(crate) fn is_excluded(&self, rel: &str) -> bool {
-        self.exclude_tests && (self.tests.contains(rel) || in_test_directory(rel))
+        self.tests.contains(rel) || (self.exclude_tests && in_test_directory(rel))
     }
 }
 
@@ -88,7 +87,7 @@ struct Pending {
     owner: String,
     /// How many modules lie between this file and the root of its target.
     depth: usize,
-    /// The file is test scope and the request excludes tests.
+    /// The file is outside the checked test scope.
     test: bool,
     /// The module may be removed in some configuration (AD-383).
     gated: bool,
@@ -196,7 +195,8 @@ impl Walked {
                 continue;
             };
             let scanned = self.scanned(&file, &text, krate);
-            file.gated = file.gated || scanned.gated_file;
+            file.test |= scanned.test_only;
+            file.gated |= scanned.gated_file;
             if scanned.gated_file {
                 file.gates = None;
             }
@@ -231,7 +231,7 @@ impl Walked {
         if self.exclude_tests && directory && !scoped {
             self.hidden(rel, &parent.rel);
         }
-        self.exclude_tests && (scoped || directory)
+        scoped || (self.exclude_tests && directory)
     }
 
     /// A production file in a test directory leaves the reply, because the host refuses a reply that
@@ -301,7 +301,7 @@ impl Walked {
         let (rel, path_loaded) = match found {
             Ok(found) => found,
             Err(reason) => {
-                let out_of_scope = self.exclude_tests && (parent.test || child.test);
+                let out_of_scope = parent.test || child.test;
                 if !out_of_scope {
                     let file = parent.rel.clone();
                     self.problems.push(Problem { reason, file });

@@ -64,6 +64,19 @@ fn follows_flat_files_folders_and_inline_modules() {
 }
 
 #[test]
+fn the_production_scope_excludes_a_file_with_inner_cfg_test_and_its_children() {
+    let found = walked(&[
+        ("src/lib.rs", "mod cases;"),
+        ("src/cases.rs", "#![cfg(test)]\nmod nested;"),
+        ("src/cases/nested.rs", ""),
+    ]);
+    assert!(reasons(&found).is_empty());
+    assert_eq!(modules(&found), [("ns.app", "src/lib.rs")]);
+    assert!(found.is_excluded("src/cases.rs"));
+    assert!(found.is_excluded("src/cases/nested.rs"));
+}
+
+#[test]
 fn a_path_attribute_names_the_file_and_the_file_owns_its_directory() {
     let found = walked(&[
             ("src/lib.rs", "#[path = \"parts/one.rs\"]\nmod one;\n#[cfg(test)]\n#[path = \"two_tests.rs\"]\nmod two;"),
@@ -73,13 +86,13 @@ fn a_path_attribute_names_the_file_and_the_file_owns_its_directory() {
         ],
     );
     assert_eq!(reasons(&found), Vec::<&str>::new());
+    assert!(found.is_excluded("src/two_tests.rs"));
     assert_eq!(
         modules(&found),
         [
             ("ns.app", "src/lib.rs"),
             ("ns.app.one", "src/parts/one.rs"),
             ("ns.app.one.nested", "src/parts/nested.rs"),
-            ("ns.app.two", "src/two_tests.rs"),
         ]
     );
 }

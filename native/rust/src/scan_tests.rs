@@ -280,7 +280,7 @@ fn a_crate_name_that_the_file_also_names_is_collected_with_its_references_for_th
     // The four repros of the review: a module, a type, an import of a type and an import of a
     // function, each beside a use of the crate name. The scan collects both; `resolve` decides.
     for text in [
-        "pub mod b { }\n#[cfg(test)] mod tests { fn t() { b::make(); } }",
+        "pub mod b { }\nmod tests { fn t() { b::make(); } }",
         "pub struct b;\nmod m { fn t() { b::make(); } }",
         "use self::inner::b;\nmod m { fn t() { b::make(); } }",
         "use crate::util::b;\nfn t() { b::make(); }",
@@ -400,7 +400,7 @@ fn a_test_item_gives_no_fact_when_the_request_excludes_tests() {
         #[cfg(test)] mod tests { fn t() { let _ = dev::x(); } }\n\
         #[test] fn alone() { let _ = dev::y(); }\n\
         #[cfg(all(test, unix))] fn gated() { let _ = dev::z(); }\n";
-    assert_eq!(paths(text).len(), 5);
+    assert_eq!(paths(text).len(), 2);
     let kept = test_scoped(text);
     let roots: Vec<&str> = kept.references.iter().map(|r| r.root.as_str()).collect();
     assert_eq!(roots, ["kept_crate"]);
@@ -433,11 +433,11 @@ fn a_cfg_test_module_file_below_a_test_item_is_a_test_child() {
             ("prod", false, vec![])
         ]
     );
-    // Without the flag the scan is as before: the child is marked, and its facts stay.
+    // The production cfg applies even when the optional test-source filter is off.
     let plain = scanned(text);
     assert_eq!(
         plain.children.iter().map(|c| c.test).collect::<Vec<_>>(),
-        [true, false, false]
+        [true, true, false]
     );
 }
 

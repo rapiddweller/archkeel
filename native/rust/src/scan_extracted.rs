@@ -52,7 +52,7 @@ struct Nodes {
 impl Nodes {
     /// The scan leaves out an item that only a test build compiles, when it excludes tests.
     fn hidden(&self, attrs: &[syn::Attribute]) -> bool {
-        self.exclude_tests && is_test_attributes(attrs)
+        is_test_attributes(attrs, self.exclude_tests)
     }
 }
 

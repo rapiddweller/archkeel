@@ -298,12 +298,10 @@ def test_a_local_name_equal_to_a_crate_name_is_unknown_never_pass(
     files = {"crates/app/src/lib.rs": source}
     result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
     if index == 0:
-        # AD-2406: the only use of `base_crate` is in test-only code (`cfg(test)`), outside the
-        # checked scope: the rule `REQUIRES` reads PASS and the frame says so. The gap of the
-        # shadowing name keeps the run UNKNOWN.
+        # AD-2406: the only reference to the shadowed name is outside production scope.
         assert statuses(result)["REQUIRES"] == "PASS"
         assert "`cfg(test)`" in result["frame"]["premise"]
-        assert result["status"] == "UNKNOWN"
+        assert result["status"] == "PASS"
     else:
         # Cargo resolves rows 1, 2 and 5–7 only when the external dependency exists.
         expected = "UNKNOWN" if index in (3, 4) else "FAIL"
@@ -313,7 +311,8 @@ def test_a_local_name_equal_to_a_crate_name_is_unknown_never_pass(
                 "compiler facts failed (cargo_check_failed)"
                 in result["frame"]["explained"]["REQUIRES"]
             )
-    assert any("A local name equals a crate name: base_crate" in c for c in claims(result))
+    shadowing = any("A local name equals a crate name: base_crate" in c for c in claims(result))
+    assert shadowing == (index != 0)
 
 
 def test_a_crate_name_that_the_file_does_not_declare_is_an_edge(
