@@ -2,8 +2,8 @@
 
 **Status.** Accepted. Recorded after the changes landed.
 
-**Decision.** In Explore, a breadcrumb selects the child scope that the person
-just left. Relationship review starts with grants collapsed; the person can open
+**Decision.** In Explore, a breadcrumb selects the immediate child of the
+chosen ancestor along the prior scope path. Relationship review starts with grants collapsed; the person can open
 them. Keep a viewport for each map scope and facet, including when the
 verification drawer closes. In a Neighbors mode, lay out the selected item or
 group, its displayed relationships, endpoints and their groups. Keep the focus
