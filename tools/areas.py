@@ -60,6 +60,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     # The verification result: Studio, the shared query and the summary (the check name stays).
     "reports": (
         "test_explorer_verification*.py",
+        "test_verification_finding_source_browser.py",
         "test_cli_verdict_view.py",
         "test_studio_design_ts.py",
     ),
