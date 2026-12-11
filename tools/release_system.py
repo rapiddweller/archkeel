@@ -16,6 +16,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+from archkeel.cli.core_contract import read_tree
 from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
 from archkeel.cli.core_frame import CoreError, Status, read_frame
 from tools.release_inputs import Object, array, loads, obj, require, text
@@ -50,13 +51,14 @@ def verify_wheel(wheel: Path, expected: str) -> None:
     require(hashlib.sha256(wheel.read_bytes()).hexdigest() == expected, "wheel hash differs")
 
 
-def _verify_core(result: dict[str, object], binary: bytes) -> None:
+def _verify_core(result: dict[str, object], binary: bytes) -> Path:
     core_path = obj(result["core"])["path"]
     if not isinstance(core_path, str):
         raise ValueError("invalid core path")
     core = Path(core_path)
     require(core.name == "archkeel-core" and core.parent.name == "_native", "wrong core path")
     require(core.read_bytes() == binary, "core differs from wheel")
+    return core
 
 
 def root_rules(node: Object) -> dict[str, str]:
@@ -81,7 +83,7 @@ def check(
         frame = obj(envelope["frame"])
         require(text(frame["engine"]).startswith("archkeel-core "), "wrong engine")
         require(frame["status"] in ACCEPTED_STATUSES, "system status not accepted")
-        _verify_core(envelope, _core_bytes(wheel))
+        core = _verify_core(envelope, _core_bytes(wheel))
         collect = obj(obj(frame["self_test"])["collect"])
         snapshot = obj(collect["request"])["snapshot"]
         require(
@@ -106,6 +108,18 @@ def check(
             require(
                 len(reported) == len(set(reported)) and set(reported) == set(parts.values()),
                 "the reported parts differ from the parts of the checkout",
+            )
+        else:
+            tree = read_tree(root, core)
+            require(
+                tree["issues"] == []
+                and tree["architecture_revision"] == frame["contract_revision"],
+                "pinned CE Contract revision differs or is incomplete",
+            )
+            documents = obj(tree["documents"])
+            require(
+                NODE in documents and documents.keys() <= files.keys(),
+                "CE frame omits a Contract node from the pinned checkout",
             )
         expected = root_rules(node)
         rows = obj(frame["rules"])
@@ -202,12 +216,12 @@ def _capture(
     if allow_build is not None:
         env[ALLOW_BUILD] = "1" if allow_build else "0"
     with tempfile.TemporaryDirectory() as directory:
-        run = subprocess.run(command, cwd=directory, env=env, capture_output=True, text=True)
+        run = subprocess.run(command, cwd=directory, env=env, capture_output=True)
     if ce_evidence is not None:
-        ce_evidence.write_text(run.stdout, encoding="utf-8")
+        ce_evidence.write_bytes(run.stdout)
     if not run.stdout.strip():
-        raise ValueError(f"core produced no frame: {run.stderr.strip()}")
-    return read_scan_result(run.stdout, run.returncode)
+        raise ValueError(f"core produced no frame: {run.stderr.decode(errors='replace').strip()}")
+    return read_scan_result(run.stdout.decode("utf-8"), run.returncode)
 
 
 def main(wheel: Path, commit: str) -> int:

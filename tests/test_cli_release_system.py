@@ -283,7 +283,7 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
             return subprocess.CompletedProcess(command, 0, stdout=rustc)
         code = 0 if allow_build else 2
         return subprocess.CompletedProcess(
-            command, code, stdout=json.dumps({**result, "exit_code": code})
+            command, code, stdout=json.dumps({**result, "exit_code": code}).encode()
         )
 
     monkeypatch.setattr(release_system.subprocess, "run", run)
@@ -330,7 +330,15 @@ def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch
     (root / ".archkeel.json").write_text(json.dumps(contract))
     digest = hashlib.sha256((root / ".archkeel.json").read_bytes()).hexdigest()
     base["contract_digest"] = digest
-    base["self_test"]["collect"]["contract_files"] = {".archkeel.json": digest}
+    files = result["frame"]["self_test"]["collect"]["contract_files"]
+    files[".archkeel.json"] = digest
+    base["self_test"]["collect"]["contract_files"] = files
+    tree = {
+        "issues": [],
+        "documents": {name: json.loads((root / name).read_bytes()) for name in files},
+        "architecture_revision": base["contract_revision"],
+    }
+    monkeypatch.setattr(release_system, "read_tree", lambda root, core: tree)
     base["self_test"]["collect"]["request"]["snapshot"] = {
         "root": str(root),
         "git_head": commit,
@@ -377,7 +385,7 @@ def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch
     def candidate(command, **options):
         assert "--system" not in command and "--isolated" in command
         assert options["cwd"] != root
-        return subprocess.CompletedProcess(command, 0, json.dumps(result), "")
+        return subprocess.CompletedProcess(command, 0, json.dumps(result).encode(), b"")
 
     monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
     monkeypatch.setattr(release_system.subprocess, "run", candidate)
@@ -387,6 +395,13 @@ def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch
         del base["premises"]
         assert release_system.verify_ce(wheel, commit, root) != 0
     else:
+        missing = "one/.archkeel.json"
+        saved = files.pop(missing)
+        assert release_system.verify_ce(wheel, commit, root) != 0
+        files[missing] = saved
+        tree["architecture_revision"] = "c" * 64
+        assert release_system.verify_ce(wheel, commit, root) != 0
+        tree["architecture_revision"] = base["contract_revision"]
         published["revision"]["git_head"] = "b" * 40
         assert release_system.verify_ce(wheel, commit, root) != 0
 
@@ -428,10 +443,30 @@ def test_ce_keeps_and_refuses_negative_or_invalid_output(evidence, code, output,
     monkeypatch.setattr(
         release_system.subprocess,
         "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess([], code, output, ""),
+        lambda *args, **kwargs: subprocess.CompletedProcess([], code, output.encode(), b""),
     )
     assert release_system.verify_ce(wheel, commit, root) != 0
     assert (root / "test-artifacts/release-ce-frame/frame.json").read_text() == output
+
+
+@pytest.mark.parametrize("output", [b'{"status":"FAIL"}\r\n', b"\xff\r\n"])
+def test_ce_writes_stdout_bytes_before_decoding(evidence, output, monkeypatch):
+    import sys
+
+    root, wheel, _ = evidence
+    commit = "a" * 40
+    run = subprocess.run
+
+    def candidate(command, **options):
+        return run(
+            [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({output!r})"], **options
+        )
+
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
+    monkeypatch.setattr(release_system.subprocess, "run", candidate)
+    assert release_system.verify_ce(wheel, commit, root) != 0
+    assert (root / "test-artifacts/release-ce-frame/frame.json").read_bytes() == output
 
 
 def test_ce_workflow_requires_full_sha_before_checkout():
