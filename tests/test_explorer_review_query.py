@@ -231,7 +231,10 @@ def test_allowed_grant_plus_uncovered_member_shows_both_and_preserves_eval_findi
         assert all(s["fact_id"] and s["evidence_id"] and s["locations"] for s in allowed)
     forbidden = [s for s in sites if s["symbol"] == "forbidden_op"]
     assert {s["kind"] for s in forbidden} == {"import_site", "call"}
-    assert all(s["condition"] == "uncovered" for s in forbidden)
+    assert {s["kind"]: s["condition"] for s in forbidden} == {
+        "import_site": "uncovered",
+        "call": "undecided",
+    }
     uncovered = [s for s in review["observed_accesses"] if s["condition"] == "uncovered"]
     assert uncovered and all(s["finding_ids"] and s["causes"] and s["locations"] for s in uncovered)
     canonical = query(snap, root, "findings", {}, current=current, digests=digests)

@@ -93,6 +93,8 @@ pub struct Entity {
 /// One observed site: a directed edge between two entities.
 #[derive(Clone, Debug)]
 pub struct Edge {
+    /// The site fact, when this edge comes from a site record.
+    pub fact_id: Option<String>,
     /// The relationship that the site names.
     pub kind: RelationshipKind,
     /// The source entity ID.

@@ -205,7 +205,7 @@ impl ViolationDetail {
         } else {
             FindingOrigin::Observed
         };
-        row.fact_ids.push(cited.import.clone());
+        row.fact_ids.extend(cited.import.iter().cloned());
         row.source_component = cited.source_component.clone();
         row.target_component = cited.target_component.clone();
         row

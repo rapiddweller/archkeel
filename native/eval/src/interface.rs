@@ -239,7 +239,7 @@ fn direct_publication_violation(rule: &str, component: &str, item: &PublicItem) 
         rule: rule.to_owned(),
         cited: Cited {
             possible: false,
-            import: item.fact_id.clone(),
+            import: Some(item.fact_id.clone()),
             source_module: item.module.clone(),
             target_module: item.module.clone(),
             source_component: None,

@@ -10,7 +10,7 @@ fn private_import(symbol: Option<&str>) -> Violation {
         rule: "INTERFACE".to_owned(),
         cited: Cited {
             possible: false,
-            import: "IMP-1".to_owned(),
+            import: Some("IMP-1".to_owned()),
             source_module: "app.client".to_owned(),
             target_module: "app.impl".to_owned(),
             source_component: Some("COMP-CLIENT".to_owned()),

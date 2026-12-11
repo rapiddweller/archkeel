@@ -60,7 +60,7 @@ fn declared_imports(violation: &Violation) -> Vec<&String> {
         | Violation::PrivateImport { cited, .. }
             if cited.possible && !cited.evidence.is_empty() =>
         {
-            return vec![&cited.import];
+            return cited.import.iter().collect();
         }
         _ => return Vec::new(),
     };

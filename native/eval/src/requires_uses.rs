@@ -122,7 +122,12 @@ fn check_symbol_edges(
                 model,
                 symbols,
                 &aliases,
-                (source_comp, target_id, &edge.evidence),
+                (
+                    source_comp,
+                    target_id,
+                    &edge.evidence,
+                    edge.fact_id.as_deref(),
+                ),
             );
             continue;
         };
@@ -148,7 +153,12 @@ fn check_symbol_edges(
                 symbols,
                 &aliases,
                 (source_comp, target_comp),
-                (member, owner_entity, &edge.evidence),
+                (
+                    member,
+                    owner_entity,
+                    &edge.evidence,
+                    edge.fact_id.as_deref(),
+                ),
             ),
             Permission::Ambiguous => {
                 let reason = "ambiguous re-export alias cannot verify grant.uses";
@@ -167,7 +177,12 @@ fn check_symbol_edges(
                 violations.push(symbol_edge_violation(
                     rule_id,
                     symbols,
-                    (&edge.source, target_id, &edge.evidence),
+                    (
+                        &edge.source,
+                        target_id,
+                        &edge.evidence,
+                        edge.fact_id.as_deref(),
+                    ),
                     (source_comp, target_comp, req.is_some()),
                     (member, reason_sym),
                 ));
@@ -260,7 +275,7 @@ fn check_member_permission(
 fn symbol_edge_violation(
     rule_id: &str,
     symbols: &Symbols,
-    (src_id, dst_id, ev): (&str, &str, &[String]),
+    (src_id, dst_id, ev, fact_id): (&str, &str, &[String], Option<&str>),
     (source_comp, target_comp, has_grant): (&Component, &Component, bool),
     (member, symbol): (&SymbolEntity, String),
 ) -> Violation {
@@ -276,12 +291,13 @@ fn symbol_edge_violation(
                 Part::Text(source_comp.label().as_text()),
                 Part::Text(target_comp.label().as_text()),
                 Part::Text(&member.name),
+                Part::Text(fact_id.unwrap_or_default()),
             ],
         ),
         rule: rule_id.to_owned(),
         cited: Cited {
             possible: false,
-            import: member.id.clone(),
+            import: fact_id.map(str::to_owned),
             source_module: src_mod.to_owned(),
             target_module: dst_mod.to_owned(),
             source_component: Some(source_comp.label().as_text().to_owned()),

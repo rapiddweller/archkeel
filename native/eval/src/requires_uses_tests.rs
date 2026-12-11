@@ -340,6 +340,13 @@ fn grant_uses_and_opaque_member_checks_pass_fail_and_unknown() {
         );
     });
     assert_eq!(verdict(&pass, "REQ"), ("PASS".to_owned(), None));
+    assert!(pass
+        .iter()
+        .flat_map(|outcome| outcome.access_decisions())
+        .any(|decision| {
+            decision.fact_id.as_deref() == Some("REF-1")
+                && decision.verdict == crate::AccessVerdict::Covered
+        }));
 
     // FAIL: accesses forbidden Order.secret
     let fail_uses = eval_python_requires(uses_total.clone(), |reply| {
@@ -352,6 +359,35 @@ fn grant_uses_and_opaque_member_checks_pass_fail_and_unknown() {
         );
     });
     assert_eq!(verdict(&fail_uses, "REQ").0, "FAIL");
+    assert!(fail_uses
+        .iter()
+        .flat_map(|outcome| outcome.violations())
+        .any(|violation| {
+            matches!(violation, crate::Violation::Unrequired { cited, .. }
+            if cited.import.as_deref() == Some("REF-2"))
+        }));
+    let two_sites = eval_python_requires(uses_total.clone(), |reply| {
+        push_python_provider_symbols(reply);
+        for id in ["REF-2", "REF-3"] {
+            push_ref_edge(
+                reply,
+                id,
+                Some("app.provider.Order.secret"),
+                Status::Resolved,
+            );
+        }
+    });
+    let rows: Vec<_> = two_sites
+        .iter()
+        .flat_map(|outcome| outcome.violations())
+        .filter_map(|violation| match violation {
+            crate::Violation::Unrequired { id, cited, .. } => Some((id, &cited.import)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0].0, rows[1].0);
+    assert_ne!(rows[0].1, rows[1].1);
 
     // FAIL: accesses Token.raw on an opaque type without member grant
     let uses_token_op = json!([{

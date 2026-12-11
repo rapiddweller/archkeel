@@ -64,6 +64,12 @@ impl UsesAudit {
         });
     }
 
+    fn push_covered(&mut self, decision: AccessDecision) {
+        if decision.fact_id.is_some() {
+            self.decisions.push(decision);
+        }
+    }
+
     pub(crate) fn record_member(
         &mut self,
         rule_id: &str,
@@ -71,7 +77,12 @@ impl UsesAudit {
         symbols: &Symbols,
         aliases: &ReexportAliases,
         (source, target): (&Component, &Component),
-        (member, owner_entity, ev): (&SymbolEntity, &SymbolEntity, &[String]),
+        (member, owner_entity, ev, fact_id): (
+            &SymbolEntity,
+            &SymbolEntity,
+            &[String],
+            Option<&str>,
+        ),
     ) {
         let member_short = short_name_of(&member.name);
         let owner_short = short_name_of(&owner_entity.name);
@@ -94,10 +105,10 @@ impl UsesAudit {
             || member.name.clone(),
             |m| format!("{m}:{owner_short}.{member_short}"),
         );
-        self.decisions.push(AccessDecision {
+        self.push_covered(AccessDecision {
             rule: rule_id.to_owned(),
             verdict: AccessVerdict::Covered,
-            fact_id: None,
+            fact_id: fact_id.map(str::to_owned),
             evidence: ev.to_vec(),
             source_component: source.label().as_text().to_owned(),
             target_component: target.label().as_text().to_owned(),
@@ -115,7 +126,7 @@ impl UsesAudit {
         model: &Model,
         symbols: &Symbols,
         aliases: &ReexportAliases,
-        (source, target_id, ev): (&Component, &str, &[String]),
+        (source, target_id, ev, fact_id): (&Component, &str, &[String], Option<&str>),
     ) {
         let Some(target) = entity_owner(model, symbols, target_id) else {
             return;
@@ -142,10 +153,10 @@ impl UsesAudit {
         let Some((granted_op, uses_constrained)) = matched else {
             return;
         };
-        self.decisions.push(AccessDecision {
+        self.push_covered(AccessDecision {
             rule: rule_id.to_owned(),
             verdict: AccessVerdict::Covered,
-            fact_id: None,
+            fact_id: fact_id.map(str::to_owned),
             evidence: ev.to_vec(),
             source_component: source.label().as_text().to_owned(),
             target_component: target.label().as_text().to_owned(),
@@ -267,4 +278,29 @@ pub(crate) fn entity_owner<'m>(
         .max_by_key(|m| m.len())?;
     let cid = owner_of(model, best)?;
     model.component_by_id(cid)
+}
+
+#[cfg(test)]
+mod site_identity_tests {
+    use super::{AccessDecision, AccessVerdict, UsesAudit};
+
+    #[test]
+    fn synthetic_covered_decision_has_no_site_and_is_not_published() {
+        let mut audit = UsesAudit::default();
+        let decision = AccessDecision {
+            rule: "REQ".to_owned(),
+            verdict: AccessVerdict::Covered,
+            fact_id: None,
+            evidence: vec!["EVD-1".to_owned()],
+            source_component: "consumer".to_owned(),
+            target_component: "provider".to_owned(),
+            observed_binding: Some("pkg:Item".to_owned()),
+            contract_declaration: None,
+            granted_operation: None,
+            reason: None,
+            uses_constrained: false,
+        };
+        audit.push_covered(decision);
+        assert!(audit.decisions.is_empty());
+    }
 }

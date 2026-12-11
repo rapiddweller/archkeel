@@ -82,6 +82,7 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
     consumer.push(ref_dup);
 
     consumer.edges.push(Edge {
+        fact_id: None,
         kind: RelationshipKind::Calls,
         source: "sym:caller".to_owned(),
         target: Some("ref:shop.model.Order.total".to_owned()),
@@ -89,6 +90,7 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
         evidence: Vec::new(),
     });
     consumer.edges.push(Edge {
+        fact_id: None,
         kind: RelationshipKind::Calls,
         source: "sym:caller".to_owned(),
         target: Some("ref:shared.dup".to_owned()),

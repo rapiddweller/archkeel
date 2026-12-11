@@ -323,7 +323,7 @@ pub struct Cited {
     /// True when the dependency is possible by declaration, not observed.
     pub possible: bool,
     /// The import that the violation cites.
-    pub import: String,
+    pub import: Option<String>,
     /// The module that holds the import.
     pub source_module: String,
     /// The module that the import reaches.
@@ -342,7 +342,7 @@ impl Cited {
         let id = stable_id("VIO", &[Part::Text(rule), Part::Text(import.id())]);
         let cited = Cited {
             possible: import.declared(),
-            import: import.id().to_owned(),
+            import: Some(import.id().to_owned()),
             source_module: import.source_module().to_owned(),
             target_module: import.target_module().to_owned(),
             source_component: None,

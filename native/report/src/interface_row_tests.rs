@@ -12,7 +12,7 @@ fn an_interface_failure_keeps_its_import_evidence_and_components() {
         rule: "INTERFACE".into(),
         cited: Cited {
             possible: false,
-            import: "IMP".into(),
+            import: Some("IMP".into()),
             source_module: "app.client".into(),
             target_module: "app.api".into(),
             source_component: Some("COMP-CLIENT".into()),

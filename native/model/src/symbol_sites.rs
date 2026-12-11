@@ -22,6 +22,7 @@ use crate::symbols::{evidence, parse, Edge, Entity, Symbols};
 
 /// The parts of one site record that `_site_relationship` reads.
 struct Site<'r> {
+    fact_id: Option<String>,
     kind: RelationshipKind,
     source: String,
     names: &'r [String],
@@ -64,6 +65,7 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
         };
         resolved &= base.status == Status::Resolved;
         let site = Site {
+            fact_id: None,
             kind,
             source: record.id.as_str().to_owned(),
             names: &base.targets,
@@ -94,6 +96,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
         return;
     };
     let site = Site {
+        fact_id: Some(record.id.as_str().to_owned()),
         kind: RelationshipKind::Calls,
         source: source.clone(),
         names: &data.targets,
@@ -144,6 +147,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
         }
     }
     let site = Site {
+        fact_id: Some(record.id.as_str().to_owned()),
         kind: RelationshipKind::References,
         source,
         names,
@@ -262,6 +266,7 @@ fn edge(table: &mut Symbols, site: Site<'_>) {
     }
     let resolved = status == ResolutionKind::Resolved && targets.len() == 1;
     table.edges.push(Edge {
+        fact_id: site.fact_id,
         kind: site.kind,
         source: site.source,
         target: resolved.then(|| targets.remove(0)),
@@ -291,6 +296,7 @@ mod tests {
         edge(
             &mut table,
             Site {
+                fact_id: None,
                 kind: RelationshipKind::Calls,
                 source: "run".to_owned(),
                 names: &[],
@@ -313,6 +319,7 @@ mod tests {
         edge(
             &mut table,
             Site {
+                fact_id: None,
                 kind: RelationshipKind::Calls,
                 source: "run".to_owned(),
                 names: &names,
@@ -336,6 +343,7 @@ mod tests {
         edge(
             &mut table,
             Site {
+                fact_id: None,
                 kind: RelationshipKind::Calls,
                 source: "run".to_owned(),
                 names: &[],

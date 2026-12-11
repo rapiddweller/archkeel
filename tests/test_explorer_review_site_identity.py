@@ -5,12 +5,20 @@
 
 from __future__ import annotations
 
+import pytest
+
 from archkeel.explorer_review_budget import (
     build_access_conformance_index,
     build_finding_index,
     match_access_conformance,
     match_indexed_findings,
 )
+
+
+@pytest.fixture(scope="session")
+def studio_assets() -> None:
+    """The site identity checks do not use Studio assets."""
+    return
 
 
 def test_access_conformance_cannot_move_between_sites_with_the_same_binding() -> None:
@@ -92,3 +100,22 @@ def test_classify_sites_keeps_eval_covered_site_separate_from_failing_site() -> 
         build_access_conformance_index([covered]),
     )
     assert [row["condition"] for row in rows] == ["uncovered", "covered"]
+
+def test_empty_finding_fact_ids_do_not_claim_an_independently_covered_site() -> None:
+    from archkeel.explorer_review import _classify_sites
+
+    site = {"source_component": "a", "target_component": "b", "resolution": "resolved",
+            "target_module": "pkg", "fact_id": "SITE-2", "evidence_ids": ["EVD-1"],
+            "binding": "pkg:run"}
+    synthetic_fail = {"id": "f", "rule": "R", "source_component": "a",
+                      "target_component": "b", "fact_ids": [], "evidence": ["EVD-1"],
+                      "observed_binding": "pkg:run"}
+    covered = {"source_component": "a", "target_component": "b", "fact_id": "SITE-2",
+               "evidence": ["EVD-1"], "observed_binding": "pkg:run", "verdict": "covered"}
+    rows, _, _, _ = _classify_sites(
+        [site], [], [synthetic_fail], [], True, 0, build_access_conformance_index([covered]),
+    )
+    assert rows[0]["condition"] == "covered"
+    assert not match_indexed_findings(site, build_finding_index([synthetic_fail]))
+    legacy = {key: value for key, value in synthetic_fail.items() if key != "fact_ids"}
+    assert match_indexed_findings(site, build_finding_index([legacy])) == [legacy]

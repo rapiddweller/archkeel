@@ -344,7 +344,7 @@ def build_finding_index(findings: list[Row]) -> FindingIndex:
         fact_ids = _str_list(finding.get("fact_ids"))
         for fact_id in fact_ids:
             by_fact.setdefault((src, dst, fact_id), []).append(idx)
-        if not fact_ids:
+        if finding.get("fact_ids") is None:
             for evidence in _str_list(finding.get("evidence")):
                 by_evidence.setdefault((src, dst, evidence), []).append(idx)
     return FindingIndex(tuple(findings), by_fact, by_evidence)

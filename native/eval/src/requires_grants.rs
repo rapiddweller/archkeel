@@ -147,11 +147,7 @@ fn obligation_violation(
         rule: rule_id.to_owned(),
         cited: Cited {
             possible: false,
-            import: format!(
-                "obligation:{}:{}",
-                source.label().as_text(),
-                target.label().as_text()
-            ),
+            import: None,
             source_module: first_mod
                 .unwrap_or_else(|| source.label().as_text())
                 .to_owned(),

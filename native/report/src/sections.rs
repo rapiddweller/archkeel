@@ -83,7 +83,8 @@ fn violation_rows(outcomes: &[(&Model, Vec<Outcome>)]) -> Vec<Value> {
 fn row(violation: &Violation) -> Value {
     match violation {
         Violation::SignatureMismatch(found) => record(
-            [&found.id, &found.rule, &found.id],
+            [&found.id, &found.rule],
+            Some(&found.id),
             &found.evidence,
             ["signatures", "signature_mismatch"],
             &[&found.operation],
@@ -91,7 +92,8 @@ fn row(violation: &Violation) -> Value {
                    "declared": found.declared, "observed": found.observed}),
         ),
         Violation::FileSize(found) => record(
-            [&found.id, &found.rule, &found.id],
+            [&found.id, &found.rule],
+            Some(&found.id),
             &[],
             ["source", "file_size"],
             &[&found.path],
@@ -106,7 +108,8 @@ fn row(violation: &Violation) -> Value {
             evidence,
             ..
         } => record(
-            [id, rule, fact_id],
+            [id, rule],
+            Some(fact_id),
             std::slice::from_ref(evidence),
             ["components", "complete_assignment"],
             &[name],
@@ -122,7 +125,8 @@ fn row(violation: &Violation) -> Value {
             evidence,
             ..
         } => record(
-            [id, rule, fact_id],
+            [id, rule],
+            Some(fact_id),
             std::slice::from_ref(evidence),
             ["module_topology", "root_layout"],
             &[child],
@@ -163,7 +167,8 @@ fn row(violation: &Violation) -> Value {
             let data = json!({"module": found.module, "name": found.name, "item_kind": found.kind});
             let subjects = [&found.module, &found.name];
             record(
-                [&found.id, &found.rule, found.fact_id.as_str()],
+                [&found.id, &found.rule],
+                Some(found.fact_id.as_str()),
                 &found.evidence,
                 ["source", "unused_public"],
                 &subjects,
@@ -349,7 +354,8 @@ fn named_record(
     data["target_module"] = json!(cited.target_module);
     let [id, rule] = ids;
     record(
-        [id, rule, &cited.import],
+        [id, rule],
+        cited.import.as_deref(),
         &cited.evidence,
         names,
         &[&cited.source_module, target],
@@ -366,13 +372,14 @@ fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, data: Value) -> Valu
     )
 }
 fn record(
-    ids: [&str; 3],
+    ids: [&str; 2],
+    fact_id: Option<&str>,
     evidence: &[String],
     names: [&str; 2],
     subjects: &[&String],
     data: Value,
 ) -> Value {
-    let [id, rule, fact_id] = ids;
+    let [id, rule] = ids;
     let [area, kind] = names;
     json!({
         "id": id,
@@ -382,7 +389,7 @@ fn record(
         "subjects": sorted_subjects(subjects),
         "evidence_ids": evidence,
         "rule_ids": [rule],
-        "fact_ids": [fact_id],
+        "fact_ids": fact_id.into_iter().collect::<Vec<_>>(),
         "provenance": [],
         "data": data,
     })

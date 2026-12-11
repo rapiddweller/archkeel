@@ -160,6 +160,7 @@ pub(crate) fn construction(
     for (kind, caller, stored) in relations {
         let proven = resolved && stored;
         table.edges.push(Edge {
+            fact_id: None,
             kind,
             source: caller,
             target: proven.then(|| targets[0].clone()),

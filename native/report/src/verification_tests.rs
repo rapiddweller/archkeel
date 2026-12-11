@@ -375,7 +375,7 @@ fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation)
 fn sample_cited(src: &str, dst: &str) -> archkeel_eval::Cited {
     archkeel_eval::Cited {
         possible: false,
-        import: "IMP-1".to_owned(),
+        import: Some("IMP-1".to_owned()),
         source_module: src.to_owned(),
         target_module: dst.to_owned(),
         source_component: None,
@@ -497,4 +497,26 @@ fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
         assert_eq!(row["observed_binding"], binding, "{rule}");
         assert_eq!(row["contract_declaration"], decl, "{rule}");
     }
+}
+#[test]
+fn a_failing_member_without_a_site_keeps_fail_and_has_no_fact_id() {
+    use archkeel_eval::Violation;
+
+    let mut cited = sample_cited("checkout.app", "billing.api");
+    cited.import = None;
+    let finding = publish_finding(
+        "REQUIRES",
+        "complete_requires",
+        &Violation::Unrequired {
+            id: "VIO-SYNTHETIC".to_owned(),
+            rule: "REQUIRES".to_owned(),
+            cited,
+            source_component: "checkout".to_owned(),
+            target_component: "billing".to_owned(),
+            has_grant: true,
+            symbol: Some("uses:Item.secret".to_owned()),
+        },
+    );
+    assert_eq!(finding["status"], "FAIL");
+    assert_eq!(finding["fact_ids"], json!([]));
 }
