@@ -17,7 +17,7 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, LiveRefreshButton } from "./StudioControls.js";
+import { ExploreControls, ExportButton, LiveRefreshButton, openDependencies } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
@@ -421,7 +421,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
                 workspace.clearViewport(`design:${designScope.owner.id}:${designScope.view}`);
               },
             }} />
-            : response ? (sourceForLeaf(response) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
+            : response ? ((facet === "structure" ? sourceForLeaf(response, () => openDependencies(workspace, observedOnly)) : null) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={workspace.selectEntity}

@@ -128,8 +128,8 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                             )
                             assert published and second == published[0].stem
                             assert second != first.snapshot.stem
-                            page.evaluate(
-                                "document.querySelector('.react-flow__node button').click()"
+                            page.select_map_card(
+                                "document.querySelector('.react-flow__node button')"
                             )
                             page.wait("document.querySelector('#selection-details h2') !== null")
                         still_live = await client.call_tool("overview", {"limit": 1})

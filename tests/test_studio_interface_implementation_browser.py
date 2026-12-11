@@ -50,7 +50,7 @@ def test_interface_operation_opens_evidenced_source(tmp_path: Path, monkeypatch,
                     "document.querySelector('[data-id=\"component:provider\"]') !== null",
                     timeout=30,
                 )
-                page.evaluate("document.querySelector('[data-id=\"component:provider\"]').click()")
+                page.select_map_card("document.querySelector('[data-id=\"component:provider\"]')")
                 page.evaluate("document.getElementById('explore-declared-interfaces').click()")
                 page.wait(
                     "document.querySelector('#selection-details').innerText.includes('api')",

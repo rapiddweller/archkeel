@@ -64,7 +64,7 @@ def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
                 page.wait(READY)
                 tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
                 page.wait(tile + " !== null")
-                page.evaluate(tile + ".click()")
+                page.select_map_card(tile)
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 1')"
@@ -146,7 +146,7 @@ def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> No
                 page.wait(READY)
                 tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
                 page.wait(tile + " !== null")
-                page.evaluate(tile + ".click()")
+                page.select_map_card(tile)
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 2')"
@@ -224,7 +224,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                 entry = "document.querySelector('[data-id=\"component:entry\"] .ak-wb-card-button')"
                 assert "1 observed pub" in page.evaluate(entry + ".textContent")
                 assert "app.entry.start" not in page.evaluate(entry + ".textContent")
-                page.evaluate(entry + ".click()")
+                page.select_map_card(entry)
                 page.wait(
                     "document.querySelector('#selection-details').textContent"
                     ".includes('app.entry.start')"
@@ -323,7 +323,7 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
                 page.wait(tile + " !== null")
-                page.evaluate(tile + ".click()")
+                page.select_map_card(tile)
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import × 2')"
@@ -451,7 +451,7 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                 assert page.evaluate(
                     "document.querySelector('.react-flow__node-scopeGroup') === null"
                 )
-                page.evaluate(module + ".click()")
+                page.select_map_card(module)
                 page.wait(
                     "document.querySelector('#selection-details h2')?.textContent === 'a.first.one'"
                 )

@@ -236,24 +236,10 @@
 }
 .ak-wb-edge-inbound .react-flow__edge-path { stroke-linecap: round; }
 .ak-wb-edge-outbound .react-flow__edge-path { stroke-dasharray: 8 3; }
-.ak-wb-expand {
-  display: inline-block;
-  margin: 4px 8px 6px;
-  padding: 2px 7px;
-  border: 1px solid var(--wb-control-border);
-  border-radius: 4px;
-  background: var(--wb-canvas);
-  color: var(--wb-text);
-  font-size: 11px;
+.ak-wb-card:is([data-kind="directory"], [data-kind="layer"]) {
+  background: var(--wb-group-head);
+  border-inline-start: 3px solid var(--wb-focus);
 }
-.ak-wb-card:has(> .ak-wb-expand) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-.ak-wb-card:has(> .ak-wb-expand) .ak-wb-expand { margin: 0 6px 0 0; }
-.ak-wb-card:has(> .ak-wb-expand) .ak-wb-internal { grid-column: 1 / -1; }
-.ak-wb-expand:hover { border-color: var(--wb-focus); }
 .ak-wb .react-flow__edge-text { fill: var(--wb-text); }
 .ak-wb .react-flow__edge-textbg { fill: var(--wb-card); }
 .ak-wb .react-flow__controls-button {

@@ -4,8 +4,7 @@ import { fetchMapPage } from "../api/studio-api.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { facets, mapScope } from "./workspace-state.js";
 
-export async function loadMapScope(current: StudioItem, active: () => boolean, tree = false): Promise<MapResponse | null> {
-  const view = mapScope(current, tree);
+export async function loadMapScope(current: StudioItem, active: () => boolean, tree = false, view: MapResponse["view"] = mapScope(current, tree)): Promise<MapResponse | null> {
   let scope: MapResponse | undefined;
   let cursor: string | null = null;
   do {

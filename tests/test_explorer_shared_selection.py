@@ -31,11 +31,13 @@ def test_a_selected_edge_is_one_selection_in_board_and_inspector(tmp_path: Path)
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
+        page.facet("declared")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2")
         assert page.evaluate(FOCUSED) == 0
         assert page.evaluate(f"{EMPTY}")
         edge_id = page.evaluate(f"{EDGE}.getAttribute('data-id')")
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+        page.inspect_line()
         # The Whiteboard marks the Workspace edge; the Inspector shows the same relation.
         page.wait(f"{FOCUSED} === 1")
         assert (
@@ -48,11 +50,12 @@ def test_a_selected_edge_is_one_selection_in_board_and_inspector(tmp_path: Path)
         kind = page.evaluate("document.querySelector('#selection-details strong')?.textContent")
         assert kind == "requires"
         # Selecting an item replaces the Inspector content and clears the line.
-        page.evaluate(f"{_card('edge-0')}.click()")
+        page.select_map_card(_card("edge-0"))
         page.wait(f"{HEADING} === 'edge-0'")
         assert not page.evaluate(f"{HEADING}.includes('→')")
         # Selecting the line again and clearing the pane clears both.
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+        page.inspect_line()
         page.wait(f"{HEADING}?.includes('→')")
         page.evaluate("document.querySelector('.react-flow__pane').click()")
         page.wait(f"{EMPTY}")
@@ -64,9 +67,9 @@ def test_selecting_another_item_replaces_the_inspector_content(tmp_path: Path) -
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait(f"{_card('flat-0')} !== null")
-        page.evaluate(f"{_card('flat-0')}.click()")
+        page.select_map_card(_card("flat-0"))
         page.wait(f"{HEADING} === 'flat-0'")
-        page.evaluate(f"{_card('flat-1')}.click()")
+        page.select_map_card(_card("flat-1"))
         page.wait(f"{HEADING} === 'flat-1'")
         details = "document.querySelector('#selection-details').innerText"
         assert not page.evaluate(f"{details}.includes('flat-0')")
@@ -78,7 +81,7 @@ def test_a_scope_change_clears_the_selection(tmp_path: Path) -> None:
         open_studio(page, url)
         page.wait("document.querySelector('[data-id=\"part:main\"]') !== null")
         part = "document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button')"
-        page.evaluate(part + ".click()")
+        page.select_map_card(part)
         page.wait(f"{HEADING} === 'main'")
         open_scope(page, "part:main", "main")
         page.wait(f"{EMPTY}")
@@ -107,8 +110,10 @@ def test_a_stale_evidence_reply_is_dropped_when_the_selection_changes(
     monkeypatch.setattr(core_explorer_http, "query", query)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
+        page.facet("declared")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2")
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+        page.inspect_line()
         page.wait(f"{HEADING}?.includes('→')")
         page.evaluate(
             "[...document.querySelectorAll('#selection-details summary')]"
@@ -116,7 +121,7 @@ def test_a_stale_evidence_reply_is_dropped_when_the_selection_changes(
         )
         assert entered.wait(10)
         # The selection moves on while the reply is pending.
-        page.evaluate(f"{_card('edge-0')}.click()")
+        page.select_map_card(_card("edge-0"))
         page.wait(f"{HEADING} === 'edge-0'")
         release.set()
         page.evaluate("new Promise(resolve => setTimeout(resolve, 500))")
@@ -128,6 +133,7 @@ def test_a_stale_evidence_reply_is_dropped_when_the_selection_changes(
         entered.clear()
         release.clear()
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+        page.inspect_line()
         page.wait(f"{HEADING}?.includes('→')")
         page.evaluate(
             "[...document.querySelectorAll('#selection-details summary')]"

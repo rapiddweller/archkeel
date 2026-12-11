@@ -103,7 +103,6 @@
 .ak-wb-card[data-component-card] .ak-wb-name { padding: 0 23px 0 0; font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
 .ak-wb-purpose { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--studio-muted); font: 11px/1.35 system-ui,sans-serif; }
 .ak-wb-card[data-component-card] .ak-wb-compartment { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: auto; padding: 4px 0 0; font: 10px/1.2 system-ui,sans-serif; }
-.ak-wb-card[data-component-card] .ak-wb-expand { inset: 5px 5px auto auto; padding: 2px 6px; border: 0; background: transparent; color: var(--studio-accent); font-size: 15px; }
 .di-access { min-width: 0; }
 .di-access > h2 { font-size: clamp(20px,3vw,30px); }
 .di-access .inspector-review-item { margin-block: 8px; padding: 12px; border: 1px solid var(--studio-line); border-radius: 6px; background: var(--studio-panel); }
@@ -164,7 +163,6 @@
 .ak-language-marks [data-language=rust] { background: #98533c; color: white; border-radius: 50%; }
 .ak-language-marks [data-language=dart] { background: #176f78; color: white; border-radius: 2px 7px; }
 .ak-wb-card-button > .ak-language-marks { position: absolute; top: 5px; inset-inline-end: 7px; }
-.ak-wb-card[data-component-card] .ak-wb-expand { inset: auto 5px 3px auto; }
 .ak-wb-card-button:has(.ak-language-marks:not(:empty)) .ak-wb-name { padding-inline-end: 35px; }
 .ak-inventory-item .ak-language-marks { justify-self: end; }
 .studio-shell .hljs-keyword, .studio-shell .hljs-literal { color: #a55292; }

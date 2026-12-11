@@ -29,7 +29,7 @@ def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
         open_studio(page, url)
         card = "document.querySelector('[data-id=\"component:flat-0\"] .ak-wb-card-button')"
         page.wait(card + " !== null")
-        page.evaluate(card + ".click()")
+        page.select_map_card(card)
         heading = "document.querySelector('#selection-details h2')?.textContent"
         page.wait(f"{heading} === 'flat-0'")
         # The first load is dark, and the theme is an attribute of the shell, not of the document.

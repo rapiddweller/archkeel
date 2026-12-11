@@ -224,7 +224,11 @@ function Diagram({
       nodesConnectable={false} nodesFocusable={false} disableKeyboardA11y deleteKeyCode={null}
       zIndexMode="manual"
       minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
-      onNodeClick={(_, node) => { setPreviewId(null); onSelect(node.data.item); }}
+      onNodeClick={(event, node) => {
+        setPreviewId(null);
+        if (event.shiftKey || event.metaKey || event.ctrlKey) onSelect(node.data.item);
+        else onOpen(node.data.item);
+      }}
       onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}

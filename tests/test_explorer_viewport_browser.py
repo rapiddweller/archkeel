@@ -218,7 +218,7 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                     assert page.evaluate(
                         "document.getElementById('architecture-notice').textContent"
                     )
-                    page.evaluate("document.querySelector('.ak-wb-card button').click()")
+                    page.select_map_card("document.querySelector('.ak-wb-card button')")
                     page.wait(inspector)
                     details = page.evaluate(
                         "document.getElementById('selection-details').innerText"

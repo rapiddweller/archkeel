@@ -50,7 +50,7 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
             page.wait(f"document.querySelector({json.dumps(io_btn)}) !== null", timeout=15)
 
             # D3: IO boundary grants + neighbor focus filter + unit-labeled counts.
-            page.evaluate(f"document.querySelector({json.dumps(io_btn)}).click()")
+            page.select_map_card(f"document.querySelector({json.dumps(io_btn)})")
             page.wait(
                 "document.querySelector('#selection-details"
                 ' [data-review-section="boundary"]\') !== null',
@@ -85,8 +85,10 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
                 ".innerText.toLowerCase().includes('io')",
                 timeout=15,
             )
-            if page.evaluate("document.querySelector('.ak-wb-expand') !== null"):
-                page.evaluate("document.querySelector('.ak-wb-expand').click()")
+            if page.evaluate("document.querySelector('.ak-wb-card[data-kind=directory]') !== null"):
+                page.evaluate(
+                    "document.querySelector('.ak-wb-card[data-kind=directory] button').click()"
+                )
                 page.wait(READY, timeout=15)
 
             # Return to app scope and switch to Design -> Component Inspector on IO.
@@ -454,7 +456,7 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         original_view = page.evaluate(viewport_pos)
         _drag_mouse(page, pane["x"], pane["y"], pane["x"] + 40, pane["y"] + 30)
         page.wait(f"{viewport_pos} !== {json.dumps(original_view)}", timeout=10)
-        page.evaluate("document.querySelector('[data-id=\"component:flat-0\"]').click()")
+        page.select_map_card("document.querySelector('[data-id=\"component:flat-0\"]')")
         viewport = page.evaluate(viewport_pos)
         positions = page.evaluate(positions_expr)
         page.select_control("#neighbor-focus select", "both")

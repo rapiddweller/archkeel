@@ -36,6 +36,10 @@ import {
 } from "./src/archkeel/cli/assets/whiteboard/layout.js";
 import { readLayout } from "./src/archkeel/cli/assets/uml/placement.js";
 
+assert.equal(cardKind({kind:"class",class_kind:"enum"}, true), "«enum»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol"}, true), "«protocol»");
+assert.equal(cardKind({kind:"class"}, true), "«class»");
+assert.equal(cardKind({kind:"function"}, true), "«function»");
 const group = { id: "layer", name: "Layer", kind: "layer" };
 const a = { id: "a", name: "A", kind: "component", parent: "layer",
   public_names: [{ identity: "secret", display_name: "secret" }],
@@ -123,7 +127,8 @@ assert.deepEqual(groupFocus.lines.map(line => line.relations[0].id), ["one", "fo
 assert.deepEqual(groupFocus.page.items.map(item => item.id), ["a", "b"]);
 const internalBundle = { source: outside, target: outside, kind: "requires", origin: "declared",
   relations: [edge] };
-assert.deepEqual(connectionAnchors([internalBundle]).map(({ item, count }) => [item.id, count]), [["stub", 1]]);
+assert.deepEqual(connectionAnchors([internalBundle])
+  .map(({ item, count }) => [item.id, count]), [["stub", 1]]);
 const sameLabel = { ...outside, id: "distinct", name: outside.name };
 assert.equal(connectionAnchors([{ ...internalBundle, target: sameLabel }]).length, 2);
 const qualified = moduleLabels([{ id: "main", name: "left.main.reader", kind: "module" },

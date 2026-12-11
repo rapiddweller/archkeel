@@ -19,12 +19,16 @@ const views: { id: View; text: string }[] = [
 export function Whiteboard(props: WhiteboardProps) {
   const { response, artifact } = props;
   const [view, setView] = useState<View>("map");
-  const [contentsList, setContentsList] = useState(false);
+  const [listChoice, setContentsList] = useState<boolean | null>(null);
   const { scope_counts: counts, declared_uml: uml } = response;
   const { outside, publisherNotDrawn } = relationSummary(counts);
   const active = uml ? view : "map";
   const structure = props.facet === "structure";
   const componentList = structure && response.items.length > 0 && response.items.every(item => item.kind === "component" || item.kind === "part");
+  const inventory = isInventory(response);
+  const symbols = structure && response.items.some(item => !!item.module);
+  const switchable = componentList || symbols;
+  const contentsList = listChoice ?? (symbols && response.items.length > 12);
   const truncated = !response.scope_complete || response.scope_truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
   const format = (count: number) => count.toLocaleString();
@@ -35,7 +39,7 @@ export function Whiteboard(props: WhiteboardProps) {
       <span>Declared UML · whole contract</span>
     </nav>}
     {active === "map" || !uml ? <>
-      {componentList && <div className="ak-scope-views" role="group" aria-label="Structure presentation">
+      {switchable && <div className="ak-scope-views" role="group" aria-label="Structure presentation">
         <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>Diagram</button>
         <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>List ({response.items.length})</button>
       </div>}
@@ -73,7 +77,7 @@ export function Whiteboard(props: WhiteboardProps) {
         {(!response.scope_complete || response.coverage?.complete === false || response.coverage?.truncated === true) &&
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
-      {structure && (isInventory(response) || (componentList && contentsList)) ? <StructureInventory {...props} />
+      {structure && (switchable ? contentsList : inventory) ? <StructureInventory {...props} />
         : <MapDiagram {...props} observed={observed}
           hasScan={artifact !== "target"} />}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
