@@ -4,6 +4,7 @@
 """Project the topology of the core into the element rows of one snapshot."""
 
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from json import dumps
 
@@ -129,6 +130,53 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 module_keys.add(key)
 
 
+def _field_sources(
+    body: Row, files: list[Row], locations: Row, counts: Counter[str], reference: _Reference
+) -> Row:
+    fields = body.get("attributes")
+    owner = body.get("module_file")
+    if (
+        not isinstance(fields, list)
+        or not isinstance(owner, dict)
+        or owner.get("kind") != "observed"
+    ):
+        return body
+    matches = [file for file in files if file.get("id") == owner.get("id")]
+    if len(matches) != 1 or matches[0].get("module") != body.get("module"):
+        return body
+    path = matches[0].get("path")
+    if not isinstance(path, str) or not path:
+        return body
+    class_ids = _strings(body, "evidence_ids")
+    if len(class_ids) != 1 or class_ids[0] not in locations:
+        return body
+    class_sites = [_object(locations[key]) for key in class_ids]
+    if any(site.get("path") != path for site in class_sites):
+        return body
+    enriched = []
+    for value in fields:
+        field = _object(value)
+        fact = field.get("definition_id")
+        ids = field.get("evidence_ids")
+        if (
+            isinstance(fact, str)
+            and fact
+            and counts[fact] == 1
+            and isinstance(ids, list)
+            and len(ids) == 1
+            and isinstance(ids[0], str)
+            and ids[0] in locations
+        ):
+            site = _object(locations[ids[0]])
+            if site.get("path") == path:
+                line = _number(site, "line", 1, 2**31 - 1)
+                field["declaration_evidence"] = [
+                    site | {"evidence_id": ids[0], "reference": reference(path, line)}
+                ]
+        enriched.append(field)
+    return body | {"attributes": enriched}
+
+
 def _symbols(
     db: sqlite3.Connection, topology: Row, element: _AddElement, reference: _Reference
 ) -> list[Iterator[Row]]:
@@ -136,7 +184,16 @@ def _symbols(
     locations = _object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
         scope = part.get("part")
-        for row in _symbol_rows(list(_records(part.get("symbols")))):
+        symbols = list(_records(part.get("symbols")))
+        files = list(_records(part.get("files")))
+        counts: Counter[str] = Counter()
+        for symbol in symbols:
+            if isinstance(fact := symbol.get("id"), str):
+                counts[fact] += 1
+            for field in _records(symbol.get("attributes")):
+                if isinstance(fact := field.get("definition_id"), str):
+                    counts[fact] += 1
+        for row in _symbol_rows(symbols):
             name = row.get("qualified_name")
             if not isinstance(name, str) or not row.get("module"):
                 continue
@@ -162,7 +219,7 @@ def _symbols(
                 name,
                 _text(row, "kind"),
                 owner or "system",
-                _object(row["body"])
+                _field_sources(_object(row["body"]), files, locations, counts, reference)
                 | {
                     "source": anchor,
                     "language": part.get("language"),

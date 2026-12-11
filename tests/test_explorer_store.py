@@ -56,7 +56,19 @@ def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, versio
             pass
     publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path, identity) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 20
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 21
+
+
+def test_previous_fieldless_snapshot_remains_readable(tmp_path: Path) -> None:
+    identity = SnapshotIdentity("rev", "policy", "source")
+    path = cache_path(tmp_path, tmp_path, identity)
+    publish_snapshot(path, identity, _populate, "UNKNOWN")
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("PRAGMA user_version=20")
+    old = path.with_name(identity.key(20) + ".sqlite3")
+    path.rename(old)
+    with open_snapshot(old, identity) as db:
+        assert db.execute("SELECT name FROM fact").fetchone()[0] == "known"
 
 
 def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -> None:
