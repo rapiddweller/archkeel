@@ -175,7 +175,10 @@ impl Written {
     #[allow(clippy::type_complexity)]
     pub(crate) fn unbuilt(
         all: &[Written],
-    ) -> (Vec<PlatformGap>, Vec<(String, i64, i64, i64, String)>) {
+    ) -> (
+        Vec<(PlatformGap, i64)>,
+        Vec<(String, i64, i64, i64, String)>,
+    ) {
         let mut seen: BTreeMap<&GateKey, (&Gate, bool)> = BTreeMap::new();
         for gate in all.iter().flat_map(|written| written.gates.iter()) {
             let known = seen.entry(gate.0).or_insert((gate.1, false));
@@ -187,11 +190,14 @@ impl Written {
                 continue;
             }
             if gate.platform {
-                platform.push(PlatformGap {
-                    file: key.file.clone(),
-                    line: key.line,
-                    cfg: gate.cfg.clone(),
-                });
+                platform.push((
+                    PlatformGap {
+                        file: key.file.clone(),
+                        line: key.line,
+                        cfg: gate.cfg.clone(),
+                    },
+                    key.column,
+                ));
             } else {
                 let at = (key.file.clone(), key.line, key.column, key.end_line);
                 other.push((at.0, at.1, at.2, at.3, gate.cfg.clone()));

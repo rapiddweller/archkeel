@@ -25,13 +25,7 @@ use crate::site::Site;
 use crate::tree::Module;
 
 impl Builder {
-    pub(crate) fn module(
-        &mut self,
-        workspace: &Workspace,
-        index: &Index<'_>,
-        module: &Module,
-        modules: &[Module],
-    ) {
+    pub(crate) fn module(&mut self, workspace: &Workspace, index: &Index<'_>, module: &Module) {
         let first = module.first_line.as_str();
         let (line, column) = if first.is_empty() { (0, 0) } else { (1, 0) };
         let cited = Evidence::at(&module.rel, line, line, column, first);
@@ -42,8 +36,23 @@ impl Builder {
         );
         self.edges(workspace, index, module);
         self.symbols(module);
+    }
+
+    pub(crate) fn concerns(
+        &mut self,
+        workspace: &Workspace,
+        index: &Index<'_>,
+        module: &Module,
+        modules: &[Module],
+        excluded: &BTreeSet<(String, i64, i64)>,
+    ) {
         let local = Local::of(module);
         for concern in &module.scan.concerns {
+            if concern.cfg_gate
+                && excluded.contains(&(module.rel.clone(), concern.site.line, concern.site.column))
+            {
+                continue;
+            }
             if crate::derive_identity::proven(workspace, index, &local, concern, modules) {
                 continue;
             }

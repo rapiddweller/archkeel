@@ -334,6 +334,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         gates: (!self.walker.gates.gated())
                             .then(|| gates::module_cfg(&node.attrs))
                             .flatten(),
+                        gate_site: self.walker.site(span),
                         site,
                     });
                 }

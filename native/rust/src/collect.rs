@@ -92,7 +92,7 @@ pub(crate) fn collect_with(
     for problem in source.problems.clone() {
         builder.gap(&problem, None, "");
     }
-    for problem in workspace.problems.iter().chain(&walked.problems) {
+    for problem in &workspace.problems {
         builder.problem(problem, &modules);
     }
     let modules_index = index(&workspace, &walked.modules);
@@ -103,10 +103,24 @@ pub(crate) fn collect_with(
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
     for module in &walked.modules {
-        builder_ref.module(&workspace, &modules_index, module, &walked.modules);
+        builder_ref.module(&workspace, &modules_index, module);
     }
-    let mut written_sites = builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
+    let (mut written_sites, mut excluded) =
+        builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
     written_sites.complete &= !workspace.unlisted_root;
+    if !written_sites.complete {
+        excluded.clear();
+    }
+    for module in &walked.modules {
+        builder_ref.concerns(
+            &workspace,
+            &modules_index,
+            module,
+            &walked.modules,
+            &excluded,
+        );
+    }
+    record_walk_problems(&walked, &excluded, &modules, builder_ref);
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
     builder_ref.check_extracted(&walked.modules);
     builder_ref.calls(&workspace, &walked.modules);
@@ -137,6 +151,24 @@ pub(crate) fn collect_with(
     collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
     collected
+}
+
+/// Keep module load problems unless the exact declaration is outside the verified host scope.
+fn record_walk_problems(
+    walked: &Walked,
+    excluded: &BTreeSet<(String, i64, i64)>,
+    modules: &BTreeMap<&str, &str>,
+    builder: &mut Builder,
+) {
+    for (at, problem) in walked.problems.iter().enumerate() {
+        let outside = walked
+            .missing_modules
+            .get(&at)
+            .is_some_and(|site| excluded.contains(&(problem.file.clone(), site.line, site.column)));
+        if !outside {
+            builder.problem(problem, modules);
+        }
+    }
 }
 
 /// The typed reason why a scan has no compiler facts: none were announced, or the check failed.

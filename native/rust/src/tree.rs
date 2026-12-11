@@ -7,12 +7,13 @@
 //! `syn` parses a file, not a crate, so the walk follows the `mod` declarations itself. A file
 //! that is in no tree is not guessed to belong to a crate: the caller reports it as UNKNOWN.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::crates::{Crate, Problem, Root, Workspace};
 use crate::nesting::{too_deep, MAX_NESTING};
 use crate::paths::normalize;
 use crate::scan::{scan, Child, Scan};
+use crate::site::Site;
 use crate::source::read_text;
 use crate::test_scope::in_test_directory;
 use archkeel_snapshot::paths::{dirname, join};
@@ -63,6 +64,8 @@ impl Module {
 pub(crate) struct Walked {
     pub modules: Vec<Module>,
     pub problems: Vec<Problem>,
+    /// Source positions of module load problems for matching compiler coverage.
+    pub missing_modules: BTreeMap<usize, Site>,
     /// The files that no module tree reaches are those of `files` that are not here.
     pub claimed: BTreeSet<String>,
     /// Files read for `mod x;` declarations but excluded from the checked scope.
@@ -102,6 +105,7 @@ pub(crate) fn walk(source: &mut Snapshot, workspace: &Workspace, exclude_tests: 
     let mut walked = Walked {
         modules: Vec::new(),
         problems: Vec::new(),
+        missing_modules: BTreeMap::new(),
         claimed: BTreeSet::new(),
         tests: BTreeSet::new(),
         names: BTreeSet::new(),
@@ -304,6 +308,8 @@ impl Walked {
                 let out_of_scope = parent.test || child.test;
                 if !out_of_scope {
                     let file = parent.rel.clone();
+                    self.missing_modules
+                        .insert(self.problems.len(), child.gate_site.clone());
                     self.problems.push(Problem { reason, file });
                 }
                 return;

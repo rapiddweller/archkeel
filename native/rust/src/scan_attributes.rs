@@ -17,6 +17,7 @@ pub(super) fn concern(walker: &mut Walker<'_>, reason: String, span: Span) {
     let site = walker.site(span);
     walker.out.concerns.push(Concern {
         reason,
+        cfg_gate: false,
         site,
         source: None,
         proof: None,
@@ -128,6 +129,7 @@ pub(super) fn nested_expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usiz
 pub(super) fn expansion_concern(walker: &Walker<'_>, reason: String, span: Span) -> Concern {
     Concern {
         reason,
+        cfg_gate: false,
         site: walker.site(span),
         source: Some(walker.inline.clone()),
         proof: None,
@@ -152,5 +154,8 @@ pub(super) fn finish(walker: &mut Walker<'_>) {
 pub(super) fn gate(walker: &mut Walker<'_>, attrs: &[Attribute], what: &str, span: Span) {
     if let Some(reason) = crate::attrs::hidden_by(attrs, what, walker.features) {
         concern(walker, reason, span);
+        if let Some(added) = walker.out.concerns.last_mut() {
+            added.cfg_gate = true;
+        }
     }
 }

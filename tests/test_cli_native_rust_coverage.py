@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from rust_repository import CRATE_RULES, component, repository, validate
+from rust_repository import CRATE_RULES, component, outcome, repository, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
@@ -119,6 +119,84 @@ def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
     ]
     assert "listed and not checked" in frame["premise"], frame["premise"]
     assert "`cfg(test)`" in frame["premise"], frame["premise"]
+
+
+@pytest.mark.parametrize("module", ["mod other {}", "mod absent;"])
+def test_platform_cfg_without_compiler_evidence_keeps_the_gap(
+    tmp_path: Path, release_core: Path, monkeypatch, module: str
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={"crates/app/src/lib.rs": CLEAN + f"#[cfg(not(unix))] {module}\n"},
+        rules=CRATE_RULES,
+        components=(component("base", "base_crate"), component("app", "app", ("base",))),
+    )
+    _, result = outcome(root, allow_build=False)
+    frame = result["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert any("cfg condition gates a module" in gap["reason"] for gap in frame["collection_gaps"])
+    if module.endswith(";"):
+        assert any("Module file not found" in gap["reason"] for gap in frame["collection_gaps"])
+
+
+@needs_rustc_dev
+def test_a_missing_module_excluded_by_the_platform_holds_no_rule(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + "#[cfg(not(unix))] mod absent;\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert not frame["collection_gaps"]
+    assert frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
+
+
+@needs_rustc_dev
+def test_a_missing_module_with_unknown_feature_stays_unknown(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + '#[cfg(not(unix))] #[cfg(feature = "missing")] mod absent;\n'
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert any("Module file not found" in gap["reason"] for gap in frame["collection_gaps"])
+
+
+@needs_rustc_dev
+def test_a_platform_only_dependency_is_outside_the_checked_scope(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = "#[cfg(not(unix))] mod other { use base_crate::make; }\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert not frame["details"].get("REQUIRES")
+    assert frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
+
+
+@needs_rustc_dev
+def test_a_platform_gap_does_not_hide_a_production_violation(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = (
+        "#[cfg(not(unix))] mod other { use base_crate::make; }\n"
+        "use base_crate::make;\n"
+    )
+    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["rules"]
+    assert any("base_crate" in row["target"] for row in frame["details"]["REQUIRES"])
+
+
+@needs_rustc_dev
+def test_a_platform_row_does_not_hide_an_unknown_feature_on_the_same_line(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = (
+        CLEAN
+        + '#[cfg(not(unix))] mod other {} #[cfg(feature = "missing")] mod unknown {}\n'
+    )
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert any("feature" in gap["reason"] for gap in frame["collection_gaps"])
 
 
 @needs_rustc_dev

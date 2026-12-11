@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Evidence;
@@ -22,7 +22,7 @@ impl Builder {
         index: &Index<'_>,
         modules: &[Module],
         orphans: &[String],
-    ) -> WrittenSites {
+    ) -> (WrittenSites, BTreeSet<(String, i64, i64)>) {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
         let mut result = WrittenSites {
@@ -67,11 +67,16 @@ impl Builder {
         // An item that no configuration builds was not examined (AD-2406): a platform condition is
         // listed, test code is outside the scope, any other condition holds the rules over its module.
         let (platform, other) = Written::unbuilt(&parsed);
-        result.platform_coverage.extend(
-            platform
-                .into_iter()
-                .filter(|gap| selected.contains(gap.file.as_str())),
-        );
+        let mut excluded = BTreeSet::new();
+        for (gap, column) in platform
+            .into_iter()
+            .filter(|(gap, _)| selected.contains(gap.file.as_str()))
+        {
+            if result.complete {
+                excluded.insert((gap.file.clone(), gap.line, column));
+            }
+            result.platform_coverage.push(gap);
+        }
         for (file, line, column, end_line, cfg) in other {
             let Some(owner) = modules.iter().find(|module| module.rel == file) else {
                 continue;
@@ -99,7 +104,7 @@ impl Builder {
         }
         self.orphan_sites(modules, orphans, &mut result);
         self.attach_signature_types(index, &parsed);
-        result
+        (result, excluded)
     }
 
     /// A file in no module tree: its nearest module by directory holds the rules that read it.

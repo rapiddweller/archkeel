@@ -57,6 +57,8 @@ pub(crate) enum Via {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Concern {
     pub reason: String,
+    /// A conditional item whose compiler inventory can identify the same source site.
+    pub cfg_gate: bool,
     pub site: Site,
     /// Known source module, relative to the file. The expansion target is unseen.
     pub source: Option<Vec<String>>,
@@ -75,6 +77,8 @@ pub(crate) struct Child {
     /// The declaration, or an inline module that holds it, may be removed by a `cfg` (AD-383).
     pub gated: bool,
     pub gates: Option<Vec<String>>,
+    /// The module keyword identifies a gated item in compiler coverage.
+    pub gate_site: Site,
     pub site: Site,
 }
 
