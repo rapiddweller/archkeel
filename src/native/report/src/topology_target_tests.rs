@@ -171,6 +171,22 @@ fn assert_missing_origin(
     let wire = serde_json::to_value(topology).unwrap();
     assert_eq!(wire["complete"], false);
     let holds = wire["target_holds"]["items"].as_array().unwrap();
+    if same_part {
+        let same_id: Vec<_> = holds
+            .iter()
+            .filter(|hold| hold["fact_id"] == FIRST)
+            .collect();
+        assert_eq!(same_id.len(), 2);
+        assert!(same_id
+            .iter()
+            .any(|hold| hold["source"].as_str().unwrap().starts_with("shop.")));
+        assert!(same_id
+            .iter()
+            .any(|hold| hold["source"].as_str().unwrap().starts_with("other.")));
+        assert!(same_id
+            .iter()
+            .all(|hold| !hold["evidence"].as_array().unwrap().is_empty()));
+    }
     let hold = holds
         .iter()
         .find(|hold| {
