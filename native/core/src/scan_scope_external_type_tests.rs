@@ -7,7 +7,7 @@
 use super::{commit_all, empty_repo, frame, fs, json, Value};
 
 #[test]
-fn external_type_holds_the_run_but_not_local_root_layout() {
+fn external_standard_type_leaves_layout_decidable_but_does_not_supply_evidence() {
     let root = empty_repo("external-type-layout");
     fs::create_dir_all(root.join("example/engine")).unwrap();
     for file in [
@@ -55,9 +55,12 @@ fn external_type_holds_the_run_but_not_local_root_layout() {
     let external = scan(&contract);
     assert_eq!(external["rules"]["ENGINE-LAYOUT"][1], "PASS", "{external}");
     assert_eq!(external["status"], "UNKNOWN", "{external}");
-    assert!(external["scope"]
-        .to_string()
-        .contains("outside the namespace"));
+    assert!(
+        !external["scope"]
+            .to_string()
+            .contains("outside the namespace"),
+        "{external}"
+    );
     fs::write(root.join("example/engine/extra.py"), "VALUE = True\n").unwrap();
     let extra = scan(&contract);
     assert_eq!(extra["rules"]["ENGINE-LAYOUT"][1], "FAIL", "{extra}");
