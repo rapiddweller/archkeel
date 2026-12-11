@@ -304,9 +304,11 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             page.evaluate("document.getElementById('mode-explore').click()")
             page.wait("document.getElementById('mode-explore').ariaPressed === 'true'", timeout=15)
             page.wait(READY, timeout=15)
+            viewport = "document.querySelector('.react-flow__viewport')?.style.transform ?? ''"
+            # The fixture has a fitted viewport distinct from React Flow's initial transform.
             page.wait(
-                "(document.querySelector('.react-flow__viewport')?.style.transform ?? '')"
-                ".includes('translate')",
+                f"({viewport}).includes('translate') && "
+                f"({viewport}) !== 'translate(0px, 0px) scale(1)'",
                 timeout=10,
             )
 
@@ -314,9 +316,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             pre_open_height = page.evaluate(
                 "document.querySelector('.studio-whiteboard').getBoundingClientRect().height"
             )
-            pre_open_vp = page.evaluate(
-                "document.querySelector('.react-flow__viewport')?.style.transform ?? ''"
-            )
+            pre_open_vp = page.evaluate(viewport)
             viol_btn = '#verification-summary button[data-verif-action="violations"]'
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).focus()")
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).click()")
@@ -347,6 +347,37 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
                 "document.querySelector('.verification-panel').getBoundingClientRect().height"
             )
             assert after_key_h > after_drag_h, (after_drag_h, after_key_h)
+
+            # Cancelling a touch drag must stop later pointer movement from resizing the panel.
+            point = page.evaluate(
+                "(() => { const r = document.querySelector('.verification-resize-handle')"
+                ".getBoundingClientRect(); return {x: r.x + r.width / 2, "
+                "y: r.y + r.height / 2}; })()"
+            )
+            page.send("Input.dispatchTouchEvent", type="touchStart", touchPoints=[point])
+            page.send(
+                "Input.dispatchTouchEvent",
+                type="touchMove",
+                touchPoints=[{"x": point["x"], "y": point["y"] - 50}],
+            )
+            page.wait(
+                "document.querySelector('.verification-panel').getBoundingClientRect().height"
+                f" > {after_key_h + 20}",
+                timeout=5,
+            )
+            page.send("Input.dispatchTouchEvent", type="touchCancel", touchPoints=[])
+            cancelled_h = page.evaluate(
+                "document.querySelector('.verification-panel').getBoundingClientRect().height"
+            )
+            page.send(
+                "Input.dispatchMouseEvent", type="mouseMoved", x=point["x"], y=point["y"] + 30
+            )
+            assert (
+                page.evaluate(
+                    "document.querySelector('.verification-panel').getBoundingClientRect().height"
+                )
+                == cancelled_h
+            )
 
             # Expand grouped finding -> SourceExcerpt -> click finding -> highlights edge.
             page.evaluate(
@@ -380,12 +411,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             )
             assert restored_height >= pre_open_height - 2
             assert page.evaluate("document.activeElement?.dataset.verifAction") == "violations"
-            assert (
-                page.evaluate(
-                    "document.querySelector('.react-flow__viewport')?.style.transform ?? ''"
-                )
-                == pre_open_vp
-            )
+            assert page.evaluate(viewport) == pre_open_vp
         finally:
             server.shutdown()
             running.result(timeout=5)
