@@ -3582,6 +3582,16 @@
             "type": "string"
           }
         },
+        "target_holds": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetHolds"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "truncated": {
           "type": "boolean"
         },
@@ -3642,6 +3652,88 @@
         "component_edges",
         "requires",
         "layers"
+      ],
+      "additionalProperties": false
+    },
+    "TargetHolds": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TargetHold"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
+    "TargetHold": {
+      "type": "object",
+      "properties": {
+        "fact_id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TargetEvidence"
+          }
+        },
+        "evidence_total": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "evidence_truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fact_id",
+        "source",
+        "evidence",
+        "evidence_total",
+        "evidence_truncated"
+      ],
+      "additionalProperties": false
+    },
+    "TargetEvidence": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
       ],
       "additionalProperties": false
     },

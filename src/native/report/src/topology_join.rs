@@ -16,6 +16,8 @@ pub struct Topology {
     pub(super) version: u8,
     pub(super) complete: bool,
     pub(super) gaps: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) target_holds: Option<TargetHolds>,
     pub(super) truncated: bool,
     pub(super) budgets: Counts,
     pub(super) total: Counts,
@@ -26,6 +28,31 @@ pub struct Topology {
     /// The declared structure (AD-594): each `requires` entry and each `layer_order`.
     pub(super) requires: Vec<Require>,
     pub(super) layers: Vec<LayerOrder>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct TargetEvidence {
+    pub(super) id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct TargetHold {
+    pub(super) fact_id: String,
+    pub(super) source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
+    pub(super) evidence: Vec<TargetEvidence>,
+    pub(super) evidence_total: usize,
+    pub(super) evidence_truncated: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct TargetHolds {
+    pub(super) items: Vec<TargetHold>,
+    pub(super) total: usize,
+    pub(super) truncated: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -125,6 +152,15 @@ impl Topology {
         self.complete &= part.complete;
         self.truncated |= part.truncated;
         self.gaps.extend(part.gaps);
+        if let Some(other) = part.target_holds {
+            if let Some(holds) = &mut self.target_holds {
+                holds.total += other.total;
+                holds.truncated |= other.truncated;
+                holds.items.extend(other.items);
+            } else {
+                self.target_holds = Some(other);
+            }
+        }
         self.components.extend(part.components);
         self.modules.extend(part.modules);
         self.edges.extend(part.edges);
@@ -169,6 +205,14 @@ impl Topology {
         self.component_edges.truncate(budget.component_edges);
         self.requires.truncate(budget.requires);
         self.layers.truncate(budget.layers);
+        if let Some(holds) = &mut self.target_holds {
+            holds.truncated |= holds.total > budget.edges;
+            holds.items.truncate(budget.edges);
+            for hold in &mut holds.items {
+                hold.evidence_truncated |= hold.evidence_total > budget.evidence_per_edge;
+                hold.evidence.truncate(budget.evidence_per_edge);
+            }
+        }
     }
 }
 

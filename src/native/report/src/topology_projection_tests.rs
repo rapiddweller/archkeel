@@ -63,12 +63,12 @@ fn component_edges_project_model_relationships_and_original_links() {
     let modules = module_rows(&model);
     let (_, edges) = edge_rows(
         &model,
-        &[facts],
+        &[(None, facts)],
         &links,
         &modules,
         &relationships,
         true,
-        false,
+        (&mut BTreeSet::new(), &mut Vec::new()),
     );
     let edge = edges
         .iter()
