@@ -4,8 +4,8 @@
 """AD-432: the exit table of the default path, on one real project for each line of the table.
 
 Consumer: a CI job that reads the exit code of `archkeel validate` or `archkeel report`. Code 0 is
-only for a verdict that the core proved. A failure is 1. Each other result is 2: a source gap, a
-rule kind that the core does not decide, and a profile that the core does not collect.
+only for a verdict that the core proved. A failure is 1, a refusal is 2, and a completed
+UNKNOWN is 3.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ TABLE: dict[str, tuple[dict[str, Any], int, str | None, str]] = {
     ),
     "a source gap": (
         {"files": {"crates/app/src/lib.rs": 'include!("generated.rs");\n'}},
-        2,
+        3,
         "UNKNOWN",
         "The macro include! adds code that the scan does not read",
     ),
@@ -64,7 +64,7 @@ TABLE: dict[str, tuple[dict[str, Any], int, str | None, str]] = {
                 component("app", "app", ("base",)),
             ),
         },
-        2,
+        3,
         "UNKNOWN",
         "no pubspec.yaml at the snapshot root",
     ),

@@ -228,7 +228,7 @@ def test_a_declared_signature_is_held_unknown_and_never_compared(
     # Every rule passes. The signature is no input of any rule: the run is held,
     # whatever the signature says.
     assert {rule[1] for rule in frame["rules"].values()} == {"PASS"}
-    assert (code, frame["status"]) == (2, "UNKNOWN")
+    assert (code, frame["status"]) == (3, "UNKNOWN")
     assert [gap["subject"] for gap in frame["gaps"]] == [
         "hygiene:S8 signature conformity:.archkeel.json"
     ]

@@ -112,6 +112,6 @@ def test_a_global_read_beside_a_prototype_read_holds_unknown(
     """
     root = _project(tmp_path, MODULE + PRECISION[name], USE)
     code, document = _verdict(root, release_core)
-    assert (code, document["status"]) == (2, "UNKNOWN"), (name, document.get("frame"))
+    assert (code, document["status"]) == (3, "UNKNOWN"), (name, document.get("frame"))
     assert _requires(document) == "UNKNOWN", name
     assert ("global access not decided", "src/a/a.ts", 1) in _gap_sites(document), name

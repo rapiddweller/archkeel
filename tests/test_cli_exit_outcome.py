@@ -159,7 +159,7 @@ def test_failed_delivery_keeps_real_frame_as_diagnostic(built: Path, status: str
         else:
             (root / "src/b/t.ts").write_text(BROKEN)
         code, control = _core(built, root)
-        assert (code, control["status"]) == (1 if status == "FAIL" else 2, status)
+        assert (code, control["status"]) == (1 if status == "FAIL" else 3, status)
         binary = built / f"archkeel-core{SUFFIX}"
         flags = ("--output", "missing/r.json", "--format", "json")
         machine = command(binary, root, "--json", *flags, verb="report")

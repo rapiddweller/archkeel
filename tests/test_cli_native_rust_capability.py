@@ -107,7 +107,7 @@ def test_a_door_rule_without_the_permission_is_unknown_with_its_cause(
     root = repository(tmp_path / "off", release_core, rules=(ASSIGNED, REQUIRES))
     code, document = outcome(root, "validate", allow_build=False)
     frame = document["frame"]
-    assert (code, document["status"]) == (2, "UNKNOWN"), document
+    assert (code, document["status"]) == (3, "UNKNOWN"), document
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
     reasons = [hold["reason"] for hold in frame["rule_holds"]["REQUIRES"]]
     assert any("operator_not_allowed" in why for why in reasons), reasons

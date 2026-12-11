@@ -196,7 +196,7 @@ def _decided(tmp: Path, core: Path, files: dict[str, str] | None) -> tuple[int, 
 def _holds_unknown_with(result: tuple[int, dict], hold: str, gap: str | None) -> None:
     code, document = result
     frame = document["frame"]
-    assert (code, document["status"], frame["rules"]["REQUIRES"][1]) == (2, "UNKNOWN", "UNKNOWN")
+    assert (code, document["status"], frame["rules"]["REQUIRES"][1]) == (3, "UNKNOWN", "UNKNOWN")
     reasons = [item["reason"] for item in frame["rule_holds"]["REQUIRES"]]
     assert any(hold in why for why in reasons), reasons
     if gap is not None:

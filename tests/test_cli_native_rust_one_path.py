@@ -90,7 +90,7 @@ def passes_without_a_hold(result: Result) -> None:
 
 
 def unknown_without_the_permission(result: Result) -> None:
-    assert (result[0], result[1].get("status"), _rule(result)) == (2, "UNKNOWN", "UNKNOWN")
+    assert (result[0], result[1].get("status"), _rule(result)) == (3, "UNKNOWN", "UNKNOWN")
     assert any(NOT_ALLOWED in why for why in _holds(result)), _holds(result)
 
 

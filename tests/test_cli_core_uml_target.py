@@ -103,7 +103,7 @@ def test_the_python_uml_fixture_holds_only_the_sites_that_the_collector_lacks(
     reason = envelope["frame"]["explained"][PYTHON_ROW]
     assert "2 assessments cannot be decided" in reason, reason
     assert "unresolved creates site" in reason and "unresolved instance_of site" in reason, reason
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 def test_the_partial_plant_adds_one_cause_to_the_python_uml_row(tmp_path: Path) -> None:

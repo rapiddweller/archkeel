@@ -26,7 +26,7 @@ def topology_of(release_core: Path, tmp_path: Path) -> dict[str, Any]:
     root = python_project(tmp_path / "project")
     done = command(release_core, root, "--json", "--topology", verb="report")
     assert "no listed module" not in done.stdout + done.stderr, done.stdout
-    assert done.returncode in (0, 1, 2), done.stderr
+    assert done.returncode in (0, 1, 3), done.stderr
     frame = json.loads(done.stdout)["frame"]
     assert isinstance(frame["topology"], dict), done.stdout
     return frame["topology"]  # type: ignore[no-any-return]
