@@ -15,6 +15,20 @@ import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
 export { InterfaceAccesses, OperationEvidence, RelationshipReview, Source };
 
+export function sourceForLeaf(response: InspectorProps["response"]) {
+  const item = response.scope_chain.at(-1);
+  if (!item || (item.kind !== "module" && !item.module) || response.items.length || response.groups.length ||
+    response.stubs.length || response.edges.length) return null;
+  return <article className="studio-leaf-source" aria-label="Definition source">
+    <header><span>{item.kind} · {item.language ?? "Language unpublished"}</span>
+      <h2>{item.display_name ?? item.name}</h2></header>
+    {item.declaration_evidence?.length ? item.declaration_evidence.map((site, index) =>
+      <Source key={site.evidence_id} snapshot={response.snapshot} reference={site.reference} language={item.language}
+        path={site.path} line={site.line} label={`${site.path}:${site.line}`} autoOpen={index === 0} />)
+      : <Source snapshot={response.snapshot} reference={item.source} language={item.language} autoOpen />}
+  </article>;
+}
+
 export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
   onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,

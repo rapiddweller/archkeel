@@ -122,10 +122,11 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
   }
   const responsibility = kind === "component" ? item.responsibilities?.[0] : undefined;
   const summary = responsibility ? conciseSummary(responsibility) : undefined;
+  const role = kind === "surface" ? "public surface" : card.interfaceRole ?? kind;
   const drill = kind === "component" && item.has_children === true;
   return <div className="ak-uml-card" data-kind={kind} data-has-drill={drill || undefined}
     data-context={kind === "component" && card.context} data-selected={selected}
-    role="group" tabIndex={0} aria-label={`${name}, ${kind === "surface" ? "public names" : kind}`}
+    role="group" tabIndex={0} aria-label={`${name}, ${kind === "surface" ? "public names" : role}`}
     onKeyDown={event => {
       if (event.key !== "Enter" || event.target !== event.currentTarget) return;
       event.preventDefault();
@@ -134,7 +135,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <Handle type="source" position={Position.Right} isConnectable={false} />
     <div className="ak-uml-card-head">
-      <span>«{kind === "surface" ? "public surface" : kind}»</span>
+      <span>«{role}»</span>
       <strong title={name}>{name}</strong>
       {kind === "component" && <ComponentIcon />}
     </div>

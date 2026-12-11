@@ -291,3 +291,11 @@
 .ak-wb-uml-selection strong { display: block; margin-top: 5px; }
 .ak-wb-definitions { position: absolute; }
 .ak-wb .react-flow__edge.ak-wb-edge-violation .react-flow__edge-path { stroke: var(--fail); stroke-width: 3; opacity: 1; }
+
+.ak-connection-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; color: var(--studio-muted); background: var(--studio-panel); font-size: 12px; }
+.ak-connection-toolbar label { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.ak-connection-toolbar select { max-width: min(50vw,340px); }
+.ak-connection-toolbar button,.ak-connection-toolbar select { background: var(--studio-sub); color: var(--studio-text); border: 1px solid var(--studio-line); border-radius: 5px; padding: 4px 8px; }
+.ak-connection-toolbar button:disabled { opacity: .4; }
+
+.ak-wb-stage[data-connection-focus] .ak-wb-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }

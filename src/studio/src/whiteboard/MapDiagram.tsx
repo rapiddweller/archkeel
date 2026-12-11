@@ -9,7 +9,7 @@ import { ViolationContext } from "../workspace/violation-context.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, denseRelationLimit, focusMap, isWithin, packMap, packedRoute, pageItems } from "./layout.js";
+import { buildLayoutGraph, connectionAnchors, denseRelationLimit, focusMap, isWithin, packMap, packedRoute, pageItems } from "./layout.js";
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
@@ -90,10 +90,11 @@ function Diagram({
   const layoutKey = `explore:${response.parent}`;
   const items = useMemo(() => pageItems(response), [response]);
   const packed = packMap(response, relations.length);
+  const reading = neighborFocus !== "all";
   const initial = useMemo(() => {
     const groups = new Set(response.groups.map((group) => group.id));
     const outside = new Set(response.stubs.map(item => item.id));
-    const labels = moduleLabels(response.items);
+    const labels = moduleLabels(reading ? [...items.values()] : response.items, reading);
     const placed = new Map(layout.nodes.map((node) => [node.id, node]));
     const childCounts = new Map<string, number>();
     for (const { id, parentId } of layout.nodes) {
@@ -124,7 +125,7 @@ function Diagram({
           item, observed, vertical, outside: outside.has(id), internal: internal.get(id), label: labels?.get(id),
         } }];
     });
-  }, [internal, items, layoutKey, layers, layout, neighborFocus, observed, positions, response.groups, response.items, response.stubs, vertical]);
+  }, [internal, items, layoutKey, layers, layout, reading, neighborFocus, observed, positions, response.groups, response.items, response.stubs, vertical]);
   const [nodes, setNodes, onNodesChange] = useNodesState<MapNode>(initial);
   useEffect(() => {
     setNodes(initial);
@@ -292,9 +293,22 @@ export function MapDiagram(props: PageProps) {
   const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
   const focusId = props.neighborAnchor?.id ?? null;
   const activeFocusId = focusMode === "all" ? null : focusId;
-  const focused = useMemo(() => focusMap(page, lines, internal, focusMode, activeFocusId),
-    [activeFocusId, focusMode, internal, lines, page]);
-  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow), [collapsed, focused, narrow]);
+  const dense = facet === "imports" && lines.length > denseRelationLimit && !layers && internal.size === 0;
+  const [wholeMap, setWholeMap] = useState(false);
+  const [chosenAnchor, setChosenAnchor] = useState<string | null>(null);
+  const anchors = useMemo(() => dense ? connectionAnchors(lines) : [], [dense, lines]);
+  const anchor = activeFocusId ?? [props.selectedId, chosenAnchor].find(id => anchors.some(({ item }) => item.id === id))
+    ?? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null;
+  const reading = dense && !wholeMap && !!anchor;
+  const mode = reading && focusMode === "all" ? "both" : focusMode;
+  const anchored = useMemo(() => focusMap(page, lines, internal, mode, reading ? anchor : activeFocusId),
+    [activeFocusId, anchor, internal, lines, mode, page, reading]);
+  const [chunk, setChunk] = useState({ anchor: "", offset: 0 });
+  const chunkSize = narrow ? 3 : 6;
+  const offset = chunk.anchor === anchor && chunk.offset < anchored.lines.length ? chunk.offset : 0;
+  const focused = useMemo(() => reading ? focusMap(page, anchored.lines.slice(offset, offset + chunkSize), internal, mode, anchor) : anchored,
+    [anchor, anchored, chunkSize, internal, mode, offset, page, reading]);
+  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow, reading), [collapsed, focused, narrow, reading]);
   const empty = !input.children?.length;
   const layout = usePlacement(empty ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
@@ -315,18 +329,32 @@ export function MapDiagram(props: PageProps) {
     : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})`
     : "no local edges";
   const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
-  const omittedByFilter = lines.length - focused.lines.length;
+  const omittedByFilter = lines.length - anchored.lines.length;
   const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   return <>
+    {dense && <div className="ak-connection-toolbar" role="group" aria-label="Connection view">
+      {reading && <>
+        <label>Connections of <select aria-label="Connection anchor" value={anchor ?? ""} onChange={event => {
+          const item = anchors.find(({ item }) => item.id === event.currentTarget.value)?.item;
+          if (item) { setChosenAnchor(item.id); setChunk({ anchor: item.id, offset: 0 }); props.onSelect(item); }
+        }}>{anchors.map(({ item, count }) => <option key={item.id} value={item.id}>{itemName(item)} ({count})</option>)}</select></label>
+        <span aria-live="polite">{anchored.lines.length ? `${offset + 1}–${offset + focused.lines.length}` : "0"} of {anchored.lines.length} connections</span>
+        {anchored.lines.length > chunkSize && <>
+          <button type="button" aria-label="Previous connections" disabled={offset === 0} onClick={() => setChunk({ anchor: anchor!, offset: Math.max(0, offset - chunkSize) })}>←</button>
+          <button type="button" aria-label="Next connections" disabled={offset + chunkSize >= anchored.lines.length} onClick={() => setChunk({ anchor: anchor!, offset: offset + chunkSize })}>→</button>
+        </>}
+      </>}
+      <button type="button" onClick={() => setWholeMap(value => !value)}>{wholeMap ? "Focus connections" : focusMode === "all" ? `Full diagram (${lines.length})` : `All filtered connections (${anchored.lines.length})`}</button>
+    </div>}
     {(facet !== "structure" || showFitGroup) && <div className="ak-wb-page-count">
       {facet !== "structure" && <details className="ak-relation-counts">
-        <summary>{focused.lines.length} {focusMode === "all" ? "lines" : `of ${lines.length} lines`}
+        <summary>{focused.lines.length} {focusMode === "all" && !reading ? "lines" : `of ${lines.length} lines`}
           {truncatedScope ? " · incomplete scope" : ""}</summary><span>
         {facetLabel} facet ({response.parent === "system" ? "system scope" : "component scope"}): {zeroHint ?? <>
           {focusMode !== "all" ? `${lines.length.toLocaleString()} lines on the full page`
             : facet === "imports"
-            ? `${lines.length.toLocaleString()} drawn relationships (${drawn.length.toLocaleString()} published import records)`
+            ? `${lines.length.toLocaleString()} ${reading ? "scope relationships" : "drawn relationships"} (${drawn.length.toLocaleString()} published import records)`
             : <>
               {drawn.length.toLocaleString()} {grouped
                 ? facet === "declared" ? "permitted dependencies" : "drawn relationships"
@@ -363,11 +391,11 @@ export function MapDiagram(props: PageProps) {
         {page.groups.map(group => <option key={group.id} value={group.id}>{itemName(group)}</option>)}
       </select>}
     </div>}
-    <div className="ak-wb-stage">
+    <div className="ak-wb-stage" data-connection-focus={reading || undefined}>
       {empty ? <p className="ak-wb-state">No items in this scope.</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
-        : layout ? <Diagram key={focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
-          relations={focused.lines} internal={focused.internal} layers={layers} focusId={focusId} neighborFocus={focusMode}
+        : layout ? <Diagram key={reading ? `connections:${anchor}:${mode}:${offset}` : focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
+          relations={focused.lines} internal={focused.internal} layers={layers} focusId={reading ? anchor : focusId} neighborFocus={mode}
           vertical={vertical} onFitGroup={(fit) => setFitGroup(() => fit)} />
         : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
     </div>

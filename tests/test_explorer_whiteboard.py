@@ -32,7 +32,7 @@ import {
   bundleRelations, selectRelations, relationSummary,
 } from "./src/archkeel/cli/assets/whiteboard/relations.js";
 import {
-  buildLayoutGraph, focusMap, packedRoute, pageItems,
+  buildLayoutGraph, connectionAnchors, focusMap, packedRoute, pageItems,
 } from "./src/archkeel/cli/assets/whiteboard/layout.js";
 import { readLayout } from "./src/archkeel/cli/assets/uml/placement.js";
 
@@ -123,6 +123,13 @@ assert.deepEqual(groupFocus.lines.map(line => line.relations[0].id), ["one", "fo
 assert.deepEqual(groupFocus.page.items.map(item => item.id), ["a", "b"]);
 const internalBundle = { source: outside, target: outside, kind: "requires", origin: "declared",
   relations: [edge] };
+assert.deepEqual(connectionAnchors([internalBundle]).map(({ item, count }) => [item.id, count]), [["stub", 1]]);
+const sameLabel = { ...outside, id: "distinct", name: outside.name };
+assert.equal(connectionAnchors([{ ...internalBundle, target: sameLabel }]).length, 2);
+const qualified = moduleLabels([{ id: "main", name: "left.main.reader", kind: "module" },
+  { id: "other", name: "right.other.reader", kind: "module" }], true);
+assert.equal(qualified.get("main"), "main.reader");
+assert.equal(qualified.get("other"), "other.reader");
 const hiddenBundle = { ...internalBundle, source: group, target: group };
 const internals = new Map([["stub", [internalBundle]], ["layer", [hiddenBundle]]]);
 for (const mode of ["in", "out", "both"]) {

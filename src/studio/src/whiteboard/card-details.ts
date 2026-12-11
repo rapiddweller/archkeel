@@ -61,7 +61,7 @@ function moduleTokens(name: string): string[] {
 
 // Scope-relative module labels: strip the shared dot-prefix of the open scope (keeping file extensions
 // intact) and use the shortest unique suffix when a relative name is still long or collides.
-export function moduleLabels(items: readonly StudioItem[]) {
+export function moduleLabels(items: readonly StudioItem[], shortest = false) {
   const modules = items.filter(item => item.kind === "module");
   const labels = new Map<string, string>();
   if (modules.length === 0) return labels;
@@ -77,7 +77,7 @@ export function moduleLabels(items: readonly StudioItem[]) {
     let i = 0;
     while (i < prefixLen && i < tokens.length && first[i] === tokens[i]) i++;
     prefixLen = i;
-    if (prefixLen === 0) return labels;
+    if (prefixLen === 0 && !shortest) return labels;
   }
   const entries = tokenized.map(({ id, tokens }) => {
     const rest = tokens.slice(prefixLen);
@@ -86,7 +86,7 @@ export function moduleLabels(items: readonly StudioItem[]) {
   });
   const suffixLengths = new Map<string, number>();
   for (const entry of entries) {
-    if (entry.text.length > MAX_RELATIVE_LABEL && entry.relative.length > 1) {
+    if (shortest || (entry.text.length > MAX_RELATIVE_LABEL && entry.relative.length > 1)) {
       suffixLengths.set(entry.id, 1);
     }
   }

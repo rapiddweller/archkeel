@@ -50,9 +50,10 @@ export function DesignInspector({
   </section>;
 }
 
-export function ExploreInterfaces({ scope, unavailable, operationEvidence, accessPanel, onShowAccess, onCloseAccess, onClose, onSelect }: {
+export function ExploreInterfaces({ scope, unavailable, renderDiagram, operationEvidence, accessPanel, onShowAccess, onCloseAccess, onClose, onSelect }: {
   scope: DesignScope | null; unavailable: string; onClose(): void; onSelect(id: string): void;
   operationEvidence(provider: string, interfaceName: string, operation: string): ReactNode;
+  renderDiagram(scope: DesignScope, selected: string | null, choose: (id: string | null) => void): ReactNode;
   accessPanel: ReactNode; onCloseAccess(): void;
   onShowAccess(provider: string, consumer: string | null): void;
 }) {
@@ -62,10 +63,26 @@ export function ExploreInterfaces({ scope, unavailable, operationEvidence, acces
   const groups = scope && scope.members.length ? [scope.owner, ...scope.members]
     .map(provider => ({ provider, rows: providedInterfaces(scope, provider.id) }))
     .filter(group => group.rows.length) : [];
+  const interfaces = scope?.interfaces;
+  const declared = interfaces?.state === "complete" || interfaces?.state === "partial" ? interfaces : null;
+  const diagram = selectedInterface ? declared?.items.find(item => item.id === selectedInterface) : declared?.items[0];
+  const components = scope ? new Map([scope.owner, ...scope.members, ...scope.context].map(item => [item.id, itemName(item)])) : new Map<string, string>();
   return <section className="di-explore-interfaces" aria-label="Declared interfaces">
     <button type="button" onClick={onClose}>Back to map</button>
     {scope ? <>
-      <p className="di-interface-provenance">Evaluated contract · declared interfaces</p>
+      <p className="di-interface-provenance">Evaluated contract · declared interfaces. Operation callers require separate evidence.</p>
+      {!accessPanel && declared && diagram && <>
+        {declared.items.length > 1 && <p className="di-interface-provenance">Showing {diagram.name} · {declared.items.length} declared interfaces in scope</p>}
+        {renderDiagram({ ...scope, view: "interface", interfaces: { ...declared, items: [diagram] } }, selectedInterface, choose)}
+        <section className="di-mobile-interface" aria-label="Interface connections">
+          <div><small>Declared consumers</small><strong>{[...new Set(diagram.consumers.map(row => row.componentId))].map(id => components.get(id) ?? id).join(", ") || "None published"}</strong></div>
+          <span aria-hidden="true">↓</span>
+          <button type="button" onClick={() => choose(diagram.id)}><small>Interface</small><strong>{diagram.name}</strong>
+            <span>{diagram.operations.length} operations →</span></button>
+          <span aria-hidden="true">↓</span>
+          <div><small>Provider</small><strong>{diagram.providerId ? components.get(diagram.providerId) ?? diagram.providerId : "Not published"}</strong></div>
+        </section>
+      </>}
       {accessPanel ? <>
         <button type="button" onClick={onCloseAccess}>Back to interface</button>
         {accessPanel}
@@ -80,7 +97,7 @@ export function ExploreInterfaces({ scope, unavailable, operationEvidence, acces
           <InterfaceRows rows={rows} onSelectInterface={choose} />
         </section>)}
       </> : <>
-        {selectedInterface && scope.members.length > 0 &&
+        {selectedInterface &&
           <button type="button" onClick={() => choose(null)}>Back to interfaces in {itemName(scope.owner)}</button>}
         <DesignInspector scope={scope} selectedId={scope.owner.id}
           selectedInterfaceId={selectedInterface} selectedDependency={null}

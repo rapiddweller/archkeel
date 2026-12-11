@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView, ExploreInterfaces } from "../inspector/design/DesignInspector.js";
-import { Inspector, InterfaceAccesses, OperationEvidence, RelationshipReview } from "../inspector/index.js";
+import { Inspector, InterfaceAccesses, OperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
 import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
-import { DesignCanvas } from "../shell/DesignCanvas.js";
+import { DesignCanvas, exploreInterfaceDiagram } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ChangesView } from "./ChangesView.js";
 import { ContractEditor } from "./ContractEditor.js";
@@ -421,7 +421,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
                 workspace.clearViewport(`design:${designScope.owner.id}:${designScope.view}`);
               },
             }} />
-            : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
+            : response ? (sourceForLeaf(response) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
@@ -431,7 +431,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               positions={workspace.positions} onMove={workspace.movePosition}
               viewport={workspace.getViewport(exploreViewportKey)}
               viewportRestoreKey={viewportRestoreKey}
-              onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} /> : null}
+              onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} />) : null}
         </section>
         <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <>
@@ -448,7 +448,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
                 if (response && evaluatedRevision) setInterfaceAccess({ provider: provider.replace(/^component:/, ""),
                   consumer: consumer?.replace(/^component:/, "") ?? null, snapshot: response.snapshot, revision: evaluatedRevision });
               }}
-              operationEvidence={(provider, interfaceName, operation) => response ? <OperationEvidence
+              renderDiagram={exploreInterfaceDiagram(workspace, open)} operationEvidence={(provider, interfaceName, operation) => response ? <OperationEvidence
                 key={`${response.snapshot}:${evaluatedRevision}:${provider}:${interfaceName}:${operation}`} snapshot={response.snapshot}
                 revision={evaluatedRevision} provider={provider} interfaceName={interfaceName} operation={operation} /> : null}
               onClose={() => { setExploreInterfaces(false); setShowInspector(Boolean(selection)); }} onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} /> : response ? <Inspector item={selection} edge={edge} bundle={bundle}
