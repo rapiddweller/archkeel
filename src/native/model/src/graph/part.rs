@@ -106,6 +106,25 @@ fn bind(origins: &mut BTreeMap<String, Origin>, part: &str) {
     }
 }
 
+fn bind_targets(
+    targets: &mut BTreeMap<(String, String), Option<Target>>,
+    source: &BTreeMap<String, Option<Target>>,
+    imports: &BTreeMap<String, Origin>,
+    part: &str,
+) {
+    for (id, target) in source {
+        targets
+            .entry((part.to_owned(), id.clone()))
+            .or_insert_with(|| target.clone());
+    }
+    for (id, origin) in imports {
+        let slot = targets.entry((part.to_owned(), id.clone())).or_insert(None);
+        if matches!(origin, Origin::Unknown) {
+            *slot = None;
+        }
+    }
+}
+
 fn known<'a>(origins: &'a BTreeMap<String, Origin>, id: &str) -> Option<&'a str> {
     match origins.get(id) {
         Some(Origin::Known(part)) => Some(part),
@@ -126,11 +145,12 @@ impl Graph {
             import.origin_part = known(&self.import_parts, import.id()).map(str::to_owned);
         }
         if let Origin::Known(part) = &self.part_binding {
-            for (id, target) in &self.source_targets {
-                self.origin_targets
-                    .entry((part.clone(), id.clone()))
-                    .or_insert_with(|| target.clone());
-            }
+            bind_targets(
+                &mut self.origin_targets,
+                &self.source_targets,
+                &self.import_parts,
+                part,
+            );
         } else {
             for target in self.origin_targets.values_mut() {
                 *target = None;
@@ -328,6 +348,20 @@ mod tests {
             Graph::join(vec![first().with_part("one"), same.with_part("one")]).expect("join");
         assert_eq!(joined.target_of_import("one", &id), None);
         assert_eq!(first().target_of_import("one", &id), None);
+
+        let mut missing = other_profile("python", "py.other");
+        let mut missing_import = first()
+            .imports
+            .iter()
+            .find(|row| row.id() == id)
+            .unwrap()
+            .clone();
+        missing_import.source_module = "py.other".to_owned();
+        missing.imports.push(missing_import);
+        missing.source_targets.remove(&id);
+        let joined =
+            Graph::join(vec![first().with_part("one"), missing.with_part("one")]).expect("join");
+        assert_eq!(joined.target_of_import("one", &id), None);
     }
 
     #[test]
