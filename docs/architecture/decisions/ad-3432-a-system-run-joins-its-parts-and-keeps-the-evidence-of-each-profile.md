@@ -58,6 +58,10 @@ is built from the verdicts of each part, or of each profile group, is excluded (
    Counter-examples: two parts on one aggregate; an absent or conflicting origin; omitted facts under a budget; an
    older unqualified frame; and a cross-part edge. Preserve counts, IDs, pagination and each published source.
 
+   A target selected from another part is an incorrect module relationship. Recompute affected module edges from
+   each proven part and target with the existing identity and counting rules. An affected module-edge ID or count can
+   change; unaffected module edges and component-edge aggregates keep theirs. Previously published frames do not change.
+
 ## Consequences
 
 - A mixed system is decided by one evaluation. The Rust written doors stay with the Rust profile; the import path

@@ -10,7 +10,8 @@
     "State the capability of each profile as typed needs.",
     "Preserve the explicit originating part of each module through the existing system graph join. Associate a module only with the part that supplied it; absent or conflicting provenance remains unknown. Keep one topology and preserve duplicate-module refusals and profile evidence.",
     "A module part lookup returns a part only when the joined model retained one explicit origin for the exact module identity. Missing or conflicting origins return no part; duplicate module names retain the existing join refusal.",
-    "Retain the explicit source part of each observed import and evidence identity through Graph joins. The part lookup returns a part only when the identity and its part are uniquely established by the original collector or compiler facts. Missing, truncated, duplicate or conflicting identities return unknown. Never infer a part from a module name or path."
+    "Retain the explicit source part of each observed import and evidence identity through Graph joins. The part lookup returns a part only when the identity and its part are uniquely established by the original collector or compiler facts. Missing, truncated, duplicate or conflicting identities return unknown. Never infer a part from a module name or path.",
+    "For each graph import retain its explicit collector part, and retain the original typed import target keyed by that part and import ID. Return a target only when both identities bind one target in that part. A missing part, missing target, or collision within the part is unknown. Compiler-written sites retain their existing compiler resolution and need no collector target. Do not infer the part from a module name or path."
   ],
   "forbidden_responsibilities": [
     "Giving a verdict, a hold of a rule or a judgement that a finding conforms.",
@@ -1286,6 +1287,29 @@
               "optional": "text"
             }
           }
+        },
+        {
+          "name": "target_of_import",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Graph"
+              },
+              {
+                "name": "part",
+                "type": "text"
+              },
+              {
+                "name": "import_id",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "native-facts.Target"
+            }
+          }
         }
       ]
     },
@@ -1424,7 +1448,24 @@
     {
       "kind": "opaque",
       "name": "Import",
-      "binding": "native.archkeel_model:Import"
+      "binding": "native.archkeel_model:Import",
+      "methods": [
+        {
+          "name": "origin_part",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Import"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        }
+      ]
     },
     {
       "kind": "enumeration",
@@ -3629,6 +3670,10 @@
         },
         {
           "type": "VisibilityDetail",
+          "members": []
+        },
+        {
+          "type": "Target",
           "members": []
         }
       ]

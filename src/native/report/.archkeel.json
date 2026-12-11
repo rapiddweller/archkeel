@@ -12,7 +12,8 @@
     "Preserve each published fact or origin fact with its own known part and its existing truncation or completeness limits. Do not assign one part to a component-edge aggregate that combines parts or whose contributing part is unknown. Keep every observed relation and its counts visible; do not infer missing part attribution from a bounded evidence list.",
     "Keep each existing joined component-edge aggregate, its ID and count when it combines parts. Publish a fact part only from its explicit collector origin; unknown or truncated contributors leave aggregate provenance unknown, not complete.",
     "Receive each Facts value with its explicit optional collector part. Match fact and origin identities within that part; a collision, absent part or incomplete evidence cannot prove attribution. Preserve aggregate identities and counts.",
-    "For each aggregate import fact and origin, read its part only through the Graph provenance lookups. A fact and each cited evidence identity must resolve uniquely to the same part; otherwise leave the part unknown and mark provenance incomplete. Preserve aggregate IDs, counts, pagination, verdicts and old unqualified frames. Never infer complete provenance from a bounded list."
+    "For each aggregate import fact and origin, read its part only through the Graph provenance lookups. A fact and each cited evidence identity must resolve uniquely to the same part; otherwise leave the part unknown and mark provenance incomplete. Preserve aggregate IDs, counts, pagination, verdicts and old unqualified frames. Never infer complete provenance from a bounded list.",
+    "Resolve each collected import target through its explicit origin part and the Graph target lookup. Never select one part's target for another part with the same import ID. Recompute affected module edges with the existing target, resolution, EDGE identity and count rules; retain unaffected module edges, component-edge aggregates, verdicts and old unqualified frames. A previously incorrect module edge may change or disappear. If an origin or target is not proved, keep its evidence and expose incomplete coverage, never invent a target."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a run verdict, or inferring one from the model, the evaluator or the contract.",
@@ -821,6 +822,10 @@
         {
           "type": "WrittenCallTarget",
           "members": []
+        },
+        {
+          "type": "Target",
+          "members": []
         }
       ]
     },
@@ -872,12 +877,15 @@
           "members": [
             "part_of_module",
             "part_of_import",
-            "part_of_evidence"
+            "part_of_evidence",
+            "target_of_import"
           ]
         },
         {
           "type": "Import",
-          "members": []
+          "members": [
+            "origin_part"
+          ]
         },
         {
           "type": "Incomplete",
