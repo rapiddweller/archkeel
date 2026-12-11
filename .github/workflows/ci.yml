@@ -33,10 +33,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The hash is taken right after the checkout, before any build writes into native/.
+      # The hash is taken right after the checkout, before any build writes into src/native/.
       - name: Hash the native tree
         id: native
-        run: echo "hash=${{ hashFiles('native/**', '!native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "hash=${{ hashFiles('src/native/**', '!src/native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Install Node
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -56,7 +56,7 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked
 
-      # AD-1047: the self-check reads native/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
+      # AD-1047: the self-check reads src/native/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
       - name: Install the pinned Rust toolchain once, before any parallel step
         run: make type-reach-setup
 
@@ -66,10 +66,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native/target
-          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-${{ github.sha }}
+            src/native/target
+          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
-            rust-gate-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
+            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-
 
       # AD-2130: the dependency cache stays warm when the driver source changes.
       - name: Restore the compiler facts work of main
@@ -77,7 +77,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/archkeel/rustc-facts
-          key: rustc-facts-main-${{ runner.os }}-deps-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml', 'tools/rustc-facts/Cargo.lock', 'tools/rustc-facts/rust-toolchain.toml') }}
+          key: rustc-facts-main-${{ runner.os }}-deps-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml', 'tools/rustc-facts/Cargo.lock', 'tools/rustc-facts/rust-toolchain.toml') }}
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-deps-
             rustc-facts-main-${{ runner.os }}-
@@ -175,18 +175,18 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native/target
-          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-${{ github.sha }}
+            src/native/target
+          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-${{ github.sha }}
 
-      # AD-674: a PR gate whose native/ tree is the same downloads this core and builds nothing.
+      # AD-674: a PR gate whose src/native/ tree is the same downloads this core and builds nothing.
       - name: Save the core for this native tree
         if: always() && steps.build.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            native/target/CACHEDIR.TAG
-            native/target/release/archkeel-core
-            native/target/release/archkeel-core.tree
+            src/native/target/CACHEDIR.TAG
+            src/native/target/release/archkeel-core
+            src/native/target/release/archkeel-core.tree
           key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
   area-checks:

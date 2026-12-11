@@ -1,0 +1,479 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+// One scan of the TypeScript fixtures in the process (AD-406): the derived request, the typed
+// reply against the bytes of the binary's producer, and each named refusal.
+
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+
+use flate2::read::ZlibDecoder;
+use serde_json::Value;
+
+use super::*;
+use crate::repository::tests::scratch;
+
+#[test]
+fn each_collector_profile_names_its_language() {
+    use archkeel_facts::language::Language;
+    assert_eq!(language(Profile::Python), Language::Python);
+    assert_eq!(language(Profile::Dart), Language::Dart);
+    assert_eq!(language(Profile::TypeScript), Language::TypeScript);
+    assert_eq!(language(Profile::Rust), Language::Rust);
+}
+
+#[test]
+fn request_version_and_test_scope_match_the_profile() {
+    let snapshot = Snapshot {
+        root: "/repo".to_owned(),
+        git_head: "fixture".to_owned(),
+        dirty: Dirty::Known(false),
+    };
+    for profile in [
+        Profile::Python,
+        Profile::Dart,
+        Profile::Rust,
+        Profile::TypeScript,
+    ] {
+        for excluded in [false, true] {
+            let config = config::Config {
+                profile,
+                roots: vec!["src".to_owned()],
+                namespace: "app".to_owned(),
+                contract: Some(".archkeel.json".to_owned()),
+                tsconfig: "tsconfig.json".to_owned(),
+                bundler: false,
+                assembly_manifest: None,
+                assembly_page: None,
+                exclude_test_sources: excluded,
+                python: None,
+                import_roots_ambiguous: false,
+                typescript_declarations: false,
+            };
+            let request = serde_json::to_value(request(snapshot.clone(), &config)).unwrap();
+            if profile == Profile::Python {
+                assert_eq!(
+                    request["resolver"],
+                    serde_json::json!({"language": "python", "phase": "imports"})
+                );
+            }
+            let expected = match (profile, excluded) {
+                (Profile::Python, _) => "10.0.0",
+                (_, true) => "9.0.0",
+                (_, false) => "8.0.0",
+            };
+            assert_eq!(request["protocol_version"], expected);
+            let scope = request["scope"].get("exclude_test_sources");
+            if profile == Profile::Python || excluded {
+                assert_eq!(scope, Some(&Value::Bool(excluded)));
+            } else {
+                assert!(scope.is_none());
+            }
+        }
+    }
+}
+
+/// The TypeScript fixtures of the repository with a scan configuration.
+const FIXTURES: [&str; 3] = ["H-typescript", "F-typescript-story", "L-nest-realworld"];
+
+pub(super) fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A copy of a fixture with a Git directory whose `HEAD` names `HEAD` on `main`.
+pub(super) fn repository(fixture: &str) -> crate::repository::tests::Scratch {
+    let root = scratch(&format!("fixture-{fixture}"));
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/{fixture}")),
+        &root,
+    );
+    commit(&root);
+    root
+}
+
+pub(super) fn commit(root: &Path) {
+    for args in [
+        vec!["init", "-q"],
+        vec!["add", "."],
+        vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+    ] {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .status()
+            .unwrap()
+            .success());
+    }
+}
+
+pub(super) fn identity(root: &str) -> Identity<'_> {
+    Identity {
+        root,
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: Some(git::head(Path::new(root)).unwrap().leak()),
+        dirty: Some(git::dirty(Path::new(root)).unwrap()),
+    }
+}
+
+pub(super) fn scan(identity: &Identity<'_>, budget: u64) -> Result<Scanned, Refusal> {
+    scan_with_options(identity, budget, None::<&fn() -> Duration>, false)
+}
+
+fn scan_with_options(
+    identity: &Identity<'_>,
+    budget: u64,
+    clock: Option<&impl Fn() -> Duration>,
+    explorer: bool,
+) -> Result<Scanned, Refusal> {
+    LanguagePrepared::prepare(identity, Some(budget), clock, explorer)
+        .map_err(|error| match error {
+            PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
+        })?
+        .collect(clock, explorer)
+}
+
+fn refusal(root: &Path) -> Refusal {
+    scan(&identity(root.to_str().unwrap()), 1 << 26)
+        .err()
+        .expect("the scan is refused")
+}
+
+/// The byte entry scans the source. It does not ask for the linked page inventory.
+pub(super) fn check_typescript_source_facts(
+    request: &[u8],
+    reply: &archkeel_facts::envelope::Reply,
+) {
+    let request: Request = serde_json::from_slice(request).unwrap();
+    request.validate().unwrap();
+    let request = request.typescript().unwrap();
+    let mut wire = Vec::new();
+    archkeel_typescript_collector::reply(
+        &request,
+        archkeel_typescript_collector::provenance(),
+        archkeel_facts::protocol::reply_version(request.protocol_version),
+        &mut wire,
+    )
+    .unwrap();
+    let mut plain = Vec::new();
+    ZlibDecoder::new(wire.as_slice())
+        .read_to_end(&mut plain)
+        .unwrap();
+    let archived: archkeel_facts::envelope::Reply = serde_json::from_slice(&plain).unwrap();
+    assert!(archived.facts.page_loads.is_none());
+    assert!(archived.facts.coverage.scope_states.is_none());
+    let mut source = reply.clone();
+    assert!(source.facts.page_loads.take().is_some());
+    assert!(source.facts.coverage.scope_states.take().is_some());
+    assert_eq!(
+        serde_json::to_vec(&archived).unwrap(),
+        serde_json::to_vec(&source).unwrap(),
+    );
+}
+
+#[test]
+fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
+    for fixture in FIXTURES {
+        let root = repository(fixture);
+        let text = root.to_str().unwrap();
+        let scanned = scan(&identity(text), 1 << 26)
+            .map_err(|refusal| format!("{fixture}: {refusal}"))
+            .unwrap();
+        assert_eq!(scanned.profile, Profile::TypeScript);
+        assert_eq!(scanned.request.snapshot.root, text);
+        assert!(matches!(scanned.request.resolver, Resolver::TypeScript(_)));
+        let bytes = serde_json::to_vec(&scanned.request).unwrap();
+        check_typescript_source_facts(&bytes, scanned.reply.reply());
+        assert!(scanned.reply.reply().facts.profile_limits.is_some());
+        assert!(scanned.reply.reply().facts.scope_premise.is_some());
+        assert!(!scanned.contract.as_ref().unwrap().1.is_empty());
+    }
+}
+
+#[test]
+fn language_reply_must_name_and_stay_within_the_requested_scope() {
+    let root = repository("H-typescript");
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let request = scanned.request;
+    let reply = scanned.reply.reply().clone();
+    let mut alternate = reply.clone();
+    alternate.facts.source.scope = vec!["other/**".to_owned()];
+    let error = Prepared::new(request.clone())
+        .collect(
+            None::<&fn() -> Duration>,
+            move |_| Ok(alternate),
+            |_| Ok(()),
+        )
+        .err()
+        .expect("another scope must be refused");
+    assert!(error.reason.contains("scope"));
+    let mut resolution = reply.clone();
+    let mut input = resolution.facts.inputs[0].clone();
+    input.path = "outside-resolution.json".to_owned();
+    input.role = archkeel_facts::envelope::Role::Resolution;
+    resolution.facts.inputs.push(input);
+    let mut site = resolution.facts.evidence[0].clone();
+    site.id = archkeel_facts::ids::EvidenceId::new("EVD-outside-resolution");
+    site.file = "outside-resolution.json".to_owned();
+    resolution.facts.evidence.push(site);
+    Prepared::new(request.clone())
+        .collect(
+            None::<&fn() -> Duration>,
+            move |_| Ok(resolution),
+            |_| Ok(()),
+        )
+        .expect("language resolution evidence outside the roots remains valid");
+    let mut outside = reply;
+    outside
+        .facts
+        .coverage
+        .selected_files
+        .push("other/file.ts".to_owned());
+    let error = Prepared::new(request)
+        .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+        .err()
+        .expect("an outside selected file must be refused");
+    assert!(error.reason.contains("scope"));
+}
+
+#[test]
+fn discovery_collects_when_the_configured_contract_is_missing() {
+    use archkeel_facts::envelope::CollectionState;
+
+    let root = repository("H-typescript");
+    fs::remove_file(root.join(".archkeel.json")).unwrap();
+    let input = identity(root.to_str().unwrap());
+    let clock = None::<&fn() -> Duration>;
+    assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
+    let scanned = LanguagePrepared::prepare(&input, None, clock, true)
+        .unwrap()
+        .collect(clock, true)
+        .unwrap();
+    assert!(scanned.contract.is_none());
+    let facts = &scanned.reply.reply().facts;
+    assert!(!facts.files.is_empty());
+    assert_eq!(
+        facts.coverage.scope_states.unwrap().source_calls,
+        CollectionState::Unsupported,
+    );
+}
+
+#[test]
+fn a_planted_environment_changes_no_byte_of_the_reply() {
+    let root = repository("H-typescript");
+    let text = root.to_str().unwrap();
+    let request = serde_json::to_vec(&scan(&identity(text), 1 << 26).unwrap().request).unwrap();
+    let before = serde_json::to_vec(&reply_of(Profile::TypeScript, &request).unwrap()).unwrap();
+    // The planted faults of `plant.rs` read these variables only in a build with `dump`.
+    std::env::set_var("ARCHKEEL_PLANT_SKIP", "src/catalog/index.ts:0");
+    std::env::set_var("ARCHKEEL_PLANT_SCAN", "import");
+    let after = serde_json::to_vec(&reply_of(Profile::TypeScript, &request).unwrap()).unwrap();
+    std::env::remove_var("ARCHKEEL_PLANT_SKIP");
+    std::env::remove_var("ARCHKEEL_PLANT_SCAN");
+    assert_eq!(before, after);
+    assert!(test_features().is_empty(), "this test build links dump");
+}
+
+#[test]
+fn another_head_profile_or_collector_is_refused_by_name() {
+    let root = repository("H-typescript");
+    let text = root.to_str().unwrap();
+    let other = Identity {
+        git_head: Some("f".repeat(40).leak()),
+        ..identity(text)
+    };
+    let refusal = scan(&other, 1 << 26)
+        .err()
+        .expect("another head is refused");
+    assert_eq!(refusal.part, "git head");
+    let config = root.join("archkeel.toml");
+    let original = fs::read_to_string(&config).unwrap();
+    fs::write(&config, original.replace("typescript", "python")).unwrap();
+    assert_eq!(refusal_part(&root), "config");
+    fs::write(&config, format!("{original}collector_argv = [\"/x\"]\n")).unwrap();
+    assert_eq!(refusal_part(&root), "collector");
+}
+
+fn refusal_part(root: &Path) -> &'static str {
+    refusal(root).part
+}
+
+#[test]
+fn a_configuration_that_points_out_of_the_root_is_refused() {
+    let root = repository("H-typescript");
+    let config = root.join("archkeel.toml");
+    let original = fs::read_to_string(&config).unwrap();
+    let outside = root.parent().unwrap().join("outside-tsconfig.json");
+    fs::write(&outside, "{}").unwrap();
+    let replaced = |from: &str, to: &str| fs::write(&config, original.replace(from, to)).unwrap();
+    replaced("\"tsconfig.json\"", "\"../outside-tsconfig.json\"");
+    assert!(refusal(&root).reason.contains("safe POSIX relative path"));
+    replaced("\"tsconfig.json\"", "\"link.json\"");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, root.join("link.json")).unwrap();
+    assert!(refusal(&root)
+        .reason
+        .contains("TypeScript config is not a file"));
+    replaced("roots = [\"src\"]", "roots = [\"up\"]");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("..", root.join("up")).unwrap();
+    assert!(refusal(&root)
+        .reason
+        .contains("scan root is not a directory"));
+    let identity = Identity {
+        config: "../archkeel.toml",
+        ..identity(root.to_str().unwrap())
+    };
+    assert_eq!(
+        scan(&identity, 1 << 26).err().map(|r| r.part),
+        Some("config")
+    );
+}
+
+#[test]
+fn a_build_with_a_test_feature_and_a_panic_of_the_collector_are_refusals() {
+    assert_eq!(built(&[]), Ok(()));
+    assert_eq!(built(&["dump"]).unwrap_err().part, "build");
+    let planted: Option<u8> = std::hint::black_box(None);
+    let refusal = run::isolated(move || planted.expect("planted")).unwrap_err();
+    assert_eq!(refusal.part, "collector");
+    assert_eq!(refusal.kind, RefusalKind::Unsupported);
+    assert!(!refusal.reason.contains("planted"));
+}
+
+#[test]
+#[expect(clippy::panic, reason = "the test checks an unexpected panic payload")]
+fn an_unexpected_panic_payload_is_dropped() {
+    struct Payload(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for Payload {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let payload = Payload(dropped.clone());
+    let result: Result<(), _> = run::isolated(move || std::panic::panic_any(payload));
+    assert!(result.is_err());
+    assert!(dropped.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[test]
+fn each_refusal_kind_keeps_its_message() {
+    let mut refusal = refused("parse work", "parse_work_limit: src/main.rs");
+    assert_eq!(
+        refusal.to_string(),
+        "collect: unsupported: parse work: parse_work_limit: src/main.rs"
+    );
+    refusal.kind = RefusalKind::ParseWork;
+    assert_eq!(
+        refusal.to_string(),
+        "collect: parse_work_limit: src/main.rs"
+    );
+}
+
+#[test]
+fn a_contract_over_its_budget_is_refused() {
+    let root = repository("H-typescript");
+    let refusal = scan(&identity(root.to_str().unwrap()), 10)
+        .err()
+        .expect("the contract is refused");
+    assert_eq!(refusal.part, "contract");
+    assert_eq!(
+        refusal.to_string(),
+        "collect: unsupported: contract: .archkeel.json holds more than 10 bytes"
+    );
+}
+
+#[test]
+fn the_profile_refuses_a_request_for_another_resolver() {
+    let root = repository("H-typescript");
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let request = serde_json::to_vec(&scanned.request).unwrap();
+    assert!(run::collect(Profile::Rust, &request).is_err());
+    let error = reply_of(Profile::Dart, &request).unwrap_err();
+    assert!(error.contains("Dart resolver"), "{error}");
+    let error = reply_of(Profile::Python, &request).unwrap_err();
+    assert!(error.contains("Python resolver"), "{error}");
+}
+
+/// AD-688: a reply that names another profile keeps the block of its collector, so the store
+/// accepts it; the check of the profile that it names refuses its records, and the trust of the
+/// core names the profile (`scan::in_process`).
+#[test]
+fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_collector() {
+    let root = repository(FIXTURES[0]);
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    for (profile, reason) in [
+        (
+            Profile::Python,
+            "the Python target has no standard library table",
+        ),
+        (Profile::Dart, "a Dart import"),
+    ] {
+        let mut reply = scanned.reply.reply().clone();
+        reply.facts.profile = profile;
+        let ingested = archkeel_store::ingest_typed(reply).unwrap();
+        let refused = crate::check(&ingested.reply().facts)
+            .err()
+            .unwrap_or_default();
+        assert!(refused.contains(reason), "{profile:?}: {refused}");
+    }
+}
+
+#[test]
+fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_flag() {
+    let root = repository("H-typescript");
+    let config = root.join("archkeel.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(root.join("src/x.test.ts"), "export const x = 1;\n").unwrap();
+    commit(&root);
+    for (setting, expected) in [(None, None), (Some(false), None), (Some(true), Some(true))] {
+        if let Some(excluded) = setting {
+            fs::write(
+                &config,
+                format!("{text}exclude_test_sources = {excluded}\n"),
+            )
+            .unwrap();
+            commit(&root);
+        }
+        let scans: Vec<_> = [false, true]
+            .into_iter()
+            .map(|explorer| {
+                scan_with_options(
+                    &identity(root.to_str().unwrap()),
+                    1 << 26,
+                    None::<&fn() -> Duration>,
+                    explorer,
+                )
+                .unwrap()
+            })
+            .collect();
+        for scanned in &scans {
+            assert_eq!(scanned.request.scope.exclude_test_sources, expected);
+            assert!(scanned.test_scope_hold().is_none());
+        }
+        assert_eq!(
+            scans[0].reply.reply().facts.coverage.selected_files,
+            scans[1].reply.reply().facts.coverage.selected_files
+        );
+    }
+}

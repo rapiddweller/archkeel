@@ -225,24 +225,28 @@ def test_a_source_change_selects_the_areas_that_it_can_reach() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["native/report/src/html.rs", "native/python/src/lib.rs", "native/core/src/main.rs"],
+    [
+        "src/native/report/src/html.rs",
+        "src/native/python/src/lib.rs",
+        "src/native/core/src/main.rs",
+    ],
 )
 def test_native_changes_select_the_areas_that_observe_the_affected_crates(path: str) -> None:
     assert areas_of_change([path]) == [area for area in AREAS if area != "native impl oracle"]
     assert rust_checks([path])
 
 
-@pytest.mark.parametrize("path", ["native/unmapped/source.rs", "new/path/config.toml"])
+@pytest.mark.parametrize("path", ["src/native/unmapped/source.rs", "new/path/config.toml"])
 def test_an_unmapped_path_selects_all_areas(path: str) -> None:
     assert areas_of_change([path]) == list(AREAS)
 
 
 def test_missing_cargo_evidence_selects_all_areas(tmp_path: Path) -> None:
-    assert areas_of_change(["native/python/src/lib.rs"], root=tmp_path) == list(AREAS)
+    assert areas_of_change(["src/native/python/src/lib.rs"], root=tmp_path) == list(AREAS)
 
 
 def test_a_manifest_change_cannot_hide_a_dependency_removed_from_the_graph() -> None:
-    assert areas_of_change(["native/core/Cargo.toml"]) == list(AREAS)
+    assert areas_of_change(["src/native/core/Cargo.toml"]) == list(AREAS)
 
 
 def test_parallel_jobs_follow_the_changed_paths() -> None:
@@ -250,9 +254,9 @@ def test_parallel_jobs_follow_the_changed_paths() -> None:
     assert parallel_areas(["tools/self_check_summary.py"]) == list(AREAS)
     assert parallel_areas([]) == ["self-check and CI"]
     assert not rust_checks(["docs/readme.md"])
-    assert rust_checks(["native/report/assets/explorer/explorer.html"])
-    assert "collectors" in parallel_areas(["native/model/src/direction.rs"])
-    assert "CLI and core" in parallel_areas(["native/collect/src/lib.rs"])
+    assert rust_checks(["src/native/report/assets/explorer/explorer.html"])
+    assert "collectors" in parallel_areas(["src/native/model/src/direction.rs"])
+    assert "CLI and core" in parallel_areas(["src/native/collect/src/lib.rs"])
     assert parallel_areas(["Makefile"]) == list(AREAS)
     assert rust_checks(["Makefile"])
 

@@ -204,7 +204,7 @@ def cited(root: Path, contracts: list[str]) -> set[str]:
 
 
 def normal(text: str) -> bool:
-    """A mirror of `normal()` in `native/core/src/provenance.rs`; a wider rule reads more files."""
+    """Mirror `normal()` in the native core; a wider rule reads more files."""
     return (
         bool(text)
         and not any(char in text for char in "\\:\0")

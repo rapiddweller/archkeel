@@ -143,7 +143,7 @@ def install(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFac
             pytest.fail(f"ARCHKEEL_E2E_WHEEL is not a wheel file: {wheel}")
         return _wheel_install(Path(wheel), tmp_path_factory.mktemp("venv") / "venv")
     # The core that `python -m archkeel.cli` finds in this checkout, built from this checkout.
-    native = ROOT / "native" / "target"
+    native = ROOT / "src" / "native" / "target"
     if prebuilt_core(native / "release" / ("archkeel-core" + (".exe" * (os.name == "nt")))) is None:
         _build()
     check_build_tree(locate_core())

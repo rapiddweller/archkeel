@@ -23,8 +23,8 @@ from typing import Literal, NotRequired, TypedDict
 from .explorer_store import SnapshotIdentity
 
 SIDECAR = ".archkeel.draft.json"
-# The real sidecar of ArchKeel `native/` (47 grants, 103 operations, 879 gaps) is 213,057 bytes. The
-# limit is about ten times that, and bounds the read, the parse and the reply.
+# The real sidecar of ArchKeel `src/native/` (47 grants, 103 operations, 879 gaps) is
+# 213,057 bytes. The limit is about ten times that, and bounds the read, parse and reply.
 _LIMIT = 2 << 20
 _MARKER = "archkeel-draft-1"
 

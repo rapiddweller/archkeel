@@ -32,7 +32,7 @@ import tree_sitter_dart
 from tree_sitter import Language, Parser, Tree
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "native"
+NATIVE = ROOT / "src" / "native"
 EXAMPLE = "tree_digest"
 
 

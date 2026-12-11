@@ -9,7 +9,7 @@
       "fixtures",
       ".venv",
       "node_modules",
-      "native/target",
+      "src/native/target",
       "studio/node_modules",
       "tests/golden",
       "tests/timing_reference"
@@ -468,7 +468,7 @@
       "decided_by": "architect",
       "source": {
         "include": [
-          "native/**/*.rs",
+          "src/native/**/*.rs",
           "tools/rustc-facts/**/*.rs"
         ]
       },

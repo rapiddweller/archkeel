@@ -173,9 +173,9 @@ def test_release_scans_refuse_without_a_verdict_under_the_rss_bound(
 
 def input_measurement(root: Path, manifest: Path) -> dict:
     manifest.write_text(json.dumps([("at-bound", str(canonical(root)), "archkeel.toml")]))
-    ensure_target_dir(ROOT / "native")
+    ensure_target_dir(ROOT / "src" / "native")
     # The build lock of all workers: cargo must not build in the shared target at the same time.
-    with FileLock(str(ROOT / "native/target/.pytest-native-build.lock")):
+    with FileLock(str(ROOT / "src/native/target/.pytest-native-build.lock")):
         done = subprocess.run(
             [
                 "cargo",
@@ -188,10 +188,10 @@ def input_measurement(root: Path, manifest: Path) -> dict:
                 "--",
                 "--nocapture",
             ],
-            cwd=ROOT / "native",
+            cwd=ROOT / "src" / "native",
             env={
                 **os.environ,
-                "CARGO_TARGET_DIR": str(ROOT / "native/target/shell"),
+                "CARGO_TARGET_DIR": str(ROOT / "src/native/target/shell"),
                 "ARCHKEEL_SCAN_INPUT_ROOTS": str(manifest),
             },
             capture_output=True,

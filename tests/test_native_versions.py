@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-SCHEMA = Path(__file__).parents[1] / "native/facts/schema/archkeel-request.schema.json"
+SCHEMA = Path(__file__).parents[1] / "src/native/facts/schema/archkeel-request.schema.json"
 
 
 def _request(version: str = "8.0.0") -> dict[str, Any]:

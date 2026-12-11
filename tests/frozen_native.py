@@ -1,13 +1,14 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A frozen copy of `native/` and its cited documents for each test that reads this checkout.
+"""A frozen copy of `src/native/` and its cited documents for each test that reads this checkout.
 
-Consumer: each test that scans, walks or copies the live `native/` directory. A parallel worker
-can run `cargo` there, and cargo creates and removes files in `native/target` and `native/.digests`
-while the test reads. A scan then fails with `Unreadable source directory`, or two scans differ.
+Consumer: each test that scans, walks or copies the live `src/native/` directory. A parallel worker
+can run `cargo` there, and cargo changes files in `src/native/target` and
+`src/native/.digests` while the test reads. A scan then fails with `Unreadable source directory`,
+or two scans differ.
 
-The fixture `frozen_root` copies the files of `native/` once for the whole session: the tracked
+The fixture `frozen_root` copies the files of `src/native/` once for the whole session: the tracked
 files and the new files that Git does not ignore, as they are now. A changed tracked file is
 tested as it is. The copy also holds each document that the native contract cites, because
 the core reads and binds it (AD-466). The copy is a Git repository with one commit. Its
@@ -30,7 +31,7 @@ from corpus_support import commit_tree
 from filelock import FileLock
 
 ROOT = Path(__file__).resolve().parents[1]
-# `native/collect` includes the driver sources through `concat!`, which `included()` misses.
+# `src/native/collect` includes the driver sources through `concat!`, which `included()` misses.
 DRIVER = "tools/rustc-facts"
 LISTING = [
     "git",
@@ -40,32 +41,38 @@ LISTING = [
     "--others",
     "--exclude-standard",
     "--",
-    "native",
+    "src/native",
     DRIVER,
 ]
 SKIPPED = frozenset({"target", ".digests"})
 
 
 def live_files(root: Path = ROOT) -> list[str]:
-    """The files of `native/` and of the driver that a checkout holds: no build output."""
+    """The files of `src/native/` and of the driver that a checkout holds: no build output."""
     done = subprocess.run(LISTING, cwd=root, capture_output=True, check=False)
     if done.returncode == 0:
         names = [name for name in done.stdout.decode().split("\0") if name]
     else:
         names = [
             path.relative_to(root).as_posix()
-            for path in sorted((root / "native").rglob("*"))
+            for path in sorted((root / "src" / "native").rglob("*"))
             if path.is_file()
         ]
-    files = {name for name in names if not SKIPPED.intersection(Path(name).parts[1:2])}
-    return sorted(files | root_contract(root) | cited(root) | included(root, files))
+    files = {name for name in names if not SKIPPED.intersection(Path(name).parts[2:3])}
+    return sorted(
+        files
+        | root_contract(root)
+        | cited(root)
+        | included(root, files)
+        | {"schema/archkeel-source-suffixes.txt"}
+    )
 
 
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"(\.\./[^"]+)"')
 
 
 def included(root: Path, files: set[str]) -> set[str]:
-    """The files outside `native/` that a Rust source includes (`include_str!`).
+    """The files outside `src/native/` that a Rust source includes (`include_str!`).
 
     A missing include stops compilation before the oracle can check the module edges.
     """
@@ -138,7 +145,7 @@ def _digest(root: Path) -> str:
 
 @pytest.fixture(scope="session")
 def frozen_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A Git repository that holds the files of `native/`; the path names no build output."""
+    """A Git repository that holds the files of `src/native/`; the path names no build output."""
     base = tmp_path_factory.getbasetemp()
     if os.environ.get("PYTEST_XDIST_WORKER"):
         base = base.parent

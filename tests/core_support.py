@@ -28,12 +28,12 @@ from frozen_native import live_files
 from archkeel.cli import core_only
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "native"
+NATIVE = ROOT / "src" / "native"
 SUFFIX = ".exe" if os.name == "nt" else ""
 
 
 def build_environment() -> dict[str, str]:
-    """The environment of every build of the shared `native/target`, the same for all of them.
+    """The environment of every build of the shared `src/native/target`, the same for all of them.
 
     The build script reads `ARCHKEEL_VERSION` and cargo relinks the binary when it changes, so an
     exported value, or a builder with another value, would replace the core under a worker that
@@ -91,15 +91,17 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
 
 
 def copy_native(root: Path, source: Path = ROOT) -> None:
-    """Copy `native/` of `source` without its build, and the files outside it that it needs.
+    """Copy `src/native/` of `source` without its build, and the files outside it that it needs.
 
     A scan of the copy needs the documents that its contract cites; this copy is for a build only.
     """
-    shutil.copytree(source / "native", root / "native", ignore=shutil.ignore_patterns("target"))
-    # `native/` includes files outside it (`schema/`, the driver of `tools/rustc-facts`). Without
-    # them it cannot compile, and a scan of the copy loses the compiler facts (#2127).
+    shutil.copytree(
+        source / "src" / "native", root / "src" / "native", ignore=shutil.ignore_patterns("target")
+    )
+    # The workspace includes files outside it (`schema/`, the driver of `tools/rustc-facts`).
+    # Without them it cannot compile, and a scan of the copy loses the compiler facts (#2127).
     for name in live_files(source):
-        if not name.startswith("native/"):
+        if not name.startswith("src/native/"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / name, root / name)
 
@@ -120,7 +122,7 @@ CACHE_TAG = (
 
 
 def ensure_target_dir(native: Path) -> None:
-    """Give `native/target` the `CACHEDIR.TAG` that cargo writes when it creates the directory.
+    """Give `src/native/target` the `CACHEDIR.TAG` that cargo writes when it creates the directory.
 
     A test that makes the directory first for the build lock leaves it untagged, and so does an
     older checkout. The core then counts the build output as source and refuses a scan of this

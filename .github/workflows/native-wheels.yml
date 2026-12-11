@@ -203,7 +203,7 @@ jobs:
         run: uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
 
       - name: Check disk path components and real Windows containment
-        working-directory: native
+        working-directory: src/native
         run: cargo test --locked -p archkeel-collect disk_
 
       - name: Check disk roots through the release core and shell

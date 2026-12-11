@@ -201,7 +201,7 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
                 "--manifest-path",
                 str(root / "crates/Cargo.toml"),
             ],
-            cwd=Path(__file__).resolve().parents[1] / "native",
+            cwd=Path(__file__).resolve().parents[1] / "src" / "native",
             env={**os.environ, "CARGO_TARGET_DIR": str(tmp_path / "target")},
             capture_output=True,
             text=True,

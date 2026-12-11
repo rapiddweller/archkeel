@@ -18,7 +18,7 @@ from archkeel.explorer_store import SnapshotIdentity
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "archkeel-target"
-SOURCE = ROOT / "native" / "eval" / "src" / "lib.rs"
+SOURCE = ROOT / "src" / "native" / "eval" / "src" / "lib.rs"
 
 
 def _publish(tmp_path: Path, release_core: Path, root: Path) -> dict:

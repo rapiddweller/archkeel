@@ -31,7 +31,7 @@ def test_metadata_runtime_read_keeps_its_window(
 def test_reserved_type_parameter_leaves_a_named_gap(
     release_core: Path, tmp_path: Path, kind: str
 ) -> None:
-    fixture = Path(__file__).resolve().parents[1] / "native/python/tests/fixtures"
+    fixture = Path(__file__).resolve().parents[1] / "src/native/python/tests/fixtures"
     source = (fixture / f"reserved-{kind}.txt").read_text()
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
     config = root / "archkeel.toml"

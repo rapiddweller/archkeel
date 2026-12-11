@@ -64,7 +64,7 @@ def test_each_rust_corpus_request_has_equal_facts_or_a_named_refusal(
                 assert collect["refused"].startswith("collect: unsupported: "), (case.id, collect)
                 refused += 1
         # A frozen copy: a build in `native/target` of this checkout must not change the scan.
-        current = _derived(core, frozen_root, "native/archkeel.toml")["request"]
+        current = _derived(core, frozen_root, "src/native/archkeel.toml")["request"]
         requests.append(("current-native", current))
         manifest = tmp_path / "requests.json"
         manifest.write_text(json.dumps(requests))

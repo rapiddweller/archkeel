@@ -30,8 +30,8 @@ fixtures/D-self/architecture.json
 /node_modules/elkjs/
 
 # Cargo build output of the native collectors.
-/native/target/
+/src/native/target/
 /tools/rustc-facts/target/
-/native/.digests/
+/src/native/.digests/
 /src/archkeel/_native/
 /src/archkeel/_version.py

@@ -185,11 +185,11 @@ def test_real_process_faults_are_typed_refusals(
 
 def test_lookup_uses_checkout_or_verified_installed_layout(tmp_path: Path) -> None:
     package = tmp_path / "src" / "archkeel"
-    crate = tmp_path / "native" / "core"
+    crate = tmp_path / "src" / "native" / "core"
     crate.mkdir(parents=True)
     (crate / "Cargo.toml").touch()
     (tmp_path / "pyproject.toml").touch()
-    source = tmp_path / "native" / "target" / "release" / "archkeel-core"
+    source = tmp_path / "src" / "native" / "target" / "release" / "archkeel-core"
     source.parent.mkdir(parents=True)
     source.write_bytes(b"source")
     assert core_binary.locate_core(package) == source

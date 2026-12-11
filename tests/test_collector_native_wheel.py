@@ -33,7 +33,7 @@ VERSION = "0.0.0"
 
 
 def _hook() -> ModuleType:
-    spec = spec_from_file_location("archkeel_hatch_build", ROOT / "native/hatch_build.py")
+    spec = spec_from_file_location("archkeel_hatch_build", ROOT / "src/native/hatch_build.py")
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -144,7 +144,7 @@ def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
     _executable(tmp_path / "archkeel-rust-collector", b"stale build output")
     data = _data()
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="manylinux_2_17_x86_64")
-    record = tmp_path / "native/.digests" / f"{hashlib.sha256(b'binary').hexdigest()}.sha256"
+    record = tmp_path / "src/native/.digests" / f"{hashlib.sha256(b'binary').hexdigest()}.sha256"
     assert data == {
         "pure_python": False,
         "infer_tag": False,
@@ -178,7 +178,7 @@ def test_a_prebuilt_binary_must_be_an_absolute_executable_file(tmp_path: Path) -
 
 
 def test_a_cargo_request_without_native_sources_is_a_clear_error(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="has no native/Cargo.toml"):
+    with pytest.raises(ValueError, match="has no src/native/Cargo.toml"):
         hook.bundle(tmp_path, VERSION, "1", _data(), platform="win_amd64")
 
 
@@ -328,7 +328,7 @@ def test_a_wheel_build_without_the_core_refuses_from_the_checkout_and_from_the_s
     refused = _build(tmp_path / "wheel", "--wheel", str(sdist))
     assert refused.returncode != 0 and hook.NO_CORE in refused.stderr, refused.stderr
     cargo = _build(tmp_path / "wheel", "--wheel", str(sdist), ARCHKEEL_BUNDLE_NATIVE="1")
-    assert cargo.returncode != 0 and "has no native/Cargo.toml" in cargo.stderr, cargo.stderr
+    assert cargo.returncode != 0 and "has no src/native/Cargo.toml" in cargo.stderr, cargo.stderr
     assert not list((tmp_path / "wheel").glob("*.whl"))
 
 
@@ -346,7 +346,7 @@ def _bundled_wheel(output: Path) -> Path:
 
 
 def _checksums() -> dict[tuple[str, str], str]:
-    lock = tomllib.loads((ROOT / "native/Cargo.lock").read_text())
+    lock = tomllib.loads((ROOT / "src/native/Cargo.lock").read_text())
     return {
         (crate["name"], crate["version"]): crate["checksum"]
         for crate in lock["package"]
@@ -421,7 +421,7 @@ def test_the_build_hook_reads_cargo_output_as_utf8_on_any_locale() -> None:
         "print(ascii(module._run([sys.executable, '-c', child], Path('.'))))\n"
     )
     done = subprocess.run(
-        [sys.executable, "-c", probe, str(ROOT / "native/hatch_build.py")],
+        [sys.executable, "-c", probe, str(ROOT / "src/native/hatch_build.py")],
         capture_output=True,
         text=True,
         check=False,

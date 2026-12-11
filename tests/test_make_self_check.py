@@ -66,9 +66,9 @@ def test_a_self_check_without_a_usable_core_result_fails(
     for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes((ROOT / name).read_bytes())
-    (tmp_path / "native").mkdir()
-    (tmp_path / "native/archkeel.toml").write_text('[scan]\nlanguage = "rust"\n')
-    (tmp_path / "native/lib.rs").write_text("// one\n")
+    (tmp_path / "src/native").mkdir(parents=True)
+    (tmp_path / "src/native/archkeel.toml").write_text('[scan]\nlanguage = "rust"\n')
+    (tmp_path / "src/native/lib.rs").write_text("// one\n")
     env = {
         **os.environ,
         "MAKEFLAGS": "",

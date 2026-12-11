@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parents[1]
-PROVIDER = ROOT / "native" / "typescript" / "provider" / "provider.cjs"
+PROVIDER = ROOT / "src" / "native" / "typescript" / "provider" / "provider.cjs"
 COMPILER = ROOT / "tools" / "browser-runtime" / "node_modules"
 
 pytestmark = pytest.mark.skipif(

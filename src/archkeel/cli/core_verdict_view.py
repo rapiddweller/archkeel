@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """One renderer of the published verification result, in three styles.
 
-Input: the key `verification` of the core frame (`native/report/src/verification.rs`). This module
+Input: `verification` in the core frame (`src/native/report/src/verification.rs`). This module
 reads it and decides nothing: it counts nothing, groups nothing and never maps a status. The core
 published the counters, the findings, the gaps, the unknown rules and the premises.
 

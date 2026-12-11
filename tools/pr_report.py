@@ -55,8 +55,8 @@ def steps(base: str) -> list[Step]:
         ),
         Step(
             "rust-format",
-            ("cargo", "fmt", "--manifest-path", "native/Cargo.toml", "--all", "--", "--check"),
-            "run `cd native && cargo fmt --all`",
+            ("cargo", "fmt", "--manifest-path", "src/native/Cargo.toml", "--all", "--", "--check"),
+            "run `cd src/native && cargo fmt --all`",
         ),
         Step("types", ("make", "typecheck"), "fix the mypy findings", HEAVY),
         Step(

@@ -83,7 +83,7 @@ def _has_source(folder: Path, repo: Path) -> bool:
 
 
 def _is_test(path: Path, repo: Path) -> bool:
-    """`is_test_source` of the TypeScript collector (`native/typescript/src/test_sources.rs`):
+    """`is_test_source` of the TypeScript collector (`src/native/typescript/src/test_sources.rs`):
     a folder `test`, `tests` or `__tests__` above the file, or `*.test.<ext>`, `*.spec.<ext>`."""
     relative = path.relative_to(repo)
     stem = relative.name.rsplit(".", 1)[0]

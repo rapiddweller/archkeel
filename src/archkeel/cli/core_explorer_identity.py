@@ -19,9 +19,9 @@ from .core_binding import ProjectRoot
 from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
 
-# The name of the switch in `native/collect/src/typescript_declarations.rs` (AD-3420).
+# The name of the switch in `src/native/collect/src/typescript_declarations.rs` (AD-3420).
 ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
-# The name of the switch in `native/collect/src/rustc_facts_preparation.rs` (AD-1130).
+# The name of the switch in `src/native/collect/src/rustc_facts_preparation.rs` (AD-1130).
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from smoke_test import assert_clean_frame, clean_typescript_project, cli
 
-NATIVE = Path(__file__).resolve().parents[1] / "native"
+NATIVE = Path(__file__).resolve().parents[1] / "src" / "native"
 
 
 def test_clean_typescript_scan_has_the_exact_rule_set(release_core: Path, tmp_path: Path) -> None:
