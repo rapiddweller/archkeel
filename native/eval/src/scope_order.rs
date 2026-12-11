@@ -291,6 +291,13 @@ fn state(model: &Model, subject: Subject<'_>, carry: &mut Carry, scope: &Scope) 
             let reads_edges_or_code = crate::gap_effects::reads_edges_or_code(model, rule);
             let (holds, unread) = scope.rule_state(model, rule, reads_edges_or_code);
             for reason in holds {
+                // A foreign contract reference cannot change the measured children of a local root.
+                // Keep the hold on the run and rules that can read the reference.
+                if matches!(rule, Rule::RootLayout(_))
+                    && matches!(reason, Reason::NotComplete(Cause::OutsideNamespace(_)))
+                {
+                    continue;
+                }
                 retain_reason(model, rule, reason, &mut carry.holds);
             }
             carry.unread.extend(unread);
