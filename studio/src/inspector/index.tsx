@@ -5,7 +5,7 @@ import { errorType } from "../model/type-shape.js";
 import { AggregateDisclosure, Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
-import { classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
+import { attributeCoverage, classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
 import { Relations } from "./Relations.js";
 import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
@@ -91,8 +91,9 @@ export function Inspector({
       </details> : null}
       {typeDefinition ? <section><h3>Type definition</h3>
         <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
-        {item.attributes?.length ? <details open><summary>Fields ({item.attributes.length})
-          {item.members_complete === false && " · incomplete"}</summary>
+        {(item.attributes !== undefined || item.enum_members === undefined) &&
+          <p className="inspector-muted">Attribute inventory: {attributeCoverage(item)}</p>}
+        {item.attributes?.length ? <details open><summary>Published fields ({item.attributes.length})</summary>
           <ul>{item.attributes.map((field, index) => <li key={index}>
             <strong>{field.name ?? "Name unpublished"}</strong>{field.annotation && <> · <code>{field.annotation}</code></>}
             {field.declaration_evidence?.length ? field.declaration_evidence.map(site =>
@@ -107,7 +108,7 @@ export function Inspector({
             Enumeration: {typeKindExplanation("enumeration")?.summary}
           </p>
         </> : item.property_names !== undefined ? <>
-          <p>Fields: <code>{item.property_names.join(", ") || "none"}</code>
+          <p>Fields: <code>{item.property_names.join(", ") || "no names published"}</code>
             {item.members_complete === false ? " (the list is incomplete)" : null}</p>
           <p className="inspector-muted" title={typeKindExplanation("record")?.summary}>
             Record: {typeKindExplanation("record")?.summary}

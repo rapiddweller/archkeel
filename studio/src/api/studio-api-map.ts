@@ -1,5 +1,5 @@
 import type { MapResponse } from "../model/studio-model.js";
-import { validAttributes } from "./studio-api-records.js";
+import { validAttributes, validMemberInventories } from "./studio-api-records.js";
 import generatedValidator from "./map-page-validate.js";
 import { isRelationKind, isResolution } from "./studio-api-source.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
@@ -16,7 +16,7 @@ const validateMapPage: MapValidator = generatedValidator;
 // What the schema leaves open in a map node and in a map edge (AD-3419). Field types are the schema's; these checks
 // stay with the client: the `TypeShape` grammar, the relation vocabulary and one rule that joins two fields.
 function narrowsMapNode(value: unknown): boolean {
-  if (!isRecord(value) || !validAttributes(value.attributes)) return false;
+  if (!isRecord(value) || !validAttributes(value.attributes) || !validMemberInventories(value.member_inventories)) return false;
   const { parameters, returns_shape: shape, returns_error_index: errorIndex, context } = value;
   if (Array.isArray(parameters) && !parameters.every(item => isRecord(item) && (item.shape === undefined || isTypeShape(item.shape)))) {
     return false;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { attributeCoverage } from "../../studio/src/inspector/ObservedSurfaceModel.js";
 import { isItem } from "../../studio/src/api/studio-api-records.js";
 import { fetchAggregate, fetchEvidence } from "../../studio/src/api/studio-api.js";
 
@@ -33,4 +34,17 @@ test("fields accept published source sites and keep older fields without source"
   assert.ok(isItem(item));
   assert.equal(isItem({ ...item, attributes: [{ ...field, declaration_evidence: [{ ...site, line: 0 }] }] }), false);
   assert.equal(isItem({ ...item, attributes: [{ ...field, declaration_evidence: [{ path: "models.py", line: 12 }] }] }), false);
+});
+
+test("the field list uses the attribute inventory independently of methods and legacy flags", () => {
+  const item = { id: "type:R", name: "R", kind: "class", members_complete: true };
+  const partial = { schema_version: "1.0.0", kind: "attribute", status: "partial", definition_ids: ["field"], reason: null };
+  const method = { ...partial, kind: "method", status: "complete" };
+  assert.equal(attributeCoverage({ ...item, member_inventories: [method, partial] }), "partial");
+  assert.equal(attributeCoverage({ ...item, member_inventories: [{ ...partial, status: "complete" }] }), "complete");
+  assert.equal(attributeCoverage({ ...item, member_inventories: [{ ...partial, reason: "dynamic members" }] }), "partial · dynamic members");
+  assert.equal(attributeCoverage(item), "UNKNOWN");
+  assert.equal(attributeCoverage({ ...item, member_inventories: [method] }), "UNKNOWN");
+  assert.equal(attributeCoverage({ ...item, member_inventories: [partial, partial] }), "UNKNOWN");
+  assert.equal(attributeCoverage({ ...item, member_inventories: [{ ...partial, status: "unknown" }] }), "UNKNOWN");
 });

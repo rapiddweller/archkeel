@@ -135,6 +135,12 @@ export function validAttributes(value: unknown): boolean {
     declarationSites(field.declaration_evidence)));
 }
 
+export function validMemberInventories(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every(row => isRecord(row) &&
+    optionalString(row.kind) && optionalString(row.status) &&
+    (row.reason == null || typeof row.reason === "string")));
+}
+
 export function isItem(value: unknown): value is StudioItem {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.name !== "string" || typeof value.kind !== "string") return false;
@@ -175,7 +181,8 @@ export function isItem(value: unknown): value is StudioItem {
       (visibility.spelling !== null && typeof visibility.spelling !== "string"))) return false;
   if (value.returns_shape !== undefined && !isTypeShape(value.returns_shape)) return false;
   if (value.returns_error_index !== undefined && !errorType(value.returns_shape, value.returns_error_index)) return false;
-  if (!declarationSites(value.declaration_evidence) || !validAttributes(value.attributes)) return false;
+  if (!declarationSites(value.declaration_evidence) || !validAttributes(value.attributes) ||
+      !validMemberInventories(value.member_inventories)) return false;
   return value.context === undefined || (Array.isArray(value.context) && value.context.every(isItem));
 }
 

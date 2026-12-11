@@ -42,6 +42,7 @@ export interface StudioItem {
   unresolved_calls?: number | null;
   property_names?: string[];
   member_coverage?: Record<string, string>;
+  member_inventories?: { kind?: string; status?: string; reason?: string | null }[];
   members_complete?: boolean;
   annotation?: string | null;
   visibility_detail?: { kind: string; basis: string; spelling: string | null };
