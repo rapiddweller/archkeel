@@ -30,6 +30,7 @@ export interface VerificationFinding {
   cause: string;
   evidence: readonly string[];
   locations: readonly Located[];
+  source_references?: readonly (string | null)[];
   guidance: string | null;
   from_declared_reach: boolean;
 }

@@ -44,7 +44,9 @@ function isFindingsList(value: unknown): boolean {
     isRecord(row) && typeof row.rule === "string" && typeof row.cause === "string" &&
     typeof row.source === "string" && isNullableString(row.target) &&
     isNullableString(row.source_component) && isNullableString(row.target_component) &&
-    Array.isArray(row.locations) && row.locations.every(isReviewLocation));
+    Array.isArray(row.locations) && row.locations.every(isReviewLocation) &&
+    (row.source_references === undefined || (Array.isArray(row.source_references) &&
+      row.source_references.length === row.locations.length && row.source_references.every(isNullableString))));
 }
 
 function isContractGrant(value: unknown): boolean {

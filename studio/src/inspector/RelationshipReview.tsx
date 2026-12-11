@@ -13,12 +13,14 @@ function formatCount(value: number | null | undefined): string {
   return value === null ? "not measured" : value === undefined ? "not published" : value.toLocaleString();
 }
 
-function LocationButtons({ locations, prefix }: { locations: readonly ReviewLocation[]; prefix: string }) {
+function LocationButtons({
+  locations, prefix, references,
+}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[] }) {
   if (locations.length === 0) return <span className="inspector-muted">Site location not published.</span>;
   return <ul className="inspector-review-locations">
     {locations.map((loc, idx) => (
       <li key={`${prefix}:${loc.path}:${loc.line}:${idx}`}>
-        <Source reference={loc.reference} path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />
+        <Source reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />
       </li>
     ))}
   </ul>;
@@ -268,7 +270,7 @@ export function RelationshipReview({
                 {finding.contract_declaration ? (
                   <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>
                 ) : null}
-                <LocationButtons locations={finding.locations} prefix={`finding-${finding.id ?? idx}`} />
+                <LocationButtons locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
               </li>
             ))}
           </ul>

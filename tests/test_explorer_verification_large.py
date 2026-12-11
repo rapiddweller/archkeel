@@ -44,7 +44,7 @@ def _published(scan: Scan) -> dict:
     return json.loads(row[0])["verification"]
 
 
-ADDED = {"source_element", "target_element", "source_module_element"}
+ADDED = {"source_element", "target_element", "source_module_element", "source_references"}
 
 
 def _read_all(ask: Callable[[str, int], dict]) -> tuple[dict[str, list], int]:

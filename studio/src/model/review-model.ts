@@ -116,6 +116,7 @@ export interface ReviewFinding {
   readonly cause: string;
   readonly evidence: readonly string[];
   readonly locations: readonly ReviewLocation[];
+  readonly source_references?: readonly (string | null)[];
   readonly origin?: string;
   readonly guidance?: string | null;
   readonly rationale?: string | null;

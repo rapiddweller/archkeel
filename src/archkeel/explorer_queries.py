@@ -54,6 +54,7 @@ from .explorer_source import (
     _source,
     _source_path,
     _text,
+    location_reference,
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_verdict import _ANSWERS, VerdictRows, _store
@@ -120,7 +121,7 @@ def populate(
                         digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
                 except (OSError, ValueError):
                     digests[name] = None
-        key = hashlib.sha256(json.dumps([name, line]).encode()).hexdigest()
+        key = location_reference(name, line)
         connection.execute(
             "INSERT OR IGNORE INTO location VALUES (?,?,?,?)", (key, name, line, digests[name])
         )

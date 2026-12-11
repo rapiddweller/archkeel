@@ -4,7 +4,7 @@
 """Canonical verdict row models, finding projection, snapshot element linking, and bounded holds.
 
 One source of truth shared by `verification()` and `findings()` so both surfaces expose the exact
-same Core finding fields and snapshot element links.
+same Core finding evidence and snapshot links.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from .explorer_source import Row
+from .explorer_source import Row, indexed_location_reference
 
 CANONICAL_FINDING_FIELDS: tuple[str, ...] = (
     "id",
@@ -172,15 +172,19 @@ def _located_finding(
     finding: object,
     cache: dict[tuple[str, str], str | None] | None = None,
 ) -> object:
-    """Attach snapshot element ids to one published finding without modifying Core fields.
+    """Attach snapshot element and source links to a published finding.
 
     The key of the core is a component id, the key of the snapshot is an element id, and the two
-    differ. Core fields stay verbatim so `verification()` reproduces the published frame rows.
+    differ. The original source coordinates and verdict are preserved.
     """
     if not isinstance(finding, dict):
         return finding
     has_elements = _has_elements(db, cache)
+    links: list[str | None] = []
+    if has_elements and isinstance(locations := finding.get("locations"), list):
+        links = [_finding_location_reference(db, place) for place in locations]
     return finding | {
+        **({"source_references": links} if any(links) else {}),
         "source_element": _element(db, "component", finding.get("source_component"), cache)
         if has_elements
         else None,
@@ -191,6 +195,15 @@ def _located_finding(
         if has_elements
         else None,
     }
+
+
+def _finding_location_reference(db: sqlite3.Connection, place: object) -> str | None:
+    if not isinstance(place, dict):
+        return None
+    path, line = place.get("path"), place.get("line")
+    if not isinstance(path, str) or type(line) is not int:
+        return None
+    return indexed_location_reference(db, path, line)
 
 
 def canonical_finding_fields(finding: Mapping[str, object]) -> dict[str, object]:

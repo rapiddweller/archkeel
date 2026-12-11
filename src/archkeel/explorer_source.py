@@ -22,6 +22,25 @@ class _SourceExcerpt(TypedDict):
     truncated_lines: list[int]
 
 
+def location_reference(path: str, line: int) -> str:
+    """Return the snapshot key for a source location."""
+    return hashlib.sha256(json.dumps([path, line]).encode()).hexdigest()
+
+
+def indexed_location_reference(db: sqlite3.Connection, path: str, line: int) -> str | None:
+    """Link only locations with source captured by this snapshot."""
+    key = location_reference(path, line)
+    return (
+        key
+        if db.execute(
+            "SELECT 1 FROM location WHERE id=? AND path=? AND line=? AND digest IS NOT NULL",
+            (key, path, line),
+        ).fetchone()
+        is not None
+        else None
+    )
+
+
 def _source_path(root: Path, name: str) -> Path:
     relative = Path(name)
     if relative.is_absolute() or ".." in relative.parts:
