@@ -34,8 +34,7 @@ use gates::{item_name, Gates};
 use macros::{macro_call, macro_rules};
 use use_items::{bind, extern_crate, use_item};
 
-/// Scan one file. A syntax error is `Err` with its line. With `exclude_tests`, an item that only
-/// a test build compiles gives no fact, except the `mod x;` files below it, which are test scope.
+/// Scan one file. The tree claims files under test-only cfg so they are not reported as orphans.
 pub(crate) fn scan(
     text: &str,
     features: &BTreeSet<String>,
@@ -63,6 +62,7 @@ pub(crate) fn scan(
             },
         },
     };
+    visitor.walker.out.test_only = is_test_attributes(&file.attrs, false);
     visitor.walker.out.gated_file = !gates::module_inert(&file.attrs);
     visitor.walker.out.calls = calls::read(&visitor.walker.lines, exclude_tests, &file);
     let safety = path_safety::read(&file, exclude_tests);
@@ -183,7 +183,7 @@ impl Visitor<'_> {
 
 impl<'ast> Visit<'ast> for Visitor<'_> {
     fn visit_item(&mut self, item: &'ast Item) {
-        if self.walker.exclude_tests && is_test_attributes(item_attributes(item)) {
+        if is_test_attributes(item_attributes(item), self.walker.exclude_tests) {
             // Keep only the files of `mod x;` below: the tree must claim them as test scope.
             let kept = std::mem::take(&mut self.walker.out);
             let derives = self.walker.derives.len();
@@ -225,21 +225,21 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-        if !(self.walker.exclude_tests && is_test_attributes(impl_item_attributes(item))) {
+        if !(is_test_attributes(impl_item_attributes(item), self.walker.exclude_tests)) {
             define_impl_item(&mut self.walker, item);
             visit::visit_impl_item(self, item);
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
-        if !(self.walker.exclude_tests && is_test_attributes(trait_item_attributes(item))) {
+        if !(is_test_attributes(trait_item_attributes(item), self.walker.exclude_tests)) {
             define_trait_item(&mut self.walker, item);
             visit::visit_trait_item(self, item);
         }
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
-        if !(self.walker.exclude_tests && is_test_attributes(statement_attributes(stmt))) {
+        if !(is_test_attributes(statement_attributes(stmt), self.walker.exclude_tests)) {
             visit::visit_stmt(self, stmt);
         }
     }
@@ -329,7 +329,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         name,
                         path,
                         inline,
-                        test: is_test_attributes(&node.attrs),
+                        test: is_test_attributes(&node.attrs, self.walker.exclude_tests),
                         gated: !gates::module_inert(&node.attrs) || self.walker.gates.gated(),
                         gates: (!self.walker.gates.gated())
                             .then(|| gates::module_cfg(&node.attrs))

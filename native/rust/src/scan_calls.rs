@@ -46,7 +46,7 @@ impl Reader<'_, '_> {
 
     fn item(&mut self, item: &Item) {
         let attrs = item_attributes(item);
-        if self.exclude_tests && is_test_attributes(attrs) {
+        if is_test_attributes(attrs, self.exclude_tests) {
             return;
         }
         if let Item::Mod(module) = item {
@@ -303,7 +303,7 @@ impl<'ast> Visit<'ast> for Body {
     }
 
     fn visit_item(&mut self, item: &'ast Item) {
-        if self.exclude_tests && is_test_attributes(item_attributes(item)) {
+        if is_test_attributes(item_attributes(item), self.exclude_tests) {
             return;
         }
         self.local_items = true;
@@ -313,7 +313,7 @@ impl<'ast> Visit<'ast> for Body {
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
-        if self.exclude_tests && is_test_attributes(statement_attributes(stmt)) {
+        if is_test_attributes(statement_attributes(stmt), self.exclude_tests) {
             return;
         }
         self.local_items |= matches!(stmt, syn::Stmt::Macro(_));

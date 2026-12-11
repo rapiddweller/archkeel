@@ -178,7 +178,7 @@ fn an_item_that_a_macro_generates_is_not_invented() {
 }
 
 #[test]
-fn a_test_item_is_a_definition_only_when_the_request_keeps_tests() {
+fn a_test_function_is_a_definition_only_when_the_request_keeps_tests() {
     let source = "pub fn real() {}\n#[cfg(test)]\nfn only_test() {}\n#[test]\nfn a_test() {}\n\
         #[cfg(test)]\nmod tests { pub fn helper() {} }\n";
     assert_eq!(
@@ -187,7 +187,7 @@ fn a_test_item_is_a_definition_only_when_the_request_keeps_tests() {
         "the request excludes tests"
     );
     let kept = rows(source, false);
-    assert!(kept.contains(&"function ns.a.only_test private".to_owned()));
+    assert!(!kept.contains(&"function ns.a.only_test private".to_owned()));
     assert!(kept.contains(&"function ns.a.a_test private".to_owned()));
 }
 

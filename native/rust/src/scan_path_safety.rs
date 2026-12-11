@@ -115,8 +115,7 @@ impl Names {
 
 impl<'ast> Visit<'ast> for Names {
     fn visit_item(&mut self, node: &'ast syn::Item) {
-        if self.exclude_tests
-            && crate::attrs::is_test_attributes(crate::attrs::item_attributes(node))
+        if crate::attrs::is_test_attributes(crate::attrs::item_attributes(node), self.exclude_tests)
         {
             return;
         }

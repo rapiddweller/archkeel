@@ -370,9 +370,27 @@ fn a_request_that_excludes_tests_has_no_test_file_and_no_gap_for_one() {
 }
 
 #[test]
-fn a_request_that_keeps_tests_has_each_test_file_and_its_edges() {
+fn a_request_that_keeps_test_targets_still_excludes_proven_test_only_modules() {
     let facts = run(&TEST_FORMS, false);
-    assert_eq!(module_files(&facts).len(), 9);
+    assert_eq!(
+        module_files(&facts),
+        [
+            "crates/benches/b.rs",
+            "crates/build.rs",
+            "crates/examples/e.rs",
+            "crates/src/lib.rs",
+            "crates/src/prod_tests.rs",
+            "crates/tests/it.rs",
+        ]
+    );
+    for excluded in [
+        "crates/src/tests.rs",
+        "crates/src/lib_cases.rs",
+        "crates/src/inline/deep.rs",
+    ] {
+        assert!(!facts.selected_files.iter().any(|file| file == excluded));
+        assert!(facts.gaps.iter().all(|gap| !gap.title.contains(excluded)));
+    }
     let specifiers: Vec<String> = facts
         .imports
         .iter()
@@ -381,7 +399,7 @@ fn a_request_that_keeps_tests_has_each_test_file_and_its_edges() {
     assert!(specifiers
         .iter()
         .any(|s| s == "dev-dependencies: serde_json"));
-    assert!(facts.imports.len() == 5);
+    assert_eq!(facts.imports.len(), 3);
 }
 
 #[test]

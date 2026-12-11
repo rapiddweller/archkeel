@@ -87,7 +87,7 @@ fn a_path_attribute_needs_a_string_literal() {
 }
 
 fn is_test(text: &str) -> bool {
-    is_test_attributes(&attrs(text))
+    is_test_attributes(&attrs(text), true)
 }
 
 #[test]

@@ -122,15 +122,16 @@ fn top_level_parts(text: &str) -> Vec<&str> {
 
 /// Whether rustc builds the item only in a test build: `#[test]`, a test attribute of a crate
 /// (`#[tokio::test]`, `#[rstest]`), `#[cfg(test)]` and `#[cfg(all(test, ..))]`. `any(test, x)`, `not(test)` and `cfg_attr(test, ..)` do not count:
-/// production code can still build them, so the scan keeps their edges.
-pub(crate) fn is_test_attributes(attrs: &[Attribute]) -> bool {
+/// production code can still build them, so the scan keeps their edges. The optional test-source
+/// filter also recognizes test function attributes.
+pub(crate) fn is_test_attributes(attrs: &[Attribute], exclude_test_functions: bool) -> bool {
     attrs.iter().any(|attr| match &attr.meta {
         Meta::List(list) if attr.path().is_ident("cfg") => {
             let compact: String = list.tokens.to_string().split_whitespace().collect();
             needs_test(&compact, 0)
         }
         Meta::NameValue(_) => false,
-        _ => test_function(attr.path()),
+        _ => exclude_test_functions && test_function(attr.path()),
     })
 }
 

@@ -80,6 +80,7 @@ pub(crate) struct Child {
 
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
+    pub(crate) test_only: bool,
     pub(crate) calls: Calls,
     pub references: Vec<Reference>,
     pub concerns: Vec<Concern>,
