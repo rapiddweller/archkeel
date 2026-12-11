@@ -113,6 +113,30 @@ def test_a_door_rule_without_the_permission_is_unknown_with_its_cause(
     assert any("operator_not_allowed" in why for why in reasons), reasons
 
 
+def test_missing_compiler_users_cannot_convict_a_reexport(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = repository(
+        tmp_path / "off",
+        release_core,
+        files={
+            "crates/base/src/lib.rs": "mod inner;\npub use inner::actual as public;\n",
+            "crates/base/src/inner.rs": "pub fn actual() {}\n",
+            "crates/app/src/lib.rs": "pub fn run() { base_crate::public(); }\n",
+        },
+        rules=(
+            rule("USERS", "unused_public", source="native.base_crate.inner"),
+            rule("SIZE", "file_size", source={"include": ["**/*.rs"]}, max_lines=1),
+        ),
+    )
+    _, document = outcome(root, allow_build=False)
+    frame = document["frame"]
+    assert frame["rules"]["USERS"][1] == "UNKNOWN", frame["rules"]
+    assert any("operator_not_allowed" in hold["reason"] for hold in frame["rule_holds"]["USERS"])
+    assert not any(row["rule"] == "USERS" for row in frame["verification"]["findings"])
+    assert frame["rules"]["SIZE"][1] == "FAIL"
+
+
 def test_a_layout_only_rust_contract_without_facts_is_not_refused(
     tmp_path: Path, release_core: Path
 ) -> None:

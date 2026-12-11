@@ -14,7 +14,7 @@ pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
     graph.evidence_all().into_iter().find_map(profile_gap)
 }
 
-fn profile_gap(graph: &Graph) -> Option<String> {
+pub(super) fn profile_gap(graph: &Graph) -> Option<String> {
     if !graph.observed().analysis().written_sites_required {
         return None;
     }
