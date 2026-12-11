@@ -10,6 +10,7 @@ export interface StudioField {
 }
 
 export interface StudioItem {
+  part?: string | null;
   system_part?: boolean;
   id: string;
   name: string;

@@ -285,3 +285,17 @@
 .ak-connection-toolbar button:disabled { opacity: .4; }
 
 .ak-wb-stage[data-connection-focus] .ak-wb-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+
+.ak-wb-card[data-symbol] { position: relative; border-inline-start: 3px solid var(--wb-focus); }
+.ak-wb-card[data-symbol] .ak-wb-card-button { padding: 6px 0; }
+.ak-wb-card[data-symbol] .ak-wb-stereotype { font: 10px/1.3 system-ui, sans-serif; letter-spacing: .04em; }
+.ak-wb-card[data-symbol] .ak-wb-name { margin-block: 3px; font-size: 15px; }
+.ak-wb-card[data-symbol] .ak-wb-compartment {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ak-wb-card[data-symbol="enum"] { border-inline-start-color: var(--wb-warn); }
+.ak-wb-card[data-symbol="protocol"] { border-inline-start-color: #9c8dc2; }
+.ak-symbol-line { position: absolute; inset: 5px 8px auto auto; font-size: 10px; color: var(--wb-muted); }

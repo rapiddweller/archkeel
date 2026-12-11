@@ -19,17 +19,19 @@ const views: { id: View; text: string }[] = [
 export function Whiteboard(props: WhiteboardProps) {
   const { response, artifact } = props;
   const [view, setView] = useState<View>("map");
-  const [listChoice, setContentsList] = useState<boolean | null>(null);
+  const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; list: boolean } | null>(null);
   const { scope_counts: counts, declared_uml: uml } = response;
   const { outside, publisherNotDrawn } = relationSummary(counts);
   const active = uml ? view : "map";
   const structure = props.facet === "structure";
-  const componentList = structure && response.items.length > 0 && response.items.every(item => item.kind === "component" || item.kind === "part");
+  const componentList = response.items.length > 0 && response.items.every(item => item.kind === "component" || item.kind === "part");
   const inventory = isInventory(response);
-  const symbols = structure && response.items.some(item => !!item.module);
-  const switchable = componentList || symbols;
-  const contentsList = listChoice ?? (symbols && response.items.length > 12);
-  const truncated = !response.scope_complete || response.scope_truncated === true;
+  const symbols = response.items.some(item => !!item.module);
+  const switchable = componentList || symbols || inventory;
+  const ranges = response.items.length > 0 && response.items.every(item => item.kind === "file_group");
+  const contentsList = choice?.facet === props.facet ? choice.list : ranges || (structure && inventory && !symbols);
+  const setContentsList = (list: boolean) => setChoice({ facet: props.facet, list });
+  const truncated = !response.scope_complete || response.scope_truncated === true || response.coverage?.complete === false || response.coverage?.truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
   const format = (count: number) => count.toLocaleString();
   return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
@@ -39,9 +41,9 @@ export function Whiteboard(props: WhiteboardProps) {
       <span>Declared UML · whole contract</span>
     </nav>}
     {active === "map" || !uml ? <>
-      {switchable && <div className="ak-scope-views" role="group" aria-label="Structure presentation">
+      {switchable && <div className="ak-scope-views" role="group" aria-label="Architecture presentation">
         <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>Diagram</button>
-        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>List ({response.items.length})</button>
+        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>All items ({response.items.length})</button>
       </div>}
       {structure ? <details className="ak-structure-details">
         <summary>Scope details{truncated && <span>Incomplete scope</span>}</summary>
@@ -74,10 +76,10 @@ export function Whiteboard(props: WhiteboardProps) {
           {observed
             ? "Card counts: observed pub symbols" : "Card counts: declared public bindings (Inspector: observed pub)"}
         </span>
-        {(!response.scope_complete || response.coverage?.complete === false || response.coverage?.truncated === true) &&
+        {(truncated) &&
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
-      {structure && (switchable ? contentsList : inventory) ? <StructureInventory {...props} />
+      {switchable && contentsList ? <StructureInventory {...props} />
         : <MapDiagram {...props} observed={observed}
           hasScan={artifact !== "target"} />}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}

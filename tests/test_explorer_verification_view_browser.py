@@ -137,9 +137,7 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                 for facet in ("structure", "imports"):
                     page.facet(facet)
                     page.wait(
-                        "document.querySelector('[data-facet=structure]').ariaPressed === 'true'"
-                        if facet == "structure"
-                        else "document.querySelector('#map-facets select').value === "
+                        "document.querySelector('#map-facets select').value === "
                         + json.dumps(facet)
                     )
                     page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")

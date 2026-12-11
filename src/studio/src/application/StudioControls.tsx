@@ -68,24 +68,19 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
   const relationships = facets.filter(entry => entry.kinds.length > 0);
   const dependencyView = !interfaces && workspace.facet !== "structure";
   const blocked = workspace.neighborRefusal;
-  function dependencies() {
-    onMap();
-    openDependencies(workspace, observedOnly);
-  }
   return <nav className="studio-workspace-nav" aria-label="Explore workspace">
     <div className="studio-workspace-tabs">
-      <button type="button" data-facet="structure" aria-pressed={!interfaces && !dependencyView}
-        onClick={() => { onMap(); workspace.setFacet("structure"); }}>Structure</button>
-      <button type="button" id="explore-dependencies" aria-pressed={dependencyView} onClick={dependencies}>Dependencies</button>
+      <button type="button" id="explore-architecture" aria-pressed={!interfaces} onClick={onMap}>Architecture</button>
       <button type="button" id="explore-declared-interfaces" aria-pressed={interfaces} onClick={onInterfaces}>Interfaces</button>
     </div>
-    {dependencyView && <div className="studio-relationship-controls">
+    {!interfaces && <div className="studio-relationship-controls">
       <label id="map-facets">Relationship
         <select aria-label="Relationship type" value={workspace.facet}
           onChange={event => {
-            const entry = relationships.find(choice => choice.id === event.currentTarget.value);
+            const entry = facets.find(choice => choice.id === event.currentTarget.value);
             if (entry) workspace.setFacet(entry.id);
           }}>
+          <option value="structure">None</option>
           {relationships.map(({ id, kinds, label }) => {
             const count = edges.filter(edge => edge.drawn && edge.target !== null && kinds.includes(edge.kind)).length;
             return <option key={id} value={id} disabled={facetRefusal(id, workspace.artifact, observedOnly) !== null}>
@@ -94,7 +89,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
           })}
         </select>
       </label>
-      <label id="neighbor-focus">Direction
+      {dependencyView && <label id="neighbor-focus">Direction
         <select aria-label="Direction from selected card" value={workspace.neighborFocus}
           disabled={blocked !== null} title={blocked ?? workspace.neighborAnchor?.name}
           onChange={event => {
@@ -103,8 +98,8 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
           }}>
           {NEIGHBOR_FILTERS.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
         </select>
-      </label>
-      <small>{blocked ?? workspace.neighborAnchor?.display_name ?? workspace.neighborAnchor?.name}</small>
+      </label>}
+      {dependencyView && <small>{blocked ?? workspace.neighborAnchor?.display_name ?? workspace.neighborAnchor?.name}</small>}
     </div>}
   </nav>;
 }

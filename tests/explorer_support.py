@@ -250,10 +250,6 @@ class Browser:
         )
 
     def facet(self, value: str) -> None:
-        if value == "structure":
-            self.evaluate("document.querySelector('[data-facet=structure]').click()")
-            return
-        self.evaluate("document.getElementById('explore-dependencies').click()")
         self.wait("document.querySelector('#map-facets select') !== null")
         self.select_control("#map-facets select", value)
 

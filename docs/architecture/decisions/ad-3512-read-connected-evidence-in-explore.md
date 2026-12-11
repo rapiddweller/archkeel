@@ -12,3 +12,8 @@ Map cards open on click or Enter. Shift-click or Space selects the card.
 Package backgrounds use recorded module paths and directory membership from
 the same snapshot. A Python initializer identifies a regular package. Other
 directories retain their name and membership. A directory is not a contract layer.
+
+Architecture keeps the scope and its definitions visible while the user
+chooses a relationship type. A symbol opens its cited source. Inventory
+ranges are navigation pages. Part-qualified search results keep their own
+identity. A matching module name does not prove common ownership.

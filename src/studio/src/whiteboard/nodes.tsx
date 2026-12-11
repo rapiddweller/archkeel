@@ -62,12 +62,13 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
       ? "Observed public symbols read from source (not a declared contract API)"
       : "Declared public bindings (operations and types in the contract); open Inspector for observed pub")
     : undefined;
-  return <div data-component-card={component || undefined} data-kind={item.kind} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
+  return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? item.class_kind ?? item.kind : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     <CardHandles vertical={vertical} />
     <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.kind}`}
       aria-pressed={selected} title={`Open ${name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className="ak-wb-name">{label ?? name}</strong>
+      {item.module && item.declaration_evidence?.[0] && <small className="ak-symbol-line">L{item.declaration_evidence[0].line}</small>}
       {(component || item.kind === "module") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
         title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}

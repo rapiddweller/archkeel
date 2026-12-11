@@ -17,6 +17,13 @@ export function cardDetails(item: StudioItem, observed = false): string[] {
           : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`]),
       ];
     }
+    case "class": {
+      const members = item.class_kind === "enum" ? item.enum_members : item.attributes?.map(field => field.name ?? "Name unpublished");
+      if (!members?.length) return item.annotation == null ? [] : [item.annotation];
+      const shown = members.slice(0, 2);
+      if (members.length > shown.length) shown.push(`+${members.length - shown.length} published`);
+      return shown;
+    }
     case "directory":
     case "layer":
       return item.module_count == null ? [] : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`];
