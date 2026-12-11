@@ -114,10 +114,12 @@ def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
                     key = (identity, cause)
                     sites.setdefault(key, set()).add(row["rule"])
     causes = Counter(cause for _, cause in sites)
+    distinct = {identity for identity, _ in sites}
     rows = sum(len(rules) for rules in sites.values())
     by_cause = ", ".join(f"{name} {count}" for name, count in sorted(causes.items())) or "none"
     return [
-        f"unresolved written sites (measured, {len(sites)} distinct): {by_cause} ({rows} rule rows)"
+        f"unresolved written sites (measured, {len(distinct)} distinct): "
+        f"{by_cause} ({rows} rule rows)"
     ]
 
 

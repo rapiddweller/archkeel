@@ -111,7 +111,7 @@ def test_an_unrelated_facade_does_not_authorize_an_operation(
             row
             for page in frame["explain"]["audit"]["pages"]
             for row in page
-            if row["rule"] == "REQUIRES" and row.get("written_cause") == "missing_compiler_binding"
+            if row["rule"] == "REQUIRES" and row.get("written_cause") == "cause_not_recorded"
         ]
         [evidence] = hold["evidence"]
         location = frame["locations"][evidence]

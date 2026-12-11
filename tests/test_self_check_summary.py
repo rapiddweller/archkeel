@@ -153,6 +153,29 @@ def test_unlocated_written_sites_can_share_module_evidence() -> None:
     ]
 
 
+def test_unattributed_written_cause_keeps_the_site_and_rule_counts() -> None:
+    rows = [
+        {"rule": "R1", "id": "S1", "evidence": ["E1"], "written_cause": "cause_not_recorded"},
+        {"rule": "R2", "id": "S1", "evidence": ["E1"], "written_cause": "cause_not_recorded"},
+        {"rule": "R1", "id": "S2", "evidence": ["E2"], "written_cause": "missing_compiler_binding"},
+    ]
+    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+        "unresolved written sites (measured, 2 distinct): cause_not_recorded 1, "
+        "missing_compiler_binding 1 (3 rule rows)"
+    ]
+
+
+def test_one_written_site_with_two_causes_is_counted_once() -> None:
+    rows = [
+        {"rule": "R1", "id": "S1", "written_cause": "cause_not_recorded"},
+        {"rule": "R2", "id": "S1", "written_cause": "missing_compiler_binding"},
+    ]
+    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+        "unresolved written sites (measured, 1 distinct): cause_not_recorded 1, "
+        "missing_compiler_binding 1 (2 rule rows)"
+    ]
+
+
 def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) -> None:
     inner = frame(status="UNKNOWN")
     inner["collection_gaps"] = [

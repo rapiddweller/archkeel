@@ -4880,7 +4880,7 @@
         "written_cause": {
           "anyOf": [
             {
-              "$ref": "#/$defs/UnresolvedCause"
+              "$ref": "#/$defs/WrittenCause"
             },
             {
               "type": "null"
@@ -5074,6 +5074,16 @@
       ],
       "description": "Why the collector withholds the publication route of an import (#2086, AD-1210)."
     },
+    "WrittenCause": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnresolvedCause"
+        },
+        {
+          "$ref": "#/$defs/UnattributedCause"
+        }
+      ]
+    },
     "UnresolvedCause": {
       "oneOf": [
         {
@@ -5143,6 +5153,12 @@
         }
       ],
       "description": "The compiler evidence that is missing for a written site."
+    },
+    "UnattributedCause": {
+      "type": "string",
+      "enum": [
+        "cause_not_recorded"
+      ]
     },
     "SectionRow": {
       "type": "object",
