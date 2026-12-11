@@ -25,6 +25,8 @@
 //! A fact comes first. The dependency scope cause of AD-418 holds a rule when the core cannot
 //! replay the former host proof; it does not claim that the former host gave UNKNOWN.
 
+use std::collections::BTreeMap;
+
 use archkeel_contract::{Component, Contract, Rule};
 
 use crate::limits::{self, Limit};
@@ -288,33 +290,81 @@ fn hold(limit: Limit, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
     }
 }
 
-/// Each module reference of a component outside the namespace: a package, an exact module,
-/// a public, planned or `through` entry (the module part before a colon).
+/// A foreign module named as part of the component scope remains a hold. A typed binding
+/// to the profile's standard library names an external signature dependency instead.
 pub(crate) fn outside_namespace(
     contract: &Contract,
     settings: &archkeel_model::Settings,
 ) -> Vec<String> {
+    let foreign_module = |entry: &str| {
+        let module = entry.split(':').next().unwrap_or(entry);
+        (!settings.in_namespace(module)).then(|| module.to_owned())
+    };
+    let standard_binding = |entry: &str| {
+        entry.split_once(':').is_some_and(|(module, _)| {
+            settings.standard(module.split('.').next().unwrap_or(module))
+        })
+    };
+    let mut standard_types = BTreeMap::new();
+    for ty in contract
+        .declared_types()
+        .iter()
+        .filter(|ty| ty.lifecycle.is_none())
+    {
+        if let Some(binding) = ty
+            .binding
+            .as_deref()
+            .filter(|entry| standard_binding(entry))
+        {
+            *standard_types
+                .entry(ty.component.as_str())
+                .or_insert_with(BTreeMap::new)
+                .entry(binding)
+                .or_insert(0_u32) += 1;
+        }
+    }
     contract
         .components()
         .iter()
         .flat_map(|component| {
-            let through = component
-                .requires()
+            let mut types = standard_types
+                .remove(component.id().as_text())
+                .unwrap_or_default();
+            let public = component
+                .public()
                 .iter()
                 .flatten()
-                .flat_map(|required| required.effective_selectors());
+                .map(|e| e.as_text())
+                .filter(move |entry| {
+                    // A flattened selector can also name an operation or constant at the same binding.
+                    // Exclude only the occurrences contributed by type declarations.
+                    let Some(count) = types.get_mut(entry) else {
+                        return true;
+                    };
+                    let Some(remaining) = count.checked_sub(1) else {
+                        return true;
+                    };
+                    *count = remaining;
+                    false
+                });
+            let through = component.requires().iter().flatten().flat_map(|required| {
+                required.through().iter().map(|e| e.as_text()).chain(
+                    required
+                        .type_bindings()
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|entry| !standard_binding(entry)),
+                )
+            });
             component
                 .exact_modules()
                 .iter()
                 .map(|entry| entry.as_text())
-                .chain(component.public().iter().flatten().map(|e| e.as_text()))
+                .chain(public)
                 .chain(component.planned().iter().flatten().map(|e| e.as_text()))
                 .chain(through)
-                .collect::<Vec<&str>>()
+                .filter_map(foreign_module)
         })
-        .map(|entry| entry.split(':').next().unwrap_or(entry))
-        .filter(|module| !settings.in_namespace(module))
-        .map(str::to_owned)
         .collect()
 }
 
