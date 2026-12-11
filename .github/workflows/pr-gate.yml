@@ -261,8 +261,8 @@ jobs:
         working-directory: src/native
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force ../test-artifacts/windows | Out-Null
-          cargo check --locked --tests 2>&1 | Tee-Object ../test-artifacts/windows/check.log
+          New-Item -ItemType Directory -Force ../../test-artifacts/windows | Out-Null
+          cargo check --locked --tests 2>&1 | Tee-Object ../../test-artifacts/windows/check.log
           exit $LASTEXITCODE
 
       - name: Upload Windows check log
