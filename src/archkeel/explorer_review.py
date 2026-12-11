@@ -62,6 +62,8 @@ def _live_contract(root: Path) -> tuple[str | None, dict[str, Row]]:
     except (CoreError, OSError, ValueError):
         return None, {}
     rev = tree.get("architecture_revision")
+    if tree.get("issues") != [] or not _is_sha256_text(rev):
+        return None, {}
     raw_docs = tree.get("documents")
     docs = (
         {
@@ -72,7 +74,8 @@ def _live_contract(root: Path) -> tuple[str | None, dict[str, Row]]:
         if isinstance(raw_docs, dict)
         else {}
     )
-    return (rev if isinstance(rev, str) else None), docs
+    assert isinstance(rev, str)
+    return rev, docs
 
 
 def _review_identity(

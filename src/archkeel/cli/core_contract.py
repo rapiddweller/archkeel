@@ -207,7 +207,7 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
             return {
                 "revision": revision,
                 "documents": document.get("documents", {}),
-                "issues": document.get("issues", []),
+                "issues": document.get("issues"),
                 # The tree revision without the layout part, as the Core publishes it. Read only.
                 "architecture_revision": _architecture_revision(document),
             }
