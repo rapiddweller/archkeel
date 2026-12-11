@@ -6,7 +6,7 @@
 
 **Reason.** A finding and its evidence need to be readable together without manual drawer resizing. A different finding or a later source page must not change the cited line.
 
-**Alternatives.** A separate source panel duplicates the existing viewer. Opening a guessed or later reference would imply evidence that the finding did not publish. Keeping the small drawer forces repeated manual resizing.
+**Alternatives.** A separate source panel duplicates the existing viewer. Guessing a reference would invent evidence. Using a later location's reference for the first location would misattribute published evidence. Keeping the small drawer forces repeated manual resizing.
 
 **Limit.** The source reader checks the saved reference against the file. A changed or unavailable source is unknown. The change does not add evidence or decide a verdict.
 
