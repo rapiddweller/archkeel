@@ -127,7 +127,7 @@ function ConnectionGroup({ title, origin, partial, edges, relatedItem }: {
   </details>;
 }
 
-function Aggregate({ id, relatedItem }: { id: string; relatedItem(edge: StudioEdge): ReactNode }) {
+export function Aggregate({ id, relatedItem }: { id: string; relatedItem?(edge: StudioEdge): ReactNode }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [error, setError] = useState(false);
@@ -153,7 +153,7 @@ function Aggregate({ id, relatedItem }: { id: string; relatedItem(edge: StudioEd
     setRequest({ cursor: next });
   }
   return <>
-    {edges.map(edge => <Relation key={edge.id} edge={edge}>{relatedItem(edge)}</Relation>)}
+    {edges.map(edge => <Relation key={edge.id} edge={edge}>{relatedItem?.(edge)}</Relation>)}
     {pending && <p role="status">Loading relations…</p>}
     {error && <p role="alert">Could not load relations. <button onClick={() => load(request.cursor)}>Retry</button></p>}
     {cursor && !pending && !error && <button onClick={() => load(cursor)}>Show more relations</button>}

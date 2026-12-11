@@ -220,3 +220,32 @@ assert.deepEqual(small.lines[1].relations.map(edge => edge.id), ["first", "paral
 assert.equal(small.internal.size, 0);
 """
     )
+
+
+def test_component_import_pair_keeps_both_evidence_kinds() -> None:
+    check_javascript(
+        r"""
+import assert from "node:assert/strict";
+import { bundleRelations, selectRelations } from "./src/archkeel/cli/assets/whiteboard/relations.js";
+
+const items = ["a", "b", "c"].map(id => ({ id, kind: "component" }));
+const entries = new Map(items.map(item => [item.id, item]));
+const page = { parent: "part", items, groups: [], stubs: [] };
+const edge = (id, kind, fields = {}) => ({
+  id, kind, source: "a", target: "b", origin: "observed_static",
+  drawn: true, scope_class: "internal", aggregate_id: id, ...fields,
+});
+const module = edge("modules", "import", { count: 25 });
+const bindings = edge("bindings", "import_site", { count: 19 });
+const reverse = edge("reverse", "import_site", { source: "b", target: "a" });
+const outside = edge("outside", "import_site", { scope_class: "boundary" });
+const lone = edge("lone", "import", { target: "c" });
+const declared = edge("declared", "requires", { origin: "declared" });
+const unknown = edge("unknown", "import_site", { drawn: false });
+const kinds = [module, bindings, reverse, outside, lone, declared, unknown];
+const imports = selectRelations(kinds, "imports", new Set(entries.keys())).drawn;
+assert.deepEqual(bundleRelations(entries, page, imports, new Set()).lines.map(x => x.relations), [
+  [module, bindings], [reverse], [outside], [lone],
+]);
+"""
+    )

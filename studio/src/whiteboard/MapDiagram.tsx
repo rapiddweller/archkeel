@@ -278,11 +278,15 @@ export function MapDiagram(props: PageProps) {
     <div className="ak-wb-page-count">
       <span>
         {facetLabel} facet ({response.parent === "system" ? "system scope" : "component scope"}): {zeroHint ?? <>
-          {drawn.length.toLocaleString()} {grouped
-            ? facet === "declared" ? "permitted dependencies" : "drawn relationships"
-            : layout || empty ? "drawn relationships" : "in this facet"}
-          {` (${underlyingSites.toLocaleString()} underlying sites)`}
-          {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
+          {facet === "imports"
+            ? `${lines.length.toLocaleString()} drawn relationships (${drawn.length.toLocaleString()} published import records)`
+            : <>
+              {drawn.length.toLocaleString()} {grouped
+                ? facet === "declared" ? "permitted dependencies" : "drawn relationships"
+                : layout || empty ? "drawn relationships" : "in this facet"}
+              {` (${underlyingSites.toLocaleString()} underlying sites)`}
+              {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
+            </>}
         </>}
         {omittedByFilter > 0 && ` · ${omittedByFilter.toLocaleString()} omitted by ${focusMode} filter`}
         {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets

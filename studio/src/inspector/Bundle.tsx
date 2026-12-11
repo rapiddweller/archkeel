@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type { EdgeBundle } from "../workspace/contracts.js";
 import { Edge } from "./Edge.js";
+import { Aggregate } from "./Relations.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 
 export function Bundle({ bundle, complete }: { bundle: EdgeBundle; complete: boolean }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const state = sectionState({ loaded: true, loading: false, failed: false, count: bundle.relations.length,
     hasMore: limit < bundle.relations.length, complete, reason: null });
   return <>
@@ -17,9 +19,15 @@ export function Bundle({ bundle, complete }: { bundle: EdgeBundle; complete: boo
     </dl>
     <h3>Published relations</h3>
     <p className="inspector-muted">{state.label}{state.reason && `: ${state.reason}`}</p>
-    {bundle.relations.slice(0, limit).map(edge => <details key={edge.id}>
+    {bundle.relations.slice(0, limit).map(edge => <details key={edge.id} onToggle={event => {
+      if (event.currentTarget.open && bundle.kind === "imports" && edge.aggregate_id && !opened.has(edge.id)) {
+        setOpened(previous => new Set([...previous, edge.id]));
+      }
+    }}>
       <summary>{edge.source_display_name ?? edge.source_name ?? edge.source} → {edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved target"} · {edge.kind} · {edge.resolution}</summary>
-      <Edge edge={edge} />
+      {bundle.kind === "imports" && edge.aggregate_id
+        ? opened.has(edge.id) && <Aggregate id={edge.aggregate_id} />
+        : <Edge edge={edge} />}
     </details>)}
     {limit < bundle.relations.length && <button onClick={() => setLimit(limit + PAGE_SIZE)}>Show more</button>}
   </>;

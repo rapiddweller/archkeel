@@ -69,7 +69,7 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
             page.wait("document.querySelectorAll('.ak-wb-edge-inbound').length >= 1", timeout=10)
             assert page.evaluate("document.querySelectorAll('.ak-wb-edge-outbound').length") == 0
             page_count = page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
-            assert "drawn relationships" in page_count and "underlying sites" in page_count
+            assert "drawn relationships" in page_count and "published import records" in page_count
 
             # D3: Drill into IO and expand existing package/directory without new components.
             page.evaluate(

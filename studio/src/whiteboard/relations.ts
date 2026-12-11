@@ -188,7 +188,11 @@ export function bundleRelations(
     const source = endpoints.get(edge.source);
     const target = endpoints.get(edge.target);
     if (!source || !target) continue;
-    const ends = { source, target, kind: edge.kind, origin: edge.origin };
+    const componentImport = edge.origin === "observed_static" && edge.scope_class === "internal" &&
+      source.kind === "component" && target.kind === "component" &&
+      source.id === edge.source && target.id === edge.target &&
+      (edge.kind === "import" || edge.kind === "import_site");
+    const ends = { source, target, kind: componentImport ? "imports" : edge.kind, origin: edge.origin };
     const key = bundleKey(ends);
     const bundle = bundles.get(key);
     if (bundle) bundle.relations.push(edge);

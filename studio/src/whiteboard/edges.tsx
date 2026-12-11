@@ -23,7 +23,8 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
   const { color, dash, marker, label } = relationStyle(bundle);
   const [relation] = bundle.relations;
   const projected = relation.source !== bundle.source.id || relation.target !== bundle.target.id;
-  const count = bundle.relations.length > 1 || projected ? bundle.relations.length
+  const count = bundle.kind === "imports" && bundle.relations.length > 1 ? undefined
+    : bundle.relations.length > 1 || projected ? bundle.relations.length
     : relation.aggregate ? relation.count : undefined;
   const text = count === undefined ? undefined : `×${count.toLocaleString()}`;
   const title = bundle.relations.length === 1 ? relation.title ?? label : label;

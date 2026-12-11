@@ -330,8 +330,10 @@ export function reconcileExploreState(input: {
 
   let nextBundle = bundle;
   if (bundle) {
-    const matching = response.edges.filter(
-      e => e.kind === bundle.kind && e.origin === bundle.origin && e.source === bundle.source.id && e.target === bundle.target.id,
+    const kinds = new Set(bundle.relations.map(relation => relation.kind));
+    const matching = response.edges.filter(e =>
+      kinds.has(e.kind) && e.origin === bundle.origin && e.source === bundle.source.id && e.target === bundle.target.id &&
+      (bundle.kind !== "imports" || (e.drawn && e.scope_class === "internal")),
     );
     if (matching.length > 0) {
       nextBundle = { ...bundle, relations: matching };
