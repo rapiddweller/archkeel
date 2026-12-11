@@ -41,7 +41,7 @@ from .core_help import help_for
 from .core_init import _run_init
 from .core_json import CoreRefused, RequestMismatch
 from .core_output import read_timings
-from .core_text import header, refusal, render, summary
+from .core_text import _contract_files, header, refusal, render, summary
 from .core_verdict_view import Style, github_summary_path, terminal_style
 from .core_verdict_view import render as render_verdict
 from .core_words import fix_for, plain
@@ -166,13 +166,6 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     return request
 
 
-def _contract_files(document: Mapping[str, object]) -> list[str]:
-    """The contract files that the scan read, as the core named them."""
-    collect = (document.get("self_test") or {}).get("collect")  # type: ignore[attr-defined]
-    files = collect.get("contract_files") if isinstance(collect, dict) else None
-    return sorted(files) if isinstance(files, dict) else []
-
-
 def _print_text(
     options: Options,
     frame: CoreFrame,
@@ -292,6 +285,33 @@ def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot
         )
 
 
+def explorer_scan(
+    options: Options, target: ProjectRoot, binary: Path
+) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
+    """Run the same Explorer scan for CLI and MCP."""
+    report = Options(
+        command=Command.REPORT,
+        config=target.config,
+        config_given=options.config_given,
+        topology=True,
+        explorer=True,
+        system=options.system,
+    )
+    if options.discovery:
+        request = _request(report, target)
+        request["mode"] = "discovery"
+        confirm(binary)
+        with scan_progress(target.path):
+            stdout, status_code = exchange(
+                str(binary),
+                "scan",
+                json.dumps(request).encode(),
+                max_output_bytes=SCAN_RESPONSE_BYTES,
+            )
+        return stdout, read_discovery(stdout, status_code, request)
+    return _exchange_scan(report, target, binary, [])
+
+
 def _explore(options: Options, mode: OutputMode) -> int:
     from .core_explorer import launch
 
@@ -325,27 +345,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        report = Options(
-            command=Command.REPORT,
-            config=target.config,
-            config_given=options.config_given,
-            topology=True,
-            explorer=True,
-            system=options.system,
-        )
-        if options.discovery:
-            request = _request(report, target)
-            request["mode"] = "discovery"
-            confirm(binary)
-            with scan_progress(target.path):
-                stdout, status_code = exchange(
-                    str(binary),
-                    "scan",
-                    json.dumps(request).encode(),
-                    max_output_bytes=SCAN_RESPONSE_BYTES,
-                )
-            return stdout, read_discovery(stdout, status_code, request)
-        return _exchange_scan(report, target, binary, [])
+        return explorer_scan(options, target, binary)
 
     return launch(options, mode, project, binary, scan, not options.discovery)
 

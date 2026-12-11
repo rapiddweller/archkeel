@@ -148,6 +148,12 @@ Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (
   /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
   ```
 
+- **Discovery** (collect observations without a contract or verdict; `rescan()` refreshes them):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository --discovery
+  ```
+
 - **Live system** (verify all parts of a multi-part contract tree together):
 
   ```sh

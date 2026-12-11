@@ -32,6 +32,14 @@ PROBLEM_KINDS = frozenset(
 )
 
 
+def _contract_files(document: Mapping[str, object]) -> list[str]:
+    """The contract files that the scan read, as the core named them."""
+    self_test = document.get("self_test")
+    collect = self_test.get("collect") if isinstance(self_test, dict) else None
+    files = collect.get("contract_files") if isinstance(collect, dict) else None
+    return sorted(files) if isinstance(files, dict) else []
+
+
 def _result(frame: CoreFrame) -> Mapping[str, object] | None:
     """The verification result that the core published, or `None` (a refusal, a failure)."""
     found = frame.document.get("verification")
