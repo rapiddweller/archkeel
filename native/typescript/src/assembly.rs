@@ -80,7 +80,8 @@ pub(crate) fn read(
     }
     let mut files = BTreeMap::new();
     let mut spans = Vec::new();
-    let mut source = manifest.prefix.as_bytes().to_vec();
+    let source = snapshot.capture(&manifest.artifact)?;
+    let mut remaining = source.strip_prefix(manifest.prefix.as_bytes())?;
     let mut names = BTreeSet::new();
     for (index, name) in manifest.parts.iter().enumerate() {
         if !safe_path(name)
@@ -98,13 +99,13 @@ pub(crate) fn read(
         let bytes = snapshot.capture(name)?;
         std::str::from_utf8(&bytes).ok()?;
         if index != 0 {
-            source.extend_from_slice(manifest.separator.as_bytes());
+            remaining = remaining.strip_prefix(manifest.separator.as_bytes())?;
         }
-        let start = source.len();
-        source.extend_from_slice(&bytes);
+        let start = source.len() - remaining.len();
+        remaining = remaining.strip_prefix(bytes.as_slice())?;
         spans.push(Part {
             path: name.clone(),
-            range: start..source.len(),
+            range: start..start + bytes.len(),
         });
         files.insert(
             name.clone(),
@@ -117,19 +118,14 @@ pub(crate) fn read(
                 standalone: false,
             },
         );
-        if u64::try_from(source.len()).ok()? > archkeel_snapshot::MAX_FILE_BYTES {
-            return None;
-        }
     }
-    source.extend_from_slice(manifest.suffix.as_bytes());
-    if u64::try_from(source.len()).ok()? > archkeel_snapshot::MAX_FILE_BYTES
+    if remaining != manifest.suffix.as_bytes()
         || source.contains(&b'\r')
         || source.contains(&0)
         || source
             .windows(8)
             .any(|window| window.eq_ignore_ascii_case(b"</script"))
         || source.windows(4).any(|window| window == b"<!--")
-        || snapshot.capture(&manifest.artifact)? != source
     {
         return None;
     }

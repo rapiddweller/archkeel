@@ -2,8 +2,38 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::collect::tests::{provenance, request};
+use crate::collect::tests::{assembled_facts, provenance, request};
 use archkeel_snapshot::test_tree::Tree;
+
+#[test]
+fn matching_page_and_artifact_still_require_the_exact_manifest_bytes() {
+    let second = "shared = 2;\n";
+    let good = format!("(function () {{\nlet shared = 0;\n\n{second}}})();\n");
+    for artifact in [
+        good.replacen("(function", " (function", 1),
+        good.replace("\n\n", "\n"),
+        good.replace("shared = 2", "shared = 3"),
+        good.trim_end().to_owned(),
+        format!("{good} "),
+    ] {
+        let page = format!("<script>{artifact}</script>");
+        let facts = assembled_facts(
+            &page,
+            &artifact,
+            "assembly.json",
+            second,
+            "src/index.html",
+            true,
+        );
+        assert!(
+            facts.gaps.iter().any(|gap| {
+                gap.title == "The declared assembly context is incomplete"
+                    && gap.data.data().window_inventory_incomplete
+            }),
+            "{artifact}"
+        );
+    }
+}
 
 #[test]
 fn unavailable_assembly_does_not_invent_standalone_writes() {
