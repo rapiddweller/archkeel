@@ -11,7 +11,8 @@
     "Preserve the joined system topology, its cross-part relationships, identities, counts, bounds and completeness when publishing part provenance. Do not present an unknown module or edge part as known.",
     "Preserve each published fact or origin fact with its own known part and its existing truncation or completeness limits. Do not assign one part to a component-edge aggregate that combines parts or whose contributing part is unknown. Keep every observed relation and its counts visible; do not infer missing part attribution from a bounded evidence list.",
     "Keep each existing joined component-edge aggregate, its ID and count when it combines parts. Publish a fact part only from its explicit collector origin; unknown or truncated contributors leave aggregate provenance unknown, not complete.",
-    "Receive each Facts value with its explicit optional collector part. Match fact and origin identities within that part; a collision, absent part or incomplete evidence cannot prove attribution. Preserve aggregate identities and counts."
+    "Receive each Facts value with its explicit optional collector part. Match fact and origin identities within that part; a collision, absent part or incomplete evidence cannot prove attribution. Preserve aggregate identities and counts.",
+    "For each aggregate import fact and origin, read its part only through the Graph provenance lookups. A fact and each cited evidence identity must resolve uniquely to the same part; otherwise leave the part unknown and mark provenance incomplete. Preserve aggregate IDs, counts, pagination, verdicts and old unqualified frames. Never infer complete provenance from a bounded list."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a run verdict, or inferring one from the model, the evaluator or the contract.",
@@ -869,7 +870,9 @@
         {
           "type": "Graph",
           "members": [
-            "part_of_module"
+            "part_of_module",
+            "part_of_import",
+            "part_of_evidence"
           ]
         },
         {

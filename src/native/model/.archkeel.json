@@ -9,7 +9,8 @@
     "Name the reasons and causes that leave a part of a run without a result, so an absent value is never an empty result.",
     "State the capability of each profile as typed needs.",
     "Preserve the explicit originating part of each module through the existing system graph join. Associate a module only with the part that supplied it; absent or conflicting provenance remains unknown. Keep one topology and preserve duplicate-module refusals and profile evidence.",
-    "A module part lookup returns a part only when the joined model retained one explicit origin for the exact module identity. Missing or conflicting origins return no part; duplicate module names retain the existing join refusal."
+    "A module part lookup returns a part only when the joined model retained one explicit origin for the exact module identity. Missing or conflicting origins return no part; duplicate module names retain the existing join refusal.",
+    "Retain the explicit source part of each observed import and evidence identity through Graph joins. The part lookup returns a part only when the identity and its part are uniquely established by the original collector or compiler facts. Missing, truncated, duplicate or conflicting identities return unknown. Never infer a part from a module name or path."
   ],
   "forbidden_responsibilities": [
     "Giving a verdict, a hold of a rule or a judgement that a finding conforms.",
@@ -1240,6 +1241,44 @@
               },
               {
                 "name": "module",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
+          "name": "part_of_import",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Graph"
+              },
+              {
+                "name": "import_id",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
+          "name": "part_of_evidence",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Graph"
+              },
+              {
+                "name": "evidence_id",
                 "type": "text"
               }
             ],
