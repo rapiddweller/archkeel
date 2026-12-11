@@ -138,12 +138,10 @@ impl Hashes {
     }
 }
 
-/// The runtime witness of a statement, built once for each module, statement, item and caller. A
-/// statement with thousands of sites would otherwise be tokenised and hashed once for each site.
+/// The normalized digest of each enclosing statement. Hash the statement once even
+/// when it contains thousands of separately observed hazards.
 #[derive(Default)]
-pub(super) struct Witnesses(
-    HashMap<(usize, TextRange, String, String), Option<archkeel_facts::data::RuntimeSite>>,
-);
+pub(super) struct Witnesses(HashMap<(usize, TextRange), String>);
 
 impl Witnesses {
     pub(super) fn of(
@@ -152,16 +150,18 @@ impl Witnesses {
         module: &Module,
         statement: TextRange,
         (item, caller): (&str, &str),
-    ) -> Option<archkeel_facts::data::RuntimeSite> {
-        let key = (index, statement, item.to_owned(), caller.to_owned());
-        self.0
-            .entry(key)
-            .or_insert_with(|| {
-                let operation = normalize(module.source_of(&statement)?);
-                let anchor = OperationAnchor::of(item, &operation)?;
-                archkeel_facts::data::RuntimeSite::exact(&module.rel, caller, anchor, &operation)
-            })
-            .clone()
+        hazard: (&str, &str, Option<&str>),
+    ) -> Option<RuntimeSite> {
+        let text = module.source_of(&statement)?;
+        let digest = self
+            .0
+            .entry((index, statement))
+            .or_insert_with(|| sha256_hex(normalize(text).as_bytes()));
+        // The observed kind, name and binding may distinguish effects in the same statement.
+        // Equal witnesses still share an identity and may be flagged as copies.
+        let operation = serde_json::to_string(&(&*digest, hazard)).ok()?;
+        let anchor = OperationAnchor::of(item, &operation)?;
+        RuntimeSite::exact(&module.rel, caller, anchor, &operation)
     }
 }
 

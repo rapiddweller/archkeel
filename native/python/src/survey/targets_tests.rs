@@ -448,3 +448,45 @@ fn a_dotted_script_file_is_not_a_python_import_provider() {
     );
     assert_eq!(kinds(&found), ["external"]);
 }
+
+#[test]
+fn written_hazards_distinguish_siblings_and_keep_identical_copies() {
+    let identities = |source: &str, name: &str| {
+        client(source, "")
+            .unknowns
+            .iter()
+            .filter_map(|gap| {
+                let data = gap.data.data();
+                (data.trojan_horse.as_ref()?.site_name.as_deref() == Some(name))
+                    .then(|| {
+                        data.runtime_site
+                            .as_ref()
+                            .map(|site| site.witness.anchor().to_owned())
+                    })
+                    .flatten()
+            })
+            .collect::<Vec<_>>()
+    };
+    let statement = "from importlib.metadata import version, PackageNotFoundError\n";
+    let versions = identities(statement, "importlib.metadata.version");
+    let errors = identities(statement, "importlib.metadata.PackageNotFoundError");
+    assert_eq!(versions.len(), 1);
+    assert_eq!(errors.len(), 1);
+    assert_ne!(versions, errors);
+
+    let denylist = client(
+        "blocked = {'__builtins__', '__globals__', '__code__', '__subclasses__', '__loader__', '__self__', '__import__'}\n",
+        "",
+    );
+    let literal_anchors: std::collections::BTreeSet<_> = denylist
+        .unknowns
+        .iter()
+        .filter_map(|gap| gap.data.data().runtime_site.as_ref())
+        .map(|site| site.witness.anchor())
+        .collect();
+    assert_eq!(literal_anchors.len(), 7);
+
+    let copies = identities(&statement.repeat(2), "importlib.metadata.version");
+    assert_eq!(copies.len(), 2);
+    assert_eq!(copies[0], copies[1]);
+}
