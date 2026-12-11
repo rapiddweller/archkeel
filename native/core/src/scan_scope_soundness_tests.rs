@@ -484,3 +484,6 @@ fn child_declared_scan_refuses_conflicting_child_toml() {
         "{tech_result}"
     );
 }
+
+#[path = "scan_scope_external_type_tests.rs"]
+mod external_type_tests;
