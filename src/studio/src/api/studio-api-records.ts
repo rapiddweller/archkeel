@@ -137,7 +137,7 @@ export function validAttributes(value: unknown): boolean {
 
 export function validMemberInventories(value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.every(row => isRecord(row) &&
-    optionalString(row.kind) && optionalString(row.status) &&
+    optionalString(row.kind) && optionalString(row.status) && optionalStrings(row.definition_ids) &&
     (row.reason == null || typeof row.reason === "string")));
 }
 

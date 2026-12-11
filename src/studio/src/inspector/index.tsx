@@ -1,6 +1,6 @@
 import "./inspector.css";
 import type { InspectorProps } from "../workspace/contracts.js";
-import { typeKindExplanation } from "../model/studio-model.js";
+import { inventoryStatus, memberInventory, typeKindExplanation } from "../model/studio-model.js";
 import { errorType } from "../model/type-shape.js";
 import { AggregateDisclosure, Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
@@ -85,7 +85,7 @@ export function Inspector({
     </header>
     {!entity && !isRelationship && item?.module && item.has_children && <button type="button"
       onClick={() => onOpen(item)}>Explore members</button>}
-    {!entity && !isRelationship && (typeDefinition || callable) && sourceDetails}
+    {!entity && !isRelationship && callable && sourceDetails}
     {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
       <button type="button" onClick={() => onSelectEntity(null)}>Close</button>
       <strong>{entity.qualified_name}</strong>
@@ -114,6 +114,7 @@ export function Inspector({
       </details> : null}
       {typeDefinition ? <section><h3>Type definition</h3>
         <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
+        {item.kind === "class" && <p className="inspector-muted">Method inventory: {inventoryStatus(memberInventory(item, "method"))}</p>}
         {(item.attributes !== undefined || item.enum_members === undefined) &&
           <p className="inspector-muted">Attribute inventory: {attributeCoverage(item)}</p>}
         {item.attributes?.length ? <details open><summary>Published fields ({item.attributes.length})</summary>
@@ -121,12 +122,12 @@ export function Inspector({
             <strong>{field.name ?? "Name unpublished"}</strong>{field.annotation && <> · <code>{field.annotation}</code></>}
             {field.declaration_evidence?.length ? field.declaration_evidence.map(site =>
               <Source key={site.evidence_id} reference={site.reference} snapshot={response.snapshot}
-                language={item.language} label={`${site.path}:${site.line}`} />)
+                language={item.language} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />)
               : <small className="inspector-muted"> · source unpublished</small>}
           </li>)}</ul>
         </details> : null}
         {item.enum_members !== undefined ? <>
-          <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p>
+          <p>Variants: <code>{enumMembers(item).join(", ") || "none published"}</code> · coverage UNKNOWN</p>
           <p className="inspector-muted" title={typeKindExplanation("enumeration")?.summary}>
             Enumeration: {typeKindExplanation("enumeration")?.summary}
           </p>
@@ -143,6 +144,7 @@ export function Inspector({
           </p>
         </>}
       </section> : null}
+      {typeDefinition && sourceDetails}
       {callable || typeDefinition ? <section><h3>Used by</h3>
         {typeDefinition ? <>
           <p className="inspector-muted">Unknown: type uses are not published</p>

@@ -299,3 +299,13 @@
 .ak-wb-card[data-symbol="enum"] { border-inline-start-color: var(--wb-warn); }
 .ak-wb-card[data-symbol="protocol"] { border-inline-start-color: #9c8dc2; }
 .ak-symbol-line { position: absolute; inset: 5px 8px auto auto; font-size: 10px; color: var(--wb-muted); }
+
+.ak-type-members { display: grid; text-align: start; }
+.ak-type-inventory {
+  margin-block-start: 4px; padding: 3px 8px 0; border-top: 1px solid var(--wb-divider);
+  color: var(--wb-muted); font: 10px/14px system-ui, sans-serif;
+}
+.ak-type-members code {
+  padding-inline: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 11px/16px ui-monospace, monospace;
+}

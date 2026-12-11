@@ -1,8 +1,8 @@
 import { LanguageMarks } from "./LanguageMarks.js";
-import { createContext, useContext, type KeyboardEvent } from "react";
+import { createContext, useContext, useId, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
-import type { StudioItem } from "../model/studio-model.js";
+import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
 import { cardDetails, cardKind, isOperation, itemName } from "./card-details.js";
 import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";
@@ -52,9 +52,32 @@ function InternalRelations({ bundles }: { bundles: readonly EdgeBundle[] }) {
   })}</div>;
 }
 
+function ClassMembers({ item, id }: { item: StudioItem; id: string }) {
+  const variants = item.class_kind === "enum" ? item.enum_members : undefined;
+  const fields = item.attributes;
+  const names = variants ?? fields?.map(field => {
+    const name = field.name ?? "Name unpublished";
+    return field.annotation ? `${name}: ${field.annotation}` : name;
+  });
+  const fieldsStatus = inventoryStatus(memberInventory(item, "attribute"));
+  const methods = memberInventory(item, "method");
+  const methodStatus = inventoryStatus(methods);
+  const methodCount = methods?.definition_ids && new Set(methods.definition_ids).size;
+  return <span id={id} className="ak-type-members">
+    <span className="ak-type-inventory">{variants ? "Variants" : "Fields"}
+      {names ? ` · ${names.length} published` : " · unpublished"}{!variants && fieldsStatus !== "complete" && ` · ${fieldsStatus}`}
+      {variants && " · coverage UNKNOWN"}</span>
+    {names?.slice(0, 2).map((text, index) => <code key={index} title={text}>{text}</code>)}
+    <span className="ak-type-inventory">Methods{methodCount === undefined ? " · count unpublished" : ` · ${methodCount} indexed`}
+      {methodStatus !== "complete" && ` · ${methodStatus}`}</span>
+  </span>;
+}
+
 function MapCard({ data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
   const onKeyDown = useItemKeys(item);
-  const details = cardDetails(item, observed);
+  const memberId = useId();
+  const classCard = !!item.module && item.kind === "class" && !outside;
+  const details = classCard ? [] : cardDetails(item, observed);
   const name = itemName(item);
   const component = !outside && item.kind === "component";
   const compartmentTitle = item.kind === "component"
@@ -64,7 +87,7 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
     : undefined;
   return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? item.class_kind ?? item.kind : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     <CardHandles vertical={vertical} />
-    <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.kind}`}
+    <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.class_kind ?? item.kind}`} aria-describedby={classCard ? memberId : undefined}
       aria-pressed={selected} title={`Open ${name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className="ak-wb-name">{label ?? name}</strong>
@@ -72,6 +95,7 @@ function MapCard({ data: { item, observed, vertical, outside, internal, label },
       {(component || item.kind === "module") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
         title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}
+      {classCard && <ClassMembers item={item} id={memberId} />}
       {details.length > 0 && <span title={compartmentTitle}
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}

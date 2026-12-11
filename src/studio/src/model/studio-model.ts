@@ -43,7 +43,7 @@ export interface StudioItem {
   unresolved_calls?: number | null;
   property_names?: string[];
   member_coverage?: Record<string, string>;
-  member_inventories?: { kind?: string; status?: string; reason?: string | null }[];
+  member_inventories?: { kind?: string; status?: string; reason?: string | null; definition_ids?: string[] }[];
   members_complete?: boolean;
   annotation?: string | null;
   visibility_detail?: { kind: string; basis: string; spelling: string | null };
@@ -58,6 +58,15 @@ export interface StudioItem {
   declaration_evidence?: DeclarationSite[];
   attributes?: StudioField[];
   open_target?: "map" | "source";
+}
+
+export function memberInventory(item: StudioItem, kind: "attribute" | "method") {
+  const rows = item.member_inventories?.filter(row => row.kind === kind);
+  return rows?.length === 1 ? rows[0] : undefined;
+}
+
+export function inventoryStatus(row: ReturnType<typeof memberInventory>) {
+  return row?.status === "complete" || row?.status === "partial" ? row.status : "UNKNOWN";
 }
 
 // The relation kinds and resolutions that the publisher writes (`native/facts/src/vocab.rs` Status, `explorer.rs`
