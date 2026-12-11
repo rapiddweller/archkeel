@@ -33,7 +33,7 @@ fn shell_gap_kinds() -> String {
 }
 
 fn shell_gap_kind_path() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/archkeel/cli/_gap_kind.py")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../archkeel/cli/_gap_kind.py")
 }
 
 #[test]
