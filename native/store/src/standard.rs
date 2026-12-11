@@ -20,6 +20,7 @@
 
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_facts::owner_table_rows as rows;
+use archkeel_facts::pinned_names;
 
 const TABLE: &str = archkeel_facts::STANDARD_LIBRARY;
 
@@ -76,10 +77,7 @@ pub fn standard_library_at(key: &str) -> Option<Vec<&'static str>> {
     if !key.contains('@') {
         return Some(standard_library_everywhere(key));
     }
-    let names: Vec<_> = rows(TABLE)
-        .filter_map(|(owner, name)| (owner == key).then_some(name))
-        .collect();
-    (!names.is_empty()).then_some(names)
+    pinned_names(key)
 }
 
 #[cfg(test)]

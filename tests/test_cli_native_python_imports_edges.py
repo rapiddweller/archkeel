@@ -26,6 +26,9 @@ from v6_tree import node
         ("import distutils\n", "3.12", "FAIL"),
         ("import _interpreters\n", "3.12", "FAIL"),
         ("import _interpreters\n", "3.13", "PASS"),
+        ("import compression\n", "3.13", "FAIL"),
+        ("import compression\n", "3.14", "PASS"),
+        ("import requests\n", "3.14", "FAIL"),
     ],
 )
 def test_a_standard_name_must_be_standard_in_the_target_minor(

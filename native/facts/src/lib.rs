@@ -71,6 +71,14 @@ pub fn owner_table_rows(table: &'static str) -> impl Iterator<Item = (&'static s
     table.lines().filter_map(|line| line.split_once(' '))
 }
 
+/// Read one exact pinned list. The caller decides what to do when its owner key is absent.
+pub fn pinned_names(owner_key: &str) -> Option<Vec<&'static str>> {
+    let names: Vec<_> = owner_table_rows(STANDARD_LIBRARY)
+        .filter_map(|(owner, name)| (owner == owner_key).then_some(name))
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
 pub use sections::{
     BindingFact, CallFact, CommonData, ConstructFact, GapFact, ImportFact, IntoSection,
     ReferenceFact, Section, SymbolFact,
@@ -91,4 +99,21 @@ macro_rules! native_provenance {
             ),
         )
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pinned_names;
+
+    #[test]
+    fn pinned_names_distinguishes_versions_from_absent_owners() {
+        assert!(pinned_names("archkeel-python-analyzer@3.12").is_some_and(|n| n.contains(&"os")));
+        let older = pinned_names("archkeel-python-analyzer@3.13").unwrap();
+        let newer = pinned_names("archkeel-python-analyzer@3.14").unwrap();
+        assert!(older.contains(&"os") && newer.contains(&"os"));
+        assert!(!older.contains(&"compression"));
+        assert!(newer.contains(&"compression"));
+        assert!(!older.contains(&"requests") && !newer.contains(&"requests"));
+        assert!(pinned_names("archkeel-python-analyzer@3.10").is_none());
+    }
 }

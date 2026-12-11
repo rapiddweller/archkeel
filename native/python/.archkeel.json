@@ -14,6 +14,156 @@
     "Using the store, the decision components or the collector runner (AD-406).",
     "Reading the snapshot of a run beyond the request, or running the code that it scans."
   ],
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_python_collector:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "compressed_reply",
+          "binding": "native.archkeel_python_collector:compressed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.PythonRequest"
+              },
+              {
+                "name": "build",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "bytes",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "scripts",
+          "binding": "native.archkeel_python_collector:scripts",
+          "signature": {
+            "parameters": [
+              {
+                "name": "root",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "list": "Script"
+                },
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "typed_reply_with_navigation",
+          "binding": "native.archkeel_python_collector:typed_reply_with_navigation",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.PythonRequest"
+              },
+              {
+                "name": "build",
+                "type": "text"
+              },
+              {
+                "name": "navigation",
+                "type": "bool"
+              },
+              {
+                "name": "excluded",
+                "type": {
+                  "list": "text"
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "tuple": [
+                    "native-facts.Reply",
+                    "native-facts.CollectionState"
+                  ]
+                },
+                "text"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "ScriptTable",
+      "binding": "native.archkeel_python_collector:ScriptTable",
+      "values": [
+        "Console",
+        "Gui"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Script",
+      "binding": "native.archkeel_python_collector:Script",
+      "fields": [
+        {
+          "name": "table",
+          "type": "ScriptTable"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "target",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "BUILD",
+      "type": "text",
+      "binding": "native.archkeel_python_collector:BUILD"
+    },
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "native.archkeel_python_collector:TEST_FEATURES"
+    }
+  ],
+  "decided_by": "architect",
   "requires": [
     {
       "component": "native-build-support",
@@ -24,7 +174,8 @@
     },
     {
       "component": "native-facts",
-      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner.",
+      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner. Read an exact pinned standard-library list through pinned_names.",
+      "decided_by": "agent",
       "through": [
         "public.evidence_id",
         "public.gaps_are_unknowns",
@@ -36,9 +187,9 @@
         "public.string",
         "public.string_with",
         "public.versioned_owner",
-        "public.owner_table_rows"
+        "public.owner_table_rows",
+        "standard-library.pinned_names"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "AttributeDeclaration",
@@ -306,11 +457,11 @@
     {
       "component": "native-snapshot",
       "rationale": "python reads the scanned snapshot only through the snapshot reader: is_cache_tag, join.",
+      "decided_by": "agent",
       "through": [
         "public.is_cache_tag",
         "public.join"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "Snapshot",
@@ -330,12 +481,12 @@
     {
       "component": "native-wire",
       "rationale": "python speaks the collector wire only through the wire crate: assemble, decode_python, encode_stream.",
+      "decided_by": "agent",
       "through": [
         "public.assemble",
         "public.decode_python",
         "public.encode_stream"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "Head",
@@ -354,156 +505,6 @@
           "members": []
         }
       ]
-    }
-  ],
-  "decided_by": "architect",
-  "layer": "collector",
-  "provides": [
-    {
-      "id": "public",
-      "operations": [
-        {
-          "name": "check",
-          "binding": "native.archkeel_python_collector:check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "native-facts.Facts"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "compressed_reply",
-          "binding": "native.archkeel_python_collector:compressed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.PythonRequest"
-              },
-              {
-                "name": "build",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                "bytes",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "scripts",
-          "binding": "native.archkeel_python_collector:scripts",
-          "signature": {
-            "parameters": [
-              {
-                "name": "root",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                {
-                  "list": "Script"
-                },
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "typed_reply_with_navigation",
-          "binding": "native.archkeel_python_collector:typed_reply_with_navigation",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.PythonRequest"
-              },
-              {
-                "name": "build",
-                "type": "text"
-              },
-              {
-                "name": "navigation",
-                "type": "bool"
-              },
-              {
-                "name": "excluded",
-                "type": {
-                  "list": "text"
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                {
-                  "tuple": [
-                    "native-facts.Reply",
-                    "native-facts.CollectionState"
-                  ]
-                },
-                "text"
-              ]
-            }
-          }
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "enumeration",
-      "name": "ScriptTable",
-      "binding": "native.archkeel_python_collector:ScriptTable",
-      "values": [
-        "Console",
-        "Gui"
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "Script",
-      "binding": "native.archkeel_python_collector:Script",
-      "fields": [
-        {
-          "name": "table",
-          "type": "ScriptTable"
-        },
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "target",
-          "type": "text"
-        }
-      ]
-    }
-  ],
-  "constants": [
-    {
-      "name": "BUILD",
-      "binding": "native.archkeel_python_collector:BUILD",
-      "type": "text"
-    },
-    {
-      "name": "TEST_FEATURES",
-      "binding": "native.archkeel_python_collector:TEST_FEATURES",
-      "type": {
-        "list": "text"
-      }
     }
   ]
 }

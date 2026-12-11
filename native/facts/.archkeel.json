@@ -4,15 +4,14 @@
   "responsibilities": [
     "Define the typed facts once: closed kinds, newtype ids, the reason codes of the frame and the types of observations, evidence references, coverage and blockers (AD-345, AD-1720).",
     "Own the shared vocabulary of the native crates: the neutral language key of the one capability authority and the runtime site kinds (AD-1840).",
-    "Generate the schemas of the protocol from the types."
+    "Generate the schemas of the protocol from the types.",
+    "Own the exact lookup of pinned standard-library names by owner key. Report when the list is absent."
   ],
   "forbidden_responsibilities": [
     "Reading a snapshot, parsing source or storing facts.",
     "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720).",
     "Deciding a rule or a verdict."
   ],
-  "requires": [],
-  "decided_by": "architect",
   "layer": "foundation",
   "provides": [
     {
@@ -368,6 +367,28 @@
           }
         }
       ]
+    },
+    {
+      "id": "standard-library",
+      "operations": [
+        {
+          "name": "pinned_names",
+          "binding": "native.archkeel_facts:pinned_names",
+          "signature": {
+            "parameters": [
+              {
+                "name": "owner_key",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "list": "text"
+              }
+            }
+          }
+        }
+      ]
     }
   ],
   "types": [
@@ -671,6 +692,32 @@
       "kind": "record",
       "name": "BindingData",
       "binding": "native.archkeel_facts.data:BindingData",
+      "methods": [
+        {
+          "name": "in_module",
+          "signature": {
+            "parameters": [
+              {
+                "name": "module",
+                "type": "text"
+              }
+            ],
+            "returns": "BindingData"
+          }
+        },
+        {
+          "name": "exports_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "BindingData"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "binding",
@@ -707,32 +754,6 @@
         {
           "name": "source_scope",
           "type": "text"
-        }
-      ],
-      "methods": [
-        {
-          "name": "in_module",
-          "signature": {
-            "parameters": [
-              {
-                "name": "module",
-                "type": "text"
-              }
-            ],
-            "returns": "BindingData"
-          }
-        },
-        {
-          "name": "exports_name",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "BindingData"
-              }
-            ],
-            "returns": "bool"
-          }
         }
       ]
     },
@@ -981,6 +1002,39 @@
       "kind": "record",
       "name": "CallData",
       "binding": "native.archkeel_facts.data:CallData",
+      "methods": [
+        {
+          "name": "new",
+          "signature": {
+            "parameters": [
+              {
+                "name": "expression",
+                "type": "text"
+              },
+              {
+                "name": "source",
+                "type": {
+                  "tuple": [
+                    "ModuleName",
+                    "text"
+                  ]
+                }
+              },
+              {
+                "name": "status",
+                "type": "Status"
+              },
+              {
+                "name": "targets",
+                "type": {
+                  "list": "text"
+                }
+              }
+            ],
+            "returns": "CallData"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "call_arguments",
@@ -1070,45 +1124,26 @@
             "optional": "WrittenCallTarget"
           }
         }
-      ],
-      "methods": [
-        {
-          "name": "new",
-          "signature": {
-            "parameters": [
-              {
-                "name": "expression",
-                "type": "text"
-              },
-              {
-                "name": "source",
-                "type": {
-                  "tuple": [
-                    "ModuleName",
-                    "text"
-                  ]
-                }
-              },
-              {
-                "name": "status",
-                "type": "Status"
-              },
-              {
-                "name": "targets",
-                "type": {
-                  "list": "text"
-                }
-              }
-            ],
-            "returns": "CallData"
-          }
-        }
       ]
     },
     {
       "kind": "enumeration",
       "name": "CallFact",
       "binding": "native.archkeel_facts:CallFact",
+      "methods": [
+        {
+          "name": "data",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "CallFact"
+              }
+            ],
+            "returns": "CallData"
+          }
+        }
+      ],
       "values": [
         {
           "name": "Calls",
@@ -1155,20 +1190,6 @@
             }
           ]
         }
-      ],
-      "methods": [
-        {
-          "name": "data",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "CallFact"
-              }
-            ],
-            "returns": "CallData"
-          }
-        }
       ]
     },
     {
@@ -1180,6 +1201,26 @@
       "kind": "record",
       "name": "CallableData",
       "binding": "native.archkeel_facts.data:CallableData",
+      "methods": [
+        {
+          "name": "declared",
+          "signature": {
+            "parameters": [
+              {
+                "name": "header",
+                "type": "Declared"
+              },
+              {
+                "name": "method_kind",
+                "type": {
+                  "optional": "MethodKind"
+                }
+              }
+            ],
+            "returns": "CallableData"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "accessor_kind",
@@ -1429,52 +1470,12 @@
           "name": "visibility_detail",
           "type": "VisibilityDetail"
         }
-      ],
-      "methods": [
-        {
-          "name": "declared",
-          "signature": {
-            "parameters": [
-              {
-                "name": "header",
-                "type": "Declared"
-              },
-              {
-                "name": "method_kind",
-                "type": {
-                  "optional": "MethodKind"
-                }
-              }
-            ],
-            "returns": "CallableData"
-          }
-        }
       ]
     },
     {
       "kind": "record",
       "name": "Capabilities",
       "binding": "native.archkeel_facts.envelope:Capabilities",
-      "fields": [
-        {
-          "name": "constructs",
-          "type": {
-            "list": "ConstructCapability"
-          }
-        },
-        {
-          "name": "resolution_features",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "sections",
-          "type": {
-            "list": "SectionName"
-          }
-        }
-      ],
       "methods": [
         {
           "name": "of",
@@ -1512,12 +1513,50 @@
             }
           }
         }
+      ],
+      "fields": [
+        {
+          "name": "constructs",
+          "type": {
+            "list": "ConstructCapability"
+          }
+        },
+        {
+          "name": "resolution_features",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "sections",
+          "type": {
+            "list": "SectionName"
+          }
+        }
       ]
     },
     {
       "kind": "record",
       "name": "ClassData",
       "binding": "native.archkeel_facts.data:ClassData",
+      "methods": [
+        {
+          "name": "declared",
+          "signature": {
+            "parameters": [
+              {
+                "name": "header",
+                "type": "Declared"
+              },
+              {
+                "name": "class_kind",
+                "type": "ClassKind"
+              }
+            ],
+            "returns": "ClassData"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "attribute_declarations",
@@ -1774,24 +1813,6 @@
         {
           "name": "visibility_detail",
           "type": "VisibilityDetail"
-        }
-      ],
-      "methods": [
-        {
-          "name": "declared",
-          "signature": {
-            "parameters": [
-              {
-                "name": "header",
-                "type": "Declared"
-              },
-              {
-                "name": "class_kind",
-                "type": "ClassKind"
-              }
-            ],
-            "returns": "ClassData"
-          }
         }
       ]
     },
@@ -2305,46 +2326,6 @@
       "kind": "record",
       "name": "Coverage",
       "binding": "native.archkeel_facts.envelope:Coverage",
-      "fields": [
-        {
-          "name": "scope_states",
-          "type": {
-            "optional": "ScopeStates"
-          }
-        },
-        {
-          "name": "files_parsed",
-          "type": "integer"
-        },
-        {
-          "name": "files_read",
-          "type": "integer"
-        },
-        {
-          "name": "full_scope",
-          "type": "bool"
-        },
-        {
-          "name": "gaps",
-          "type": {
-            "list": "Record"
-          }
-        },
-        {
-          "name": "measures",
-          "type": {
-            "optional": {
-              "list": "FileMeasures"
-            }
-          }
-        },
-        {
-          "name": "selected_files",
-          "type": {
-            "list": "text"
-          }
-        }
-      ],
       "methods": [
         {
           "name": "of",
@@ -2389,6 +2370,46 @@
               }
             ],
             "returns": "bool"
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "scope_states",
+          "type": {
+            "optional": "ScopeStates"
+          }
+        },
+        {
+          "name": "files_parsed",
+          "type": "integer"
+        },
+        {
+          "name": "files_read",
+          "type": "integer"
+        },
+        {
+          "name": "full_scope",
+          "type": "bool"
+        },
+        {
+          "name": "gaps",
+          "type": {
+            "list": "Record"
+          }
+        },
+        {
+          "name": "measures",
+          "type": {
+            "optional": {
+              "list": "FileMeasures"
+            }
+          }
+        },
+        {
+          "name": "selected_files",
+          "type": {
+            "list": "text"
           }
         }
       ]
@@ -2809,6 +2830,20 @@
       "kind": "record",
       "name": "Facts",
       "binding": "native.archkeel_facts.envelope:Facts",
+      "methods": [
+        {
+          "name": "analysis_capabilities",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Facts"
+              }
+            ],
+            "returns": "AnalysisCapabilities"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "profile",
@@ -2951,20 +2986,6 @@
         {
           "name": "provider_bindings",
           "type": "NoEntries"
-        }
-      ],
-      "methods": [
-        {
-          "name": "analysis_capabilities",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Facts"
-              }
-            ],
-            "returns": "AnalysisCapabilities"
-          }
         }
       ]
     },
@@ -3577,6 +3598,20 @@
       "kind": "enumeration",
       "name": "GapFact",
       "binding": "native.archkeel_facts:GapFact",
+      "methods": [
+        {
+          "name": "data",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "GapFact"
+              }
+            ],
+            "returns": "GapData"
+          }
+        }
+      ],
       "values": [
         {
           "name": "CollectionGap",
@@ -3626,20 +3661,6 @@
               "type": "GapData"
             }
           ]
-        }
-      ],
-      "methods": [
-        {
-          "name": "data",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "GapFact"
-              }
-            ],
-            "returns": "GapData"
-          }
         }
       ]
     },
@@ -3743,6 +3764,52 @@
       "kind": "record",
       "name": "ImportData",
       "binding": "native.archkeel_facts.data:ImportData",
+      "methods": [
+        {
+          "name": "withheld",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ImportData"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "tuple": [
+                  "RouteWithheld",
+                  {
+                    "optional": "text"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "direct_symbol_route",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ImportData"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "list": "text"
+              }
+            }
+          }
+        },
+        {
+          "name": "statement",
+          "signature": {
+            "parameters": [],
+            "returns": "ImportData"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "source_module",
@@ -3930,58 +3997,26 @@
           "name": "symbol_visibility",
           "type": "Nullable"
         }
-      ],
-      "methods": [
-        {
-          "name": "withheld",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ImportData"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "tuple": [
-                  "RouteWithheld",
-                  {
-                    "optional": "text"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        {
-          "name": "direct_symbol_route",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ImportData"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "list": "text"
-              }
-            }
-          }
-        },
-        {
-          "name": "statement",
-          "signature": {
-            "parameters": [],
-            "returns": "ImportData"
-          }
-        }
       ]
     },
     {
       "kind": "enumeration",
       "name": "ImportFact",
       "binding": "native.archkeel_facts:ImportFact",
+      "methods": [
+        {
+          "name": "data",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ImportFact"
+              }
+            ],
+            "returns": "ImportData"
+          }
+        }
+      ],
       "values": [
         {
           "name": "Import",
@@ -4063,20 +4098,6 @@
               "type": "ImportData"
             }
           ]
-        }
-      ],
-      "methods": [
-        {
-          "name": "data",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ImportFact"
-              }
-            ],
-            "returns": "ImportData"
-          }
         }
       ]
     },
@@ -5095,6 +5116,44 @@
       "kind": "record",
       "name": "ReferenceData",
       "binding": "native.archkeel_facts.data:ReferenceData",
+      "methods": [
+        {
+          "name": "new",
+          "signature": {
+            "parameters": [
+              {
+                "name": "expression",
+                "type": "text"
+              },
+              {
+                "name": "source",
+                "type": {
+                  "tuple": [
+                    "ModuleName",
+                    "text"
+                  ]
+                }
+              },
+              {
+                "name": "status_use",
+                "type": {
+                  "tuple": [
+                    "Status",
+                    "Use_vocab"
+                  ]
+                }
+              },
+              {
+                "name": "targets",
+                "type": {
+                  "list": "text"
+                }
+              }
+            ],
+            "returns": "ReferenceData"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "candidate_count",
@@ -5219,44 +5278,6 @@
         {
           "name": "use_",
           "type": "Use_vocab"
-        }
-      ],
-      "methods": [
-        {
-          "name": "new",
-          "signature": {
-            "parameters": [
-              {
-                "name": "expression",
-                "type": "text"
-              },
-              {
-                "name": "source",
-                "type": {
-                  "tuple": [
-                    "ModuleName",
-                    "text"
-                  ]
-                }
-              },
-              {
-                "name": "status_use",
-                "type": {
-                  "tuple": [
-                    "Status",
-                    "Use_vocab"
-                  ]
-                }
-              },
-              {
-                "name": "targets",
-                "type": {
-                  "list": "text"
-                }
-              }
-            ],
-            "returns": "ReferenceData"
-          }
         }
       ]
     },
@@ -5408,24 +5429,6 @@
       "kind": "record",
       "name": "Request",
       "binding": "native.archkeel_facts.request:Request",
-      "fields": [
-        {
-          "name": "protocol_version",
-          "type": "Version"
-        },
-        {
-          "name": "snapshot",
-          "type": "Snapshot"
-        },
-        {
-          "name": "scope",
-          "type": "Scope"
-        },
-        {
-          "name": "resolver",
-          "type": "Resolver"
-        }
-      ],
       "methods": [
         {
           "name": "validate",
@@ -5511,6 +5514,24 @@
               ]
             }
           }
+        }
+      ],
+      "fields": [
+        {
+          "name": "protocol_version",
+          "type": "Version"
+        },
+        {
+          "name": "snapshot",
+          "type": "Snapshot"
+        },
+        {
+          "name": "scope",
+          "type": "Scope"
+        },
+        {
+          "name": "resolver",
+          "type": "Resolver"
         }
       ]
     },
@@ -5665,24 +5686,6 @@
       "kind": "record",
       "name": "RuntimeSite",
       "binding": "native.archkeel_facts.data:RuntimeSite",
-      "fields": [
-        {
-          "name": "path",
-          "type": "text"
-        },
-        {
-          "name": "caller",
-          "type": "text"
-        },
-        {
-          "name": "witness",
-          "type": "RuntimeWitness"
-        },
-        {
-          "name": "ambiguous",
-          "type": "bool"
-        }
-      ],
       "methods": [
         {
           "name": "mark_copies",
@@ -5729,6 +5732,24 @@
               "optional": "RuntimeSite"
             }
           }
+        }
+      ],
+      "fields": [
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "caller",
+          "type": "text"
+        },
+        {
+          "name": "witness",
+          "type": "RuntimeWitness"
+        },
+        {
+          "name": "ambiguous",
+          "type": "bool"
         }
       ]
     },
@@ -5875,6 +5896,61 @@
       "kind": "enumeration",
       "name": "Section",
       "binding": "native.archkeel_facts:Section",
+      "methods": [
+        {
+          "name": "name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Section"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "len",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Section"
+              }
+            ],
+            "returns": "integer"
+          }
+        },
+        {
+          "name": "is_empty",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Section"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "invariants",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Section"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        }
+      ],
       "values": [
         {
           "name": "Imports",
@@ -6003,61 +6079,6 @@
               }
             }
           ]
-        }
-      ],
-      "methods": [
-        {
-          "name": "name",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Section"
-              }
-            ],
-            "returns": "text"
-          }
-        },
-        {
-          "name": "len",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Section"
-              }
-            ],
-            "returns": "integer"
-          }
-        },
-        {
-          "name": "is_empty",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Section"
-              }
-            ],
-            "returns": "bool"
-          }
-        },
-        {
-          "name": "invariants",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Section"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
         }
       ]
     },
@@ -6215,6 +6236,20 @@
       "kind": "enumeration",
       "name": "SignalFact",
       "binding": "native.archkeel_facts.sections:SignalFact",
+      "methods": [
+        {
+          "name": "data",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "SignalFact"
+              }
+            ],
+            "returns": "SignalData"
+          }
+        }
+      ],
       "values": [
         {
           "name": "AnyAnnotation",
@@ -6324,20 +6359,6 @@
             }
           ]
         }
-      ],
-      "methods": [
-        {
-          "name": "data",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "SignalFact"
-              }
-            ],
-            "returns": "SignalData"
-          }
-        }
       ]
     },
     {
@@ -6403,26 +6424,6 @@
       "kind": "record",
       "name": "Source",
       "binding": "native.archkeel_facts.envelope:Source",
-      "fields": [
-        {
-          "name": "dirty",
-          "type": "Dirty"
-        },
-        {
-          "name": "git_head",
-          "type": "text"
-        },
-        {
-          "name": "scope",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "source_digest",
-          "type": "text"
-        }
-      ],
       "methods": [
         {
           "name": "of",
@@ -6457,6 +6458,26 @@
               ]
             }
           }
+        }
+      ],
+      "fields": [
+        {
+          "name": "dirty",
+          "type": "Dirty"
+        },
+        {
+          "name": "git_head",
+          "type": "text"
+        },
+        {
+          "name": "scope",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "source_digest",
+          "type": "text"
         }
       ]
     },
@@ -7479,6 +7500,26 @@
       "kind": "record",
       "name": "ValueData",
       "binding": "native.archkeel_facts.data:ValueData",
+      "methods": [
+        {
+          "name": "declared",
+          "signature": {
+            "parameters": [
+              {
+                "name": "header",
+                "type": "Declared"
+              },
+              {
+                "name": "category",
+                "type": {
+                  "optional": "SymbolCategory"
+                }
+              }
+            ],
+            "returns": "ValueData"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "alias",
@@ -7625,26 +7666,6 @@
         {
           "name": "visibility_detail",
           "type": "VisibilityDetail"
-        }
-      ],
-      "methods": [
-        {
-          "name": "declared",
-          "signature": {
-            "parameters": [
-              {
-                "name": "header",
-                "type": "Declared"
-              },
-              {
-                "name": "category",
-                "type": {
-                  "optional": "SymbolCategory"
-                }
-              }
-            ],
-            "returns": "ValueData"
-          }
         }
       ]
     },
@@ -7800,18 +7821,20 @@
   "constants": [
     {
       "name": "MAX_FEATURES",
-      "binding": "native.archkeel_facts.type_reach:MAX_FEATURES",
-      "type": "text"
+      "type": "text",
+      "binding": "native.archkeel_facts.type_reach:MAX_FEATURES"
     },
     {
       "name": "SDK_LIBRARIES",
-      "binding": "native.archkeel_facts:SDK_LIBRARIES",
-      "type": "text"
+      "type": "text",
+      "binding": "native.archkeel_facts:SDK_LIBRARIES"
     },
     {
       "name": "STANDARD_LIBRARY",
-      "binding": "native.archkeel_facts:STANDARD_LIBRARY",
-      "type": "text"
+      "type": "text",
+      "binding": "native.archkeel_facts:STANDARD_LIBRARY"
     }
-  ]
+  ],
+  "decided_by": "architect",
+  "requires": []
 }
