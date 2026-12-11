@@ -122,7 +122,7 @@ def _declare_import(root: Path) -> None:
 
 
 @pytest.mark.parametrize("mixed", [False, True], ids=["window", "mixed-configurations"])
-def test_one_callable_site_carries_coverage_to_every_door_reader(
+def test_one_callable_site_scopes_written_coverage_and_runtime_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, mixed: bool
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -195,8 +195,13 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
     assert "frame" in result, result
     frame = result["frame"]
     [uml] = [key for key in frame["rules"] if key.startswith("UML-TARGET-")]
-    readers = {entry["id"] for entry in rules} - {"ASSIGNED", "PROVEN", "LAYERS"} | {uml}
+    readers = {"INTERFACE", "REQUIRES", "USERS", uml}
+    independent = {"ALL-EXTERNALS", "LEAF-SCOPE", "NO-SPARE", "NO-CYCLES", "CYCLES", "SIBLINGS"}
+    assert {key: frame["rules"][key][1] for key in independent} == dict.fromkeys(
+        independent, "PASS"
+    ), frame["rules"]
     assert frame["rules"]["ASSIGNED"][1] == "PASS", frame["rules"]
+    assert frame["rules"]["LAYERS"][1] == "PASS", frame["rules"]
     assert frame["rules"]["PROVEN"][1] == "FAIL", frame["rules"]
     closure_sites = {
         (frame["locations"][site]["path"], frame["locations"][site]["line"])
@@ -206,8 +211,6 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         for site in row["evidence"]
     }
     if mixed:
-        # LAYERS decides declared requires in the contract; unresolved Rust sites do not block it.
-        assert frame["rules"]["LAYERS"][1] == "PASS", frame["rules"]
         assert {key: frame["rules"][key][1] for key in readers} == dict.fromkeys(
             readers, "UNKNOWN"
         ), frame["explained"]
@@ -218,6 +221,11 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         }
         assert closure_sites == {("crates/app/src/lib.rs", 5)}, closure_sites
         assert closure_sites <= proved_sites, proved_sites
+        assert not [
+            row
+            for row in frame["windows"]["WINDOWS-ACCEPTED"]
+            if row["file"] == "crates/app/src/lib.rs" and row["line"] == 5
+        ]
     else:
         [window] = [
             row
@@ -234,7 +242,7 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
             key
             for key, receipt in linked.items()
             if key != "WINDOWS-ACCEPTED" and window["id"] in receipt["ids"]
-        } == readers | {"PROVEN"}
+        } == readers | independent | {"PROVEN"}
         assert closure_sites == {("crates/app/src/lib.rs", 2)}, closure_sites
 
         approve(root, "rust_dispatch", [window["runtime_site"]])
@@ -253,3 +261,6 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         assert rejected["reason"] == "human_authorization_missing"
         assert approved["rules"]["ASSIGNED"][1] == "PASS", approved["rules"]
         assert approved["rules"]["PROVEN"][1] == "FAIL", approved["rules"]
+        assert {key: approved["rules"][key][1] for key in independent} == dict.fromkeys(
+            independent, "PASS"
+        ), approved["rules"]

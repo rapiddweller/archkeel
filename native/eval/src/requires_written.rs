@@ -165,7 +165,7 @@ pub(super) fn grant<'m>(
 ) -> Option<(&'m Component, Option<String>, bool)> {
     let (source, target) = (crossing.source, crossing.target);
     let (module, symbol) = (crossing.import.target_module(), crossing.import.symbol());
-    if let Some((op, u)) = crate::requires::find_req_match(source, target, |port| {
+    if let Some((op, u)) = crate::crossing::find_req_match(source, target, |port| {
         crate::crossing::port_matches(port, module, symbol, true).or_else(|| {
             symbol
                 .is_none()
@@ -174,7 +174,7 @@ pub(super) fn grant<'m>(
     })
     .or_else(|| {
         crate::crossing::published_names(target, module).find_map(|pub_name| {
-            crate::requires::find_req_match(source, target, |p| {
+            crate::crossing::find_req_match(source, target, |p| {
                 crate::crossing::port_matches(p, module, Some(pub_name), true)
             })
         })
@@ -215,7 +215,7 @@ fn binding_req_match<'m>(
     ) {
         return None;
     }
-    crate::requires::find_req_match(caller, publisher, |port| {
+    crate::crossing::find_req_match(caller, publisher, |port| {
         if !binding.exposed && !port.contains(':') {
             return Some(false);
         }

@@ -110,9 +110,6 @@ fn append_profile_holds(
     unread: &mut Vec<Part>,
 ) {
     let (ev_holds, ev_unread) = profile_state(contract, evidence);
-    // AD-2406 / AD-2260: when compiler `written_doors` is complete and supplies the profile's
-    // imports and doors, legacy `syn` macro `CoverageGaps` do not invalidate written structure,
-    // static edges, or file ownership; an unparsed selected file still holds via `!inventory_complete()`.
     let written_doors_authoritative = evidence
         .written_doors()
         .is_some_and(|doors| doors.complete() && doors.unavailable().is_none());
@@ -121,13 +118,7 @@ fn append_profile_holds(
             reason,
             Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_))
         );
-        let syntax_coverage_gaps = matches!(
-            reason,
-            Reason::Incomplete(archkeel_model::Incomplete::CoverageGaps { .. })
-        );
-        if (include_unknown_imports || !unknown_imports)
-            && !(written_doors_authoritative && syntax_coverage_gaps)
-        {
+        if include_unknown_imports || !unknown_imports {
             push_unique(holds, reason);
         }
     }

@@ -155,6 +155,59 @@ pub(crate) fn permits_written(
         })
 }
 
+pub(crate) fn selector_match(
+    through: &[archkeel_contract::Selector],
+    granted_operations: &[String],
+    type_bindings: &[String],
+    mut assess: impl FnMut(&str) -> Option<bool>,
+) -> Option<Option<String>> {
+    if let Some((idx, sel)) = through
+        .iter()
+        .enumerate()
+        .find(|(_, s)| assess(s.as_text()) == Some(true))
+    {
+        return Some(
+            granted_operations
+                .get(idx)
+                .cloned()
+                .or_else(|| Some(sel.as_text().to_owned())),
+        );
+    }
+    type_bindings
+        .iter()
+        .find(|tb| assess(tb) == Some(true))
+        .map(|tb| Some(tb.clone()))
+}
+
+pub(crate) fn find_req_match(
+    source: &Component,
+    target: &Component,
+    mut assess: impl FnMut(&str) -> Option<bool>,
+) -> Option<(Option<String>, bool)> {
+    source
+        .requires()
+        .iter()
+        .flatten()
+        .filter(|entry| entry.component() == target.label())
+        .find_map(|req| {
+            selector_match(
+                req.through(),
+                req.granted_operations(),
+                req.type_bindings(),
+                &mut assess,
+            )
+            .map(|op| (op, !req.uses().is_empty()))
+        })
+}
+
+pub(crate) fn grant_declaration(source: &Component, target: &Component) -> String {
+    format!(
+        "component:{}#requires.{}",
+        source.label().as_text(),
+        target.label().as_text()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

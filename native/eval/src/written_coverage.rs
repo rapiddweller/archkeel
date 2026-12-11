@@ -154,13 +154,15 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 _ => false,
             };
             let unresolved = doors.unresolved().filter(|(cause, import)| {
-                // GenericOrVirtual (bounded type-parameter dispatches whose trait/bound doors are
-                // already recorded) and ClosureCall (runtime FnPtr/dyn Fn dispatch windows) cannot
-                // hide static module imports or external crate dependencies (AD-2260 rule 2).
-                if edge_only_rule
+                // A generic callback can reach another module even when its trait door is bound.
+                if edge_only_rule && *cause == UnresolvedCause::ClosureCall {
+                    return false;
+                }
+                // External rules read the written crate, not the callback's chosen target (AD-2550).
+                if *cause == UnresolvedCause::GenericOrVirtual
                     && matches!(
-                        cause,
-                        UnresolvedCause::GenericOrVirtual | UnresolvedCause::ClosureCall
+                        rule,
+                        Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_)
                     )
                 {
                     return false;

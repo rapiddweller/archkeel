@@ -262,22 +262,52 @@ def test_observed_instances_do_not_close_a_generic_callback_site(
     """AD-2260 rules 6, 12 and 15: observed instances do not prove written coverage."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
+    callback = rule(
+        "CALLBACK",
+        "forbidden_dependency",
+        source="native.app",
+        target="native.app.other",
+        include_type_checking=True,
+    )
     root = repository(
         tmp_path / "repo",
         release_core,
-        {"crates/app/src/lib.rs": "pub fn invoke<F: Fn()>(call: F) { call(); }\n" + caller},
-        rules=(complete,),
+        {
+            "crates/app/src/lib.rs": "pub fn invoke<F: Fn()>(call: F) { call(); }\n"
+            + caller
+            + "mod other;\n",
+            "crates/app/src/other.rs": "pub fn other() {}\n",
+        },
+        rules=(complete, callback),
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "UNKNOWN", frame["explained"]
+    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "PASS", frame["explained"]
+    assert frame["rules"]["CALLBACK"][1] == "UNKNOWN", frame["explained"]
     locations = {
         (frame["locations"][key]["path"], frame["locations"][key]["line"])
         for page in frame["explain"]["audit"]["pages"]
         for row in page
-        if row["rule"] == "EXTERNALS-DECLARED" and row.get("written_cause") == "generic_or_virtual"
+        if row["rule"] == "CALLBACK" and row.get("written_cause") == "generic_or_virtual"
         for key in row["evidence"]
     }
     assert locations == {("crates/app/src/lib.rs", 1)}
+
+
+def test_an_unbound_external_path_holds_external_scope(tmp_path: Path, release_core: Path) -> None:
+    complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {"crates/app/src/lib.rs": "use missing_external::item;\n"},
+        rules=(complete,),
+    )
+    check = subprocess.run(
+        ["cargo", "check", "--offline"], cwd=root / "crates", capture_output=True, text=True
+    )
+    assert check.returncode != 0 and "missing_external" in check.stderr, check.stderr
+    frame = validate(root)["frame"]
+    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "UNKNOWN", frame["explained"]
+    assert "cargo_check_failed" in frame["explained"]["EXTERNALS-DECLARED"]
 
 
 @needs_rustc_dev

@@ -44,41 +44,33 @@ pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap
     }
 }
 
-/// Legacy `syn` macro pair gaps with empty targets (`#[derive(Serialize)]`, etc.) from a
-/// profile whose `written_doors` inventory is complete and file-complete are superseded by
-/// compiler `written_doors`. Concrete `source -> target` module pairs keep their drop-rule checks.
-pub(crate) fn pair_superseded_by_written_doors(model: &Model, gap: &PairGap) -> bool {
-    gap.target.is_empty()
-        && !gap.execution
-        && !gap.dispatch
-        && model.graph().evidence_of(&gap.source).is_some_and(|g| {
-            g.written_doors()
-                .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
-                && g.observed().inventory_complete()
-        })
-}
-
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
 pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
     let evidence = crate::limits::rule_evidence(model, rule);
     let reading = reads(rule, model);
     let pairs = model.pairs();
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
-        && pairs.iter().any(|gap| {
-            !pair_superseded_by_written_doors(model, gap)
-                && pair_in_evidence(model, &evidence, gap)
-                && gap.observed
-                && gap.dispatch
-        });
+        && pairs
+            .iter()
+            .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed && gap.dispatch);
     let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
     let held = pairs
         .iter()
-        .filter(|gap| !pair_superseded_by_written_doors(model, gap))
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
             if gap.execution {
                 return intersects(gap, &reading);
+            }
+            // An empty target can be any module, but a measured source is still the source.
+            if let Reads::Sides(sides) | Reads::SourceNames(sides) = &reading {
+                if gap.target.is_empty()
+                    && gap.owners[0].is_some()
+                    && model.graph().profile_of(&gap.source).is_some()
+                    && !sides[0].matches(&gap.source)
+                {
+                    return false;
+                }
             }
             if let Reads::Modules(scope) = &reading {
                 return missing_assignment(model, gap, scope);
@@ -94,7 +86,6 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let kept = hold(&reading, held, named);
     let dropped = pairs
         .iter()
-        .filter(|gap| !pair_superseded_by_written_doors(model, gap))
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| pair_dropped(model, gap))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
