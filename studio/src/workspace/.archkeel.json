@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "workspace",
   "responsibilities": [
-    "Load the architecture tree, all map pages and the Target design data for a scope. Own the mode, navigation, selection, facet, revision, card positions and request order."
+    "Load the architecture tree, map pages and declared contract data for a scope. Use live documents as evaluated snapshot contract data only when the complete Core architecture revision matches and the read has no issues; otherwise report it unavailable. Keep live Design intent separate. Own mode, navigation, selection, facet, revision, card positions and request order."
   ],
   "forbidden_responsibilities": [
     "Render a view, resolve a relationship or decide a verdict."

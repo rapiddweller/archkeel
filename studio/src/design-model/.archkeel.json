@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "design-model",
   "responsibilities": [
-    "Define the data and interfaces of the Target design views."
+    "Define the declared contract data and interfaces used by Target and Design views and by Explore for an evaluated snapshot. Keep live Design intent separate from evaluated snapshot declarations. Snapshot declarations require the complete matching Core architecture revision and a contract read without issues. The model does not assert an implementation or a verdict."
   ],
   "forbidden_responsibilities": [
     "Read source or own the selected scope."

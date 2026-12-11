@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "design-inspector",
   "responsibilities": [
-    "Present the selected Target component or dependency and its parsed contract node."
+    "Present a selected declared component, dependency or interface from the Target or an evaluated snapshot contract. Show evaluated snapshot declarations only when the complete Core architecture revision matches and the contract read has no issues. Keep live Design intent separate. Do not infer implementation or a verdict."
   ],
   "forbidden_responsibilities": [
     "Edit contracts or decide a verdict."

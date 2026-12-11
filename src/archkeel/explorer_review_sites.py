@@ -8,10 +8,132 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Mapping
+from typing import Literal, NamedTuple, TypedDict
 
 from .explorer_finding import _dict_list, _str_list
-from .explorer_records import _element_owners, _owned_elements, _site_locations
+from .explorer_records import (
+    _element_owners,
+    _key,
+    _module_endpoint,
+    _owned_elements,
+    _site_locations,
+)
 from .explorer_source import Row
+
+
+class _DefinitionEvidence(NamedTuple):
+    observed: bool | None
+    definition_id: str | None
+    source_reference: str | None
+
+
+class _InterfaceEvidence(TypedDict):
+    provider: str
+    interface: str
+    operation: str
+    binding: str | None
+    definition_id: str | None
+    definition_evidence: Literal["observed", "unknown"]
+    source_reference: str | None
+    source_evidence: Literal["reference_published", "unknown"]
+
+
+def _definition_evidence(
+    db: sqlite3.Connection, binding: str, component: str
+) -> _DefinitionEvidence:
+    module, separator, symbol = binding.partition(":")
+    if not separator or not module or not symbol or ":" in symbol or "*" in binding:
+        return _DefinitionEvidence(None, None, None)
+    rows = db.execute(
+        "SELECT id,kind,body FROM element WHERE name=? AND id GLOB 'definition[:@]*' LIMIT 2",
+        (f"{module}.{symbol}",),
+    ).fetchall()
+    if len(rows) != 1:
+        return _DefinitionEvidence(False if not rows else None, None, None)
+    key, kind, raw = rows[0]
+    body = json.loads(raw) if kind in ("function", "method") else {}
+    fact, part, file = body.get("fact_id"), body.get("part"), body.get("module_file")
+    if not isinstance(fact, str) or not fact or type(part) not in (str, type(None)) or part == "":
+        return _DefinitionEvidence(None, None, None)
+    if not isinstance(file, dict) or file.get("kind") != "observed":
+        return _DefinitionEvidence(None, None, None)
+    if not isinstance(file.get("id"), str) or not file["id"]:
+        return _DefinitionEvidence(None, None, None)
+    if (body.get("id"), body.get("module"), key) != (key, module, _key("definition", fact, part)):
+        return _DefinitionEvidence(None, None, None)
+    owner = _module_endpoint(db, module, part, file)
+    if not owner or not _element_owners(db, {owner}, {component: component}):
+        return _DefinitionEvidence(None, None, None)
+    reference = body.get("source")
+    return _DefinitionEvidence(
+        True, key, reference if isinstance(reference, str) and reference else None
+    )
+
+
+def _interface_evidence(
+    db: sqlite3.Connection,
+    docs: Mapping[str, Row],
+    components: Mapping[str, Row],
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: str,
+    grants: list[Row],
+    has_scan: bool,
+    operation: str,
+) -> list[_InterfaceEvidence]:
+    targets = (
+        {provider} if provider else ({component} if component and direction != "out" else set())
+    )
+    if not targets:
+        targets = {str(g["provider"]) for g in grants if g.get("provider")}
+    if not targets and (consumer or component):
+        return []
+    target_ids = {target.removeprefix("component:") for target in targets}
+    result: list[_InterfaceEvidence] = []
+    for cid in sorted(components):
+        component_id = cid.removeprefix("component:")
+        if target_ids and component_id not in target_ids:
+            continue
+        for iface in _dict_list(docs.get(component_id, {}).get("provides")):
+            interface = iface.get("id")
+            if not isinstance(interface, str) or not interface:
+                continue
+            for item in _dict_list(iface.get("operations")):
+                op = item.get("name")
+                if not isinstance(op, str) or not op:
+                    continue
+                if operation and operation != f"{interface}.{op}":
+                    continue
+                binding = item.get("binding")
+                observed, definition, source = (
+                    _definition_evidence(db, binding, cid)
+                    if has_scan and isinstance(binding, str) and binding
+                    else (None, None, None)
+                )
+                # A reference without snapshot source bytes cannot be opened reliably.
+                if (
+                    source
+                    and not db.execute(
+                        "SELECT 1 FROM location WHERE id=? AND digest IS NOT NULL AND digest != ''",
+                        (source,),
+                    ).fetchone()
+                ):
+                    source = None
+                result.append(
+                    {
+                        "provider": component_id,
+                        "interface": interface,
+                        "operation": op,
+                        "binding": binding if isinstance(binding, str) and binding else None,
+                        "definition_id": definition,
+                        "definition_evidence": "observed" if observed is True else "unknown",
+                        "source_reference": source,
+                        "source_evidence": "reference_published" if source else "unknown",
+                    }
+                )
+    return result
+
 
 _SITE_KINDS = ("import_site", "inferred_receiver", "call", "source_call")
 

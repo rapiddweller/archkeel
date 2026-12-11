@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ReviewResponse } from "../model/review-model.js";
 import type { ArtifactKind, CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
 
@@ -224,6 +225,7 @@ export interface DesignInspectorProps {
   review?: DesignReviewContext;
   onSelect(id: string): void;
   onSelectInterface?(id: string | null): void;
+  operationEvidence?(provider: string, interfaceName: string, operation: string): ReactNode;
 }
 
 // The Contract JSON tab shows the parsed node of the selected component, read-only.

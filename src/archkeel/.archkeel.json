@@ -5,7 +5,9 @@
     "Deliver the result of one command to the person or tool that ran it: read the command line, hand one typed request to the Core, check the answer and print it as text or JSON.",
     "Map the answer of the Core to one exit code: PASS 0, FAIL 1, UNKNOWN 2, and 2 for every refusal; the mapping adds no judgment.",
     "Serve pinned snapshot queries and story actions over the local Studio HTTP and MCP interfaces, as reads of what the Core measured.",
-    "Read the project files of the command line (options, configuration and a missing configuration to draft) and run the local Studio HTTP server and its static routes."
+    "Read the project files of the command line (options, configuration and a missing configuration to draft) and run the local Studio HTTP server and its static routes.",
+    "For each in-scope declared interface operation, expose its existing snapshot definition evidence through the relationship_review query. Reuse the one full binding, unique definition, provider and observed FILE identity check; return the matching definition ID when established. Use only snapshot contract declarations, or live documents when their complete Core architecture revision exactly matches the evaluated revision and the read has no issues. An import, unresolved reexport, wrong provider, absent binding, duplicate definition or missing identity cannot establish a match. Missing or incomplete evidence is unknown, not proof of absence. Keep definition evidence separate from source location: publish a source reference only when the definition publishes one, and use the existing digest-checked source query to open it. A missing source reference does not erase the definition evidence. Do not infer a runtime implementation, coverage or an Eval verdict. Preserve bounded scope and incomplete-result notices.",
+    "Allow an exact provider and declared interface operation selector on relationship_review so bounded results can be completed without guessing; return the same snapshot definition evidence and preserve existing access pagination."
   ],
   "forbidden_responsibilities": [
     "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it.",
@@ -51,13 +53,13 @@
     {
       "component": "native-core",
       "rationale": "Cross-process JSON-over-stdio protocol boundary (archkeel-core-scan-2): the Python shell launches archkeel-core via subprocess for scans, contract reads, contract edits, and rule catalog queries; never a static source import.",
+      "decided_by": "agent",
       "through": [
         "core-protocol.scan",
         "core-protocol.contract",
         "core-protocol.contract_edit",
         "core-protocol.rules"
-      ],
-      "decided_by": "agent"
+      ]
     }
   ]
 }

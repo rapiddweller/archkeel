@@ -62,12 +62,13 @@ export function ExploreControls({ workspace, observedOnly }: { workspace: Worksp
           ? edges.filter(edge => edge.drawn === true && edge.target !== null && kinds.includes(edge.kind)).length
           : null;
         const countLabel = id === "imports" ? "published import records" : "drawn relationships";
+        const facetLabel = id === "interfaces" ? "Interface relations" : label;
         return <button type="button" key={id} data-facet={id} aria-pressed={workspace.facet === id}
-          aria-label={count === null ? `${label} facet: layout and containment only`
-            : `${label} facet: ${count} ${countLabel} in this scope`}
+          aria-label={count === null ? `${facetLabel} facet: layout and containment only`
+            : `${facetLabel} facet: ${count} ${countLabel} in this scope`}
           title={refusal ?? (count === null ? "Show containment and layout only" : `Show ${label.toLowerCase()} relations (${count} ${countLabel} in this scope)`)}
           disabled={refusal !== null} onClick={() => workspace.setFacet(id)}>
-          {label}{count !== null && workspace.response ? ` (${count}${id === "imports" ? " records" : ""})` : ""}
+          {facetLabel}{count !== null && workspace.response ? ` (${count}${id === "imports" ? " records" : ""})` : ""}
         </button>;
       })}
     </div>

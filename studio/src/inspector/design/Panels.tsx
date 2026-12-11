@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { memberLines, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
 import { typeKindExplanation, type ArtifactKind } from "../../model/studio-model.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
@@ -51,7 +52,7 @@ function ProvidedInterfaceDisclosures({ details }: { details: readonly Interface
     {details.map(iface => (
       <details key={iface.declared.id} className="di-disclosure">
         <summary>
-          {iface.name}: signatures ({iface.operations.length}) &amp; data types ({iface.dataTypes.length})
+          {iface.name}: operations ({iface.operations.length}) &amp; data types ({iface.dataTypes.length})
         </summary>
         {iface.operations.length > 0 ? (
           <ul className="di-rows">
@@ -174,7 +175,10 @@ export function ScopePanel({ model }: { model: ComponentModel }) {
   </>;
 }
 
-export function InterfacePanel({ model, onSelect }: SelectProps & { model: InterfaceModel }) {
+export function InterfacePanel({ model, onSelect, operationEvidence }: SelectProps & {
+  model: InterfaceModel;
+  operationEvidence?(provider: string, interfaceName: string, operation: string): ReactNode;
+}) {
   return <>
     <Section title="Provider">
       {model.provider ? <ComponentButton component={model.provider} onSelect={onSelect} /> : <Muted>No provider published.</Muted>}
@@ -184,6 +188,8 @@ export function InterfacePanel({ model, onSelect }: SelectProps & { model: Inter
         {model.operations.map(entry => <li key={entry.operation.id} className="di-row">
           <code className="di-signature">{entry.line}</code>
           {entry.signed ? null : <span className="di-muted">No signature published.</span>}
+          {operationEvidence && model.declared.providerId
+            ? operationEvidence(model.declared.providerId, model.declared.name, entry.operation.name) : null}
         </li>)}
       </ul>}
     </Section>

@@ -10,10 +10,10 @@ import { Relations } from "./Relations.js";
 import { RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
-import { Source } from "./Source.js";
+import { OperationEvidence, Source } from "./Source.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
-export { RelationshipReview, Source };
+export { OperationEvidence, RelationshipReview, Source };
 
 export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,

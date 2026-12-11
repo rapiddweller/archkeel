@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
-import { Inspector, RelationshipReview } from "../inspector/index.js";
+import { DesignInspector, ContractJsonView, ExploreInterfaces } from "../inspector/design/DesignInspector.js";
+import { Inspector, OperationEvidence, RelationshipReview } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
 import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
@@ -24,7 +24,7 @@ import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import {
-  collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext, useWorkspace,
+  collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext, useExploreInterfaceScope, useWorkspace,
 } from "../workspace/workspace.js";
 
 type ArtifactRequest =
@@ -40,6 +40,7 @@ export function App() {
   const [tab, setTab] = useState<InspectorTab>("inspector");
   const [activeMode, setActiveMode] = useState<StudioMode | null>(null);
   const [manualRescanning, setManualRescanning] = useState(false);
+  const [exploreContractRequested, setExploreContractRequested] = useState(false);
   const artifactEpochRef = useRef(0);
 
   const artifactReady = request.status === "ready" ? request.artifact : null;
@@ -58,7 +59,7 @@ export function App() {
   const resolvedMode = activeMode ?? savedMode ?? (artifactKind ? modeFor(artifactKind) : null);
   // Load the live contract tree whenever Design mode, Edit/Changes tabs, or Target mode need it.
   const contractNeeded =
-    tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
+    tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target" || exploreContractRequested;
 
   const waitForLayoutRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const runRescan = useCallback(async () => {
@@ -134,7 +135,7 @@ export function App() {
   if (request.status === "ready") {
     return <Studio artifact={request.artifact} artifactVersion={artifactVersion} projectKey={projectKey!}
       draft={draft} tab={tab} onTab={setTab}
-      onModeChange={setActiveMode} onReloadContract={reloadContract}
+      onModeChange={setActiveMode} onLoadExploreContract={() => setExploreContractRequested(true)} onReloadContract={reloadContract}
       onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
   }
   return <main>
@@ -148,7 +149,7 @@ const kindLabel: Record<ArtifactKind, string> = {
   target: "Target", discovery: "Discovery", verification: "Verification",
 };
 
-function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, tab, onTab, onModeChange, onReloadContract, onRescanSource, rescanning }: {
+function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, tab, onTab, onModeChange, onLoadExploreContract, onReloadContract, onRescanSource, rescanning }: {
   artifact: StudioArtifact;
   artifactVersion: number;
   projectKey: string;
@@ -156,6 +157,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   tab: InspectorTab;
   onTab(next: InspectorTab): void;
   onModeChange(mode: StudioMode): void;
+  onLoadExploreContract(): void;
   onReloadContract(): Promise<void>;
   onRescanSource(): Promise<void>;
   rescanning: boolean;
@@ -167,6 +169,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const [showTree, setShowTree] = useState(() => initialPrefs.showTree ?? false);
   const [showInspector, setShowInspector] = useState(() => initialPrefs.showInspector ?? false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [exploreInterfaces, setExploreInterfaces] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(() => initialPrefs.verificationOpen ?? false);
   const [verificationVerdict, setVerificationVerdict] = useState<VerdictWord | "">(() => initialPrefs.verificationVerdict ?? "");
   const story = useStory(initialStory);
@@ -230,6 +233,15 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const evaluatedRevision = workspace.verificationSummary?.contractRevision ?? null;
   const liveArchRevision = contractDraft.tree?.architecture_revision ?? null;
   const snapshotHistorical = verified && liveArchRevision !== null && evaluatedRevision !== null && liveArchRevision !== evaluatedRevision;
+  const exploreInterfaceScope = useExploreInterfaceScope({ snapshot: contractSnapshot ?? null, tree: workspace.tree,
+    owner: selection?.kind === "component" ? selection : scope.at(-1), live: liveArchRevision,
+    evaluated: evaluatedRevision, issues: contractDraft.tree?.issues ?? [], verified });
+  const interfaceUnavailable = !verified ? "Evaluated contract interfaces are unavailable for this snapshot."
+    : contractDraft.loadError ? `Contract could not be loaded: ${contractDraft.loadError}`
+    : !contractDraft.tree ? "Loading contract…"
+    : !selection && scope.at(-1)?.kind !== "component" ? "Select a component to see its declared interfaces."
+    : "Evaluated contract interfaces are unavailable. Check the contract and its evaluated revision.";
+  useEffect(() => { setExploreInterfaces(false); }, [mode, response?.snapshot, response?.parent, selection?.id, edge?.id, bundle?.source.id, bundle?.target.id, bundle?.kind]);
   const externalChange = contractDraft.tree !== null && contractDraft.onDisk !== null && contractDraft.onDisk !== contractDraft.tree.revision;
 
   const incomplete = !target && response && (coverage?.complete !== true || coverage.truncated === true);
@@ -252,6 +264,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const authoring = useDesignAuthoring(contractDraft, onTab, setShowInspector);
 
   function open(item: StudioItem) {
+    setExploreInterfaces(false);
     workspace.open(item);
     if (!canOpenScope(item)) setShowInspector(true);
   }
@@ -348,8 +361,13 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         onSelectVerification={openVerification}>
         {target ? null : <>
           <ExploreControls workspace={workspace} observedOnly={observedOnly} />
+          <button type="button" className="studio-control" id="explore-declared-interfaces"
+            aria-pressed={exploreInterfaces} onClick={() => {
+              onLoadExploreContract(); setExploreInterfaces(true);
+              onTab("inspector"); setShowInspector(true);
+            }}>Declared interfaces</button>
           <Search key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
-            onOpen={open} onSelect={item => { workspace.showResult(item); setShowInspector(true); }} />
+            onOpen={open} onSelect={item => { setExploreInterfaces(false); workspace.showResult(item); setShowInspector(true); }} />
         </>}
         <button type="button" id="tree-toggle" className="studio-mobile-toggle" aria-pressed={showTree}
           aria-controls="architecture-tree" onClick={() => { setShowTree(!showTree); setShowInspector(false); }}>Tree</button>
@@ -403,9 +421,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
               neighborFocus={workspace.neighborFocus} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
-              onSelect={workspace.select} onOpen={open}
-              onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
-              onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
+              onSelect={item => { setExploreInterfaces(false); workspace.select(item); setShowInspector(true); }} onOpen={open}
+              onSelectEdge={edge => { setExploreInterfaces(false); workspace.selectEdge(edge); setShowInspector(true); }}
+              onSelectBundle={next => { setExploreInterfaces(false); workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition}
               viewport={workspace.getViewport(exploreViewportKey)}
               viewportRestoreKey={viewportRestoreKey}
@@ -420,7 +438,11 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} />
             {(workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair" /> : null}
           </> : null
-            : response ? <Inspector item={selection} edge={edge} bundle={bundle}
+            : exploreInterfaces ? <ExploreInterfaces scope={exploreInterfaceScope} unavailable={interfaceUnavailable}
+              operationEvidence={(provider, interfaceName, operation) => response ? <OperationEvidence
+                key={`${response.snapshot}:${evaluatedRevision}:${provider}:${interfaceName}:${operation}`} snapshot={response.snapshot}
+                revision={evaluatedRevision} provider={provider} interfaceName={interfaceName} operation={operation} /> : null}
+              onClose={() => setExploreInterfaces(false)} onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} /> : response ? <Inspector item={selection} edge={edge} bundle={bundle}
               relationshipContext={workspace.relationshipContext} review={workspace.review}
               entity={workspace.entity} artifact={artifact.kind}
               response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={workspace.selectEntity}
@@ -434,7 +456,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
         open={verificationOpen} onOpenChange={setVerificationOpen}
         verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
-        onSelect={item => { workspace.showResult(item); setShowInspector(true); }} onOpen={open}
+        onSelect={item => { setExploreInterfaces(false); workspace.showResult(item); setShowInspector(true); }} onOpen={open}
         onActivateRelationship={({ consumer, provider, sourceElement, targetElement }) => {
           workspace.selectRelationship({
             sourceId: sourceElement ?? (consumer ? `component:${consumer}` : ""),

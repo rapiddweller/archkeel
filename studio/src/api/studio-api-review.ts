@@ -90,6 +90,14 @@ function isCoverageGap(value: unknown): boolean {
     (value.action === undefined || isNullableString(value.action));
 }
 
+function isInterfaceImplementation(value: unknown): boolean {
+  return isRecord(value) && typeof value.provider === "string" && typeof value.interface === "string" &&
+    typeof value.operation === "string" && isNullableString(value.binding) &&
+    isNullableString(value.definition_id) && isNullableString(value.source_reference) &&
+    (value.definition_evidence === "observed" || value.definition_evidence === "unknown") &&
+    (value.source_evidence === "reference_published" || value.source_evidence === "unknown");
+}
+
 export function decodeReviewResponse(value: unknown): ReviewResponse {
   if (!isRecord(value) || typeof value.snapshot !== "string" || typeof value.snapshot_id !== "string" ||
       typeof value.verification_mode !== "string" || typeof value.verification_evidence_present !== "boolean" ||
@@ -106,7 +114,11 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
       !isStringList(value.known_targets) ||
       !Array.isArray(value.unresolved_sites) || !value.unresolved_sites.every(isObservedAccess) ||
       !isFindingsList(value.findings) ||
-      !Array.isArray(value.coverage_gaps) || !value.coverage_gaps.every(isCoverageGap)) {
+      !Array.isArray(value.coverage_gaps) || !value.coverage_gaps.every(isCoverageGap) ||
+      (value.interface_implementations !== undefined && value.interface_implementations !== null &&
+        (!Array.isArray(value.interface_implementations) || !value.interface_implementations.every(isInterfaceImplementation))) ||
+      (value.interface_operation_status !== undefined && value.interface_operation_status !== "matched" &&
+        value.interface_operation_status !== "not_published" && value.interface_operation_status !== "unavailable")) {
     throw new Error("Invalid relationship review reply.");
   }
   const cond = isRecord(value.condition_counts) ? value.condition_counts : null;
@@ -152,6 +164,7 @@ export function decodeCanonicalFindingsPage(value: unknown): CanonicalFindingsPa
 }
 
 export interface ReviewQueryArgs {
+  readonly interface_operation?: string;
   readonly consumer?: string;
   readonly provider?: string;
   readonly component?: string;
@@ -163,6 +176,7 @@ export interface ReviewQueryArgs {
 
 export async function fetchReview(args: ReviewQueryArgs): Promise<ReviewResponse> {
   const query = new URLSearchParams();
+  if (args.interface_operation) query.set("interface_operation", args.interface_operation);
   if (args.consumer) query.set("consumer", args.consumer);
   if (args.provider) query.set("provider", args.provider);
   if (args.component) query.set("component", args.component);

@@ -249,6 +249,7 @@ def _verdict_tools(
         scope_only: bool = False,
         cursor: str = "",
         limit: int = 50,
+        interface_operation: str = "",
     ) -> Row:
         """Review scoped contract grants, observed accesses, findings, and gaps (limit 1..200)."""
         path, _, _ = active.current()
@@ -265,6 +266,7 @@ def _verdict_tools(
                 "scope_only": scope_only,
                 "cursor": cursor,
                 "limit": limit,
+                "interface_operation": interface_operation,
             },
             current=current,
             digests=digests,

@@ -22,7 +22,7 @@ _PRIMARY_BUCKETS = (
     "unresolved_sites",
     "known_targets",
 )
-_FALLBACK_BUCKETS = ("planned_declarations", "contract_grants")
+_FALLBACK_BUCKETS = ("planned_declarations", "contract_grants", "interface_implementations")
 
 
 def _bucket_items(answer: Row, key: str) -> list[object]:
@@ -114,11 +114,18 @@ def _build_drilldown(
         ("coverage_gaps", "unknowns", {}),
         ("contract_grants", "contract_read", {}),
         ("planned_declarations", "contract_read", {}),
+        ("interface_implementations", "contract_read", {}),
     ):
         init_n = initial_totals[key]
         cur_n = len(_bucket_items(answer, key))
         if cur_n < init_n:
-            drilldown[key] = {"returned": cur_n, "total": init_n, "operation": op, "args": args}
+            entry: Row = {"returned": cur_n, "total": init_n, "operation": op, "args": args}
+            if key == "interface_implementations":
+                entry["note"] = (
+                    "Read the contract for operation names; query relationship_review with "
+                    "provider and interface_operation for each exact definition evidence."
+                )
+            drilldown[key] = entry
     unres_init = initial_totals["unresolved_sites"]
     unres_cur = len(_bucket_items(answer, "unresolved_sites"))
     if unres_cur < unres_init:
@@ -180,6 +187,11 @@ def _refresh_metadata(
         "unit": "relationships_and_sites",
         "scope": scope_desc,
     }
+    answer["interface_implementations_total"] = (
+        initial_totals["interface_implementations"]
+        if answer.get("interface_implementations") is not None
+        else None
+    )
     answer["truncated"] = cut or trimmed
     answer["next_cursor"] = next_cursor
     drilldown = _build_drilldown(
