@@ -323,3 +323,29 @@ def test_an_unreadable_config_names_no_contract_parse_gap(built: Path) -> None:
     assert "invalid contract" not in done.stdout
     # AD-735: the refusal carries no frame, so it holds no contract parse row.
     assert json.loads(done.stdout)["outcome"] == "command_refused"
+
+
+@pytest.mark.parametrize("verb", ["validate", "report"])
+def test_distinct_unknown_keeps_native_fail_when_another_rule_is_unknown(release_core, verb):
+    with case_root(HONEST) as root:
+        (root / "src/a/a.ts").write_text(
+            'import type { T } from "../b/t";\nexport const a: T = 1;\n'
+        )
+        (root / "src/b/unrelated.ts").write_text("export type T = ;\n")
+        done = command(release_core, root, "--json", "--distinct-unknown", verb=verb)
+        result = json.loads(done.stdout)
+        assert done.returncode == result["exit_code"] == 1
+        assert result["status"] == "FAIL"
+        counts = result["frame"]["verification"]["counts"]
+        assert counts["FAIL"] > 0 and counts["UNKNOWN"] > 0
+
+
+@pytest.mark.parametrize("verb", ["validate", "report"])
+def test_distinct_unknown_names_a_native_unknown_without_approving_it(release_core, verb):
+    with case_root(HONEST) as root:
+        (root / "src/b/t.ts").write_text("export type T = ;\n")
+        done = command(release_core, root, "--json", "--distinct-unknown", verb=verb)
+        result = json.loads(done.stdout)
+        assert done.returncode == result["exit_code"] == 3
+        assert result["status"] == "UNKNOWN"
+        assert result["frame"]["verification"]["counts"]["FAIL"] == 0

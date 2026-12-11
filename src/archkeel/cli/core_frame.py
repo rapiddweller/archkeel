@@ -262,6 +262,35 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
     return found, response
 
 
+def _check_verification(frame: Mapping[str, object], status: Status) -> None:
+    """Reject a publication that contradicts the core frame, before mapping an exit code."""
+    published = frame.get("verification")
+    if not isinstance(published, Mapping):
+        if status in {Status.PASS, Status.CONDITIONAL_PASS}:
+            raise CoreError("the core frame passes without a verification result")
+        return
+    if published.get("status") != status:
+        raise CoreError("the core frame and verification result have different statuses")
+    if status is Status.FAIL:
+        return
+    counts = as_object(published.get("counts"), "verification.counts")
+    rows = published.get("rules")
+    allowed = {Status.PASS}
+    if status in {Status.CONDITIONAL_PASS, Status.UNKNOWN}:
+        allowed.add(Status.CONDITIONAL_PASS)
+    if status is Status.UNKNOWN:
+        allowed.add(Status.UNKNOWN)
+    if (
+        any(counts.get(word.value) != 0 for word in Status if word not in allowed)
+        or published.get("findings_count") != 0
+        or published.get("findings") != []
+        or (status is not Status.UNKNOWN and published.get("unknown") != [])
+        or not isinstance(rows, list)
+        or any(as_object(row, "verification.rules").get("status") not in allowed for row in rows)
+    ):
+        raise CoreError("the verification result has a weaker rule than its status")
+
+
 def _require_completed(frame: Mapping[str, object]) -> None:
     """A refused run is the refusal of its part (`collection_refused`, or the parse work limit); any
     other stop is a failure of the core."""
@@ -356,6 +385,7 @@ def read_frame(
     default_protocol = None if require_protocol else FRAME_PROTOCOL
     _word(_FrameProtocol, frame.get("protocol", default_protocol), "protocol")
     status = _word(Status, frame["status"], "status")
+    _check_verification(frame, status)
     rules = _rules(frame)
     counts = as_object(frame["violations"], "violations")
     violations = {rule: as_count(count, f"violations.{rule}") for rule, count in counts.items()}
@@ -386,6 +416,8 @@ def read_frame(
     # A run PASS needs each row PASS (AD-390, review S1). A CONDITIONAL PASS run has the same rows
     # and at least one CONDITIONAL PASS row (AD-2260 rule 9). Scope completeness is eval's decision.
     verdicts = {verdict.status for verdict in rules.values()}
+    if status is not Status.FAIL and RuleStatus.FAIL in verdicts:
+        raise CoreError("the core frame has a FAIL rule but is not FAIL")
     allowed = {RuleStatus.PASS}
     if status is Status.CONDITIONAL_PASS:
         allowed.add(RuleStatus.CONDITIONAL_PASS)

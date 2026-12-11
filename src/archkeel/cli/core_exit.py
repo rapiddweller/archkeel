@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import Final, NotRequired, TypedDict
 
 from .core_frame import CoreError, CoreFrame, RuleStatus, Status
+from .core_frame_gaps import PROBLEM_KINDS
 
 #: The meaning of each exit code. The word is the one that a header prints for that code.
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
@@ -33,6 +34,7 @@ EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
         Status.UNKNOWN.value,
         "something is not decided (UNKNOWN is not PASS), or the command could not run",
     ),
+    3: (Status.UNKNOWN.value, "verification completed with UNKNOWN (UNKNOWN is not PASS)"),
 }
 STATUS_EXIT: Final[Mapping[Status, int]] = {
     Status.PASS: 0,
@@ -67,17 +69,27 @@ def outcome_of(*, delivered: bool) -> Outcome:
     return Outcome.VERDICT if delivered else Outcome.DELIVERY_FAILED
 
 
-def exit_for(outcome: Outcome, frame: CoreFrame | None) -> int:
+def exit_for(outcome: Outcome, frame: CoreFrame | None, *, distinct_unknown: bool = False) -> int:
     """The exit code of a command."""
     match outcome:
         case Outcome.VERDICT:
             if frame is None:
                 raise CoreError("a verdict without a frame has no exit code")
+            if distinct_unknown and frame.status is Status.UNKNOWN and _complete_unknown(frame):
+                return 3
             return STATUS_EXIT[frame.status]
         case Outcome.COMMAND_REFUSED | Outcome.DELIVERY_FAILED:
             return 2
         case Outcome.COMPLETED:
             return 0
+
+
+def _complete_unknown(frame: CoreFrame) -> bool:
+    """Use the distinct code only when the published verification has no conflicting failure."""
+    result = frame.document.get("verification")
+    if not isinstance(result, Mapping) or result.get("status") != Status.UNKNOWN:
+        return False
+    return not frame.missing and not any(gap.kind in PROBLEM_KINDS for gap in frame.gaps)
 
 
 class _VerdictView(TypedDict):
@@ -185,4 +197,6 @@ def envelope(
 
 def table_lines() -> list[str]:
     """The exit table as help lines."""
-    return [f"  {code}  {word:<8}{meaning}" for code, (word, meaning) in EXIT_TABLE.items()]
+    return [
+        f"  {code}  {word:<8}{meaning}" for code, (word, meaning) in EXIT_TABLE.items() if code != 3
+    ]

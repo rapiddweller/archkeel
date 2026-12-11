@@ -16,20 +16,11 @@ from .core_evidence import call_lines
 from .core_exit import Outcome, word_of
 from .core_frame import CoreCommand as Command
 from .core_frame import CoreFrame, GapKind, Status
+from .core_frame_gaps import PROBLEM_KINDS
 from .core_json import Gap
 from .core_verdict_view import LABELS, Style, render_rules
 from .core_verdict_view import render as render_verdict
 from .core_words import contract_fix, kind_label, plain, readable
-
-#: A named part that is an error of the input, not a limit of the scan: it is printed first.
-PROBLEM_KINDS = frozenset(
-    {
-        GapKind.CONTRACT_REFUSED,
-        GapKind.REPLY_REFUSED,
-        GapKind.REPLY_ABSENT,
-        GapKind.REQUEST_DIFFERS,
-    }
-)
 
 
 def _contract_files(document: Mapping[str, object]) -> list[str]:

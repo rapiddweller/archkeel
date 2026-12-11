@@ -127,6 +127,7 @@ class Options:
     all: bool = False
     verbose: bool = False
     summary: bool = False
+    distinct_unknown: bool = False
     no_color: bool = False
     action: str = ""
     agent: str = ""
@@ -157,6 +158,7 @@ def _blank_namespace() -> argparse.Namespace:
         all=False,
         verbose=False,
         summary=False,
+        distinct_unknown=False,
         no_color=False,
         action="",
         agent="",
@@ -197,6 +199,7 @@ def _freeze_options(
         all=parsed.all,
         verbose=parsed.verbose,
         summary=parsed.summary,
+        distinct_unknown=parsed.distinct_unknown,
         no_color=parsed.no_color,
         action=parsed.action,
         agent=parsed.agent,
@@ -345,6 +348,7 @@ def parse(argv: Sequence[str]) -> Options:
             architecture.add_argument("--discovery", action="store_true")
             architecture.add_argument("--target", action="store_true")
         if command in {Command.VALIDATE, Command.REPORT}:
+            parser.add_argument("--distinct-unknown", action="store_true")
             parser.add_argument("--no-init", action="store_true")
             parser.add_argument("--system", action="store_true")
             parser.add_argument("--timings", type=partial(_new_file_path, "--timings"))

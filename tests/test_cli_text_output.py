@@ -247,3 +247,178 @@ def test_a_reason_of_the_core_is_put_in_plain_words() -> None:
     fix = contract_fix("SM2 invalid node")
     assert "schema/archkeel-contract-6.schema.json" not in fix
     assert "archkeel contract edit --help" in fix
+
+
+@pytest.mark.parametrize(
+    "status,expected", [(Status.PASS, 0), (Status.FAIL, 1), (Status.UNKNOWN, 3)]
+)
+@pytest.mark.parametrize("mode", ["--json", "--text"])
+def test_distinct_unknown_exit_keeps_the_native_verdict(status, expected, mode, capsys):
+    document = json.loads(frame(status))
+    done, output = _run(document, ["validate", "--distinct-unknown", mode], capsys)
+    assert done == expected
+    if mode == "--json":
+        result = json.loads(output)
+        assert result["outcome"] == "verdict"
+        assert result["status"] == status
+        assert result["exit_code"] == expected
+    else:
+        assert output.startswith(f"validate: {status} -> exit {expected} (")
+
+
+def test_distinct_unknown_does_not_accept_a_refused_scan(capsys):
+    done, output = _refused_scan(
+        "collect: unsupported: fixture refused",
+        ["validate", "--distinct-unknown", "--json"],
+        capsys,
+    )
+    result = json.loads(output)
+    assert done == 2
+    assert result["outcome"] == "command_refused"
+    assert result["exit_code"] == 2
+
+
+def test_distinct_unknown_does_not_accept_a_refused_argument(capsys):
+    done = core_only.run(["validate", "--distinct-unknown", "--not-an-option", "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert done == 2
+    assert result["outcome"] == "command_refused"
+    assert result["exit_code"] == 2
+
+
+def test_distinct_unknown_does_not_accept_a_frame_without_verification(capsys):
+    document = json.loads(frame(Status.UNKNOWN))
+    document.pop("verification")
+    done, output = _run(document, ["validate", "--distinct-unknown", "--json"], capsys)
+    result = json.loads(output)
+    assert done == 2
+    assert result["exit_code"] == 2
+
+
+def test_distinct_unknown_rejects_report_delivery_failure(capsys, monkeypatch):
+    def fail_write(*args, **kwargs):
+        raise OSError("disk is unavailable")
+
+    monkeypatch.setattr("archkeel.cli.core_delivery.write_output", fail_write)
+    done, output = _run(
+        json.loads(frame(Status.UNKNOWN)),
+        ["report", "--distinct-unknown", "--output", "report.json", "--json"],
+        capsys,
+    )
+    result = json.loads(output)
+    assert done == 2
+    assert result["outcome"] == "delivery_failed"
+    assert result["exit_code"] == 2
+
+
+def test_distinct_unknown_rejects_a_frame_with_a_fail_rule(capsys):
+    document = json.loads(frame(Status.FAIL))
+    document["status"] = "UNKNOWN"
+    done, output = _run(document, ["validate", "--distinct-unknown", "--json"], capsys)
+    assert done == 2
+    assert json.loads(output)["exit_code"] == 2
+
+
+def test_distinct_unknown_rejects_a_conflicting_verification(capsys):
+    document = json.loads(frame(Status.UNKNOWN))
+    document["verification"] = json.loads(frame(Status.FAIL))["verification"]
+    done, output = _run(document, ["validate", "--distinct-unknown", "--json"], capsys)
+    assert done == 2
+    assert json.loads(output)["exit_code"] == 2
+
+
+def test_distinct_unknown_does_not_print_a_verdict_before_a_summary_write_failure(
+    capsys, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path))
+    done, output = _run(
+        json.loads(frame(Status.UNKNOWN)), ["validate", "--distinct-unknown", "--summary"], capsys
+    )
+    assert done == 2
+    assert "UNKNOWN -> exit 3" not in output
+    assert "REFUSED -> exit 2" in output
+
+
+@pytest.mark.parametrize("part", ["contract", "reply"])
+def test_distinct_unknown_rejects_refused_frame_parts(part, capsys, monkeypatch):
+    document = json.loads(frame(Status.UNKNOWN))
+    document["self_test"][part] = {"refused": "input refused"}
+    monkeypatch.setattr(
+        core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), 3)
+    )
+    done = core_only.run(["validate", "--distinct-unknown", "--json"])
+    assert done == 2
+    assert json.loads(capsys.readouterr().out)["exit_code"] == 2
+
+
+@pytest.mark.parametrize("kind", ["finding", "rule"])
+def test_distinct_unknown_rejects_fail_evidence_in_the_publication(kind, capsys):
+    document = json.loads(frame(Status.UNKNOWN))
+    if kind == "finding":
+        failing = json.loads(frame(Status.FAIL))["verification"]
+        document["verification"]["findings"] = failing["findings"]
+        document["verification"]["findings_count"] = failing["findings_count"]
+    else:
+        document["verification"]["rules"] = [
+            {
+                "id": "R1",
+                "kind": "forbidden_dependency",
+                "origin": "declared",
+                "status": "FAIL",
+                "rationale": None,
+            }
+        ]
+    done, output = _run(document, ["validate", "--distinct-unknown", "--json"], capsys)
+    assert done == 2
+    assert json.loads(output)["exit_code"] == 2
+
+
+@pytest.mark.parametrize("distinct", [False, True])
+@pytest.mark.parametrize("conflict", ["status", "finding", "rule"])
+def test_a_pass_frame_with_published_fail_evidence_is_refused(distinct, conflict, capsys):
+    document = json.loads(frame(Status.PASS))
+    failing = json.loads(frame(Status.FAIL))["verification"]
+    if conflict == "status":
+        document["verification"] = failing
+    elif conflict == "finding":
+        document["verification"]["findings"] = failing["findings"]
+        document["verification"]["findings_count"] = failing["findings_count"]
+    else:
+        document["verification"]["rules"] = [
+            {
+                "id": "R1",
+                "kind": "forbidden_dependency",
+                "origin": "declared",
+                "status": "FAIL",
+                "rationale": None,
+            }
+        ]
+    args = ["validate", "--json"] + (["--distinct-unknown"] if distinct else [])
+    done, output = _run(document, args, capsys)
+    result = json.loads(output)
+    assert done == 2
+    assert result["outcome"] == "command_refused"
+
+
+@pytest.mark.parametrize("conflict", ["unknown", "conditional"])
+def test_a_pass_frame_cannot_publish_a_weaker_rule(conflict, capsys):
+    document = json.loads(frame(Status.PASS))
+    if conflict == "unknown":
+        document["verification"] = json.loads(frame(Status.UNKNOWN))["verification"]
+        document["verification"]["status"] = "PASS"
+    else:
+        document["verification"]["counts"]["PASS"] = 0
+        document["verification"]["counts"]["CONDITIONAL_PASS"] = 1
+        document["verification"]["rules"] = [
+            {
+                "id": "R1",
+                "kind": "forbidden_dependency",
+                "origin": "declared",
+                "status": "CONDITIONAL_PASS",
+                "rationale": None,
+            }
+        ]
+    done, output = _run(document, ["validate", "--json"], capsys)
+    result = json.loads(output)
+    assert done == 2
+    assert result["outcome"] == "command_refused"

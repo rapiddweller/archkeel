@@ -197,6 +197,8 @@ They never draft configuration or Contract files. Run `archkeel init` when you w
 `--no-init` is accepted for compatibility and has no effect.
 The core reads the configuration and the Git state, collects the source and decides the architecture rules.
 The shell prints the frame. PASS exits 0, FAIL exits 1, and UNKNOWN or a refusal exits 2.
+Use `--distinct-unknown` with `validate` or `report` to exit 3 for a completed, consistent UNKNOWN verification.
+A refusal, inconsistent result or failed delivery exits 2. UNKNOWN remains UNKNOWN; exit 3 is not a pass.
 The shell also compares the root, the commit and the dirty state of the frame with its request.
 A difference is a refusal. The rule rows are trusted to the located core binary.
 
