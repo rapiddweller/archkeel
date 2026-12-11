@@ -18,7 +18,7 @@ export { InterfaceAccesses, OperationEvidence, RelationshipReview, Source };
 export function sourceForLeaf(response: InspectorProps["response"]) {
   const item = response.scope_chain.at(-1);
   if (!item || (item.kind !== "module" && !item.module) || response.items.length || response.groups.length ||
-    response.stubs.length || response.edges.length) return null;
+    ((response.stubs.length || response.edges.length) && !item.source && !item.declaration_evidence?.length)) return null;
   return <article className="studio-leaf-source" aria-label="Definition source">
     <header><span>{item.kind} · {item.language ?? "Language unpublished"}</span>
       <h2>{item.display_name ?? item.name}</h2></header>

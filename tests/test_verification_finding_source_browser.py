@@ -26,9 +26,8 @@ def test_finding_opens_exact_source_and_restores_map(release_core: Path, tmp_pat
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait(READY, 60)
                     page.wait("document.querySelector('.react-flow__node-card') !== null")
-                    page.evaluate(
-                        "document.querySelector('.react-flow__node-card "
-                        ".ak-wb-card-button').click()"
+                    page.select_map_card(
+                        "document.querySelector('.react-flow__node-card .ak-wb-card-button')"
                     )
                     selected = page.evaluate(
                         "document.querySelector('.react-flow__node.selected')?.dataset.id"

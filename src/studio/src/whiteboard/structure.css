@@ -45,3 +45,15 @@
   .ak-inventory-item small { grid-column: 2; margin-left: 0; }
   .ak-inventory li button { min-height: 44px; }
 }
+
+.ak-package-boundary {
+  border: 1px solid var(--wb-divider);
+  border-radius: 9px;
+  background: var(--wb-group-bg);
+  margin: 6px 0;
+  overflow: hidden;
+}
+.ak-package-boundary :is(header, summary) { background: var(--wb-group-head); padding: 10px 12px; }
+.ak-package-boundary summary { cursor: pointer; }
+.ak-package-boundary :is(header, summary) > span { margin-inline-start: .8em; color: var(--wb-muted); }
+.ak-package-boundary > details > :is(button, small, section) { margin: 4px 12px; }

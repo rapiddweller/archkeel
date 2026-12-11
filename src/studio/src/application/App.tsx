@@ -421,7 +421,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
                 workspace.clearViewport(`design:${designScope.owner.id}:${designScope.view}`);
               },
             }} />
-            : response ? (sourceForLeaf(response) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
+            : response ? <Whiteboard leafSource={facet === "structure" ? sourceForLeaf(response) : null} key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
@@ -431,7 +431,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               positions={workspace.positions} onMove={workspace.movePosition}
               viewport={workspace.getViewport(exploreViewportKey)}
               viewportRestoreKey={viewportRestoreKey}
-              onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} />) : null}
+              onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} /> : null}
         </section>
         <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <>

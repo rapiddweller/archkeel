@@ -17,6 +17,9 @@ export function cardDetails(item: StudioItem, observed = false): string[] {
           : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`]),
       ];
     }
+    case "directory":
+    case "layer":
+      return item.module_count == null ? [] : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`];
     case "method":
     case "function": {
       if (!item.signature_complete && item.parameters === undefined && item.returns == null) {
@@ -36,6 +39,7 @@ export function isOperation(item: StudioItem) {
 }
 
 export function cardKind(item: StudioItem, observed: boolean) {
+  if (item.kind === "class" && item.class_kind) return `«${item.class_kind}»`;
   if (item.kind === "file_group") return "Inventory range";
   if (item.kind !== "directory" && !(observed && item.kind === "component")) return `«${item.kind}»`;
   const languages = item.languages?.length ? item.languages : item.language ? [item.language] : [];

@@ -257,6 +257,11 @@ class Browser:
         self.wait("document.querySelector('#map-facets select') !== null")
         self.select_control("#map-facets select", value)
 
+    def select_map_card(self, element: str) -> None:
+        self.evaluate(
+            element + ".dispatchEvent(new MouseEvent('click', {bubbles:true, shiftKey:true}))"
+        )
+
     def inspect_line(self) -> None:
         panel = "document.querySelector('[aria-label=\"Published relationship\"]')"
         self.wait(f"{panel} !== null", timeout=10)
