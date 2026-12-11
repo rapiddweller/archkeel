@@ -15,6 +15,7 @@ from explorer_support import browser
 from studio_dataset import READY, open_studio, publish, studio, topology
 from test_explorer_review_query import node, scan_repo
 from test_studio_review_comparison_browser import write_review_repo
+from test_studio_ux_context_browser import _drag_mouse
 
 from archkeel.cli import core_target
 from archkeel.cli.core_explorer_http import _ExplorerServer
@@ -419,6 +420,14 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
         assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 3
         assert "3 visible lines · 1 hidden" in page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
+        card = page.evaluate("(() => {const r = document.querySelector('[data-id=\"component:flat-0\"]').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}})()")
+        initial_card = page.evaluate("document.querySelector('[data-id=\"component:flat-0\"]').style.transform")
+        _drag_mouse(page, card["x"], card["y"], card["x"] + 45, card["y"] + 35)
+        page.wait("document.querySelector('[data-id=\"component:flat-0\"]').style.transform !== " + json.dumps(initial_card), timeout=10)
+        pane = page.evaluate("(() => {const r = document.querySelector('.react-flow__pane').getBoundingClientRect(); return {x:r.x+25,y:r.y+25}})()")
+        focus_view = page.evaluate("document.querySelector('.react-flow__viewport').style.transform")
+        _drag_mouse(page, pane["x"], pane["y"], pane["x"] + 40, pane["y"] + 30)
+        page.wait("document.querySelector('.react-flow__viewport').style.transform !== " + json.dumps(focus_view), timeout=10)
         page.evaluate("document.querySelector('.react-flow__edge').dispatchEvent(new MouseEvent('click', {bubbles:true}))")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 3", timeout=15)
         assert page.evaluate("document.querySelectorAll('.react-flow__node').length") == 3
@@ -438,3 +447,10 @@ def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path)
         page.wait("document.querySelectorAll('.react-flow__edge').length === 4", timeout=15)
         page.wait("document.querySelector('.react-flow__viewport').style.transform === " + json.dumps(viewport), timeout=15)
         assert page.evaluate("[...document.querySelectorAll('.react-flow__node')].map(e => [e.dataset.id, e.style.transform])") == positions
+        page.evaluate("document.querySelector('[data-neighbor-focus=both]').click()")
+        page.wait("document.querySelector('[data-id=\"component:flat-3\"].selected') !== null", timeout=15)
+        page.evaluate("document.querySelector('[data-id=\"component:flat-3\"]').dispatchEvent(new MouseEvent('dblclick', {bubbles:true}))")
+        page.wait("document.querySelector('#scope-breadcrumbs').innerText.includes('flat-3')", timeout=15)
+        page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
+        page.wait("document.querySelector('[data-id=\"component:flat-3\"].selected') !== null", timeout=15)
+        assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 1

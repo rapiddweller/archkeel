@@ -50,18 +50,38 @@ export function pageItems({ groups, items, stubs }: MapPage) {
   return entries;
 }
 
-export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[], mode: NeighborFocus, focusId: string | null) {
-  if (mode === "all") return { page, lines };
+export function isWithin(entries: ReadonlyMap<string, StudioItem>, groups: ReadonlySet<string>, id: string, focusId: string) {
+  const seen = new Set<string>();
+  let item = entries.get(id);
+  while (item && !seen.has(item.id)) {
+    if (item.id === focusId) return true;
+    seen.add(item.id);
+    const parent = item.layer_group ?? item.parent;
+    item = parent && groups.has(parent) ? entries.get(parent) : undefined;
+  }
+  return false;
+}
+
+export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[],
+  internal: ReadonlyMap<string, readonly EdgeBundle[]>, mode: NeighborFocus, focusId: string | null) {
+  if (mode === "all") return { page, lines, internal };
   const outside = new Set(page.stubs.map(item => item.id));
-  const matching = lines.filter(({ source, target }) => {
-    const inbound = focusId ? target.id === focusId : outside.has(source.id);
-    const outbound = focusId ? source.id === focusId : outside.has(target.id);
-    return (mode !== "out" && inbound) || (mode !== "in" && outbound);
-  });
-  const keep = new Set(matching.flatMap(({ source, target }) => [source.id, target.id]));
-  if (focusId) keep.add(focusId);
   const entries = pageItems(page);
   const groups = new Set(page.groups.map(group => group.id));
+  function matches({ source, target }: EdgeBundle) {
+    const inbound = focusId ? isWithin(entries, groups, target.id, focusId) : outside.has(source.id);
+    const outbound = focusId ? isWithin(entries, groups, source.id, focusId) : outside.has(target.id);
+    return (mode !== "out" && inbound) || (mode !== "in" && outbound);
+  }
+  const matching = lines.filter(matches);
+  const matchedInternal = new Map<string, readonly EdgeBundle[]>();
+  for (const [id, bundles] of internal) {
+    const selected = bundles.filter(matches);
+    if (selected.length) matchedInternal.set(id, selected);
+  }
+  const keep = new Set(matching.flatMap(({ source, target }) => [source.id, target.id]));
+  for (const id of matchedInternal.keys()) keep.add(id);
+  if (focusId) keep.add(focusId);
   for (const id of [...keep]) {
     const seen = new Set<string>();
     let item = entries.get(id);
@@ -75,7 +95,7 @@ export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[
   }
   return { page: { ...page, groups: page.groups.filter(item => keep.has(item.id)),
     items: page.items.filter(item => keep.has(item.id)), stubs: page.stubs.filter(item => keep.has(item.id)) },
-  lines: matching };
+  lines: matching, internal: matchedInternal };
 }
 
 export function packMap({ groups, items }: MapPage, relationCount: number) {

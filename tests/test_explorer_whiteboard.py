@@ -105,15 +105,48 @@ assert.deepEqual(input.children[0].children.map(node => node.id), ["a", "b"]);
 assert.equal(input.children[0].children[0].height, input.children[0].children[1].height);
 assert.deepEqual(input.edges.map(edge => edge.id), ["one", "four"]);
 assert.deepEqual(input.edges[0].targets, ["b"]);
-const focused = focusMap({ ...page, stubs: bundles.stubs }, bundles.lines, "both", "a");
+const focused = focusMap({ ...page, stubs: bundles.stubs }, bundles.lines, bundles.internal, "both", "a");
 assert.deepEqual(focused.page.groups.map(item => item.id), ["layer"]);
 assert.deepEqual(focused.page.items.map(item => item.id), ["a", "b"]);
 assert.deepEqual(focused.page.stubs.map(item => item.id), ["stub"]);
 assert.deepEqual(focused.lines.map(line => line.relations[0].id), ["one", "four"]);
 assert.equal(buildLayoutGraph(focused.page, focused.lines).graph.children.length, 2);
 const cyclic = { ...page, groups: [{ ...group, parent: "layer" }] };
-assert.equal(focusMap(cyclic, bundles.lines, "both", "a").page.groups.length, 1);
-assert.equal(focusMap(page, bundles.lines, "both", "missing").page.items.length, 0);
+assert.equal(focusMap(cyclic, bundles.lines, bundles.internal, "both", "a").page.groups.length, 1);
+assert.equal(focusMap(page, bundles.lines, bundles.internal, "both", "missing").page.items.length, 0);
+const groupFocus = focusMap(page, bundles.lines, bundles.internal, "out", "layer");
+assert.deepEqual(groupFocus.lines.map(line => line.relations[0].id), ["one", "four"]);
+assert.deepEqual(groupFocus.page.items.map(item => item.id), ["a", "b"]);
+const internalBundle = { source: outside, target: outside, kind: "requires", origin: "declared", relations: [edge] };
+const hiddenBundle = { ...internalBundle, source: group, target: group };
+const internals = new Map([["stub", [internalBundle]], ["layer", [hiddenBundle]]]);
+for (const mode of ["in", "out", "both"]) {
+  const onlyStub = focusMap(page, [], internals, mode, "stub");
+  assert.deepEqual(onlyStub.page.stubs.map(item => item.id), ["stub"]);
+  assert.deepEqual([...onlyStub.internal.keys()], ["stub"]);
+}
+const parentOnly = focusMap(page, [bundles.lines[0]], internals, "both", "b");
+assert.deepEqual(parentOnly.page.groups.map(item => item.id), ["layer"]);
+assert.equal(parentOnly.internal.size, 0);
+const groupInternal = focusMap(page, [], internals, "both", "layer");
+assert.deepEqual([...groupInternal.internal.keys()], ["layer"]);
+const collapsedBundle = bundleRelations(pageItems(page), page, declared.drawn, new Set(["layer"]));
+assert.equal(collapsedBundle.internal.get("layer").length, 1);
+const collapsedFocus = focusMap(page, collapsedBundle.lines, collapsedBundle.internal, "both", "layer");
+assert.equal(collapsedFocus.internal.get("layer").length, 1);
+assert.equal(collapsedFocus.lines.length, 1);
+const shared = { id: "outside-group", name: "Outside group", kind: "directory" };
+const x = { ...outside, id: "stub-x", context: [shared] };
+const y = { ...outside, id: "stub-y", context: [shared] };
+const stubPage = { ...page, stubs: [x, y] };
+const stubEdge = { ...edge, id: "stub-internal", source: x.id, target: y.id };
+const stubBundle = bundleRelations(pageItems(stubPage), stubPage, [stubEdge], new Set());
+const stubFocus = focusMap({ ...stubPage, stubs: stubBundle.stubs }, stubBundle.lines,
+  stubBundle.internal, "both", shared.id);
+assert.deepEqual(stubFocus.page.stubs.map(item => item.id), [shared.id]);
+assert.equal(stubFocus.internal.get(shared.id)[0].relations[0].id, "stub-internal");
+
+
 
 assert.deepEqual(buildLayoutGraph({ ...page, stubs: [] }, []).graph.children.map(node => node.id),
   ["layer"]);

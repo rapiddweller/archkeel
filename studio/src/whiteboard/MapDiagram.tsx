@@ -9,7 +9,7 @@ import { ViolationContext } from "../workspace/violation-context.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, denseRelationLimit, focusMap, packMap, packedRoute, pageItems } from "./layout.js";
+import { buildLayoutGraph, denseRelationLimit, focusMap, isWithin, packMap, packedRoute, pageItems } from "./layout.js";
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
@@ -139,15 +139,17 @@ function Diagram({
   const stubIds = useMemo(() => new Set(response.stubs.map(stub => stub.id)), [response.stubs]);
   const directionFor = useCallback((candidate: EdgeBundle): "in" | "out" | null => {
     if (focusId) {
-      if (candidate.source.id === focusId && candidate.target.id === focusId && neighborFocus === "out") return "out";
-      if (candidate.target.id === focusId) return "in";
-      if (candidate.source.id === focusId) return "out";
+      const groups = new Set(response.groups.map(group => group.id));
+      const inbound = isWithin(items, groups, candidate.target.id, focusId);
+      const outbound = isWithin(items, groups, candidate.source.id, focusId);
+      if (outbound && (!inbound || neighborFocus === "out")) return "out";
+      if (inbound) return "in";
       return null;
     }
     if (stubIds.has(candidate.source.id)) return "in";
     if (stubIds.has(candidate.target.id)) return "out";
     return null;
-  }, [focusId, neighborFocus, stubIds]);
+  }, [focusId, items, neighborFocus, response.groups, stubIds]);
   const edges = useMemo(() => {
     const moved = new Set<string>();
     const placed = new Map(layout.nodes.map(node => [node.id, node]));
@@ -240,8 +242,8 @@ export function MapDiagram(props: PageProps) {
     else if (!props.edge && !props.bundle) setFocusId(null);
   }, [props.selectedId, props.edge, props.bundle]);
   const activeFocusId = focusMode === "all" ? null : focusId;
-  const focused = useMemo(() => focusMap(page, lines, focusMode, activeFocusId),
-    [activeFocusId, focusMode, lines, page]);
+  const focused = useMemo(() => focusMap(page, lines, internal, focusMode, activeFocusId),
+    [activeFocusId, focusMode, internal, lines, page]);
   const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed), [collapsed, focused]);
   const empty = !input.children?.length;
   const layout = usePlacement(empty ? null : input);
@@ -264,6 +266,8 @@ export function MapDiagram(props: PageProps) {
     : "no local edges";
   const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
   const omittedByFilter = lines.length - focused.lines.length;
+  const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
+  const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   return <>
     <div className="ak-wb-page-count">
       <span>
@@ -280,6 +284,7 @@ export function MapDiagram(props: PageProps) {
             </>}
         </>}
         {focusMode !== "all" && ` · ${focused.lines.length.toLocaleString()} visible lines · ${omittedByFilter.toLocaleString()} hidden by ${focusMode} filter`}
+        {focusMode !== "all" && internalCount > 0 && ` · ${shownInternal.toLocaleString()} visible internal bundles · ${(internalCount - shownInternal).toLocaleString()} hidden`}
         {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}
         {unresolvedSites > 0 && ` · ${unresolvedSites.toLocaleString()} unresolved sites`}
@@ -310,7 +315,7 @@ export function MapDiagram(props: PageProps) {
       {empty ? <p className="ak-wb-state">No items in this scope.</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
         : layout ? <Diagram key={focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
-          relations={focused.lines} internal={internal} layers={layers} focusId={focusId}
+          relations={focused.lines} internal={focused.internal} layers={layers} focusId={focusId}
           vertical={vertical} onFitGroup={(fit) => setFitGroup(() => fit)} />
         : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
     </div>
