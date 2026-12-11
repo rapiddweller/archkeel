@@ -31,10 +31,12 @@ export function useDesignAuthoring(
         setShowInspector(true);
       },
       onStageGrant({ consumerId, providerId, through, rationale, existing }) {
+        const doc = documents.find(candidate => candidate.id === consumerId);
+        const saved = doc?.requires?.find(entry => entry.component === providerId);
         contractDraft.stage({
           op: existing ? "set_grant" : "add_grant",
           component: consumerId,
-          grant: { component: providerId, rationale, through },
+          grant: { ...saved, component: providerId, rationale, through },
         });
         onTab("changes");
         setShowInspector(true);

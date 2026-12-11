@@ -188,7 +188,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
         {providerOps.length > 0 ? providerOps.map(op => <label key={op} className="studio-author-check">
           <input type="checkbox" checked={selectedOps.includes(op)} onChange={() => toggleOp(op)} />
           <code>{op}</code>
-        </label>) : <p className="studio-author-muted">Provider declares no interface operations yet (types only).</p>}
+        </label>) : <p className="studio-author-muted">Provider declares no interface operations.</p>}
       </fieldset>
       <label>Rationale
         <input id="design-connect-rationale" type="text" value={grantRationale}

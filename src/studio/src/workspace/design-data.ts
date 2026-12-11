@@ -7,7 +7,7 @@ import { fetchRelations } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
 import {
   contractExport, interfacesForScope, projectSystemContainerDependencies, relationsFromContracts, scopeFromPublished,
-  type PublishedScope,
+  withDeclaredGrantConstants, type PublishedScope,
 } from "../design-interface/design-scope.js";
 
 type Contracts = ReadonlyMap<string, ContractNodeView>;
@@ -99,7 +99,7 @@ export function useDesignData(input: {
   const published = useMemo(() => {
     if (!projection) return null;
     if (!contracts) return projection.scope;
-    const baseDeps = projection.scope.dependencies;
+    const baseDeps = liveOnly ? projection.scope.dependencies : withDeclaredGrantConstants(projection.scope.dependencies, contracts);
     const crossDeps = projection.scope.view === "system" && tree && !liveOnly
       ? projectSystemContainerDependencies(
         projection.scope.owner, projection.scope.members, tree.items, contracts, baseDeps,
@@ -107,7 +107,7 @@ export function useDesignData(input: {
       : [];
     const scope = {
       ...projection.scope,
-      dependencies: crossDeps.length ? [...baseDeps, ...crossDeps] : baseDeps,
+      dependencies: [...baseDeps, ...crossDeps],
       contracts,
       holds: liveOnly ? [] : (result?.response.declared_hold ?? []),
     };

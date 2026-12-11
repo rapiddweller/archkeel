@@ -41,9 +41,9 @@ hashes:
 
 - Current frozen schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,
   AD-3431 budget removals, `signature_conformity`, `scan.exclude`, OD-4 `ChildScan` on `ChildNode`, and the
-  owner-authorized AD-3405 amendment `Use.members: Seq<Name, 0, true>` with `minItems: 0`):
-  - `FROZEN_GRAMMAR_DIGEST`: `6305618b757505eb05f1667ed0fd60bc842c2142c66e74ae1f2988a877ce321c`
-  - `FROZEN_FILE_SHA256`: `5de14ea04bf77952b484caa7ea515c223db979ba44e9e875842e3a9e460ff5a3`
+  owner-authorized AD-3405 amendment `Use.members: Seq<Name, 0, true>` with `minItems: 0`, and exact constant grants [#2573](https://github.com/rapiddweller/archkeel/issues/2573)):
+  - `FROZEN_GRAMMAR_DIGEST`: `4d3d8ed4ae17f46f38e61b5d06209e4e83f83dbf8f3e5f73975ae5f0c72e3e04`
+  - `FROZEN_FILE_SHA256`: `0656c16644e6d0ff11166512413600da0921ec71c1172ced6c4f247ea6a94269`
 - Previous frozen schema (`Use.members: Seq<Name, 1, true>`):
   - `FROZEN_GRAMMAR_DIGEST`: `6da683da1e76a75ef4f7fa1cb247c697bd8f7f71449024feedd0c8fda9b23226`
   - `FROZEN_FILE_SHA256`: `0f7013788da4c5b3921d3358f9568b8b005e05af22d93ce9bc6f2c34fc4a3875`
@@ -58,6 +58,10 @@ Semantic impact on previously implicit grants: 11 fixture grants across 10 files
 (`fixtures/F-architecture/`: 7 grants across `shop/app`, `shop/render`, `shop/store`, `tests/integration` (2 grants),
 `tests/support`, `tests/unit`; `fixtures/archkeel-target/`: 4 grants across `core/model`, `core/model/coverage`,
 `core/model/inventory`, `core/store`).
+
+**Exact constant grants.** `requires[].constants` names the active constants that a consumer may read.
+Each name resolves to one explicit provider binding. The rule checks that the binding identifies a constant.
+Each selector grants only that binding. An absent list adds no constant selector.
 
 The files and hashes of the initial review freeze (`068c980f8`):
 

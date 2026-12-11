@@ -6,9 +6,8 @@
 //!
 //! A grant with explicit operations receives only the provider type bindings referenced (directly
 //! or transitively) by those operations' signatures and errors, plus any provider type named in
-//! `grant.uses`. A type-only grant (`through: []`, no `modules`) receives only the provider type
-//! bindings declared in `grant.uses` (and their transitive references). An omitted permission never
-//! blanket-grants provider types, and provider constants are never auto-granted into `type_bindings`.
+//! `grant.uses`. `grant.constants` grants only written constant bindings. Their types do not add
+//! any grants. An omitted permission never blanket-grants provider types.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,12 +40,13 @@ struct TypeSurface {
 pub(crate) struct Surface {
     /// Provider component id, for resolving qualified `provider_id.Type` references.
     id: String,
+    planned_component: bool,
     /// `interface.operation` to its explicit binding and referenced type names.
     operations: BTreeMap<String, OperationSurface>,
     /// Declared `DataType` name to its binding, lifecycle, and referenced type names, in order.
     types: Vec<(String, TypeSurface)>,
-    /// Active constant bindings (for `Component.public` only; never auto-granted in grants).
-    constants: Vec<String>,
+    /// The names and exact bindings of active constants, in declaration order.
+    constants: Vec<(String, String)>,
     /// Whole-module ports (for `Component.public` only; never auto-granted as `type_bindings`).
     modules: Vec<String>,
     /// The bindings of the planned items.
@@ -138,6 +138,7 @@ fn data_type_binding(data: &DataType) -> (Option<String>, bool) {
 pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
     let mut surface = Surface {
         id: parts.id.to_owned(),
+        planned_component: parts.lifecycle.is_some(),
         ..Surface::default()
     };
     operations(parts.provides, &mut surface);
@@ -160,7 +161,9 @@ pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
             if constant.lifecycle.is_some() {
                 surface.planned.push(binding);
             } else {
-                surface.constants.push(binding);
+                surface
+                    .constants
+                    .push((constant.name.as_str().to_owned(), binding));
             }
         }
     }
@@ -184,7 +187,7 @@ pub(crate) fn present(surface: &Surface) -> Vec<String> {
             .filter(|(_, ty)| !ty.planned)
             .filter_map(|(_, ty)| ty.binding.clone()),
     );
-    all.extend(surface.constants.iter().cloned());
+    all.extend(surface.constants.iter().map(|(_, binding)| binding.clone()));
     all.extend(surface.modules.iter().cloned());
     all
 }
@@ -258,13 +261,14 @@ fn collect_type_bindings(
 /// Separated selectors and typed metadata of one grant.
 struct ProjectedGrant {
     through: Vec<String>,
+    constant_bindings: Vec<String>,
     granted_operations: Vec<String>,
     type_bindings: Vec<String>,
     uses: Vec<MemberUse>,
     required: bool,
 }
 
-/// Project one grant against its provider's surface: explicit operation/module ports (`through`),
+/// Project one grant against its provider's surface: explicit operation/module/constant ports (`through`),
 /// declared operation names (`granted_operations`), narrowed provider type bindings
 /// (`type_bindings`), declared member uses (`uses`), and required obligation (`required`).
 fn grant_selectors(
@@ -296,6 +300,25 @@ fn grant_selectors(
             .flat_map(|ports| ports.0.iter())
             .map(|port| port.as_str().to_owned()),
     );
+    let mut constant_bindings = Vec::new();
+    for name in grant.constants.iter().flat_map(|list| &list.0) {
+        let binding = provider
+            .constants
+            .iter()
+            .find_map(|(declared, binding)| {
+                (!provider.planned_component && declared == name.as_str()).then_some(binding)
+            })
+            .ok_or_else(|| {
+                invalid(format!(
+                    "SM14: {who} may read constant {:?}, which has no active explicit binding on {:?}",
+                    name.as_str(), provider.id
+                ))
+            })?;
+        if !through.contains(binding) {
+            constant_bindings.push(binding.clone());
+            through.push(binding.clone());
+        }
+    }
     let mut seen_through = BTreeSet::new();
     through.retain(|item| seen_through.insert(item.clone()));
 
@@ -333,6 +356,7 @@ fn grant_selectors(
 
     Ok(ProjectedGrant {
         through,
+        constant_bindings,
         granted_operations,
         type_bindings,
         uses,
@@ -364,6 +388,7 @@ pub(crate) fn grants(
             component: ComponentLabel::wrap(grant.component.as_str().to_owned()),
             rationale: grant.rationale.as_str().to_owned(),
             through: wrap_all(projected.through),
+            constant_bindings: projected.constant_bindings,
             granted_operations: projected.granted_operations,
             type_bindings: projected.type_bindings,
             uses: projected.uses,

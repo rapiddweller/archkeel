@@ -142,7 +142,8 @@ impl Usable {
         let published = kinds.contains(&RuleKind::UnusedPublic);
         let interface = kinds.contains(&RuleKind::InterfaceBoundary);
         let signatures = kinds.contains(&RuleKind::SignatureConformity);
-        let grant_uses = kinds.contains(&RuleKind::CompleteRequires)
+        let requires = kinds.contains(&RuleKind::CompleteRequires);
+        let grant_uses = requires
             && (self.root.components().iter().any(|component| {
                 component
                     .requires()
@@ -154,6 +155,14 @@ impl Usable {
                 .declared_types()
                 .iter()
                 .any(|spec| spec.lifecycle.is_none() && spec.kind == DeclaredTypeKind::Opaque));
+        let grant_constants = requires
+            && self.root.components().iter().any(|component| {
+                component
+                    .requires()
+                    .iter()
+                    .flatten()
+                    .any(|grant| !grant.constant_bindings().is_empty())
+            });
         Needs::from_reasons(
             target
                 .then_some(Need::UmlTarget)
@@ -161,7 +170,8 @@ impl Usable {
                 .chain(published.then_some(Need::UnusedPublic))
                 .chain(interface.then_some(Need::InterfaceBoundary))
                 .chain(signatures.then_some(Need::SignatureConformity))
-                .chain(grant_uses.then_some(Need::GrantUses)),
+                .chain(grant_uses.then_some(Need::GrantUses))
+                .chain(grant_constants.then_some(Need::GrantConstants)),
         )
     }
 }

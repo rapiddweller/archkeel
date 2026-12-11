@@ -244,6 +244,7 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
 
 export function DependencyPanel({ dependency, onSelect }: SelectProps & { dependency: DesignDependency }) {
   const grantedOps = dependency.grantedOperations ?? dependency.through;
+  const grantedConstants = dependency.grantedConstants ?? [];
   const typeBindings = dependency.typeBindings ?? [];
   const projected = dependency.projectedFrom ?? [];
   return <>
@@ -255,12 +256,15 @@ export function DependencyPanel({ dependency, onSelect }: SelectProps & { depend
     </Section>
     <Section title="Granted operations">
       {grantedOps.length ? <Chips names={grantedOps} label="Granted operations" />
-        : typeBindings.length ? <Muted>No operations granted (types only).</Muted>
+        : typeBindings.length || grantedConstants.length ? <Muted>No operations granted.</Muted>
         : <Through names={grantedOps} label="Granted operations" />}
     </Section>
+    {grantedConstants.length > 0 ? <Section title="Granted constants">
+      <Chips names={grantedConstants} label="Granted constants" />
+    </Section> : null}
     {typeBindings.length > 0 ? <Section title={`Type bindings (${typeBindings.length})`}>
       <Chips names={typeBindings} label="Auto-granted type bindings" />
-      <Muted>Auto-granted provider types and constants. Not counted as granted operations.</Muted>
+      <Muted>Auto-granted provider types.</Muted>
     </Section> : null}
     {projected.length > 0 ? <Section title="Underlying declared grants">
       <ul className="di-rows">
@@ -268,6 +272,7 @@ export function DependencyPanel({ dependency, onSelect }: SelectProps & { depend
           <span className="di-mono">{grant.sourceName} → {grant.targetName}</span>
           {grant.grantedOperations.length ? <Chips names={grant.grantedOperations} label={`Operations for ${grant.sourceName} to ${grant.targetName}`} />
             : <span className="di-muted">No operations listed</span>}
+          {grant.grantedConstants?.length ? <Chips names={grant.grantedConstants} label={`Constants for ${grant.sourceName} to ${grant.targetName}`} /> : null}
           {grant.rationale ? <small className="di-note">{grant.rationale}</small> : null}
         </li>)}
       </ul>

@@ -11,7 +11,9 @@ use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{in_scope, owner_of, ComponentId, Graph, Import, Model, OwnedImport, PairGap};
 
-use crate::crossing::{grant_covers, has_grants, port_matches, published_path, Crossing};
+use crate::crossing::{
+    any_covered, grant_covers, has_grants, port_matches, published_path, Crossing,
+};
 use crate::provider_door::{covers_port, import_publication};
 use crate::violation::Violation;
 
@@ -21,7 +23,9 @@ pub(crate) mod requires_aliases;
 mod requires_grants;
 
 pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
-    grant_covers(source, target, |_| Some(true)) == Some(true)
+    source.requires().iter().flatten().any(|entry| {
+        entry.component() == target.label() && entry.effective_selectors().next().is_some()
+    })
 }
 
 fn symbol_port(source: &Component, target: &Component) -> bool {
@@ -61,7 +65,7 @@ fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], mod
         owner.map_or_else(
             || has_grants(source),
             |provider| {
-                grant_covers(source, provider, |port| {
+                grant_covers(model, source, provider, |port| {
                     let module = port.split_once(':').map_or(port, |(module, _)| module);
                     Some(in_scope(facade, module))
                 }) == Some(true)
@@ -136,15 +140,14 @@ fn profile_crossings<'m>(
             && (!import.under_type_checking() || import.symbol().is_none())
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
-        let mut grant = grant_covers(source, target, |port| {
+        let mut grant = grant_covers(model, source, target, |port| {
             port_matches(port, module, symbol, named)
         });
-        if grant == Some(false)
-            && named
-            && import.route_complete()
-            && reexport_hop_granted(import, source, target, model, &mut owner)
-        {
-            grant = Some(true);
+        if grant != Some(true) && named && import.route_complete() {
+            grant = any_covered([
+                grant,
+                reexport_hop_granted(import, source, target, model, &mut owner),
+            ]);
         }
         let public = import_publication(model, target, import, false).ok();
         if grant == Some(false)
@@ -157,7 +160,7 @@ fn profile_crossings<'m>(
         let mut permission = both(grant, public);
         let assess = |publisher, module, symbol| {
             let publisher = model.component_by_id(publisher)?;
-            let grant = grant_covers(source, publisher, |port| {
+            let grant = grant_covers(model, source, publisher, |port| {
                 port_matches(port, module, Some(symbol), symbols)
             });
             let public = covers_port(model, publisher, module, symbol).ok();
@@ -190,15 +193,19 @@ fn reexport_hop_granted<'a>(
     target: &Component,
     model: &Model,
     owner: &mut impl FnMut(&'a str) -> Option<ComponentId>,
-) -> bool {
-    import.reexport_chain().iter().any(|hop| {
-        hop.rsplit_once('.').is_some_and(|(hop_module, hop_name)| {
-            owner(hop_module).and_then(|id| model.component_by_id(id)) == Some(target)
-                && grant_covers(source, target, |port| {
-                    port_matches(port, hop_module, Some(hop_name), true)
-                }) == Some(true)
+) -> Option<bool> {
+    let routes = import
+        .reexport_chain()
+        .iter()
+        .filter_map(|hop| hop.rsplit_once('.'))
+        .filter(|(module, _)| {
+            owner(module).and_then(|id| model.component_by_id(id)) == Some(target)
+        });
+    any_covered(routes.map(|(module, name)| {
+        grant_covers(model, source, target, |port| {
+            port_matches(port, module, Some(name), true)
         })
-    })
+    }))
 }
 
 fn has_target_grant(source: &Component, target: &Component) -> bool {
@@ -255,7 +262,7 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
         && (source == target
             || (gap.no_name_route
                 && published_path(target, &gap.target, None, false, false)
-                && grant_covers(source, target, |port| {
+                && grant_covers(model, source, target, |port| {
                     port_matches(port, &gap.target, None, false)
                 }) == Some(true)))
 }
@@ -289,7 +296,7 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
             .component_by_id(from)
             .zip(model.component_by_id(to))
             .is_some_and(|(source, target)| {
-                grant_covers(source, target, |_| Some(false)) == Some(true)
+                grant_covers(model, source, target, |_| Some(false)) == Some(true)
             })
 }
 

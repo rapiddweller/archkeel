@@ -17,7 +17,7 @@ use crate::node_schema::RuleGrammar;
 pub(crate) const SEMANTIC: [&str; 19] = [
     "SM1 names are unique: component ids in the tree; interface ids, type names and constant names in one component; operation names in one interface; parameter names in one signature; field names in one record.",
     "SM2 requires.component and required_interfaces.provider name a declared component; no self-require; one grant for each provider.",
-    "SM3 requires.through[i] = interface.operation resolves to an operation that the provider declares.",
+    "SM3 requires.through[i] = interface.operation resolves to an operation that the provider declares. requires.constants names only active provider constants with explicit bindings.",
     "SM4 (retired) the need list is removed: it restated the provider. ALLOWED access is the grant; a REQUIRED use is the grant's `obligation`; observed use is a fact, derived by the reader, and is neither.",
     "SM5 (retired) see SM4.",
     "SM6 every type name is a builtin or resolves to a declared type: `Name` in this component, `component.Name` in another.",

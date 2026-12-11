@@ -19,18 +19,34 @@ function stringArray(value: JsonValue | undefined): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
-function readDeclaredGrants(node: JsonValue | null): { component: string; rationale: string | null; through: string[] }[] {
+interface DeclaredGrant { component: string; rationale: string | null; through: string[]; constants: string[] }
+
+function readDeclaredGrants(node: JsonValue | null): DeclaredGrant[] {
   if (!isJsonObject(node) || !Array.isArray(node.requires)) return [];
-  const grants: { component: string; rationale: string | null; through: string[] }[] = [];
+  const grants: DeclaredGrant[] = [];
   for (const entry of node.requires) {
     if (!isJsonObject(entry) || typeof entry.component !== "string") continue;
     grants.push({
       component: entry.component,
       rationale: typeof entry.rationale === "string" && entry.rationale.trim() ? entry.rationale : null,
       through: stringArray(entry.through),
+      constants: stringArray(entry.constants),
     });
   }
   return grants;
+}
+
+export function withDeclaredGrantConstants(
+  dependencies: readonly DesignDependency[],
+  contracts: ReadonlyMap<string, ContractNodeView>,
+): DesignDependency[] {
+  return dependencies.map(dependency => {
+    const consumer = contracts.get(dependency.source.id)?.node;
+    const provider = contracts.get(dependency.target.id)?.node;
+    if (!consumer || !isJsonObject(provider) || typeof provider.id !== "string") return dependency;
+    const constants = readDeclaredGrants(consumer).find(grant => grant.component === provider.id)?.constants;
+    return constants?.length ? { ...dependency, grantedConstants: constants } : dependency;
+  });
 }
 
 // Build `requires` relations directly from authoritative v6 contract documents (used in Design mode on Verification).
@@ -115,6 +131,7 @@ export function projectSystemContainerDependencies(
         sourceName: sourceItem?.display_name ?? sourceItem?.name ?? sourceId,
         targetName: targetItem?.display_name ?? targetItem?.name ?? grant.component,
         grantedOperations: grant.through,
+        grantedConstants: grant.constants,
         typeBindings: [],
         rationale: grant.rationale,
       });
@@ -217,7 +234,7 @@ export function scopeFromPublished(
     dependencies.push(...projectSystemContainerDependencies(owner, members, items, contracts, dependencies));
   }
   return {
-    scope: { view, owner, members, context: [...context.values()], dependencies,
+    scope: { view, owner, members, context: [...context.values()], dependencies: withDeclaredGrantConstants(dependencies, contracts),
       provider: view === "interface" ? owner : null, contracts,
       interfaces: { state: "not-loaded" }, holds: [] },
     dropped,

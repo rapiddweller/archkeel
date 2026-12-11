@@ -15,7 +15,7 @@ use crate::node6_schema::node6_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "6305618b757505eb05f1667ed0fd60bc842c2142c66e74ae1f2988a877ce321c";
+    "4d3d8ed4ae17f46f38e61b5d06209e4e83f83dbf8f3e5f73975ae5f0c72e3e04";
 
 fn rule() -> Value {
     json!({"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.", "provenance": ["README.md"], "decided_by": "architect"})
@@ -304,7 +304,7 @@ fn canonical(value: &Value) -> String {
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
 /// OD-4 `ChildScan` on `ChildNode`).
 const FROZEN_FILE: &str = include_str!("../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "5de14ea04bf77952b484caa7ea515c223db979ba44e9e875842e3a9e460ff5a3";
+const FROZEN_FILE_SHA256: &str = "0656c16644e6d0ff11166512413600da0921ec71c1172ced6c4f247ea6a94269";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {

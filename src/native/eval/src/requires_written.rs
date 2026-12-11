@@ -6,14 +6,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use archkeel_contract::{Component, MemberUse, Selector};
+use archkeel_contract::{Component, MemberUse, Requirement};
 use archkeel_facts::door::Binding;
 use archkeel_model::{
     owner_of, Cause, DoorInventory, Import, Model, OwnedImport, Reason, WrittenCrossing,
     WrittenRoute,
 };
 
-use crate::crossing::{has_grants, permits_written, publishes_nothing, Crossing};
+use crate::crossing::{any_covered, has_grants, permits_written, publishes_nothing, Crossing};
 use crate::violation::{Cited, Violation};
 
 pub(super) fn check_uses(
@@ -42,7 +42,7 @@ pub(super) fn check_uses(
             WrittenRoute::Operation { bindings, .. } => check_written_op(
                 rule_id,
                 site.owned.import,
-                (source, target, req.uses(), req.through()),
+                (source, target, req),
                 bindings,
                 violations,
                 holds,
@@ -67,13 +67,13 @@ pub(super) fn check_uses(
 fn check_written_op(
     rule_id: &str,
     import: &Import,
-    (source, target, uses, through): (&Component, &Component, &[MemberUse], &[Selector]),
+    (source, target, grant): (&Component, &Component, &Requirement),
     bindings: &[Binding],
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
     held_uses: &mut HashMap<String, &'static str>,
 ) {
-    for used in uses {
+    for used in grant.uses() {
         let Some(type_binding) = used.type_binding.as_deref() else {
             continue;
         };
@@ -100,8 +100,8 @@ fn check_written_op(
         }
         for member in members {
             let allowed = used.members.iter().any(|u| u == member)
-                || through
-                    .iter()
+                || grant
+                    .operation_and_module_ports()
                     .any(|p| p.as_text() == format!("{type_qual}:{member}"));
             if !allowed {
                 violations.push(written_use_violation(
@@ -165,7 +165,7 @@ pub(super) fn grant<'m>(
 ) -> Option<(&'m Component, Option<String>, bool)> {
     let (source, target) = (crossing.source, crossing.target);
     let (module, symbol) = (crossing.import.target_module(), crossing.import.symbol());
-    if let Some((op, u)) = crate::crossing::find_req_match(source, target, |port| {
+    if let Some((op, u)) = crate::crossing::find_req_match(model, source, target, |port| {
         crate::crossing::port_matches(port, module, symbol, true).or_else(|| {
             symbol
                 .is_none()
@@ -174,7 +174,7 @@ pub(super) fn grant<'m>(
     })
     .or_else(|| {
         crate::crossing::published_names(target, module).find_map(|pub_name| {
-            crate::crossing::find_req_match(source, target, |p| {
+            crate::crossing::find_req_match(model, source, target, |p| {
                 crate::crossing::port_matches(p, module, Some(pub_name), true)
             })
         })
@@ -200,22 +200,25 @@ pub(super) fn grant<'m>(
 }
 
 fn binding_req_match<'m>(
+    model: &Model,
     caller: &'m Component,
     publisher: &'m Component,
     module: &str,
     binding: &Binding,
 ) -> Option<(&'m Component, Option<String>, bool)> {
-    if !permits_written(
+    if permits_written(
+        model,
         caller,
         publisher,
         module,
         Some(&binding.name),
         false,
         binding.exposed,
-    ) {
+    ) != Some(true)
+    {
         return None;
     }
-    crate::crossing::find_req_match(caller, publisher, |port| {
+    crate::crossing::find_req_match(model, caller, publisher, |port| {
         if !binding.exposed && !port.contains(':') {
             return Some(false);
         }
@@ -244,13 +247,13 @@ fn site_route_grant<'m>(
             bindings.iter().filter(matches_wanted).find_map(|binding| {
                 let publisher =
                     owner_of(model, &binding.module).and_then(|id| model.component_by_id(id))?;
-                binding_req_match(caller, publisher, &binding.module, binding)
+                binding_req_match(model, caller, publisher, &binding.module, binding)
             })
         }
         WrittenRoute::Implementation(bindings) => bindings
             .iter()
             .filter(|binding| binding.module == module)
-            .find_map(|binding| binding_req_match(caller, provider, module, binding)),
+            .find_map(|binding| binding_req_match(model, caller, provider, module, binding)),
         _ => None,
     }
 }
@@ -282,40 +285,41 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
             exposed,
         } => (
             (resolved || publishes_nothing(target))
-                .then(|| permits_written(source, target, module, name, prefix, exposed)),
+                .then(|| permits_written(model, source, target, module, name, prefix, exposed))
+                .flatten(),
             None,
         ),
         WrittenRoute::Implementation(bindings) => (
-            Some(implementation(
-                source,
-                target,
-                import.target_module(),
-                bindings,
-            )),
+            implementation(model, source, target, import.target_module(), bindings),
             None,
         ),
         WrittenRoute::Operation {
             facade,
             bindings,
             through_impl,
-        } => (
-            if through_impl
-                && facade.is_none()
-                && implementation(source, target, import.target_module(), bindings)
-            {
+        } => {
+            let implementation_permission = if through_impl && facade.is_none() {
+                implementation(model, source, target, import.target_module(), bindings)
+            } else {
+                Some(false)
+            };
+            let permission = if implementation_permission == Some(true) {
                 Some(true)
             } else {
-                operation(
-                    model,
-                    source,
-                    target,
-                    import.target_module(),
-                    facade,
-                    bindings,
-                )
-            },
-            None,
-        ),
+                any_covered([
+                    implementation_permission,
+                    operation(
+                        model,
+                        source,
+                        target,
+                        import.target_module(),
+                        facade,
+                        bindings,
+                    ),
+                ])
+            };
+            (permission, None)
+        }
         WrittenRoute::Unresolved(cause) => (None, Some(cause)),
     };
     Some(Crossing {
@@ -329,23 +333,33 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
 }
 
 fn implementation(
+    model: &Model,
     caller: &Component,
     provider: &Component,
     module: &str,
     bindings: &[Binding],
-) -> bool {
-    permits_written(caller, provider, module, None, false, false)
-        || bindings.iter().any(|binding| {
-            binding.module == module
-                && permits_written(
-                    caller,
-                    provider,
-                    module,
-                    Some(&binding.name),
-                    false,
-                    binding.exposed,
-                )
-        })
+) -> Option<bool> {
+    any_covered(
+        std::iter::once(permits_written(
+            model, caller, provider, module, None, false, false,
+        ))
+        .chain(
+            bindings
+                .iter()
+                .filter(|binding| binding.module == module)
+                .map(|binding| {
+                    permits_written(
+                        model,
+                        caller,
+                        provider,
+                        module,
+                        Some(&binding.name),
+                        false,
+                        binding.exposed,
+                    )
+                }),
+        ),
+    )
 }
 
 fn operation(
@@ -358,8 +372,9 @@ fn operation(
 ) -> Option<bool> {
     let allowed = |binding: &Binding| {
         let publisher = owner_of(model, &binding.module).and_then(|id| model.component_by_id(id));
-        publisher.is_some_and(|publisher| {
+        publisher.map_or(Some(false), |publisher| {
             permits_written(
+                model,
                 caller,
                 publisher,
                 &binding.module,
@@ -382,16 +397,18 @@ fn operation(
                 binding.module == module
             }
         };
-        return Some(bindings.iter().filter(wanted).any(allowed));
+        return any_covered(bindings.iter().filter(wanted).map(allowed));
     }
-    if bindings
-        .iter()
-        .filter(|binding| binding.module == module)
-        .any(allowed)
-    {
+    let at_module = any_covered(
+        bindings
+            .iter()
+            .filter(|binding| binding.module == module)
+            .map(allowed),
+    );
+    if at_module == Some(true) {
         return Some(true);
     }
-    if bindings.iter().any(allowed) {
+    if at_module.is_none() || any_covered(bindings.iter().map(allowed)) != Some(false) {
         return None;
     }
     if bindings.is_empty() && !publishes_nothing(provider) && has_grants(caller) {
