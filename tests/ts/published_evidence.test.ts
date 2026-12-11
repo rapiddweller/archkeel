@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isItem } from "../../studio/src/api/studio-api-records.js";
 import { fetchAggregate, fetchEvidence } from "../../studio/src/api/studio-api.js";
 
 test("relationship members and source sites must belong to the selected snapshot", async (t) => {
@@ -22,4 +23,14 @@ test("relationship members and source sites must belong to the selected snapshot
   snapshot = "replacement";
   await assert.rejects(members, /Invalid aggregate reply/);
   await assert.rejects(sites, /Invalid evidence reply/);
+});
+
+test("fields accept published source sites and keep older fields without source", () => {
+  const item = { id: "type:Order", name: "Order", kind: "class" };
+  const site = { path: "models.py", line: 12, evidence_id: "field-site", reference: "ref" };
+  const field = { name: "total", annotation: "int", declaration_evidence: [site] };
+  assert.ok(isItem({ ...item, attributes: [field, { name: "quantity" }] }));
+  assert.ok(isItem(item));
+  assert.equal(isItem({ ...item, attributes: [{ ...field, declaration_evidence: [{ ...site, line: 0 }] }] }), false);
+  assert.equal(isItem({ ...item, attributes: [{ ...field, declaration_evidence: [{ path: "models.py", line: 12 }] }] }), false);
 });

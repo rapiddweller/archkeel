@@ -91,6 +91,16 @@ export function Inspector({
       </details> : null}
       {typeDefinition ? <section><h3>Type definition</h3>
         <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
+        {item.attributes?.length ? <details open><summary>Fields ({item.attributes.length})
+          {item.members_complete === false && " · incomplete"}</summary>
+          <ul>{item.attributes.map((field, index) => <li key={index}>
+            <strong>{field.name ?? "Name unpublished"}</strong>{field.annotation && <> · <code>{field.annotation}</code></>}
+            {field.declaration_evidence?.length ? field.declaration_evidence.map(site =>
+              <Source key={site.evidence_id} reference={site.reference} snapshot={response.snapshot}
+                language={item.language} label={`${site.path}:${site.line}`} />)
+              : <small className="inspector-muted"> · source unpublished</small>}
+          </li>)}</ul>
+        </details> : null}
         {item.enum_members !== undefined ? <>
           <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p>
           <p className="inspector-muted" title={typeKindExplanation("enumeration")?.summary}>
@@ -102,7 +112,7 @@ export function Inspector({
           <p className="inspector-muted" title={typeKindExplanation("record")?.summary}>
             Record: {typeKindExplanation("record")?.summary}
           </p>
-        </> : <>
+        </> : item.attributes?.length ? null : <>
           <p className="inspector-muted">Fields: not published</p>
           <p className="inspector-muted" title={typeKindExplanation("opaque")?.summary}>
             Opaque: {typeKindExplanation("opaque")?.summary}

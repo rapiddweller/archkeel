@@ -123,6 +123,18 @@ export function isCheckedStep(value: unknown): boolean {
   return true;
 }
 
+function declarationSites(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every(site => isRecord(site) &&
+    typeof site.path === "string" && isLineNumber(site.line) &&
+    typeof site.evidence_id === "string" && typeof site.reference === "string"));
+}
+
+export function validAttributes(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every(field => isRecord(field) &&
+    optionalString(field.name) && (field.annotation == null || typeof field.annotation === "string") &&
+    declarationSites(field.declaration_evidence)));
+}
+
 export function isItem(value: unknown): value is StudioItem {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.name !== "string" || typeof value.kind !== "string") return false;
@@ -163,9 +175,7 @@ export function isItem(value: unknown): value is StudioItem {
       (visibility.spelling !== null && typeof visibility.spelling !== "string"))) return false;
   if (value.returns_shape !== undefined && !isTypeShape(value.returns_shape)) return false;
   if (value.returns_error_index !== undefined && !errorType(value.returns_shape, value.returns_error_index)) return false;
-  if (value.declaration_evidence !== undefined && (!Array.isArray(value.declaration_evidence) ||
-      !value.declaration_evidence.every(item => isRecord(item) && typeof item.path === "string" &&
-        isLineNumber(item.line) && typeof item.evidence_id === "string" && typeof item.reference === "string"))) return false;
+  if (!declarationSites(value.declaration_evidence) || !validAttributes(value.attributes)) return false;
   return value.context === undefined || (Array.isArray(value.context) && value.context.every(isItem));
 }
 
