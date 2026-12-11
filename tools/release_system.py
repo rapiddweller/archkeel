@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 from archkeel.cli.core_contract import read_tree
-from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
+from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, STATUS_EXIT, Outcome
 from archkeel.cli.core_frame import CoreError, Status, read_frame
 from tools.release_inputs import Object, array, loads, obj, require, text
 from tools.system_parts import part_nodes
@@ -83,6 +83,16 @@ def check(
         frame = obj(envelope["frame"])
         require(text(frame["engine"]).startswith("archkeel-core "), "wrong engine")
         require(frame["status"] in ACCEPTED_STATUSES, "system status not accepted")
+        require(
+            envelope.get("command") == "validate" and envelope.get("outcome") == Outcome.VERDICT,
+            "release validation did not complete with a verdict",
+        )
+        require(
+            envelope.get("status") == frame["status"]
+            and type(envelope.get("exit_code")) is int
+            and envelope["exit_code"] == STATUS_EXIT[Status(text(frame["status"]))],
+            "release envelope disagrees with the verified frame",
+        )
         core = _verify_core(envelope, _core_bytes(wheel))
         collect = obj(obj(frame["self_test"])["collect"])
         snapshot = obj(collect["request"])["snapshot"]
@@ -266,18 +276,9 @@ def main(wheel: Path, commit: str) -> int:
 
 def check_ce(result: Object, root: Path, wheel: Path, commit: str) -> list[str]:
     """Accept the pinned CE checkout only on the candidate's completed verification."""
-    require(
-        result.get("command") == "validate" and result.get("outcome") == Outcome.VERDICT,
-        "CE validation did not complete with a verdict",
-    )
     document = obj(result["frame"])
     frame = read_frame(
         json.dumps({"frame": document}).encode(), None, scan=True, require_protocol=True
-    )
-    require(
-        result["status"] == frame.status
-        and result["exit_code"] == exit_for(Outcome.VERDICT, frame),
-        "CE envelope disagrees with the verified frame",
     )
     require(
         frame.status.value in ACCEPTED_STATUSES, f"CE verification returned {frame.status.word}"

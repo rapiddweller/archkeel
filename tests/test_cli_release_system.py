@@ -81,7 +81,8 @@ def evidence(tmp_path):
         },
         "premises": {"one": [{"kind": "external", "subject": "client"}]},
     }
-    return tmp_path, wheel, {"core": {"path": str(binary)}, "frame": frame}
+    header = dict(command="validate", outcome="verdict", status="PASS", exit_code=0)
+    return tmp_path, wheel, {**header, "core": {"path": str(binary)}, "frame": frame}
 
 
 def check(evidence):
@@ -94,18 +95,36 @@ def test_complete_evidence(evidence):
 
 
 @pytest.mark.parametrize(
+    ("command", "outcome", "status", "code"),
+    [
+        ("validate", "delivery_failed", None, 2),
+        ("report", "verdict", "PASS", 0),
+        ("validate", "verdict", "UNKNOWN", 3),
+        ("validate", "verdict", "PASS", 1),
+    ],
+)
+def test_system_rejects_an_accepted_frame_from_a_failed_or_different_command(
+    evidence, command, outcome, status, code
+):
+    root, wheel, result = evidence
+    result.update(command=command, outcome=outcome, status=status, exit_code=code)
+    captured = release_system.read_scan_result(json.dumps(result), code)
+    assert release_system.check(captured, root, wheel, "a" * 40)
+
+
+@pytest.mark.parametrize(
     ("status", "accepted"),
     [("PASS", True), ("CONDITIONAL_PASS", True), ("FAIL", False), ("UNKNOWN", False)],
 )
 def test_rule_status_policy(evidence, status, accepted):
     evidence[2]["frame"]["rules"]["one"][1] = status
-    evidence[2]["frame"]["status"] = status
+    evidence[2]["status"] = evidence[2]["frame"]["status"] = status
     assert (check(evidence) == []) is accepted
 
 
 @pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
 def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status):
-    evidence[2]["frame"]["status"] = "CONDITIONAL_PASS"
+    evidence[2]["status"] = evidence[2]["frame"]["status"] = "CONDITIONAL_PASS"
     evidence[2]["frame"]["rules"]["one"][1] = "CONDITIONAL_PASS"
     evidence[2]["frame"]["rules"]["two"][1] = status
     assert check(evidence)
@@ -114,7 +133,6 @@ def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status
 @pytest.mark.parametrize("case", ["absent", "repeated", "foreign", "no_config"])
 def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
     root, wheel, result = evidence
-    result["exit_code"] = 0
     coverage = result["frame"]["coverage"]
     if case == "absent":
         coverage.pop()
@@ -257,6 +275,7 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
         for row in result["frame"]["coverage"]:
             row["source_observations"] = observed
     else:
+        result["status"] = result["frame"]["status"] = "UNKNOWN"
         result["frame"]["rules"]["one"][1] = "UNKNOWN"
         result["frame"]["collection_gaps"] = [
             {
@@ -281,7 +300,7 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
         if command[0] == "rustup":
             assert command == ["rustup", "run", "1.97.0", "rustc", "-vV"]
             return subprocess.CompletedProcess(command, 0, stdout=rustc)
-        code = 0 if allow_build else 2
+        code = 0 if allow_build else 3
         return subprocess.CompletedProcess(
             command, code, stdout=json.dumps({**result, "exit_code": code}).encode()
         )
@@ -301,11 +320,11 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
         "rustc": rustc,
         "compiler_facts": facts,
     }
-    assert saved == {**result, "exit_code": 0 if allow_build else 2}
+    assert saved == {**result, "exit_code": 0 if allow_build else 3}
     output = capsys.readouterr()
     assert facts in output.out
     if not allow_build:
-        assert "rules not accepted: ['one']" in output.err
+        assert "system status not accepted" in output.err
     command, options = next(
         (command, options) for command, options in commands if command[0] == "uv"
     )
