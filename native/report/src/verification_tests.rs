@@ -207,7 +207,7 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
         evidence: vec!["E1".to_owned(), "E2".to_owned(), "E3".to_owned()],
         edges: None,
         path: vec![
-            hop("a", "c", "E1"),
+            hop("a", "c", "PATH"),
             hop("c", "b", "E2"),
             hop("b", "a", "E3"),
         ],
@@ -241,6 +241,7 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
     };
     let result = serde_json::to_value(Verification::of(&run, &parts).unwrap()).unwrap();
     let findings = result["findings"].as_array().unwrap();
+    assert_eq!(findings[0]["fact_ids"], json!(["IMP-E1", "IMP-E2", "IMP-E3"]));
     assert_eq!(findings[0]["source"], "a -> c -> b");
     assert_eq!(findings[0]["target"], "a");
     assert_eq!(findings[0]["members"], json!(["a", "b", "c"]));
@@ -420,6 +421,7 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
         },
     );
     assert_eq!(granted["observed_binding"], "billing.api:refund");
+    assert_eq!(granted["fact_ids"], json!(["IMP-1"]));
     assert_eq!(
         granted["contract_declaration"],
         "component:checkout#requires.billing"

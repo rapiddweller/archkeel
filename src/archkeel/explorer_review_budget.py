@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from .explorer_finding import _finding_binding_matches, _str_list
+from .explorer_finding import _str_list
 from .explorer_source import Row
 from .explorer_verdict import _ANSWER_BYTES, _bounded, _has_table
 
@@ -325,88 +325,47 @@ def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | 
 
 
 @dataclass(frozen=True)
-class _IndexedFinding:
-    finding: Row
-    f_obs: str
-    has_ev_or_locs: bool
-    source: object
-
-
-@dataclass(frozen=True)
 class FindingIndex:
-    """Pre-indexed findings by evidence id, source location, and component pair."""
+    """Findings indexed by component pair and site identity."""
 
-    entries: tuple[_IndexedFinding, ...]
-    by_ev: dict[object, list[int]]
-    by_loc: dict[tuple[object, object], list[int]]
-    by_pair: dict[tuple[object, object], list[int]]
+    entries: tuple[Row, ...]
+    by_fact: dict[tuple[str, str, str], list[int]]
+    by_evidence: dict[tuple[str, str, str], list[int]]
 
 
 def build_finding_index(findings: list[Row]) -> FindingIndex:
-    """Index Eval findings once per scoped review call for fast site classification."""
-    entries: list[_IndexedFinding] = []
-    by_ev: dict[object, list[int]] = {}
-    by_loc: dict[tuple[object, object], list[int]] = {}
-    by_pair: dict[tuple[object, object], list[int]] = {}
+    """Index Eval findings once per scoped review call."""
+    by_fact: dict[tuple[str, str, str], list[int]] = {}
+    by_evidence: dict[tuple[str, str, str], list[int]] = {}
     for idx, finding in enumerate(findings):
-        f_obs_raw = finding.get("observed_binding")
-        f_obs = f_obs_raw if isinstance(f_obs_raw, str) else ""
-        f_ev_raw = finding.get("evidence")
-        f_ev = f_ev_raw if isinstance(f_ev_raw, list) else []
-        f_locs_raw = finding.get("locations")
-        f_locs = (
-            [(p.get("path"), p.get("line")) for p in f_locs_raw if isinstance(p, dict)]
-            if isinstance(f_locs_raw, list)
-            else []
-        )
-        for eid in f_ev:
-            by_ev.setdefault(eid, []).append(idx)
-        for loc in f_locs:
-            by_loc.setdefault(loc, []).append(idx)
-        pair = (finding.get("source_component"), finding.get("target_component"))
-        by_pair.setdefault(pair, []).append(idx)
-        entries.append(
-            _IndexedFinding(
-                finding=finding,
-                f_obs=f_obs,
-                has_ev_or_locs=bool(f_ev or f_locs),
-                source=finding.get("source"),
-            )
-        )
-    return FindingIndex(entries=tuple(entries), by_ev=by_ev, by_loc=by_loc, by_pair=by_pair)
+        src, dst = finding.get("source_component"), finding.get("target_component")
+        if not isinstance(src, str) or not src or not isinstance(dst, str) or not dst:
+            continue
+        fact_ids = _str_list(finding.get("fact_ids"))
+        for fact_id in fact_ids:
+            by_fact.setdefault((src, dst, fact_id), []).append(idx)
+        if not fact_ids:
+            for evidence in _str_list(finding.get("evidence")):
+                by_evidence.setdefault((src, dst, evidence), []).append(idx)
+    return FindingIndex(tuple(findings), by_fact, by_evidence)
 
 
 def match_indexed_findings(site: Row, index: FindingIndex) -> list[Row]:
-    """Match an observed access site to indexed Eval findings in original order."""
-    ev_hits: set[int] = set()
-    if isinstance(raw_ev := site.get("evidence_ids"), list):
-        for eid in raw_ev:
-            ev_hits.update(index.by_ev.get(eid, ()))
-    if isinstance(raw_locs := site.get("locations"), list):
-        for loc in raw_locs:
-            if isinstance(loc, dict):
-                ev_hits.update(index.by_loc.get((loc.get("path"), loc.get("line")), ()))
-    pair = (site.get("source_component"), site.get("target_component"))
-    candidates = ev_hits | set(index.by_pair.get(pair, ()))
-    if not candidates:
+    """Match only findings that identify this access site."""
+    src, dst = site.get("source_component"), site.get("target_component")
+    if not isinstance(src, str) or not src or not isinstance(dst, str) or not dst:
         return []
-    src_mod = str(site.get("source_module") or "")
-    matched: list[Row] = []
-    for idx in sorted(candidates):
-        entry = index.entries[idx]
-        site_match = idx in ev_hits
-        if not site_match:
-            specific = ":" in entry.f_obs and _finding_binding_matches(site, entry.f_obs, False)
-            if not (specific or not entry.has_ev_or_locs):
-                continue
-        if entry.f_obs:
-            exact = site_match or not entry.has_ev_or_locs
-            if not _finding_binding_matches(site, entry.f_obs, exact):
-                continue
-        elif entry.source and src_mod and entry.source != src_mod:
-            continue
-        matched.append(entry.finding)
-    return matched
+    hits: set[int] = set()
+    fact_id = site.get("fact_id")
+    if isinstance(fact_id, str) and fact_id:
+        hits.update(index.by_fact.get((src, dst, fact_id), ()))
+    binding = site.get("binding")
+    if isinstance(binding, str) and binding:
+        for evidence in _str_list(site.get("evidence_ids")):
+            for idx in index.by_evidence.get((src, dst, evidence), ()):
+                if index.entries[idx].get("observed_binding") == binding:
+                    hits.add(idx)
+    return [index.entries[idx] for idx in sorted(hits)]
 
 
 def fit_review_answer(

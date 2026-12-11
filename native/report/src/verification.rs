@@ -308,6 +308,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         contract_declaration: row.contract_declaration().map(str::to_owned),
         cause: row.cause().to_owned(),
         evidence: row.evidence().to_vec(),
+        fact_ids: Some(row.fact_ids().to_vec()),
         locations: row
             .evidence()
             .iter()

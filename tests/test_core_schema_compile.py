@@ -393,6 +393,13 @@ def test_real_core_frame_and_contract_match_jsonschema_oracle(
     core_schema.check_frame(frame)
     frame_oracle.validate(frame)
 
+    from verification_literals import finding
+
+    legacy_frame = copy.deepcopy(frame)
+    legacy_frame["verification"]["findings"] = [finding("R", "a", "b")]
+    core_schema.check_frame(legacy_frame)
+    frame_oracle.validate(legacy_frame)
+
     for mutated, expected_fragment in (
         ({**frame, "unexpected_field": 1}, "unexpected_field"),
         ({k: v for k, v in frame.items() if k != "status"}, "status"),
@@ -477,3 +484,18 @@ def test_unique_fields_and_malformed_or_truncated_json_frames() -> None:
     for broken in (b"", b"{", b'{"schema": "archkeel-core-frame-2",', b'{"a": 1, "a": 2}'):
         with pytest.raises(core_json.CoreError):
             core_frame.read_frame(broken, 0)
+
+
+def test_legacy_finding_without_fact_ids_fits_frame_schema() -> None:
+    from verification_literals import finding
+
+    schema = core_schema._schema("archkeel-core-frame-2.schema.json")
+    legacy = finding("R", "a", "b")
+    definition = schema["$defs"]["Finding"]
+    assert core_schema._problem(legacy, definition, schema, "finding") is None
+    assert core_schema._problem(
+        legacy | {"fact_ids": ["IMP-1"]}, definition, schema, "finding"
+    ) is None
+    assert core_schema._problem(
+        legacy | {"fact_ids": [1]}, definition, schema, "finding"
+    ) is not None

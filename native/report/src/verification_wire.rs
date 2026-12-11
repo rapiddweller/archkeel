@@ -172,6 +172,8 @@ pub(super) struct Finding {
     pub(super) contract_declaration: Option<String>,
     pub(super) cause: String,
     pub(super) evidence: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) fact_ids: Option<Vec<String>>,
     pub(super) locations: Vec<Located>,
     pub(super) origin: Value,
     pub(super) guidance: Option<String>,

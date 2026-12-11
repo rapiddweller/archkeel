@@ -16863,6 +16863,15 @@
             "type": "string"
           }
         },
+        "fact_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "locations": {
           "type": "array",
           "items": {

@@ -445,6 +445,10 @@ impl ViolationDetail {
         );
     }
 
+    pub(crate) fn fact_ids(&self) -> &[String] {
+        &self.fact_ids
+    }
+
     pub(crate) fn cited_facts(&self) -> impl Iterator<Item = &str> {
         self.fact_ids
             .iter()

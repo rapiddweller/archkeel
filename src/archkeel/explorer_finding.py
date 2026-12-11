@@ -30,6 +30,7 @@ CANONICAL_FINDING_FIELDS: tuple[str, ...] = (
     "contract_declaration",
     "cause",
     "evidence",
+    "fact_ids",
     "locations",
     "origin",
     "guidance",
