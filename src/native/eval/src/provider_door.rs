@@ -10,7 +10,9 @@ use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{owner_of, Graph, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
-use crate::crossing::{published_names, published_path, publishes_nothing, Crossing, Publication};
+use crate::crossing::{
+    constant_binding, published_names, published_path, publishes_nothing, Crossing, Publication,
+};
 
 /// Crossings and their relation to the target component's published names.
 pub(crate) fn interface_crossings<'m>(
@@ -197,7 +199,7 @@ pub(crate) fn import_publication(
         return Ok(false);
     }
     if let Some(resolved) = import.written_binding() {
-        return python_written_entry(target, import, resolved, module_object);
+        return python_written_entry(model, target, import, resolved, module_object);
     }
     if import.under_type_checking()
         && (!import.symbols_known()
@@ -260,6 +262,7 @@ pub(crate) fn import_publication(
 }
 
 fn python_written_entry(
+    model: &Model,
     provider: &Component,
     import: &Import,
     resolved: bool,
@@ -284,11 +287,54 @@ fn python_written_entry(
     {
         return Ok(true);
     }
-    if name.is_some() && exposure.is_none() && published_path(provider, module, None, false, false)
+    if let Some(publication) =
+        name.and_then(|name| constant_reexport(model, provider, import, name))
     {
-        return Err(InterfaceGap::PublicationSurface);
+        return publication;
+    }
+    if name.is_some() && exposure.is_none() {
+        if import.route_withheld().0.is_some() {
+            return Err(InterfaceGap::PublicationRoute);
+        }
+        if published_path(provider, module, None, false, false) {
+            return Err(InterfaceGap::PublicationSurface);
+        }
     }
     Ok(false)
+}
+
+/// A written facade can carry the declared literal without publishing its module.
+fn constant_reexport(
+    model: &Model,
+    provider: &Component,
+    import: &Import,
+    name: &str,
+) -> Option<Result<bool, InterfaceGap>> {
+    let (chain, complete) = if import.route_complete() {
+        (import.reexport_chain(), true)
+    } else {
+        (import.route_withheld().1, false)
+    };
+    let entry = format!("{}.{name}", import.target_module());
+    let endpoint = chain.last().filter(|_| chain.first() == Some(&entry))?;
+    let (module, constant) = endpoint.rsplit_once('.')?;
+    if endpoint == &entry || model.component_by_id(owner_of(model, module)?)? != provider {
+        return None;
+    }
+    let port = format!("{module}:{constant}");
+    if !model.declared_constants().iter().any(|declared| {
+        declared.component == provider.label().as_text()
+            && declared.binding.as_deref() == Some(port.as_str())
+            && declared.lifecycle.is_none()
+    }) {
+        return None;
+    }
+
+    Some(match import.written_exposure() {
+        Some(false) => Ok(false),
+        Some(true) if complete => constant_binding(model, &port).ok_or(InterfaceGap::UnreadBinding),
+        _ => Err(InterfaceGap::PublicationRoute),
+    })
 }
 
 fn module_object_granted(rule: &InterfaceBoundary, import: &Import) -> bool {
