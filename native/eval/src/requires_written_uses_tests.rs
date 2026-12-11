@@ -1,0 +1,100 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use super::*;
+
+#[test]
+fn rust_written_doors_holds_unknown_when_grant_uses_cannot_identify_member() {
+    let mut root = node("sys");
+    root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+    let mut provider = node("provider");
+    provider["types"] = json!([{
+        "kind": "record",
+        "name": "Order",
+        "binding": "native.provider:Order",
+        "fields": [{"name": "total", "type": "integer"}]
+    }]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    }]);
+    let root_bytes = root.to_string().into_bytes();
+    let built = tree(&[
+        ("", root),
+        ("crates/provider", provider),
+        ("crates/consumer", consumer),
+    ])
+    .expect("tree");
+
+    let mut reply = base_reply(
+        Profile::Rust,
+        "crates",
+        &[
+            (
+                "FILE-p",
+                "crates/provider/src/lib.rs",
+                "native.provider",
+                "native",
+            ),
+            (
+                "FILE-c",
+                "crates/consumer/src/lib.rs",
+                "native.consumer",
+                "native",
+            ),
+        ],
+    );
+    reply
+        .facts
+        .evidence
+        .push(evidence_for("EVD-field", "crates/consumer/src/lib.rs"));
+    let sites = reply.facts.written_sites.as_mut().expect("written_sites");
+    sites.configurations[0].bindings = vec![Binding {
+        module: "native.provider".to_owned(),
+        name: "Order".to_owned(),
+        identity: "ID-Order".to_owned(),
+        exposed: true,
+    }];
+    sites.configurations[0].sites = vec![Site {
+        source: "native.consumer".to_owned(),
+        target_kind: None,
+        other_crate: false,
+        evidence: "EVD-field".to_owned(),
+        identity: None,
+        used: Use::Operation {
+            module: Some("native.provider".to_owned()),
+            facade: None,
+            name: "Order".to_owned(),
+            owner: Some("ID-Order".to_owned()),
+            callable: "HASH-field".to_owned(),
+            nominal: true,
+            implementation: None,
+        },
+    }];
+
+    let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+    let settings = Settings::new(
+        "native".to_owned(),
+        Profile::Rust.as_str().to_owned(),
+        Vec::new(),
+    )
+    .with_roots(vec!["crates".to_owned()])
+    .with_producer(Producer::Trusted)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::default(),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    let model = Model::of_directories(built.comparison(), graph, None)
+        .map_err(|r| r.1)
+        .expect("model");
+    let out = crate::evaluate(&model, None);
+    assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
+}
