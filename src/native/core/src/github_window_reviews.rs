@@ -14,16 +14,24 @@ use archkeel_eval::WindowReviews;
 use archkeel_facts::envelope::Dirty;
 use serde::Deserialize;
 
+#[path = "github_window_reviews_lineage.rs"]
+mod lineage;
+
+use lineage::{
+    review_scope, select_pull_request, unique_integrating_pr, CommitComparison,
+    ASSOCIATED_PR_PAGE_SIZE,
+};
+
 const QUERY: &str = "
 query($owner:String!,$repo:String!,$number:Int!) {
   repository(owner:$owner,name:$repo) {
     owner { __typename login }
     pullRequest(number:$number) {
-      headRefOid baseRefName merged reviewDecision author { login }
-      mergeCommit { oid parents(first:2) { totalCount nodes { oid } } }
+      headRefOid baseRefName merged mergedAt reviewDecision author { login }
+      mergeCommit { oid tree { oid } parents(first:2) { totalCount nodes { oid } } }
       reviews(last:100) {
         pageInfo { hasPreviousPage }
-        nodes { state body lastEditedAt commit { oid } author { __typename login } }
+        nodes { state body lastEditedAt submittedAt commit { oid tree { oid } } author { __typename login } }
       }
     }
   }
@@ -52,6 +60,7 @@ struct PullRequest {
     head_ref_oid: String,
     base_ref_name: String,
     merged: bool,
+    merged_at: Option<String>,
     merge_commit: Option<MergeCommit>,
     review_decision: Option<ReviewState>,
     author: Actor,
@@ -77,7 +86,8 @@ struct Review {
     state: ReviewState,
     body: String,
     last_edited_at: Option<String>,
-    commit: Option<Commit>,
+    submitted_at: Option<String>,
+    commit: Option<ReviewCommit>,
     author: Option<Actor>,
 }
 
@@ -99,8 +109,20 @@ struct Commit {
 }
 
 #[derive(Deserialize)]
+struct ReviewCommit {
+    oid: String,
+    tree: Option<Tree>,
+}
+
+#[derive(Deserialize)]
+struct Tree {
+    oid: String,
+}
+
+#[derive(Deserialize)]
 struct MergeCommit {
     oid: String,
+    tree: Option<Tree>,
     parents: CommitNodes,
 }
 
@@ -109,34 +131,6 @@ struct MergeCommit {
 struct CommitNodes {
     total_count: usize,
     nodes: Vec<Commit>,
-}
-
-#[derive(Deserialize)]
-struct CommitComparison {
-    status: ComparisonStatus,
-    base_commit: ComparedCommit,
-    merge_base_commit: ComparedCommit,
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum ComparisonStatus {
-    Ahead,
-    #[serde(other)]
-    Other,
-}
-
-#[derive(Deserialize)]
-struct ComparedCommit {
-    sha: String,
-}
-
-impl CommitComparison {
-    fn proves_descendant(&self, ancestor: &str) -> bool {
-        self.status == ComparisonStatus::Ahead
-            && self.base_commit.sha == ancestor
-            && self.merge_base_commit.sha == ancestor
-    }
 }
 
 #[derive(Deserialize)]
@@ -265,44 +259,6 @@ fn is_owner(
     }
 }
 
-fn reviewed_head<'a>(
-    pr: &'a PullRequest,
-    scanned: &str,
-    governance: Governance,
-    descends_from: impl FnOnce(&str, &str) -> bool,
-) -> Option<&'a str> {
-    if governance == Governance::Independent || !pr.merged {
-        return (pr.head_ref_oid == scanned).then_some(pr.head_ref_oid.as_str());
-    }
-
-    let merge = pr.merge_commit.as_ref()?;
-    let parents = merge.parents.nodes.as_slice();
-    if merge.parents.total_count != parents.len()
-        || !digest(&merge.oid, 40)
-        || parents
-            .iter()
-            .any(|parent| !digest(&parent.oid, 40) || parent.oid == merge.oid)
-    {
-        return None;
-    }
-    match parents {
-        [base]
-            if digest(&pr.head_ref_oid, 40)
-                && pr.head_ref_oid == scanned
-                && merge.oid != scanned
-                && base.oid != scanned =>
-        {
-            Some(pr.head_ref_oid.as_str())
-        }
-        // The second parent is fixed at integration. The PR's current head ref can move.
-        [base, reviewed] if base.oid != reviewed.oid => {
-            (reviewed.oid == scanned || merge.oid == scanned || descends_from(&merge.oid, scanned))
-                .then_some(reviewed.oid.as_str())
-        }
-        _ => None,
-    }
-}
-
 fn grants(
     pr: &PullRequest,
     scanned: &str,
@@ -315,7 +271,7 @@ fn grants(
     {
         return WindowReviews::new();
     }
-    let Some(head) = reviewed_head(pr, scanned, governance, descends_from) else {
+    let Some(scope) = review_scope(pr, scanned, governance, descends_from) else {
         return WindowReviews::new();
     };
     let mut latest = BTreeMap::new();
@@ -341,10 +297,7 @@ fn grants(
     for (actor, review) in latest {
         if review.state != required_state
             || (governance == Governance::Owner && review.last_edited_at.is_some())
-            || review
-                .commit
-                .as_ref()
-                .is_none_or(|commit| commit.oid != head)
+            || !scope.matches(review)
         {
             continue;
         }
@@ -380,14 +333,21 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
         Ok("owner") => Governance::Owner,
         _ => return None,
     };
-    let number: u32 = std::env::var("ARCHKEEL_GITHUB_PR").ok()?.parse().ok()?;
     let source = &scan.reply.reply().facts.source;
-    if number == 0 || source.dirty != Dirty::Known(false) || !digest(&source.git_head, 40) {
+    if source.dirty != Dirty::Known(false) || !digest(&source.git_head, 40) {
         return None;
     }
     let remote = scan.git_origin()?;
     let (owner, project) = github_repo(&remote)?;
     let repo = format!("{owner}/{project}");
+    let (number, discovered) =
+        select_pull_request(std::env::var("ARCHKEEL_GITHUB_PR"), governance, || {
+            let associated = gh(&[&format!(
+                "repos/{repo}/commits/{}/pulls?per_page={ASSOCIATED_PR_PAGE_SIZE}",
+                source.git_head
+            )])?;
+            unique_integrating_pr(associated, &repo, &source.git_head)
+        })?;
     let result: GitHub = gh(&[
         "graphql",
         "-f",
@@ -403,7 +363,14 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
         owner: repo_owner,
         pull_request: pr,
     } = result.data.repository;
-    if !repo_owner.login.eq_ignore_ascii_case(owner) {
+    if !repo_owner.login.eq_ignore_ascii_case(owner)
+        || (discovered
+            && (!pr.merged
+                || pr
+                    .merge_commit
+                    .as_ref()
+                    .is_none_or(|merge| merge.oid != source.git_head)))
+    {
         return None;
     }
     if governance == Governance::Owner {

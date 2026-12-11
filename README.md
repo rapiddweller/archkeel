@@ -79,8 +79,11 @@ checkout's GitHub `origin`. Include one line
   its digest from the next submitted review. Submit a new review to change a decision. For an
   organization, the verifier credential needs read access to membership (Members: read for a
   fine-grained token). After a GitHub-attested two-parent merge, ArchKeel uses its second parent
-  as the reviewed commit. Scan the merge commit or a descendant that GitHub can verify. After a squash or rebase, scan
-  the exact reviewed PR head. Supply the original PR number for each scan.
+  as the reviewed commit. A one-parent merge can use a review submitted before integration if
+  the reviewed commit and integrated commit have the same Git tree. Scan the integration
+  commit or a descendant that GitHub can verify. Direct checks of the exact reviewed PR head
+  also work. Owner mode can find the PR for its exact integration commit. For a descendant,
+  supply the original PR number.
 - **Independent.** This is the default. GitHub must report approval for a protected PR, and an
   eligible reviewer other than its author must approve the exact head.
 
