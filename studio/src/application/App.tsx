@@ -406,9 +406,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition}
-              viewport={workspace.getViewport(`explore:${response.parent}`)}
+              viewport={workspace.getViewport(`explore:${response.parent}:${facet}`)}
               viewportRestoreKey={viewportRestoreKey}
-              onViewportChange={vp => workspace.setViewport(`explore:${response.parent}`, vp)} /> : null}
+              onViewportChange={vp => workspace.setViewport(`explore:${response.parent}:${facet}`, vp)} /> : null}
         </section>
         <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <>

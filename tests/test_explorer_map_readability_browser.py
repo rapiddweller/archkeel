@@ -64,3 +64,44 @@ def test_a_large_system_map_keeps_card_text_readable_and_frames_apart(tmp_path: 
         # The scope is larger than the view at the readable zoom. The view starts at its top-left.
         assert not view["fitsWhole"], view
         assert view["startsInside"], view
+
+
+def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Top", "Low"], 3))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button') !== null")
+        page.evaluate(
+            "document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button')"
+            ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"
+        )
+        page.wait("document.querySelectorAll('.studio-whiteboard .ak-wb-name').length >= 6")
+        page.evaluate("document.querySelector('[data-facet=structure]').click()")
+        page.wait(
+            "document.querySelector('[data-facet=structure]')"
+            ".getAttribute('aria-pressed') === 'true'"
+        )
+        page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
+        zoom = (
+            "new DOMMatrix(getComputedStyle("
+            "document.querySelector('.react-flow__viewport')).transform).a"
+        )
+        initial = page.evaluate(zoom)
+        page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
+        page.wait(f"{zoom} > {initial} + 0.01")
+        structure = page.evaluate(zoom)
+        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        page.wait(
+            "document.querySelector('[data-facet=declared]')"
+            ".getAttribute('aria-pressed') === 'true'"
+        )
+        page.wait(f"Math.abs({zoom} - {structure}) > 0.01")
+        declared_initial = page.evaluate(zoom)
+        assert declared_initial >= 0.8
+        page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
+        page.wait(f"{zoom} > {declared_initial} + 0.01")
+        declared = page.evaluate(zoom)
+        page.evaluate("document.querySelector('[data-facet=structure]').click()")
+        page.wait(f"Math.abs({zoom} - {structure}) < 0.001")
+        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        page.wait(f"Math.abs({zoom} - {declared}) < 0.001")
