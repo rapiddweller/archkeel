@@ -69,11 +69,23 @@ Resolve an open window in one of two ways:
 A `window_patterns` entry covers one operation with a typed witness. The entry records its
 author and reviewer roles, the reviewer login, a rationale and a premise ID. In an owner-controlled
 checkout, set `ARCHKEEL_GITHUB_PR` to the PR number and sign in to the GitHub CLI. ArchKeel uses the
-checkout's GitHub `origin` and the exact clean PR head. The PR must satisfy a branch ruleset that
-requires an approving review. The eligible reviewer must approve that head and include one line
-`ArchKeel-Window: <entry_digest>` for each entry they approve. A bot, the PR author, a revoked review
-or an unverified reviewer cannot provide the decision. A scan without this review input keeps the
-window open. The approval never overrides a violation or missing evidence.
+checkout's GitHub `origin` and the exact clean PR head. Include one line
+`ArchKeel-Window: <entry_digest>` per decision in the submitted review.
+
+- **Owner-controlled.** Set `ARCHKEEL_GITHUB_GOVERNANCE=owner` in the trusted scan or MCP server
+  environment. The personal repository owner or an active organization owner submits a GitHub
+  review with **Comment**. The owner can be the PR author. Branch review protection is optional.
+  The latest submitted owner review is the decision for that owner. To withdraw a decision, omit
+  its digest from the next submitted review. Submit a new review to change a decision. For an
+  organization, the verifier credential needs read access to membership (Members: read for a
+  fine-grained token).
+- **Independent.** This is the default. GitHub must report approval for a protected PR, and an
+  eligible reviewer other than its author must approve the exact head.
+
+Contract edits through MCP are proposals. Review authorship comes from GitHub. Start the MCP
+server with the same environment as native validation and rescan after a review. Missing, stale,
+dismissed, or unauthorized reviews leave windows open. A verified approval never overrides a
+violation or missing evidence.
 Never hide a window to obtain PASS.
 
 ## Quick start

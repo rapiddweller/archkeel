@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Resolve authenticated protected PR reviews for exact window entries. Eval still decides whether
+//! Resolve authenticated GitHub PR decisions for exact window entries. Eval still decides whether
 //! each reviewed entry matches the observed operation.
 
 use std::collections::BTreeMap;
@@ -17,11 +17,12 @@ use serde::Deserialize;
 const QUERY: &str = "
 query($owner:String!,$repo:String!,$number:Int!) {
   repository(owner:$owner,name:$repo) {
+    owner { __typename login }
     pullRequest(number:$number) {
       headRefOid baseRefName reviewDecision author { login }
       reviews(last:100) {
         pageInfo { hasPreviousPage }
-        nodes { state body commit { oid } author { __typename login } }
+        nodes { state body lastEditedAt commit { oid } author { __typename login } }
       }
     }
   }
@@ -40,6 +41,7 @@ struct Data {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Repository {
+    owner: Actor,
     pull_request: PullRequest,
 }
 
@@ -67,9 +69,11 @@ struct PageInfo {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Review {
     state: ReviewState,
     body: String,
+    last_edited_at: Option<String>,
     commit: Option<Commit>,
     author: Option<Actor>,
 }
@@ -101,6 +105,7 @@ struct Actor {
 #[derive(Deserialize, PartialEq, Eq)]
 enum ActorKind {
     User,
+    Organization,
     #[serde(other)]
     Other,
 }
@@ -175,9 +180,56 @@ fn gh<T: serde::de::DeserializeOwned>(args: &[&str]) -> Option<T> {
         .flatten()
 }
 
-fn grants(pr: &PullRequest, head: &str, authorized: impl Fn(&str) -> bool) -> WindowReviews {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Governance {
+    Independent,
+    Owner,
+}
+
+#[derive(Deserialize)]
+struct Membership {
+    role: MembershipRole,
+    state: MembershipState,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum MembershipRole {
+    Admin,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum MembershipState {
+    Active,
+    #[serde(other)]
+    Other,
+}
+
+fn is_owner(
+    repo_owner: &Actor,
+    reviewer: &str,
+    membership: impl FnOnce() -> Option<Membership>,
+) -> bool {
+    match repo_owner.kind {
+        Some(ActorKind::User) => reviewer.eq_ignore_ascii_case(&repo_owner.login),
+        Some(ActorKind::Organization) => membership()
+            .is_some_and(|m| m.role == MembershipRole::Admin && m.state == MembershipState::Active),
+        _ => false,
+    }
+}
+
+fn grants(
+    pr: &PullRequest,
+    head: &str,
+    governance: Governance,
+    authorized: impl Fn(&str) -> bool,
+) -> WindowReviews {
     if pr.head_ref_oid != head
-        || pr.review_decision != Some(ReviewState::Approved)
+        || (governance == Governance::Independent
+            && pr.review_decision != Some(ReviewState::Approved))
         || pr.reviews.page_info.has_previous_page
     {
         return WindowReviews::new();
@@ -187,16 +239,24 @@ fn grants(pr: &PullRequest, head: &str, authorized: impl Fn(&str) -> bool) -> Wi
         if let Some(actor) = review.author.as_ref().filter(|actor| {
             actor.kind == Some(ActorKind::User)
                 && name(&actor.login)
-                && !actor.login.eq_ignore_ascii_case(&pr.author.login)
+                && (governance == Governance::Owner
+                    || !actor.login.eq_ignore_ascii_case(&pr.author.login))
         }) {
-            if !matches!(review.state, ReviewState::Commented | ReviewState::Pending) {
+            if review.state != ReviewState::Pending
+                && (governance == Governance::Owner || review.state != ReviewState::Commented)
+            {
                 latest.insert(actor.login.to_ascii_lowercase(), review);
             }
         }
     }
     let mut entries = WindowReviews::new();
+    let required_state = match governance {
+        Governance::Independent => ReviewState::Approved,
+        Governance::Owner => ReviewState::Commented,
+    };
     for (actor, review) in latest {
-        if review.state != ReviewState::Approved
+        if review.state != required_state
+            || (governance == Governance::Owner && review.last_edited_at.is_some())
             || review
                 .commit
                 .as_ref()
@@ -231,6 +291,11 @@ fn github_repo(remote: &str) -> Option<(&str, &str)> {
 }
 
 pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
+    let governance = match std::env::var("ARCHKEEL_GITHUB_GOVERNANCE").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("independent") => Governance::Independent,
+        Ok("owner") => Governance::Owner,
+        _ => return None,
+    };
     let number: u32 = std::env::var("ARCHKEEL_GITHUB_PR").ok()?.parse().ok()?;
     let source = &scan.reply.reply().facts.source;
     if number == 0 || source.dirty != Dirty::Known(false) || !digest(&source.git_head, 40) {
@@ -250,7 +315,20 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
         "-F",
         &format!("number={number}"),
     ])?;
-    let pr = result.data.repository.pull_request;
+    let Repository {
+        owner: repo_owner,
+        pull_request: pr,
+    } = result.data.repository;
+    if !repo_owner.login.eq_ignore_ascii_case(owner) {
+        return None;
+    }
+    if governance == Governance::Owner {
+        return Some(grants(&pr, &source.git_head, governance, |reviewer| {
+            is_owner(&repo_owner, reviewer, || {
+                gh(&[&format!("orgs/{owner}/memberships/{reviewer}")])
+            })
+        }));
+    }
     let base = pr
         .base_ref_name
         .bytes()
@@ -268,7 +346,7 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
     }) {
         return None;
     }
-    Some(grants(&pr, &source.git_head, |actor| {
+    Some(grants(&pr, &source.git_head, governance, |actor| {
         gh::<Permission>(&[&format!("repos/{repo}/collaborators/{actor}/permission")]).is_some_and(
             |p| {
                 matches!(
@@ -283,82 +361,5 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn only_a_canonical_github_origin_names_the_repository() {
-        assert_eq!(
-            github_repo("https://github.com/org/product.git"),
-            Some(("org", "product"))
-        );
-        assert_eq!(
-            github_repo("git@github.com:org/product"),
-            Some(("org", "product"))
-        );
-        for other in [
-            "https://github.com.example.com/org/product",
-            "https://github.com/org/product/other",
-            "https://github.com/org/../other",
-            "https://github.com/org/product#99",
-        ] {
-            assert_eq!(github_repo(other), None, "{other}");
-        }
-    }
-
-    #[test]
-    fn protected_reviews_bind_only_the_current_exact_entry() {
-        let head = "a".repeat(40);
-        let entry = "b".repeat(64);
-        let review = json!({
-            "state":"APPROVED", "body":format!("Reviewed.\nArchKeel-Window: {entry}"),
-            "commit":{"oid":head}, "author":{"__typename":"User","login":"reviewer"}
-        });
-        let mut pr = json!({
-            "headRefOid":head, "baseRefName":"main", "reviewDecision":"APPROVED",
-            "author":{"login":"writer"},
-            "reviews":{"pageInfo":{"hasPreviousPage":false},"nodes":[review]}
-        });
-        let read = |value: &serde_json::Value| {
-            serde_json::from_value::<PullRequest>(value.clone()).unwrap()
-        };
-        let authorize = |actor: &str| actor == "reviewer";
-        assert_eq!(
-            grants(&read(&pr), &head, authorize),
-            WindowReviews::from([(entry, ["reviewer".to_owned()].into())])
-        );
-        assert!(grants(&read(&pr), &"c".repeat(40), authorize).is_empty());
-        assert!(grants(&read(&pr), &head, |_| false).is_empty());
-        for (path, changed) in [
-            ("/author/login", json!("reviewer")),
-            ("/reviews/nodes/0/author/__typename", json!("Bot")),
-            ("/reviews/nodes/0/commit/oid", json!("c".repeat(40))),
-            ("/reviews/nodes/0/body", json!("Reviewed.")),
-            ("/reviews/nodes/0/state", json!("DISMISSED")),
-            ("/reviews/pageInfo/hasPreviousPage", json!(true)),
-            ("/reviewDecision", json!("REVIEW_REQUIRED")),
-        ] {
-            let mut altered = pr.clone();
-            *altered.pointer_mut(path).unwrap() = changed;
-            assert!(
-                grants(&read(&altered), &head, authorize).is_empty(),
-                "{path}"
-            );
-        }
-        let mut second = review.clone();
-        second["author"]["login"] = json!("reviewer-two");
-        let mut combined = pr.clone();
-        combined["reviews"]["nodes"]
-            .as_array_mut()
-            .unwrap()
-            .push(second);
-        let simultaneous = grants(&read(&combined), &head, |_| true);
-        assert!(simultaneous.values().any(|reviewers| reviewers.len() == 2));
-        let mut revoked = review;
-        revoked["state"] = json!("CHANGES_REQUESTED");
-        pr["reviews"]["nodes"].as_array_mut().unwrap().push(revoked);
-        assert!(grants(&read(&pr), &head, authorize).is_empty());
-    }
-}
+#[path = "github_window_reviews_tests.rs"]
+mod tests;
