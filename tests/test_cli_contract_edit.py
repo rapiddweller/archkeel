@@ -101,6 +101,27 @@ def test_a_valid_edit_changes_exactly_one_file_and_moves_the_revision(
     assert done["authorized"] is False, "an edit authorizes nothing"
 
 
+def test_writer_grants_one_published_constant(
+    repository: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    provider = repository / "eval/.archkeel.json"
+    node = json.loads(provider.read_text(encoding="utf-8"))
+    node["constants"] = [{"name": "LIMIT", "type": "integer", "binding": "archkeel_eval:LIMIT"}]
+    provider.write_text(json.dumps(node), encoding="utf-8")
+    grant = {
+        "component": "eval",
+        "rationale": "Read the limit.",
+        "through": [],
+        "constants": ["LIMIT"],
+    }
+    edit = {"op": "add_grant", "component": "app", "grant": grant}
+    code, answer = _edit(repository, capsys, _revision(repository, capsys), edit)
+    assert code == 0 and answer["outcome"] == "applied", answer
+    assert answer["files"] == [".archkeel.json"] and answer["authorized"] is False
+    root = json.loads((repository / ".archkeel.json").read_text(encoding="utf-8"))
+    assert root["requires"] == [grant]
+
+
 def test_a_refusal_means_that_nothing_was_written_and_stale_gives_the_current_revision(
     repository: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

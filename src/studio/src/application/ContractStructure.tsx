@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  describeOperation, mergeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument,
+  describeGrantPermissions, describeOperation, mergeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument,
   type WrittenOperation,
 } from "../model/contract-edit-model.js";
 import { typeKindExplanation } from "../model/studio-model.js";
@@ -112,13 +112,13 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
   const [through, setThrough] = useState<readonly string[]>([]);
   const offered = all.find(candidate => candidate.id === provider)?.provides
     ?.flatMap(face => face.operations.map(operation => `${face.id}.${operation.name}`)) ?? [];
-  const declared = (document.requires ?? []).some(need => need.component === provider);
-  const grant = { component: provider, rationale, through };
+  const declared = (document.requires ?? []).find(need => need.component === provider);
+  const grant = { ...declared, component: provider, rationale, through };
   return <>
     <h3>Dependencies</h3>
     <p className="ce-note">Declared dependencies only. An observed dependency is not authorized by this list.</p>
     <ul id="ce-requires">{(document.requires ?? []).map(need => <li key={need.component}>
-      {need.component} through {(need.through ?? []).join(", ") || "types only"}: {need.rationale ?? "no reason"}{" "}
+      {need.component} through {describeGrantPermissions(need)}: {need.rationale ?? "no reason"}{" "}
       <button type="button" onClick={() => { setProvider(need.component); setRationale(need.rationale ?? "");
         setThrough(need.through ?? []); }}>Edit {need.component}</button>{" "}
       <button type="button" onClick={() => stage({ op: "remove_grant", component, provider: need.component })}>
@@ -130,7 +130,7 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
         onChange={event => setThrough([...event.currentTarget.selectedOptions].map(option => option.value))}>
         {offered.map(operation => <option key={operation} value={operation}>{operation}</option>)}</select></label>
     <Field id="ce-grant-rationale" label="Reason" value={rationale} onChange={setRationale} />
-    <button type="button" id="ce-grant-add" disabled={declared} onClick={() => stage({ op: "add_grant", component, grant })}>
+    <button type="button" id="ce-grant-add" disabled={declared !== undefined} onClick={() => stage({ op: "add_grant", component, grant })}>
       Add dependency</button>{" "}
     <button type="button" id="ce-grant-set" disabled={!declared} onClick={() => stage({ op: "set_grant", component, grant })}>
       Change dependency</button>

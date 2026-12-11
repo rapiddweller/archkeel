@@ -9,6 +9,7 @@
 use archkeel_facts::data::ValueData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, SymbolCategory};
 use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
@@ -161,10 +162,16 @@ fn record(
     let qualname = format!("{}.{name}", module.name);
     let mut data = ValueData::declared(header(module, (name, &module.name), None), category);
     data.alias = alias;
-    let fact = match (category, binding) {
-        (Some(_), _) => SymbolFact::TypeAlias(data),
-        (None, true) => SymbolFact::Binding(data),
-        (None, false) => SymbolFact::StaticConstant(data),
+    let fact = match (category, binding, statement) {
+        (Some(_), _, _) => SymbolFact::TypeAlias(data),
+        (None, true, _) => SymbolFact::Binding(data),
+        (None, false, Stmt::AnnAssign(node)) => {
+            if let Ok(Some(annotation)) = scan.text(Some(&node.annotation)) {
+                data.annotation = Nullable::Value(annotation);
+            }
+            SymbolFact::StaticConstant(data)
+        }
+        (None, false, _) => SymbolFact::StaticConstant(data),
     };
     let crate::module::Location { line, column, .. } = module.location(statement);
     let id = stable_id(

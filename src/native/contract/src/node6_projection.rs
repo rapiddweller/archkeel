@@ -112,6 +112,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("Constant.name", Fate::Projected),
     ("Constant.type", Fate::Held("S8 constant type")),
     ("Grant.component", Fate::Projected),
+    ("Grant.constants", Fate::Projected),
     ("Grant.decided_by", Fate::Projected),
     ("Grant.lifecycle", LIFECYCLE),
     ("Grant.modules", Fate::Projected),

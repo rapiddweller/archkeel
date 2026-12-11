@@ -4,10 +4,10 @@
 
 //! The observed sites and contract relations used by direction and interface rules.
 
-use archkeel_contract::Component;
+use archkeel_contract::{Component, EntityKind};
 use archkeel_facts::door::UnresolvedCause;
 
-use archkeel_model::{in_scope, Import};
+use archkeel_model::{in_scope, Import, Model, SignatureRelation};
 
 /// One import between two components and its relation to a grant or public entry.
 #[derive(Clone, Copy, Debug)]
@@ -86,27 +86,70 @@ pub(crate) fn has_grants(source: &Component) -> bool {
 
 /// Whether a requirement covers a known import or a possible edge without a proven symbol.
 pub(crate) fn grant_covers(
+    model: &Model,
     source: &Component,
     target: &Component,
     mut assess: impl FnMut(&str) -> Option<bool>,
 ) -> Option<bool> {
-    let mut undecided = false;
-    for entry in source
+    let grants = source
         .requires()
         .iter()
         .flatten()
-        .filter(|entry| entry.component() == target.label())
-    {
-        // An entry with no effective selectors grants nothing; never treat empty as unrestricted.
-        for port in entry.effective_selectors() {
-            match assess(port) {
-                Some(true) => return Some(true),
-                Some(false) => {}
-                None => undecided = true,
-            }
+        .filter(|entry| entry.component() == target.label());
+    any_covered(grants.map(|grant| {
+        let through = grant
+            .through()
+            .iter()
+            .map(|port| match_kind(model, grant, port.as_text(), assess(port.as_text())));
+        let permission = any_covered(through);
+        if permission == Some(true) {
+            return permission;
+        }
+        any_covered(
+            std::iter::once(permission)
+                .chain(grant.type_bindings().iter().map(|port| assess(port))),
+        )
+    }))
+}
+
+pub(crate) fn any_covered(permissions: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut undecided = false;
+    for permission in permissions {
+        match permission {
+            Some(true) => return Some(true),
+            Some(false) => {}
+            None => undecided = true,
         }
     }
     (!undecided).then_some(false)
+}
+
+fn match_kind(
+    model: &Model,
+    grant: &archkeel_contract::Requirement,
+    port: &str,
+    path: Option<bool>,
+) -> Option<bool> {
+    if path != Some(true)
+        || !grant
+            .constant_bindings()
+            .iter()
+            .any(|binding| binding == port)
+    {
+        return path;
+    }
+    match model.related_declaration(Some(port)) {
+        SignatureRelation::Matched(entity) => match entity.kind {
+            EntityKind::Constant => Some(true),
+            EntityKind::Binding | EntityKind::Symbol => None,
+            _ => Some(false),
+        },
+        SignatureRelation::NoObserved {
+            complete_coverage: true,
+            ..
+        } => Some(false),
+        _ => None,
+    }
 }
 
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
@@ -127,15 +170,16 @@ pub(crate) fn port_matches(
 }
 
 pub(crate) fn permits_written(
+    model: &Model,
     caller: &Component,
     provider: &Component,
     module: &str,
     name: Option<&str>,
     prefix: bool,
     exposed: bool,
-) -> bool {
+) -> Option<bool> {
     if published_path(provider, module, name, false, exposed) {
-        return grant_covers(caller, provider, |port| {
+        return grant_covers(model, caller, provider, |port| {
             if prefix && name.is_none() && port.contains(':') {
                 return Some(port.split_once(':').is_some_and(|(at, _)| at == module));
             }
@@ -143,26 +187,28 @@ pub(crate) fn permits_written(
                 return Some(false);
             }
             port_matches(port, module, name, true)
-        }) == Some(true);
+        });
     }
     // At a prefix, the publication and the grant must name the same path.
-    prefix
-        && name.is_none()
-        && published_names(provider, module).any(|published| {
-            grant_covers(caller, provider, |port| {
+    if prefix && name.is_none() {
+        any_covered(published_names(provider, module).map(|published| {
+            grant_covers(model, caller, provider, |port| {
                 port_matches(port, module, Some(published), true)
-            }) == Some(true)
-        })
+            })
+        }))
+    } else {
+        Some(false)
+    }
 }
 
-pub(crate) fn selector_match(
-    through: &[archkeel_contract::Selector],
+pub(crate) fn selector_match<'a>(
+    through: impl IntoIterator<Item = &'a archkeel_contract::Selector>,
     granted_operations: &[String],
     type_bindings: &[String],
     mut assess: impl FnMut(&str) -> Option<bool>,
 ) -> Option<Option<String>> {
     if let Some((idx, sel)) = through
-        .iter()
+        .into_iter()
         .enumerate()
         .find(|(_, s)| assess(s.as_text()) == Some(true))
     {
@@ -180,6 +226,7 @@ pub(crate) fn selector_match(
 }
 
 pub(crate) fn find_req_match(
+    model: &Model,
     source: &Component,
     target: &Component,
     mut assess: impl FnMut(&str) -> Option<bool>,
@@ -190,12 +237,15 @@ pub(crate) fn find_req_match(
         .flatten()
         .filter(|entry| entry.component() == target.label())
         .find_map(|req| {
-            selector_match(
-                req.through(),
-                req.granted_operations(),
-                req.type_bindings(),
-                &mut assess,
-            )
+            selector_match(req.through(), req.granted_operations(), &[], |port| {
+                match_kind(model, req, port, assess(port))
+            })
+            .or_else(|| {
+                req.type_bindings()
+                    .iter()
+                    .find(|port| assess(port) == Some(true))
+                    .map(|port| Some(port.clone()))
+            })
             .map(|op| (op, !req.uses().is_empty()))
         })
 }
@@ -212,6 +262,8 @@ pub(crate) fn grant_declaration(source: &Component, target: &Component) -> Strin
 mod tests {
     use super::*;
     use archkeel_contract::testing::{node, tree};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_model::{Graph, Settings};
     use serde_json::json;
 
     #[test]
@@ -231,7 +283,27 @@ mod tests {
             ("app/provider", provider_node),
         ])
         .expect("tree");
-        let contract = built.comparison();
+        let reply = crate::evidence_scope_tests::base_reply(
+            Profile::Python,
+            "app",
+            &[(
+                "FILE-provider",
+                "app/provider/__init__.py",
+                "app.provider",
+                "app",
+            )],
+        );
+        let ingested = archkeel_store::ingest_typed(reply).expect("reply");
+        let settings = Settings::new(
+            "app".to_owned(),
+            Profile::Python.as_str().to_owned(),
+            Vec::new(),
+        )
+        .with_roots(vec!["app".to_owned()]);
+        let graph = Graph::derive_for(&ingested, settings, &Default::default(), Default::default())
+            .expect("graph");
+        let model = Model::of_directories(built.comparison(), graph, None).expect("model");
+        let contract = model.contract();
         let caller = contract
             .components()
             .iter()
@@ -243,14 +315,21 @@ mod tests {
             .find(|c| c.label().as_text() == "provider")
             .expect("provider");
         assert!(!has_grants(caller));
-        assert_eq!(grant_covers(caller, provider, |_| Some(true)), Some(false));
-        assert!(!permits_written(
-            caller,
-            provider,
-            "app.provider",
-            Some("fn_a"),
-            false,
-            true,
-        ));
+        assert_eq!(
+            grant_covers(&model, caller, provider, |_| Some(true)),
+            Some(false)
+        );
+        assert_eq!(
+            permits_written(
+                &model,
+                caller,
+                provider,
+                "app.provider",
+                Some("fn_a"),
+                false,
+                true,
+            ),
+            Some(false)
+        );
     }
 }

@@ -13,6 +13,7 @@ export interface ProjectedGrant {
   readonly sourceName: string;
   readonly targetName: string;
   readonly grantedOperations: readonly string[];
+  readonly grantedConstants?: readonly string[];
   readonly typeBindings: readonly string[];
   readonly rationale: string | null;
 }
@@ -26,7 +27,9 @@ export interface DesignDependency {
   through: readonly string[];
   /** Explicit granted operations when published separately from type bindings. */
   grantedOperations?: readonly string[];
-  /** Auto-granted provider type/constant bindings (never counted as operations). */
+  /** Names explicitly granted by the consumer's declaration. */
+  grantedConstants?: readonly string[];
+  /** Auto-granted provider type bindings. */
   typeBindings?: readonly string[];
   /** Underlying child grants when projected onto top-level System containers. */
   projectedFrom?: readonly ProjectedGrant[];

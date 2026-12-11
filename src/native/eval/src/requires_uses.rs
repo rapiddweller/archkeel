@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{
-    Component, DeclaredTypeKind, EntityKind, MemberUse, ResolutionKind, Selector,
+    Component, DeclaredTypeKind, EntityKind, MemberUse, Requirement, ResolutionKind, Selector,
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Cause, Model, Reason, SymbolEntity, Symbols};
@@ -145,7 +145,7 @@ fn check_symbol_edges(
             .flat_map(|list| list.iter())
             .find(|r| r.component() == target_comp.label());
         match check_member_permission(
-            req.map(|r| (r.uses().as_slice(), r.through().as_slice())),
+            req,
             member,
             owner_entity,
             target_comp.label().as_text(),
@@ -226,7 +226,7 @@ enum UseMatch {
 }
 
 fn check_member_permission(
-    uses_through: Option<(&[MemberUse], &[Selector])>,
+    requirement: Option<&Requirement>,
     member: &SymbolEntity,
     owner_entity: &SymbolEntity,
     target_label: &str,
@@ -235,10 +235,10 @@ fn check_member_permission(
 ) -> Permission {
     let member_short = short_name_of(&member.name);
     let owner_short = short_name_of(&owner_entity.name);
-    if let Some((uses, through)) = uses_through.filter(|(u, _)| !u.is_empty()) {
+    if let Some(requirement) = requirement.filter(|grant| !grant.uses().is_empty()) {
         let mut ambiguous = false;
         let mut matched: Option<&MemberUse> = None;
-        for u in uses {
+        for u in requirement.uses() {
             match member_use_matches(u, owner_entity, aliases) {
                 UseMatch::Matched => {
                     matched = Some(u);
@@ -249,7 +249,13 @@ fn check_member_permission(
             }
         }
         let through_match = if member.kind == EntityKind::Method {
-            method_in_through(through, member, member_short, owner_entity, aliases)
+            method_in_through(
+                requirement.operation_and_module_ports(),
+                member,
+                member_short,
+                owner_entity,
+                aliases,
+            )
         } else {
             Some(false)
         };
@@ -355,8 +361,8 @@ fn any_equivalent(
     (!ambiguous).then_some(false)
 }
 
-fn method_in_through(
-    through: &[Selector],
+fn method_in_through<'a>(
+    through: impl Iterator<Item = &'a Selector>,
     member: &SymbolEntity,
     member_short: &str,
     owner_entity: &SymbolEntity,

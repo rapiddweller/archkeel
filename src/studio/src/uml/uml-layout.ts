@@ -117,7 +117,7 @@ export function dependencyLabel(
   typeBindings: readonly string[] = [],
 ): string {
   if (through.length === 0) {
-    if (typeBindings.length > 0) return `types only (${typeBindings.length})`;
+    if (typeBindings.length > 0) return `${typeBindings.length} types`;
     return kind === "usage" ? "no operation list published" : "";
   }
   const opPart = through.length === 1

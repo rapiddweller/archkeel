@@ -24,13 +24,18 @@ pub enum Need {
     SignatureConformity,
     /// The contract has a `complete_requires` rule using `grant.uses` or `opaque` types.
     GrantUses,
+    /// The contract has a `complete_requires` rule using named constant grants.
+    GrantConstants,
 }
 
 impl Need {
     /// True when this need reads the symbol, call and reference facts.
     fn symbols(self) -> bool {
         match self {
-            Need::UmlTarget | Need::SignatureConformity | Need::GrantUses => true,
+            Need::UmlTarget
+            | Need::SignatureConformity
+            | Need::GrantUses
+            | Need::GrantConstants => true,
             Need::UnusedPublic | Need::InterfaceBoundary => false,
         }
     }

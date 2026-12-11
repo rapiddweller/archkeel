@@ -159,7 +159,7 @@ export interface Grant {
    */
   lifecycle?: "planned";
   /**
-   * REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` is a type-only grant.
+   * REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` grants no operation.
    */
   through: OperationRef[];
   /**
@@ -174,6 +174,12 @@ export interface Grant {
    * @minItems 1
    */
   uses?: [Use, ...Use[]];
+  /**
+   * Published constants of the provider, by their declared names.
+   *
+   * @minItems 1
+   */
+  constants?: [Name, ...Name[]];
 }
 /**
  * The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.

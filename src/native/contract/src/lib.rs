@@ -103,8 +103,8 @@ pub use graph_link::bare_reference;
 pub use model::{
     CompleteRequires, Component, ComponentLabel, CycleLevel, DecidedBy, ExternalDependencyScope,
     ForbiddenDependency, InterfaceBoundary, ItemId, LayerOrder, Lifecycle, NoComponentCycles,
-    Package, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation, SignatureConformity,
-    SourceRule, TargetKind,
+    Package, Requirement, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation,
+    SignatureConformity, SourceRule, TargetKind,
 };
 pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
 pub use model_uml::{

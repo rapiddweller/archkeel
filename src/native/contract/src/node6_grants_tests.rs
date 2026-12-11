@@ -421,3 +421,43 @@ fn f4_type_only_grant_without_uses_never_blanket_grants_structured_types() {
         reqs
     );
 }
+
+#[test]
+fn constant_grants_project_one_active_binding_without_widening() {
+    let mut provider = rich_provider();
+    provider["constants"] = json!([
+        {"name": "LIMIT", "type": "SecretType", "binding": "app.provider:LIMIT"},
+        {"name": "OTHER", "type": "integer", "binding": "app.provider:OTHER"},
+        {"name": "UNBOUND", "type": "integer"},
+        {"name": "FUTURE", "type": "integer", "binding": "app.provider:FUTURE", "lifecycle": "planned"}
+    ]);
+    let tree_with = |names: Value, provider: Value| {
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component": "provider", "rationale": "Read one limit.", "through": [], "constants": names
+        }]);
+        tree(&[
+            ("", node("root")),
+            ("other", foreign_component()),
+            ("provider", provider),
+            ("consumer", consumer),
+        ])
+    };
+    let built = tree_with(json!(["LIMIT"]), provider.clone()).expect("bound constant");
+    let grant = requirement_of(built.comparison(), "consumer", "provider");
+    let ports: Vec<_> = grant.through().iter().map(|port| port.as_text()).collect();
+    assert_eq!(ports, ["app.provider:LIMIT"]);
+    assert_eq!(grant.constant_bindings(), &["app.provider:LIMIT"]);
+    assert!(grant.operation_and_module_ports().next().is_none());
+    assert!(grant.granted_operations().is_empty());
+    assert!(grant.type_bindings().is_empty());
+    for name in ["MISSING", "UNBOUND", "FUTURE", "app.provider:LIMIT"] {
+        let error = tree_with(json!([name]), provider.clone()).expect_err(name);
+        assert!(error.to_string().contains(name), "{error}");
+    }
+    for invalid in [json!(["LIMIT", "LIMIT"]), json!([]), Value::Null] {
+        assert!(tree_with(invalid, provider.clone()).is_err());
+    }
+    provider["lifecycle"] = json!("planned");
+    assert!(tree_with(json!(["LIMIT"]), provider).is_err());
+}

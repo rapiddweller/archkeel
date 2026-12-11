@@ -161,7 +161,7 @@ impl UsesAudit {
         let sym = short_name_of(&target_entity.name);
         let direct = covers_port(model, target, target_mod, sym) == Ok(true);
         let matched = if direct {
-            crate::crossing::find_req_match(source, target, |port| {
+            crate::crossing::find_req_match(model, source, target, |port| {
                 port_matches(port, target_mod, Some(sym), true)
             })
         } else {
@@ -207,7 +207,7 @@ fn find_alias_req_match(
     aliases: &ReexportAliases,
     target_qualified: &str,
 ) -> Option<(Option<String>, bool)> {
-    crate::crossing::find_req_match(source, target, |port| {
+    crate::crossing::find_req_match(model, source, target, |port| {
         let (p_mod, p_sym) = port.split_once(':')?;
         if owner_of(model, p_mod).and_then(|c| model.component_by_id(c)) != Some(target)
             || covers_port(model, target, p_mod, p_sym) != Ok(true)
@@ -235,7 +235,7 @@ fn match_member_grant(
         .filter(|entry| entry.component() == target.label())
     {
         let Some(op) = crate::crossing::selector_match(
-            req.through(),
+            req.operation_and_module_ports(),
             req.granted_operations(),
             req.type_bindings(),
             |port| {
@@ -254,14 +254,19 @@ fn match_member_grant(
         ) else {
             continue;
         };
-        let alias_pub = req.effective_selectors().any(|port| {
-            let Some((p_mod, p_sym)) = port.split_once(':') else {
-                return false;
-            };
-            owner_of(model, p_mod).and_then(|c| model.component_by_id(c)) == Some(target)
-                && covers_port(model, target, p_mod, p_sym) == Ok(true)
-                && aliases.equivalent(&port.replacen(':', ".", 1), &owner_entity.name) == Some(true)
-        });
+        let alias_pub = req
+            .operation_and_module_ports()
+            .map(|port| port.as_text())
+            .chain(req.type_bindings().iter().map(String::as_str))
+            .any(|port| {
+                let Some((p_mod, p_sym)) = port.split_once(':') else {
+                    return false;
+                };
+                owner_of(model, p_mod).and_then(|c| model.component_by_id(c)) == Some(target)
+                    && covers_port(model, target, p_mod, p_sym) == Ok(true)
+                    && aliases.equivalent(&port.replacen(':', ".", 1), &owner_entity.name)
+                        == Some(true)
+            });
         let published_ok = owner_mod
             .is_some_and(|m| covers_port(model, target, m, owner_short) == Ok(true))
             || alias_pub;

@@ -67,8 +67,11 @@ record!(
         component: ComponentLabel,
         /// Why the item exists, as the contract states it.
         rationale: String,
-        /// The explicitly granted operation bindings and module ports that the import must pass through.
+        /// The explicitly granted operation, module and constant ports.
         through: Vec<Selector>,
+        /// The subset of `through` that requires evidence of a constant kind.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        constant_bindings: Vec<String>,
         /// The declared `interface.operation` names from `grant.through`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         granted_operations: Vec<String>,
@@ -88,8 +91,18 @@ record!(
 );
 
 impl Requirement {
+    /// Explicit operations and module ports that can also authorize member access.
+    pub fn operation_and_module_ports(&self) -> impl Iterator<Item = &Selector> {
+        self.through.iter().filter(|port| {
+            !self
+                .constant_bindings
+                .iter()
+                .any(|binding| binding == port.as_text())
+        })
+    }
+
     /// Every effective selector permitted by this grant: explicitly granted operation and module
-    /// selectors (`through`) together with narrowed provider type bindings (`type_bindings`).
+    /// selectors and constant bindings (`through`) together with narrowed provider type bindings.
     pub fn effective_selectors(&self) -> impl Iterator<Item = &str> + '_ {
         self.through
             .iter()

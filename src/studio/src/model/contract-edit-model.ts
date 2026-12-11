@@ -33,7 +33,8 @@ export type OperationInput = WrittenOperation;
 export type DataTypeInput =
   | { kind: "opaque"; name: string }
   | { kind: "record"; name: string; fields: readonly { name: string; type: string }[] };
-export interface GrantInput { component: string; rationale: string; through: readonly string[] }
+interface GrantPermissions { through?: readonly string[]; constants?: readonly string[] }
+export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
 
 // The answer of the Writer, as the command line and MCP show it.
 export interface EditAnswer {
@@ -62,7 +63,7 @@ export interface NodeDocument {
   layer?: string;
   lifecycle?: string;
   provides?: readonly { id: string; operations: readonly WrittenOperation[] }[];
-  requires?: readonly { component: string; rationale?: string; through?: readonly string[] }[];
+  requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
   types?: readonly { name: string; kind: string }[];
 }
 
@@ -86,6 +87,12 @@ export function operationInput(
   return kinds.length ? { ...signed, errors: kinds } : signed;
 }
 
+export function describeGrantPermissions(grant: GrantPermissions): string {
+  const operations = grant.through?.join(", ");
+  const constants = grant.constants?.join(", ");
+  return [operations, constants && `constants ${constants}`].filter(Boolean).join(" and ") || "no operations listed";
+}
+
 // One line for the Changes view. It restates the edit, it does not predict the Contract.
 export function describeEdit(edit: ContractEdit): string {
   switch (edit.op) {
@@ -95,8 +102,8 @@ export function describeEdit(edit: ContractEdit): string {
     case "add_interface": return `${edit.component}: add interface ${edit.id} with operation ${edit.operation.name}`;
     case "add_operation": return `${edit.component}: add operation ${edit.operation.name} to ${edit.interface}`;
     case "add_type": return `${edit.component}: add ${edit.data_type.kind} type ${edit.data_type.name}`;
-    case "add_grant": return `${edit.component}: require ${edit.grant.component} through ${edit.grant.through.join(", ") || "types only"}`;
-    case "set_grant": return `${edit.component}: change the dependency on ${edit.grant.component} to ${edit.grant.through.join(", ") || "types only"}`;
+    case "add_grant": return `${edit.component}: require ${edit.grant.component} through ${describeGrantPermissions(edit.grant)}`;
+    case "set_grant": return `${edit.component}: change the dependency on ${edit.grant.component} to ${describeGrantPermissions(edit.grant)}`;
     case "remove_grant": return `${edit.component}: remove the dependency on ${edit.provider}`;
     case "add_forbidden_responsibility": return `${edit.component}: forbid “${edit.text}”`;
     case "remove_forbidden_responsibility": return `${edit.component}: allow again “${edit.text}”`;

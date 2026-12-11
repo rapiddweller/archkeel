@@ -311,7 +311,7 @@ pub(crate) struct Grant {
     )]
     #[schemars(with = "Lifecycle")]
     pub(crate) lifecycle: Option<Lifecycle>,
-    /// REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` is a type-only grant.
+    /// REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` grants no operation.
     pub(crate) through: Seq<OperationRef, 0, true>,
     /// `required`: the consumer must use this provider by design. Absent: the grant only allows. Observed use is a fact, not an obligation.
     #[serde(
@@ -335,6 +335,14 @@ pub(crate) struct Grant {
     )]
     #[schemars(with = "Seq<Use, 1, false>")]
     pub(crate) uses: Option<Seq<Use, 1, false>>,
+    /// Published constants of the provider, by their declared names.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Seq<Name, 1, true>")]
+    pub(crate) constants: Option<Seq<Name, 1, true>>,
 }
 
 /// The measuring area. It is not ownership. `language` is any text: the collector checks its vocabulary (scan_scope.rs).
