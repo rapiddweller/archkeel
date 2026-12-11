@@ -241,7 +241,10 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
     };
     let result = serde_json::to_value(Verification::of(&run, &parts).unwrap()).unwrap();
     let findings = result["findings"].as_array().unwrap();
-    assert_eq!(findings[0]["fact_ids"], json!(["IMP-E1", "IMP-E2", "IMP-E3"]));
+    assert_eq!(
+        findings[0]["fact_ids"],
+        json!(["IMP-E1", "IMP-E2", "IMP-E3"])
+    );
     assert_eq!(findings[0]["source"], "a -> c -> b");
     assert_eq!(findings[0]["target"], "a");
     assert_eq!(findings[0]["members"], json!(["a", "b", "c"]));
