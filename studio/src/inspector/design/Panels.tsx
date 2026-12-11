@@ -216,7 +216,9 @@ export function InterfacePanel({ model, onSelect, operationEvidence }: SelectPro
       </ul>}
     </Section>
     <Section title="Consumers">
-      {model.consumers.length === 0 ? <Muted>No consumers published.</Muted> : <ul className="di-rows">
+      {model.incompleteNotice && <p className="di-muted" role="status">{model.incompleteNotice}</p>}
+      {model.consumers.length === 0 && !model.incompleteNotice && <Muted>No consumers published.</Muted>}
+      {model.consumers.length > 0 && <ul className="di-rows">
         {model.consumers.map(row => <li key={`${row.ref.id}:${row.basis}`} className="di-row">
           <ComponentButton component={row.ref} onSelect={onSelect} />
           <span className="di-chip di-basis">{row.basisLabel}</span>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interfaceItems, interfaceNotice, type DesignScope } from "../../studio/src/design-model/contracts.js";
 import { interfacesForScope, scopeFromPublished } from "../../studio/src/design-interface/design-scope.js";
+import { resolveSelection } from "../../studio/src/inspector/design/view-model.js";
 import { CORE, item } from "../design_inspector_scope.js";
 
 const idOnly = (contracts: DesignScope["contracts"]): DesignScope["contracts"] => new Map([...contracts].map(([key, view]) => {
@@ -56,4 +57,24 @@ test("v6 contract documents with valid provides produce a complete set", () => {
   assert.equal(set.state, "complete");
   assert.ok(interfaceItems(set).some(entry => entry.name === "evaluation"));
   assert.equal(interfaceNotice(set), null);
+});
+
+test("opening a valid interface keeps the refused consumer grant visible", () => {
+  const scope = loaded();
+  const contracts = new Map(scope.contracts);
+  contracts.set("component:core", { path: "core/.archkeel.json", node: {
+    id: "core", provides: [{ id: "evaluation", operations: [{ name: "evaluate", binding: "core:run" }] }],
+  } });
+  contracts.set("component:client", { path: "client/.archkeel.json", node: {
+    id: "client", requires: [{ component: "core", rationale: "Use the API.", through: ["evaluation.missing"] }],
+  } });
+  const interfaces = interfacesForScope({ ...scope, contracts });
+  const [api] = interfaceItems(interfaces);
+  assert.equal(interfaces.state, "partial");
+  const detail = resolveSelection({ ...scope, contracts, interfaces }, null, null, api.id);
+  assert.equal(detail.kind, "interface");
+  if (detail.kind !== "interface") return;
+  assert.equal(detail.model.operations[0].operation.name, "evaluate");
+  assert.deepEqual(detail.model.consumers, []);
+  assert.match(detail.model.incompleteNotice ?? "", /client.*evaluation.missing/);
 });

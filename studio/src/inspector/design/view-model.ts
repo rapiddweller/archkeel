@@ -82,6 +82,7 @@ export interface InterfaceModel {
   operations: readonly OperationLine[];
   dataTypes: readonly TypeRow[];
   consumers: readonly ConsumerRow[];
+  incompleteNotice: string | null;
   requiredProviders: readonly DependencyLink[];
   footnote: string | null;
 }
@@ -205,6 +206,8 @@ export function interfaceModel(scope: DesignScope, declared: DesignInterface): I
     })),
     dataTypes: declared.dataTypes.map(type => ({ type, referencedBy: operationNames(declared, type.referencedBy) })),
     consumers: consumerRows(scope, declared),
+    incompleteNotice: scope.interfaces.state === "partial" || scope.interfaces.state === "unknown"
+      ? interfaceNotice(scope.interfaces) : null,
     requiredProviders: declared.providerId === null ? [] : requiredProviders(scope, declared.providerId),
     footnote: footnoteOf(declared),
   };
