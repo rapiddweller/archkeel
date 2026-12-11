@@ -235,7 +235,7 @@ export function MapDiagram(props: PageProps) {
   const { lines, internal, stubs } = useMemo(() =>
     bundleRelations(entries, response, drawn, collapsed), [collapsed, drawn, entries, response]);
   const page = useMemo(() => ({ ...(layers ? layerPage(response, layers) : response), stubs }), [layers, response, stubs]);
-  const focusMode = props.neighborFocus ?? "all";
+  const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
   const [focusId, setFocusId] = useState<string | null>(props.selectedId);
   useEffect(() => {
     if (props.selectedId) setFocusId(props.selectedId);
@@ -249,7 +249,7 @@ export function MapDiagram(props: PageProps) {
   const layout = usePlacement(empty ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
-  const showFitGroup = (layers || lines.length > denseRelationLimit) && page.groups.length > 1;
+  const showFitGroup = page.groups.length > 1 && (facet === "structure" || layers || lines.length > denseRelationLimit);
   const facetLabel = facets.find(entry => entry.id === facet)?.label ?? facet;
   const underlyingSites = drawn.reduce((total, edge) => total + (edge.count ?? 1), 0);
   const unresolvedSites = response.edges.reduce((total, edge) => (
@@ -261,7 +261,6 @@ export function MapDiagram(props: PageProps) {
     ? emptyFacetInfo(facet, response, props.hasScan, unresolvedSites, notDrawn.publisher)
     : null;
   const zeroHint = drawn.length > 0 ? null
-    : facet === "structure" ? "containment and layout only (choose Declared, Imports, Calls or Interfaces for edges)"
     : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})`
     : "no local edges";
   const truncatedScope = !response.scope_complete || response.coverage?.truncated === true;
@@ -269,8 +268,8 @@ export function MapDiagram(props: PageProps) {
   const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   return <>
-    <div className="ak-wb-page-count">
-      <span>
+    {(facet !== "structure" || showFitGroup) && <div className="ak-wb-page-count">
+      {facet !== "structure" && <span>
         {facetLabel} facet ({response.parent === "system" ? "system scope" : "component scope"}): {zeroHint ?? <>
           {focusMode !== "all" ? `${lines.length.toLocaleString()} lines on the full page`
             : facet === "imports"
@@ -289,7 +288,7 @@ export function MapDiagram(props: PageProps) {
         {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}
         {unresolvedSites > 0 && ` · ${unresolvedSites.toLocaleString()} unresolved sites`}
         {truncatedScope && " · truncated"}
-      </span>
+      </span>}
       {emptyInfo?.actionTarget && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
         onClick={() => props.onOpen(emptyInfo.actionTarget!)}>{emptyInfo.actionLabel}</button>}
       {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
@@ -310,12 +309,12 @@ export function MapDiagram(props: PageProps) {
         <option value="" disabled>Fit group</option>
         {page.groups.map(group => <option key={group.id} value={group.id}>{itemName(group)}</option>)}
       </select>}
-    </div>
+    </div>}
     <div className="ak-wb-stage">
       {empty ? <p className="ak-wb-state">No items in this scope.</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
         : layout ? <Diagram key={focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
-          relations={focused.lines} internal={focused.internal} layers={layers} focusId={focusId}
+          relations={focused.lines} internal={focused.internal} layers={layers} focusId={focusId} neighborFocus={focusMode}
           vertical={vertical} onFitGroup={(fit) => setFitGroup(() => fit)} />
         : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
     </div>

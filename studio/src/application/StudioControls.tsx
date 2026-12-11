@@ -71,7 +71,7 @@ export function ExploreControls({ workspace, observedOnly }: { workspace: Worksp
         </button>;
       })}
     </div>
-    <div id="neighbor-focus" role="group" aria-label="Neighbor edge filter">
+    {workspace.facet !== "structure" && <div id="neighbor-focus" role="group" aria-label="Neighbor edge filter">
       {NEIGHBOR_FILTERS.map(filter => (
         <button type="button" key={filter.id} data-neighbor-focus={filter.id}
           aria-pressed={workspace.neighborFocus === filter.id}
@@ -80,6 +80,6 @@ export function ExploreControls({ workspace, observedOnly }: { workspace: Worksp
           {filter.label}
         </button>
       ))}
-    </div>
+    </div>}
   </>;
 }

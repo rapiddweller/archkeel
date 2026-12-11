@@ -78,10 +78,16 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
                 # Component -> module: the scope view of the component draws its modules.
                 page.evaluate((card % "component:core") + ".focus()")
                 page.press("Enter")
-                page.wait((card % "module:pkg.core.api") + " !== null")
+                module = """document.querySelector('li[data-id="module:pkg.core.api"]')"""
+                page.wait(module + " !== null")
+                page.evaluate(module + ".querySelector('.ak-inventory-item').focus()")
+                page.press(" ")
+                page.wait(
+                    "document.getElementById('selection-details').textContent.includes('api.py')"
+                )
                 # Module -> operation and data type: the scope view of the module draws both.
-                page.evaluate((card % "module:pkg.core.api") + ".focus()")
-                page.press("Enter")
+                page.evaluate(module + ".querySelector('.ak-inventory-open').focus()")
+                page.press(" ")
                 symbol = "document.querySelector('.ak-wb-card [aria-label$=\"%s\"]')"
                 page.wait((symbol % "function") + " !== null")
                 assert page.evaluate((symbol % "class") + " !== null"), "the data type is drawn"

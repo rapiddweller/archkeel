@@ -101,7 +101,7 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                 page.wait("typeof window.releasePage === 'function'")
                 assert page.evaluate(ready) == "loading"
                 assert page.evaluate(
-                    """!document.querySelector('.react-flow__node[data-id="module:a"]')"""
+                    """!document.querySelector('.studio-whiteboard [data-id="module:a"]')"""
                 )
                 page.evaluate("document.getElementById('mode-explore').click()")
                 page.wait(ready + " === 'complete'")
@@ -124,7 +124,7 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                     "document.querySelector('#architecture-notice button').click()"
                 )
                 page.wait(ready + " === 'complete'")
-                modules = """[...document.querySelectorAll('.react-flow__node[data-id^="module:"]')]
+                modules = """[...document.querySelectorAll('.ak-inventory [data-id^="module:"]')]
                     .map(node => node.dataset.id).sort()"""
                 page.wait(f"({modules}).length === 2")
                 assert page.evaluate(modules) == ["module:a", "module:b"]

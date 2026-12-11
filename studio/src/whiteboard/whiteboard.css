@@ -246,6 +246,13 @@
   color: var(--wb-text);
   font-size: 11px;
 }
+.ak-wb-card:has(> .ak-wb-expand) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.ak-wb-card:has(> .ak-wb-expand) .ak-wb-expand { margin: 0 6px 0 0; }
+.ak-wb-card:has(> .ak-wb-expand) .ak-wb-internal { grid-column: 1 / -1; }
 .ak-wb-expand:hover { border-color: var(--wb-focus); }
 .ak-wb .react-flow__edge-text { fill: var(--wb-text); }
 .ak-wb .react-flow__edge-textbg { fill: var(--wb-card); }

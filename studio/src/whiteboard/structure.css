@@ -1,0 +1,47 @@
+.ak-structure-details {
+  flex: none;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--wb-bar-border);
+  color: var(--wb-muted);
+}
+.ak-structure-details span { margin-inline-start: 1em; color: var(--wb-warn); }
+.ak-structure-details dl { display: grid; grid-template-columns: minmax(0, auto) max-content; gap: .3em 1em; width: fit-content; }
+.ak-structure-details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.ak-inventory {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(14px, 2.6vw, 36px);
+  scrollbar-gutter: stable;
+}
+.ak-inventory > header, .ak-inventory > section, .ak-inventory > p {
+  max-width: 62rem;
+  margin-inline: auto;
+}
+.ak-inventory h2 {
+  margin: 0 0 1.4rem;
+  font-size: clamp(20px, 2vw, 29px);
+  font-weight: 620;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.ak-inventory > section + section { margin-top: 1.3rem; }
+.ak-inventory h3 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+.ak-inventory h3 span { color: var(--wb-muted); font-weight: 400; margin-left: .3em; }
+.ak-inventory ul { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--wb-divider); }
+.ak-inventory li { display: flex; border-bottom: 1px solid var(--wb-bar-border); }
+.ak-inventory li:hover { background: var(--wb-card); }
+.ak-inventory li.is-selected { background: var(--wb-group-head); box-shadow: inset 3px 0 var(--wb-focus); }
+.ak-inventory li button { border: 0; background: transparent; padding: 7px 10px; min-height: 34px; }
+.ak-inventory-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+.ak-inventory-item svg { width: 18px; height: 18px; flex: none; color: var(--wb-muted); }
+.ak-inventory section[aria-label="Packages"] svg { color: var(--wb-warn); }
+.ak-inventory-name { overflow-wrap: anywhere; font-weight: 550; }
+.ak-inventory-item small { color: var(--wb-muted); overflow-wrap: anywhere; margin-left: auto; }
+.ak-inventory .ak-inventory-open { flex: none; color: var(--wb-focus); }
+.ak-inventory-open span { margin-left: 4px; }
+@media (max-width: 600px) {
+  .ak-inventory-item { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 9px; }
+  .ak-inventory-item small { grid-column: 2; margin-left: 0; }
+  .ak-inventory li button { min-height: 44px; }
+}

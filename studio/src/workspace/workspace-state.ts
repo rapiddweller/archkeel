@@ -113,8 +113,12 @@ export function finishScope(
   const published = response.scope_chain;
   const chain = published[0]?.id === system.id ? published : [system, ...published];
   const owner = chain.at(-1)?.id;
-  const publishedGroup = state.response?.groups.some(item => item.id === target.id) ||
-    state.scope.some(item => item.id === target.id);
+  const previous = state.response;
+  const publishedGroup = previous?.snapshot === response.snapshot && (
+    previous.groups.some(item => item.id === target.id) ||
+    previous.items.some(item => item.kind === "file_group" && item.id === target.id && item.parent === owner) ||
+    state.scope.some(item => item.id === target.id)
+  );
   // The map publishes the owner chain for a layout group, without the group itself.
   const scope = owner === target.id ? chain
     : publishedGroup && target.parent === owner ? [...chain, target] : null;

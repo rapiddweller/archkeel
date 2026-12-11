@@ -21,6 +21,19 @@ const reply = (snapshot: string): MapResponse => ({
   next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
 });
 
+test("a published file group opens under its owner only in the same snapshot", () => {
+  const owner = item("owner");
+  const group: StudioItem = { id: "group", name: "Files A–F", kind: "file_group", parent: owner.id };
+  const ready = finishScope(beginScope(initialScope(), owner), 1, {
+    ...reply("s1"), parent: owner.id, scope_chain: [owner], items: [group],
+  });
+  const open = beginScope(ready, group);
+  const page = { ...reply("s1"), parent: group.id, scope_chain: [owner] };
+  assert.deepEqual(finishScope(open, open.request, page).scope, [system, owner, group]);
+  assert.equal(finishScope(open, open.request, { ...page, snapshot: "s2" }).status, "error");
+  assert.equal(finishScope(open, open.request, { ...page, scope_chain: [item("other")] }).status, "error");
+});
+
 // One selection: an item, an edge, a bundle or a declared entity. A new choice replaces the old one completely.
 test("a new choice replaces the previous selection in every slot", () => {
   const first = choose(initialScope(), item("a"));

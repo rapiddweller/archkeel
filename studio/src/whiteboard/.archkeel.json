@@ -11,6 +11,7 @@
   "modules": [
     "studio.studio.src.whiteboard.DeclaredUml_x2e_tsx",
     "studio.studio.src.whiteboard.MapDiagram_x2e_tsx",
+    "studio.studio.src.whiteboard.StructureInventory_x2e_tsx",
     "studio.studio.src.whiteboard.card_x2d_details_x2e_ts",
     "studio.studio.src.whiteboard.edges_x2e_tsx",
     "studio.studio.src.whiteboard.index_x2e_tsx",

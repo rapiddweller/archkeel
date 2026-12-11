@@ -307,7 +307,8 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         if mode == "story":
                             assert geometry["controls"][1] == bottom, geometry
                         if mode == "map":
-                            assert 0 <= geometry["arrowKey"][0] < geometry["arrowKey"][2] <= width
+                            left, _, right, _ = geometry["scopeDetails"]
+                            assert 0 <= left < right <= width
                     assert "1,234,567" in details
             finally:
                 server.shutdown()
@@ -329,9 +330,6 @@ _MEASURE = """(() => {
   const canvas = onMap ? '.ak-wb' : '#canvas';
   const shell = main.parentElement.getBoundingClientRect();
   const viewport = node(view);
-  const legend = document.createRange();
-  if (onMap) legend.selectNodeContents(node('.ak-wb-legend'));
-  const {left, right} = legend.getBoundingClientRect();
   return {
     pageWidth: document.documentElement.scrollWidth,
     body: bounds(onMap ? '.studio-work-area' : '.body-grid'),
@@ -344,7 +342,7 @@ _MEASURE = """(() => {
     details: visible(onMap ? '#selection-details' : '#details'),
     tree: onMap ? visible('#architecture-tree') : null,
     controls: onMap ? null : visible('#story-controls'),
-    arrowKey: [left, 0, right],
+    scopeDetails: onMap ? bounds('.ak-structure-details summary') : null,
   };
 })()"""
 
