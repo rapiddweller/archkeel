@@ -87,6 +87,18 @@ export interface MapItem {
   language_unknown?: boolean;
   stub?: boolean;
   context?: MapItem[];
+  physical_lines?: MapMetric;
+  import_targets?: MapMetric;
+  declared_interfaces?: MapMetric;
+}
+/**
+ * This interface was referenced by `MapResponse`'s JSON-Schema
+ * via the `definition` "MapMetric".
+ */
+export interface MapMetric {
+  count: number;
+  level: "normal" | "warning" | "high" | "critical" | "unknown";
+  lower_bound: boolean;
 }
 /**
  * This interface was referenced by `MapResponse`'s JSON-Schema

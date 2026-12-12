@@ -292,3 +292,14 @@
   padding-inline: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font: 11px/16px ui-monospace, monospace;
 }
+
+.ak-measures {
+  display: flex;
+  gap: 10px;
+  padding: 3px 8px 0;
+  white-space: nowrap;
+  font: 550 11px/1.35 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.ak-wb-card[data-component-card] .ak-measures { padding: 0; }
+.ak-measures :is([data-level="warning"], [data-level="high"], [data-level="critical"]) { font-weight: 750; }

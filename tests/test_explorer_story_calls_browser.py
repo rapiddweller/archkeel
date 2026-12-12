@@ -18,6 +18,7 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
     tmp_path: Path, monkeypatch
 ) -> None:
     story = {
+        "snapshot": "db",
         "id": "calls",
         "title": "Call facts",
         "chapters": [],

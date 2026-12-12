@@ -5,12 +5,21 @@
 
 import json
 from collections.abc import Mapping
-from typing import NotRequired, TypedDict, TypeGuard
+from typing import Literal, NotRequired, TypedDict, TypeGuard
 
 
 class _PublicName(TypedDict):
     identity: str
     display_name: str
+
+
+_MetricLevel = Literal["normal", "warning", "high", "critical", "unknown"]
+
+
+class _Metric(TypedDict):
+    count: int
+    level: _MetricLevel
+    lower_bound: bool
 
 
 class _MapNode(TypedDict):
@@ -31,6 +40,9 @@ class _MapNode(TypedDict):
     source: NotRequired[str | None]
     owner: NotRequired[str]
     module_count: NotRequired[int | None]
+    physical_lines: NotRequired[_Metric]
+    import_targets: NotRequired[_Metric]
+    declared_interfaces: NotRequired[_Metric]
     collapsed: NotRequired[bool]
     open_target: NotRequired[str]
     has_children: NotRequired[bool]

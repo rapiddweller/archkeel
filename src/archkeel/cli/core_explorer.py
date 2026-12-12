@@ -62,6 +62,7 @@ def _publish(
             "edges": [],
             "explorer": document["explorer"],
             "locations": document["locations"],
+            "coverage": document.get("coverage"),
             "observed_only": True,
             "verdict": None,
         }
@@ -92,6 +93,9 @@ def _publish(
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])
     topology["locations"] = document.get("locations", {})
+    topology["file_sizes"] = document.get("file_sizes")
+    topology["coverage"] = document.get("coverage")
+    topology["contract_revision"] = document.get("contract_revision")
     if "system" in document:
         system_info = as_object(document["system"], "frame.system")
         rows = system_info.get("interfaces")

@@ -59,7 +59,9 @@ function InitialView({
       return;
     }
     const bounds = getNodesBounds(top);
-    const padding = focusId && Math.min(width / bounds.width, height / bounds.height) < 1 ? 0 : fitViewOptions.padding;
+    // Give up the outer margin before clipping a readable diagram.
+    const scale = Math.min(width / bounds.width, height / bounds.height);
+    const padding = scale < 1 ? "6px" : fitViewOptions.padding;
     const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, padding);
     if (fitted.zoom >= READABLE_ZOOM) {
       void setViewport(fitted).then(() => onViewportChange?.(getViewport()));

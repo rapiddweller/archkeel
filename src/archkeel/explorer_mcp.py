@@ -53,7 +53,11 @@ def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         limit: int = 50,
         focus: str = "",
     ) -> Row:
-        """Page the full hierarchy, boundary endpoints and relationships of one scope."""
+        """Page the hierarchy, endpoints and relations of one scope.
+
+        Map items can include physical_lines, import_targets and declared_interfaces.
+        A lower_bound is a minimum. An absent measurement is unknown. Levels are
+        review hints and never change a contract verdict."""
         path, map_pages, _ = active.current()
         return query(
             path,

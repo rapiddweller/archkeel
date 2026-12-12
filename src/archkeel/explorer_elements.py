@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from json import dumps
 
+from .explorer_map_nodes import _Metric, _MetricLevel
 from .explorer_records import (
     _calls,
     _endpoint,
@@ -22,6 +23,34 @@ from .explorer_symbols import _symbol_rows
 
 _AddElement = Callable[[str, str, str, str, Row], None]
 _Reference = Callable[[str, int], str]
+
+
+def _measure(
+    count: int, *, warning: int, critical: int, high: int | None = None, lower_bound: bool = False
+) -> _Metric:
+    """A display hint for the shared map. Only Eval decides compliance."""
+    level: _MetricLevel = "unknown" if lower_bound else "normal"
+    if count >= critical:
+        level = "critical"
+    elif high is not None and count >= high:
+        level = "high"
+    elif count >= warning:
+        level = "warning"
+    return {"count": count, "level": level, "lower_bound": lower_bound}
+
+
+def _line_counts(topology: Row) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    unavailable: set[str] = set()
+    for selection in _object(topology.get("file_sizes") or {}).values():
+        inventory = _object(selection)
+        unavailable.update(_strings(inventory, "unreadable"))
+        for path, count in _object(inventory["lines"]).items():
+            if type(count) is not int or count < 0 or counts.setdefault(path, count) != count:
+                unavailable.add(path)
+    for path in unavailable:
+        counts.pop(path, None)
+    return counts
 
 
 def _elements(topology: Row, element: _AddElement, reference: _Reference) -> None:
@@ -70,6 +99,11 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 language=langs[0] if len(langs) == 1 and not unknown else None,
             ),
         )
+    interfaces: dict[str, _Metric] = {}
+    for node in _object(topology.get("documents") or {}).values():
+        doc = _object(node)
+        count = sum(1 for _ in _records(doc.get("provides")))
+        interfaces[_text(doc, "id")] = _measure(count, warning=5, critical=10)
     for row in components:
         key = _text(row, "id")
         owners = component_parts.get(key, set())
@@ -88,6 +122,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             parent or "system",
             dict(
                 row,
+                **({"declared_interfaces": interfaces[key]} if key in interfaces else {}),
                 language=langs[0] if len(langs) == 1 and key not in unknown_languages else None,
                 languages=langs,
                 language_unknown=key in unknown_languages or not langs,
@@ -95,6 +130,14 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 part_candidates=sorted(owners),
             ),
         )
+    lines = _line_counts(topology)
+
+    def file_fields(path: str) -> Row:
+        fields: Row = {"source": reference(path, 1)}
+        if path in lines:
+            fields["physical_lines"] = _measure(lines[path], warning=301, high=501, critical=1001)
+        return fields
+
     module_keys: set[str] = set()
     for row in modules:
         owner = _endpoint("component", row["component"])
@@ -104,7 +147,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             _text(row, "name"),
             "module",
             owner or "system",
-            dict(row, component=owner, source=reference(_text(row, "path"), 1)),
+            dict(row, component=owner, **file_fields(_text(row, "path"))),
         )
         module_keys.add(key)
     for part in _records(topology.get("explorer")):
@@ -126,7 +169,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                     "system",
                     {
                         "path": file["path"],
-                        "source": reference(_text(file, "path"), 1),
+                        **file_fields(_text(file, "path")),
                         "language": part.get("language"),
                         "ownership": "unknown",
                         "part": scope,

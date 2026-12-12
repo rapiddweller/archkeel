@@ -27,6 +27,26 @@ on the loaded page, including files with no connections.
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
 
+### Review size and coupling
+
+Studio and the MCP `map` tool use the same snapshot counts. Each count has a
+`level` and a `lower_bound` flag. These are review hints. Only Eval decides the verdict.
+
+| Map field | Evidence | Warning | High | Critical |
+| --- | --- | ---: | ---: | ---: |
+| `physical_lines` | Physical lines, including comments and blanks, measured by a file size rule | 301 | 501 | 1,001 |
+| `import_targets` | Distinct resolved module targets per file, including built-ins and external modules | 15 | — | 30 |
+| `declared_interfaces` | Interfaces in the provider's `provides` list | 5 | — | 10 |
+
+Each threshold includes its first value. The arrow for an import uses the
+source file's count. A permitted dependency uses its provider's count.
+A proven violation takes priority. The width and label of a violation distinguish
+it from a critical review hint. A count with **≥** is a minimum. An incomplete
+count below the warning threshold stays unknown. Missing fields mean there
+is no measurement. A provider with zero interfaces has no badge.
+
+### Inspect a declared interface
+
 Choose **Interfaces** to open the same UML diagram as **Design → Interface**.
 Choose a provider in the current component or its direct children. If a
 provider declares several interfaces, select one above the diagram. A consumer

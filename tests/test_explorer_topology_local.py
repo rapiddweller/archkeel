@@ -327,9 +327,11 @@ def test_real_rust_compiler_site_survives_shared_relations(
                         )
                         > 5
                     )
+                    # The module may already show line 1. Check the exact citation we opened.
+                    page.evaluate(f"void (window.citation = {evidence_button}.closest('section'))")
                     page.evaluate(f"{evidence_button}.click()")
-                    page.wait("document.querySelector('.source .marked') !== null")
-                    marked = page.evaluate("document.querySelector('.source .marked').textContent")
+                    page.wait("window.citation.querySelector('.marked') !== null")
+                    marked = page.evaluate("window.citation.querySelector('.marked').textContent")
                     assert int(marked.partition(":")[0]) == beyond["line"]
                     assert "stock" in marked
             finally:

@@ -83,7 +83,7 @@ def test_a_late_evidence_reply_does_not_reach_the_next_selection(tmp_path: Path)
                 page.wait(READY)
                 tile = "document.querySelector('.react-flow__node[data-id=\"%s\"] button')"
                 page.wait((tile % "component:a") + " !== null")
-                page.evaluate((tile % "component:a") + ".click()")
+                page.select_map_card(tile % "component:a")
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent.includes('Outgoing')"
                 )
@@ -94,7 +94,7 @@ def test_a_late_evidence_reply_does_not_reach_the_next_selection(tmp_path: Path)
                 page.wait("document.querySelectorAll('.inspector-relation > summary').length > 0")
                 page.evaluate("document.querySelector('.inspector-relation > summary').click()")
                 page.wait("typeof window.releaseEvidence === 'function'")
-                page.evaluate((tile % "component:b") + ".click()")
+                page.select_map_card(tile % "component:b")
                 page.wait("document.querySelector('#selection-details h2')?.textContent === 'B'")
                 page.evaluate("window.holdEvidence = false; window.releaseEvidence()")
                 page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")

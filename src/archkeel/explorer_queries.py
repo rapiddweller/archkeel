@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_elements import _elements, _Reference, _symbols
+from .explorer_elements import _elements, _measure, _Reference, _symbols
 from .explorer_finding import _is_sha256_text
 from .explorer_hierarchy import _element_status
 from .explorer_map import (
@@ -156,6 +156,13 @@ def _relations(
         ("requires", "requires", "component", _records(topology.get("requires"))),
     )
     declarations: dict[str, int] = {}
+    targets: dict[str, set[str]] = {}
+    partial: set[str] = set()
+    complete = {
+        row.get("part")
+        for row in _records(topology.get("coverage"))
+        if isinstance(states := row.get("states"), dict) and states.get("source") == "complete"
+    }
     for section, kind, domain, rows in sections:
         for row in rows:
             relation_kind = kind
@@ -182,6 +189,18 @@ def _relations(
                     target = _module_endpoint(connection, target, part, row.get("target_file"))
                 else:
                     target = _endpoint(domain, target)
+            # Reuse the checked, part-qualified endpoints before any aggregation or paging.
+            if relation_kind == "import_site":
+                if not isinstance(source, str):
+                    complete.discard(part)
+                elif isinstance(target, str) and row.get("resolution") in {
+                    "local",
+                    "builtin",
+                    "external",
+                }:
+                    targets.setdefault(source, set()).add(target)
+                else:
+                    partial.add(source)
             identity = row.get("id") or json.dumps([source, target])
             if section == "requires":
                 content = json.dumps(row, sort_keys=True, separators=(",", ":")).encode()
@@ -240,6 +259,24 @@ def _relations(
             connection.execute(
                 "INSERT INTO relation VALUES (?,?,?,?,?)",
                 (key, source, target, relation_kind, json.dumps(body)),
+            )
+
+    for inventory in _records(topology.get("explorer")):
+        if inventory.get("imports") is None:
+            continue
+        scope = inventory.get("part")
+        for file in _records(inventory.get("files")):
+            key = _key("module", _text(file, "module"), scope)
+            hint = _measure(
+                len(targets.get(key, ())),
+                warning=15,
+                critical=30,
+                lower_bound=scope not in complete or key in partial,
+            )
+            connection.execute(
+                "UPDATE element SET body=json_set(body,'$.import_targets',json(?)) "
+                "WHERE id=? AND json_extract(body,'$.path')=?",
+                (json.dumps(hint), key, _text(file, "path")),
             )
 
 
