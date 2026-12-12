@@ -172,7 +172,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
     let mut holds = Vec::new();
     let selected = match rule {
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
-            source_has_modules(model, rule.source().as_text())
+            source_has_modules(model.graph(), rule.source().as_text())
         }
         Rule::RootLayout(rule) => {
             observed().any(|(_, module)| in_scope(module.name(), rule.root().as_text()))
@@ -217,7 +217,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         // AD-670: an item that another component may use without a proven import holds it back.
         Rule::UnusedPublic(rule) => {
             holds.extend(published::receipt(model, rule));
-            source_has_modules(model, rule.source().as_text())
+            source_has_modules(model.graph(), rule.source().as_text())
         }
         other @ (Rule::CompleteRequires(_)
         | Rule::FileSize(_)

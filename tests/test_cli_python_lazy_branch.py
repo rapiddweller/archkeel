@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import RULE, verdict
-from test_cli_python_outside_withheld import statuses
+from test_cli_native_python_imports import RULE, rows, verdict
+from v6_projects import PYTHON_DEFAULTS
 from v6_projects import project as v6_project
 from v6_tree import node
 
@@ -126,7 +126,7 @@ def check(release_core: Path, root: Path, files: dict[str, str]) -> dict[str, st
         ),
     }
     v6_project(root, "python", {**base, **files}, rules=rules, nodes=nodes)
-    return statuses(verdict(release_core, root))
+    return rows(verdict(release_core, root))
 
 
 def api(name: str, binding: str) -> list[dict[str, object]]:
@@ -140,9 +140,13 @@ def test_an_eager_export_is_a_door_and_a_lazy_export_keeps_the_hold(
     eager = check(release_core, tmp_path / "eager", {**files, "src/app/cli/__init__.py": EAGER})
     lazy = check(release_core, tmp_path / "lazy", files)
     assert eager == dict.fromkeys(
-        ("ASSIGN", "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS"
+        (*PYTHON_DEFAULTS, "ASSIGN", "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS"
     )
-    assert lazy == {**eager, "INTERFACE": "UNKNOWN"}
+    assert lazy == {
+        **eager,
+        "INTERFACE": "UNKNOWN",
+        "PYTHON-DEFAULT/app/string_literal_compare": "FAIL",
+    }
 
 
 @pytest.mark.parametrize("name", sorted(HELD))

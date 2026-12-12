@@ -1006,6 +1006,20 @@
       "binding": "native.archkeel_contract:ForbiddenConstruct",
       "methods": [
         {
+          "name": "origin_profile",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ForbiddenConstruct"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
           "name": "selector",
           "signature": {
             "parameters": [
@@ -1523,6 +1537,10 @@
             "parameters": [
               {
                 "name": "source",
+                "type": "text"
+              },
+              {
+                "name": "profile",
                 "type": "text"
               }
             ],

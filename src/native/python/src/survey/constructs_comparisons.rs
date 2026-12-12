@@ -65,16 +65,15 @@ impl Walk<'_> {
         let mut unread = false;
         for (op, pair) in node.ops.iter().zip(node.operands.windows(2)) {
             let membership = matches!(op, CmpOp::In | CmpOp::NotIn);
-            let identity = matches!(op, CmpOp::Is | CmpOp::IsNot)
-                && pair
-                    .iter()
-                    .any(|e| matches!(e, Expr::NoneLiteral(_) | Expr::BooleanLiteral(_)));
+            // A direct text operand wins even beside a number. Otherwise a scalar
+            // comparison such as amount > 0 has no literal text vocabulary.
+            let scalar = !membership && pair.iter().any(scalar_literal);
             let direct = pair.iter().any(text);
             if membership && (direct || literal_member(&pair[1])) {
                 found.get_or_insert(ConstructForm::Membership);
             } else if direct {
                 found.get_or_insert(ConstructForm::Compare);
-            } else if !identity && !pair.iter().all(known_non_binding) {
+            } else if !scalar && !pair.iter().all(known_non_binding) {
                 unread = true;
             }
         }

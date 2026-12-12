@@ -13,12 +13,11 @@ use archkeel_contract::{
     Component, Contract, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
 };
 
-use archkeel_model::{in_scope, Model};
+use archkeel_model::{in_scope, Graph};
 
 /// A rule source that names a declared package selects the component's modules.
-pub(crate) fn source_has_modules(model: &Model, source: &str) -> bool {
-    model
-        .graph()
+pub(crate) fn source_has_modules(graph: &Graph, source: &str) -> bool {
+    graph
         .module_rows()
         .any(|(_, module)| in_scope(module.name(), source))
 }

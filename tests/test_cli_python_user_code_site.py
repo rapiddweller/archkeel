@@ -28,6 +28,7 @@ from test_cli_python_trojan_horse_reach import (
     assert_doors_pass_with_open_windows,
     with_statement,
 )
+from v6_projects import PYTHON_DEFAULTS
 
 PREMISE = {
     "id": "P-USER",
@@ -212,6 +213,7 @@ def test_a_shared_or_default_namespace_refuses_the_record(
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "FAIL" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "FAIL"
+    expected.update(dict.fromkeys(PYTHON_DEFAULTS, "FAIL"))
     assert runtime_statuses(result) == expected, result
     (gap,) = [g for g in result["gaps"] if g["kind"] == "trojan_horse_reach.invalid"]
     assert "not applied" in gap["reason"] and "user_code_outside_product" in gap["reason"], gap
@@ -263,6 +265,7 @@ def test_a_premise_without_a_record_changes_nothing(release_core: Path, tmp_path
     expected = {rule["id"]: "PASS" if rule["id"] in ON_FILES else "FAIL" for rule in RULES}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "FAIL"
+    expected.update(dict.fromkeys(PYTHON_DEFAULTS, "FAIL"))
     assert runtime_statuses(result) == expected, result
     assert "assuming" not in result["frame"]
 

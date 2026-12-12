@@ -88,3 +88,45 @@ pub fn rule_components(rule: &Rule) -> Option<&[ComponentLabel]> {
         _ => None,
     }
 }
+
+impl Rule {
+    /// The five fixed construct checks for a namespace of a profile with construct defaults.
+    pub fn construct_defaults(source: &str, profile: &str) -> Vec<Self> {
+        use crate::fixed_runtime_load::PYTHON_POLICY;
+        use crate::model::Selector;
+        use crate::model::{DecidedBy, ItemId, SourceListsPresence};
+        use crate::model_constructs::ConstructKind;
+        let defaults = [
+            ConstructKind::Getattr,
+            ConstructKind::Hasattr,
+            ConstructKind::Setattr,
+            ConstructKind::Delattr,
+            ConstructKind::StringLiteralCompare,
+        ];
+        defaults
+            .into_iter()
+            .map(|kind| {
+                Rule::ForbiddenConstruct(ForbiddenConstruct {
+                    head: RuleHead {
+                        id: ItemId(format!("{PYTHON_POLICY}/{source}/{}", kind.word())),
+                        rationale: "Use typed values and direct attribute access.".to_owned(),
+                        provenance: Vec::new(),
+                        decided_by: DecidedBy::Architect,
+                    },
+                    source: Selector(source.to_owned()),
+                    origin_profile: Some(profile.to_owned()),
+                    constructs: vec![kind],
+                    allowed_sources: Vec::new(),
+                    exact_sources: Vec::new(),
+                    allowed_type_ignores: Vec::new(),
+                    selector: None,
+                    sources_presence: SourceListsPresence {
+                        allowed: false,
+                        exact: false,
+                    },
+                    type_ignores_present: false,
+                })
+            })
+            .collect()
+    }
+}

@@ -135,6 +135,7 @@ class _FrameProtocol(StrEnum):
 
 
 FRAME_PROTOCOL: Final = _FrameProtocol.FRAME
+_FORBIDDEN_CONSTRUCT: Final = "forbidden_construct"
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,7 +477,7 @@ def read_frame(
             frame,
             conditional,
             by_status[RuleStatus.PASS],
-            {rule for rule, row in rules.items() if row.kind == "forbidden_construct"},
+            {rule for rule, row in rules.items() if row.kind == _FORBIDDEN_CONSTRUCT},
         ),
         windows=windows,
         window_findings=findings,

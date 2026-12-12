@@ -11,7 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from test_cli_native_python_imports import RULE, verdict
+from test_cli_native_python_imports import RULE, rows, verdict
+from v6_projects import PYTHON_DEFAULTS
 from v6_projects import project as v6_project
 from v6_tree import node
 
@@ -43,14 +44,11 @@ def tree(root: Path, script: str | None) -> Path:
     return v6_project(root, "python", files, rules=rules, nodes=nodes)
 
 
-def statuses(result: dict[str, Any]) -> dict[str, str]:
-    return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
-
-
 def test_without_a_script_each_rule_passes(release_core: Path, tmp_path: Path) -> None:
-    found = statuses(verdict(release_core, tree(tmp_path, None)))
+    found = rows(verdict(release_core, tree(tmp_path, None)))
     assert found == dict.fromkeys(
-        (*EDGE_RULES, "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"), "PASS"
+        (*PYTHON_DEFAULTS, *EDGE_RULES, "INTERFACE", "FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"),
+        "PASS",
     )
 
 
@@ -60,7 +58,7 @@ def test_unread_outside_python_holds_the_window_inventory(
     root = tree(tmp_path, "pass\n")
     (root / "scripts/tool.py").write_bytes(b"# coding: latin-1\n# \xe9\n")
     result = verdict(release_core, root)
-    assert statuses(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
     assert not result["frame"]["windows"].get("WINDOWS-ACCEPTED")
     assert any(
         gap["kind"] == "collection_gap"
@@ -71,7 +69,8 @@ def test_unread_outside_python_holds_the_window_inventory(
 
 def test_outside_import_state_holds_edges_and_windows(release_core: Path, tmp_path: Path) -> None:
     result = verdict(release_core, tree(tmp_path, "import sys\nstate = sys.modules\n"))
-    assert statuses(result) == {
+    assert rows(result) == {
+        **dict.fromkeys(PYTHON_DEFAULTS, "UNKNOWN"),
         "ASSIGN": "PASS",
         "CYCLES": "UNKNOWN",
         "EXTERNAL": "UNKNOWN",

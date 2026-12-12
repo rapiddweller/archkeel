@@ -107,7 +107,9 @@ pub(crate) fn rule_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph>
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
             graph.evidence_under(rule.source().as_text())
         }
-        Rule::ForbiddenConstruct(rule) => graph.evidence_under(rule.source().as_text()),
+        Rule::ForbiddenConstruct(rule) => crate::construct_match::graph(model, rule)
+            .map(|part| part.evidence_under(rule.source().as_text()))
+            .unwrap_or_default(),
         Rule::UnusedPublic(rule) => graph.evidence_under(rule.source().as_text()),
         Rule::RootLayout(rule) => graph.evidence_under(rule.root().as_text()),
         Rule::SiblingIsolation(rule) => {

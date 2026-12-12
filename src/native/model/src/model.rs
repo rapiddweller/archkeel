@@ -140,8 +140,12 @@ impl Model {
             .evidence_all()
             .into_iter()
             .filter(|part| part.observed().analysis().construct_defaults)
-            .flat_map(Graph::construct_scopes)
-            .flat_map(Rule::construct_defaults)
+            .flat_map(|part| {
+                let profile = part.settings().profile_name();
+                part.construct_scopes()
+                    .into_iter()
+                    .flat_map(move |source| Rule::construct_defaults(source, profile))
+            })
             .collect();
         Model {
             defaults,

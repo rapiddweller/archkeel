@@ -17,7 +17,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import BASE, DEFAULTS, RULE, edit_json, project, rows, verdict
+from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, verdict
+from v6_projects import PYTHON_DEFAULTS
 
 REQUESTS = {**BASE, "src/app/client.py": "import requests\n"}
 YAML = {**BASE, "src/app/client.py": "import yaml\n"}
@@ -81,7 +82,7 @@ def test_an_external_package_that_no_import_names_is_not_pass(
 ) -> None:
     result = verdict(release_core, project(tmp_path, files, contract_rules=[external(dependency)]))
     assert rows(result) == {
-        **DEFAULTS,
+        **PYTHON_DEFAULTS,
         "R": word,
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
@@ -96,7 +97,7 @@ def test_an_external_package_that_an_allowed_source_imports_keeps_pass(
     rule = external("requests", allowed="app.client")
     result = verdict(release_core, project(tmp_path, REQUESTS, contract_rules=[rule]))
     assert rows(result) == {
-        **DEFAULTS,
+        **PYTHON_DEFAULTS,
         "R": "PASS",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
@@ -114,7 +115,7 @@ def test_a_target_symbol_that_no_import_names_is_not_pass(
     root = project(tmp_path, SYMBOL, contract_rules=[symbol(name)])
     result = verdict(release_core, root)
     assert rows(result) == {
-        **DEFAULTS,
+        **PYTHON_DEFAULTS,
         "R": word,
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
@@ -132,7 +133,7 @@ def test_a_target_symbol_that_the_source_imports_still_fails(
     root = project(tmp_path, files, contract_rules=[symbol("g")])
     result = verdict(release_core, root)
     assert rows(result) == {
-        **DEFAULTS,
+        **PYTHON_DEFAULTS,
         "R": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
@@ -150,7 +151,7 @@ def test_an_interface_boundary_without_a_public_entry_fails_on_a_crossing(
     edit_json(root, "src/app/service/.archkeel.json", lambda node: node.pop("modules"))
     result = verdict(release_core, root)
     assert rows(result) == {
-        **DEFAULTS,
+        **PYTHON_DEFAULTS,
         "R": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",

@@ -19,13 +19,14 @@ from typing import Any
 import pytest
 from corpus_support import commit_tree
 from python_syspath_plants import CONTROL, OUTSIDE_LINK, Plant, plants
-from test_cli_native_python_imports import DEFAULTS, RULE, project, rows, rules, verdict
+from test_cli_native_python_imports import RULE, project, rows, rules, verdict
+from v6_projects import PYTHON_DEFAULTS
 from v6_tree import node
 
 PLANTS = plants()
 DECIDED = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
 NAMES = [
-    *DEFAULTS,
+    *PYTHON_DEFAULTS,
     "FORBID",
     "ASSIGN",
     "CYCLES",
@@ -235,17 +236,17 @@ def test_comprehension_local_has_no_import_gap_but_site_module_does(
 @pytest.mark.parametrize(
     ("body", "comparison"),
     [
-        ("assert (lambda site: site.id)(value) == 17", "UNKNOWN"),
-        ("def f(site): return site.id\nassert f(value) == 17", "UNKNOWN"),
-        ("def f():\n for site in [value]: return site.id\nassert f() == 17", "UNKNOWN"),
-        ("def f():\n with manager as site: return site.id\nassert f() == 17", "UNKNOWN"),
+        ("assert (lambda site: site.id)(value) == 17", "PASS"),
+        ("def f(site): return site.id\nassert f(value) == 17", "PASS"),
+        ("def f():\n for site in [value]: return site.id\nassert f() == 17", "PASS"),
+        ("def f():\n with manager as site: return site.id\nassert f() == 17", "PASS"),
         (
             "def f():\n"
             " try: raise ValueError('x')\n"
             " except ValueError as site: return site.args[0]\nassert f() == 'x'",
             "FAIL",
         ),
-        ("def f():\n if (site := value): return site.id\nassert f() == 17", "UNKNOWN"),
+        ("def f():\n if (site := value): return site.id\nassert f() == 17", "PASS"),
         (
             "def f():\n"
             " match {'key': value}:\n"
@@ -254,25 +255,25 @@ def test_comprehension_local_has_no_import_gap_but_site_module_does(
         ),
         (
             "def f():\n match [value]:\n  case [*site]: return site[0].id\nassert f() == 17",
-            "UNKNOWN",
+            "PASS",
         ),
         (
             "def f():\n"
             " match {'key': value}:\n"
             "  case {**site}: return site['key'].id\nassert f() == 17",
-            "UNKNOWN",
+            "PASS",
         ),
         (
             "def f():\n"
             " site = value\n"
             " def g():\n  nonlocal site\n  return site.id\n return g()\nassert f() == 17",
-            "UNKNOWN",
+            "PASS",
         ),
         (
             "def f():\n"
             " site = value\n"
             " class C:\n  global site\n  get = lambda: site.id\n return C.get()\nassert f() == 17",
-            "UNKNOWN",
+            "PASS",
         ),
     ],
 )

@@ -72,17 +72,23 @@ fn a_valid_system_passes_and_every_part_is_named_in_the_frame() {
 #[test]
 fn each_rule_of_the_contract_runs_once_in_a_system_run() {
     let root = repo("system-once");
-    let before = archkeel_eval::testing::rule_execution_count();
+    let before = archkeel_eval::testing::rule_execution_counts();
     let frame = system(&root);
-    let declared = frame["self_test"]["contract"]["rules"]
-        .as_object()
-        .unwrap()
-        .len();
-    assert!(declared >= 2, "{}", summary(&frame));
-    assert_eq!(
-        archkeel_eval::testing::rule_execution_count() - before,
-        declared
-    );
+    let after = archkeel_eval::testing::rule_execution_counts();
+    let declared = frame["self_test"]["contract"]["rules"].as_object().unwrap();
+    assert!(declared.len() >= 2, "{}", summary(&frame));
+    let mut ids: Vec<_> = declared.keys().cloned().collect();
+    for source in ["a", "b"] {
+        for rule in archkeel_contract::Rule::construct_defaults(source, "python") {
+            ids.push(archkeel_contract::head_of(&rule).id().as_text().to_owned());
+        }
+    }
+    let total = after.values().sum::<usize>() - before.values().sum::<usize>();
+    assert_eq!(total, ids.len());
+    for id in ids {
+        let start = before.get(&id).copied().unwrap_or(0);
+        assert_eq!(after[&id] - start, 1, "{id}");
+    }
 }
 
 /// (c) A dependency across the parts that no `requires` grants: FAIL at the import site of the other part.

@@ -4,6 +4,8 @@
 
 //! The identities of the rules that every linked scan checks.
 
+pub(crate) const PYTHON_POLICY: &str = "PYTHON-DEFAULT";
+
 /// The core's fixed runtime load rule, independent of the contract's declared rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FixedRuntimeLoadRule {
@@ -25,16 +27,12 @@ impl FixedRuntimeLoadRule {
     }
 
     pub(crate) fn reserves(id: &str) -> bool {
-        [
-            Self::ID,
-            Self::WINDOWS_ID,
-            crate::model_constructs::PYTHON_POLICY,
-        ]
-        .iter()
-        .any(|prefix| {
-            id.strip_prefix(prefix)
-                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
-        })
+        [Self::ID, Self::WINDOWS_ID, PYTHON_POLICY]
+            .iter()
+            .any(|prefix| {
+                id.strip_prefix(prefix)
+                    .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+            })
     }
 
     const WINDOWS_ID: &str = "WINDOWS-ACCEPTED";

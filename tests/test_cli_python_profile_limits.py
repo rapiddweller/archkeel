@@ -319,6 +319,8 @@ def test_vars_call_is_proven_or_left_unknown(
         ("value = item is not 'done'\n", "FAIL"),
         ("value = item is State.READY\n", "UNKNOWN"),
         ("value = item is None\n", "PASS"),
+        ("value = amount > 0\n", "PASS"),
+        ("value = 0 == 'zero'\n", "FAIL"),
         ("value = item.attr is f'{z}'\n", "UNKNOWN"),
         ("value = item is f'ready'\n", "FAIL"),
         ("READY = 'ready'\nvalue = item is READY\n", "UNKNOWN"),

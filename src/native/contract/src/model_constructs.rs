@@ -132,6 +132,9 @@ record!(
         head: RuleHead,
         /// The selector of the modules that the rule judges.
         source: Selector,
+        /// The collecting profile for a generated check. Authored rules range over their full source.
+        #[serde(skip)]
+        origin_profile: Option<String>,
         /// The constructs that the rule names.
         constructs: Vec<ConstructKind>,
         /// The sources that the rule excepts by prefix.
@@ -152,44 +155,3 @@ record!(
         type_ignores_present: bool,
     }
 );
-
-pub(crate) const PYTHON_POLICY: &str = "PYTHON-DEFAULT";
-
-impl crate::Rule {
-    /// The five fixed construct checks for a namespace of a profile with construct defaults.
-    pub fn construct_defaults(source: &str) -> Vec<Self> {
-        use crate::model::{DecidedBy, ItemId, SourceListsPresence};
-        use crate::Rule;
-        let defaults = [
-            ConstructKind::Getattr,
-            ConstructKind::Hasattr,
-            ConstructKind::Setattr,
-            ConstructKind::Delattr,
-            ConstructKind::StringLiteralCompare,
-        ];
-        defaults
-            .into_iter()
-            .map(|kind| {
-                Rule::ForbiddenConstruct(ForbiddenConstruct {
-                    head: RuleHead {
-                        id: ItemId(format!("{PYTHON_POLICY}/{source}/{}", kind.word())),
-                        rationale: "Use typed values and direct attribute access.".to_owned(),
-                        provenance: Vec::new(),
-                        decided_by: DecidedBy::Architect,
-                    },
-                    source: Selector(source.to_owned()),
-                    constructs: vec![kind],
-                    allowed_sources: Vec::new(),
-                    exact_sources: Vec::new(),
-                    allowed_type_ignores: Vec::new(),
-                    selector: None,
-                    sources_presence: SourceListsPresence {
-                        allowed: false,
-                        exact: false,
-                    },
-                    type_ignores_present: false,
-                })
-            })
-            .collect()
-    }
-}
