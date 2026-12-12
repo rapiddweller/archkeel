@@ -19,7 +19,6 @@ use archkeel_facts::{ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
 use super::found::{Found, Source};
-use super::scope::type_names;
 use super::shape_names::{Hidden, Lazy, Names};
 use super::shape_text::render;
 use crate::module::Module;
@@ -110,15 +109,12 @@ impl Shaper<'_> {
     /// The shapes of the positions of `source`: one for each parameter in the order of the
     /// signature, and the return.
     pub(super) fn signature(&self, source: &Source<'_>) -> (Vec<TypeShape>, TypeShape) {
-        let mut names: HashSet<String> = source.class_names.clone().unwrap_or_default();
-        names.extend(type_names(source.node));
+        let names = source.annotation_hidden.clone();
         // A method annotation reads the namespace of its class when it is evaluated (PEP 649).
-        let lazy = (self.lazy)
-            .filter(|_| source.class_names.is_some())
-            .map(|writes| Lazy {
-                slots: source.slots.as_ref(),
-                writes,
-            });
+        let lazy = (self.lazy).filter(|_| source.is_method).map(|writes| Lazy {
+            slots: source.slots.as_ref(),
+            writes,
+        });
         let hidden = Hidden { names, lazy };
         let params = &source.node.parameters;
         let positional = params.posonlyargs.iter().chain(&params.args);

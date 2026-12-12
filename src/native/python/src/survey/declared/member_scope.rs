@@ -7,134 +7,46 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::nested::ResultBinding;
 use archkeel_facts::vocab::{Area, EvidenceClass, MethodKind};
-use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
+use archkeel_facts::Record;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextSize};
 
-use super::super::found::Found;
 use super::super::members::method_kind;
 use super::super::reader::Reader;
-use super::super::scope::never;
-use super::member_index::{direct_import, resolve_reexports, top_level, MemberIndex, Sym};
-use crate::module::Module;
+use super::super::scope::{never, Stored};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 
-/// The symbols of every module by qualified name, and the plain imports that bring one.
-pub(crate) struct Context {
-    pub symbols: HashMap<String, Sym>,
-    /// For each importing module: the name that a plain import binds to the qualified name.
-    pub(super) imports: HashMap<String, HashMap<String, (String, Option<FactId>)>>,
-    pub(super) members: MemberIndex,
-}
-
-impl Context {
-    /// The module-level symbols of `found` and the sole plain imports of `records`
-    /// (`sole` and `ambiguous` are the sets of the survey).
-    pub(crate) fn collect(
-        found: &[Found<'_>],
-        records: &[Record<ImportFact>],
-        (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
-        (targets, written): (&[Target], &HashSet<String>),
-    ) -> Self {
-        let mut symbols = HashMap::new();
-        for module in found {
-            for record in module.records.iter().filter(|record| top_level(record)) {
-                let name = record.data.fields().qualified_name.unwrap_or_default();
-                let (class, function, direct_function) = match &record.data {
-                    SymbolFact::Class(_) => (true, false, None),
-                    SymbolFact::Function(data) => (
-                        false,
-                        true,
-                        (data.source_binding_unique == Some(true)
-                            && !written.contains(data.module.as_str()))
-                        .then(|| record.id.clone()),
-                    ),
-                    _ => (false, false, None),
-                };
-                let sym = Sym {
-                    class,
-                    function,
-                    direct_function,
-                };
-                symbols.insert(name.to_owned(), sym);
-            }
-        }
-        let mut imports = HashMap::<String, HashMap<String, _>>::new();
-        let local: HashMap<_, _> = targets
-            .iter()
-            .filter_map(|target| match target {
-                Target::Local {
-                    import_id, module, ..
-                } => Some((import_id, module)),
-                _ => None,
-            })
-            .collect();
-        for record in records {
-            let data = record.data.data();
-            let id = record.id.as_str();
-            let (Some(symbol), Some(binding)) = (&data.symbol, &data.binding) else {
-                continue;
-            };
-            if !sole.contains(id)
-                || ambiguous.contains(id)
-                || data.under_type_checking
-                || written.contains(data.target_module.as_str())
-            {
-                continue;
-            }
-            imports
-                .entry(data.source_module.as_str().to_owned())
-                .or_default()
-                .insert(
-                    binding.clone(),
-                    (
-                        format!("{}.{symbol}", data.target_module.as_str()),
-                        direct_import(record, &local),
-                    ),
-                );
-        }
-        resolve_reexports(&mut imports);
-        let members = MemberIndex::collect(found, records, (sole, ambiguous), (targets, written));
-        Context {
-            symbols,
-            imports,
-            members,
-        }
-    }
-
-    /// Attach AST-level class field annotations (including generic containers like `tuple[Line, ...]`).
-    pub(crate) fn attach_class_fields(&mut self, modules: &[Module]) {
-        let known_classes: HashSet<String> = self
-            .symbols
-            .iter()
-            .filter(|&(_, sym)| sym.class)
-            .map(|(name, _)| name.clone())
-            .collect();
-        self.members.attach_class_fields(modules, &known_classes);
-    }
-
-    /// The qualified name and the symbol that `name` means in `module`, unless `hidden` has it.
-    pub(super) fn resolve(
-        &self,
-        name: &str,
-        module: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<(String, &Sym)> {
-        if hidden.contains(name) {
-            return None;
-        }
-        let own = format!("{module}.{name}");
-        if let Some(sym) = self.symbols.get(&own) {
-            return Some((own, sym));
-        }
-        let (target, _) = self.imports.get(module)?.get(name)?;
-        Some((target.clone(), self.symbols.get(target)?))
+/// The binding that `name = A()` stores.
+pub(super) fn result_binding(
+    reader: &mut Reader<'_, '_>,
+    source_id: &str,
+    item: &Stored<'_>,
+) -> ResultBinding {
+    let crate::module::Location { line, column, .. } = reader.module.location(item.statement);
+    let id = stable_id(
+        "BIND",
+        &[
+            Part::Text(source_id),
+            Part::Text(item.name),
+            Part::Number(line),
+            Part::Number(column),
+        ],
+    );
+    ResultBinding {
+        annotation: item.annotation.clone(),
+        inferred_type: None,
+        definition_contexts: Vec::new(),
+        evidence_ids: vec![EvidenceId::new(reader.evidence(item.statement))],
+        id: FactId::new(id),
+        initializer: item.initializer.clone(),
+        name: item.name.to_owned(),
+        target_kind: "name".to_owned(),
     }
 }
 
@@ -370,16 +282,15 @@ impl<'a> LocalBindings<'a> {
         is_method: bool,
         binders: &Binders,
     ) {
-        let all_params = node
+        // *args and **kwargs annotate the elements, not the tuple or mapping receiver.
+        let fixed_params = node
             .parameters
             .posonlyargs
             .iter()
             .chain(&node.parameters.args)
             .chain(&node.parameters.kwonlyargs)
-            .map(|item| &item.parameter)
-            .chain(node.parameters.vararg.as_deref())
-            .chain(node.parameters.kwarg.as_deref());
-        for param in all_params {
+            .map(|item| &item.parameter);
+        for param in fixed_params {
             if let Some(ann) = &param.annotation {
                 self.param_annotations.insert(param.name.as_str(), &**ann);
             }

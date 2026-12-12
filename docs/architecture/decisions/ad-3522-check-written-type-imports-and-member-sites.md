@@ -42,3 +42,18 @@ of a module-level access. It has no function definition ID. Keep bound but unres
 receivers open, including uses before assignment and after replacement. This inventory does
 not cover arbitrary expressions or unknown names without a module binding.
 The tests in declared_tests.rs and scan_method_tests.rs check both collection and enforcement.
+
+## Receiver identity before builtin spelling
+
+A sole import can bind a class to a builtin name. Resolve that binding before checking
+builtin visibility. An alias record on a facade describes the public name. Follow its
+proved import to the defining class for member access. Keep the written import as a
+separate obligation. Never authorize a member from the spelling of a builtin.
+
+Read the original annotation expression once for each indexed return or field. Use the
+same resolver for parameters and local annotations. An annotation on a variadic parameter
+describes its elements. It gives no receiver type for the tuple or mapping itself.
+A quoted type has no proven binding here. A local assignment can hide a module name.
+This is evidence about declarations. Runtime changes to mutable values remain outside
+the type proof. The re-export CLI tests check the allowed member, its forbidden sibling,
+shadowing, quoted types and variadic parameters.

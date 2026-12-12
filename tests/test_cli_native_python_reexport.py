@@ -21,7 +21,14 @@ import pytest
 from corpus_support import commit_tree
 from python_reexport_plants import CLIENT, Plant
 from python_setattr_plants import ALL as PLANTS
-from test_cli_native_python_imports import RULE, project, rows, session_project, verdict
+from test_cli_native_python_imports import (
+    RULE,
+    covered_bindings,
+    project,
+    rows,
+    session_project,
+    verdict,
+)
 
 FORBID = [
     {
@@ -338,3 +345,49 @@ def test_mutated_module_does_not_prove_a_receiver(
         if any(frame["locations"][ev]["line"] == 7 for ev in row["evidence"])
     ]
     assert site["verdict"] == expected, site
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("def use(s: str): return s.create_tables()", "PASS"),
+        ("def use(s: str): return s.internal_reset()", "FAIL"),
+        ("def get() -> str: ...\ndef use(): return get().internal_reset()", "FAIL"),
+        ("def use(s: 'str'): return s.internal_reset()", "UNKNOWN"),
+        (
+            "def use(other):\n    str = other\n    x: str = other\n    return x.create_tables()",
+            "UNKNOWN",
+        ),
+        (
+            "def use(other):\n    str = other\n    x: 'str' = other\n    return x.create_tables()",
+            "UNKNOWN",
+        ),
+        (
+            "class Box:\n    item: 'str'\nBox.item = other\n"
+            "def use(b: Box): return b.item.create_tables()",
+            "UNKNOWN",
+        ),
+        ("def use(*s: str): return s.create_tables()", "UNKNOWN"),
+        ("def use(**s: str): return s.internal_reset()", "UNKNOWN"),
+        ("str = other\ndef use(s: str): return s.create_tables()", "UNKNOWN"),
+    ],
+)
+def test_receiver_binding_precedes_builtin_spelling(
+    release_core: Path, tmp_path: Path, source: str, expected: str
+) -> None:
+    root = session_project(tmp_path, f"from app.io.api import Session as str\n{source}\n")
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    if expected == "PASS":
+        assert "app.io.session:Session.create_tables" in covered_bindings(result)
+    elif expected == "FAIL":
+        [violation] = result["frame"]["details"]["REQUIRES"]
+        assert violation["target"] == "app.io.session:uses:Session.internal_reset"
+        assert violation["evidence"]
+    else:
+        assert any(
+            row["verdict"] == "undecided"
+            and row["reason"] == "unresolved call target cannot verify grant.uses"
+            and row["evidence"]
+            for row in result["frame"]["verification"]["access_conformance"]["items"]
+        )

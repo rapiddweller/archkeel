@@ -68,11 +68,15 @@ pub(crate) fn records<'m>(
         bound,
         project,
         out: Vec::new(),
+        fields: Vec::new(),
         sources: Vec::new(),
     };
     let done = writer.run();
     let Writer {
-        mut out, sources, ..
+        mut out,
+        sources,
+        fields,
+        ..
     } = writer;
     if done.is_err() {
         return Found::default();
@@ -83,6 +87,7 @@ pub(crate) fn records<'m>(
         index: 0,
         records: out,
         sources,
+        fields,
     }
 }
 
@@ -93,6 +98,7 @@ struct Writer<'m, 'b> {
     project: &'b Project,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
+    fields: Vec<found::ClassFields<'m>>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -170,7 +176,8 @@ impl<'m> Writer<'m, '_> {
             node,
             qualname,
             id,
-            class_names: None,
+            is_method: false,
+            annotation_hidden: scope::type_names(node),
             slots: Some(HashSet::new()),
         });
         self.push(Def::Function(node), (holder, node.name.as_str()), fact)
@@ -266,6 +273,13 @@ impl<'m> Writer<'m, '_> {
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
         let attributes = members::attributes(&mut self.scan, node, &bound, class_kind)?;
+        if !attributes.annotations.is_empty() {
+            self.fields.push(found::ClassFields {
+                owner: qualname.clone(),
+                hidden: bound.names(),
+                annotations: attributes.annotations,
+            });
+        }
         let methods = self.methods(node, &bound, &qualname, &id)?;
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
@@ -397,7 +411,12 @@ impl<'m> Writer<'m, '_> {
                 node: function,
                 qualname: format!("{qualname}.{name}"),
                 id: own.clone(),
-                class_names: Some(bound.names()),
+                is_method: true,
+                annotation_hidden: bound
+                    .names()
+                    .into_iter()
+                    .chain(scope::type_names(function))
+                    .collect(),
                 slots: members::slots(&node.body),
             });
             found.push((record, own));
