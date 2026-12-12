@@ -24,6 +24,8 @@ fn order_entry(entry_evidence: &str, resolved: bool) -> Site {
 fn written_access(
     entry_evidence: &str,
     resolved: bool,
+    selected: Option<&str>,
+    extra: bool,
     (grant_type, member): (&str, &str),
 ) -> Vec<crate::Outcome> {
     let mut root = node("sys");
@@ -47,6 +49,12 @@ fn written_access(
         "through": [],
         "uses": [{"type": grant_type, "members": [member]}]
     }]);
+    if extra {
+        consumer["requires"][0]["uses"] = json!([
+            {"type":"Order", "members":["total"]},
+            {"type":"Cart", "members":["order"]}
+        ]);
+    }
     let root_bytes = root.to_string().into_bytes();
     let built = tree(&[
         ("", root),
@@ -55,7 +63,45 @@ fn written_access(
     ])
     .expect("tree");
 
-    let reply = order_reply(entry_evidence, resolved);
+    let mut reply = order_reply(entry_evidence, resolved);
+    let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
+    cfg.bindings.push(Binding {
+        identity: "ID-Order".into(),
+        module: "native.provider.Order".into(),
+        name: "total".into(),
+        exposed: true,
+    });
+    if let Use::Operation { member, .. } = &mut cfg.sites[0].used {
+        *member = selected.map(str::to_owned);
+    }
+    if extra {
+        cfg.bindings.push(Binding {
+            identity: "ID-Cart".into(),
+            module: "native.provider".into(),
+            name: "Cart".into(),
+            exposed: true,
+        });
+        let mut other = cfg.sites[0].clone();
+        other.evidence = "EVD-extra".into();
+        if let Use::Operation {
+            owner,
+            name,
+            callable,
+            member,
+            ..
+        } = &mut other.used
+        {
+            *member = None;
+            *owner = Some("ID-Cart".into());
+            *name = "Cart".into();
+            *callable = "HASH-other".into();
+        }
+        cfg.sites.push(other);
+        reply
+            .facts
+            .evidence
+            .push(evidence_for("EVD-extra", "crates/consumer/src/lib.rs"));
+    }
     let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
@@ -125,6 +171,7 @@ fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
             facade: None,
             name: "Order".to_owned(),
             owner: Some("ID-Order".to_owned()),
+            member: None,
             callable: "HASH-field".to_owned(),
             nominal: true,
             implementation: None,
@@ -146,7 +193,7 @@ fn rust_written_doors_only_hold_the_unproven_member_and_shared_evidence() {
         ("EVD-field", true, ("Order", "total"), Undecided),
         ("EVD-entry", false, ("Order", "total"), Undecided),
     ] {
-        let out = written_access(entry, resolved, grant_type);
+        let out = written_access(entry, resolved, None, false, grant_type);
         assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
         let decisions = out
             .iter()
@@ -168,4 +215,46 @@ fn rust_written_doors_only_hold_the_unproven_member_and_shared_evidence() {
             usize::from(expected == Covered)
         );
     }
+}
+
+#[test]
+fn denied_member_never_covers_the_access_or_invalidates_the_import() {
+    for extra in [false, true] {
+        let out = written_access(
+            "EVD-entry",
+            true,
+            Some("forbidden"),
+            extra,
+            ("Order", "total"),
+        );
+        assert_eq!(verdict(&out, "REQ").0, "FAIL");
+        let decisions = out
+            .iter()
+            .find(|r| r.rule() == "REQ")
+            .unwrap()
+            .access_decisions();
+        assert_eq!(decisions.len(), 1 + usize::from(extra), "{decisions:?}");
+        assert!(decisions
+            .iter()
+            .any(|d| d.evidence == ["EVD-entry"] && d.verdict == crate::AccessVerdict::Covered));
+        if extra {
+            assert!(decisions.iter().any(
+                |d| d.evidence == ["EVD-extra"] && d.verdict == crate::AccessVerdict::Undecided
+            ));
+        }
+    }
+}
+
+#[test]
+fn compiler_selected_member_is_covered() {
+    let out = written_access("EVD-entry", true, Some("total"), false, ("Order", "total"));
+    assert_eq!(verdict(&out, "REQ").0, "PASS");
+    let decisions = out
+        .iter()
+        .find(|r| r.rule() == "REQ")
+        .unwrap()
+        .access_decisions();
+    assert!(decisions
+        .iter()
+        .any(|d| d.evidence == ["EVD-field"] && d.verdict == crate::AccessVerdict::Covered));
 }

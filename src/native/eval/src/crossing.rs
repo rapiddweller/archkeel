@@ -15,6 +15,8 @@ use archkeel_model::{in_scope, owner_of, Import, InterfaceGap, Model, SignatureR
 pub(crate) enum Permission<'a> {
     Granted(&'a Component, &'a str, &'a Requirement),
     Checked(Option<bool>),
+    MissingMember,
+    DeniedMember(&'a Component, &'a str, &'a str),
 }
 
 impl<'a> Permission<'a> {
@@ -22,16 +24,18 @@ impl<'a> Permission<'a> {
         match self {
             Self::Granted(..) => Some(true),
             Self::Checked(verdict) => verdict,
+            Self::MissingMember => None,
+            Self::DeniedMember(..) => Some(false),
         }
     }
 
     pub(crate) fn first(items: impl IntoIterator<Item = Self>) -> Self {
         let mut result = Self::Checked(Some(false));
         for item in items {
-            match item {
-                Self::Granted(..) | Self::Checked(Some(true)) => return item,
-                Self::Checked(None) => result = item,
-                Self::Checked(Some(false)) => {}
+            match item.verdict() {
+                Some(true) => return item,
+                None => result = item,
+                Some(false) => {}
             }
         }
         result

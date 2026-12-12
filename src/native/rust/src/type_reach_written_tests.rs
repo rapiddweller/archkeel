@@ -215,17 +215,18 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
             &["/2", "/3", "/4", "/6/0", "/6/1"],
         ),
         (
-            json!([1, null, 2, 0, 5, 1, false, true, [3], [2, 4]]),
+            json!([1, null, 2, 0, 5, 1, false, true, [3], [2, 4], 0]),
             Use::Operation {
                 module: Some("provider".into()),
                 facade: Some("route".into()),
                 name: "written".into(),
                 owner: Some("owner".into()),
                 callable: "compiler-id".into(),
+                member: Some("written".into()),
                 nominal: true,
                 implementation: Some("impl".into()),
             },
-            &["/2", "/3", "/4", "/5", "/8/0", "/9/0", "/9/1"],
+            &["/2", "/3", "/4", "/5", "/8/0", "/9/0", "/9/1", "/10"],
         ),
         (
             json!([2, 0]),

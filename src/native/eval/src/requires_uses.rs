@@ -63,16 +63,7 @@ pub(super) fn check(
         if !profile_uses {
             continue;
         }
-        if let Some(doors) = doors {
-            crate::requires_written::check_uses(
-                rule_id,
-                model,
-                doors,
-                violations,
-                holds,
-                &mut audit.held_sites,
-            );
-        } else if !graph.observed().analysis().symbol_sites || symbols.is_none() {
+        if doors.is_none() && (!graph.observed().analysis().symbol_sites || symbols.is_none()) {
             let reason = "collector states no member-access evidence for grant.uses";
             holds.push(Cause::Receipt(reason).into());
             audit.hold_profile(model, graph, reason);

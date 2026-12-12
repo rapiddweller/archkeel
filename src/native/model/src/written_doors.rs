@@ -47,6 +47,8 @@ pub enum WrittenRoute<'m> {
         bindings: &'m [Binding],
         /// No named binding of the selected identity is present at the implementation module.
         through_impl: bool,
+        /// Member selected on this owner, independent of its exported names.
+        member: Option<&'m str>,
     },
     /// The compiler did not resolve the site.
     Unresolved(UnresolvedCause),
@@ -159,6 +161,8 @@ fn route<'m>(
             module,
             facade,
             owner: identity,
+            callable,
+            member,
             implementation,
             ..
         } => {
@@ -172,6 +176,13 @@ fn route<'m>(
                 Some(WrittenRoute::Operation {
                     facade: facade.as_deref(),
                     bindings: entries,
+                    member: member.as_deref().filter(|name| {
+                        !name.is_empty()
+                            && !callable.is_empty()
+                            && identity
+                                .as_ref()
+                                .is_some_and(|id| !id.is_empty() && id != callable)
+                    }),
                     through_impl: module == implementation
                         && !entries.is_empty()
                         && entries.iter().all(|binding| binding.module != at),

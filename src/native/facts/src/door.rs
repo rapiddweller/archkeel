@@ -96,6 +96,8 @@ pub enum Use {
         owner: Option<String>,
         /// Compiler definition hash of the selected item.
         callable: String,
+        /// Name of the selected item when the compiler proves it belongs to the owner.
+        member: Option<String>,
         /// A written path has not already checked the nominal owner.
         nominal: bool,
         /// Scan module that supplies the implementation.

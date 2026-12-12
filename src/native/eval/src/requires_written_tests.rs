@@ -12,7 +12,7 @@ use crate::decide::AccessVerdict;
 use crate::evidence_scope_tests::{base_reply, evidence_for, CONTRACT_PATH};
 use crate::rule_kind_tests::rule;
 
-fn eval_facade_written_op(restrict_type: bool) -> Vec<crate::Outcome> {
+fn eval_facade_written_op(restrict_type: bool, configs: Option<bool>) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut facade = node("facade");
@@ -35,7 +35,15 @@ fn eval_facade_written_op(restrict_type: bool) -> Vec<crate::Outcome> {
         "rationale": "A different operation cannot explain the facade call.",
         "through": ["other.unrelated"]
     }]);
+    if configs.is_some() {
+        facade["provides"][0]["operations"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name":"pong","binding":"native.facade:pong"}));
+        consumer["requires"][0]["through"] = json!(["api.ping", "api.pong"]);
+    }
     if restrict_type {
+        consumer["requires"][0]["modules"] = json!(["native.facade"]);
         facade["types"] = json!([{
             "kind": "record", "name": "Order", "binding": "native.facade:Order",
             "fields": [{"name": "total", "type": "integer"}]
@@ -52,7 +60,22 @@ fn eval_facade_written_op(restrict_type: bool) -> Vec<crate::Outcome> {
     ])
     .expect("tree");
 
-    let reply = facade_reply(item);
+    let mut reply = facade_reply(item);
+    if let Some(reverse) = configs {
+        let all = &mut reply.facts.written_sites.as_mut().unwrap().configurations;
+        let mut second = all[0].clone();
+        second.name = "cfg2".into();
+        if restrict_type {
+            select_member(&mut all[0].sites[0], "secret");
+            select_member(&mut second.sites[0], "cost");
+        } else {
+            second.bindings[0].name = "pong".into();
+        }
+        all.push(second);
+        if reverse {
+            all.reverse();
+        }
+    }
     let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
@@ -68,6 +91,16 @@ fn eval_facade_written_op(restrict_type: bool) -> Vec<crate::Outcome> {
         .map_err(|r| r.1)
         .expect("model");
     crate::evaluate(&model, None)
+}
+
+fn select_member(site: &mut Site, selected: &str) {
+    if let Use::Operation {
+        member, callable, ..
+    } = &mut site.used
+    {
+        *member = Some(selected.into());
+        *callable = format!("HASH-{selected}");
+    }
 }
 
 fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
@@ -117,6 +150,7 @@ fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
             facade: Some("native.facade".to_owned()),
             name: item.to_owned(),
             owner: Some(format!("ID-{item}")),
+            member: None,
             callable: "HASH-call".to_owned(),
             nominal: true,
             implementation: None,
@@ -127,7 +161,7 @@ fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
 
 #[test]
 fn facade_written_operation_emits_covered_access_decision_for_facade_grant() {
-    let outcomes = eval_facade_written_op(false);
+    let outcomes = eval_facade_written_op(false, None);
     let decisions = outcomes
         .iter()
         .find(|o| o.rule() == "REQ")
@@ -146,7 +180,7 @@ fn facade_written_operation_emits_covered_access_decision_for_facade_grant() {
 
 #[test]
 fn facade_type_grant_cannot_cover_an_unidentified_member() {
-    let outcomes = eval_facade_written_op(true);
+    let outcomes = eval_facade_written_op(true, None);
     let req = outcomes.iter().find(|o| o.rule() == "REQ").unwrap();
     assert_eq!(req.access_decisions().len(), 1);
     let decision = &req.access_decisions()[0];
@@ -156,4 +190,53 @@ fn facade_type_grant_cannot_cover_an_unidentified_member() {
         Some("written site does not identify accessed member for grant.uses")
     );
     assert_eq!(crate::tree_tests::verdict(&outcomes, "REQ").0, "UNKNOWN");
+}
+
+#[test]
+fn configuration_order_preserves_both_grants() {
+    let grants = |reverse| {
+        let out = eval_facade_written_op(false, Some(reverse));
+        let mut ports: Vec<_> = out
+            .iter()
+            .find(|r| r.rule() == "REQ")
+            .unwrap()
+            .access_decisions()
+            .iter()
+            .map(|d| {
+                assert_eq!(d.evidence, ["EVD-op"]);
+                assert_eq!(d.verdict, AccessVerdict::Covered);
+                assert_eq!(
+                    d.contract_declaration.as_deref(),
+                    Some("component:consumer#requires.facade")
+                );
+                d.granted_operation.clone().unwrap()
+            })
+            .collect();
+        ports.sort();
+        ports
+    };
+    let forward = grants(false);
+    assert_eq!(forward, grants(true));
+    assert_eq!(forward, ["api.ping", "api.pong"]);
+}
+
+#[test]
+fn a_module_port_cannot_hide_distinct_denied_members() {
+    let findings = |reverse| {
+        let out = eval_facade_written_op(true, Some(reverse));
+        let req = out.iter().find(|r| r.rule() == "REQ").unwrap();
+        assert!(
+            req.access_decisions().is_empty(),
+            "{:?}",
+            req.access_decisions()
+        );
+        req.violations()
+            .iter()
+            .map(|v| v.id().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let ids = findings(false);
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    assert_eq!(ids, findings(true));
 }

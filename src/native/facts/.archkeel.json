@@ -7444,6 +7444,12 @@
               "type": "text"
             },
             {
+              "name": "member",
+              "type": {
+                "optional": "text"
+              }
+            },
+            {
               "name": "nominal",
               "type": "bool"
             },

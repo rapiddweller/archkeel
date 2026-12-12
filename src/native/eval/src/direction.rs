@@ -221,17 +221,32 @@ pub(crate) fn requires(
         .iter()
         .filter(|crossing| crossing.permission.verdict() == Some(false))
         .map(|crossing| {
-            let target = crossing.target.label();
-            let has_grant = crate::requires::has_grant(crossing.source, crossing.target);
-            let (id, rule, cited) = Cited::of(id, crossing.import);
+            let (mut id, rule, cited) = Cited::of(id, crossing.import);
+            let (target, symbol) = match crossing.permission {
+                crate::crossing::Permission::DeniedMember(provider, ty, member) => {
+                    id = stable_id(
+                        "VIO",
+                        &[
+                            IdPart::Text(&rule),
+                            IdPart::Text(crossing.import.id()),
+                            IdPart::Text(provider.label().as_text()),
+                            IdPart::Text(ty),
+                            IdPart::Text(member),
+                        ],
+                    );
+                    (provider, Some(format!("uses:{ty}.{member}")))
+                }
+                _ => (crossing.target, crossing.import.symbol().map(str::to_owned)),
+            };
+            let has_grant = crate::requires::has_grant(crossing.source, target);
             Violation::Unrequired {
                 id,
                 rule,
                 cited,
                 source_component: crossing.source.label().as_text().to_owned(),
-                target_component: target.as_text().to_owned(),
+                target_component: target.label().as_text().to_owned(),
                 has_grant,
-                symbol: crossing.import.symbol().map(str::to_owned),
+                symbol,
             }
         })
         .collect();
@@ -267,7 +282,10 @@ fn crossing_decisions(
             let (verdict, decl, op, reason, uses_constrained) = match c.permission.verdict() {
                 Some(false) => return None,
                 None => {
-                    let msg = if c.written_cause.is_some() {
+                    let msg = if matches!(c.permission, crate::crossing::Permission::MissingMember)
+                    {
+                        crate::requires_written::MISSING_MEMBER
+                    } else if c.written_cause.is_some() {
                         "written site does not resolve cross-component port"
                     } else if c.import.selected_impl() {
                         "published implementation without a granted port"

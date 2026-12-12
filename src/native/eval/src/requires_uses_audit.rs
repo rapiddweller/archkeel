@@ -16,7 +16,7 @@ use crate::requires::requires_aliases::ReexportAliases;
 #[derive(Default)]
 pub(crate) struct UsesAudit {
     held_uses: HashMap<String, &'static str>,
-    pub(crate) held_sites: HashMap<String, &'static str>,
+    held_sites: HashMap<String, &'static str>,
     pub(crate) decisions: Vec<AccessDecision>,
 }
 
@@ -25,6 +25,12 @@ impl UsesAudit {
         self.held_uses
             .entry(comp.label().as_text().to_owned())
             .or_insert(reason);
+    }
+
+    pub(crate) fn hold_sites(&mut self, evidence: &[String], reason: &'static str) {
+        for id in evidence {
+            self.held_sites.entry(id.clone()).or_insert(reason);
+        }
     }
 
     pub(crate) fn hold_for(&self, decision: &AccessDecision) -> Option<&'static str> {
@@ -63,9 +69,7 @@ impl UsesAudit {
         if ev.is_empty() {
             self.hold_comp(source, reason);
         }
-        for id in ev {
-            self.held_sites.entry(id.clone()).or_insert(reason);
-        }
+        self.hold_sites(ev, reason);
         self.decisions.push(AccessDecision {
             rule: rule_id.to_owned(),
             verdict: AccessVerdict::Undecided,

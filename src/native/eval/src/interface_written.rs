@@ -77,6 +77,7 @@ fn interface_crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Cr
             facade,
             bindings,
             through_impl,
+            ..
         } => (
             Some(
                 !publishes_nothing(target)

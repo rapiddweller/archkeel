@@ -393,7 +393,8 @@ fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -> Option<Us
 }
 
 fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
-    let [_, module, name, owner, callable, external, nominal, facade, implementation] = fields
+    let [_, module, name, owner, callable, external, nominal, facade, implementation, member] =
+        fields
     else {
         return None;
     };
@@ -419,6 +420,7 @@ fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
         name: indexed_name(name, names)?,
         owner: read_optional(owner, names)?,
         callable: indexed_name(callable, names)?,
+        member: read_optional(member, names)?,
         nominal: nominal.as_bool()?,
         implementation: read_optional_pair(implementation, names)?.map(|(_, key)| key),
     })
@@ -449,6 +451,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             name,
             owner,
             callable,
+            member,
             implementation,
             nominal,
         } => Use::Operation {
@@ -460,6 +463,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             name: name.clone(),
             owner: owner.clone(),
             callable: callable.clone(),
+            member: member.clone(),
             nominal: *nominal,
             implementation: match implementation {
                 Some(key) => Some(lookup(key)?),

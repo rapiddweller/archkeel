@@ -339,6 +339,24 @@ impl<'tcx> Written<'_, 'tcx> {
             |owner| self.identity(owner).to_string(),
         );
         let callable_id = self.identity(callable);
+        let selected = match self.tcx.def_kind(callable) {
+            DefKind::Field => owner == Some(self.tcx.parent(callable)),
+            DefKind::AssocFn | DefKind::AssocConst { .. } | DefKind::AssocTy => {
+                owner.is_some_and(|id| {
+                    self.tcx.inherent_impl_of_assoc(callable).is_some()
+                        || self.tcx.trait_of_assoc(callable) == Some(id)
+                })
+            }
+            _ => false,
+        };
+        let member = if selected {
+            self.state
+                .names
+                .text(self.tcx.item_name(callable).as_str())
+                .to_string()
+        } else {
+            "null".to_owned()
+        };
         let facade = facade.map_or_else(
             || "null".to_owned(),
             |module| format!("[{}]", self.identity(module)),
@@ -357,7 +375,7 @@ impl<'tcx> Written<'_, 'tcx> {
             },
         );
         self.site(source, span, &format!(
-            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation}]",
+            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation},{member}]",
             nominal || inherent_module.is_some()
         ));
     }

@@ -3353,6 +3353,12 @@
               }
             },
             {
+              "name": "member",
+              "type": {
+                "optional": "text"
+              }
+            },
+            {
               "name": "through_impl",
               "type": "bool"
             }

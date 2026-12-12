@@ -102,6 +102,7 @@ fn a_written_operation_uses_its_compiler_owner() {
                     facade: Some("app.provider".to_owned()),
                     name: "Value".to_owned(),
                     owner: Some("type".to_owned()),
+                    member: None,
                     callable: "field".to_owned(),
                     nominal: true,
                     implementation: None,
