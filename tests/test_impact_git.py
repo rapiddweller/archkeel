@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli.impact_git import EmptyHunk, FileChange, ImpactGitError, prepare_impact
+from archkeel.cli.impact_scope import stage_local_lock
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -177,3 +178,23 @@ def test_insertion_retains_the_gap_on_the_old_side(repo: Path) -> None:
                 before_empty=(EmptyHunk(2, 3),),
             ),
         )
+
+
+def test_local_source_diff_pins_only_an_unchanged_cargo_workspace(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    (repo / ".gitignore").write_text("/Cargo.lock\n")
+    manifest = repo / "Cargo.toml"
+    manifest.write_text("[workspace]\n")
+    _commit(repo, "library")
+    (repo / "Cargo.lock").write_text("version = 3\n")
+    (repo / "src.rs").write_text("fn main() {}\n")
+    with prepare_impact(repo) as diff:
+        assert stage_local_lock(diff)
+        assert (diff.before_root / "Cargo.lock").read_text() == "version = 3\n"
+        assert [change.after_path for change in diff.changes] == ["src.rs"]
+    manifest.write_text('[workspace]\nmembers = ["other"]\n')
+    with prepare_impact(repo) as diff:
+        assert not stage_local_lock(diff)
+        assert not (diff.before_root / "Cargo.lock").exists()

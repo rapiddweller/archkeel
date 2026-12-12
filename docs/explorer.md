@@ -426,9 +426,27 @@ Use `code_source` with `start` and `limit` to read another range in the same fil
 For a comparison, check `code_source_available` first. Only the live side
 can supply excerpts. Temporary comparison sources expire after the scan.
 
-A step with `resolution="source_candidate"` gives a static Python binding
-and its source sites. This includes unique literal star exports and a method
-call immediately after a constructor. Check `source_only_paths` in the gaps.
+TypeScript code queries require Node, a valid tsconfig and the TypeScript compiler.
+Set `ARCHKEEL_ALLOW_TYPESCRIPT=1` only for a trusted compiler. Install TypeScript
+in the project or set `ARCHKEEL_TYPESCRIPT_COMPILER` to the absolute path of
+`typescript/lib/typescript.js`. Use the explicit path for a shared system toolchain.
+Both Git revisions use the active compiler. The code index reads project inputs
+visible to Git and the compiler standard library. Ignored dependencies can leave
+unresolved calls. Test sources are included even when tsconfig excludes them.
+The architecture scan has a [separate declaration option](reference.md).
+
+For Rust call targets, install the pinned driver components with `make type-reach-setup`.
+Set `ARCHKEEL_ALLOW_BUILD=1` only for a trusted workspace. The index uses
+the host Cargo check with test targets. Calls without a checked receipt stay
+unresolved. For a local source change with an unchanged manifest, the comparison
+can use the same ignored root Cargo.lock on both sides. The result then includes
+`cargo_lock="working_tree_for_both_sides"`.
+
+A step with `resolution="source_candidate"` gives static source evidence.
+For TypeScript, `compiler_signature` identifies the selected declaration.
+Dynamic dispatch can select a different implementation. Python candidates
+include literal star exports and calls immediately after construction.
+Check `source_only_paths` in the gaps.
 The traversal prefers a resolved path when shortest paths have equal length.
 A producer can identify a name without proving its endpoint. In that case
 `relations` retains the producer status and reports an unresolved relation.

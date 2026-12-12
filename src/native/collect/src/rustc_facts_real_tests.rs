@@ -39,6 +39,9 @@ mod shared_target_tests;
 #[cfg(unix)]
 mod enum_alias_tests;
 
+#[path = "rustc_facts_navigation_tests.rs"]
+mod navigation_tests;
+
 /// The real runs use one test at a time to limit disk and CPU use.
 static REAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

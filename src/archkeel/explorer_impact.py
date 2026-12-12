@@ -9,14 +9,15 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .cli.core_binding import ProjectRoot
-from .cli.core_explorer_identity import CONNECTORS, current_identity
+from .cli.core_explorer_identity import CONNECTORS, current_identity, typescript_allowed
 from .cli.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from .cli.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
-from .cli.impact_scope import prepare_code_index
+from .cli.impact_scope import prepare_code_index, stage_local_lock
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from .explorer_call_paths import ChangedLines, continued_definitions, paths
 from .explorer_records import _object, _records
@@ -138,6 +139,8 @@ class _CodeAnalysis:
         mode: str,
         revision: str,
     ) -> Path:
+        if typescript_allowed():
+            project = replace(project, compiler=self.project.typescript_compiler())
         previous = self._comparison.get(side)
         if previous is not None:
             old_mode, old_revision, path = previous
@@ -197,6 +200,8 @@ class _CodeAnalysis:
         start = self._identity() if mode != ImpactMode.MR else None
         with self._diff(mode, target, head, commit) as diff, ExitStack() as lease:
             sides: Row = {}
+            if mode == ImpactMode.LOCAL and stage_local_lock(diff):
+                sides["cargo_lock"] = "working_tree_for_both_sides"
             changes = tuple(
                 change
                 for change in diff.changes

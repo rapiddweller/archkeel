@@ -72,6 +72,7 @@ pub(crate) struct RustPlan {
     /// The rules of the contract need compiler facts.
     needed: bool,
     written: bool,
+    navigation: bool,
 }
 
 impl RustPlan {
@@ -82,6 +83,7 @@ impl RustPlan {
             needed: false,
             // Discovery has no contract to request the compiler positions.
             written: build,
+            navigation: false,
         }
     }
 
@@ -90,6 +92,10 @@ impl RustPlan {
     pub(crate) fn bind(&mut self, requirements: &[String]) {
         self.needed = !requirements.is_empty();
         self.written = self.needed;
+    }
+
+    pub(crate) fn code_index(&mut self) {
+        self.navigation = true;
     }
 
     pub(crate) fn prepare(
@@ -212,7 +218,7 @@ fn prepare_compiler_receipts(
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let written_excludes_tests = plan.written.then_some(exclude_tests);
+    let written_excludes_tests = (plan.written || plan.navigation).then_some(exclude_tests);
     let (receipts, check_refusal) = if plan.build {
         let produced = rustc_facts::produce_for_scan(
             tools,
@@ -220,7 +226,7 @@ fn prepare_compiler_receipts(
             &manifest,
             &base,
             &directory,
-            written_excludes_tests,
+            (written_excludes_tests, plan.navigation),
             metadata,
         );
         let (receipts, failure) = match produced {

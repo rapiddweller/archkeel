@@ -265,7 +265,6 @@ fn assert_deep_parse_facts(parsed: &Parsed) {
     assert_eq!(parsed.global_writes[0].excerpt, "undeclaredGlobal = 3");
     assert!(parsed.global_accesses.is_empty());
     assert!(parsed.dynamic_operations.is_empty());
-    assert_eq!(parsed.declarations.items.len(), 3);
     assert!(parsed.shadows_require);
     assert_eq!(parsed.concerns.len(), 1);
     assert_eq!(

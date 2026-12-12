@@ -147,6 +147,7 @@ fn fact(
             };
             let mut data = CallableData::declared(header, Some(kind));
             data.is_async = def.is_async.then_some(true);
+            data.body_end_line = def.body_end_line;
             if def.receiver {
                 data.receiver_parameter = Nullable::Value("self".to_owned());
             }

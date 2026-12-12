@@ -21,6 +21,8 @@ _MAX_EDGES = 10000
 _MEASURED = "measured"
 _HTTP = "http"
 _RESOLVED = "resolved"
+_PARTIAL = "partially_resolved"
+_TYPESCRIPT = "typescript"
 _CANDIDATE = "source_candidate"
 _LINKED = "linked"
 _CONSTRUCTED = "constructed"
@@ -111,6 +113,7 @@ def code_projection(topology: Row) -> Row:
                 }
             )
         links = _navigation(part, _object(topology.get("locations", {})))
+        typescript = part.get("language") == _TYPESCRIPT
         calls = []
         for call in _records(part.get("calls")):
             projected: Row = {
@@ -129,6 +132,8 @@ def code_projection(topology: Row) -> Row:
                 )
                 if key in call
             }
+            if typescript and call.get("target_definition_id") and call["status"] == _PARTIAL:
+                projected.update(status=_CANDIDATE, binding={"kind": "compiler_signature"})
             link = links.get(_text(call, "id"))
             if link and not call.get("target_definition_id") and call.get("source_definition_id"):
                 if _strings(link, "evidence_ids")[0] in _strings(call, "evidence_ids"):
@@ -360,10 +365,12 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         gaps.add("missing_call_inventory")
     if coverage.get("call_coverage_partial"):
         gaps.add("partial_or_unknown_call_coverage")
-    unresolved = db.execute(
-        "SELECT count(*) FROM relation WHERE kind='call' AND "
-        "(target IS NULL OR json_extract(body,'$.resolution') IS NOT 'resolved')"
-    ).fetchone()[0]
+    unresolved, candidates = db.execute(
+        "SELECT count(*) FILTER (WHERE target IS NULL OR state IS NULL OR state NOT IN (?,?)),"
+        "count(*) FILTER (WHERE target IS NOT NULL AND state=?) FROM "
+        "(SELECT target,json_extract(body,'$.resolution') state FROM relation WHERE kind='call')",
+        (_RESOLVED, _CANDIDATE, _CANDIDATE),
+    ).fetchone()
     if unresolved:
         gaps.add("unlinked_calls")
     tests = db.execute(
@@ -373,6 +380,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         gaps.add("no_test_definitions_observed")
     return {
         "unlinked_calls": unresolved,
+        "source_candidates": candidates,
         "parts": len(parts),
         "test_definitions": tests,
         "test_coverage": "partial" if tests else "unknown",

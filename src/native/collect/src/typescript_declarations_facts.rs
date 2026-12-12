@@ -7,19 +7,23 @@
 use std::collections::HashMap;
 
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
+use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::ids::FactId;
-use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter};
+use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::type_shape::TypeShape;
-use archkeel_facts::vocab::{ClassKind, InventoryStatus, MemberKind, SymbolCategory};
-use archkeel_facts::SymbolFact;
+use archkeel_facts::vocab::{
+    Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
+};
+use archkeel_facts::{Record, SymbolFact};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 #[derive(Deserialize)]
 pub(crate) struct Document {
     pub(crate) provider: Option<Provider>,
+    pub(crate) calls: Option<Vec<Call>>,
     #[serde(default)]
     pub(crate) inputs: Vec<Input>,
     #[serde(default)]
@@ -43,10 +47,21 @@ pub(crate) struct Input {
     pub(crate) sha256: String,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Deserialize)]
+pub(crate) struct Call {
+    pub(crate) caller: Place,
+    pub(crate) import_site: Option<Place>,
+    pub(crate) target: Option<Place>,
+    pub(crate) site: Place,
+    pub(crate) expression: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Hash)]
 pub(crate) struct Place {
     pub(crate) file: String,
     pub(crate) line: i64,
+    pub(crate) column: Option<i64>,
+    pub(crate) end_line: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -73,14 +88,47 @@ pub(crate) struct Returns {
 
 #[derive(Deserialize)]
 pub(crate) struct Field {
+    pub(crate) visibility: Option<Access>,
+    pub(crate) is_static: Option<bool>,
     pub(crate) name: String,
     pub(crate) written: Option<String>,
     pub(crate) declaration: Place,
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Access {
+    Public,
+    Private,
+    Protected,
+}
+
+impl Access {
+    pub(crate) fn detail(self) -> VisibilityDetail {
+        let kind = match self {
+            Self::Public => "public",
+            Self::Private => "private",
+            Self::Protected => "protected",
+        };
+        VisibilityDetail {
+            basis: "declared".to_owned(),
+            kind: kind.to_owned(),
+            spelling: kind.to_owned(),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Declaration {
+    pub(crate) visibility: Option<Access>,
+    pub(crate) signature_complete: Option<bool>,
+    pub(crate) fields_complete: Option<bool>,
+    pub(crate) methods_complete: Option<bool>,
     pub(crate) module: String,
+    pub(crate) parent: Option<Place>,
+    pub(crate) exported: Option<bool>,
+    pub(crate) is_test: Option<bool>,
+    pub(crate) is_static: Option<bool>,
     pub(crate) kind: String,
     pub(crate) name: String,
     pub(crate) declared_name: String,
@@ -105,7 +153,7 @@ pub(crate) fn identity(module: &str, qualified: &str, place: &Place) -> FactId {
             Part::Text(module),
             Part::Text(qualified),
             Part::Number(place.line),
-            Part::Number(0),
+            Part::Number(place.column.unwrap_or(0)),
         ],
     ))
 }
@@ -175,6 +223,7 @@ pub(crate) fn fact(
     declaration: &Declaration,
     header: Declared,
     evidence: &archkeel_facts::ids::EvidenceId,
+    methods: &[FactId],
     ids: &HashMap<(String, i64, String), FactId>,
     unread: &mut usize,
 ) -> Option<SymbolFact> {
@@ -187,17 +236,21 @@ pub(crate) fn fact(
         return Some(SymbolFact::Alias(value));
     }
     match declaration.kind.as_str() {
-        "function" => Some(callable(declaration, header, ids, unread)),
-        "interface" | "class" | "enum" => Some(class_like(declaration, header, evidence)),
+        "function" | "method" => Some(callable(declaration, header, ids, unread)),
+        "interface" | "class" | "enum" => Some(class_like(declaration, header, evidence, methods)),
         "type_alias" => {
             let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias));
             value.alias = declaration.written.clone();
             Some(SymbolFact::TypeAlias(value))
         }
-        "const" => Some(SymbolFact::Constant(ValueData::declared(
-            header,
-            Some(SymbolCategory::Constant),
-        ))),
+        "const" => {
+            let mut value = ValueData::declared(header, Some(SymbolCategory::Constant));
+            value.annotation = declaration
+                .written
+                .clone()
+                .map_or(Nullable::Null, Nullable::Value);
+            Some(SymbolFact::Constant(value))
+        }
         _ => None,
     }
 }
@@ -209,16 +262,25 @@ fn callable(
     ids: &HashMap<(String, i64, String), FactId>,
     unread: &mut usize,
 ) -> SymbolFact {
-    let mut call = CallableData::declared(header, None);
+    use archkeel_facts::vocab::MethodKind;
+    let method = declaration.is_static.map(|yes| {
+        if declaration.name == "constructor" {
+            MethodKind::Constructor
+        } else if yes {
+            MethodKind::Static
+        } else {
+            MethodKind::Instance
+        }
+    });
+    let mut call = CallableData::declared(header, method);
+    if matches!(method, Some(MethodKind::Instance | MethodKind::Constructor)) {
+        call.receiver_parameter = Nullable::Value("this".to_owned());
+    }
+    call.is_test = declaration.is_test;
+    call.body_end_line = declaration.declaration.end_line;
     call.is_async = declaration.is_async.then_some(true);
     let returns = declaration.returns.as_ref();
-    let written = declaration
-        .parameters
-        .iter()
-        .all(|parameter| parameter.written.is_some())
-        && returns.is_some_and(|found| found.written.is_some());
-    // The text is complete only when each type is written: an inferred type is not shown.
-    call.signature_complete = Some(written);
+    call.signature_complete = declaration.signature_complete;
     call.parameters = declaration
         .parameters
         .iter()
@@ -240,7 +302,11 @@ fn callable(
         .collect();
     call.returns = returns.and_then(|found| found.written.clone());
     call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids, unread));
-    SymbolFact::Function(call)
+    if method.is_some() {
+        SymbolFact::Method(call)
+    } else {
+        SymbolFact::Function(call)
+    }
 }
 
 /// The fact of an interface, class or enum, with its fields and the partial member receipts.
@@ -248,6 +314,7 @@ fn class_like(
     declaration: &Declaration,
     header: Declared,
     evidence: &archkeel_facts::ids::EvidenceId,
+    methods: &[FactId],
 ) -> SymbolFact {
     let kind = match declaration.kind.as_str() {
         "interface" => ClassKind::Protocol,
@@ -264,25 +331,36 @@ fn class_like(
         .flatten()
         .map(|field| field_identity(&module, &qualified, field))
         .collect();
-    // Both receipts are partial: method and index signatures and the members of a class are
-    // not read in this step.
-    let receipt = |kind, ids: Vec<FactId>, reason: &str| MemberInventory {
-        definition_ids: ids,
-        kind,
-        reason: Some(reason.to_owned()),
-        schema_version: "1.0.0".to_owned(),
-        status: InventoryStatus::Partial,
+    if kind == ClassKind::Enum {
+        class.enum_members = declaration
+            .fields
+            .as_ref()
+            .map(|fields| fields.iter().map(|field| field.name.clone()).collect());
+    }
+    let receipt = |kind, ids, complete| {
+        let exact = complete == Some(true);
+        MemberInventory {
+            definition_ids: ids,
+            kind,
+            reason: (!exact).then(|| "TypeScript member inventory is partial".to_owned()),
+            schema_version: "1.0.0".to_owned(),
+            status: if exact {
+                InventoryStatus::Complete
+            } else {
+                InventoryStatus::Partial
+            },
+        }
     };
     class.member_inventories = vec![
         receipt(
             MemberKind::Attribute,
             field_ids.clone(),
-            "Method and index signatures are not read",
+            declaration.fields_complete,
         ),
         receipt(
             MemberKind::Method,
-            Vec::new(),
-            "Members of a class are not read",
+            methods.to_vec(),
+            declaration.methods_complete,
         ),
     ];
     class.attribute_declarations = declaration
@@ -300,9 +378,54 @@ fn class_like(
             inferred_builtin_type: None,
             literal_value: None,
             name: field.name.clone(),
-            is_static: None,
-            visibility: visibility.clone(),
+            is_static: field.is_static,
+            visibility: field
+                .visibility
+                .map_or_else(|| visibility.clone(), Access::detail),
         })
         .collect();
     SymbolFact::Class(class)
+}
+
+/// The attribute record of one interface field.
+pub(crate) fn field_record(
+    (file, qualified, owner): (&FileFact, &str, &FactId),
+    field: &Field,
+    evidence_id: EvidenceId,
+) -> Record<SymbolFact> {
+    let field_name = format!("{qualified}.{}", field.name);
+    let mut value = ValueData::declared(
+        Declared {
+            module: file.module.clone(),
+            package: file.package.clone(),
+            name: field.name.clone(),
+            qualified_name: field_name.clone(),
+            parent: Some(qualified.to_owned()),
+            lexical_parent_id: Some(owner.clone()),
+            unique: true,
+            visibility: field.visibility.map_or_else(
+                || VisibilityDetail {
+                    basis: "declared".to_owned(),
+                    kind: "public".to_owned(),
+                    spelling: "export".to_owned(),
+                },
+                |access| access.detail(),
+            ),
+        },
+        None,
+    );
+    value.annotation = field
+        .written
+        .clone()
+        .map_or(Nullable::Null, Nullable::Value);
+    Record {
+        id: field_identity(file.module.as_str(), qualified, field),
+        evidence_class: EvidenceClass::Fact,
+        area: Area::Source,
+        title: format!("{field_name} declaration"),
+        subjects: vec![field_name],
+        evidence_ids: vec![evidence_id],
+        fact_ids: Vec::new(),
+        data: SymbolFact::Attribute(value),
+    }
 }

@@ -44,6 +44,7 @@ pub(crate) struct Expected<'a> {
     pub(crate) members: &'a [String],
     /// Whether the scan excludes the written tests that own the generated registrations.
     pub(crate) excludes_tests: bool,
+    pub(crate) navigation: bool,
 }
 
 /// The schema numbers of the ordinary and test-excluding facts files.
@@ -65,6 +66,7 @@ impl Expected<'_> {
             ..Facts::default()
         };
         let mut seen = BTreeSet::new();
+        let mut checked_files = BTreeSet::new();
         for unit in self.units {
             let missing = || mismatch(Field::Unit(unit.clone())).refusal();
             if !seen.insert(unit) {
@@ -73,6 +75,17 @@ impl Expected<'_> {
             let text = fetch(unit).ok_or_else(missing)?;
             let build =
                 check_unit((unit, text.as_ref()), self, scanned).map_err(|why| why.refusal())?;
+            if build.get("navigation_calls").and_then(Value::as_bool) == Some(true) {
+                checked_files.extend(
+                    build["files"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(pair)
+                        .filter(|(path, _)| scanned.contains_key(*path))
+                        .map(|(path, _)| path.to_owned()),
+                );
+            }
             facts
                 .absorb(&build, text.as_ref().lines().skip(1))
                 .ok_or_else(|| FactsRefusal {
@@ -81,6 +94,9 @@ impl Expected<'_> {
                     message: "the facts cannot be read".to_owned(),
                 })?;
         }
+        facts
+            .compiler_calls
+            .retain(|call| call.covered(&checked_files));
         Ok(facts)
     }
 
@@ -185,7 +201,22 @@ fn check_unit(
         want.cargo_lock_sha256,
         Field::CargoLockSha256,
     )?;
-    features_only(&build)?;
+    let navigation = build.get("navigation_calls").and_then(Value::as_bool) == Some(true);
+    if navigation != want.navigation {
+        return Err(mismatch(Field::CfgArgs));
+    }
+    if navigation {
+        // This is an observed host build. Cargo can add cfgs emitted by a build script.
+        // Its call records are withheld from the architecture rule inputs.
+        if !build["cfg_args"]
+            .as_array()
+            .is_some_and(|args| args.iter().all(Value::is_string))
+        {
+            return Err(mismatch(Field::CfgArgs));
+        }
+    } else {
+        features_only(&build)?;
+    }
     let test = unit.ends_with("-test");
     if build.get("test").and_then(Value::as_bool) != Some(test) {
         return Err(mismatch(Field::Build));
@@ -219,14 +250,12 @@ pub(crate) type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 pub(crate) fn announced(
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     analysis: &[VerifiedAnalysis],
-    excludes_tests: bool,
+    (excludes_tests, navigation): (bool, bool),
     scanned: impl FnOnce() -> BTreeMap<String, String>,
 ) -> Announced {
-    Some(
-        receipts?
-            .map_err(Clone::clone)
-            .and_then(|receipts| read_receipts(receipts, analysis, &scanned(), excludes_tests)),
-    )
+    Some(receipts?.map_err(Clone::clone).and_then(|receipts| {
+        read_receipts(receipts, analysis, &scanned(), excludes_tests, navigation)
+    }))
 }
 
 fn read_receipts(
@@ -234,6 +263,7 @@ fn read_receipts(
     verified_analysis: &[VerifiedAnalysis],
     scanned: &BTreeMap<String, String>,
     excludes_tests: bool,
+    navigation: bool,
 ) -> Result<(Vec<Facts>, String), FactsRefusal> {
     let CompilerReceipts {
         rustc,
@@ -256,6 +286,7 @@ fn read_receipts(
             units: &run.units,
             members,
             excludes_tests,
+            navigation,
         };
         checked.insert(run.config.cfg_name());
         let mut facts = want.read_dir(&run.dir, scanned)?;
@@ -282,9 +313,11 @@ fn read_receipts(
             Field::Build,
         ),
         (
-            archkeel_facts::type_reach::matrix()
-                .iter()
-                .all(|config| checked.contains(&config.cfg_name())),
+            checked.contains(&Config::Default.cfg_name())
+                && (navigation
+                    || archkeel_facts::type_reach::matrix()
+                        .iter()
+                        .all(|config| checked.contains(&config.cfg_name()))),
             Field::Cfg,
         ),
     ] {

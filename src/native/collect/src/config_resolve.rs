@@ -241,10 +241,11 @@ pub(crate) fn code_index_sources(
     root: &Root,
     config: &mut Config,
     part_dir: &str,
+    producer: &mut crate::producer::Plan,
 ) -> Result<Vec<String>, Refusal> {
-    let candidate = match config.profile {
-        Profile::Python => archkeel_python_collector::is_test_source,
-        Profile::TypeScript => archkeel_typescript_collector::is_test_source,
+    let typescript = match config.profile {
+        Profile::Python => false,
+        Profile::TypeScript => true,
         // Cargo's targets and the Rust module tree own Rust's source set.
         Profile::Rust | Profile::Dart => return Ok(Vec::new()),
     };
@@ -258,7 +259,14 @@ pub(crate) fn code_index_sources(
     let sources: Vec<String> = listing
         .split('\0')
         .filter(|file| archkeel_snapshot::paths::within(part_dir, file))
-        .filter(|file| candidate(file) && !root.absent(file))
+        .filter(|file| {
+            if typescript {
+                archkeel_typescript_collector::is_test_source(file)
+            } else {
+                archkeel_python_collector::is_test_source(file)
+            }
+        })
+        .filter(|file| !root.absent(file))
         .map(str::to_owned)
         .collect();
     let roots = &mut config.roots;
@@ -272,5 +280,8 @@ pub(crate) fn code_index_sources(
         .cloned()
         .collect();
     roots.extend(additional);
+    if typescript {
+        producer.typescript_index(config, listing);
+    }
     Ok(sources)
 }

@@ -21,7 +21,9 @@ pub(crate) struct Site {
     pub(crate) url: Option<String>,
 }
 
-pub(crate) struct Observed {
+/// A written HTTP request whose enclosing function still needs a compiler identity.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HttpGetObservation {
     pub(crate) module: String,
     pub(crate) caller: String,
     pub(crate) call: EvidenceId,
@@ -109,22 +111,30 @@ fn string(node: Node<'_>, source: &Source) -> Option<String> {
     (node.kind() == "string" && text.kind() == "string_fragment").then(|| source.text(text))
 }
 
-pub(crate) fn finish(sites: Vec<Observed>, symbols: &[Record<SymbolFact>]) -> Vec<HttpGet> {
+/// Bind HTTP observations to the compiler definitions, if each binding is unique.
+pub(crate) fn bind_http_gets(
+    sites: Vec<HttpGetObservation>,
+    symbols: &[Record<SymbolFact>],
+) -> Vec<HttpGet> {
     let mut ids = std::collections::HashMap::new();
     for row in symbols {
         let SymbolFact::Function(data) = &row.data else {
             continue;
         };
         if data.parent.is_none() && data.source_binding_unique == Some(true) {
-            ids.insert((data.module.as_str(), data.name.as_str()), &row.id);
+            ids.entry((data.module.as_str(), data.name.as_str()))
+                .and_modify(|id| *id = None)
+                .or_insert(Some(&row.id));
         }
     }
     sites
         .into_iter()
         .filter_map(|site| {
-            let source = ids.get(&(site.module.as_str(), site.caller.as_str()))?;
+            let source = ids
+                .get(&(site.module.as_str(), site.caller.as_str()))?
+                .as_ref()?;
             Some(HttpGet {
-                source: (*source).clone(),
+                source: (**source).clone(),
                 call: site.call,
                 import: site.import,
                 url: site.url,

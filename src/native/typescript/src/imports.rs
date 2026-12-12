@@ -7,7 +7,7 @@
 //! A reference that cannot be proven is an UNKNOWN gap, never a PASS: a computed specifier, a
 //! setting that is not observed, a target that no rule covers.
 
-use crate::http_get::{Observed, Site};
+use crate::http_get::{HttpGetObservation, Site};
 use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::EvidenceId;
@@ -51,7 +51,6 @@ impl Collection<'_> {
                 self.request.resolver.assembly.is_none() || self.assembly_complete,
                 |file| file.standalone,
             ),
-            self.code_index.then(|| self.test_sources.contains(rel)),
         );
         if parsed.depth_limited {
             archkeel_snapshot::work::refuse_depth(rel);
@@ -273,7 +272,7 @@ fn record_http_gets(collection: &mut Collection<'_>, rel: &str, module: &str, si
             continue;
         }
         let call = EvidenceId::new(collection.cite(rel, &site.call));
-        collection.http_gets.push(Observed {
+        collection.http_gets.push(HttpGetObservation {
             module: module.to_owned(),
             caller: site.caller,
             call,

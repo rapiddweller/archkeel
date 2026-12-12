@@ -1,0 +1,200 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The default-host compiler index keeps real test and macro call positions.
+
+use std::path::Path;
+
+use archkeel_facts::envelope::{Dirty, Facts};
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+use archkeel_facts::type_reach::CompilerReceipts;
+use archkeel_facts::{CommonData, IntoSection, SymbolFact};
+
+use crate::rustc_facts::tests::scratch;
+use crate::rustc_facts::{channel, produce_for_scan};
+use crate::rustc_facts_cache::receipt_dir;
+use crate::rustc_facts_command::WorkspaceMetadata;
+
+use super::{real_tools, REAL};
+
+fn write(root: &Path, path: &str, content: &str) {
+    let file = root.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, content).unwrap();
+}
+
+fn code(
+    root: &Path,
+    receipts: Option<&CompilerReceipts>,
+    metadata: &mut WorkspaceMetadata<'_>,
+) -> Facts {
+    let roots = vec!["src".to_owned()];
+    let (members, _) = crate::rustc_facts_members::for_scan(root, &roots, true, metadata).unwrap();
+    let request = RustRequest {
+        protocol_version: Version::V8,
+        snapshot: Snapshot {
+            root: root.to_str().unwrap().to_owned(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots,
+            namespace: "fixture".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings { code_index: true },
+    };
+    archkeel_rust_collector::typed_reply(
+        &request,
+        archkeel_rust_collector::provenance(),
+        Version::V8,
+        receipts.map(Ok),
+        Some(Ok(members)),
+        &[],
+    )
+    .unwrap()
+    .facts
+}
+
+fn write_fixture(dir: &Path) {
+    write(
+        dir,
+        "Cargo.toml",
+        "[package]\nname = \"toy\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    );
+    write(
+        dir,
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"toy\"\nversion = \"0.0.0\"\n",
+    );
+    write(
+        dir,
+        "build.rs",
+        "fn main() { println!(\"cargo:rustc-cfg=compiler_probe\"); }\n",
+    );
+    write(
+        dir,
+        "src/lib.rs",
+        concat!(
+            "macro_rules! step { ($e:expr) => {{ $e }}; }\n",
+            "pub struct Reader;\n",
+            "impl Reader {\n",
+            "    pub fn read(&self) {\n",
+            "        step!(self.item());\n",
+            "        step!(self.item());\n",
+            "    }\n",
+            "    fn item(&self) {}\n",
+            "}\n",
+            "macro_rules! make_fn { ($name:ident) => { pub fn $name() { Reader.read(); } }; }\n",
+            "make_fn!(generated);\n",
+        ),
+    );
+    write(
+        dir,
+        "tests/integration.rs",
+        concat!(
+            "use toy::Reader;\n",
+            "fn helper() { Reader.read(); }\n",
+            "#[test]\n",
+            "fn checks_reader() { helper(); }\n",
+            "fn pointer(p: fn()) { p(); }\n",
+        ),
+    );
+}
+
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run make rustc-facts-e2e"]
+fn rust_code_index_keeps_test_and_macro_call_sites() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let tools = real_tools();
+    let dir = scratch("call-index-workspace");
+    let cache = scratch("call-index-cache");
+    let manifest = dir.join("Cargo.toml");
+    write_fixture(&dir);
+    let published = receipt_dir(&cache).unwrap();
+    let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+    let (receipts, failure) = produce_for_scan(
+        &tools,
+        &dir,
+        &manifest,
+        &cache,
+        &published,
+        (Some(false), true),
+        &mut metadata,
+    )
+    .map_err(|why| why.describe())
+    .unwrap();
+    assert!(failure.is_none());
+    assert_eq!(receipts.runs.len(), 1);
+    let facts = code(&dir, Some(&receipts), &mut metadata);
+    let symbols: std::collections::BTreeMap<_, _> = facts
+        .sections
+        .iter()
+        .filter_map(SymbolFact::records)
+        .flatten()
+        .filter_map(|row| match &row.data {
+            SymbolFact::Function(c) | SymbolFact::Method(c) => Some((&row.id, c)),
+            _ => None,
+        })
+        .collect();
+    let calls = facts
+        .sections
+        .iter()
+        .filter_map(archkeel_facts::CallFact::records)
+        .flatten();
+    let mut found = Vec::new();
+    for row in calls {
+        let data = row.data.data();
+        let Some(target) = &data.compiler_target else {
+            continue;
+        };
+        let source = match &data.source_definition_id {
+            archkeel_facts::nullable::Nullable::Value(source) => Some(source),
+            _ => None,
+        }
+        .expect("compiler call source");
+        let evidence = &row.evidence_ids[0];
+        let place = facts
+            .evidence
+            .iter()
+            .find(|item| &item.id == evidence)
+            .unwrap();
+        found.push((
+            symbols[source].name.as_str(),
+            symbols[target].name.as_str(),
+            place.file.as_str(),
+            place.line,
+        ));
+    }
+    found.sort_unstable();
+    assert_eq!(
+        found,
+        [
+            ("checks_reader", "helper", "tests/integration.rs", 4),
+            ("helper", "read", "tests/integration.rs", 2),
+            ("read", "item", "src/lib.rs", 5),
+            ("read", "item", "src/lib.rs", 6),
+        ]
+    );
+    assert!(symbols
+        .values()
+        .any(|entry| entry.name == "checks_reader" && entry.is_test == Some(true)));
+
+    let no_compiler = code(&dir, None, &mut metadata);
+    assert!(!no_compiler
+        .sections
+        .iter()
+        .filter_map(archkeel_facts::CallFact::records)
+        .flatten()
+        .any(|row| row.data.data().compiler_target.is_some()));
+    write(&dir, "tests/integration.rs", "fn different() {}\n");
+    let stale = code(&dir, Some(&receipts), &mut metadata);
+    assert!(!stale
+        .sections
+        .iter()
+        .filter_map(archkeel_facts::CallFact::records)
+        .flatten()
+        .any(|row| row.data.data().compiler_target.is_some()));
+}

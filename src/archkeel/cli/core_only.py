@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The command shell: the Rust core decides each run and the shell prints its frame (AD-432).
 
-The shell parses the arguments, finds the core binary, sends the scan identity, reads one frame
-with `read_frame`, prints it as text or JSON, and maps the status to the exit code. It holds no
+The shell sends the scan identity and maps the result to the exit code. It holds no
 rule, fact or contract logic. `init` drafts the files of a new project (`init_draft`, AD-626) and
 starts no core. A command that the core does not serve stays registered and gives a typed refusal
 with exit 2. Each exit code comes from `exit_for` (AD-731).
@@ -308,6 +307,7 @@ def explorer_scan(
                 "scan",
                 json.dumps(request).encode(),
                 max_output_bytes=SCAN_RESPONSE_BYTES,
+                compiler=target.compiler if code_index else None,
             )
         return stdout, read_discovery(stdout, status_code, request)
     return _exchange_scan(report, target, binary, [])

@@ -11,6 +11,7 @@
 mod attribute_gap_tests;
 mod attrs;
 mod builder;
+mod call_sources;
 mod calls;
 mod claims;
 mod collect;
@@ -59,7 +60,7 @@ use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 
 pub use crate::claims::check;
-pub use crate::collect::WorkspaceMembers;
+pub use crate::crates::WorkspaceMembers;
 
 /// Test features read planted faults, so `archkeel-collect` refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(cfg!(feature = "dump"));

@@ -363,6 +363,7 @@ mod tests {
             &request(&tree, true),
             provenance(),
             archkeel_facts::protocol::Version::V9,
+            |_| Ok(()),
         )
         .unwrap();
         assert!(!reply
@@ -415,6 +416,7 @@ mod tests {
             &request(&tree, true),
             provenance(),
             archkeel_facts::protocol::Version::V9,
+            |_| Ok(()),
         )
         .unwrap();
         let loads = reply.facts.page_loads.unwrap();
@@ -449,6 +451,7 @@ mod tests {
             &request(&tree, true),
             provenance(),
             archkeel_facts::protocol::Version::V9,
+            |_| Ok(()),
         )
         .unwrap();
         let loads = reply.facts.page_loads.unwrap();

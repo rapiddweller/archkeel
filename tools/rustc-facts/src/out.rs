@@ -29,6 +29,7 @@ const TEST_SCOPE_SCHEMA: u32 = 2;
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
     pub(crate) indirect_calls: bool,
+    pub(crate) navigation_calls: bool,
     pub(crate) analysis_written: bool,
     pub(crate) root: String,
     target_source: Option<String>,
@@ -164,6 +165,7 @@ impl Unit {
             .unwrap_or("")
             .to_string();
         Some(Unit {
+            navigation_calls: env("AK_FACTS_NAVIGATION_CALLS").as_deref() == Some("1"),
             analysis_written: env("AK_FACTS_ANALYSIS_WRITTEN").as_deref() != Some("0"),
             indirect_calls: env("AK_FACTS_INDIRECT_CALLS").as_deref() == Some("1")
                 && !test
@@ -213,12 +215,13 @@ fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> S
         SCHEMA
     };
     format!(
-        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"target_kind\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
+        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"target_kind\":{},\"exclude_test_registrations\":{},\"navigation_calls\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
         json::text(&u.krate),
         json::text(&u.stem),
         u.test,
         json::text(u.target_role.word()),
         u.exclude_test_registrations,
+        u.navigation_calls,
         json::texts(&u.crate_types),
         json::text(&u.rustc_vv),
         json::text(&u.driver_sha256),
@@ -346,6 +349,9 @@ pub(crate) fn write(
         }
     }
     crate::written::write(tcx, st, &mut lines, false);
+    if u.navigation_calls {
+        lines.extend(crate::call_sources::read(tcx, st));
+    }
     if !u.test {
         lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));
     }

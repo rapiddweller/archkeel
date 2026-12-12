@@ -89,11 +89,17 @@ def _assert_changed_endpoint(root: Path, core: Path, endpoint: str, kind: str, t
 
 
 def test_http_needs_an_exact_service_and_route(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root = tmp_path / "repo"
     shutil.copytree(_MIXED, root)
+    # The verification frame needs the exported caller as well as the import.
+    config = root / "ts/src/t/archkeel.toml"
+    config.write_text(config.read_text() + "typescript_declarations = true\n")
+    (root / ".gitignore").write_text("node_modules/\n")
+    (root / "node_modules").mkdir()
+    (root / "node_modules/typescript").symlink_to(typescript_compiler.parent.parent)
     service = _PYTHON + "x.py"
     other = _PYTHON + "other.py"
     route = (
@@ -170,7 +176,7 @@ def test_http_needs_an_exact_service_and_route(
 
 @pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust entry evidence requires Cargo")
 def test_process_needs_one_declared_program_and_entry_point(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     use_worker_facts_cache(tmp_path, monkeypatch)

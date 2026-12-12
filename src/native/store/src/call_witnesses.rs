@@ -18,6 +18,7 @@ type Index<'a, D> = HashMap<&'a FactId, &'a D>;
 
 pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
     legacy_calls(facts)?;
+    compiler_calls(facts)?;
     let mut written = facts
         .sections
         .iter()
@@ -58,6 +59,66 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
             || !row.evidence_ids.contains(&target.expression_evidence_id)
         {
             return Err("invalid written call target reference".to_owned());
+        }
+    }
+    Ok(())
+}
+
+fn compiler_calls(facts: &Facts) -> Result<(), String> {
+    let mut links = facts
+        .sections
+        .iter()
+        .filter_map(CallFact::records)
+        .flatten()
+        .filter_map(|row| {
+            row.data
+                .data()
+                .compiler_target
+                .as_ref()
+                .map(|target| (row, target))
+        })
+        .peekable();
+    if links.peek().is_none() {
+        return Ok(());
+    }
+    let definitions: HashMap<_, _> = facts
+        .sections
+        .iter()
+        .filter_map(SymbolFact::records)
+        .flatten()
+        .filter_map(|row| match &row.data {
+            SymbolFact::Function(data) | SymbolFact::Method(data) => Some((&row.id, data)),
+            _ => None,
+        })
+        .collect();
+    let legacy: HashSet<_> = facts
+        .direct_calls
+        .iter()
+        .flatten()
+        .map(|link| &link.0)
+        .collect();
+    for (row, target) in links {
+        let CallFact::Calls(call) = &row.data else {
+            return Err("compiler binding on a non-call".to_owned());
+        };
+        let Nullable::Value(caller) = &call.source_definition_id else {
+            return Err("missing compiler caller".to_owned());
+        };
+        let (Some(source), Some(destination)) = (definitions.get(caller), definitions.get(target))
+        else {
+            return Err("unknown compiler call endpoint".to_owned());
+        };
+        if legacy.contains(&row.id)
+            || call.written_target.is_some()
+            || row.evidence_ids.is_empty()
+            || !matches!(call.status, Status::Resolved | Status::PartiallyResolved)
+            || call.candidates_truncated
+            || call.candidate_count != 1
+            || source.module != call.source_module
+            || source.qualified_name != call.source_scope
+            || call.targets.as_slice() != [destination.qualified_name.as_str()]
+        {
+            return Err("invalid compiler call binding".to_owned());
         }
     }
     Ok(())

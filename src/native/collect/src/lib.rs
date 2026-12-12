@@ -232,7 +232,7 @@ impl LanguagePrepared {
 
     /// Bind validated compiler requirements to the selected producer before collection.
     pub fn bind_contract(&mut self, requirements: &[String]) {
-        self.producer.bind(requirements);
+        self.producer.bind(requirements, &self.config);
     }
 
     /// Forward contract `scan.exclude` paths to the collector producer without changing request schema.
@@ -305,8 +305,14 @@ impl LanguagePrepared {
 
     /// Expand the prepared scope for Discovery code indexing within the part directory.
     pub fn include_tests(&mut self, part_dir: &str) -> Result<(), Refusal> {
-        let sources = config_resolve::code_index_sources(&self.root, &mut self.config, part_dir)?;
+        let sources = config_resolve::code_index_sources(
+            &self.root,
+            &mut self.config,
+            part_dir,
+            &mut self.producer,
+        )?;
         self.config.exclude_test_sources = false;
+        self.producer.code_index();
         let mut ask = request(self.request.request.snapshot.clone(), &self.config);
         match &mut ask.resolver {
             Resolver::Rust(settings) => settings.code_index = true,

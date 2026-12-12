@@ -164,11 +164,13 @@ def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchan
         _project(tmp_path, toolchain=False, asked=False, name="plain"), release_core
     )
     asked, asked_root = _snapshot(_project(tmp_path, toolchain=False, name="asked"), release_core)
-    # The cause is a queryable row of the gaps, named by its code, and it is not in the plain scan.
+    # Both declaration surfaces need the compiler and name a missing provider.
     assert (
         "typescript_not_found" in query(asked, asked_root, "unknowns", {})["scope_premise"]["text"]
     )
-    assert "typescript_" not in query(plain, plain_root, "unknowns", {})["scope_premise"]["text"]
+    assert (
+        "typescript_not_found" in query(plain, plain_root, "unknowns", {})["scope_premise"]["text"]
+    )
 
     # A gap that states its effect withholds symbols only: the import verdicts do not change.
     def verdict(path: Path, root: Path) -> dict:
@@ -220,6 +222,7 @@ def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
     toolchain = case != "no_toolchain"
     frames = {}
     for name, asked in (("plain", False), ("asked", True)):
+        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1" if asked else "0")
         project = _project(
             tmp_path,
             toolchain=toolchain,
@@ -249,7 +252,7 @@ def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
     )
     premise = asked[2]["scope_premise"]["text"]
     assert cause in premise if cause else "typescript_not_found" not in premise
-    assert "typescript_" not in plain[2]["scope_premise"]["text"]
+    assert "not_allowed" in plain[2]["scope_premise"]["text"]
 
 
 def test_a_planted_provider_script_is_never_run(

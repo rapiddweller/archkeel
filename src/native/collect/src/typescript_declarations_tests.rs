@@ -7,8 +7,10 @@
 
 use super::*;
 use crate::typescript_declarations_facts::{linked, Document};
+use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::TypeShape;
+use archkeel_facts::Section;
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -101,9 +103,9 @@ fn a_changed_byte_in_a_measured_file_is_refused_as_a_moved_input() {
         }))
         .unwrap()
     };
-    assert!(moved_inputs(&root, &document(&measured)).is_empty());
+    assert!(index::sources(&root, &document(&measured)).is_ok());
     std::fs::write(root.join(file), "export const changed = 1;\n").unwrap();
-    assert_eq!(moved_inputs(&root, &document(&measured)), [file]);
+    assert!(index::sources(&root, &document(&measured)).is_err());
 
     crate::tests::commit(&root);
     let text = root.to_str().unwrap();
@@ -121,7 +123,7 @@ fn a_changed_byte_in_a_measured_file_is_refused_as_a_moved_input() {
         .flatten()
         .collect();
     let mut reply = scanned.reply.reply().clone();
-    admit(&mut reply, &root, document(&measured));
+    let problem = admit(&mut reply, &root, &document(&measured), false).unwrap_err();
     let after_ids: Vec<String> = reply
         .facts
         .sections
@@ -133,6 +135,5 @@ fn a_changed_byte_in_a_measured_file_is_refused_as_a_moved_input() {
         .flatten()
         .collect();
     assert_eq!(after_ids, before_ids);
-    let premise = reply.facts.scope_premise.unwrap_or_default();
-    assert!(premise.contains("input_changed"), "{premise}");
+    assert!(problem.contains("input_changed"), "{problem}");
 }

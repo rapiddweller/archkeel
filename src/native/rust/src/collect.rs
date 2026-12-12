@@ -16,7 +16,7 @@ use archkeel_facts::request::RustRequest;
 use archkeel_snapshot::Snapshot;
 
 use crate::builder::Builder;
-use crate::crates::{discover, unproven_members, Workspace};
+use crate::crates::{discover, unproven_members, Workspace, WorkspaceMembers};
 use crate::manifest::ident;
 use crate::modules::index;
 use crate::registry::Registry;
@@ -42,25 +42,30 @@ pub(crate) fn collect(
     )],
 ) -> Collected {
     collect_with(request, provenance, members, |source, files| {
-        crate::type_reach::announced(receipts, analysis, request.excludes_test_sources(), || {
-            rust_hashes(source, files)
-        })
+        crate::type_reach::announced(
+            receipts,
+            analysis,
+            (request.excludes_test_sources(), request.resolver.code_index),
+            || rust_hashes(source, files),
+        )
     })
 }
 
 pub(crate) fn collect_with(
     request: &RustRequest,
     provenance: Provenance,
-    members: Option<Result<WorkspaceMembers, String>>,
+    mut members: Option<Result<WorkspaceMembers, String>>,
     announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
 ) -> Collected {
     let mut source = Snapshot::new(&request.snapshot.root);
     let mut builder = Builder::with_exclude_tests(request.excludes_test_sources());
-    let (scope, files) = list(&mut source, &request.scope.roots, &mut builder);
-    let announced = announce(&mut source, &files);
-    builder.facts_missing = missing_facts(&announced);
-    let (unavailable, host_target) = load_facts(announced, &mut builder);
-    let (files, foreign) = workspace_files(files, &mut source, &mut builder, members);
+    let (scope, mut listed) = list(&mut source, &request.scope.roots, &mut builder);
+    if request.resolver.code_index {
+        if let Some(Ok(members)) = &mut members {
+            crate::test_scope::include_code_manifests(&mut listed, members);
+        }
+    }
+    let (files, foreign) = workspace_files(listed.clone(), &mut source, &mut builder, members);
     let overrides = crate::registry_overrides::configs(&mut source);
     let mut workspace = discover(&mut source, &files, &request.scope.namespace);
     for krate in &mut workspace.crates {
@@ -77,18 +82,16 @@ pub(crate) fn collect_with(
         request.excludes_test_sources(),
         request.resolver.code_index,
     );
-    hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
-    let proven: Vec<Vec<String>> = {
-        let index = index(&workspace, &walked.modules);
-        walked
-            .modules
-            .iter()
-            .map(|module| module.proven_helper_types(&workspace, &index, &walked.modules))
-            .collect()
-    };
-    for (module, names) in walked.modules.iter_mut().zip(proven) {
-        module.add_exact_types(names);
+    if request.resolver.code_index {
+        listed.extend(walked.claimed.iter().cloned());
+        listed.sort();
+        listed.dedup();
     }
+    let announced = announce(&mut source, &listed);
+    builder.facts_missing = missing_facts(&announced);
+    let (unavailable, host_target) = load_facts(announced, &mut builder);
+    hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
+    add_helper_types(&workspace, &mut walked.modules);
     let modules: BTreeMap<&str, &str> = walked
         .modules
         .iter()
@@ -110,6 +113,9 @@ pub(crate) fn collect_with(
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module);
     }
+    if request.resolver.code_index {
+        builder_ref.code_index_calls(&walked.modules);
+    }
     let (mut written_sites, mut excluded) =
         builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
     written_sites.complete &= !workspace.unlisted_root;
@@ -128,21 +134,12 @@ pub(crate) fn collect_with(
     record_walk_problems(&walked, &excluded, &modules, builder_ref);
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
     builder_ref.check_extracted(&walked.modules);
-    builder_ref.calls(&workspace, &walked.modules);
+    if !request.resolver.code_index {
+        builder_ref.calls(&workspace, &walked.modules);
+    }
     let taken: BTreeSet<&str> = modules.values().copied().collect();
     builder_ref.declare_dependencies(&workspace, &request.scope.namespace, &taken, &mut source);
-    let mut selected = rust_sources(&files, &walked);
-    let listed_rust = !selected.is_empty();
-    selected.retain(|rel| !walked.is_excluded(rel));
-    if listed_rust && selected.is_empty() {
-        builder.gap(NO_PRODUCTION_SOURCE, None, "");
-    }
-    for rel in selected.iter().filter(|rel| !walked.claimed.contains(*rel)) {
-        let reason = format!("Source file is in no module tree: {rel}");
-        builder.gap(&reason, None, "");
-    }
-    selected.extend(builder.manifests.iter().cloned());
-    selected.sort();
+    let selected = selected_sources(&files, &walked, &mut builder);
     // Free index maps and workspace before `finish` drops `walked` and materializes gaps (#1942).
     drop(modules_index);
     drop(taken);
@@ -156,6 +153,35 @@ pub(crate) fn collect_with(
     collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
     collected
+}
+
+fn add_helper_types(workspace: &Workspace, modules: &mut [Module]) {
+    let proven: Vec<Vec<String>> = {
+        let index = index(workspace, modules);
+        modules
+            .iter()
+            .map(|module| module.proven_helper_types(workspace, &index, modules))
+            .collect()
+    };
+    for (module, names) in modules.iter_mut().zip(proven) {
+        module.add_exact_types(names);
+    }
+}
+
+fn selected_sources(files: &[String], walked: &Walked, builder: &mut Builder) -> Vec<String> {
+    let mut selected = rust_sources(files, walked);
+    let listed_rust = !selected.is_empty();
+    selected.retain(|rel| !walked.is_excluded(rel));
+    if listed_rust && selected.is_empty() {
+        builder.gap(NO_PRODUCTION_SOURCE, None, "");
+    }
+    for rel in selected.iter().filter(|rel| !walked.claimed.contains(*rel)) {
+        let reason = format!("Source file is in no module tree: {rel}");
+        builder.gap(&reason, None, "");
+    }
+    selected.extend(builder.manifests.iter().cloned());
+    selected.sort();
+    selected
 }
 
 /// Keep module load problems unless the exact declaration is outside the verified host scope.
@@ -250,18 +276,6 @@ fn list(
     (scope, files)
 }
 
-/// Workspace membership from Cargo, relative to the repository (AD-1097).
-pub struct WorkspaceMembers {
-    /// Scan roots with a manifest at or above the root.
-    pub roots: Vec<String>,
-    /// Workspace member directories without trailing slashes.
-    pub dirs: BTreeSet<String>,
-    /// Package names of the workspace members.
-    pub names: BTreeSet<String>,
-    /// Member directories whose edges can pass through an outside crate.
-    pub held: BTreeSet<String>,
-}
-
 /// What the scan does not read: the package names of the crates that it dropped, and the member crates (by directory)
 /// that Cargo says have a path dependency on a crate that is no member.
 struct Foreign {
@@ -328,6 +342,7 @@ fn workspace_files(
         dirs,
         names,
         held,
+        ..
     } = match members {
         None => return (files, Foreign::none()),
         Some(Err(why)) => {

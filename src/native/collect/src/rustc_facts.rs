@@ -10,11 +10,11 @@
 //! file. The producer installs nothing and has no fallback: a failure is one typed cause, and the
 //! reader keeps every gap of the syntax scan. `archkeel_rust_collector::type_reach` verifies the facts.
 //!
-//! Cargo skips a fresh unit, and the driver does not run for it. So the target and raw directories of a
-//! configuration persist together. The descriptor lists only the units that Cargo reported.
-
+//! Cargo reuses fresh units, so their target directories and raw receipts persist together.
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::{CompilerReceipts, CompilerRun, Config, Unavailable};
+use archkeel_facts::type_reach::{
+    AnalysisReceipts, CompilerReceipts, CompilerRun, Config, Unavailable,
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -45,6 +45,7 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "Cargo.lock",
     "rust-toolchain.toml",
     "src/body.rs",
+    "src/call_sources.rs",
     "src/cfg_probe.rs",
     "src/items.rs",
     "src/json.rs",
@@ -176,7 +177,7 @@ impl FactsTools {
             manifest,
             cache,
             &published,
-            Some(false),
+            (Some(false), false),
             &mut metadata,
         )?;
         match failure {
@@ -321,18 +322,7 @@ fn run_check(
         .env("CARGO_TARGET_DIR", &target)
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
         .stderr(log);
-    let base_vars = [
-        ("AK_FACTS_DIR", raw.display().to_string()),
-        ("AK_FACTS_CFG", config.cfg_name()),
-        ("AK_FACTS_ROOT", job.root.to_string()),
-        ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_string()),
-        ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_string()),
-        (
-            "AK_FACTS_EXCLUDE_TEST_REGISTRATIONS",
-            u8::from(job.excludes_tests).to_string(),
-        ),
-    ];
-    if set_driver_vars(&mut cmd, base, job.members, &base_vars).is_none() {
+    if set_driver_vars(&mut cmd, base, job.members, &job.check_vars(config, raw)).is_none() {
         return Ok(None);
     }
     let output = crate::progress::output(&mut cmd, Some(&log_path))?;
@@ -397,7 +387,7 @@ pub(super) fn produce_for_scan(
     manifest: &Path,
     cache: &Path,
     published: &Path,
-    written_excludes_tests: Option<bool>,
+    (written_excludes_tests, navigation): (Option<bool>, bool),
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
     let excludes_tests = written_excludes_tests.unwrap_or_default();
@@ -411,7 +401,9 @@ pub(super) fn produce_for_scan(
     let rustc = toolchain(tools, channel)?;
     let sha = sha256();
     let binary = ensure(&tools.rustup, channel, &sha, cache)?;
-    let key = sha256_hex(format!("{scan_root:?}\n{manifest:?}\n{excludes_tests}").as_bytes());
+    let key = sha256_hex(
+        format!("{scan_root:?}\n{manifest:?}\n{excludes_tests}\n{navigation}").as_bytes(),
+    );
     let parent = cache.join(cache::WORK_DIR);
     let work = parent.join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
     std::fs::create_dir_all(parent).map_err(Unavailable::Cache)?;
@@ -424,9 +416,7 @@ pub(super) fn produce_for_scan(
         .read(manifest)
         .map_err(|_| Unavailable::MetadataFailed)?;
     let members = members(answer, scan_root)?;
-    // Cargo keeps a unit fresh when only `Cargo.lock` changed, and its raw file would carry the old hash. A
-    // fresh member does not run the driver, so its registry entry (its crate id) must be of this member set:
-    // one lock and one member set, one work directory.
+    // Bind cached units and crate IDs to the current lock and member set.
     let identity = sha256_hex(format!("{lock_sha256}\n{:?}", members.roots).as_bytes());
     cache::prepare_work(&work, &identity).map_err(Unavailable::Cache)?;
     cache::prune_work(&work);
@@ -452,6 +442,7 @@ pub(super) fn produce_for_scan(
         donors: cache::donors(&work, channel, &key[..16]),
         members: &members,
         excludes_tests,
+        navigation,
     };
     cache::reuse_shared_target(&job.donors, job.work, job.identity, || {
         let mut cmd = sealed(job.rustup, job.channel, "clean");
@@ -467,7 +458,9 @@ pub(super) fn produce_for_scan(
     let manifests_sha = analysis_cache::manifests_sha256(manifest, &members).unwrap_or_default();
     let mut verification = analysis_cache::VerificationCache::default();
     let checked = |_| {
-        configs(&members)?
+        navigation
+            .then(|| vec![Config::Default])
+            .map_or_else(|| configs(&members), Ok)?
             .into_iter()
             .map(|config| check(&job, config, &manifests_sha, &mut verification))
             .collect::<Result<Vec<_>, _>>()
@@ -476,7 +469,15 @@ pub(super) fn produce_for_scan(
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let analysis = indirect::build(&job, !runs.is_empty(), &manifests_sha, &mut verification);
+    let analysis = if navigation {
+        AnalysisReceipts {
+            runs: Vec::new(),
+            complete: false,
+            milliseconds: None,
+        }
+    } else {
+        indirect::build(&job, !runs.is_empty(), &manifests_sha, &mut verification)
+    };
     drop(work_guard);
     cache::prune_work(&work);
     let receipts = CompilerReceipts {

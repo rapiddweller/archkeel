@@ -41,7 +41,8 @@ shell-compat:
 		tests/test_cli_core_only.py tests/test_cli_core_only_boundary.py tests/test_cli_core_only_exit_table.py \
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
-typescript-compiler-check:
+typescript-compiler-check: $(TS_COMPILER)
+	node --test src/native/typescript/provider/provider.test.cjs
 	npx --yes --package typescript@5.9.3 tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json
 
 # Twine validates PyPI metadata; it is a build-only tool. `make sdist` is the sdist, the only

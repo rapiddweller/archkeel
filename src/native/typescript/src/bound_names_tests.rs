@@ -52,7 +52,8 @@ fn reply_of(files: &[(&str, &str)]) -> Reply {
     let mut all = vec![("tsconfig.json", "{}")];
     all.extend_from_slice(files);
     let tree = Tree::new(&all);
-    crate::typed_reply(&request(&tree, true), provenance(), Version::V9).expect("a reply")
+    crate::typed_reply(&request(&tree, true), provenance(), Version::V9, |_| Ok(()))
+        .expect("a reply")
 }
 
 #[test]

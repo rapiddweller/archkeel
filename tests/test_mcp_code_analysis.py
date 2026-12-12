@@ -11,8 +11,10 @@ from pathlib import Path
 
 import pytest
 from mcp_support import client_for
+from rustc_dev_support import use_worker_facts_cache
 
 from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.native_scan import prepare_disposable_git
 from archkeel.explorer_code_tools import open_code_tools
 
@@ -185,6 +187,7 @@ def test_untracked_rename_and_removed_body(
         )
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_system_index(tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = tmp_path / "repo"
     shutil.copytree(Path(__file__).parents[1] / "fixtures/U-mixed", root)
@@ -217,12 +220,18 @@ def test_literal_import_uses_the_same_package_as_static_imports(
 
 @pytest.mark.parametrize("language", ["rust", "typescript"])
 def test_changed_body_reaches_only_direct_and_indirect_tests(
-    language: str, tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    language: str,
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    typescript_compiler: Path,
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
     if language == "rust":
+        use_worker_facts_cache(tmp_path, monkeypatch)
+        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
         name = "src/lib.rs"
         (root / "Cargo.toml").write_text('[package]\nname="app"\nversion="0.1.0"\nedition="2021"\n')
         (root / "Cargo.lock").write_text(
@@ -245,6 +254,10 @@ mod tests {
 }
 """
     else:
+        monkeypatch.delenv("ARCHKEEL_TYPESCRIPT_COMPILER")
+        (root / ".gitignore").write_text("node_modules/\n")
+        (root / "node_modules").mkdir()
+        (root / "node_modules/typescript").symlink_to(typescript_compiler.parent.parent)
         name = "src/logic.ts"
         scan = 'language="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
         (root / "tsconfig.json").write_text(
@@ -281,6 +294,43 @@ test('unrelated', () => 1);
                 if row.get("side") == side and row["symbol"]["is_test"]
             }
             assert cases == {"direct": 1, "indirect": 2}, result
+
+
+def test_compiler_binding_requires_current_authorized_evidence(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
+) -> None:
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
+    )
+    config = root / "tsconfig.json"
+    config.write_text('{"compilerOptions":{"strict":true}}')
+    (root / "src/model.ts").write_text(
+        "class Base { run() {} }\nclass Child extends Base { override run() {} }\n"
+        "export function invoke(x: Base) { x.run(); }\n"
+        "function local() {}\nlocal = () => {};\nfunction call() { local(); }\n"
+    )
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        for text in ("x.run", "local"):
+            lookup = api.code_search(text, scope="calls")
+            assert lookup["coverage"]["source_candidates"] == 2
+            assert lookup["coverage"]["unlinked_calls"] == 0
+            (site,) = lookup["items"]
+            assert site["resolution"] == "source_candidate", site
+        monkeypatch.delenv("ARCHKEEL_ALLOW_TYPESCRIPT")
+        with pytest.raises(CoreRefused, match="ARCHKEEL_ALLOW_TYPESCRIPT"):
+            api.code_search("invoke")
+        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+        monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(tmp_path / "typescript.js"))
+        with pytest.raises(CoreRefused, match="typescript_not_found"):
+            api.code_search("invoke")
+        monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(typescript_compiler))
+        config.write_text('{"extends":"./missing.json"}')
+        with pytest.raises(CoreRefused, match="tsconfig"):
+            api.code_search("invoke")
 
 
 def test_constructed_receiver_requires_unmodified_lookup(

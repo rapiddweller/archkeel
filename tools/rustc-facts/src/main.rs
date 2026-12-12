@@ -22,6 +22,7 @@ extern crate rustc_session;
 extern crate rustc_span;
 
 mod body;
+mod call_sources;
 mod cfg_probe;
 mod items;
 mod json;

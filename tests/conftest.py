@@ -17,6 +17,15 @@ from filelock import FileLock
 ROOT = Path(__file__).parents[1]
 
 
+@pytest.fixture
+def typescript_compiler(monkeypatch: pytest.MonkeyPatch) -> Path:
+    compiler = ROOT / "tools/browser-runtime/node_modules/typescript/lib/typescript.js"
+    assert compiler.is_file(), "run make browser-runtime-install"
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(compiler))
+    return compiler
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """AD-1048: an oracle test never skips in CI, and each selected oracle runs once."""
     config.pluginmanager.register(oracle_support, "oracle_support")

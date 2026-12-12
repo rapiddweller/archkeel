@@ -6,9 +6,7 @@
 //!
 //! The files, inputs, coverage, file evidence, import records and import targets follow the
 //! Python collector. The records are one for each statement. The expansion of a statement into one
-//! record for each named binding (`_named_imports`), the symbols, the calls, the references, the
-//! bindings and the constructs follow in the same reply, with the capability `inner-uml-v1`
-//! (AD-340). The script globals belong to a later phase. It invents no evidence.
+//! record for each named binding (`_named_imports`) is part of the same reply.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -99,8 +97,6 @@ pub(crate) fn gather(
         snapshot,
         resolver,
         parsers: Parsers::new(),
-        test_sources: test_sources.iter().map(String::as_str).collect(),
-        code_index: request.resolver.test_sources.is_some(),
         assembly: BTreeMap::new(),
         assembly_page: None,
         assembly_complete: false,
@@ -171,8 +167,6 @@ pub(crate) fn gather(
             }
         })
         .collect();
-    let symbols = crate::symbols::build(&mut collection);
-    let http_gets = crate::http_get::finish(std::mem::take(&mut collection.http_gets), &symbols);
     let mut files = collection.files;
     files.sort_by(|left, right| left.rel_path.cmp(&right.rel_path));
     let mut selected_files = collection.queue;
@@ -185,7 +179,6 @@ pub(crate) fn gather(
         features.push("bundler-mode-v1");
     }
     let pending = Pending {
-        code_index: collection.code_index,
         kept: collection.kept,
         sites: collection.sites,
         bundler: collection.bundler,
@@ -196,11 +189,7 @@ pub(crate) fn gather(
         git_head: request.snapshot.git_head.clone(),
         dirty: serde_json::to_value(&request.snapshot.dirty).unwrap_or_default(),
         scope,
-        sections: vec![
-            Section::Imports(imports),
-            Section::Symbols(symbols),
-            Section::Unknowns(gaps.clone()),
-        ],
+        sections: vec![Section::Imports(imports), Section::Unknowns(gaps.clone())],
         features,
         constructs: Vec::new(),
         inputs: collection.snapshot.inputs(|path, digest, selected| Input {
@@ -224,7 +213,7 @@ pub(crate) fn gather(
         files_read: collection.read,
         gaps,
         page_loads: collection.page_loads,
-        http_gets,
+        http_gets: collection.http_gets,
         evidence: collection.evidence.into_values().collect(),
     };
     (facts, pending)

@@ -3,15 +3,14 @@
 // SPDX-License-Identifier: MIT
 
 //! The reply of the collector: the import records, expanded to one record for each bound name
-//! (`_named_imports`), and the gaps. TypeScript is supported at import level only in 5.0, so the
-//! typed code index also carries bounded call witnesses.
+//! (`_named_imports`), and the gaps. The linked compiler supplies declarations and calls separately.
 
 use std::io::{self, Write};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{Profile, SectionName, Validation};
 use archkeel_facts::protocol::Version;
-use archkeel_facts::{GapFact, ImportFact, IntoSection, Record, Section, SymbolFact};
+use archkeel_facts::{GapFact, ImportFact, IntoSection, Record};
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 
 use crate::bound_names::expand;
@@ -53,7 +52,6 @@ pub(crate) fn validation() -> Validation {
 /// What the producer holds before the first record is written.
 pub(crate) struct Plan {
     expanded: Records,
-    symbols: Vec<Record<SymbolFact>>,
     gaps: Vec<Record<GapFact>>,
     selected_files: Vec<String>,
     files_read: usize,
@@ -68,23 +66,12 @@ pub(crate) fn plan(mut facts: Facts, pending: &Pending) -> (Head, Plan) {
     expanded
         .imports
         .sort_by(|left, right| left.id.cmp(&right.id));
-    let symbols = std::mem::take(&mut facts.sections)
-        .into_iter()
-        .find_map(|section| match section {
-            Section::Symbols(records) => Some(records),
-            _ => None,
-        })
-        .unwrap_or_default();
     let head = Head {
         provenance: facts.provenance.clone(),
         git_head: facts.git_head.clone(),
         dirty: facts.dirty.clone(),
         scope: std::mem::take(&mut facts.scope),
-        sections: vec![
-            ImportFact::section_name(),
-            SymbolFact::section_name(),
-            GapFact::section_name(),
-        ],
+        sections: vec![ImportFact::section_name(), GapFact::section_name()],
         features: std::mem::take(&mut facts.features),
         constructs: Vec::new(),
         inputs: std::mem::take(&mut facts.inputs),
@@ -95,7 +82,6 @@ pub(crate) fn plan(mut facts: Facts, pending: &Pending) -> (Head, Plan) {
     };
     let plan = Plan {
         expanded,
-        symbols,
         gaps: std::mem::take(&mut facts.gaps),
         selected_files: std::mem::take(&mut facts.selected_files),
         files_read: facts.files_read,
@@ -109,14 +95,12 @@ impl Plan {
     pub(crate) fn write(self, sink: &mut impl SectionSink) -> io::Result<Tail> {
         let Self {
             expanded,
-            symbols,
             gaps,
             selected_files,
             files_read,
             evidence,
         } = self;
         sink.write_typed_section::<ImportFact>(|out| out.write_all(&expanded.imports))?;
-        sink.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
         sink.write_typed_section::<GapFact>(|out| out.write_all(&gaps))?;
         Ok(Tail {
             measures: None,
@@ -145,36 +129,62 @@ pub(crate) fn typed_reply(
     version: Version,
     mut facts: Facts,
     pending: &Pending,
-) -> Result<archkeel_facts::envelope::Reply, String> {
+) -> Result<
+    (
+        archkeel_facts::envelope::Reply,
+        Vec<crate::HttpGetObservation>,
+    ),
+    String,
+> {
     use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
     let excluded_sources = std::mem::take(&mut facts.excluded_sources);
     let page_loads = std::mem::take(&mut facts.page_loads);
     let http_gets = std::mem::take(&mut facts.http_gets);
-    let (head, mut plan) = plan(facts, pending);
-    let calls = pending.code_index.then(|| {
-        crate::direct_calls::finish(
-            &head.files,
-            &plan.symbols,
-            |path| pending.kept.get(path)?.direct_calls.as_ref(),
-            &head.imports,
-            &plan.expanded.imports,
-            &mut plan.evidence,
-        )
-    });
+    let (head, plan) = plan(facts, pending);
     let mut reply = archkeel_wire::typed::assemble(version, head, |sink| plan.write(sink))?;
-    if let Some((records, witnesses)) = calls {
-        reply.facts.sections.push(Section::Calls(records));
-        reply.facts.capabilities.sections.push(SectionName::Calls);
-        reply.facts.direct_calls = Some(witnesses);
-    }
     reply.facts.excluded_sources = excluded_sources;
     reply.facts.page_loads = Some(page_loads);
-    reply.facts.http_gets = http_gets;
     reply.facts.scope_premise = Some(premise(pending).to_owned());
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Supported,
         publication_surface: LimitSupport::Supported,
     });
-    Ok(reply)
+    Ok((reply, http_gets))
+}
+
+#[cfg(test)]
+#[test]
+fn typescript_source_collection_leaves_symbols_and_calls_to_the_compiler() {
+    use crate::collect::{
+        gather,
+        tests::{provenance, request},
+    };
+    use archkeel_snapshot::test_tree::Tree;
+
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        (
+            "src/app.ts",
+            "import { get } from 'node:http';\nexport function request() { return get('http://service.test/ready'); }",
+        ),
+        ("src/app.test.ts", "import {request} from './app';\nrequest();"),
+    ]);
+    for tests in [None, Some(vec!["src/app.test.ts".to_owned()])] {
+        let mut ask = request(&tree, false);
+        ask.resolver.test_sources = tests;
+        let (facts, pending) = gather(&ask, provenance(), true);
+        let (reply, http) = typed_reply(Version::V9, facts, &pending).unwrap();
+        assert_eq!(
+            reply.facts.capabilities.sections,
+            [SectionName::Imports, SectionName::Unknowns]
+        );
+        assert!(reply.facts.direct_calls.is_none());
+        assert_eq!(http.len(), 1);
+        assert!(reply
+            .facts
+            .evidence
+            .iter()
+            .any(|evidence| evidence.id == http[0].call));
+    }
 }

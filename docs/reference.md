@@ -147,12 +147,14 @@ no cargo command starts, each rule that needs the facts is UNKNOWN with the caus
 operator`, and no such rule gives PASS. A key `rust_type_reach` in `[scan]` is refused. See
 [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) and AD-3426.
 
-`typescript_declarations = true` in `[scan]` of a TypeScript scan asks for the declarations of the project's own
-TypeScript compiler. Producing them runs `node` and the `typescript` package that the project holds, and so code of
-its dependency tree. The repository cannot allow that for itself: the operator must also set
-`ARCHKEEL_ALLOW_TYPESCRIPT=1` in the environment of the run. Without the switch, without `node`, or without a
-`typescript` package reachable from the folder of the `tsconfig`, the scan publishes no symbol and states the cause in
-its premise. See [AD-3420](architecture/decisions/ad-3420-the-project-compiler-provides-typescript-declaration-facts.md).
+TypeScript declarations require Node, a valid tsconfig and the TypeScript compiler.
+Set `ARCHKEEL_ALLOW_TYPESCRIPT=1` for a trusted compiler. The compiler runs code
+from the selected package. Contract verification uses the selected files. Set
+`typescript_declarations = true` in `[scan]` to request the exported declaration
+surface and re-export aliases of the project compiler (AD-3420).
+Without a permitted compiler, verification retains import evidence and states
+the cause of missing declarations. The [code index](explorer.md#find-callers-and-tests-for-a-change)
+requires the compiler even when the architecture scan selects imports only.
 
 The host limits the memory of each collector to 4 GiB ([AD-319](architecture/decisions/ad-319-a-collector-process-has-a-memory-limit-and-a-checked-adapter-version.md)).
 Linux limits address space and Windows limits committed memory. A collector that runs out of

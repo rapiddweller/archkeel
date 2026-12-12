@@ -8,7 +8,7 @@ use crate::config::Config;
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
-use crate::typescript_declarations::Ask;
+use crate::typescript_declarations::{Ask, Purpose};
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
 use archkeel_facts::page_load::PageLoadTarget;
@@ -53,12 +53,25 @@ impl Plan {
         Self {
             rust: (config.profile == Profile::Rust).then(RustPlan::new),
             typescript: (config.profile == Profile::TypeScript && config.typescript_declarations)
-                .then(|| Ask::new(&config.tsconfig)),
+                .then(|| Ask::new(&config.tsconfig, Purpose::Exports)),
             excluded: Vec::new(),
         }
     }
 
-    pub(crate) fn bind(&mut self, requirements: &[String]) {
+    pub(crate) fn code_index(&mut self) {
+        if let Some(plan) = &mut self.rust {
+            plan.code_index();
+        }
+    }
+
+    pub(crate) fn typescript_index(&mut self, config: &Config, listing: String) {
+        self.typescript = Some(Ask::new(&config.tsconfig, Purpose::CodeIndex(listing)));
+    }
+
+    pub(crate) fn bind(&mut self, requirements: &[String], config: &Config) {
+        if config.profile == Profile::TypeScript && self.typescript.is_none() {
+            self.typescript = Some(Ask::new(&config.tsconfig, Purpose::Verification));
+        }
         if let Some(plan) = &mut self.rust {
             plan.bind(requirements);
         }
@@ -153,31 +166,22 @@ impl Ready {
                 .map(|(reply, state)| (reply, Some(state), no_navigation)),
             Profile::TypeScript => {
                 let request = request.typescript()?;
-                let navigation =
-                    if request.resolver.test_sources.is_some() && self.typescript.is_none() {
-                        CollectionState::Partial
-                    } else {
-                        no_navigation
-                    };
-                let mut reply = archkeel_typescript_collector::typed_reply(
+                let index = request.resolver.test_sources.is_some();
+                let navigation = if index {
+                    CollectionState::Partial
+                } else {
+                    no_navigation
+                };
+                let reply = archkeel_typescript_collector::typed_reply(
                     &request,
                     archkeel_typescript_collector::provenance(),
                     version,
+                    |reply| match &self.typescript {
+                        Some(ask) => crate::typescript_declarations::augment(reply, &root, ask),
+                        None if index => Err("missing TypeScript compiler request".to_owned()),
+                        None => Ok(()),
+                    },
                 )?;
-                if let Some(ask) = &self.typescript {
-                    // This compiler provider replaces the syntactic declarations.
-                    reply
-                        .facts
-                        .sections
-                        .retain(|section| !matches!(section, Section::Calls(_)));
-                    reply
-                        .facts
-                        .capabilities
-                        .sections
-                        .retain(|section| *section != archkeel_facts::envelope::SectionName::Calls);
-                    reply.facts.direct_calls = None;
-                    crate::typescript_declarations::augment(&mut reply, &root, ask);
-                }
                 Ok((reply, Some(CollectionState::Complete), navigation))
             }
         }

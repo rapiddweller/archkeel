@@ -20,10 +20,23 @@ from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
 
 # The name of the switch in `src/native/collect/src/typescript_declarations.rs` (AD-3420).
-ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
+_ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
 CONNECTORS = ".archkeel.connectors.json"
 # The name of the switch in `src/native/collect/src/rustc_facts_preparation.rs` (AD-1130).
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
+CARGO_MANIFEST = "Cargo.toml"
+CARGO_LOCK = "Cargo.lock"
+_ENABLED = "1"
+
+
+def typescript_allowed() -> bool:
+    """Only the operator can permit execution of the project compiler (AD-3420)."""
+    return os.environ.get(_ALLOW_TYPESCRIPT) == _ENABLED
+
+
+def build_allowed() -> bool:
+    """Only the operator can permit Cargo to run build scripts (AD-1130)."""
+    return os.environ.get(_ALLOW_BUILD) == _ENABLED
 
 
 _FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
@@ -75,6 +88,11 @@ def _fingerprint(
     files = tracked_and_unignored(project.path, pathspec=inputs) | {Path(project.config)}
     if system:
         files.add(Path(CONNECTORS))
+    allow_build = build_allowed()
+    if discovery and allow_build:
+        files.update(
+            path.with_name(CARGO_LOCK) for path in list(files) if path.name == CARGO_MANIFEST
+        )
     digests: dict[str, str] = {}
     total = 0
     for name in sorted(files):
@@ -101,9 +119,7 @@ def _fingerprint(
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
     # The operator switch of the TypeScript provider changes the facts of the same inputs (AD-3420).
-    typescript = os.environ.get(ALLOW_TYPESCRIPT) == "1" and _compiler_version(project)
-    # The operator switch for Rust compiler facts changes the facts of the same inputs (AD-1130).
-    allow_build = os.environ.get(_ALLOW_BUILD) == "1"
+    typescript = typescript_allowed() and _compiler_version(project)
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
         json.dumps(
@@ -114,17 +130,16 @@ def _fingerprint(
 
 
 def _compiler_version(project: ProjectRoot) -> str:
-    """The digest of the `typescript` package that the provider finds, or "none" (AD-3420).
-
-    The provider resolves the package from the folder of the configured tsconfig with the rules
-    of Node: `node_modules` of that folder, then of each folder above it.
-    """
-    start = (project.path / project.tsconfig()).parent
-    for folder in (start, *start.parents):
-        manifest = folder / "node_modules" / "typescript" / "package.json"
-        if manifest.is_file():
-            return hashlib.sha256(manifest.read_bytes()).hexdigest()
-    return "none"
+    """Bind the selected compiler and its standard library to the snapshot."""
+    compiler = project.typescript_compiler()
+    if compiler is None:
+        return "none"
+    manifest = compiler.parent.parent / "package.json"
+    files = [compiler, manifest, *sorted(compiler.parent.glob("lib*.d.ts"))]
+    observed = [
+        (str(file), _file_digest(file.resolve()) if file.is_file() else "missing") for file in files
+    ]
+    return hashlib.sha256(json.dumps(observed).encode()).hexdigest()
 
 
 def current_identity(

@@ -1,0 +1,167 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { test } = require("node:test");
+
+const compiler = path.resolve(__dirname, "../../../../tools/browser-runtime/node_modules/typescript/lib/typescript.js");
+
+test("compiler index uses selected roots, original settings, and unique declaration places", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-index-")));
+  const root = path.join(temp, "repository");
+  fs.mkdirSync(root);
+  const write = (file, content) => fs.writeFileSync(path.join(root, file), content);
+  write("tsconfig.json", JSON.stringify({ extends: "./base.json", exclude: ["**/*.ts"] }));
+  write("base.json", JSON.stringify({ compilerOptions: { strict: true, moduleResolution: "node", noLib: true } }));
+  write("package.json", JSON.stringify({ devDependencies: { "@jest/globals": "^29.4.3" } }));
+  write("provider.ts", [
+    "export function supplied(x: string): string;",
+    "export function supplied(x: number): number;",
+    "export function supplied(x: string | number) { return x; }",
+    "export const arrow = () => 1;",
+  ].join("\n"));
+  write("barrel.ts", "export { supplied as actual, arrow } from './provider';");
+  write("unselected.ts", "export const unselected = () => 3;");
+  write("cases.test.ts", [
+    "import { test as check } from '@jest/globals';",
+    "import { test } from 'node:test';",
+    "import { actual, arrow } from './barrel';",
+    "import { unselected } from './unselected';",
+    "class Holder { method() { return arrow(); } }",
+    "check('same.title', () => { const a = 'ä'; actual(a); });",
+    "check('same.title', () => { actual(42); });",
+    "test('simple test', () => { unselected(); });",
+    "function local(check: any, actual: any) { check('fake', () => actual()); }",
+    "const target = arrow; function alias() { return target(); }",
+    "let mutable = () => 1; mutable = () => 2; function unbound() { return mutable(); }",
+    "function chain() { return (() => () => 1)()(); }",
+  ].join("\n"));
+  const files = path.join(temp, "files.json");
+  fs.writeFileSync(files, JSON.stringify(["provider.ts", "barrel.ts", "cases.test.ts"]));
+  const result = JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
+    "--code-index", "--compiler", compiler, "--files", files,
+  ], { encoding: "utf8" }));
+  const places = new Map(result.symbols.map((row) => [JSON.stringify(row.declaration), row]));
+  assert.equal(places.size, result.symbols.length);
+  assert.deepEqual(result.gaps.filter((gap) => gap.cause === "tsconfig_error"), []);
+  assert.ok(result.gaps.some((gap) => gap.reason === "cannot resolve @jest/globals"));
+  for (const file of ["base.json", "tsconfig.json", "package.json"]) {
+    assert.ok(result.inputs.some((input) => input.path === file), file);
+  }
+  assert.ok(result.symbols.every((row) => row.module !== "unselected.ts"));
+  const tests = result.symbols.filter((row) => row.is_test);
+  assert.equal(tests.length, 3);
+  assert.equal(tests.filter((row) => row.name.startsWith("same%2Etitle [")).length, 2);
+  assert.ok(tests.some((row) => row.name === "simple test"));
+  const siteOf = (name) => result.calls.find((call) => call.expression === name);
+  const bound = result.calls.filter((call) => call.expression === "actual" && call.target);
+  assert.equal(bound.length, 2);
+  for (const call of bound) {
+    assert.equal(call.target.line, 3);
+    assert.deepEqual(call.import_site, { file: "cases.test.ts", line: 3, column: 0, end_line: 3 });
+    assert.ok(places.get(JSON.stringify(call.caller)).is_test);
+  }
+  const utf8Line = fs.readFileSync(path.join(root, "cases.test.ts"), "utf8").split("\n")[5];
+  assert.equal(bound[0].site.column, Buffer.byteLength(utf8Line.slice(0, utf8Line.indexOf("actual(") + "actual".length)));
+  const method = places.get(JSON.stringify(siteOf("arrow").caller));
+  assert.equal(method.kind, "method");
+  assert.equal(places.get(JSON.stringify(method.parent)).kind, "class");
+  assert.equal(siteOf("unselected").target, null);
+  assert.equal(siteOf("target").target, null);
+  assert.equal(Object.hasOwn(siteOf("target"), "import_site"), false);
+  assert.equal(siteOf("mutable").target, null);
+  const chain = result.calls.filter((call) => call.expression.startsWith("(() =>"));
+  assert.equal(chain.length, 2);
+  assert.notDeepEqual(chain[0].site, chain[1].site);
+});
+
+test("compiler index refuses a selected path outside the snapshot", () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-index-")));
+  fs.writeFileSync(path.join(root, "tsconfig.json"), "{}");
+  fs.writeFileSync(path.join(root, "files.json"), '["../outside.ts"]');
+  assert.throws(() => execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
+    "--code-index", "--compiler", compiler, "--files", path.join(root, "files.json"),
+  ], { encoding: "utf8" }), (error) => {
+    assert.equal(error.status, 2);
+    assert.equal(JSON.parse(error.stdout).gaps[0].cause, "index_input");
+    return true;
+  });
+});
+
+test("a broken config publishes no partial index", () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-index-")));
+  fs.writeFileSync(path.join(root, "tsconfig.json"), '{"extends":"./absent.json"}');
+  fs.writeFileSync(path.join(root, "index.ts"), "export function example() {}");
+  fs.writeFileSync(path.join(root, "files.json"), '["index.ts"]');
+  const result = JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
+    "--code-index", "--compiler", compiler, "--files", path.join(root, "files.json"),
+  ], { encoding: "utf8" }));
+  assert.ok(result.gaps.some((gap) => gap.cause === "tsconfig_error"));
+  assert.deepEqual(result.symbols, []);
+  assert.equal(Object.hasOwn(result, "calls"), false);
+});
+
+test("selected verification keeps written visibility, types and honest member inventories", () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-verify-")));
+  fs.writeFileSync(path.join(root, "tsconfig.json"), '{"exclude":["**/*.ts"]}');
+  fs.writeFileSync(path.join(root, "api.ts"), [
+    'export enum Role { Admin = "admin", Guest = "guest" }',
+    "export interface Item { id: string; }",
+    "interface Hidden { inner?: number; }",
+    'export const VERSION: string = "v1";',
+    "function local(): number { return 1; }",
+    "export class Service {",
+    "  private secret: string;",
+    "  constructor(secret: string) { this.secret = secret; }",
+    "  static value(): number { return local(); }",
+    "  protected hidden(): void {}",
+    "}",
+    "export class Wrapped { constructor(private value: number) {} }",
+    "export class Inherited extends Service {}",
+    "export class Getter { get visible(): number { return 1; } }",
+    "declare function seal(target: typeof Decorated): void;",
+    "@seal export class Decorated { name: string = ''; }",
+  ].join("\n"));
+  fs.writeFileSync(path.join(root, "files.json"), '["api.ts"]');
+  const result = JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
+    "--verification", "--compiler", compiler, "--files", path.join(root, "files.json"),
+  ], { encoding: "utf8" }));
+  assert.equal(Object.hasOwn(result, "calls"), false);
+  assert.ok(result.gaps.every((gap) => gap.cause !== "tsconfig_error"));
+  const rows = new Map(result.symbols.map((row) => [row.name, row]));
+  assert.deepEqual(rows.get("Role").fields.map((member) => member.name), ["Admin", "Guest"]);
+  assert.equal(rows.get("Role").fields_complete, true);
+  assert.equal(rows.get("VERSION").written, "string");
+  assert.equal(rows.get("local").exported, false);
+  assert.equal(rows.get("Hidden").visibility, "private");
+  assert.equal(rows.get("Item").fields_complete, true);
+  const service = rows.get("Service");
+  assert.equal(service.fields_complete, true);
+  assert.equal(service.methods_complete, true);
+  assert.equal(service.fields[0].visibility, "private");
+  assert.equal(service.fields[0].written, "string");
+  const ctor = result.symbols.find((row) => row.name === "constructor" && row.parent.line === service.declaration.line);
+  assert.equal(ctor.kind, "method");
+  assert.equal(ctor.returns.written, null);
+  const method = rows.get("value");
+  assert.equal(method.exported, true);
+  assert.equal(method.is_static, true);
+  assert.deepEqual(method.parent, service.declaration);
+  assert.equal(rows.get("hidden").visibility, "protected");
+  assert.equal(rows.get("hidden").exported, false);
+  for (const name of ["Wrapped", "Inherited", "Getter", "Decorated"]) {
+    assert.equal(rows.get(name).fields_complete, false, name);
+    assert.equal(rows.get(name).methods_complete, false, name);
+  }
+});

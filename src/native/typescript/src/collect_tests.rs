@@ -81,7 +81,8 @@ fn linked_reply_names_excluded_tests_and_keeps_production_names() {
         ("src/a.test.ts", ""),
         ("src/tests/helper.ts", ""),
     ]);
-    let reply = crate::typed_reply(&request(&tree, true), provenance(), Version::V9).unwrap();
+    let reply =
+        crate::typed_reply(&request(&tree, true), provenance(), Version::V9, |_| Ok(())).unwrap();
     assert_eq!(
         reply
             .facts

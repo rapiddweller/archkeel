@@ -48,9 +48,7 @@ pub(crate) struct Parsed {
     pub global_writes: Vec<crate::source::Span>,
     pub global_accesses: Vec<crate::source::Span>,
     pub dynamic_operations: Vec<crate::source::Span>,
-    pub declarations: crate::symbols_types::FileDeclarations,
     pub http_gets: Vec<crate::http_get::Site>,
-    pub(crate) direct_calls: Option<crate::direct_calls::Module>,
     runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
 }
 
@@ -68,10 +66,8 @@ impl Parsed {
             global_writes: Vec::new(),
             global_accesses: Vec::new(),
             dynamic_operations: Vec::new(),
-            declarations: crate::symbols_types::FileDeclarations::default(),
             runtime_sites: BTreeMap::new(),
             http_gets: Vec::new(),
-            direct_calls: None,
         }
     }
 
@@ -93,7 +89,7 @@ impl Parsed {
 #[cfg(test)]
 pub(crate) fn parse(parsers: &mut Parsers, rel: &str, data: &[u8]) -> Parsed {
     let reach = Reach::default();
-    parse_for(parsers, rel, data, reach, None, true, None)
+    parse_for(parsers, rel, data, reach, None, true)
 }
 
 /// Parse one file of a project; `reach` says which options can map a name to a project file.
@@ -104,7 +100,6 @@ pub(crate) fn parse_for(
     reach: Reach,
     max_bracket_depth: Option<usize>,
     measure_runtime: bool,
-    code_index_test_file: Option<bool>,
 ) -> Parsed {
     // The filename test of the Python collector ignores one final newline.
     let suffix = classify_file(rel.strip_suffix('\n').unwrap_or(rel));
@@ -128,7 +123,7 @@ pub(crate) fn parse_for(
     };
     let found_nodes = scan(&grammar.kinds, &source, root);
     let top = named_children(root);
-    let mut syntax = Syntax {
+    let syntax = Syntax {
         import_bindings: found_nodes
             .imports
             .iter()
@@ -169,12 +164,6 @@ pub(crate) fn parse_for(
         suffix,
         (syntax.module_syntax, reach),
     );
-    let (declarations, direct_calls) = code_declarations(
-        root,
-        &source,
-        code_index_test_file,
-        &mut syntax.import_bindings,
-    );
     let first_error = found_nodes
         .errors
         .iter()
@@ -187,7 +176,6 @@ pub(crate) fn parse_for(
     };
     Parsed {
         depth_limited: false,
-        direct_calls,
         http_gets,
         references,
         directives,
@@ -199,37 +187,8 @@ pub(crate) fn parse_for(
         global_writes,
         global_accesses,
         dynamic_operations,
-        declarations,
         runtime_sites,
     }
-}
-
-fn code_declarations(
-    root: tree_sitter::Node<'_>,
-    source: &Source<'_>,
-    test_file: Option<bool>,
-    bindings: &mut [ImportBinding],
-) -> (
-    crate::symbols_types::FileDeclarations,
-    Option<crate::direct_calls::Module>,
-) {
-    let mut declarations = crate::symbols_ast::extract(root, source);
-    let Some(test_file) = test_file.filter(|_| !root.has_error()) else {
-        return (declarations, None);
-    };
-    let registrations = if test_file {
-        crate::test_callbacks::read(root, source)
-    } else {
-        Default::default()
-    };
-    let calls = crate::direct_calls::read(root, source, &registrations, bindings).or_else(|| {
-        crate::immutable_calls::read(root, source, &registrations, &declarations, bindings)
-    });
-    declarations.test_callbacks = registrations
-        .into_values()
-        .map(|(callback, _)| callback)
-        .collect();
-    (declarations, calls)
 }
 
 fn runtime_effects(

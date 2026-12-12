@@ -134,37 +134,10 @@ impl Collection<'_> {
                 if let Some(asset) = asset {
                     return asset;
                 }
-                self.note_declared_test_runner(r);
                 let reason = format!("Unresolved module: {specifier}");
                 self.unresolved(r, &reason)
             }
             Lookup::Hit(found) => self.local(r, &found),
-        }
-    }
-
-    fn note_declared_test_runner(&mut self, r: &Ref<'_>) {
-        if !self.test_sources.contains(r.rel)
-            || r.reference.form != Form::Import
-            || !r.reference.module_level
-            || !crate::test_callbacks::framework(r.specifier)
-        {
-            return;
-        }
-        let Lookup::Hit(manifest) = self.resolver.scope(&mut self.snapshot, r.rel) else {
-            return;
-        };
-        if !crate::test_callbacks::declared(&manifest, r.specifier) {
-            return;
-        }
-        let at = (r.reference.span.line, r.reference.span.column);
-        if let Some(bindings) = self
-            .kept
-            .get_mut(r.rel)
-            .and_then(|file| file.bindings.get_mut(&at))
-        {
-            for binding in bindings {
-                binding.declared_test_runner = true;
-            }
         }
     }
 

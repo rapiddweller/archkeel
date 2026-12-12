@@ -257,6 +257,7 @@ pub(crate) fn for_scan(
         .map_err(|why| format!("cannot read the repository root: {why}"))?;
     let (mut roots, mut found, mut names) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let mut held = BTreeSet::new();
+    let mut test_targets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut workspaces = BTreeSet::new();
     let mut by_manifest: BTreeMap<PathBuf, (Members, BTreeSet<String>)> = BTreeMap::new();
     // A member below no scan root is not read: the scan treats it as code outside.
@@ -305,9 +306,18 @@ pub(crate) fn for_scan(
         }));
         // The snapshot lists paths with `/`; the members reader prints the separator of the platform.
         // A member that is a symlink has two paths: Cargo builds the one it names, and the walk lists the real one.
-        for real_dir in all.roots.keys() {
+        for (real_dir, targets) in &all.roots {
             if let Ok(relative) = Path::new(real_dir).strip_prefix(&real) {
-                found.insert(relative.to_string_lossy().replace('\\', "/"));
+                let member = relative.to_string_lossy().replace('\\', "/");
+                found.insert(member.clone());
+                let tests = test_targets.entry(member).or_default();
+                tests.extend(
+                    targets
+                        .iter()
+                        .filter(|(_, role)| **role == TargetRole::Test)
+                        .filter_map(|(file, _)| Path::new(file).strip_prefix(&real).ok())
+                        .map(|file| file.to_string_lossy().replace('\\', "/")),
+                );
             }
         }
         found.extend(
@@ -324,6 +334,7 @@ pub(crate) fn for_scan(
             dirs: found,
             names,
             held,
+            test_targets,
         },
         single_workspace,
     ))

@@ -8,6 +8,10 @@
 //! check that the host also applies: the host refuses a reply that selects a file in a test
 //! directory, so the collector must treat each such file as test scope.
 
+use crate::crates::WorkspaceMembers;
+use archkeel_snapshot::paths::{dirname, join};
+use std::collections::BTreeSet;
+
 /// `explore_scope.NO_PRODUCTION_SOURCE`: the exclusion removed every file, so the scan is not complete.
 pub(crate) const NO_PRODUCTION_SOURCE: &str =
     "No production source files in scope after the test exclusion";
@@ -27,3 +31,34 @@ pub(crate) fn in_test_directory(rel: &str) -> bool {
 #[cfg(test)]
 #[path = "test_scope_tests.rs"]
 mod tests;
+
+/// Admit the manifests and test targets of the Cargo packages of the code index.
+pub(crate) fn include_code_manifests(files: &mut Vec<String>, members: &mut WorkspaceMembers) {
+    // A configured source folder can be below its Cargo package root. The package owns test targets.
+    let mut scopes = BTreeSet::new();
+    let manifests = members.roots.iter().filter_map(|root| {
+        std::iter::successors(Some(root.as_str()), |dir| {
+            (!dir.is_empty()).then(|| dirname(dir))
+        })
+        .find(|dir| members.dirs.contains(*dir))
+    });
+    for dir in manifests {
+        files.push(join(dir, "Cargo.toml"));
+        scopes.insert(if dir.is_empty() { "." } else { dir }.to_owned());
+    }
+    members.roots.extend(scopes);
+    let named: BTreeSet<_> = files
+        .iter()
+        .filter(|file| file.ends_with("Cargo.toml"))
+        .map(|file| dirname(file))
+        .collect();
+    let tests: Vec<_> = members
+        .test_targets
+        .iter()
+        .filter(|(dir, _)| named.contains(dir.as_str()))
+        .flat_map(|(_, paths)| paths.iter().cloned())
+        .collect();
+    files.extend(tests);
+    files.sort();
+    files.dedup();
+}

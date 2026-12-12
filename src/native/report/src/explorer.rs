@@ -6,8 +6,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_facts::data::entry_points::EntryPoints;
-use archkeel_facts::data::CallableData;
+use archkeel_facts::data::{entry_points::EntryPoints, CallableData};
 use archkeel_facts::envelope::{DirectCall, Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{CallOperation, MemberInventory, Parameter, VisibilityDetail};
@@ -353,6 +352,7 @@ fn file_reference(files: &Files<'_>, module: &str, path: Option<&str>) -> FileRe
 fn call(
     row: &Record<CallFact>,
     witness: Option<&DirectCall>,
+    compiler_import: Option<&FactId>,
     files: &Files<'_>,
     linked: bool,
 ) -> Call {
@@ -367,13 +367,17 @@ fn call(
         source_definition_id: d.source_definition_id.clone(),
         target_definition_id: written
             .map(|target| target.definition_id.clone())
-            .or_else(|| witness.map(|(_, declaration, _)| declaration.clone())),
+            .or_else(|| witness.map(|(_, declaration, _)| declaration.clone()))
+            .or_else(|| d.compiler_target.clone().filter(|_| linked)),
         written_operation: written.map(|target| target.operation),
         expression_evidence_id: written.map(|target| target.expression_evidence_id.clone()),
         written_source_root: written.map(|target| target.source_root.clone()),
         binding_import_id: match witness {
             Some((_, _, Some(binding))) => Nullable::Value(binding.clone()),
             Some((_, _, None)) => Nullable::Null,
+            None if linked && d.compiler_target.is_some() => compiler_import
+                .cloned()
+                .map_or(Nullable::Absent, Nullable::Value),
             None if written.is_some() => Nullable::Null,
             None => Nullable::Absent,
         },
@@ -433,10 +437,10 @@ pub fn explorer_parts(
     enabled: bool,
     entry_points: Option<EntryPoints>,
 ) -> Vec<ExplorerPart> {
-    let found = reply
-        .filter(|_| enabled)
-        .map(|(facts, linked)| project(facts, linked, entry_points));
-    found.into_iter().collect()
+    match reply {
+        Some((facts, linked)) if enabled => vec![project(facts, linked, entry_points)],
+        _ => Vec::new(),
+    }
 }
 
 fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> ExplorerPart {
@@ -470,7 +474,11 @@ fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> Ex
             Section::Calls(rows) => {
                 part.calls = Some(
                     rows.iter()
-                        .map(|row| call(row, direct.get(&row.id).copied(), &files, linked))
+                        .map(|row| {
+                            let import = row.fact_ids.first().filter(|id| targets.contains_key(id));
+                            let witness = direct.get(&row.id).copied();
+                            call(row, witness, import, &files, linked)
+                        })
                         .collect(),
                 )
             }

@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := check
 MAKEFILE_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+TS_COMPILER := tools/browser-runtime/node_modules/typescript/lib/typescript.js
 include $(MAKEFILE_DIR)tools/full.mk
 UV ?= uv
 DART_EXECUTABLE ?= dart
@@ -183,8 +184,12 @@ rustc-facts-clippy:
 native-test:
 	cd src/native && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
 
-native-test-compiler:
-	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core -p archkeel-collect
+$(TS_COMPILER):
+	$(MAKE) browser-runtime-install
+
+native-test-compiler: $(TS_COMPILER)
+	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-collect
+	cd src/native && ARCHKEEL_ALLOW_BUILD=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast -p archkeel-core
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
 # on it; the shipped wheel, the nightly run and a build without ARCHKEEL_CORE_PROFILE keep the release profile.

@@ -112,7 +112,7 @@ impl Workspace {
             &manifest,
             &self.cache,
             &published,
-            written,
+            (written, false),
             &mut metadata,
         )
         .map_err(|why| why.describe())?;

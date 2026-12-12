@@ -22,6 +22,8 @@ facts_data! {
         [read] candidate_count: i64,
         /// True when the list of targets is cut.
         [read] candidates_truncated: bool,
+        /// A live compiler binding. Archive input cannot assert this evidence.
+        [live never] compiler_target: Option<FactId>,
         /// What a construction call builds.
         [read skip_nullable] construction: Nullable<Construction>,
         /// The expression as written.
@@ -67,6 +69,7 @@ impl CallData {
             call_binding: Nullable::Absent,
             candidate_count: i64::try_from(targets.len()).unwrap_or(i64::MAX),
             candidates_truncated: false,
+            compiler_target: None,
             construction: Nullable::Absent,
             expression,
             guarded_effect: None,

@@ -45,35 +45,6 @@ struct Context<'a> {
     hops: HashMap<&'a str, Vec<Hop<'a>>>,
 }
 
-/// Cross-file export table built once from the collected import records and targets.
-pub(crate) struct ExportIndex<'a> {
-    context: Context<'a>,
-}
-
-impl<'a> ExportIndex<'a> {
-    pub(crate) fn new(
-        imports: &'a [ImportRecord],
-        targets: &'a [Target],
-        kept: &'a BTreeMap<String, Kept>,
-        sites: &'a HashMap<String, FileSite>,
-    ) -> Self {
-        let by_id: HashMap<&str, &ImportRecord> = imports
-            .iter()
-            .map(|record| (record.id.as_str(), record))
-            .collect();
-        Self {
-            context: Context {
-                kept,
-                hops: hops_from_parts(targets, kept, sites, &by_id),
-            },
-        }
-    }
-
-    pub(crate) fn names_of(&self, module: &str, file: &str) -> Names {
-        names_of(module, file, &self.context, &mut Vec::new())
-    }
-}
-
 /// `_named_imports`.
 pub(crate) fn expand(facts: &Facts, pending: &Pending, records: &mut Records) {
     let by_id: HashMap<&str, &ImportRecord> = import_section(facts)
@@ -320,7 +291,6 @@ fn bound_record(item: &ImportRecord, binding: &ImportBinding) -> ImportRecord {
     data.symbol = (!binding.namespace).then(|| binding.imported.clone());
     data.binding = Some(binding.local.clone());
     data.symbols_known = false;
-    data.source_binding_unique = binding.source_unique.then_some(true);
     data.reexport_chain = Some(Vec::new());
     data.type_only = Some(binding.type_only);
     data.under_type_checking = binding.type_only;

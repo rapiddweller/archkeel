@@ -7,7 +7,7 @@
 //! The collector reads each `Cargo.toml` itself. It never starts `cargo`: a collector has no
 //! child process and no network (AD-316). `cargo metadata` is the oracle of the tests instead.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::manifest::{self, ident, Manifest, Target, TargetKind};
@@ -20,6 +20,20 @@ use archkeel_snapshot::Snapshot;
 
 #[path = "redirects.rs"]
 mod redirects;
+
+/// Workspace membership from Cargo, relative to the repository (AD-1097).
+pub struct WorkspaceMembers {
+    /// Scan roots with a manifest at or above the root.
+    pub roots: Vec<String>,
+    /// Workspace member directories without trailing slashes.
+    pub dirs: BTreeSet<String>,
+    /// Package names of the workspace members.
+    pub names: BTreeSet<String>,
+    /// Member directories whose edges can pass through an outside crate.
+    pub held: BTreeSet<String>,
+    /// Root-relative test targets, grouped by the member that Cargo named.
+    pub test_targets: BTreeMap<String, BTreeSet<String>>,
+}
 
 /// One manifest, read once: its table and its text.
 pub(crate) struct Parsed {
