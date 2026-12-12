@@ -13,8 +13,8 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-_FORMAT = 21
-_READABLE_FORMATS = frozenset({18, 19, 20, _FORMAT})
+_FORMAT = 22
+_READABLE_FORMATS = frozenset({18, 19, 20, 21, _FORMAT})
 _PAGE = 4096
 _CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")

@@ -74,19 +74,21 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
             module_ids = sorted(item["id"] for item in scene["items"] if item["kind"] == "module")
             assert "module:app.main" in module_ids
             page.send("Page.navigate", url=result["url"])
-            modules = """[...document.querySelectorAll('.react-flow__node[data-id^="module:"]')]
+            page.show_module_cards()
+            modules = """[...document.querySelectorAll('.ak-inventory li[data-id^="module:"]')]
                 .map(item => item.dataset.id).sort()"""
             page.wait(f"JSON.stringify({modules}) === JSON.stringify({json.dumps(module_ids)})")
             assert page.evaluate(
                 "[innerWidth, innerHeight, document.documentElement.scrollWidth]"
             ) == [800, 600, 800]
             assert page.evaluate(
-                "[...document.querySelectorAll('.studio-whiteboard .ak-wb-name')]"
+                "[...document.querySelectorAll('.ak-inventory .ak-inventory-name')]"
                 ".every(n => n.textContent.trim() && n.getBoundingClientRect().width > 0)"
             )
             assert not re.search(r"\b(?:PASS|FAIL)\b", page.evaluate("document.body.innerText"))
             page.press("Tab")
             assert page.evaluate("document.activeElement.id") == "mode-explore"
+            page.evaluate("document.querySelector('.studio-structure-search summary').click()")
             page.evaluate("document.getElementById('search').focus()")
             page.send("Input.insertText", text="app.main")
             page.press("Tab")
@@ -117,30 +119,7 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
             page.wait(result + " !== null")
             page.evaluate(result + ".click()")
             page.wait("document.getElementById('selection-details').checkVisibility()")
-            # Relations load after the button appears and move it. A click at a stale
-            # position hits the Evidence summary and closes the section that holds the button.
-            page.wait(
-                "/Observed imports \\(\\d+ loaded\\)/.test("
-                "document.getElementById('selection-details').innerText)"
-            )
-            point = page.evaluate("""(() => {
-              const button = [...document.querySelectorAll('#selection-details button')]
-                .find(item => item.textContent === 'Open source');
-              if (!button) return null;
-              button.scrollIntoView();
-              const r = button.getBoundingClientRect();
-              return [r.x + r.width / 2, r.y + r.height / 2];
-            })()""")
-            assert point is not None, "Module details must offer Open source."
-            for action in ("mousePressed", "mouseReleased"):
-                page.send(
-                    "Input.dispatchMouseEvent",
-                    type=action,
-                    x=point[0],
-                    y=point[1],
-                    button="left",
-                    clickCount=1,
-                )
+            page.wait("document.querySelectorAll('#selection-details .source').length === 1")
             page.wait(
                 "document.querySelector('.source pre')?.textContent.includes('get_application')"
             )
@@ -247,7 +226,7 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         deviceScaleFactor=1,
                         mobile=False,
                     )
-                    assert page.evaluate(tree_visible)
+                    assert not page.evaluate(tree_visible)
                     assert page.evaluate(inspector)
                     measurements = []
                     for size in [(1440, 900), (3440, 1440), (390, 844)]:
@@ -281,7 +260,7 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         measurements.append(("story", size, page.evaluate(_MEASURE)))
                     page.evaluate("document.getElementById('mode-explore').click()")
                     page.wait(f"document.querySelectorAll('.ak-wb-card').length === {components}")
-                    assert page.evaluate(inspector)
+                    assert not page.evaluate(inspector)
                     assert page.evaluate(inspector_open) == "false"
                     measurements.append(("returned", (3440, 1440), page.evaluate(_MEASURE)))
                     for mode, (width, height), geometry in measurements:

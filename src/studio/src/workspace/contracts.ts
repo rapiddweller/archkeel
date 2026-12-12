@@ -74,6 +74,8 @@ export interface EdgeBundle {
 // The published Target scope for the UML views, with the contract nodes and `requires` relations that the
 // Workspace requested for it.
 export interface DesignData {
+  /** Eligible providers in the current Explore scope. Null means the revision could not be matched. */
+  providers: readonly { item: StudioItem; names: readonly string[] }[] | null;
   scope: DesignScope | null;
   /** Dependencies with an end that the published tree lacks. */
   dropped: number;
@@ -123,7 +125,9 @@ export interface Workspace {
   response: MapResponse | null;
   status: "loading" | "ready" | "error";
   error: string | null;
+  levels: { modules: number; components: number; files: boolean; showFiles(value: boolean): void } | null;
   facet: FacetId;
+  relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
   /** The selected interface, apart from `selection`. Only the Design mode sets it. */
   interfaceId: string | null;
@@ -176,6 +180,7 @@ export interface Workspace {
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.
 export interface WhiteboardProps {
+  levels: Workspace["levels"];
   response: MapResponse;
   artifact: ArtifactKind;
   facet: FacetId;
@@ -194,7 +199,7 @@ export interface WhiteboardProps {
   onSelectBundle(bundle: EdgeBundle): void;
   positions: CardPositions;
   onMove(page: string, card: string, point: Point): void;
-  viewport?: { x: number; y: number; zoom: number } | null;
+  getViewport?(): { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
   onViewportChange?(viewport: { x: number; y: number; zoom: number }): void;
 }

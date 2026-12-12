@@ -367,7 +367,16 @@ function HoldsDetails({ holds }: { holds: readonly DeclaredHold[] }) {
   </details>;
 }
 
-export function UmlBoard(props: DesignBoardProps) {
+export function UmlBoard(input: DesignBoardProps) {
+  // A component selection changes the inspector while the same interface stays on the board.
+  const [lastInterface, setLastInterface] = useState<string>();
+  const { scope, selectedInterfaceId } = input;
+  const choices = scope.view === "interface" ? interfaceItems(scope.interfaces) : [];
+  const current = choices.find(item => item.id === (selectedInterfaceId ?? lastInterface)) ?? choices[0];
+  useEffect(() => { setLastInterface(current?.id); }, [current?.id]);
+  const page = useMemo(() => current && choices.length > 1 && "items" in scope.interfaces
+    ? { ...scope, interfaces: { ...scope.interfaces, items: [current] } } : scope, [scope, current, choices.length]);
+  const props = { ...input, scope: page };
   const { view, owner, members, context, dependencies, provider, interfaces, contracts } = props.scope;
   const items = interfaceItems(interfaces);
   const named = view === "interface" && items.length > 0;
@@ -377,7 +386,7 @@ export function UmlBoard(props: DesignBoardProps) {
   [named, view, owner, members, context, dependencies, provider, interfaces, contracts]);
   const empty = drawing.cards.size === 0;
   const layout = usePlacement(empty ? null : drawing.graph);
-  const storageKey = `${owner.id}:${view}`;
+  const storageKey = choices.length > 1 ? current.id : `${owner.id}:${view}`;
   const [fitTrigger, setFitTrigger] = useState(0);
   const [fitNode, setFitNode] = useState<string>();
   const [focus, setFocus] = useState<{ page: string; card: string } | null>(null);
@@ -414,7 +423,11 @@ export function UmlBoard(props: DesignBoardProps) {
   const showBar = Boolean(activeLayout) || notice !== null || props.scope.holds.length > 0 || activeDrawing.dropped > 0 || noRoute > 0;
   return <section className="ak-uml-board" aria-label={title}>
     {showBar && <div className="ak-uml-bar">
-      {activeLayout && !empty && <span className="ak-uml-title">{title}</span>}
+      {choices.length > 1 ? <label className="ak-uml-choice">Interface
+        <select aria-label="Declared interface" value={current.id} onChange={event => props.onSelectInterface?.(event.currentTarget.value)}>
+          {choices.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label> : activeLayout && !empty && <span className="ak-uml-title">{title}</span>}
       <HoldsDetails holds={props.scope.holds} />
       {notice !== null &&
         <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{notice}</p>}
@@ -468,9 +481,9 @@ export function UmlBoard(props: DesignBoardProps) {
         positions={props.positions.get(storageKey) ?? noPositions}
         onMove={(card, point) => props.onMove(storageKey, card, point)}
         panMode={props.panMode}
-        viewport={props.viewport}
+        viewport={choices.length > 1 ? null : props.viewport}
         viewportRestoreKey={props.viewportRestoreKey}
-        onViewportChange={props.onViewportChange}
+        onViewportChange={choices.length > 1 ? undefined : props.onViewportChange}
         fitTrigger={fitTrigger} fitNode={fitNode} selectedLabelOnly={layers.length > 0 && !allLabels} />
       : <p role="alert">The diagram layout failed.</p>}
   </section>;

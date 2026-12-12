@@ -74,13 +74,7 @@ export function attributeCoverage(item: StudioItem): string {
   return status === "partial" && row?.reason ? `partial · ${row.reason}` : status;
 }
 
-export function classifierLabel(item: StudioItem): string {
-  const kind = item.class_kind ?? item.kind;
-  if (item.language === "rust" && item.class_kind === Classifier.Protocol) return "trait";
-  if (item.language === "rust" && item.class_kind === Classifier.Class) return "struct";
-  if (kind === Classifier.TypeAlias) return "type alias";
-  return kind;
-}
+export { classifierLabel } from "../model/studio-model.js";
 
 function groupOf(item: StudioItem): Group {
   if (visibility(item) === null) return Group.Unpublished;

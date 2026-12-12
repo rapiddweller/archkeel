@@ -394,6 +394,7 @@ import { readFile } from "node:fs/promises";
 const source = await readFile("./src/archkeel/cli/assets/workspace/workspace-state.js", "utf8");
 const {
   beginScope, facets, finishScope, failScope, facetRefusal, initialScope, mapScope,
+  relationshipOptions,
 } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 
 const core = { id: "part:core", name: "Rust core", kind: "part" };
@@ -401,7 +402,9 @@ const layer = { id: "layer", name: "Foundation", parent: core.id, kind: "layer" 
 const start = initialScope();
 const coreRequest = beginScope(start, core);
 const layerRequest = beginScope(coreRequest, layer);
-const reply = { parent: layer.id, scope_chain: [core, layer], coverage: {} };
+const reply = {
+  snapshot: "s1", parent: layer.id, scope_chain: [core, layer], groups: [], items: [],
+};
 
 assert.equal(finishScope(layerRequest, coreRequest.request, reply), layerRequest);
 assert.equal(failScope(layerRequest, coreRequest.request, "late error"), layerRequest);
@@ -415,14 +418,14 @@ assert.equal(failed.response, reply);
 assert.deepEqual(failed.scope, ready.scope);
 assert.equal(failed.error, "unavailable");
 const coreReady = finishScope(coreRequest, coreRequest.request, {
-  parent: core.id, scope_chain: [core], groups: [layer],
+  snapshot: "s1", parent: core.id, scope_chain: [core], groups: [layer], items: [],
 });
 const groupRequest = beginScope(coreReady, layer);
 assert.deepEqual(finishScope(groupRequest, groupRequest.request, {
-  parent: layer.id, scope_chain: [core],
+  snapshot: "s1", parent: layer.id, scope_chain: [core],
 }).scope.map(item => item.id), ["system", "part:core", "layer"]);
 assert.equal(finishScope(groupRequest, groupRequest.request, {
-  parent: layer.id, scope_chain: [],
+  snapshot: "s1", parent: layer.id, scope_chain: [],
 }).status, "error");
 assert.equal(mapScope(core), "components");
 assert.equal(mapScope(layer), "contents");
@@ -433,6 +436,17 @@ assert.match(facetRefusal("calls", "target", false), /no source scan/);
 assert.match(facetRefusal("interfaces", "discovery", false), /no contract/);
 assert.match(facetRefusal("declared", "verification", true), /no contract/);
 assert.equal(facets.some(facet => facet.id === "diff"), false);
+const scope = { edges: [
+  { kind: "import", drawn: true, target: "library" },
+  { kind: "import_site", drawn: true, target: "library" },
+  { kind: "call", drawn: false, target: null },
+  { kind: "requires", drawn: true, target: "peer" },
+] };
+assert.deepEqual(relationshipOptions(scope, "discovery"), [
+  { id: "imports", label: "Imports", count: 2 },
+  { id: "calls", label: "Calls", count: 0 },
+]);
+assert.deepEqual(relationshipOptions({ edges: [] }, "verification"), []);
 """
     subprocess.run(
         ["node", "--input-type=module", "-e", script],

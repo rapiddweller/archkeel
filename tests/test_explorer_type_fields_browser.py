@@ -57,7 +57,7 @@ def _type_page(tmp_path: Path, name: str, symbols: list[dict[str, Any]]) -> str:
                 page.wait((card % "component:core") + " !== null")
                 page.evaluate((card % "component:core") + ".focus()")
                 page.press("Enter")
-                module = "document.querySelector('[data-id=\"module:pkg.api\"] .ak-inventory-open')"
+                module = "document.querySelector('[data-id=\"module:pkg.api\"] .ak-wb-card-button')"
                 page.wait(module + " !== null")
                 page.evaluate(module + ".focus()")
                 page.press("Enter")

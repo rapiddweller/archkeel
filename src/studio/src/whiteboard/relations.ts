@@ -2,7 +2,7 @@ import type { EdgeBundle, FacetId, RelationshipContext } from "../workspace/cont
 import { facets } from "../workspace/workspace-state.js";
 import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
 
-export interface EmptyFacetInfo {
+interface EmptyFacetInfo {
   reason: "no local edges" | "grants cross this boundary" | "inter-part view" | "evidence missing or truncated";
   detail: string;
   actionTarget?: StudioItem;
@@ -174,7 +174,8 @@ export function bundleRelations(
   for (const stub of page.stubs) {
     const owner = stub.context?.filter(item =>
       item.kind === "layer" || item.kind === "directory" || item.kind === "file_group").at(-1);
-    const published = owner && owner.id !== page.parent && !inside.has(owner.id) ? owner : stub;
+    const groupOutside = collapsed.size > 0 || owner?.kind !== "layer" || stub.kind !== "component";
+    const published = groupOutside && owner && owner.id !== page.parent && !inside.has(owner.id) ? owner : stub;
     const endpoint = outside.get(published.id) ?? published;
     endpoints.set(stub.id, endpoint);
     outside.set(endpoint.id, endpoint);
@@ -190,11 +191,12 @@ export function bundleRelations(
     const source = endpoints.get(edge.source);
     const target = endpoints.get(edge.target);
     if (!source || !target) continue;
-    const componentImport = edge.origin === "observed_static" && edge.scope_class === "internal" &&
-      source.kind === "component" && target.kind === "component" &&
+    // A module import and its import sites can describe the same directed link.
+    // Keep both records in the bundle without adding their overlapping counts.
+    const localImport = edge.origin === "observed_static" && edge.scope_class === "internal" &&
       source.id === edge.source && target.id === edge.target &&
       (edge.kind === "import" || edge.kind === "import_site");
-    const ends = { source, target, kind: componentImport ? "imports" : edge.kind, origin: edge.origin };
+    const ends = { source, target, kind: localImport ? "imports" : edge.kind, origin: edge.origin };
     const key = bundleKey(ends);
     const bundle = bundles.get(key);
     if (bundle) bundle.relations.push(edge);

@@ -11,7 +11,7 @@ from .explorer_hierarchy import (
     _module_hierarchy,
     _scope_id,
 )
-from .explorer_layers import _layer_cards, _layer_groups, _scope_order
+from .explorer_layers import _layer_cards, _scope_order
 from .explorer_map_nodes import _display_group, _map_node, _MapLayout, _MapNode
 
 
@@ -36,8 +36,7 @@ def _map_layout(
         and scope[0] == "component"
         and _dense_multi_package_component(db, parent)
     ):
-        collapse = view == "contents"
-        return _module_hierarchy(db, parent, collapse_packages=collapse, view=view)
+        return _module_hierarchy(db, parent, view=view)
     if view not in {"components", "modules", "hierarchy", "contents"}:
         raise ValueError("invalid map view")
     if parent != "system" and scope is None and not layer_scope:
@@ -96,9 +95,7 @@ def _map_layout(
                 item["layer_rank"] = order.index(layer)
     elif view == "hierarchy" and scope is not None and scope[0] == "part":
         items, aliases = _layer_cards(db, orders, parent, items)
-    if view == "contents" and not layer_scope:
-        groups = _layer_groups(db, orders, items, {})
-    elif view in {"components", "modules"}:
+    if view in {"components", "modules", "contents"} and not layer_scope:
         groups = _groups(db, parent, items, orders)
     else:
         groups = []

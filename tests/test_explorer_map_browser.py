@@ -231,6 +231,13 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                 )
                 page.evaluate(entry + ".focus()")
                 page.press("Enter")
+                page.wait("document.querySelectorAll('.ak-file-nav button').length === 40")
+                page.wait("document.querySelector('.ak-focus-card') !== null")
+                assert (
+                    page.evaluate("document.querySelectorAll('.react-flow__node-card').length") <= 4
+                )
+                assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 0
+                page.show_module_cards()
                 page.wait("document.querySelectorAll('.ak-inventory-item').length === 40")
                 row = """document.querySelector('li[data-id="module:app.entry.0"]')"""
                 module = row + ".querySelector('.ak-inventory-item')"
@@ -251,7 +258,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                     == "Entry"
                 )
                 page.evaluate(row + ".querySelector('.ak-inventory-open').focus()")
-                page.press(" ")
+                page.press("Enter")
                 page.wait("document.querySelector('.ak-wb-card [aria-label$=function]') !== null")
                 assert "run" in page.evaluate(
                     "document.querySelector('.studio-whiteboard').innerText"
@@ -442,14 +449,30 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                             clickCount=count,
                             **box,
                         )
+                page.wait("document.querySelectorAll('.ak-file-nav button').length === 15")
+                page.wait("document.querySelectorAll('.react-flow__edge').length === 2")
+                page.evaluate("document.querySelector('.react-flow__controls-fitview').click()")
+                assert page.evaluate(
+                    "new DOMMatrix(getComputedStyle(document.querySelector("
+                    "'.react-flow__viewport')).transform).a >= 0.8"
+                )
+                page.evaluate("""document.querySelector('[title="a/second/extra0.py"]').click()""")
+                page.wait(
+                    "document.querySelector('.ak-focus-card')?.innerText.includes('extra0.py')"
+                )
+                assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 0
+                page.show_module_cards()
+                page.wait("document.querySelectorAll('.ak-package-boundary').length === 2")
+                assert page.evaluate("document.querySelectorAll('.ak-inventory-item').length") == 15
+                page.evaluate("document.querySelector('.ak-scope-views button').click()")
                 module = (
                     """document.querySelector('[data-id="module:a.first.one"].react-flow__node')"""
                 )
                 page.wait(module + " !== null")
                 count = page.evaluate("document.querySelectorAll('.react-flow__node-card').length")
-                assert count == 15
+                assert count == 3
                 assert page.evaluate(
-                    "document.querySelector('.react-flow__node-scopeGroup') === null"
+                    "document.querySelectorAll('.react-flow__node-scopeGroup').length === 2"
                 )
                 page.select_map_card(module)
                 page.wait(

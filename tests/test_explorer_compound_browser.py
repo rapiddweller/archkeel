@@ -74,6 +74,7 @@ def test_compound_diagram_follows_published_layers(
                 record_map_replies(page)
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 courier = "document.querySelector('.react-flow__edge[aria-label*=Courier]')"
+                page.facet("interfaces")
                 page.wait(courier + " !== null")
                 # The old tile drew two port groups, one at each end of the interface. Studio draws
                 # one edge that names both ends.
@@ -114,6 +115,7 @@ def test_compound_diagram_follows_published_layers(
                     "target": "part:annex",
                 }, ends
                 assert labels[0].index("tower") < labels[0].index("annex"), labels
+                page.facet("structure")
                 open_scope(page, "part:annex", "annex")
                 assert_scope_shows_reply_for(page, "part:annex")
                 bell = """document.querySelector('.react-flow__node[data-id="component:Bell"]')"""
@@ -137,13 +139,11 @@ def test_compound_diagram_follows_published_layers(
                     # No declared order: the published names are drawn without a rank.
                     assert sorted(layout["layers"]) == sorted(set(published))
                 assert layout["ranks"] == sorted(layout["ranks"])
-                assert layout["port"] == "1 public · 0 modules"
-                assert page.evaluate(
-                    "!document.querySelector('.studio-whiteboard').textContent.includes('Door:open')"
+                assert layout["port"].startswith("1 public · 0 modules")
+                assert page.evaluate(bell + ".querySelector('.ak-public-preview').innerText") == (
+                    "Door:open"
                 )
-                page.evaluate(
-                    "document.querySelector('[data-id=\"component:Bell\"] button').click()"
-                )
+                page.select_map_card(bell)
                 page.wait(
                     "document.querySelector('#selection-details').innerText.includes('Door:open')"
                 )

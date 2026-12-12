@@ -1,12 +1,11 @@
-import type { Workspace } from "../workspace/contracts.js";
 import { useEffect, useState } from "react";
-import type { DesignBoardProps, DesignScope } from "../design-model/contracts.js";
+import type { DesignBoardProps } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 
 type CanvasTool = "select" | "pan" | "connect";
 
-export interface ExistingGrantInfo {
+interface ExistingGrantInfo {
   readonly through: readonly string[];
   readonly rationale: string;
 }
@@ -32,16 +31,6 @@ function contractIdOf(item: StudioItem): string {
 function findScopeItem(board: DesignBoardProps, id: string): StudioItem | null {
   const all = [board.scope.owner, ...board.scope.members, ...board.scope.context];
   return all.find(item => item.id === id) ?? null;
-}
-
-export function exploreInterfaceDiagram(workspace: Workspace, open: (item: StudioItem) => void) {
-  return (scope: DesignScope, selected: string | null, choose: (id: string | null) => void) =>
-    <div className="studio-explore-interface-map" aria-label="Declared interface diagram"><DesignCanvas dropped={0} board={{
-      scope, selectedId: null, selectedInterfaceId: selected, onSelectInterface: choose,
-      onSelect: id => { if (id) workspace.select(workspace.tree?.items.get(id) ?? null); },
-      onOpenComponent: open, onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
-      positions: workspace.positions, onMove: workspace.movePosition,
-    }} /></div>;
 }
 
 export function DesignCanvas({ board, dropped, authoring }: {
@@ -116,9 +105,11 @@ export function DesignCanvas({ board, dropped, authoring }: {
   return <div className="studio-design-canvas">
     <div className="studio-tools" role="group" aria-label="Diagram tools">
       <button type="button" aria-label="Select" title="Select" aria-pressed={tool === "select"}
-        onClick={() => { cancelConnect(); setTool("select"); }}>↖</button>
+        onClick={() => { cancelConnect(); setTool("select"); }}><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M3 2l13 8-6 1-3 6Z" /></svg></button>
       <button type="button" aria-label="Pan" title="Pan" aria-pressed={tool === "pan"}
-        onClick={() => { cancelConnect(); setTool("pan"); }}>✥</button>
+        onClick={() => { cancelConnect(); setTool("pan"); }}><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M2 10h16M10 2v16M5 7l-3 3 3 3M15 7l3 3-3 3M7 5l3-3 3 3M7 15l3 3 3-3" /></svg></button>
       {canAuthor ? <>
         <hr />
         <button type="button" id="design-tool-add-component" aria-label="Add component" title="Add component"

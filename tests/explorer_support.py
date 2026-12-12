@@ -253,6 +253,12 @@ class Browser:
         self.wait("document.querySelector('#map-facets select') !== null")
         self.select_control("#map-facets select", value)
 
+    def show_module_cards(self) -> None:
+        button = "document.querySelector('.ak-scope-views button:last-child')"
+        self.wait(f"{button}?.textContent === 'Cards'")
+        self.evaluate(f"{button}.click()")
+        self.wait("!!document.querySelector('.ak-inventory')")
+
     def select_map_card(self, element: str) -> None:
         self.evaluate(
             element + ".dispatchEvent(new MouseEvent('click', {bubbles:true, shiftKey:true}))"

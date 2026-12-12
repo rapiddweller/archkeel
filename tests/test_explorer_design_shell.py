@@ -41,6 +41,8 @@ def test_target_tree_keyboard_and_tabs_keep_the_newest_scope(
             }""",
         )
         open_studio(page, url)
+        page.evaluate("document.getElementById('tree-toggle').click()")
+        page.wait("document.getElementById('architecture-tree').checkVisibility()")
         views = "document.querySelectorAll('[aria-label=\"UML diagrams\"] button')"
         tree = "document.querySelectorAll('[role=treeitem]')"
         page.evaluate(f"{tree}[0].focus()")

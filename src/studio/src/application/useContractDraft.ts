@@ -5,11 +5,11 @@ import {
 } from "../model/contract-edit-model.js";
 
 // One edit that the Writer applied in this session: the revision before and after, and the files it wrote.
-export interface Applied { edit: ContractEdit; from: string; to: string; files: readonly string[] }
+interface Applied { edit: ContractEdit; from: string; to: string; files: readonly string[] }
 
 // The pending edits against the loaded revision. Save sends each edit as one Writer call, in order, and stops at the
 // first refusal. The Writer decides every edit; this hook writes nothing and keeps no copy of the Contract.
-export type Rescan = { phase: "idle" | "running" | "done" | "failed"; text: string };
+type Rescan = { phase: "idle" | "running" | "done" | "failed"; text: string };
 export type LiveRefreshStatus = "live" | "paused_dirty" | "paused_off" | "syncing" | "error";
 
 const REVISION_POLL_MS = 3000;

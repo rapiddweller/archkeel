@@ -102,7 +102,7 @@ def operation_inspector(
                 page.press("Enter")
                 module = (
                     'document.querySelector(\'[data-id="module:native.archkeel_eval.run"] '
-                    ".ak-inventory-open')"
+                    ".ak-wb-card-button')"
                 )
                 page.wait(module + " !== null")
                 page.evaluate(module + ".focus()")

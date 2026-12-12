@@ -5,9 +5,9 @@ import type { Route } from "../uml/placement.js";
 import { bundleId } from "./relations.js";
 
 const appearance = {
-  permission: { color: "#a088d3", dash: "7 5", marker: MarkerType.Arrow, label: "Permitted dependency" },
-  interface: { color: "#40bca5", dash: "10 3 2 3", marker: MarkerType.ArrowClosed, label: "Declared interface" },
-  observed: { color: "#6d9fcf", dash: undefined, marker: MarkerType.ArrowClosed, label: "Observed relation" },
+  permission: { color: "var(--ink-muted)", dash: "7 5", marker: MarkerType.Arrow, label: "Permitted dependency" },
+  interface: { color: "var(--pass-text)", dash: "10 3 2 3", marker: MarkerType.ArrowClosed, label: "Declared interface" },
+  observed: { color: "var(--accent-text)", dash: undefined, marker: MarkerType.ArrowClosed, label: "Observed relation" },
 };
 
 export function relationStyle(relation: Pick<EdgeBundle, "kind">) {

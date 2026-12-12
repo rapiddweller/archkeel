@@ -305,11 +305,9 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
                 timeout=10,
             )
             assert page.evaluate("Boolean(document.querySelector('.ak-wb-facet-link'))")
-            page.facet("interfaces")
-            page.wait(
-                "document.querySelector('.ak-wb-page-count')?.textContent"
-                ".includes('inter-part view')",
-                timeout=10,
+            # No inter-part records exist here. Do not offer an empty interface map.
+            assert page.evaluate(
+                """document.querySelector('#map-facets option[value="interfaces"]') === null"""
             )
             page.evaluate("document.querySelector('.ak-wb-facet-link').click()")
             _wait_crumbs(page, 2)
@@ -318,11 +316,10 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
                 "document.querySelector('#scope-breadcrumbs')?.textContent.includes('util')",
                 timeout=15,
             )
-            page.facet("calls")
-            page.wait(
-                "document.querySelector('.ak-wb-page-count')?.textContent"
-                ".includes('no local edges')",
-                timeout=10,
+            # With no local calls, the diagram still shows module cards.
+            page.wait("!!document.querySelector('[data-kind=module]')", timeout=10)
+            assert page.evaluate(
+                """document.querySelector('#map-facets option[value="calls"]') === null"""
             )
             # P0-4 on Design UmlBoard edges (keyboard Enter/Space & MouseEvent click).
             _dblclick(page, arch_tree)
