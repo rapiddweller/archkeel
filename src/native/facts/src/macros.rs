@@ -8,7 +8,7 @@
 macro_rules! closed {
     (
         $(#[$doc:meta])*
-        pub enum $name:ident { $($(#[$vdoc:meta])* $variant:ident = $text:literal,)* }
+        pub enum $name:ident { $($(#[$vdoc:meta])* $variant:ident = $text:literal $( [live $live:ident] )?,)* }
     ) => {
         $(#[$doc])*
         #[derive(
@@ -16,17 +16,25 @@ macro_rules! closed {
             ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema,
         )]
         pub enum $name {
-            $($(#[$vdoc])* #[serde(rename = $text)] $variant,)*
+            $(
+                $(#[$vdoc])* #[serde(rename = $text)] $variant,
+                $(
+                    /// Live evidence only. A saved value keeps the original cause.
+                    #[serde(rename = $text, skip_deserializing)]
+                    #[schemars(skip)]
+                    $live,
+                )?
+            )*
         }
 
         impl $name {
-            /// Each value, in the order of the declaration.
+            /// Each wire value, in the order of the declaration.
             pub const ALL: &'static [Self] = &[$(Self::$variant),*];
 
             /// The JSON text of the value.
             pub fn as_str(self) -> &'static str {
                 match self {
-                    $(Self::$variant => $text,)*
+                    $(Self::$variant $(| Self::$live)? => $text,)*
                 }
             }
 

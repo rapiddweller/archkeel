@@ -156,7 +156,12 @@ impl<'tcx> Written<'_, 'tcx> {
         let rel = crate::items::relative(&self.state.root, &path);
         let file = self.state.names.text(&rel);
         let cause = cause.map_or(String::new(), |cause| {
-            format!(",\"cause\":\"{}\"", cause.name())
+            let proof = if matches!(cause, Cause::BoundCallback) {
+                r#","bound_callback":true"#
+            } else {
+                ""
+            };
+            format!(",\"cause\":\"{}\"{proof}", cause.name())
         });
         self.lines.push(format!(
             "{{\"k\":\"door_site\",\"from\":{from},\"file\":{file},\"line\":{},\"col\":{},\"end_line\":{},\"end_col\":{},\"site\":{value}{cause}}}",

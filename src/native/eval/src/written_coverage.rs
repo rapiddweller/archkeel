@@ -7,7 +7,9 @@
 use crate::selection::dependency_sides;
 use archkeel_contract::Rule;
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
-use archkeel_model::{in_scope, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason};
+use archkeel_model::{
+    in_scope, owner_of, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason,
+};
 
 /// The compiler import receipt used by an import comparison: the first profile that lacks its inventory names it.
 pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
@@ -159,18 +161,24 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                     return false;
                 }
                 // External rules read the written crate, not the callback's chosen target (AD-2550).
-                if *cause == UnresolvedCause::GenericOrVirtual
-                    && matches!(
-                        rule,
-                        Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_)
-                    )
-                {
+                if matches!(
+                    cause,
+                    UnresolvedCause::GenericOrVirtual | UnresolvedCause::BoundCallback
+                ) && matches!(
+                    rule,
+                    Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_)
+                ) {
                     return false;
                 }
                 let source = import.source_module();
                 match rule {
                     Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                        dependency_sides(rule)[0].matches(source)
+                        let bound_name = *rule.source_symbol_only()
+                            && *cause == UnresolvedCause::BoundCallback
+                            && doors.complete()
+                            && doors.unavailable().is_none()
+                            && owner_of(model, source).is_some();
+                        !bound_name && dependency_sides(rule)[0].matches(source)
                     }
                     Rule::SiblingIsolation(rule) => rule
                         .members()

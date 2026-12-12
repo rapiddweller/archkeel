@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
-use archkeel_facts::door::{Binding, Site, Use, WrittenSites};
+use archkeel_facts::door::{Binding, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{ImportFact, Section};
@@ -181,6 +181,23 @@ impl DoorInventory {
     }
 
     pub(crate) fn read(facts: &WrittenSites) -> Self {
+        // An older or mixed observation at the same site keeps the binding open in either order.
+        let open: HashSet<_> = facts
+            .configurations
+            .iter()
+            .flat_map(|config| &config.sites)
+            .filter(|site| site.used == Use::Unresolved(UnresolvedCause::GenericOrVirtual))
+            .map(|site| (&site.source, &site.evidence, &site.identity))
+            .collect();
+        let use_at = |site: &Site| {
+            if site.used == Use::Unresolved(UnresolvedCause::BoundCallback)
+                && open.contains(&(&site.source, &site.evidence, &site.identity))
+            {
+                Use::Unresolved(UnresolvedCause::GenericOrVirtual)
+            } else {
+                site.used.clone()
+            }
+        };
         let configurations = facts
             .configurations
             .iter()
@@ -188,7 +205,7 @@ impl DoorInventory {
                 let sites = config
                     .sites
                     .iter()
-                    .map(|site| (site.used.clone(), imports(site)))
+                    .map(|site| (use_at(site), imports(site)))
                     .collect();
                 let mut bindings = config.bindings.clone();
                 bindings.sort_by(|a, b| a.identity.cmp(&b.identity));

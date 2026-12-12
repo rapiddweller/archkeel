@@ -81,12 +81,14 @@ impl<'tcx> Written<'_, 'tcx> {
         def: DefId,
         args: ty::GenericArgsRef<'tcx>,
         nominal: bool,
-    ) {
+    ) -> bool {
         if let Some(owner) = bound(self.tcx, def, args) {
             let facade = self.operation_facade(at);
             self.operation(source, span, def, Some(owner), None, (nominal, facade));
+            true
         } else {
             self.instance(source, span, at, def, args, nominal);
+            false
         }
     }
 
@@ -135,22 +137,39 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
             }
             ExprKind::Call(callee, _) => {
-                if let ExprKind::Path(ref path) = callee.kind {
-                    if matches!(types.qpath_res(path, callee.hir_id), Res::Def(..)) {
-                        return;
-                    }
-                }
+                let local = match callee.kind {
+                    ExprKind::Path(ref path) => match types.qpath_res(path, callee.hir_id) {
+                        Res::Def(..) => return,
+                        Res::Local(_) => true,
+                        _ => false,
+                    },
+                    _ => false,
+                };
                 // A reference to a callable is called through it, so the written type is the one behind the reference.
                 match *types.expr_ty(callee).peel_refs().kind() {
-                    ty::FnDef(def, args) => self.bound_operation(source, span, at, def, args, true),
+                    ty::FnDef(def, args) => {
+                        self.bound_operation(source, span, at, def, args, true);
+                    }
                     // A bound trait does not identify the callback that a concrete caller supplies.
-                    ty::Param(_) | ty::Alias(..) => {
-                        if let Some(def) = types.type_dependent_def_id(at) {
-                            self.bound_operation(source, span, at, def, types.node_args(at), true);
-                            self.unresolved(source, span, super::Cause::GenericOrVirtual);
-                        } else {
+                    kind @ (ty::Param(_) | ty::Alias(..)) => {
+                        let Some(def) = types.type_dependent_def_id(at) else {
                             self.unresolved(source, span, super::Cause::UnresolvedOperation);
-                        }
+                            return;
+                        };
+                        let bound =
+                            self.bound_operation(source, span, at, def, types.node_args(at), true);
+                        // A local parameter names no provider. The visitor checks the arguments separately.
+                        let cause = if bound
+                            && local
+                            && matches!(kind, ty::Param(_))
+                            && !span.from_expansion()
+                            && !callee.span.from_expansion()
+                        {
+                            super::Cause::BoundCallback
+                        } else {
+                            super::Cause::GenericOrVirtual
+                        };
+                        self.unresolved(source, span, cause);
                     }
                     // The run time chooses the callee: a window. The collector drops this row only where the MIR
                     // inventory holds a window at the same site.
@@ -163,7 +182,9 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
             }
             _ => match types.type_dependent_def_id(at) {
-                Some(def) => self.bound_operation(source, span, at, def, types.node_args(at), true),
+                Some(def) => {
+                    self.bound_operation(source, span, at, def, types.node_args(at), true);
+                }
                 None if matches!(expr.kind, ExprKind::MethodCall(..)) => {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation)
                 }

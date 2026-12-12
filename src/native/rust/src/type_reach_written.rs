@@ -126,6 +126,7 @@ impl Written {
             }
             "door_site" => {
                 let read = |key| record.get(key)?.as_i64();
+                let used = read_use(record.get("site")?, record.get("cause"), text)?;
                 self.sites.insert(WrittenSite {
                     module: field("from")?,
                     file: field("file")?,
@@ -133,7 +134,7 @@ impl Written {
                     column: read("col")?,
                     end_line: read("end_line")?,
                     target_kind,
-                    used: read_use(record.get("site")?, record.get("cause"), text)?,
+                    used: callback_binding(used, record),
                 });
             }
             "cfg_gate" => {
@@ -311,6 +312,15 @@ fn read_bindings(
             Some((text(name)?, text(identity)?, exposed.as_bool()?))
         })
         .collect()
+}
+
+fn callback_binding(used: Use, record: &Value) -> Use {
+    match (used, record.get("bound_callback")) {
+        (Use::Unresolved(UnresolvedCause::GenericOrVirtual), Some(Value::Bool(true))) => {
+            Use::Unresolved(UnresolvedCause::BoundCallback)
+        }
+        (used, _) => used,
+    }
 }
 
 fn read_unresolved(cause: Option<&Value>, text: &impl Fn(&Value) -> Option<String>) -> Option<Use> {

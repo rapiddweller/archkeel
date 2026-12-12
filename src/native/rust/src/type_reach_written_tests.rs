@@ -59,6 +59,51 @@ fn unresolved_site_keeps_its_typed_cause() {
 }
 
 #[test]
+fn the_callback_marker_is_live_and_does_not_replace_the_cause() {
+    let names = vec!["key".into(), "module".into(), "file.rs".into()];
+    let mut written = Written::default();
+    let bindings = json!({"key": 0, "m": 1, "file": 2, "bindings": []});
+    written
+        .read("door_bindings", &bindings, &names, None)
+        .unwrap();
+    let mut row = json!({"from": 0, "file": 2, "line": 2, "col": 4,
+        "end_line": 2, "site": null, "cause": "generic_or_virtual", "bound_callback": true});
+    written.read("door_site", &row, &names, None).unwrap();
+    row["cause"] = json!("unresolved_operation");
+    written.read("door_site", &row, &names, None).unwrap();
+    let (config, complete) = written.resolve(
+        "default",
+        &BTreeSet::from(["file.rs"]),
+        |_, _| Some("app.module".into()),
+        |_, _, _, _| "evidence".into(),
+    );
+    assert!(complete);
+    assert_eq!(config.sites.len(), 2);
+    let callback = UnresolvedCause::BoundCallback;
+    assert!(config
+        .sites
+        .iter()
+        .any(|site| site.used == Use::Unresolved(callback)));
+    assert!(config
+        .sites
+        .iter()
+        .any(|site| site.used == Use::Unresolved(UnresolvedCause::UnresolvedOperation)));
+    assert!(!UnresolvedCause::ALL.contains(&callback));
+    assert_eq!(UnresolvedCause::parse("bound_callback"), None);
+    assert_eq!(
+        UnresolvedCause::parse(callback.as_str()),
+        Some(UnresolvedCause::GenericOrVirtual)
+    );
+    let saved = serde_json::to_value(Use::Unresolved(callback)).unwrap();
+    assert_eq!(saved, json!({"Unresolved":"generic_or_virtual"}));
+    assert_eq!(
+        serde_json::from_value::<Use>(saved).unwrap(),
+        Use::Unresolved(UnresolvedCause::GenericOrVirtual)
+    );
+    assert!(serde_json::from_value::<Use>(json!({"Unresolved":"bound_callback"})).is_err());
+}
+
+#[test]
 fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
     let names = vec![
         "key-a".into(),
