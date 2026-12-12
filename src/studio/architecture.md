@@ -239,3 +239,15 @@ flowchart LR
     inspector --> api
     inspector --> model
 ```
+
+### Type aliases and external references
+
+The contract editor sends an alias binding or an external reference through
+the same `add_type` operation. The interface diagram and inspector show the
+written identity. Neither kind has methods or a lifecycle.
+
+For an alias, select its name under **Dependencies → Alias bindings**.
+The editor stages an explicit `uses` entry with no members. The permission
+covers only the alias binding (AD-3524). A signature alone grants no alias.
+An external type describes a signature without declaring a local owner
+or a member permission (AD-3614). The native writer checks each edit.

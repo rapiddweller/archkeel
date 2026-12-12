@@ -64,7 +64,7 @@ pub(crate) struct ScopeHolds {
 pub(crate) struct RuleHold {
     kind: archkeel_facts::reason::GapKind,
     reason: String,
-    gap_ids: Vec<String>,
+    pub(crate) gap_ids: Vec<String>,
 }
 
 impl RuleHold {

@@ -41,6 +41,16 @@ export type DataType =
       values: [EnumValue, ...EnumValue[]];
     }
   | {
+      kind: "external";
+      name: Name;
+      reference: ItemBinding;
+    }
+  | {
+      kind: "alias";
+      name: Name;
+      binding: ItemBinding;
+    }
+  | {
       kind: "opaque";
       name: Name;
       binding?: ItemBinding;

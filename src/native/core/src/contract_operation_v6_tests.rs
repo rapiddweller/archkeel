@@ -260,3 +260,32 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
         json!(["app.provider:Type1", "app.provider:Type2"])
     );
 }
+
+#[test]
+fn external_reference_round_trips_once_for_two_consumers() {
+    let mut docs = json!({"": {
+        "schema":"archkeel-contract-6", "id":"provider","responsibilities":["Describe a shared type."],
+        "types":[{"kind":"external","name":"PythonRandom","reference":"random:Random"}],
+        "provides":[{"id":"api","operations":[{"name":"draw","binding":"app:draw",
+            "signature":{"parameters":[{"name":"rng","type":"PythonRandom"}],"returns":"integer"}}]}]
+    }});
+    for id in ["first", "second"] {
+        docs[id] = json!({"schema":"archkeel-contract-6", "id":id, "responsibilities":["Draw a value."],
+            "requires":[{"component":"provider","through":["api.draw"],"rationale":"Draw a value."}]});
+    }
+    let response = read(&repository("external-reference", &docs));
+    let result = contract(&response);
+    assert_eq!(result["documents"][".archkeel.json"], docs[""], "{result}");
+    assert_eq!(result["issues"], json!([]));
+    let grants = result["requires"].as_array().unwrap();
+    assert_eq!(grants.len(), 2);
+    for grant in grants {
+        assert_eq!(grant["through"], json!(["app:draw"]));
+        assert!(grant.get("type_bindings").is_none());
+    }
+    assert!(!result["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["public"].to_string().contains("random:Random")));
+}

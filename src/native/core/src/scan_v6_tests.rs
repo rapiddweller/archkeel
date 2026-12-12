@@ -104,6 +104,10 @@ fn unsupported_row<'a>(frame: &'a Value, key: &str) -> Option<&'a str> {
 fn an_authorized_repository_passes_through_the_real_entry() {
     let frame = run("v6-pass", &authorized());
     assert_eq!(status_of(&frame), ("PASS", "PASS"));
+    let verification = &frame["verification"];
+    assert_eq!(verification["coverage"][0]["states"]["source"], "complete");
+    assert_eq!(verification["undecided_accesses"], 0);
+    assert_eq!(verification["gaps_count"], 0);
     assert_eq!(frame["violations"], json!({}));
     assert_eq!(frame["unsupported"]["rules"], json!({}));
 }
@@ -160,7 +164,7 @@ fn a_required_obligation_enforces_under_complete_requires_and_holds_without_it()
     assert_eq!(status_of(&held).0, "UNKNOWN");
     assert_eq!(
         unsupported_row(&held, "hygiene:X9 obligation:.archkeel.json"),
-        Some("unsupported: the contract hygiene checks X9 obligation: no slice ports them yet")
+        Some("unsupported: the contract hygiene checks X9 obligation: the active checks do not cover all declarations")
     );
 }
 
@@ -173,7 +177,7 @@ fn a_declared_signature_that_no_check_reads_gives_the_named_unknown_s8() {
     assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
     assert_eq!(
         unsupported_row(&frame, "hygiene:S8 signature conformity:.archkeel.json"),
-        Some("unsupported: the contract hygiene checks S8 signature conformity: no slice ports them yet")
+        Some("unsupported: the contract hygiene checks S8 signature conformity: the active checks do not cover all declarations")
     );
 }
 

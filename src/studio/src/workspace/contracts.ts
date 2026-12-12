@@ -8,7 +8,7 @@ import type {
 
 type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
 type Verification = NonNullable<VerificationPage["verification"]>;
-export type VerificationRows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules"> & { targetHolds?: readonly TargetHold[] };
+export type VerificationRows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules" | "coverage" | "access_causes"> & { targetHolds?: readonly TargetHold[] };
 
 export interface VerificationState {
   head: VerificationPage | null;

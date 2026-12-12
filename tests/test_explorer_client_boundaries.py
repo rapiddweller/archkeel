@@ -100,7 +100,9 @@ assert.equal((await accepts(() => fetchChildren("x", 1, undefined, "old"), {
 })).snapshot, "old");
 await rejects(() => fetchChildren("x", 1, undefined, "old"), { ...children, snapshot: "new" });
 await rejects(() => fetchChildren("x", 1, undefined, "old"), children);
-assert.equal((await accepts(() => fetchChildren("x", 1), { ...children, snapshot: "new" })).snapshot, "new");
+assert.equal((await accepts(() => fetchChildren("x", 1), {
+  ...children, snapshot: "new"
+})).snapshot, "new");
 assert.equal((await accepts(() => fetchChildren("x", 1), {
   items: [], next_cursor: null, total: 0, coverage: null,
 })).coverage, null);

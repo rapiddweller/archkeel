@@ -360,3 +360,31 @@ fn a_namespace_import_names_its_target_and_its_file() {
         1,
     );
 }
+
+#[test]
+fn a_missing_import_cannot_supply_a_guarded_facade_binding() {
+    let files = [
+        ("src/app/__init__.py", ""),
+        ("src/app/impl.py", "class Other: pass\n"),
+        ("src/app/api.py", "from app.impl import Missing as Item\n"),
+        (
+            "src/app/user.py",
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.api import Item\n",
+        ),
+    ];
+    assert_eq!(
+        cause(&files, "app.user", "Item"),
+        Some((RouteWithheld::UncertainHop, Some("app.api.Item".to_owned())))
+    );
+}
+
+#[test]
+fn implicit_imports_can_block_a_route_but_never_publish_an_extra_hop() {
+    let files = [
+        ("src/app/__init__.py", ""),
+        ("src/app/impl.py", "class Item: pass\n"),
+        ("src/app/api.py", "from app.impl import Item\n"),
+        ("src/app/user.py", "from app.api import Item\n"),
+    ];
+    assert_eq!(route(&files, "app.user", "Item"), hops(&["app.api.Item"]));
+}

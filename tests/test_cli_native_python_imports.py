@@ -356,33 +356,22 @@ def test_a_component_cycle_fails(release_core: Path, tmp_path: Path) -> None:
     assert rows(result)["CYCLES"] == "FAIL", result
 
 
-@pytest.mark.parametrize(
-    ("member", "expected"), [("create_tables", "UNKNOWN"), ("internal_reset", "FAIL")]
-)
-def test_a_resolved_facade_access_keeps_its_proof_beside_an_unresolved_call(
-    release_core: Path, tmp_path: Path, member: str, expected: str
-) -> None:
+def session_project(tmp_path: Path, source: str, api: str = "app.io.api") -> Path:
     files = {
         "src/app/__init__.py": "",
         "src/app/io/__init__.py": "",
         "src/app/io/session.py": (
+            "class Other: pass\n"
             "class Session:\n    def create_tables(self):\n        return 1\n"
             "    def internal_reset(self):\n        return 0\n"
         ),
         "src/app/io/registry.py": "def buffered_exporter_names():\n    return ('csv',)\n",
         "src/app/io/api.py": (
-            "from app.io.session import Session\n"
+            "from app.io.session import Session, Other\n"
             "from app.io.registry import buffered_exporter_names\n"
             "__all__ = ['Session', 'buffered_exporter_names']\n"
         ),
-        "src/app/runtime/__init__.py": (
-            "from app.io.api import Session, buffered_exporter_names\n\n"
-            "def create(session: Session):\n"
-            "    buffered_exporter_names()\n"
-            f"    return session.{member}()\n\n"
-            "def unresolved(session: Session, name: str):\n"
-            "    return getattr(session, name)()\n"
-        ),
+        "src/app/runtime/__init__.py": source,
     }
     io = node(
         "io",
@@ -391,10 +380,8 @@ def test_a_resolved_facade_access_keeps_its_proof_beside_an_unresolved_call(
             {
                 "kind": "opaque",
                 "name": "Session",
-                "binding": "app.io.api:Session",
-                "methods": [
-                    {"name": "create_tables", "binding": "app.io.api.Session:create_tables"}
-                ],
+                "binding": f"{api}:Session",
+                "methods": [{"name": "create_tables", "binding": f"{api}.Session:create_tables"}],
             }
         ],
     )
@@ -409,12 +396,29 @@ def test_a_resolved_facade_access_keeps_its_proof_beside_an_unresolved_call(
             }
         ],
     )
-    root = v6_project(
+    return v6_project(
         tmp_path,
         "python",
         files,
         rules=[rule("REQUIRES", "complete_requires")],
         nodes={"src/app/io": io, "src/app/runtime": runtime},
+    )
+
+
+@pytest.mark.parametrize(
+    ("member", "expected"), [("create_tables", "UNKNOWN"), ("internal_reset", "FAIL")]
+)
+def test_a_resolved_facade_access_keeps_its_proof_beside_an_unresolved_call(
+    release_core: Path, tmp_path: Path, member: str, expected: str
+) -> None:
+    root = session_project(
+        tmp_path,
+        "from app.io.api import Session, buffered_exporter_names\n\n"
+        "def create(session: Session):\n"
+        "    buffered_exporter_names()\n"
+        f"    return session.{member}()\n\n"
+        "def unresolved(session: Session, name: str):\n"
+        "    return getattr(session, name)()\n",
     )
     result = verdict(release_core, root)
     assert rows(result)["REQUIRES"] == expected
@@ -433,3 +437,64 @@ def test_a_resolved_facade_access_keeps_its_proof_beside_an_unresolved_call(
         row["verdict"] == "undecided" and row["fact_id"] and not row["target_component"]
         for row in decisions
     )
+
+
+def covered_bindings(result: dict[str, Any]) -> set[str]:
+    return {
+        item["observed_binding"]
+        for item in result["frame"]["verification"]["access_conformance"]["items"]
+        if item["verdict"] == "covered"
+    }
+
+
+@pytest.mark.parametrize("api", ["app.io.api", "app.io.session"])
+@pytest.mark.parametrize(
+    ("symbol", "expected"),
+    [("Session", "PASS"), ("Other", "FAIL"), ("Missing", "UNKNOWN")],
+)
+def test_type_import_needs_one_written_binding_and_an_exact_grant(
+    release_core: Path, tmp_path: Path, api: str, symbol: str, expected: str
+) -> None:
+    source = (
+        f"from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from {api} import {symbol}\n"
+    )
+    root = session_project(tmp_path, source, api)
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    if expected == "PASS":
+        assert f"{api}:Session" in covered_bindings(result)
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("return session.create_tables()", "PASS"),
+        ("return session.internal_reset()", "FAIL"),
+        ("session = other\n    return session.create_tables()", "UNKNOWN"),
+        ("local = Local()\n    return session.create_tables()", "PASS"),
+        ("local = Local()\n    return other.create_tables()", "UNKNOWN"),
+    ],
+)
+def test_member_access_uses_only_proven_receivers(
+    release_core: Path, tmp_path: Path, body: str, expected: str
+) -> None:
+    root = session_project(
+        tmp_path,
+        "from app.io.api import Session\nclass Local: pass\n"
+        f"def use(session: Session, other):\n    {body}\n",
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    if expected == "UNKNOWN":
+        assert any(
+            row["verdict"] == "undecided" and row["fact_id"] and row["evidence"]
+            for row in result["frame"]["verification"]["access_conformance"]["items"]
+        )
+
+
+def test_qualified_receiver(release_core: Path, tmp_path: Path) -> None:
+    code = "import app.io.api as api\ndef f(s: api.Session): return s.create_tables()\n"
+    root = session_project(tmp_path, code)
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == "FAIL"  # No grant for the entire module.
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)

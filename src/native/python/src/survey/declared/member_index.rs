@@ -207,7 +207,7 @@ impl MemberIndex {
                 index.index_record(record, written);
             }
         }
-        index.collect_imports(records, (sole, ambiguous), targets);
+        index.collect_imports(records, (sole, ambiguous), (targets, written));
         index
     }
 
@@ -274,7 +274,7 @@ impl MemberIndex {
         &mut self,
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
-        targets: &[Target],
+        (targets, written): (&[Target], &HashSet<String>),
     ) {
         let target_map: HashMap<&FactId, &Target> = targets
             .iter()
@@ -292,6 +292,9 @@ impl MemberIndex {
             let Some(target) = target_map.get(&record.id).copied() else {
                 continue;
             };
+            if matches!(target, Target::Local { module, .. } if written.contains(module.as_str())) {
+                continue;
+            }
             let Some(binding) = module_binding_from_import(data, binding_name, target) else {
                 continue;
             };
@@ -344,37 +347,23 @@ impl MemberIndex {
                 elem: Box::new(elem),
             });
         }
-        if let Some((prefix, attr)) = trimmed.rsplit_once('.') {
-            let resolved_prefix = self.resolve_dotted_module(prefix, decl_mod, hidden)?;
-            let full = format!("{resolved_prefix}.{attr}");
-            if symbols.get(&full).is_some_and(|sym| sym.class) {
-                return Some(TypeRef::Named(full));
-            }
-            return Some(TypeRef::External(full));
-        }
-        self.resolve_type_name(trimmed, decl_mod, hidden, symbols, imports)
-    }
-
-    fn resolve_dotted_module(
-        &self,
-        prefix: &str,
-        decl_mod: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<String> {
-        let mut parts = prefix.split('.');
-        let head = parts.next()?;
+        let Some((head, tail)) = trimmed.split_once('.') else {
+            return self.resolve_type_name(trimmed, decl_mod, hidden, symbols, imports);
+        };
         if hidden.contains(head) {
             return None;
         }
-        let mut resolved = match self.module_bindings.get(decl_mod)?.get(head)? {
-            ModuleBinding::LocalModule(m) | ModuleBinding::ExternalModule(m) => m.clone(),
-            ModuleBinding::ExternalSymbol(_) => return None,
-        };
-        for seg in parts {
-            resolved.push('.');
-            resolved.push_str(seg);
+        match self.module_bindings.get(decl_mod)?.get(head)? {
+            ModuleBinding::LocalModule(module) => {
+                let full = format!("{module}.{tail}");
+                let (owner, name) = full.rsplit_once('.')?;
+                local_class(owner, name, symbols, imports)
+            }
+            ModuleBinding::ExternalModule(module) => {
+                Some(TypeRef::External(format!("{module}.{tail}")))
+            }
+            ModuleBinding::ExternalSymbol(_) => None,
         }
-        Some(resolved)
     }
 
     pub(super) fn resolve_type_name(
@@ -391,14 +380,8 @@ impl MemberIndex {
         if let Some(builtin) = builtin_type_name(name) {
             return Some(TypeRef::Builtin(builtin));
         }
-        let own = format!("{decl_mod}.{name}");
-        if symbols.get(&own).is_some_and(|sym| sym.class) {
-            return Some(TypeRef::Named(own));
-        }
-        if let Some((target, _)) = imports.get(decl_mod).and_then(|map| map.get(name)) {
-            if symbols.get(target).is_some_and(|sym| sym.class) {
-                return Some(TypeRef::Named(target.clone()));
-            }
+        if let Some(class) = local_class(decl_mod, name, symbols, imports) {
+            return Some(class);
         }
         if let Some(ModuleBinding::ExternalSymbol(ext)) = self
             .module_bindings
@@ -409,6 +392,23 @@ impl MemberIndex {
         }
         None
     }
+}
+
+fn local_class(
+    module: &str,
+    name: &str,
+    symbols: &HashMap<String, Sym>,
+    imports: &HashMap<String, HashMap<String, (String, Option<FactId>)>>,
+) -> Option<TypeRef> {
+    let own = format!("{module}.{name}");
+    if symbols.get(&own).is_some_and(|sym| sym.class) {
+        return Some(TypeRef::Named(own));
+    }
+    let (target, _) = imports.get(module)?.get(name)?;
+    symbols
+        .get(target)?
+        .class
+        .then(|| TypeRef::Named(target.clone()))
 }
 
 pub(super) fn builtin_type_name(name: &str) -> Option<&'static str> {

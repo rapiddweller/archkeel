@@ -73,7 +73,7 @@ export function VerificationPanel({
   [rows.findings, verdict, rule, component]);
   const rules = useMemo(() => [...new Set([
     ...rows.rules.map(row => row.id), ...rows.findings.map(row => row.rule), ...rows.unknown.map(row => row.rule),
-    ...rows.gaps.flatMap(row => row.rule === null ? [] : [row.rule]), ...rows.premises.map(row => row.rule),
+    ...rows.gaps.flatMap(row => row.affected_rules ?? (row.rule === null ? [] : [row.rule])), ...rows.premises.map(row => row.rule),
   ])].sort(), [rows]);
   const components = useMemo(() => [...new Set(rows.findings.flatMap(row =>
     [row.source_component, row.target_component].flatMap(id => id === null ? [] : [id])))].sort(), [rows.findings]);
@@ -225,6 +225,25 @@ export function VerificationPanel({
           {verification.gap_breakdown ?
             ` (${verification.gap_breakdown.collection} collection + ${verification.gap_breakdown.contract} contract)` : null}
         </p>
+        <section aria-label="Evidence coverage">
+          <h3>Evidence coverage</h3>
+          {!rows.coverage?.length ? <p>Stream coverage not published.</p> : <ul>
+            {rows.coverage.map(({ part, states }, index) => <li key={index}>{part ?? "Scan"} · {states
+              ? `Source ${states.source} · Windows ${states.windows} · Source calls ${states.source_calls.replace("_", " ")}`
+              : "Stream coverage not published"}</li>)}
+          </ul>}
+          <p>Undecided access rows {verification.undecided_accesses ?? "not published"} · Distinct evidence IDs {verification.undecided_evidence_ids ?? "not published"} · Applied premises {verification.applied_premises ?? "not published"}</p>
+          {verification.shared_window_gap_ids !== undefined &&
+            <p>{verification.shared_window_gap_ids} IDs occur in both windows and collection gaps. Count each shared observation once.</p>}
+          {rows.access_causes?.map(({ count, example, locations, source_references }, index) =>
+            <details key={index}>
+              <summary>{example.rule} · {example.reason ?? "No reason published"} · {count} undecided rows</summary>
+              <p>Example · {example.source_component || "Unknown consumer"} → {example.target_component || "Unknown provider"} · {example.evidence.join(", ") || "No evidence ID published"}</p>
+              {locations.length ? locations.map((place, at) => <Source key={at} snapshot={head.snapshot}
+                reference={source_references?.[at]} path={place.path} line={place.line} label={`${place.path}:${place.line}`} />)
+                : <p>Source location not published.</p>}
+            </details>)}
+        </section>
         <div className="verification-filters" role="group" aria-label="Filter">
           <label>Verdict <select id="verification-verdict" value={verdict}
             onChange={event => onVerdictChange(event.currentTarget.value as VerdictWord | "")}>
@@ -341,7 +360,7 @@ export function VerificationPanel({
               </li>)}</ul>
             </li>)}</ol>
           </details>}
-          <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule).map(row =>
+          <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule || row.affected_rules?.includes(rule)).map(row =>
             <li key={row.id} data-gap-id={row.id}>
               <details open={openGap === row.id} onToggle={event => {
                 if (event.currentTarget.open) {
@@ -352,6 +371,9 @@ export function VerificationPanel({
                 <summary>{row.rule ? `${row.rule}: ` : ""}{row.reason}{!!row.locations?.length && <small>
                   {row.locations.length === 1 ? ` · ${row.locations[0].path}:${row.locations[0].line}` : ` · ${row.locations.length} locations`}
                 </small>}</summary>
+                <p>{row.source} · {row.kind} · <code>{row.id}</code></p>
+                {row.affected_rules?.length ? <p>Linked rules · {row.affected_rules.join(", ")}</p> : null}
+                {row.evidence?.length ? <p>Evidence · {row.evidence.join(", ")}</p> : null}
                 {row.action && <p>Action: {row.action}</p>}
                 {row.rule && head?.rationales[row.rule] && <p>Rationale: {head.rationales[row.rule]}</p>}
                 {openGap === row.id && (row.locations?.length ? row.locations.map((place, index) =>

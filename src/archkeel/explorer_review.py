@@ -232,6 +232,54 @@ def _migration_candidates(planned: list[Row], classified: list[Row], limit: int)
     ]
 
 
+def _enforcement_scope(
+    db: sqlite3.Connection, docs: dict[str, Row], selected: tuple[str, ...]
+) -> Row:
+    """Keep scoped prose separate from the contract-wide dependency selectors and Eval results."""
+    focus = [key.removeprefix("component:") for key in selected if key]
+    if not docs or not focus:
+        return {}
+    intent = [
+        {
+            "component": key,
+            **{k: doc[k] for k in ("responsibilities", "forbidden_responsibilities") if k in doc},
+        }
+        for key in dict.fromkeys(focus)
+        if (doc := docs.get(key)) is not None
+    ]
+    statuses = (
+        dict(db.execute("SELECT id,json_extract(body,'$.status') FROM rule_verdict"))
+        if _has_table(db, "rule_verdict")
+        else {}
+    )
+    selectors: list[Row] = []
+    for doc in docs.values():
+        rules = doc.get("rules")
+        if not isinstance(rules, list):
+            continue
+        for rule in rules:
+            if isinstance(rule, dict) and rule.get("kind") == "forbidden_dependency":
+                selectors.append(
+                    {
+                        **{
+                            k: v
+                            for k, v in rule.items()
+                            if k not in ("rationale", "provenance", "decided_by")
+                        },
+                        "status": statuses.get(rule.get("id")),
+                    }
+                )
+    return {
+        "design_intent": intent,
+        "dependency_rules": selectors,
+        "enforcement_scope": (
+            "Responsibilities express intent. No automatic link connects prose to a rule. "
+            "Dependency rules list contract-wide import constraints. They do not prove runtime "
+            "effects. Check granted_operation on each access for the exact port."
+        ),
+    }
+
+
 def _review_scope_data(
     db: sqlite3.Connection,
     root: Path,
@@ -251,7 +299,12 @@ def _review_scope_data(
     if not docs and is_verified and (eval_rev := identity.get("evaluated_contract_revision")):
         if live_docs is not None and identity.get("live_contract_revision") == eval_rev:
             docs = live_docs
-        elif db.execute("SELECT 1 FROM relation WHERE kind='requires' LIMIT 1").fetchone() and (
+        elif (
+            component
+            or consumer
+            or provider
+            or db.execute("SELECT 1 FROM relation WHERE kind='requires' LIMIT 1").fetchone()
+        ) and (
             identity.get("live_contract_revision") == eval_rev
             or (
                 freshness["freshness"] == "unknown"
@@ -282,6 +335,7 @@ def _review_scope_data(
     base: Row = (
         identity
         | freshness
+        | _enforcement_scope(db, docs, (component, consumer, provider))
         | dict(
             consumer=consumer,
             provider=provider,

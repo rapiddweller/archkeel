@@ -77,9 +77,7 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
         )
         page.wait("document.querySelectorAll('.studio-whiteboard .ak-wb-name').length >= 6")
         page.facet("structure")
-        page.wait(
-            "document.querySelector('#map-facets select').value === 'structure'"
-        )
+        page.wait("document.querySelector('#map-facets select').value === 'structure'")
         page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
         zoom = (
             "new DOMMatrix(getComputedStyle("

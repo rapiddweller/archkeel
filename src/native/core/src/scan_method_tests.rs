@@ -1,0 +1,151 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Compare declared methods against Python source in the native scan.
+
+use super::*;
+
+#[test]
+fn python_receivers_methods_static_class_and_decorators() {
+    let at = "app.lib.impl.Service:decide";
+    let wrapped = format!(
+        "def wrap(f):\n    return f\n\n\n{}",
+        METHOD.replace("    def decide", "    @wrap\n    def decide")
+    );
+    let ctx_code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
+    let cases = [
+        ("sig-method", METHOD.to_owned(), "PASS", None),
+        ("sig-method-differ", METHOD.replace("amount: int", "amount: str"), "FAIL", None),
+        ("sig-method-unmeasured", wrapped, "UNKNOWN", Some("no observed definition")),
+        ("sig-ctx", ctx_code.clone(), "PASS", None),
+        ("sig-ctx-bad", ctx_code.replace("amount: int", "amount: str"), "FAIL", None),
+        ("sig-st-ok", "class Service:\n    @staticmethod\n    def decide(amount: int) -> bool:\n        return amount > 0\n".to_owned(), "PASS", None),
+        ("sig-st-bad", "class Service:\n    @staticmethod\n    def decide(ctx, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "FAIL", None),
+        ("sig-cm-ok", "class Service:\n    @classmethod\n    def decide(klass, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "PASS", None),
+        ("sig-kw", "class Service:\n    def decide(*, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "UNKNOWN", Some("receiver not measured")),
+    ];
+    for (name, code, expected, hold_sub) in cases {
+        let f = plant_at(name, &code, &method_sig(), (true, at));
+        check_rule(&f, "SIG", expected);
+        if let Some(sub) = hold_sub {
+            assert!(
+                f["rule_holds"]["SIG"].to_string().contains(sub),
+                "{name}: {}",
+                f["rule_holds"]
+            );
+        }
+    }
+    let fn_self = plant(
+        "sig-self-fn",
+        "def decide(self: int, amount: int) -> bool:\n    return True\n",
+        &method_sig(),
+        true,
+    );
+    check_rule(&fn_self, "SIG", "FAIL");
+    assert!(fn_self["details"]["SIG"].to_string().contains("parameters"));
+}
+
+#[test]
+fn python_planned_type_and_active_method_and_constant_have_separate_evidence() {
+    let mut lib = node("lib");
+    lib["provides"] = json!([{"id":"api","operations":[{"name":"decide","binding":"app.lib.impl:decide","signature":declared()}]}]);
+    lib["types"] = json!([
+        {"kind":"opaque","name":"Row","lifecycle":"planned"},
+        {"kind":"opaque","name":"Page","binding":"app.lib.impl:Page","methods":[
+            {"name":"read","binding":"app.lib.impl.Page:read","signature":{"parameters":[],"returns":"bool"}}
+        ]}
+    ]);
+    lib["constants"] = json!([{"name":"LIMIT","binding":"app.lib.impl:LIMIT","type":"integer"}]);
+    let rules = json!([rule("SIG", "signature_conformity", "docs/architecture.md")]);
+    let root = python_repo("active-member", rules, lib.clone(), "");
+    let scan = |code: &str| {
+        fs::write(root.join("src/app/lib/impl.py"), format!("{VALID}\n{code}")).unwrap();
+        frame(&request(&root)).0
+    };
+    let valid = "LIMIT: int = 1\nclass Page:\n    def read(self) -> bool:\n        return True\n";
+    let mut constants = lib.clone();
+    constants["types"].as_array_mut().unwrap().pop();
+    put(&root, "src/app/lib/.archkeel.json", &constants);
+    let ok = scan(valid);
+    check_rule(&ok, "SIG", "PASS");
+    assert!(ok["unsupported"]["rules"]
+        .get("hygiene:S6 lifecycle:.archkeel.json")
+        .is_some());
+    put(&root, "src/app/lib/.archkeel.json", &lib);
+    let partial = scan(valid);
+    check_rule(&partial, "SIG", "UNKNOWN");
+    assert!(partial["rule_holds"]["SIG"]
+        .to_string()
+        .contains("member inventory is partial"));
+    let missing = scan(&valid.replace("read(self)", "other(self)"));
+    check_rule(&missing, "SIG", "UNKNOWN");
+    assert!(missing["rule_holds"]["SIG"]
+        .to_string()
+        .contains("no observed definition"));
+    for (code, reason) in [
+        (
+            valid.replace("LIMIT: int = 1", "LIMIT: str = '1'"),
+            "type: declared integer, measured str",
+        ),
+        (
+            valid.replace("bool:\n        return True", "int:\n        return 1"),
+            "return: declared bool, measured int",
+        ),
+    ] {
+        let failed = scan(&code);
+        check_rule(&failed, "SIG", "FAIL");
+        assert!(
+            failed["details"]["SIG"].to_string().contains(reason),
+            "{}",
+            failed["details"]["SIG"]
+        );
+    }
+    lib["types"][1]["methods"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("binding");
+    put(&root, "src/app/lib/.archkeel.json", &lib);
+    let unknown = scan(valid);
+    check_rule(&unknown, "SIG", "UNKNOWN");
+    assert!(unknown["rule_holds"]["SIG"]
+        .to_string()
+        .contains("binding missing"));
+}
+
+#[test]
+fn a_planned_operation_or_grant_cannot_cover_a_real_import() {
+    let rules = json!([rule("REQ", "complete_requires", "docs/architecture.md")]);
+    for (name, planned_op, planned_grant, want) in [
+        ("built", false, false, "PASS"),
+        ("planned-op", true, false, "FAIL"),
+        ("planned-grant", false, true, "FAIL"),
+    ] {
+        let mut lib = node("lib");
+        lib["provides"] =
+            json!([{"id":"api","operations":[{"name":"decide","binding":"app.lib.impl:decide"}]}]);
+        if planned_op {
+            lib["provides"][0]["operations"][0]["lifecycle"] = json!("planned");
+        }
+        let root = python_repo(
+            name,
+            rules.clone(),
+            lib,
+            "from app.lib.impl import decide\n",
+        );
+        fs::write(root.join("src/app/lib/impl.py"), VALID).unwrap();
+        if planned_grant {
+            let mut cli = node("cli");
+            cli["requires"] = json!([{"component":"lib","rationale":"Plan access.","through":["api.decide"],"lifecycle":"planned"}]);
+            put(&root, "src/app/cli/.archkeel.json", &cli);
+        }
+        let result = frame(&request(&root)).0;
+        check_rule(&result, "REQ", want);
+        if planned_op || planned_grant {
+            assert!(result["unsupported"]["rules"]
+                .get("hygiene:S6 lifecycle:.archkeel.json")
+                .is_some());
+            assert!(!findings_of(&result, "REQ").is_empty());
+        }
+    }
+}

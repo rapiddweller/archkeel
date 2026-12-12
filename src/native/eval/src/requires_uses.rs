@@ -7,10 +7,11 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{
-    Component, DeclaredTypeKind, EntityKind, MemberUse, Requirement, ResolutionKind, Selector,
+    Component, DeclaredTypeKind, EntityKind, MemberUse, RelationshipKind, Requirement,
+    ResolutionKind, Selector,
 };
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Cause, Model, Reason, SymbolEntity, Symbols};
+use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
 #[path = "requires_uses_audit.rs"]
 pub(super) mod audit;
@@ -85,6 +86,23 @@ fn has_member_grants(component: &Component) -> bool {
         .any(|grant| !grant.uses().is_empty())
 }
 
+// Only the call or reference can access a member. Its construction and result types
+// are separate relationships. A decided local call has no target in this graph.
+fn is_access(edge: &SymbolEdge) -> bool {
+    matches!(
+        edge.kind,
+        RelationshipKind::Calls | RelationshipKind::References
+    ) && edge.resolution != ResolutionKind::NotApplicable
+}
+
+fn unresolved_access(edge: &SymbolEdge) -> &'static str {
+    match (edge.kind, edge.resolution) {
+        (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
+        (RelationshipKind::Calls, _) => "unresolved call target cannot verify grant.uses",
+        _ => "unresolved member reference cannot verify grant.uses",
+    }
+}
+
 fn check_symbol_edges(
     rule_id: &str,
     model: &Model,
@@ -95,16 +113,19 @@ fn check_symbol_edges(
     audit: &mut UsesAudit,
 ) {
     let aliases = ReexportAliases::of(model);
-    let mut emitted_unresolved = HashSet::new();
-    let mut emitted_ambiguous = HashSet::new();
-    for edge in symbols.edges() {
+    let mut emitted = HashSet::new();
+    for edge in symbols.edges().iter().filter(|edge| is_access(edge)) {
         let Some(source_comp) = entity_owner(model, symbols, &edge.source) else {
             continue;
         };
-        if edge.resolution != ResolutionKind::Resolved || edge.target.is_none() {
+        let Some(target_id) = edge
+            .target
+            .as_deref()
+            .filter(|_| edge.resolution == ResolutionKind::Resolved)
+        else {
             if has_member_grants(source_comp) {
-                let reason = "unresolved member reference cannot verify grant.uses";
-                let first = emitted_unresolved.insert(source_comp.id());
+                let reason = unresolved_access(edge);
+                let first = emitted.insert((source_comp.id(), reason));
                 holds.extend(first.then(|| Cause::Receipt(reason).into()));
                 audit.push_undecided(
                     rule_id,
@@ -115,9 +136,6 @@ fn check_symbol_edges(
                 );
             }
             continue;
-        }
-        let Some(target_id) = edge.target.as_deref() else {
-            continue;
         };
         let Some((member, owner_entity, target_comp)) =
             resolve_member_target(model, symbols, target_id)
@@ -127,12 +145,7 @@ fn check_symbol_edges(
                 model,
                 symbols,
                 &aliases,
-                (
-                    source_comp,
-                    target_id,
-                    &edge.evidence,
-                    edge.fact_id.as_deref(),
-                ),
+                (source_comp, target_id, edge),
             );
             continue;
         };
@@ -142,7 +155,7 @@ fn check_symbol_edges(
         let req = source_comp
             .requires()
             .iter()
-            .flat_map(|list| list.iter())
+            .flatten()
             .find(|r| r.component() == target_comp.label());
         match check_member_permission(
             req,
@@ -167,7 +180,7 @@ fn check_symbol_edges(
             ),
             Permission::Ambiguous => {
                 let reason = "ambiguous re-export alias cannot verify grant.uses";
-                if emitted_ambiguous.insert(source_comp.id()) {
+                if emitted.insert((source_comp.id(), reason)) {
                     holds.push(Cause::Receipt(reason).into());
                 }
                 audit.push_undecided(

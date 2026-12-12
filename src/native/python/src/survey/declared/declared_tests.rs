@@ -429,3 +429,53 @@ class Order:
         )));
     }
 }
+
+#[test]
+fn only_closed_enum_literals_can_prove_a_computed_frozen_set() {
+    let source = "from enum import StrEnum\nclass Mode(StrEnum):\n    A = 'a'\n";
+    for (provider, expression, expected) in [
+        (source, "frozenset({Mode.A})", true),
+        (source, "frozenset({Mode.MISSING})", false),
+        (source, "frozenset({unknown.A})", false),
+        (source, "frozenset({Mode.A, *extra})", false),
+        (source, "frozenset({Mode.A}, extra=True)", false),
+        ("class Mode:\n    A = 1\n", "frozenset({Mode.A})", false),
+        (
+            "from enum import Enum\n@wrap\nclass Mode(Enum):\n    A = 1\n",
+            "frozenset({Mode.A})",
+            false,
+        ),
+        (
+            "from enum import Enum\nclass Mode(Enum):\n    A = make()\n",
+            "frozenset({Mode.A})",
+            false,
+        ),
+    ] {
+        let found = declared(&format!("{provider}MODES = {expression}\n"), 11);
+        let modes = found.iter().find(|r| r.title == "MODES").unwrap();
+        assert_eq!(
+            matches!(modes.data, SymbolFact::StaticConstant(_)),
+            expected,
+            "{provider}{expression}"
+        );
+    }
+}
+
+#[test]
+fn an_enum_that_can_change_before_construction_is_not_constant_evidence() {
+    for effect in [
+        "type.__setattr__(Mode, 'A', object())",
+        "Mode.__hash__ = None",
+        "alias = Mode",
+        "replace(Mode)",
+    ] {
+        let source = format!("from enum import Enum\nclass Mode(Enum):\n    A = 'a'\n{effect}\nMODES = frozenset({{Mode.A}})\n");
+        let found = declared(&source, 11);
+        assert!(
+            found
+                .iter()
+                .any(|r| r.title == "MODES" && matches!(r.data, SymbolFact::Binding(_))),
+            "{effect}"
+        );
+    }
+}

@@ -42,9 +42,12 @@ const UNSEEN_CODE: GapEffect = GapEffect::EveryModule;
 /// The effect of the gap of kind `kind` at a site of `module`, if the collector can state one.
 pub(super) fn of(kind: &str, module: &str) -> Option<GapEffect> {
     match kind {
-        hazards::DYNAMIC | hazards::IMPORT_SYSTEM | BEYOND_TOP | NOT_FOUND | AMBIGUOUS_ROOTS => {
-            Some(UNSEEN_CODE)
-        }
+        super::hazards_names::RUNTIME
+        | hazards::DYNAMIC
+        | hazards::IMPORT_SYSTEM
+        | BEYOND_TOP
+        | NOT_FOUND
+        | AMBIGUOUS_ROOTS => Some(UNSEEN_CODE),
         STAR | AMBIGUOUS => Some(GapEffect::Modules {
             modules: vec![ModuleName::new(module)],
         }),

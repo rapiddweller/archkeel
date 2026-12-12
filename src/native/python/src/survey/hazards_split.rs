@@ -101,3 +101,39 @@ pub(super) fn split(
     }
     (literals, found)
 }
+
+/// Keep the import open if another module can take the binding. The written import
+/// records include resolved attribute reads. A spelling on an unrelated object is no use.
+pub(super) fn local_binding(
+    site: &Site,
+    module: &Module,
+    body: &Bound,
+    records: &[archkeel_facts::Record<archkeel_facts::ImportFact>],
+    targets: &[archkeel_facts::envelope::Target],
+) -> bool {
+    use super::hazards_names::{FILES, TRAVERSABLE, VERSION};
+    use archkeel_facts::envelope::Target;
+    let Some(local) = site.binding.as_deref() else {
+        return false;
+    };
+    if !matches!(site.detail.as_str(), FILES | TRAVERSABLE | VERSION)
+        || !body.sole(local, site.range.start())
+    {
+        return false;
+    }
+    let mut builtin = false;
+    for (record, target) in records.iter().zip(targets) {
+        let data = record.data.data();
+        let symbol = data.symbol.as_deref();
+        if data.target_module.as_str() == module.name
+            && (!data.symbols_known || symbol == Some(local) || symbol == Some("*"))
+        {
+            return false;
+        }
+        if data.source_module.as_str() == module.name && data.binding.as_deref() == Some(local) {
+            builtin =
+                matches!(target, Target::Builtin { .. }) && data.symbols_known && symbol.is_some();
+        }
+    }
+    builtin
+}

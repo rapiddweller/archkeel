@@ -42,8 +42,8 @@ hashes:
 - Current frozen schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,
   AD-3431 budget removals, `signature_conformity`, `scan.exclude`, OD-4 `ChildScan` on `ChildNode`, and the
   owner-authorized AD-3405 amendment `Use.members: Seq<Name, 0, true>` with `minItems: 0`, and exact constant grants [#2573](https://github.com/rapiddweller/archkeel/issues/2573)):
-  - `FROZEN_GRAMMAR_DIGEST`: `4d3d8ed4ae17f46f38e61b5d06209e4e83f83dbf8f3e5f73975ae5f0c72e3e04`
-  - `FROZEN_FILE_SHA256`: `0656c16644e6d0ff11166512413600da0921ec71c1172ced6c4f247ea6a94269`
+  - `FROZEN_GRAMMAR_DIGEST`: `2efa9f5efa382409a8853740a696e062a0d7a898757abdaeccb83b49ff818b0c`
+  - `FROZEN_FILE_SHA256`: `d4aaec092323191b60e9e5896cc0295a32f3c1e3ddd30cc8ad4e16ed4652c05e`
 - Previous frozen schema (`Use.members: Seq<Name, 1, true>`):
   - `FROZEN_GRAMMAR_DIGEST`: `6da683da1e76a75ef4f7fa1cb247c697bd8f7f71449024feedd0c8fda9b23226`
   - `FROZEN_FILE_SHA256`: `0f7013788da4c5b3921d3358f9568b8b005e05af22d93ce9bc6f2c34fc4a3875`

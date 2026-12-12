@@ -89,6 +89,9 @@ export interface DesignDataType {
   name: string;
   kind: string;
   qualifiedName: string;
+  /** A written alias binding and an external reference have distinct meanings. */
+  binding?: string;
+  reference?: string;
   /** The operations that reference this type, by operation id. */
   referencedBy: readonly string[];
   /** The fields of a record, as declared. Absent: not stated. */
@@ -101,6 +104,11 @@ export interface DesignDataType {
   owner?: string;
   /** `true`: declared in the contract, not yet in code. */
   planned?: boolean;
+}
+
+export function typeCaption(type: DesignDataType): string {
+  const identity = type.reference ?? type.binding;
+  return identity ? `${type.qualifiedName} · ${identity}` : type.qualifiedName;
 }
 
 export interface DesignEnumValue {

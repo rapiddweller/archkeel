@@ -36,7 +36,7 @@ fn owner_can_authorize_their_own_exact_head_without_protection() {
     let entry = "b".repeat(64);
     let review = json!({
         "state":"COMMENTED", "lastEditedAt":null, "body":format!("ArchKeel-Window: {entry}"),
-        "commit":{"oid":head}, "author":{"__typename":"User","login":"owner"}
+        "submittedAt":"2026-12-11T05:30:59Z", "commit":{"oid":head}, "author":{"__typename":"User","login":"owner"}
     });
     let mut pr = json!({
         "headRefOid":head, "baseRefName":"main", "merged":false, "reviewDecision":null,
@@ -69,7 +69,24 @@ fn owner_can_authorize_their_own_exact_head_without_protection() {
         no_ancestry
     )
     .is_empty());
+    // An open PR's synthetic merge has no attested integration.
+    let mut synthetic = pr.clone();
+    synthetic["mergeCommit"] = json!({
+        "oid":"c".repeat(40),
+        "parents":{"totalCount":2,"nodes":[{"oid":"d".repeat(40)},{"oid":head}]}
+    });
+    assert!(grants(
+        &read(&synthetic),
+        &"c".repeat(40),
+        Governance::Owner,
+        authorized,
+        |_, _| true
+    )
+    .is_empty());
     for (path, changed) in [
+        ("/reviews/nodes", json!([])),
+        ("/reviews/nodes/0/submittedAt", json!(null)),
+        ("/reviews/nodes/0/submittedAt", json!("invalid")),
         ("/headRefOid", json!("c".repeat(40))),
         ("/reviews/nodes/0/commit/oid", json!("c".repeat(40))),
         ("/reviews/nodes/0/author/login", json!("maintainer")),
@@ -138,8 +155,8 @@ fn protected_reviews_bind_only_the_current_exact_entry() {
     let head = "a".repeat(40);
     let entry = "b".repeat(64);
     let review = json!({
-        "state":"APPROVED", "body":format!("Reviewed.\nArchKeel-Window: {entry}"),
-        "commit":{"oid":head}, "author":{"__typename":"User","login":"reviewer"}
+        "state":"APPROVED", "lastEditedAt":null, "body":format!("Reviewed.\nArchKeel-Window: {entry}"),
+        "submittedAt":"2026-12-11T05:30:59Z", "commit":{"oid":head}, "author":{"__typename":"User","login":"reviewer"}
     });
     let mut pr = json!({
         "headRefOid":head, "baseRefName":"main", "merged":false, "reviewDecision":"APPROVED",
@@ -176,6 +193,11 @@ fn protected_reviews_bind_only_the_current_exact_entry() {
     )
     .is_empty());
     for (path, changed) in [
+        ("/reviews/nodes/0/submittedAt", json!(null)),
+        (
+            "/reviews/nodes/0/lastEditedAt",
+            json!("2026-12-11T05:32:00Z"),
+        ),
         ("/author/login", json!("reviewer")),
         ("/reviews/nodes/0/author/__typename", json!("Bot")),
         ("/reviews/nodes/0/commit/oid", json!("c".repeat(40))),
@@ -224,4 +246,13 @@ fn protected_reviews_bind_only_the_current_exact_entry() {
         no_ancestry
     )
     .is_empty());
+}
+
+#[test]
+fn the_review_response_must_explicitly_report_edit_status() {
+    let incomplete = json!({
+        "state":"APPROVED", "body":"Reviewed.", "submittedAt":"2026-12-11T05:30:59Z",
+        "commit":{"oid":"a".repeat(40)}, "author":{"__typename":"User","login":"reviewer"}
+    });
+    assert!(serde_json::from_value::<Review>(incomplete).is_err());
 }

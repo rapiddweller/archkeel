@@ -22,6 +22,7 @@ use crate::node6_references::names as type_expr_names;
 
 /// One declared operation on a provider's surface.
 struct OperationSurface {
+    planned: bool,
     binding: Option<String>,
     /// Raw type names written in `signature` (`parameters`, `returns`) and `errors`.
     referenced_types: Vec<String>,
@@ -29,6 +30,9 @@ struct OperationSurface {
 
 /// One declared `DataType` on a provider's surface.
 struct TypeSurface {
+    /// An alias needs its own uses entry, even when a signature mentions it.
+    explicit_only: bool,
+    planned_methods: BTreeSet<String>,
     binding: Option<String>,
     planned: bool,
     /// Raw type names written in `fields`, carrying `variants`, and `methods`.
@@ -88,10 +92,10 @@ fn data_type_references(data: &DataType) -> Vec<String> {
                 type_expr_names(&field.ty, &mut found);
             }
         }
-        DataType::Opaque { .. } => {}
+        DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
     }
     let mut out: Vec<String> = found.into_iter().map(str::to_owned).collect();
-    for method in data.methods() {
+    for method in data.methods().iter().filter(|m| m.lifecycle.is_none()) {
         out.extend(operation_type_names(method));
     }
     out
@@ -108,6 +112,7 @@ fn operations(interfaces: &[Interface], surface: &mut Surface) {
             surface.operations.insert(
                 key,
                 OperationSurface {
+                    planned: operation.lifecycle.is_some(),
                     binding,
                     referenced_types: operation_type_names(operation),
                 },
@@ -118,6 +123,8 @@ fn operations(interfaces: &[Interface], surface: &mut Surface) {
 
 fn data_type_binding(data: &DataType) -> (Option<String>, bool) {
     let (binding, lifecycle) = match data {
+        DataType::External { .. } => return (None, false),
+        DataType::Alias { binding, .. } => return (Some(binding.as_str().to_owned()), false),
         DataType::Record {
             binding, lifecycle, ..
         }
@@ -150,6 +157,13 @@ pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
         surface.types.push((
             data.name().to_owned(),
             TypeSurface {
+                explicit_only: matches!(data, DataType::Alias { .. }),
+                planned_methods: data
+                    .methods()
+                    .iter()
+                    .filter(|m| m.lifecycle.is_some())
+                    .map(|m| m.name.as_str().to_owned())
+                    .collect(),
                 binding,
                 planned,
                 referenced_types: data_type_references(data),
@@ -178,6 +192,7 @@ pub(crate) fn present(surface: &Surface) -> Vec<String> {
     let mut all: Vec<String> = surface
         .operations
         .values()
+        .filter(|op| !op.planned)
         .filter_map(|op| op.binding.clone())
         .collect();
     all.extend(
@@ -202,7 +217,7 @@ fn resolve_provider_type<'a>(provider: &'a Surface, raw: &str) -> Option<&'a str
     provider
         .types
         .iter()
-        .find(|(name, _)| name == local)
+        .find(|(name, ty)| name == local && !ty.planned)
         .map(|(name, _)| name.as_str())
 }
 
@@ -210,6 +225,7 @@ fn resolve_provider_type<'a>(provider: &'a Surface, raw: &str) -> Option<&'a str
 fn transitive_type_bindings(
     provider: &Surface,
     seeds: impl IntoIterator<Item = String>,
+    uses: &[MemberUse],
 ) -> Vec<String> {
     let mut visited = BTreeSet::new();
     let mut queue = Vec::new();
@@ -234,7 +250,10 @@ fn transitive_type_bindings(
             }
         }
     }
-    collect_type_bindings(provider, |name, _| visited.contains(name))
+    collect_type_bindings(provider, |name, ty| {
+        visited.contains(name)
+            && (!ty.explicit_only || uses.iter().any(|entry| entry.type_name == name))
+    })
 }
 
 /// Active explicit bindings of provider data types matching `keep`, deduplicated in declaration order.
@@ -281,6 +300,9 @@ fn grant_selectors(
     let mut seed_types = Vec::new();
     for entry in &grant.through.0 {
         let op = provider.operations.get(entry.as_str());
+        if op.is_some_and(|op| op.planned) {
+            continue;
+        }
         let Some(binding) = op.and_then(|op| op.binding.as_ref()) else {
             return Err(invalid(format!(
                 "SM14: {who} may call {:?}, which has no explicit binding",
@@ -326,30 +348,31 @@ fn grant_selectors(
         .uses
         .iter()
         .flat_map(|list| &list.0)
-        .map(|used| {
+        .filter_map(|used| {
             let type_name = used.ty.as_str().to_owned();
-            let type_binding = provider
+            let (_, ty) = provider
                 .types
                 .iter()
-                .find(|(name, _)| name == &type_name)
-                .and_then(|(_, ty)| ty.binding.clone());
+                .find(|(name, ty)| name == &type_name && !ty.planned)?;
+            let type_binding = ty.binding.clone();
             let members = used
                 .members
                 .0
                 .iter()
+                .filter(|member| !ty.planned_methods.contains(member.as_str()))
                 .map(|member| member.as_str().to_owned())
                 .collect();
-            MemberUse {
+            Some(MemberUse {
                 type_name,
                 type_binding,
                 members,
-            }
+            })
         })
         .collect();
     seed_types.extend(uses.iter().map(|used| used.type_name.clone()));
 
     let type_bindings = if !grant.through.0.is_empty() || !uses.is_empty() {
-        transitive_type_bindings(provider, seed_types)
+        transitive_type_bindings(provider, seed_types, &uses)
     } else {
         Vec::new()
     };
@@ -381,7 +404,11 @@ pub(crate) fn grants(
             ))
         })?;
         let projected = grant_selectors(grant, provider, p.id)?;
-        if projected.through.is_empty() && projected.type_bindings.is_empty() {
+        if p.lifecycle.is_some()
+            || grant.lifecycle.is_some()
+            || provider.planned_component
+            || (projected.through.is_empty() && projected.type_bindings.is_empty())
+        {
             continue;
         }
         requires.push(Requirement {

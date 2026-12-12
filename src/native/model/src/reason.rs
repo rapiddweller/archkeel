@@ -280,7 +280,7 @@ impl fmt::Display for Unsupported {
             Unsupported::Hygiene(codes) => {
                 write!(
                     formatter,
-                    "the contract hygiene checks {codes}: no slice ports them yet"
+                    "the contract hygiene checks {codes}: the active checks do not cover all declarations"
                 )
             }
         }

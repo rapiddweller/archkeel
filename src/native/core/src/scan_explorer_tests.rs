@@ -102,6 +102,7 @@ fn published_windows_keep_the_model_assignment_and_rejected_approval() {
         .iter()
         .any(|gap| gap["id"] == origin["id"]));
 
+    assert_window_evidence(&approved["verification"], origin, inventory);
     let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["declarations"]["window_patterns"][0]["entry_digest"] = json!("0".repeat(64));
@@ -266,4 +267,23 @@ fn a_single_part_frame_has_no_part_key() {
         "a single part is tagged: {text}"
     );
     assert_eq!(frame["coverage"][0]["part"], Value::Null);
+}
+
+fn assert_window_evidence(verification: &Value, origin: &Value, inventory: &Value) {
+    let gap = verification["gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|gap| gap["id"] == origin["id"])
+        .unwrap();
+    assert!(gap["affected_rules"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("WINDOWS-ACCEPTED")));
+    assert_eq!(gap["evidence"], inventory["evidence"]);
+    assert!(verification["shared_window_gap_ids"].as_u64().unwrap() > 0);
+    assert_eq!(
+        verification["gaps_count"],
+        verification["gaps"].as_array().unwrap().len()
+    );
 }

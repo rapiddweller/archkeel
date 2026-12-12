@@ -19,58 +19,38 @@ pub(crate) struct Declaration {
 pub(crate) fn declarations(root: Node<'_>, source: &Source<'_>) -> Vec<Declaration> {
     named_children(root)
         .into_iter()
-        .filter_map(|node| {
-            let is_enum = match node.kind() {
-                "class_definition" => false,
-                "enum_declaration" => true,
-                _ => return None,
-            };
-            let name_node = node.child_by_field_name("name")?;
-            let name = source.text(name_node);
-            let body = node.child_by_field_name("body")?;
-            let mut fields = Vec::new();
-            let mut enum_members = Vec::new();
-            for member in named_children(body) {
-                if member.kind() == "enum_constant" {
-                    if let Some(name) = member.child_by_field_name("name") {
-                        enum_members.push(source.text(name));
-                        fields.push((source.text(name), source.span(name)));
-                    }
-                } else if member.kind() == "declaration" {
-                    for list in named_children(member) {
-                        match list.kind() {
-                            "initialized_identifier_list" | "static_final_declaration_list" => {
-                                for entry in named_children(list) {
-                                    if let Some(name) = named_children(entry)
-                                        .into_iter()
-                                        .find(|n| n.kind() == "identifier")
-                                    {
-                                        fields.push((source.text(name), source.span(name)));
-                                    }
-                                }
-                            }
-                            "identifier_list" => {
-                                for name in named_children(list)
-                                    .into_iter()
-                                    .filter(|n| n.kind() == "identifier")
-                                {
-                                    fields.push((source.text(name), source.span(name)));
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            Some(Declaration {
-                name,
-                site: source.span(name_node),
-                is_enum,
-                enum_members,
-                fields,
-            })
-        })
+        .filter_map(|node| declaration(node, source))
         .collect()
+}
+
+fn declaration(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
+    let is_enum = match node.kind() {
+        "class_definition" => false,
+        "enum_declaration" => true,
+        _ => return None,
+    };
+    let name_node = node.child_by_field_name("name")?;
+    let name = source.text(name_node);
+    let body = node.child_by_field_name("body")?;
+    let mut fields = Vec::new();
+    let mut enum_members = Vec::new();
+    for member in named_children(body) {
+        if member.kind() == "enum_constant" {
+            if let Some(name) = member.child_by_field_name("name") {
+                enum_members.push(source.text(name));
+                fields.push((source.text(name), source.span(name)));
+            }
+        } else if member.kind() == "declaration" {
+            collect_fields(member, source, &mut fields);
+        }
+    }
+    Some(Declaration {
+        name,
+        site: source.span(name_node),
+        is_enum,
+        enum_members,
+        fields,
+    })
 }
 
 use crate::import_survey::index::{Index, Kind, Owners};
@@ -186,42 +166,7 @@ pub(crate) fn records(
             data.class_header_static = false;
             data.source_binding_unique = false;
             data.source_member_binding_static = false;
-            let mut attributes = Vec::new();
-            let mut field_counts = BTreeMap::<&str, usize>::new();
-            for (name, _) in &definition.fields {
-                *field_counts.entry(name).or_default() += 1;
-            }
-            for (name, site) in &definition.fields {
-                if field_counts.get(name.as_str()).copied().unwrap_or_default() > 1 {
-                    let evidence = crate::records::cite(&mut gaps.evidence, source, site);
-                    gaps.plain(
-                        (&source.rel_path, site.line),
-                        ExceptionName::UnsupportedDeclaration,
-                        "duplicate Dart field identity",
-                        Some(evidence),
-                    );
-                }
-                let field_id = identity(
-                    "DARTFLD",
-                    &source.rel_path,
-                    &format!("{qualified}.{name}"),
-                    site,
-                );
-                let evidence = crate::records::cite(&mut gaps.evidence, source, site);
-                attributes.push(AttributeDeclaration {
-                    annotation: None,
-                    constant: Nullable::Absent,
-                    decorator_evidence_ids: None,
-                    decorators: None,
-                    definition_id: FactId::new(field_id),
-                    evidence_ids: vec![EvidenceId::new(evidence)],
-                    inferred_builtin_type: None,
-                    literal_value: None,
-                    name: name.clone(),
-                    is_static: None,
-                    visibility: visibility(name),
-                });
-            }
+            let attributes = field_records(definition, source, &qualified, gaps);
             let ids: Vec<FactId> = attributes
                 .iter()
                 .map(|field| field.definition_id.clone())
@@ -263,4 +208,73 @@ pub(crate) fn records(
     }
     records.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     records
+}
+
+fn collect_fields(member: Node<'_>, source: &Source<'_>, fields: &mut Vec<(String, Span)>) {
+    for list in named_children(member) {
+        match list.kind() {
+            "initialized_identifier_list" | "static_final_declaration_list" => {
+                let names = named_children(list).into_iter().filter_map(|entry| {
+                    named_children(entry)
+                        .into_iter()
+                        .find(|n| n.kind() == "identifier")
+                });
+                fields.extend(names.map(|name| (source.text(name), source.span(name))));
+            }
+            "identifier_list" => {
+                for name in named_children(list)
+                    .into_iter()
+                    .filter(|n| n.kind() == "identifier")
+                {
+                    fields.push((source.text(name), source.span(name)));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn field_records(
+    definition: &Declaration,
+    source: &crate::discover::Source,
+    qualified: &str,
+    gaps: &mut Gaps,
+) -> Vec<AttributeDeclaration> {
+    let mut attributes = Vec::new();
+    let mut field_counts = BTreeMap::<&str, usize>::new();
+    for (name, _) in &definition.fields {
+        *field_counts.entry(name).or_default() += 1;
+    }
+    for (name, site) in &definition.fields {
+        if field_counts.get(name.as_str()).copied().unwrap_or_default() > 1 {
+            let evidence = crate::records::cite(&mut gaps.evidence, source, site);
+            gaps.plain(
+                (&source.rel_path, site.line),
+                ExceptionName::UnsupportedDeclaration,
+                "duplicate Dart field identity",
+                Some(evidence),
+            );
+        }
+        let field_id = identity(
+            "DARTFLD",
+            &source.rel_path,
+            &format!("{qualified}.{name}"),
+            site,
+        );
+        let evidence = crate::records::cite(&mut gaps.evidence, source, site);
+        attributes.push(AttributeDeclaration {
+            annotation: None,
+            constant: Nullable::Absent,
+            decorator_evidence_ids: None,
+            decorators: None,
+            definition_id: FactId::new(field_id),
+            evidence_ids: vec![EvidenceId::new(evidence)],
+            inferred_builtin_type: None,
+            literal_value: None,
+            name: name.clone(),
+            is_static: None,
+            visibility: visibility(name),
+        });
+    }
+    attributes
 }

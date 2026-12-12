@@ -63,7 +63,9 @@ impl DataType {
     /// The name of the type.
     pub(crate) fn name(&self) -> &str {
         match self {
-            Self::Record { name, .. }
+            Self::External { name, .. }
+            | Self::Alias { name, .. }
+            | Self::Record { name, .. }
             | Self::Enumeration { name, .. }
             | Self::Opaque { name, .. } => name.as_str(),
         }
@@ -71,23 +73,17 @@ impl DataType {
 
     pub(crate) fn is_planned(&self) -> bool {
         match self {
+            Self::External { .. } | Self::Alias { .. } => false,
             Self::Record { lifecycle, .. }
             | Self::Enumeration { lifecycle, .. }
             | Self::Opaque { lifecycle, .. } => lifecycle.is_some(),
         }
     }
 
-    pub(crate) fn is_bound(&self) -> bool {
-        match self {
-            Self::Record { binding, .. }
-            | Self::Enumeration { binding, .. }
-            | Self::Opaque { binding, .. } => binding.is_some(),
-        }
-    }
-
     /// The methods of the type: the operation model again.
     pub(crate) fn methods(&self) -> &[Operation] {
         match self {
+            Self::External { .. } | Self::Alias { .. } => &[],
             Self::Record { methods, .. }
             | Self::Enumeration { methods, .. }
             | Self::Opaque { methods, .. } => {

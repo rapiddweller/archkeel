@@ -42,7 +42,7 @@ fn members(data: &DataType) -> BTreeSet<&str> {
                 EnumValue::Carrying(variant) => variant.name.as_str(),
             })
             .collect(),
-        DataType::Opaque { .. } => Vec::new(),
+        DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => Vec::new(),
     };
     own.chain(more).collect()
 }
@@ -115,7 +115,7 @@ fn written<'a>(parts: &Parts<'a>) -> Vec<(String, &'a str)> {
                         .for_each(|f| names(&f.ty, &mut found));
                 }
             }
-            DataType::Opaque { .. } => {}
+            DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
         }
         out.extend(found.into_iter().map(|name| (place.to_owned(), name)));
     }

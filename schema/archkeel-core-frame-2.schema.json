@@ -16629,6 +16629,38 @@
         "gap_breakdown": {
           "$ref": "#/$defs/GapBreakdown"
         },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coverage"
+          }
+        },
+        "undecided_accesses": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "undecided_evidence_ids": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "access_causes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AccessCause"
+          }
+        },
+        "applied_premises": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "shared_window_gap_ids": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
         "access_conformance": {
           "$ref": "#/$defs/AccessConformance"
         },
@@ -16716,6 +16748,12 @@
         "findings_count",
         "gaps_count",
         "gap_breakdown",
+        "coverage",
+        "undecided_accesses",
+        "undecided_evidence_ids",
+        "access_causes",
+        "applied_premises",
+        "shared_window_gap_ids",
         "access_conformance",
         "findings",
         "gaps",
@@ -16810,18 +16848,54 @@
       ],
       "additionalProperties": false
     },
-    "AccessConformance": {
+    "Coverage": {
       "type": "object",
       "properties": {
-        "items": {
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "states": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScopeStates"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "part",
+        "states"
+      ],
+      "additionalProperties": false
+    },
+    "AccessCause": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "example": {
+          "$ref": "#/$defs/AccessConformanceRow"
+        },
+        "locations": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/AccessConformanceRow"
+            "$ref": "#/$defs/Located"
           }
         }
       },
       "required": [
-        "items"
+        "count",
+        "example",
+        "locations"
       ],
       "additionalProperties": false
     },
@@ -16897,6 +16971,54 @@
         "covered",
         "undecided"
       ]
+    },
+    "Located": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "column": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "end_line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "column",
+        "end_line"
+      ],
+      "additionalProperties": false
+    },
+    "AccessConformance": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AccessConformanceRow"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
     },
     "Finding": {
       "type": "object",
@@ -17031,39 +17153,6 @@
       ],
       "additionalProperties": false
     },
-    "Located": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "line": {
-          "type": "integer",
-          "format": "int64"
-        },
-        "column": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "int64"
-        },
-        "end_line": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "int64"
-        }
-      },
-      "required": [
-        "path",
-        "line",
-        "column",
-        "end_line"
-      ],
-      "additionalProperties": false
-    },
     "Step2": {
       "type": "object",
       "properties": {
@@ -17136,6 +17225,18 @@
     "Gap": {
       "type": "object",
       "properties": {
+        "affected_rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "id": {
           "type": "string"
         },

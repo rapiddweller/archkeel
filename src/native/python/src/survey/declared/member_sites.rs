@@ -344,15 +344,7 @@ impl MemberResolver<'_> {
     ) -> Option<TypeRef> {
         match expr {
             Expr::Name(name) => self.resolve_type_name(name.id.as_str(), decl_mod, hidden),
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_in(decl_mod, &attr.value, hidden)?;
-                let full = format!("{prefix}.{}", attr.attr.as_str());
-                if self.context.symbols.get(&full).is_some_and(|sym| sym.class) {
-                    Some(TypeRef::Named(full))
-                } else {
-                    Some(TypeRef::External(full))
-                }
-            }
+            Expr::Attribute(_) => self.resolve_type_text(&qualified_name(expr)?, decl_mod, hidden),
             Expr::Subscript(sub) => {
                 let Expr::Name(head) = &*sub.value else {
                     return None;
@@ -364,35 +356,6 @@ impl MemberResolver<'_> {
                     kind,
                     elem: Box::new(elem),
                 })
-            }
-            _ => None,
-        }
-    }
-
-    fn resolve_module_in(
-        &self,
-        decl_mod: &str,
-        expr: &Expr,
-        hidden: &HashSet<String>,
-    ) -> Option<String> {
-        match expr {
-            Expr::Name(name) if !hidden.contains(name.id.as_str()) => {
-                match self
-                    .context
-                    .members
-                    .module_bindings
-                    .get(decl_mod)?
-                    .get(name.id.as_str())?
-                {
-                    ModuleBinding::LocalModule(m) | ModuleBinding::ExternalModule(m) => {
-                        Some(m.clone())
-                    }
-                    ModuleBinding::ExternalSymbol(_) => None,
-                }
-            }
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_in(decl_mod, &attr.value, hidden)?;
-                Some(format!("{prefix}.{}", attr.attr.as_str()))
             }
             _ => None,
         }
@@ -483,6 +446,19 @@ impl MemberResolver<'_> {
             .get(member)?
             .as_ref()?;
         self.resolve_type_text(ret_ann, decl_mod, &HashSet::new())
+    }
+}
+
+fn qualified_name(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Attribute(attr) => {
+            let mut prefix = qualified_name(&attr.value)?;
+            prefix.push('.');
+            prefix.push_str(attr.attr.as_str());
+            Some(prefix)
+        }
+        _ => None,
     }
 }
 

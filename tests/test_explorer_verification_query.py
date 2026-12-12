@@ -88,6 +88,10 @@ def test_authoritative_counts_stay_verbatim_on_every_paginated_page(
         "counts",
         "findings_count",
         "gaps_count",
+        "shared_window_gap_ids",
+        "undecided_accesses",
+        "undecided_evidence_ids",
+        "applied_premises",
     ):
         assert first[key] == full[key], key
 
@@ -233,3 +237,38 @@ def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path)
     assert ordered == [stored[1], stored[2], stored[0], stored[3]]
     assert ordered[0]["source_references"] == [None, reference]
     assert all("source_references" not in row for row in ordered[1:])
+
+
+def test_access_examples_share_indexed_locations_with_mcp(tmp_path: Path) -> None:
+    import sqlite3
+    from types import SimpleNamespace
+
+    from test_explorer_verdict import _rows, _synthetic
+    from test_explorer_verification import _verification_payload, _with_verification_frame
+
+    from archkeel import explorer_mcp
+    from archkeel.explorer_source import location_reference
+
+    scan = _synthetic(tmp_path, _rows(tmp_path))
+    path = "scanned.txt"
+    reference = location_reference(path, 1)
+    with sqlite3.connect(scan.snapshot) as db:
+        db.execute("INSERT INTO location VALUES (?,?,?,?)", (reference, path, 1, "digest"))
+    cause = {
+        "count": 2,
+        "example": {"rule": "REQ", "reason": "missing binding", "evidence": ["E1"]},
+        "locations": [{"path": path, "line": 1}],
+    }
+    payload = _verification_payload(status="FAIL") | {
+        "undecided_accesses": 2,
+        "undecided_evidence_ids": 1,
+        "access_causes": [cause],
+    }
+    _with_verification_frame(scan, payload)
+    registered = {}
+    server = SimpleNamespace(tool=lambda op: registered.update({op.__name__: op}))
+    explorer_mcp._verdict_tools(server, scan.snapshot, tmp_path, scan.fingerprint)
+    page = scan.ask("verification", limit=1)["verification"]
+    assert registered["verification"](limit=1)["verification"] == page
+    assert page["access_causes"] == [cause | {"source_references": [reference]}]
+    assert page["undecided_accesses"] == 2 and page["undecided_evidence_ids"] == 1

@@ -161,6 +161,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (modules, &binders, &collected),
         (&outside.modules, &outside.binders, &outside_imports),
         &bounds,
+        read,
     );
     let outside_gaps = outside.escape_gaps(outside_escapes, &mut evidence);
     let mut written = outside.written;
@@ -238,6 +239,18 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut witnesses = statement::Witnesses::default();
     for (index, site) in hazards {
         let module = &modules[index];
+        if read
+            && !outside.shadows.shadows("importlib")
+            && hazards_split::local_binding(
+                &site,
+                module,
+                &bounds[index],
+                &imports,
+                &resolved.targets,
+            )
+        {
+            continue;
+        }
         let span = Module::span(
             site.statement
                 .as_ref()

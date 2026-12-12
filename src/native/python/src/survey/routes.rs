@@ -97,13 +97,13 @@ pub(crate) fn resolve(
     let mut reexports: HashMap<String, String> = HashMap::new();
     for (record, item) in imports.iter().zip(&links) {
         let data = record.data.data();
-        let Some(item) = item.as_ref().filter(|item| item.proven && data.reexport) else {
+        let Some(item) = item.as_ref().filter(|item| item.proven) else {
             continue;
         };
-        if proven_route(&item.binding, &aliases, &uncertain) {
-            reexports.insert(item.binding.clone(), item.target.clone());
-        } else {
+        if !proven_route(&item.binding, &aliases, &uncertain) {
             uncertain.insert(item.binding.clone());
+        } else if data.reexport {
+            reexports.insert(item.binding.clone(), item.target.clone());
         }
     }
     for record in imports.iter_mut() {
@@ -147,7 +147,9 @@ fn link(record: &Record<ImportFact>, sole: &HashSet<String>) -> Option<Link> {
     let data = record.data.data();
     let (symbol, binding) = (data.symbol.as_deref()?, data.binding.as_deref()?);
     let candidate = data.reexport_candidate == Some(true);
-    if symbol.is_empty() || !(data.reexport || candidate) {
+    // Implicit module aliases propagate uncertainty. Only explicit re-exports
+    // add public hops to the route.
+    if symbol.is_empty() || !(data.reexport || candidate || data.module_level_import) {
         return None;
     }
     let (source, target) = (data.source_module.as_str(), data.target_module.as_str());

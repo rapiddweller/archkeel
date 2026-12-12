@@ -173,3 +173,157 @@ fn same_spelling_does_not_make_two_classes_one_identity() {
         );
     }
 }
+
+#[test]
+fn only_a_proven_direct_construction_preserves_the_initializer_write() {
+    let owner = "class C:\n    def __init__(self):\n        self.item = 1\n";
+    for (definition, client, extra, held) in [
+        (owner, "C()", "", false),
+        (owner, "C.__init__(other)", "", true),
+        (owner, "C.method(other)", "", true),
+        (owner, "take(C())", "", true),
+        (owner, "C()\ngetattr(C, name)", "", true),
+        (owner, "C = other\nC()", "", true),
+        (owner, "C()", "x = (", true),
+        (
+            owner,
+            "C()",
+            "import app.client as m\ngetattr(m, 'C').__init__(other)",
+            true,
+        ),
+        (owner, "C()", "from app.client import *", true),
+        (
+            owner,
+            "C()",
+            "from app.owner import C\nC.method(other)",
+            true,
+        ),
+        (
+            "class C(Base):\n    def __init__(self):\n        self.item = 1\n",
+            "C()",
+            "",
+            true,
+        ),
+        (
+            "class C:\n    def __init__(self):\n        self.item = 1\n        save(self)\n",
+            "C()",
+            "",
+            true,
+        ),
+    ] {
+        let source = format!("from app.owner import C\n{client}\n");
+        let found = surveyed(&[
+            ("src/app/__init__.py", ""),
+            ("src/app/owner.py", definition),
+            ("src/app/client.py", &source),
+            ("src/app/third.py", extra),
+        ]);
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/owner.py")
+                    && data.line == Some(3)
+                    && data.runtime_site.is_some()
+            }),
+            held,
+            "{definition} / {client} / {extra}"
+        );
+    }
+}
+
+#[test]
+fn the_proof_tracks_a_binding_across_unrelated_declarations() {
+    let owner = r#""Owner."
+import os
+class Other: pass
+class C:
+    "A plain class."
+    def __init__(self) -> None:
+        "Initialize."
+        self.item = 1
+    def method(self):
+        self.item = 2
+def other():
+    return Other()
+"#;
+    for (use_site, expected) in [
+        ("C()", vec![]),
+        ("C.method(other)", vec![8, 10]),
+        ("C()\n    return C()", vec![8, 10]),
+        ("C()\n    callback = C", vec![8, 10]),
+        ("C()\n    C.__init__(other)", vec![8, 10]),
+    ] {
+        let client = format!("\"Use.\"\nimport sys\nfrom app.owner import Other, C\ndef run():\n    {use_site}\nOther()\n");
+        let found = surveyed(&[
+            ("src/app/__init__.py", ""),
+            ("src/app/owner.py", owner),
+            ("src/app/client.py", &client),
+        ]);
+        let mut lines: Vec<_> = found
+            .unknowns
+            .iter()
+            .map(|gap| gap.data.data())
+            .filter(|data| data.runtime_hazard && data.file.as_deref() == Some("src/app/owner.py"))
+            .filter_map(|data| data.line)
+            .collect();
+        lines.sort_unstable();
+        assert_eq!(lines, expected, "{use_site}");
+    }
+}
+
+#[test]
+fn construction_cannot_hide_a_second_route_to_the_receiver() {
+    let owner = "class C:\n    def __init__(self):\n        self.item = 1\n";
+    for route in [
+        "import app.owner as mod\nmod.__getattribute__('C').__init__(other)",
+        "import app.owner as mod\nimport builtins\nbuiltins.getattr(mod,'C').__init__(other)",
+        "def f(): pass\nf.__globals__['C'].__init__(other)",
+        "from app import owner as mod\npass_on(mod)",
+        "import app.owner as mod\npass_on(mod)",
+        "import app.owner\npass_on(app)",
+        "from app.owner import C as Alias\nAlias.__init__(other)",
+        "from builtins import globals as ns\nns()['C'].__init__(other)",
+        "import sys\nsys.modules['app.owner'].__dict__['C'].__init__(other)",
+    ] {
+        let client =
+            format!("from app.owner import C\nC()\nclass Holder: pass\nother=Holder()\n{route}\n");
+        let found = surveyed(&[
+            ("src/app/__init__.py", ""),
+            ("src/app/owner.py", owner),
+            ("src/app/client.py", &client),
+        ]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/owner.py")
+                    && data.line == Some(3)
+                    && data.runtime_site.is_some()
+            }),
+            "{route}"
+        );
+    }
+}
+
+#[test]
+fn a_third_module_can_reach_the_class_through_another_binding() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/owner.py",
+            "class C:\n    def __init__(self):\n        self.item = 1\ndef f(): pass\n",
+        ),
+        ("src/app/client.py", "from app.owner import C\nC()\n"),
+        (
+            "src/app/other.py",
+            "from app.owner import f\nclass Holder: pass\nf.__globals__['C'].__init__(Holder)\n",
+        ),
+    ]);
+    assert!(found.unknowns.iter().any(|gap| {
+        let data = gap.data.data();
+        data.runtime_hazard
+            && data.file.as_deref() == Some("src/app/owner.py")
+            && data.line == Some(3)
+    }));
+}

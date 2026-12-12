@@ -80,7 +80,11 @@ impl Context {
             let (Some(symbol), Some(binding)) = (&data.symbol, &data.binding) else {
                 continue;
             };
-            if !sole.contains(id) || ambiguous.contains(id) || data.under_type_checking {
+            if !sole.contains(id)
+                || ambiguous.contains(id)
+                || data.under_type_checking
+                || written.contains(data.target_module.as_str())
+            {
                 continue;
             }
             imports
@@ -397,6 +401,8 @@ impl<'a> LocalBindings<'a> {
         }
         let bound = Bound::of(&node.body);
         let bound_names = bound.names();
+        // An assignment can replace a parameter before the access, even inside a branch.
+        param_annotations.retain(|name, _| !bound_names.contains(*name));
         let bind_receiver = is_method && !is_static_method(node, binders);
         let first_param = if bind_receiver {
             node.parameters

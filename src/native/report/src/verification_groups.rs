@@ -4,12 +4,12 @@
 
 //! Gap groupings, missing-package summaries, and window rows for verification publication.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::rule_publication::RulePublication;
+use crate::rule_publication::{AccessConformanceRow, AccessConformanceVerdict, RulePublication};
 
 use super::wire::{CollectionGap, Located, Parts, Place};
 
@@ -272,4 +272,80 @@ pub(super) fn window_rules(publication: &RulePublication) -> Vec<WindowRule> {
             }
         })
         .collect()
+}
+
+pub(super) type GapLinks<'a> = BTreeMap<&'a String, BTreeSet<&'a String>>;
+
+/// Link only IDs that the rule holds, owns or reads. One gap can affect several rules.
+pub(super) fn gap_links<'a>(
+    publication: &'a RulePublication,
+    parts: &Parts,
+) -> (GapLinks<'a>, usize) {
+    let mut links = GapLinks::new();
+    for (rule, windows) in &publication.windows {
+        for window in windows {
+            links.entry(&window.observed.id).or_default().insert(rule);
+        }
+    }
+    let shared = parts
+        .collection_gaps
+        .iter()
+        .map(|gap| &gap.id)
+        .filter(|id| links.contains_key(*id))
+        .collect::<BTreeSet<_>>()
+        .len();
+    for (rule, windows) in &publication.rule_windows {
+        for id in &windows.ids {
+            links.entry(id).or_default().insert(rule);
+        }
+    }
+    for (rule, holds) in &publication.rule_holds {
+        for id in holds.iter().flat_map(|hold| &hold.gap_ids) {
+            links.entry(id).or_default().insert(rule);
+        }
+    }
+    (links, shared)
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct AccessCause {
+    count: usize,
+    example: AccessConformanceRow,
+    locations: Vec<Located>,
+}
+
+pub(super) fn access_causes(
+    publication: &RulePublication,
+    places: &BTreeMap<String, Place>,
+) -> (Vec<AccessCause>, usize, usize) {
+    let mut causes = BTreeMap::new();
+    let mut evidence = BTreeSet::new();
+    let mut total = 0;
+    for row in &publication.access_decisions {
+        if row.verdict != AccessConformanceVerdict::Undecided {
+            continue;
+        }
+        total += 1;
+        evidence.extend(&row.evidence);
+        let cause = causes
+            .entry((&row.rule, &row.reason))
+            .or_insert_with(|| AccessCause {
+                count: 0,
+                example: row.clone(),
+                locations: Vec::new(),
+            });
+        if cause.locations.is_empty() {
+            cause.locations.extend(
+                row.evidence
+                    .iter()
+                    .filter_map(|id| places.get(id))
+                    .map(Located::of),
+            );
+            if cause.count > 0 && !cause.locations.is_empty() {
+                cause.example = row.clone();
+            }
+        }
+        cause.count += 1;
+    }
+    (causes.into_values().collect(), total, evidence.len())
 }

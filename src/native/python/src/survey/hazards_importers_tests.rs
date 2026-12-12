@@ -292,3 +292,101 @@ fn a_call_without_evaluation_and_a_module_without_an_evaluator_are_no_site() {
         assert_eq!(details(source), Vec::<String>::new(), "{source}");
     }
 }
+
+#[test]
+fn written_resources_keep_the_edges_and_only_the_lookup_window() {
+    use crate::survey::targets::tests::surveyed;
+    for (files, typ) in [
+        ("files", "Traversable"),
+        ("files as lookup", "Traversable as T"),
+    ] {
+        let local = |s: &str| s.split_whitespace().last().unwrap().to_owned();
+        let source = format!("from importlib.resources import {files}\nfrom importlib.resources.abc import {typ}\ndef f() -> {}:\n    return {}('app').joinpath('demos')\n", local(typ), local(files));
+        let found = surveyed(&[("src/app/__init__.py", ""), ("src/app/client.py", &source)]);
+        for symbol in ["files", "Traversable"] {
+            assert!(
+                found
+                    .imports
+                    .iter()
+                    .any(|r| r.data.data().symbol.as_deref() == Some(symbol)),
+                "{symbol}"
+            );
+        }
+        let sites: Vec<_> = found
+            .unknowns
+            .iter()
+            .filter(|r| r.data.data().runtime_hazard)
+            .map(|r| (r.data.data().line, r.data.data().reason.as_deref()))
+            .collect();
+        assert_eq!(
+            sites,
+            [(Some(4), Some("python_runtime: importlib.resources.files"))]
+        );
+    }
+}
+
+#[test]
+fn uncertain_resource_bindings_and_executable_annotations_stay_open() {
+    use crate::survey::targets::tests::surveyed;
+    for (source, line) in [
+        ("from importlib.resources.abc import Traversable as T\nT = other\ndef f() -> T: pass\n", 1),
+        ("from importlib.resources.abc import Traversable as T\nfrom other import *\ndef f() -> T: pass\n", 1),
+        ("from importlib.resources.abc import Traversable as T\ndef f() -> T(): pass\n", 2),
+        ("from importlib.resources.abc import Traversable as T\ndef f() -> T.attr: pass\n", 2),
+        ("from importlib.resources import files\nfiles = other\nfiles(name)\n", 1),
+        ("from importlib.resources import files\ncallback = files\n", 2),
+        ("if flag:\n    from importlib.resources import files\n", 2),
+        ("from importlib import import_module\nimport_module(name)\n", 2),
+    ] {
+        let found = surveyed(&[("src/app/__init__.py", ""), ("src/app/client.py", source)]);
+        assert!(found.unknowns.iter().any(|r| r.data.data().runtime_hazard && r.data.data().line == Some(line)), "{source}");
+    }
+}
+
+#[test]
+fn an_unrelated_member_is_not_a_reexport_but_a_written_import_can_expose_the_lookup() {
+    use crate::survey::targets::tests::surveyed;
+    for (consumer, held) in [
+        ("other.files('x')\n", false),
+        ("from app.provider import files as load\nload(name)\n", true),
+        ("import app.provider as p\np.files(name)\n", true),
+        ("from app.provider import *\nfiles(name)\n", true),
+    ] {
+        let found = surveyed(&[
+            ("src/app/__init__.py", ""),
+            (
+                "src/app/provider.py",
+                "from importlib.resources import files\n",
+            ),
+            ("src/app/client.py", consumer),
+        ]);
+        let windows: Vec<_> = found
+            .unknowns
+            .iter()
+            .filter(|r| r.data.data().runtime_hazard)
+            .collect();
+        assert_eq!(!windows.is_empty(), held, "{consumer}");
+        assert!(windows
+            .iter()
+            .all(|r| r.data.data().file.as_deref() == Some("src/app/provider.py")));
+    }
+}
+
+#[test]
+fn a_python_write_and_a_metadata_call_do_not_claim_a_loader() {
+    use crate::survey::targets::tests::{reasons, surveyed};
+    let found = surveyed(&[("src/app/__init__.py", ""),
+        ("src/app/client.py", "from importlib.metadata import version\nx = version('app')\nobject.__setattr__(x, 'name', value)\nimport importlib\nimportlib.import_module(name)\n")]);
+    let facts = reasons(&found);
+    for expected in [
+        "python_runtime: importlib.metadata.version",
+        "python_runtime: __setattr__",
+        "dynamic_import: import_module",
+    ] {
+        assert_eq!(
+            facts.iter().filter(|s| *s == expected).count(),
+            1,
+            "{facts:?}"
+        );
+    }
+}

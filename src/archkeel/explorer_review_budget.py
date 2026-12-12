@@ -21,6 +21,8 @@ _PRIMARY_BUCKETS = (
     "migration_candidates_sites",
     "unresolved_sites",
     "known_targets",
+    "dependency_rules",
+    "design_intent",
 )
 _FALLBACK_BUCKETS = ("planned_declarations", "contract_grants", "interface_implementations")
 
@@ -113,6 +115,8 @@ def _build_drilldown(
         ("findings", "findings", pair_args),
         ("coverage_gaps", "unknowns", {}),
         ("contract_grants", "contract_read", {}),
+        ("design_intent", "contract_read", {}),
+        ("dependency_rules", "contract_read", {}),
         ("planned_declarations", "contract_read", {}),
         ("interface_implementations", "contract_read", {}),
     ):
@@ -120,6 +124,8 @@ def _build_drilldown(
         cur_n = len(_bucket_items(answer, key))
         if cur_n < init_n:
             entry: Row = {"returned": cur_n, "total": init_n, "operation": op, "args": args}
+            if key == "dependency_rules":
+                entry["note"] = "Read rules for the stored verdict of each declaration."
             if key == "interface_implementations":
                 entry["note"] = (
                     "Read the contract for operation names; query relationship_review with "

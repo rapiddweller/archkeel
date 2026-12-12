@@ -101,3 +101,212 @@ fn python_written_constant_reexport_checks_exact_permit() {
         );
     }
 }
+
+#[test]
+fn computed_constant_needs_proven_binding_and_exact_grant() {
+    for (name, value, imported, permit, expected) in [
+        (
+            "enum-set",
+            "frozenset({Mode.A, Mode.B})",
+            "MODES",
+            true,
+            "PASS",
+        ),
+        ("sibling-set", "frozenset({Mode.A})", "OTHER", true, "FAIL"),
+        (
+            "missing-grant",
+            "frozenset({Mode.A})",
+            "MODES",
+            false,
+            "FAIL",
+        ),
+        (
+            "unknown-source",
+            "frozenset(available())",
+            "MODES",
+            true,
+            "UNKNOWN",
+        ),
+        ("mutated", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+        ("hash", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+        ("escaped", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+        ("shadowed", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+    ] {
+        let repo = fixture_repository(name, "S-python-open-contract");
+        let mut root = root();
+        root["requires"] = json!([]);
+        let mut provider = node("provider");
+        provider["types"] = json!([{"name":"ModeSet","kind":"opaque","lifecycle":"planned"}]);
+        provider["constants"] = json!([
+            {"name":"MODES","binding":"shop.provider.values:MODES","type":"ModeSet"},
+            {"name":"OTHER","binding":"shop.provider.values:OTHER","type":"ModeSet"}
+        ]);
+        let mut consumer = node("consumer");
+        if permit {
+            consumer["requires"] = json!([{
+                "component":"provider","rationale":"Read only the declared modes.","through":[],"constants":["MODES"]
+            }]);
+        }
+        let intervening = match name {
+            "shadowed" => "def frozenset(items): return items\n",
+            "mutated" => "type.__setattr__(Mode, 'A', object())\n",
+            "hash" => "Mode.__hash__ = None\n",
+            "escaped" => "expose(Mode)\n",
+            _ => "",
+        };
+        let source = format!("from enum import StrEnum\nclass Mode(StrEnum):\n    A = 'a'\n    B = 'b'\n{intervening}MODES: frozenset[Mode] = {value}\nOTHER = frozenset({{Mode.B}})\n");
+        let frame = value_frame(&repo, root, provider, consumer, source, imported);
+        assert_eq!(frame["rules"]["REQ"][1], expected, "{name}: {frame}");
+    }
+}
+
+#[test]
+fn alias_grants_cover_only_proven_local_bindings() {
+    for (name, definition, imported, expected) in [
+        (
+            "type-alias",
+            "Element: TypeAlias = etree._Element",
+            "Element",
+            "PASS",
+        ),
+        (
+            "sibling-alias",
+            "Element: TypeAlias = etree._Element",
+            "Other",
+            "FAIL",
+        ),
+        (
+            "callable-alias",
+            "Element: TypeAlias = Callable[[Path], bytes]",
+            "Element",
+            "PASS",
+        ),
+        ("implicit-alias", "Element = set[str]", "Element", "UNKNOWN"),
+        (
+            "alias-target",
+            "class Concrete: pass\nElement: TypeAlias = Concrete",
+            "Concrete",
+            "FAIL",
+        ),
+        (
+            "computed-alias",
+            "Element: TypeAlias = resolve()",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "computed-index",
+            "Element: TypeAlias = resolve()[0]",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "computed-prefix",
+            "Element: TypeAlias = resolve().classref",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "computed-argument",
+            "Element: TypeAlias = Callable[[resolve()], bytes]",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "alias-constructor",
+            "Element: TypeAlias = etree._Element",
+            "Element\nElement()",
+            "FAIL",
+        ),
+        (
+            "alias-member",
+            "Element: TypeAlias = etree._Element",
+            "Element as Local\nLocal.other()",
+            "FAIL",
+        ),
+        (
+            "alias-mixed",
+            "Element: TypeAlias = etree._Element",
+            "Element\nvalue: Element\nElement()",
+            "FAIL",
+        ),
+        (
+            "alias-annotation",
+            "Element: TypeAlias = etree._Element",
+            "Element\nvalue: Element",
+            "PASS",
+        ),
+        (
+            "alias-shadow",
+            "Element: TypeAlias = etree._Element",
+            "Element\ndef run(Element): return Element()",
+            "UNKNOWN",
+        ),
+        ("unknown-alias", "Element = resolve()", "Element", "UNKNOWN"),
+        (
+            "replaced-alias",
+            "Element: TypeAlias = etree._Element\nElement = resolve()",
+            "Element",
+            "UNKNOWN",
+        ),
+        ("wrong-kind", "class Element: pass", "Element", "FAIL"),
+    ] {
+        check_alias(name, definition, imported, expected);
+    }
+}
+
+fn check_alias(name: &str, definition: &str, imported: &str, expected: &str) {
+    let repo = fixture_repository(name, "S-python-open-contract");
+    let mut root = root();
+    root["requires"] = json!([]);
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind":"alias","name":"Element","binding":"shop.provider.values:Element"},
+        {"kind":"alias","name":"Other","binding":"shop.provider.values:Other"},
+        {"kind":"opaque","name":"Concrete","binding":"shop.provider.values:Concrete"}
+    ]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{
+        "component":"provider","rationale":"Name the XML element.","through":[],
+        "uses":[{"type":"Element","members":[]}]
+    }]);
+    let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
+    let frame = value_frame(&repo, root, provider, consumer, source, imported);
+    assert_eq!(
+        frame["rules"]["REQ"][1], expected,
+        "{name}: {}",
+        frame["reason"]
+    );
+}
+
+fn value_frame(
+    repo: &std::path::Path,
+    root: serde_json::Value,
+    provider: serde_json::Value,
+    consumer: serde_json::Value,
+    source: String,
+    imported: &str,
+) -> serde_json::Value {
+    for (path, content) in [
+        (
+            "archkeel.toml",
+            "[scan]\nlanguage = 'python'\nroots = ['shop']\nnamespace = 'shop'\n".to_owned(),
+        ),
+        (".archkeel.json", root.to_string()),
+        ("shop/__init__.py", String::new()),
+        ("shop/provider/.archkeel.json", provider.to_string()),
+        ("shop/provider/__init__.py", String::new()),
+        ("shop/provider/values.py", source),
+        ("shop/consumer/.archkeel.json", consumer.to_string()),
+        ("shop/consumer/__init__.py", String::new()),
+        (
+            "shop/consumer/use_value.py",
+            format!("from shop.provider.values import {imported}\n"),
+        ),
+    ] {
+        let path = repo.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    frame(&request(repo)).0
+}
