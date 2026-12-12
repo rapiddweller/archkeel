@@ -304,3 +304,36 @@ fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_t
     .gap;
     assert!(gap.is_some_and(|gap| gap.starts_with(PRODUCER_NOT_VERIFIED)));
 }
+
+#[test]
+fn shell_and_linked_checks_use_the_same_pinned_library() {
+    const PYTHON: &str = "archkeel-python-analyzer";
+    for (version, key, distutils, missing) in [
+        ("3.11.0", "archkeel-python-analyzer@3.11", true, false),
+        ("3.12.0", "archkeel-python-analyzer@3.12", false, false),
+        ("3.12.0", PYTHON, false, false),
+        ("3.10.0", "archkeel-python-analyzer@3.10", false, true),
+    ] {
+        let reply = ingested(|value| {
+            ours(value);
+            let facts = &mut value["facts"];
+            facts["profile"] = json!(PYTHON);
+            facts["adapter"]["name"] = json!(PYTHON);
+            facts["runtime"]["name"] = json!("python");
+            facts["runtime"]["version"] = json!(version);
+            facts["validation"]["standard_library"] = json!(key);
+        });
+        let shell = crate::dual_run::stage_one_shell_trust("shop".into(), Some(&reply));
+        let linked = linked_trust(PYTHON, Default::default(), "shop".into(), Some(&reply));
+        for trust in [linked, shell] {
+            assert_eq!(trust.settings.standard("distutils"), distutils, "{key}");
+            assert!(trust.settings.standard("os"));
+            assert_eq!(trust.gap.is_some(), missing, "{key}");
+            assert_eq!(
+                trust.settings.producer() == archkeel_model::Producer::Trusted,
+                !missing,
+                "{key}"
+            );
+        }
+    }
+}

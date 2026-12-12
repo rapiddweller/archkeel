@@ -201,9 +201,10 @@ is in `beyond`, and the harness shows it as `core decides, Python does not`
 kind exists in test builds and with the feature `harness` only (#1095)
 ([AD-390](decisions/ad-390-a-user-run-takes-its-verdict-from-the-core-when-the-core-decides-every-rule.md)).
 It carries the contract, the inside contracts, the collector reply, the scan roots and the
-namespace, and no trust field. The core reads the profile from the reply and takes the pinned
-standard library of that profile. The `code_digest` of a reply is public text that the caller can
-write: `stage_one_shell_trust` in `core/src/base.rs` catches a stale build, not a forgery. In stage 1 the trust
+namespace, and no trust field. The core uses the pinned standard library for the runtime key in the reply.
+For an unversioned key it uses only names shared by all supported versions. A missing version
+table leaves the producer unverified. The shell harness and linked scans share this check in
+`core/src/scan_trust.rs`. The digest detects a stale build. A caller can forge it. In stage 1 the trust
 root is the shell, which starts only bundled binaries with their recorded digests, and Python
 decides the same run, so a difference exits 2. That stage and the Python engine are gone: the core
 runs the native collectors itself in its own process, so no reply passes through a caller.

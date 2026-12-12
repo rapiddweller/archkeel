@@ -47,13 +47,13 @@ mod join;
 mod scan_trust;
 #[path = "dual_run_types.rs"]
 mod types;
-#[cfg(test)]
-pub(crate) use base::stage_one_shell_trust;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use evaluated_scan::run;
 pub(crate) use evaluated_scan::EvaluatedScan;
 use join::{join_parts, Rows};
 pub(crate) use scan_trust::linked_trust;
+#[cfg(test)]
+pub(crate) use scan_trust::stage_one_shell_trust;
 pub(crate) use types::{settings_of, ExtraPart, ReplyInput, Run, RunTrust, Trust};
 
 #[cfg(test)]
@@ -196,7 +196,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
                 )
             });
             (
-                base::stage_one_shell_trust(run.namespace, engine.reply()),
+                scan_trust::stage_one_shell_trust(run.namespace, engine.reply()),
                 gap,
             )
         }

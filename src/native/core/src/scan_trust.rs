@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The trust of a collected reply: the core ran this collector itself.
+//! Producer checks shared by linked scans and the shell harness.
 
 use std::sync::Arc;
 
@@ -22,15 +22,36 @@ pub(crate) fn linked_trust(
     reply: Option<&Ingested>,
 ) -> Trust {
     let Some(reply) = reply else {
-        return Trust {
-            settings: Settings::new(namespace, String::new(), Vec::new()),
-            gap: None,
-        };
+        return no_reply(namespace);
     };
+    let mut trust = collector_trust(namespace, reply, collector);
+    if trust.settings.producer() == Producer::Trusted {
+        trust.settings = trust.settings.with_shared_file_sizes(file_sizes);
+    }
+    trust
+}
+
+/// The harness can verify the build, but only the shell knows which collector ran (AD-390).
+#[cfg(any(test, feature = "harness"))]
+pub(crate) fn stage_one_shell_trust(namespace: String, reply: Option<&Ingested>) -> Trust {
+    let Some(reply) = reply else {
+        return no_reply(namespace);
+    };
+    collector_trust(namespace, reply, reply.reply().facts.profile.as_str())
+}
+
+fn no_reply(namespace: String) -> Trust {
+    Trust {
+        settings: Settings::new(namespace, String::new(), Vec::new()),
+        gap: None,
+    }
+}
+
+fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trust {
     let facts = &reply.reply().facts;
-    let key = facts.validation.standard_library.clone();
-    let Some(standard_library) = archkeel_store::standard_library_at(&key) else {
-        let names = archkeel_store::standard_library_everywhere(&key)
+    let key = &facts.validation.standard_library;
+    let Some(standard_library) = archkeel_store::standard_library_at(key) else {
+        let names = archkeel_store::standard_library_everywhere(key)
             .into_iter()
             .map(str::to_owned)
             .collect();
@@ -44,22 +65,22 @@ pub(crate) fn linked_trust(
     let adapter = &facts.adapter;
     if facts.profile.as_str() == collector
         && adapter.name == collector
-        && library_family(&key) == adapter.name
+        && library_family(key) == adapter.name
         && adapter.code_digest == CODE_DIGEST
     {
         return Trust {
-            settings: settings
-                .with_producer(Producer::Trusted)
-                .with_shared_file_sizes(file_sizes),
+            settings: settings.with_producer(Producer::Trusted),
             gap: None,
         };
     }
     Trust {
         settings,
         gap: Some(format!(
-            "{PRODUCER_NOT_VERIFIED}: the core ran the collector for {} and its \
-             reply names the adapter {} with the code digest {}",
-            collector, adapter.name, adapter.code_digest
+            "{PRODUCER_NOT_VERIFIED}: expected {collector} with code digest {CODE_DIGEST}, \
+             got profile {}, adapter {} with code digest {} and library {key}",
+            facts.profile.as_str(),
+            adapter.name,
+            adapter.code_digest
         )),
     }
 }

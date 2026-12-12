@@ -15,15 +15,13 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::envelope::validation::library_family;
-use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 
 use crate::contract::ContractInput;
 use crate::engine::Engine;
 
-use super::frame_parts::CODE_DIGEST;
-use super::types::{settings_of, Trust, PRODUCER_NOT_VERIFIED};
+use super::scan_trust::stage_one_shell_trust;
+use super::types::settings_of;
 
 /// The first words of each reason of the base. The shell counts them.
 const BASE: &str = "the base reply";
@@ -67,48 +65,6 @@ fn same_profile(base: Option<&str>, candidate: Option<&str>) -> Result<(), Strin
             "its profile {base} is not the profile {candidate} of the candidate"
         )),
         _ => Ok(()),
-    }
-}
-
-/// Stage 1 trust of the shell-run bundled collector. Limit (AD-390): the shell is the trust
-/// root; the digest check catches a stale build, not a forged reply.
-///
-/// It gives the settings of the profile of the reply. It trusts the producer only when the reply
-/// names the collector of its own profile and the code digest of this core build. Any other reply
-/// (another adapter, another or an empty digest) names the whole contract with
-/// `PRODUCER_NOT_VERIFIED` (exit 3). Without a valid reply the frame already names the reply.
-/// This is the only place where the check request reaches `Producer::Trusted`, for the reply and
-/// for the base reply.
-pub(crate) fn stage_one_shell_trust(namespace: String, reply: Option<&Ingested>) -> Trust {
-    let Some(reply) = reply else {
-        return Trust {
-            settings: Settings::new(namespace, String::new(), Vec::new()),
-            gap: None,
-        };
-    };
-    let facts = &reply.reply().facts;
-    let profile = facts.profile;
-    let standard_library = archkeel_store::standard_library(&facts.validation.standard_library)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-    let settings = Settings::new(namespace, profile.as_str().to_owned(), standard_library);
-    let adapter = &facts.adapter;
-    // AD-688: the standard library key of a trusted reply names the list of its adapter.
-    let own_list = library_family(&facts.validation.standard_library) == adapter.name;
-    if adapter.name == profile.as_str() && adapter.code_digest == CODE_DIGEST && own_list {
-        return Trust {
-            settings: settings.with_producer(Producer::Trusted),
-            gap: None,
-        };
-    }
-    Trust {
-        settings,
-        gap: Some(format!(
-            "{PRODUCER_NOT_VERIFIED}: the reply names the adapter {} with the code digest {}, \
-             and this core build has the code digest {}",
-            adapter.name, adapter.code_digest, CODE_DIGEST
-        )),
     }
 }
 

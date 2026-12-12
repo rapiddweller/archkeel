@@ -8,8 +8,8 @@
 //! The shell sends the root contract and its inside contracts, the collector reply, the scan
 //! roots and the namespace of the configuration. The request has no producer, pin, profile or
 //! standard library field, and `deny_unknown_fields` refuses a request that names one (exit 2).
-//! The core reads the profile from the reply and takes the pinned standard library of that
-//! profile.
+//! The core uses the pinned names for the runtime key in the reply. An unversioned key
+//! permits only names shared by all supported versions.
 //!
 //! Trust (AD-390 point 2, lead decision L-70): the reply passes through the shell, so its
 //! `code_digest` is public text that a caller can write; it is no proof. The core reaches trust
@@ -21,7 +21,7 @@
 //!
 //! The request of `archkeel check` also carries the base reply: the reply of the accepted commit
 //! (AD-399). The contract of that request is the contract at the baseline commit, which the shell
-//! reads from Git. The base reply goes through the same trust function (`base.rs`).
+//! reads from Git. The base reply goes through the same trust function (`scan_trust.rs`).
 //!
 //! The request then goes through the one engine path of the dual run (`dual_run::run`).
 
