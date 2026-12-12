@@ -68,9 +68,11 @@ Keep even unrelated local constructions open when this write is present.
 An imported constructor does not supply this proof.
 
 Limit the proof to a two-statement function. Assign the result of a no-argument
-construction and return a direct method call on that receiver. The lookup must precede
-any other operation on the receiver. A closure or a prior method could pass it to
-unknown code. The class write inventory must see just one read of the class name.
+construction and return a direct method call on that receiver.
+A method can expose its class through its receiver on a previous call. Accept
+only methods with a literal return, a bare return, a string literal or a pass statement.
+The lookup must precede any other operation on the receiver. A closure or a prior
+method could pass it to unknown code. The class write inventory must see just one read of the class name.
 Include defaults, decorators and nested bodies. A second read, an attribute with
 the same spelling or a named import can veto the proof even in an unrelated module.
 Only the resolved local binding can establish identity. The decorator control places

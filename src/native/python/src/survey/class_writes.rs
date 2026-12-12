@@ -79,6 +79,13 @@ impl ClassWrites {
                     f.decorator_list.is_empty()
                         && !f.name.as_str().starts_with("__")
                         && !self.can_write(f.name.as_str())
+                        // An earlier invocation could expose the class through self.
+                        && f.body.iter().all(|stmt| match stmt {
+                            Stmt::Pass(_) => true,
+                            Stmt::Return(ret) => ret.value.as_deref().is_none_or(Expr::is_literal_expr),
+                            Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
+                            _ => false,
+                        })
                 }
                 Stmt::Pass(_) => true,
                 Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),

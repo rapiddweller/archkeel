@@ -202,6 +202,15 @@ def test_class_escape_outside_function_prevents_local_proof(
     assert_last_call_undecided(result, source)
 
 
+def test_previous_call_can_expose_class(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "class Local:\n    def method(self, callback): callback(type(self))\n"
+        "def use(callback):\n    local = Local()\n    return local.method(callback)\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert_last_call_undecided(result, source)
+
+
 def test_method_can_expose_receiver_before_next_call(release_core: Path, tmp_path: Path) -> None:
     source = (
         "class Local:\n    def internal_reset(self): pass\n"
