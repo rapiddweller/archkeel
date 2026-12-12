@@ -16,6 +16,9 @@ AREAS: dict[str, tuple[str, ...]] = {
     "core scans": (
         "test_cli_native_core_scan*.py",
         "test_native_core.py",
+        "test_part_*.py",
+        "test_snapshot_*.py",
+        "test_topology_target_holds.py",
         "test_native_self_*.py",
     ),
     "CLI and core": (

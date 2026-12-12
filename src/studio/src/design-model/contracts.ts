@@ -106,11 +106,6 @@ export interface DesignDataType {
   planned?: boolean;
 }
 
-export function typeCaption(type: DesignDataType): string {
-  const identity = type.reference ?? type.binding;
-  return identity ? `${type.qualifiedName} · ${identity}` : type.qualifiedName;
-}
-
 export interface DesignEnumValue {
   name: string;
   fields: readonly DesignField[];
@@ -263,17 +258,16 @@ export function signatureLine({ name, parameters, returns, errors, async, signat
   return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}${lifecycle}`;
 }
 
-// The member lines of a data type card, as declared: fields, enumeration values with their fields, and methods.
-export function memberLines(type: {
-  fields?: readonly { name: string; type: string; omittable: boolean }[];
-  values?: readonly { name: string; fields: readonly { name: string; type: string; omittable: boolean }[] }[];
-  methods?: readonly DesignOperation[];
-}) {
+// Keep the card label and the member lines identical in layout, rendering and inspection.
+export function typePresentation(type: DesignDataType) {
+  const identity = type.reference ?? type.binding;
+  const caption = identity ? `${type.qualifiedName} · ${identity}` : type.qualifiedName;
   const field = (entry: { name: string; type: string; omittable: boolean }) =>
     `${entry.name}${entry.omittable ? "?" : ""}: ${entry.type}`;
-  return [
+  const members = [
     ...(type.fields ?? []).map(field),
     ...(type.values ?? []).map(value => value.fields.length ? `${value.name}(${value.fields.map(field).join(", ")})` : value.name),
     ...(type.methods ?? []).map(signatureLine),
   ];
+  return { caption, members };
 }

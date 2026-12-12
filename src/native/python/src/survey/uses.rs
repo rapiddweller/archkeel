@@ -31,7 +31,8 @@ use super::binders::Binders;
 use super::bound::Bound;
 use super::imports::Collected;
 use super::module_scopes::{Kind, Scope};
-use super::uses_scan::{Origin, Scan};
+use super::uses_scan::Scan;
+use proof::Origin;
 pub(crate) use state::Escapes;
 use state::{Binding, Site, Uses, NAMESPACE};
 

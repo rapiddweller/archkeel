@@ -5,7 +5,7 @@ import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
 import { UML_CARD_METRICS, conciseSummary, type Rectangle } from "./uml-geometry.js";
 import { verificationLabel } from "../design-model/contracts.js";
-import { memberLines, typeCaption } from "../design-model/contracts.js";
+import { typePresentation } from "../design-model/contracts.js";
 import { typeKindExplanation } from "../model/studio-model.js";
 import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
 
@@ -108,10 +108,11 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
   }
   if (kind === "type") {
     const help = typeKindExplanation(card.dataType.kind);
+    const { caption, members } = typePresentation(card.dataType);
     return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`} style={dataTypeMetricsStyle}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
-      <span title={help?.summary}>«{card.dataType.kind}»</span><strong>{name}</strong><small>{typeCaption(card.dataType)}</small>
-      {memberLines(card.dataType).map(line => <code key={line} className="ak-uml-member">{line}</code>)}
+      <span title={help?.summary}>«{card.dataType.kind}»</span><strong>{name}</strong><small>{caption}</small>
+      {members.map(line => <code key={line} className="ak-uml-member">{line}</code>)}
     </div>;
   }
   const { item } = card;

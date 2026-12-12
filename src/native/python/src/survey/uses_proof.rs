@@ -26,7 +26,8 @@ use ruff_text_size::{Ranged, TextRange};
 use crate::module::Module;
 
 use super::super::binders::Binders;
-use super::Origin;
+/// The module and the symbol that an import names.
+pub(in crate::survey) type Origin<'m> = (&'m str, Option<&'m str>);
 
 /// The classes of the scan whose own state is not proven, by module and class name.
 #[derive(Default)]

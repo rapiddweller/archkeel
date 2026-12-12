@@ -7,7 +7,7 @@
 
 use crate::error::{invalid, ErrorKind, ParseError};
 use crate::json::{field, read, Json};
-use crate::node6::{ChildNode, DataType, Interface, LayoutFile, RootNode, TypeExpr};
+use crate::node6::{ChildNode, DataType, Interface, LayoutFile, Operation, RootNode, TypeExpr};
 
 /// The marker of a marker-6 node.
 pub const NODE6_SCHEMA: &str = "archkeel-contract-6";
@@ -128,4 +128,38 @@ pub(crate) fn parse_node6(bytes: &[u8], root: bool) -> Result<Node6, ParseError>
 pub(crate) fn parse_layout6(bytes: &[u8]) -> Result<LayoutFile, ParseError> {
     marker(bytes, LAYOUT6_SCHEMA)?;
     read_objects::<LayoutFile>(bytes)
+}
+
+impl DataType {
+    /// The name of the type.
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::External { name, .. }
+            | Self::Alias { name, .. }
+            | Self::Record { name, .. }
+            | Self::Enumeration { name, .. }
+            | Self::Opaque { name, .. } => name.as_str(),
+        }
+    }
+
+    pub(crate) fn is_planned(&self) -> bool {
+        match self {
+            Self::External { .. } | Self::Alias { .. } => false,
+            Self::Record { lifecycle, .. }
+            | Self::Enumeration { lifecycle, .. }
+            | Self::Opaque { lifecycle, .. } => lifecycle.is_some(),
+        }
+    }
+
+    /// The methods of the type: the operation model again.
+    pub(crate) fn methods(&self) -> &[Operation] {
+        match self {
+            Self::External { .. } | Self::Alias { .. } => &[],
+            Self::Record { methods, .. }
+            | Self::Enumeration { methods, .. }
+            | Self::Opaque { methods, .. } => {
+                methods.as_ref().map_or(&[], |list| list.0.as_slice())
+            }
+        }
+    }
 }

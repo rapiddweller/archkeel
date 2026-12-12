@@ -1,7 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { DeclaredEntity, Point, StudioItem } from "../model/studio-model.js";
 import type { PlacedNode } from "./placement.js";
-import { declaredLayer, memberLines, signatureLine, typeCaption } from "../design-model/contracts.js";
+import { declaredLayer, typePresentation, signatureLine } from "../design-model/contracts.js";
 import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
 import {
   UML_CARD_METRICS, classifierSize, dataTypeSize, edgeLabelSize, surfaceSize,
@@ -384,8 +384,8 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     const typeCards = inlineTypes.map(dataType => {
       const key = id("type", dataType.id);
       cards.set(key, { id: key, kind: "type", dataType });
-      const lines = memberLines(dataType);
-      return { id: key, ...dataTypeSize(typeCaption(dataType), lines) };
+      const { caption, members } = typePresentation(dataType);
+      return { id: key, ...dataTypeSize(caption, members) };
     });
     const detail = id("detail");
     lines.push({ id: detail, kind: "classifier-link", source: row, target: classifier, joint, label: "" });

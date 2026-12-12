@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { memberLines, typeCaption, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
+import { typePresentation, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
 import { typeKindExplanation, type ArtifactKind } from "../../model/studio-model.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
 import { itemName } from "./view-model.js";
@@ -67,10 +67,10 @@ function ProvidedInterfaceDisclosures({ details }: { details: readonly Interface
         {iface.dataTypes.length > 0 ? (
           <ul className="di-rows">
             {iface.dataTypes.map(row => {
-              const members = memberLines(row.type);
+              const { caption, members } = typePresentation(row.type);
               return (
                 <li key={row.type.id} className="di-row">
-                  <span className="di-chip">{typeCaption(row.type)}</span>{" "}
+                  <span className="di-chip">{caption}</span>{" "}
                   <span className="di-muted">{row.type.kind}</span>
                   {members.length > 0 ? (
                     <details>
@@ -199,7 +199,7 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
       {model.dataTypes.length === 0 ? <Muted>No data types published.</Muted> : <ul className="di-rows">
         {model.dataTypes.map(row => {
           const help = typeKindExplanation(row.type.kind);
-          const members = memberLines(row.type);
+          const { caption, members } = typePresentation(row.type);
           return <li key={row.type.id} className="di-row">
             <span className="di-chip">{row.type.name}</span>{" "}
             <span className="di-chip di-kind-badge" title={help?.summary} tabIndex={help ? 0 : undefined}
@@ -207,7 +207,7 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
               {help?.title ?? row.type.kind}
               {help ? <span className="di-kind-tooltip" role="tooltip">{help.summary}</span> : null}
             </span>
-            <code className="di-mono di-path">{typeCaption(row.type)}</code>
+            <code className="di-mono di-path">{caption}</code>
             {help ? <small className="di-note di-type-help">{help.summary}</small> : null}
             {members.length > 0 ? <code className="di-mono">{members.join(" · ")}</code> : null}
             <small className="di-note">

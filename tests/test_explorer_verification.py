@@ -328,6 +328,11 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
                     summary_text = page.evaluate(
                         "document.getElementById('verification-summary').innerText"
                     )
+                    assert "Gaps 2" in summary_text and "Undecided accesses" in summary_text
+                    page.evaluate("document.querySelector('.studio-measurements summary').click()")
+                    summary_text = page.evaluate(
+                        "document.getElementById('verification-summary').innerText"
+                    )
                     # 2. Authoritative counts (not derived from the 2 rule rows).
                     for expected in (
                         "FAIL",

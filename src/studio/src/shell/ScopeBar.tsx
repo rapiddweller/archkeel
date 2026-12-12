@@ -114,7 +114,7 @@ export function ScopeBar({
           Violations {verification.findingsCount}
         </button>
         <button type="button" className="studio-verif-btn" data-verif-action="gaps"
-          onClick={() => onSelectVerification?.("UNKNOWN")}>
+          onClick={() => onSelectVerification?.("")}>
           Gaps {verification.gapsCount}
         </button>
       </span>
