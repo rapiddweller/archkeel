@@ -439,5 +439,8 @@ fn audit_reason(
         let gap = gap_by_id.get(&id).copied();
         let blocker = gap.map_or_else(|| reason.to_string(), |gap| gap.title.clone());
         rows.push(AuditRow::gap(rule, blocker, id, gap));
+        if let Some(gap) = gap {
+            rows.extend(AuditRow::unresolved(rule, &gap.unresolved_imports));
+        }
     }
 }

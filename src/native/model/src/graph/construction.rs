@@ -135,7 +135,7 @@ impl Graph {
         observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps, |id| {
             windows.contains_key(id)
         });
-        let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
+        let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes, split.covered);
         let constructs = Constructs::derive(facts, &names);
         let (import_parts, evidence_parts) = part::indexes(facts, &split.imports);
         Ok(Graph {

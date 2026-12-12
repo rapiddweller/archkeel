@@ -97,6 +97,7 @@ fn load_gap(load: &PageLoad, reason: &str) -> CoverageGap {
         load.page, load.source, load.line
     );
     CoverageGap {
+        unresolved_imports: Vec::new(),
         id: format!("PAGE-LOAD-{}", sha256_hex(title.as_bytes())),
         title,
         kind: archkeel_facts::vocab::Kind::CollectionGap

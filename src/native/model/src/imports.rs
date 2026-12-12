@@ -3,11 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The imports of a reply, split as the reference engine splits them (slice S2).
-//!
-//! Reference engine: `check/evaluation/imports.py` `split_imports` (an unresolved import and a
-//! macro body leave the imports), `check/evaluation/evaluate.py` `evaluate_source` (the external
-//! package and the builtin mark of a resolved import) and `ir/import_gaps.py`
-//! `derived_unresolved_imports` (an unresolved import whose site no collector gap names).
+//! A covered import keeps its route for the audit without adding a second coverage failure.
 //!
 //! The store accepts a reply only when each import has exactly one typed target, so each
 //! import record has its target here.
@@ -281,6 +277,7 @@ pub(crate) struct Split {
     pub(crate) macro_bodies: Vec<MacroBody>,
     /// The unresolved imports that no collector gap names (each is a coverage failure).
     pub(crate) unknown: Vec<UnresolvedImport>,
+    pub(crate) covered: HashMap<String, Vec<UnresolvedImport>>,
     /// The names that the records of the reply bind or declare.
     pub(crate) names: Names,
 }
@@ -388,19 +385,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         }
         let resolved = match targets.get(record.id.as_str()) {
             Some(Target::Unresolved { .. }) => {
-                let source = data.source_module.as_str();
-                let site = (Some(source), evidence(record));
-                let covered = sites.iter().any(|gap| gap.covers(source, &site.1));
-                found
-                    .unknown
-                    .extend(
-                        (!named.contains(&site) && !covered).then(|| UnresolvedImport {
-                            id: record.id.as_str().to_owned(),
-                            source: source.to_owned(),
-                            target: data.target_module.as_str().to_owned(),
-                            evidence: site.1.into_iter().map(str::to_owned).collect(),
-                        }),
-                    );
+                resolution::record_unresolved(&mut found, record, &sites, &named);
                 continue;
             }
             _ if matches!(record.data, ImportFact::MacroBody(_)) => {
@@ -482,8 +467,8 @@ fn sorted(mut ids: Vec<&str>) -> Vec<String> {
     ids.into_iter().map(str::to_owned).collect()
 }
 
-/// The referring site of an unresolved import that no coverage gap names.
-#[derive(Clone, Debug)]
+/// The referring site of an unresolved import.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnresolvedImport {
     /// The identity of the import record.
     pub id: String,

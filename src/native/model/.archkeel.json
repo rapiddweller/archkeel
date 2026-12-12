@@ -771,6 +771,12 @@
       "binding": "native.archkeel_model:CoverageGap",
       "fields": [
         {
+          "name": "unresolved_imports",
+          "type": {
+            "list": "UnresolvedImport"
+          }
+        },
+        {
           "name": "id",
           "type": "text"
         },

@@ -25,3 +25,8 @@ A missing import cites the import site. A global read cannot cover it.
 forbidden import, missing evidence and wrapped member chains.
 `tests/test_cli_native_prototype_patch.py` keeps a possible cross-component
 call undecided.
+
+A resolution gap can explain an unresolved import. The first covering
+gap keeps the import route for the audit. Only an uncovered import adds
+a separate coverage failure. The TypeScript lifecycle test checks the
+route both with and without a syntax error in a second file.

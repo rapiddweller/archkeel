@@ -248,16 +248,18 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
             .filter(|module| reads(Some(module)).code)
             .map(|module| Doubt::Symbols(module.to_owned()))
             .collect(),
-        GapEffect::GlobalRead => {
+        GapEffect::GlobalRead | GapEffect::EveryModule => {
             let read = reads(None);
-            if read.any() && !read.written_imports_only {
-                vec![Doubt::GlobalRead]
-            } else {
+            if !read.any() {
                 Vec::new()
+            } else if matches!(effect, GapEffect::EveryModule) {
+                vec![Doubt::EveryModule]
+            } else if read.written_imports_only {
+                Vec::new()
+            } else {
+                vec![Doubt::GlobalRead]
             }
         }
-        GapEffect::EveryModule if reads(None).any() => vec![Doubt::EveryModule],
-        GapEffect::EveryModule => Vec::new(),
         GapEffect::Layout { modules } => modules
             .iter()
             .map(|name| name.as_str())

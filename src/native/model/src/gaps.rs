@@ -21,6 +21,8 @@ use crate::gap_class::{has_site, Class, EffectGap, Nature};
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoverageGap {
+    /// Imports explained by this gap, in source record order.
+    pub unresolved_imports: Vec<crate::UnresolvedImport>,
     /// The id of the gap.
     pub id: String,
     /// The kind of the gap.
@@ -41,7 +43,11 @@ pub struct CoverageGap {
 }
 
 /// The coverage gaps of a reply, in the order of the reply.
-pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<CoverageGap> {
+pub(crate) fn coverage_gaps(
+    coverage: &Coverage,
+    classes: &[Class],
+    mut covered: std::collections::HashMap<String, Vec<crate::UnresolvedImport>>,
+) -> Vec<CoverageGap> {
     coverage
         .gaps
         .iter()
@@ -49,6 +55,7 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
         .map(|(gap, class)| {
             let data = data_of(&gap.data);
             CoverageGap {
+                unresolved_imports: covered.remove(gap.id.as_str()).unwrap_or_default(),
                 id: gap.id.as_str().to_owned(),
                 kind: gap.kind().as_str().to_owned(),
                 title: gap.title.clone(),
