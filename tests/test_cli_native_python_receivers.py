@@ -182,6 +182,10 @@ def test_reexported_writer_invalidates_receiver(
     "definition",
     [
         "def use(unused=mutate(Local)):",
+        "mutate(globals()['Local'])\ndef use():",
+        "mutate(locals().get('Local'))\ndef use():",
+        "mutate(vars()['Local'])\ndef use():",
+        "alias = globals\nmutate(alias()['Local'])\ndef use():",
         "vars(mutate(Local))['internal_reset']\ndef use():",
         "vars(mutate(Local)).get('internal_reset')\ndef use():",
         "mutate(Local).__dict__['internal_reset']\ndef use():",

@@ -29,6 +29,8 @@ pub(crate) struct ClassWrites {
     // A second read may expose a class to opaque code. Counts only veto a
     // resolved construction. Matching names never establish identity.
     reads: HashMap<Name, usize>,
+    // Extracting a value can expose a class even when the mapping is unchanged.
+    indirect_read: bool,
     any: bool,
     /// A store through a namespace (`vars(x)[k]`, `x.__dict__[k]`, `sys.modules[k]`,
     /// `globals()[k]`) or code run from a text: it can change any name of any module (AD-782).
@@ -62,6 +64,7 @@ impl ClassWrites {
     /// hooks and a write through another name cannot change the result.
     pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
         !self.namespace
+            && !self.indirect_read
             && self.reads.get(&node.name.id) == Some(&1)
             && ![
                 "__new__",
@@ -119,7 +122,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
-                *self.0.reads.entry(alias.name.id.clone()).or_default() += 1;
+                self.record_read(&alias.name.id);
             }
         }
         visitor::walk_stmt(self, stmt);
@@ -133,7 +136,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             _ => None,
         };
         if let Some(name) = read {
-            *self.0.reads.entry(name.clone()).or_default() += 1;
+            self.record_read(name);
         }
         if self.namespace_form(expr) {
             return;
@@ -246,8 +249,21 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn record_read(&mut self, name: &Name) {
+        self.0.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES
+            .contains(&name.as_str())
+            || matches!(
+                name.as_str(),
+                "vars" | "getattr" | "__getattribute__" | "__dict__"
+            );
+        if !self.0.indirect_read {
+            *self.0.reads.entry(name.clone()).or_default() += 1;
+        }
+    }
+
     /// A namespace that a statement reads: its receiver and arguments can still hold a store.
     fn read(&mut self, expr: &Expr) {
+        self.0.indirect_read = true;
         match expr {
             Expr::Attribute(node) if namespace(expr) => self.read(&node.value),
             Expr::Subscript(node) if namespace(expr) => {

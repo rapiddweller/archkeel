@@ -75,6 +75,8 @@ The lookup must precede any other operation on the receiver. A closure or a prio
 method could pass it to unknown code. The class write inventory must see just one read of the class name.
 Include defaults, decorators and nested bodies. A second read, an attribute with
 the same spelling or a named import can veto the proof even in an unrelated module.
+A namespace lookup can expose a class without spelling its name. Withhold this
+proof on indirect reads, including read-only mappings and aliases of globals.
 Only the resolved local binding can establish identity. The decorator control places
 the decorator on a separate definition. AD-518 excludes the body of a function
 that a decorator can replace from this declaration index. The test makes no claim
