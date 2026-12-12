@@ -76,10 +76,13 @@ def _checked_folder(root: Path, create: bool) -> Path | None:
 
 @contextmanager
 def _folder(root: Path, *, create: bool) -> Iterator[int | Path | None]:
-    if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
+    try:
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    except AttributeError:
+        flags = None
+    if flags is None or os.open not in os.supports_dir_fd:
         yield _checked_folder(root, create)
         return
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptor = os.open(root, flags)
     try:
         for name in (".archkeel", "stories"):
