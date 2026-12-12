@@ -91,7 +91,16 @@ impl Rows {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        self.declared_rules.insert(id.clone());
+        if model
+            .contract()
+            .rules()
+            .iter()
+            .any(|rule| archkeel_contract::head_of(rule).id().as_text() == id)
+        {
+            self.declared_rules.insert(id.clone());
+        } else {
+            self.builtin_checks.insert(id.clone());
+        }
         let result = outcome.result();
         self.evidence(&id, result);
         if let Some(reason) = outcome.gap() {

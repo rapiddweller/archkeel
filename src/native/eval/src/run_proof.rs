@@ -53,13 +53,10 @@ fn rule_proof<T>(
     items: &[&T],
     passes: impl Fn(&T, &Model, &str) -> bool,
 ) -> Result<u64, RunGap> {
-    let ids = || {
-        model
-            .contract()
-            .rules()
-            .iter()
-            .map(|r| head_of(r).id().as_text())
-    };
+    let rules: Vec<_> = crate::construct_match::rules(model)
+        .map(|r| head_of(r).id().as_text())
+        .collect();
+    let ids = || rules.iter().copied();
     if let Some(index) = items
         .iter()
         .position(|item| !ids().any(|id| passes(item, model, id)))

@@ -228,7 +228,7 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
             );
         }
     }
-    let compare = survey("clean = helper()\nvalue = item in ('ready', 'done')\n");
+    let compare = survey("clean = helper()\nvalue = item in tokens\n");
     let gap = compare
         .constructs
         .iter()

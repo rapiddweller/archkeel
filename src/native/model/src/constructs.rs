@@ -4,6 +4,7 @@
 
 //! The reply's construct inventory, below the graph and contract matching (AD-408).
 
+use crate::ownership;
 use archkeel_facts::data::{SelectorData, SignalData};
 use archkeel_facts::envelope::{ConstructSupport, Facts};
 use archkeel_facts::vocab::Kind;
@@ -35,7 +36,9 @@ pub struct Constructs {
     pub sites: Vec<ConstructSite>,
     /// The module and the construct of each form that can hide a site there (#1537).
     pub unseen: Vec<(String, String)>,
-    pub(crate) symbols: Vec<(String, String)>,
+    modules: std::collections::HashSet<String>,
+    // A duplicated qualified name cannot prove the identity of a callable.
+    symbols: std::collections::BTreeMap<String, Option<Kind>>,
     /// The producer's support for each construct.
     pub capabilities: Vec<(String, ConstructSupport)>,
     /// The producer supplied the construct section.
@@ -99,9 +102,16 @@ impl Constructs {
             ..Constructs::default()
         };
         for part in parts {
+            joined.modules.extend(part.modules);
             joined.sites.extend(part.sites);
             joined.unseen.extend(part.unseen);
-            joined.symbols.extend(part.symbols);
+            for (name, kind) in part.symbols {
+                joined
+                    .symbols
+                    .entry(name)
+                    .and_modify(|k| *k = None)
+                    .or_insert(kind);
+            }
             for (kind, support) in part.capabilities {
                 keep_stricter(&mut joined.capabilities, kind, support);
             }
@@ -112,8 +122,11 @@ impl Constructs {
         joined
     }
 
-    pub(crate) fn derive(facts: &Facts) -> Self {
+    pub(crate) fn derive(facts: &Facts, modules: &std::collections::HashSet<&str>) -> Self {
         let mut found = Self::default();
+        found
+            .modules
+            .extend(modules.iter().map(|name| (*name).to_owned()));
         found.limit = found.collect(facts, Work(4_000_000)).err();
         found
     }
@@ -133,9 +146,27 @@ impl Constructs {
         Ok(())
     }
 
-    /// Actual owner names with their physical modules. A name outside its module is not a subject.
-    pub fn symbols(&self) -> &[(String, String)] {
-        &self.symbols
+    /// An owner is a scanned module or a dotted descendant of one.
+    pub fn covers_owner(&self, owner: &str) -> bool {
+        self.modules.contains(owner)
+            || owner
+                .match_indices('.')
+                .any(|(i, _)| self.modules.contains(&owner[..i]))
+    }
+
+    /// An unambiguous method or function, distinct from every module and class.
+    pub fn unique_callable(&self, name: &str) -> bool {
+        self.limit.is_none()
+            && !self.modules.contains(name)
+            && matches!(
+                self.symbols.get(name),
+                Some(Some(Kind::Function | Kind::Method))
+            )
+    }
+
+    /// Class and callable names validated against their physical modules.
+    pub fn symbols(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.symbols.keys().map(String::as_str)
     }
 }
 
@@ -204,8 +235,16 @@ fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result
                     continue;
                 }
                 let fields = record.data.fields();
-                if let (Some(Some(module)), Some(name)) = (fields.module, fields.qualified_name) {
-                    found.symbols.push((module.to_owned(), name.to_owned()));
+                let (Some(Some(module)), Some(name)) = (fields.module, fields.qualified_name)
+                else {
+                    continue;
+                };
+                if found.modules.contains(module) && ownership::in_scope(name, module) {
+                    found
+                        .symbols
+                        .entry(name.to_owned())
+                        .and_modify(|k| *k = None)
+                        .or_insert(Some(record.data.kind()));
                 }
             }
         }

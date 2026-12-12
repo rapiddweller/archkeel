@@ -342,7 +342,7 @@ fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<Stri
     let mut reasons = BTreeMap::new();
     for (id, reason) in gaps {
         // Internal contract-hygiene notes (`hygiene:*`) are unported checks, not declared contract rules.
-        if !id.starts_with("hygiene:") {
+        if !id.starts_with("hygiene:") && !rows.builtin_checks.contains(&id) {
             rows.declared_rules.insert(id.clone());
         }
         reasons.insert(id.clone(), reason.to_string());

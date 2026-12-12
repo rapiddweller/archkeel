@@ -727,8 +727,40 @@
               }
             ],
             "returns": {
-              "list": "ConstructSite"
+              "list": "text"
             }
+          }
+        },
+        {
+          "name": "covers_owner",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Constructs"
+              },
+              {
+                "name": "owner",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "unique_callable",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Constructs"
+              },
+              {
+                "name": "name",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
           }
         }
       ]
@@ -1646,6 +1678,20 @@
               }
             ],
             "returns": "native-contract.Contract"
+          }
+        },
+        {
+          "name": "default_rules",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Model"
+              }
+            ],
+            "returns": {
+              "list": "native-contract.Rule"
+            }
           }
         },
         {
@@ -3409,6 +3455,12 @@
           "members": []
         },
         {
+          "type": "Rule",
+          "members": [
+            "construct_defaults"
+          ]
+        },
+        {
           "type": "RuleKind",
           "members": []
         },
@@ -3442,7 +3494,9 @@
       "uses": [
         {
           "type": "AnalysisCapabilities",
-          "members": []
+          "members": [
+            "construct_defaults"
+          ]
         },
         {
           "type": "AttributeDeclaration",

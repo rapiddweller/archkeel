@@ -472,7 +472,12 @@ def read_frame(
         premise=_premise(frame, scan, passes),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),
-        premises=read_premises(frame, conditional, by_status[RuleStatus.PASS]),
+        premises=read_premises(
+            frame,
+            conditional,
+            by_status[RuleStatus.PASS],
+            {rule for rule, row in rules.items() if row.kind == "forbidden_construct"},
+        ),
         windows=windows,
         window_findings=findings,
         window_links=read_window_links(frame.get("rule_windows", {}), findings),

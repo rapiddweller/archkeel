@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import BASE, RULE, project, rows, rules, verdict
+from test_cli_native_python_imports import BASE, DEFAULTS, RULE, project, rows, rules, verdict
 from v6_tree import node
 
 
@@ -62,6 +62,7 @@ def test_an_external_dependency_matches_by_module_scope(
     files = {**BASE, "src/app/client.py": source}
     result = verdict(release_core, project(tmp_path, files, contract_rules=[rule]))
     assert rows(result) == {
+        **DEFAULTS,
         "SCOPE": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
@@ -119,7 +120,7 @@ def test_a_component_outside_the_namespace_gives_no_pass(
     result = verdict(release_core, root)
     # Per rule: the four rules over components hold; the rule over written effects does not.
     held = {rule for rule, status in rows(result).items() if status == "UNKNOWN"}
-    assert held == {"ASSIGN", "CYCLES", "EXTERNAL", "FORBID"}, rows(result)
+    assert held == {*DEFAULTS, "ASSIGN", "CYCLES", "EXTERNAL", "FORBID"}, rows(result)
     assert "lies outside the scan roots" in json.dumps(result["frame"]["explained"]), result
 
 

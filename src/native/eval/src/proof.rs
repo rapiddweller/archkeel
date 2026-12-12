@@ -31,9 +31,7 @@ use archkeel_contract::{Component, Contract, Rule};
 
 use crate::limits::{self, Limit};
 use crate::subjects::{self, Names, Subjects};
-use archkeel_model::{
-    claims, in_scope, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation,
-};
+use archkeel_model::{claims, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation};
 
 pub(crate) struct Scope {
     pub(crate) holds: Vec<Reason>,
@@ -239,14 +237,7 @@ fn names(model: &Model) -> Names<'_> {
         subjects,
         targets,
         builtins: graph.builtins(),
-        symbols: graph
-            .construct_symbols()
-            .iter()
-            .filter_map(|(module, name)| {
-                (graph.module_rows().any(|(_, row)| row.name() == module) && in_scope(name, module))
-                    .then_some(name.as_str())
-            })
-            .collect(),
+        symbols: graph.constructs().symbols().collect(),
     }
 }
 

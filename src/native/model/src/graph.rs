@@ -206,8 +206,7 @@ impl Graph {
             windows.contains_key(id)
         });
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
-        drop(names);
-        let constructs = Constructs::derive(facts);
+        let constructs = Constructs::derive(facts, &names);
         let (import_parts, evidence_parts) = part::indexes(facts, &split.imports);
         Ok(Graph {
             symbol_counts: modules::symbol_counts(facts, &modules),
@@ -464,11 +463,6 @@ impl Graph {
     /// What the reply says about its own scope (slice S4).
     pub fn observed(&self) -> &Observed {
         &self.observed
-    }
-
-    /// Symbol names and their physical modules.
-    pub fn construct_symbols(&self) -> &[(String, String)] {
-        self.constructs.symbols()
     }
 
     /// The names of the builtin import targets of the reply.

@@ -819,6 +819,15 @@
               "type": "WindowDecision"
             }
           ]
+        },
+        {
+          "name": "ExactSource",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
         }
       ]
     },
@@ -2013,7 +2022,11 @@
         },
         {
           "type": "Constructs",
-          "members": []
+          "members": [
+            "symbols",
+            "covers_owner",
+            "unique_callable"
+          ]
         },
         {
           "type": "CoverageGap",
@@ -2081,7 +2094,9 @@
         },
         {
           "type": "Model",
-          "members": []
+          "members": [
+            "default_rules"
+          ]
         },
         {
           "type": "Module",

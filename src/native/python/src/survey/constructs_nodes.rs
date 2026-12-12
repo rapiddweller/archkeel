@@ -9,7 +9,7 @@ use archkeel_facts::sections::SignalFact;
 use archkeel_facts::vocab::Signal;
 use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{ExceptHandler, Expr, Parameter, Stmt};
+use ruff_python_ast::{ExceptHandler, Expr, Pattern, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 use std::collections::HashSet;
 
@@ -75,10 +75,20 @@ fn span(node: &impl Ranged) -> (usize, usize) {
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if matches!(stmt, Stmt::Match(_)) {
-            self.rows.hide(Construct::StringLiteralCompare, stmt);
+    fn visit_pattern(&mut self, pattern: &'a Pattern) {
+        match pattern {
+            Pattern::MatchValue(node) => self.value_pattern(&node.value),
+            Pattern::MatchMapping(node) => {
+                for key in &node.keys {
+                    self.value_pattern(key);
+                }
+            }
+            _ => {}
         }
+        visitor::walk_pattern(self, pattern);
+    }
+
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if matches!(stmt, Stmt::Assert(_)) {
             let place = self.rows.module.location(stmt);
             let evidence = self.rows.module.evidence(self.rows.evidence, stmt);
@@ -94,7 +104,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
             );
         }
         let name = match stmt {
-            Stmt::FunctionDef(node) => Some(node.name.as_str()),
             Stmt::ClassDef(node) => Some(node.name.as_str()),
             _ => None,
         };
@@ -106,11 +115,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
         match stmt {
             Stmt::Expr(node) if ignores::supported_call(&node.value) => self.type_ignore(stmt),
             Stmt::Assign(_) | Stmt::Return(_) => self.type_ignore(stmt),
-            Stmt::FunctionDef(node) => {
-                if let Some(annotation) = &node.returns {
-                    self.annotation(annotation);
-                }
-            }
             Stmt::AnnAssign(node) => {
                 self.type_ignore(stmt);
                 self.annotation(&node.annotation);
@@ -122,17 +126,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
             _ => visitor::walk_stmt(self, stmt),
         }
         self.rows.owner.truncate(length);
-    }
-
-    fn visit_parameter(&mut self, parameter: &'a Parameter) {
-        if let Some(annotation) = &parameter.annotation {
-            let length = self.rows.owner.len();
-            self.rows.owner.push(':');
-            self.rows.owner.push_str(parameter.name.as_str());
-            self.annotation(annotation);
-            self.rows.owner.truncate(length);
-        }
-        visitor::walk_parameter(self, parameter);
     }
 
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
@@ -182,12 +175,23 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 );
             }
         }
-        visitor::walk_expr(self, expr);
+        if let Expr::Lambda(lambda) = expr {
+            if let Some(params) = &lambda.parameters {
+                self.visit_parameters(params);
+            }
+            let length = self.rows.owner.len();
+            self.rows.owner.push_str(".<lambda>");
+            self.visit_expr(&lambda.body);
+            self.rows.owner.truncate(length);
+        } else {
+            visitor::walk_expr(self, expr);
+        }
     }
 }
 
 impl Walk<'_> {
     fn function(&mut self, node: &ruff_python_ast::StmtFunctionDef) {
+        // Decorators and parameter defaults execute in the enclosing scope.
         node.decorator_list
             .iter()
             .for_each(|item| self.visit_decorator(item));
@@ -195,9 +199,24 @@ impl Walk<'_> {
             .iter()
             .for_each(|item| self.visit_type_params(item));
         self.visit_parameters(&node.parameters);
-        node.returns
-            .iter()
-            .for_each(|item| self.visit_annotation(item));
+        if let Some(annotation) = &node.returns {
+            self.visit_annotation(annotation);
+        }
+        self.rows.owner.push('.');
+        self.rows.owner.push_str(node.name.as_str());
+        if let Some(annotation) = &node.returns {
+            self.annotation(annotation);
+        }
+        // Annotation signals belong to the signature. The expressions above execute outside it.
+        for param in node.parameters.iter().map(|p| p.as_parameter()) {
+            if let Some(annotation) = &param.annotation {
+                let length = self.rows.owner.len();
+                self.rows.owner.push(':');
+                self.rows.owner.push_str(param.name.as_str());
+                self.annotation(annotation);
+                self.rows.owner.truncate(length);
+            }
+        }
         self.visit_body(&node.body);
     }
 

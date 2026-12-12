@@ -25,7 +25,13 @@ impl FixedRuntimeLoadRule {
     }
 
     pub(crate) fn reserves(id: &str) -> bool {
-        [Self::ID, Self::WINDOWS_ID].iter().any(|prefix| {
+        [
+            Self::ID,
+            Self::WINDOWS_ID,
+            crate::model_constructs::PYTHON_POLICY,
+        ]
+        .iter()
+        .any(|prefix| {
             id.strip_prefix(prefix)
                 .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
         })

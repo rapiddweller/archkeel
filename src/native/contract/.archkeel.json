@@ -1516,6 +1516,20 @@
             ],
             "returns": "RuleHead"
           }
+        },
+        {
+          "name": "construct_defaults",
+          "signature": {
+            "parameters": [
+              {
+                "name": "source",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "Rule"
+            }
+          }
         }
       ]
     },

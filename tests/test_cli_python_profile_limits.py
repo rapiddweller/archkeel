@@ -108,6 +108,8 @@ def test_a_profile_limit_holds_only_what_reads_it(
             window["cause"].startswith("escaped_value:")
             for window in frame["windows"]["WINDOWS-ACCEPTED"]
         )
+    for kind in ("hasattr", "delattr", "string_literal_compare"):
+        expected[f"PYTHON-DEFAULT/app/{kind}"] = "PASS"
     assert rows(result) == expected, frame["explained"]
     for rule, text in plant.why.items():
         assert text in frame["explained"][rule], frame["explained"][rule]
@@ -303,11 +305,26 @@ def test_vars_call_is_proven_or_left_unknown(
         # Not claimed: a module constant compared with `==` reads FAIL. It holds now (UNKNOWN).
         ("READY = 'ready'\nvalue = item == READY\n", "UNKNOWN"),
         ("from provider import READY\nvalue = item == READY\n", "UNKNOWN"),
-        ("value = item in ('ready', 'done')\n", "UNKNOWN"),
+        ("value = item in tokens\n", "UNKNOWN"),
         ("value = item.startswith('ready')\n", "UNKNOWN"),
         ("predicate = item.startswith\n", "UNKNOWN"),
         ("from operator import eq as compare\nvalue = compare(item, 'ready')\n", "UNKNOWN"),
-        ("match item:\n    case 'ready': pass\n", "UNKNOWN"),
+        ("match item:\n    case ['ready' | b'done']: pass\n", "FAIL"),
+        ("value = item in ('ready', 'done')\n", "FAIL"),
+        ("value = item not in {other, b'done'}\n", "FAIL"),
+        ("value = item in ['ready']\n", "FAIL"),
+        ("value = item in {'ready': 1}\n", "FAIL"),
+        ("value = 'ready' in tokens\n", "FAIL"),
+        ("value = item < ''\n", "FAIL"),
+        ("value = item is not 'done'\n", "FAIL"),
+        ("value = item is State.READY\n", "UNKNOWN"),
+        ("value = item is None\n", "PASS"),
+        ("value = item.attr is f'{z}'\n", "UNKNOWN"),
+        ("value = item is f'ready'\n", "FAIL"),
+        ("READY = 'ready'\nvalue = item is READY\n", "UNKNOWN"),
+        ("match item:\n    case {'id': value}: pass\n", "FAIL"),
+        ("match item:\n    case {b'id': value}: pass\n", "FAIL"),
+        ("if __name__ == '__main__': run()\n", "FAIL"),
     ],
 )
 def test_literal_comparison_is_proven_or_left_unknown(

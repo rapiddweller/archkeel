@@ -43,6 +43,7 @@ class TrojanHorseRow:
 # premise.
 _KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
+_EXACT_SOURCE: Final = "exact_source"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +70,7 @@ class Premises:
 
 
 def read_premises(
-    frame: Mapping[str, object], conditional: set[str], passing: set[str]
+    frame: Mapping[str, object], conditional: set[str], passing: set[str], constructs: set[str]
 ) -> Premises:
     """The premises of passing rules and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
@@ -96,7 +97,12 @@ def read_premises(
         rules[rule] = tuple(pairs)
         if decisions:
             approvals[rule] = tuple(decisions)
-    if set(approvals) != conditional or not set(rules) <= passing | conditional:
+    exceptions = {
+        rule for rule, pairs in rules.items() if any(kind == _EXACT_SOURCE for kind, _ in pairs)
+    }
+    if not exceptions <= constructs:
+        raise CoreError("the core frame grants an exact source outside a construct rule")
+    if set(approvals) | exceptions != conditional or not set(rules) <= passing | conditional:
         raise CoreError("the core frame premises and its passing rules differ")
     fails = {
         rule: _texts(ids, f"fail_from_declared_reach.{rule}")

@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import rows, verdict
+from test_cli_native_python_imports import DEFAULTS, rows, verdict
 from v6_projects import project as v6_project
 from v6_projects import rule
 from v6_tree import node
@@ -49,6 +49,7 @@ def test_the_json_detail_of_a_cycle_gives_its_closed_path_and_its_sorted_members
 ) -> None:
     result = verdict(release_core, plant(tmp_path))
     assert rows(result) == {
+        **DEFAULTS,
         "CYCLES": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",

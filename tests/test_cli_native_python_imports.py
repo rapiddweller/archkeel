@@ -23,6 +23,10 @@ from v6_projects import rule
 from v6_tree import node, provides
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
+DEFAULTS = {
+    f"PYTHON-DEFAULT/app/{kind}": "PASS"
+    for kind in ("getattr", "hasattr", "setattr", "delattr", "string_literal_compare")
+}
 COMPONENT = {
     "responsibilities": ["Own the modules."],
     "forbidden_responsibilities": [],
@@ -207,6 +211,7 @@ def test_a_clean_project_passes_each_import_rule(
     decided = [reverse, *rules()[1:], {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     result = verdict(release_core, project(tmp_path, BASE, contract_rules=decided), verb)
     names = [
+        *DEFAULTS,
         "FORBID",
         "ASSIGN",
         "CYCLES",
