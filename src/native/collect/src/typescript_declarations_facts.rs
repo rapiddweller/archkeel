@@ -47,16 +47,23 @@ impl Input {
     /// Match the provider's byte order. Invalid text cannot establish a source location.
     pub(crate) fn source(&self, bytes: Vec<u8>) -> Result<String, String> {
         let invalid = || format!("invalid_source: {}", self.path);
-        let decode = match bytes.as_slice() {
-            [0xff, 0xfe, ..] => u16::from_le_bytes,
-            [0xfe, 0xff, ..] => u16::from_be_bytes,
+        let little_endian = match bytes.as_slice() {
+            [0xff, 0xfe, ..] => true,
+            [0xfe, 0xff, ..] => false,
             _ => return String::from_utf8(bytes).map_err(|_| invalid()),
         };
         let (units, rest) = bytes[2..].as_chunks::<2>();
         if !rest.is_empty() {
             return Err(invalid());
         }
-        char::decode_utf16(units.iter().copied().map(decode))
+        let words = units.iter().map(|&pair| {
+            if little_endian {
+                u16::from_le_bytes(pair)
+            } else {
+                u16::from_be_bytes(pair)
+            }
+        });
+        char::decode_utf16(words)
             .collect::<Result<String, _>>()
             .map_err(|_| invalid())
     }
