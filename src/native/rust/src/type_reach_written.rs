@@ -6,9 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::modules::Index;
+use crate::site::Site;
 use archkeel_facts::door::{
     Binding, Configuration, PlatformGap, SourceTarget, UnresolvedCause, Use,
 };
+use archkeel_facts::envelope::Evidence;
 use archkeel_facts::type_shape::Unproven;
 use serde::Deserialize;
 use serde_json::Value;
@@ -218,8 +221,8 @@ impl Written {
         &self,
         configuration: &str,
         selected: &BTreeSet<&str>,
-        owner: impl Fn(&str, &str) -> Option<String>,
-        mut cite: impl FnMut(&str, i64, i64, i64) -> String,
+        index: &Index<'_>,
+        evidence: &mut BTreeMap<String, Evidence>,
     ) -> (Configuration, bool) {
         let mut output = Configuration {
             name: configuration.to_owned(),
@@ -231,7 +234,7 @@ impl Written {
             if !selected.contains(inventory.file.as_str()) {
                 continue;
             }
-            let Some(module) = owner(&inventory.module, &inventory.file) else {
+            let Some(module) = index.compiler_owner(&inventory.module, &inventory.file) else {
                 complete = false;
                 continue;
             };
@@ -263,7 +266,12 @@ impl Written {
                 source: source.clone(),
                 target_kind: None,
                 other_crate: false,
-                evidence: cite(&inventory.file, 1, 0, 1),
+                evidence: Site {
+                    line: 1,
+                    end_line: 1,
+                    ..Site::default()
+                }
+                .cite(&inventory.file, evidence),
                 identity: Some(format!("{owner}:{ordinal}")),
                 used: Use::Unresolved(UnresolvedCause::UnlocatedSpan),
             });
@@ -279,7 +287,13 @@ impl Written {
             };
             let used = bind(&site.used, &modules)
                 .unwrap_or(Use::Unresolved(UnresolvedCause::MissingModuleBinding));
-            let evidence = cite(&site.file, site.line, site.column, site.end_line);
+            let evidence = Site {
+                line: site.line,
+                column: site.column,
+                end_line: site.end_line,
+                excerpt: String::new(),
+            }
+            .cite(&site.file, evidence);
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
                 target_kind: site.target_kind,

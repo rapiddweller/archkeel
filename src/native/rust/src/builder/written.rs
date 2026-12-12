@@ -32,17 +32,6 @@ impl Builder {
             platform_coverage: Vec::new(),
         };
         let mut parsed = Vec::new();
-        let mut cite = |file: &str, line, column, end_line| {
-            self.cite(
-                file,
-                &Site {
-                    line,
-                    column,
-                    end_line,
-                    excerpt: String::new(),
-                },
-            )
-        };
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             let analysis = facts.analysis_written.take();
@@ -52,12 +41,8 @@ impl Builder {
             let check = (config.cfg_name(), checked);
             let release = analysis.map(|written| (config.analysis_name(), written));
             for (name, written) in std::iter::once(check).chain(release) {
-                let (mut configuration, complete) = written.resolve(
-                    &name,
-                    &selected,
-                    |name, file| index.compiler_owner(name, file),
-                    &mut cite,
-                );
+                let (mut configuration, complete) =
+                    written.resolve(&name, &selected, index, &mut self.evidence);
                 mark_target_uses(index, &mut configuration.sites);
                 result.complete &= complete;
                 result.configurations.push(configuration);

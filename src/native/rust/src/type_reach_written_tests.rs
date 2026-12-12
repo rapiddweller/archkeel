@@ -18,9 +18,35 @@ fn missing_origin_module_does_not_become_a_bound_entry() {
     assert_eq!(bind(&used, &modules), None);
 }
 
+const APP_FILE: &str = "crates/app/src/lib.rs";
+const BASE_FILE: &str = "crates/base/src/lib.rs";
+
+fn resolve(written: &Written, records: &mut BTreeMap<String, Evidence>) -> (Configuration, bool) {
+    use crate::collect::tests::{APP, BASE, WORKSPACE};
+    let files = [
+        ("crates/Cargo.toml", WORKSPACE),
+        ("crates/base/Cargo.toml", BASE),
+        (BASE_FILE, ""),
+        ("crates/app/Cargo.toml", APP),
+        (APP_FILE, "pub fn f() {\n    g();\n}"),
+    ];
+    let tree = archkeel_snapshot::test_tree::Tree::new(&files);
+    let mut source = archkeel_snapshot::Snapshot::new(&tree.path());
+    let paths = files.map(|(path, _)| path.to_string());
+    let workspace = crate::crates::discover(&mut source, &paths, "ns");
+    let walked = crate::tree::walk(&mut source, &workspace, false);
+    let index = crate::modules::index(&workspace, &walked.modules);
+    written.resolve(
+        "default",
+        &BTreeSet::from([APP_FILE, BASE_FILE]),
+        &index,
+        records,
+    )
+}
+
 #[test]
 fn unresolved_site_keeps_its_typed_cause() {
-    let names = vec!["module-key".into(), "module".into(), "file.rs".into()];
+    let names = vec!["module-key".into(), "app".into(), APP_FILE.into()];
     let mut written = Written::default();
     written
         .read(
@@ -39,14 +65,13 @@ fn unresolved_site_keeps_its_typed_cause() {
             Some(SourceTarget::Bin),
         )
         .unwrap();
-    let (configuration, complete) = written.resolve(
-        "default",
-        &BTreeSet::from(["file.rs"]),
-        |_, _| Some("app.module".into()),
-        |_, _, _, _| "evidence".into(),
-    );
+    let mut records = BTreeMap::new();
+    let (configuration, complete) = resolve(&written, &mut records);
     assert!(complete);
     let site = &configuration.sites[0];
+    let at = &records[&site.evidence];
+    assert_eq!(at.file, APP_FILE);
+    assert_eq!((at.line, at.column, at.end_line), (2, 4, 2));
     assert_eq!(site.target_kind, Some(SourceTarget::Bin));
     assert_eq!(
         site.used,
@@ -60,7 +85,7 @@ fn unresolved_site_keeps_its_typed_cause() {
 
 #[test]
 fn the_callback_marker_is_live_and_does_not_replace_the_cause() {
-    let names = vec!["key".into(), "module".into(), "file.rs".into()];
+    let names = vec!["key".into(), "app".into(), APP_FILE.into()];
     let mut written = Written::default();
     let bindings = json!({"key": 0, "m": 1, "file": 2, "bindings": []});
     written
@@ -71,12 +96,7 @@ fn the_callback_marker_is_live_and_does_not_replace_the_cause() {
     written.read("door_site", &row, &names, None).unwrap();
     row["cause"] = json!("unresolved_operation");
     written.read("door_site", &row, &names, None).unwrap();
-    let (config, complete) = written.resolve(
-        "default",
-        &BTreeSet::from(["file.rs"]),
-        |_, _| Some("app.module".into()),
-        |_, _, _, _| "evidence".into(),
-    );
+    let (config, complete) = resolve(&written, &mut BTreeMap::new());
     assert!(complete);
     assert_eq!(config.sites.len(), 2);
     let callback = UnresolvedCause::BoundCallback;
@@ -107,11 +127,11 @@ fn the_callback_marker_is_live_and_does_not_replace_the_cause() {
 fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
     let names = vec![
         "key-a".into(),
-        "app.a".into(),
-        "a.rs".into(),
+        "app".into(),
+        APP_FILE.into(),
         "key-b".into(),
-        "app.b".into(),
-        "b.rs".into(),
+        "base_crate".into(),
+        BASE_FILE.into(),
     ];
     let mut written = Written::default();
     for (key, module, file) in [(0, 1, 2), (3, 4, 5)] {
@@ -136,12 +156,8 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
             None,
         )
         .unwrap();
-    let (configuration, complete) = written.resolve(
-        "default",
-        &BTreeSet::from(["a.rs", "b.rs"]),
-        |module, _| Some(module.to_owned()),
-        |file, _, _, _| file.to_owned(),
-    );
+    let mut records = BTreeMap::new();
+    let (configuration, complete) = resolve(&written, &mut records);
     assert!(
         complete,
         "one unlocated site must not hold the whole inventory"
@@ -152,7 +168,10 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
         "two rows for the unlocated sites"
     );
     let (row, other) = (&configuration.sites[0], &configuration.sites[1]);
-    assert_eq!(row.source, "app.a");
+    let at = &records[&row.evidence];
+    assert_eq!(at.file, APP_FILE);
+    assert_eq!((at.line, at.column, at.end_line), (1, 0, 1));
+    assert_eq!(row.source, "ns.app");
     assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
     assert_eq!(other.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
     assert_ne!(row.identity, other.identity);

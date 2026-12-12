@@ -5,8 +5,7 @@
 //! The facts of one request: a module for each file of a module tree, an import record for each
 //! path that names another crate, and an UNKNOWN record for each place that the scan cannot read.
 //!
-//! This is slice 5b-1 of AD-335. The records are the crate edges. A path inside one crate gives
-//! no record yet, so no rule about the modules of a crate can be decided from this collector.
+//! Compiler receipts extend the module tree with written sites for each verified configuration.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,7 +24,6 @@ use crate::source::{read_text, walk as list_files};
 use crate::test_scope::NO_PRODUCTION_SOURCE;
 use crate::toml;
 use crate::tree::{walk, Module, Walked};
-use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_facts::Record;
 use archkeel_snapshot::paths::{dirname, join, within};
@@ -36,28 +34,39 @@ pub(crate) fn collect(
     provenance: Provenance,
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
-    analysis: &[(
-        archkeel_facts::type_reach::Config,
-        std::collections::BTreeMap<String, String>,
-    )],
+    analysis: &[crate::type_reach::VerifiedAnalysis],
 ) -> Collected {
-    collect_with(request, provenance, members, |source, files| {
-        crate::type_reach::announced(receipts, analysis, request.excludes_test_sources(), || {
-            rust_hashes(source, files)
-        })
-    })
+    let mut listed = list(request);
+    let announced = crate::type_reach::announced(
+        receipts,
+        analysis,
+        request.excludes_test_sources(),
+        &mut listed.source,
+        &listed.files,
+    );
+    collect_listed(request, provenance, members, listed, announced)
 }
 
-pub(crate) fn collect_with(
+struct Listed {
+    source: Snapshot,
+    builder: Builder,
+    scope: Vec<String>,
+    files: Vec<String>,
+}
+
+fn collect_listed(
     request: &RustRequest,
     provenance: Provenance,
     members: Option<Result<WorkspaceMembers, String>>,
-    announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
+    listed: Listed,
+    announced: Announced,
 ) -> Collected {
-    let mut source = Snapshot::new(&request.snapshot.root);
-    let mut builder = Builder::with_exclude_tests(request.excludes_test_sources());
-    let (scope, files) = list(&mut source, &request.scope.roots, &mut builder);
-    let announced = announce(&mut source, &files);
+    let Listed {
+        mut source,
+        mut builder,
+        scope,
+        files,
+    } = listed;
     builder.facts_missing = missing_facts(&announced);
     let (unavailable, host_target) = load_facts(announced, &mut builder);
     let (files, foreign) = workspace_files(files, &mut source, &mut builder, members);
@@ -210,26 +219,17 @@ fn rust_sources(files: &[String], walked: &Walked) -> Vec<String> {
     selected
 }
 
-/// The SHA-256 of each Rust file below the roots, by path.
-fn rust_hashes(source: &mut Snapshot, files: &[String]) -> BTreeMap<String, String> {
-    let rust = files.iter().filter(|f| f.ends_with(".rs"));
-    let read = rust.filter_map(|f| source.read(f).map(|bytes| (f.clone(), sha256_hex(&bytes))));
-    read.collect()
-}
-
 /// The scope labels and all the files below the roots.
-fn list(
-    source: &mut Snapshot,
-    roots: &[String],
-    builder: &mut Builder,
-) -> (Vec<String>, Vec<String>) {
+fn list(request: &RustRequest) -> Listed {
+    let mut source = Snapshot::new(&request.snapshot.root);
+    let mut builder = Builder::with_exclude_tests(request.excludes_test_sources());
     let mut scope = Vec::new();
     let mut files = Vec::new();
-    for root in roots {
+    for root in &request.scope.roots {
         let root = root.trim_end_matches('/');
         if source.is_dir(root) {
             scope.push(format!("{root}/**"));
-            let (listed, deep) = list_files(source, root);
+            let (listed, deep) = list_files(&mut source, root);
             files.extend(listed);
             for directory in deep {
                 let reason = format!("Directory is deeper than the walk reads, so its files are not scanned: {directory}");
@@ -242,7 +242,12 @@ fn list(
     }
     files.sort();
     files.dedup();
-    (scope, files)
+    Listed {
+        source,
+        builder,
+        scope,
+        files,
+    }
 }
 
 /// Workspace membership from Cargo, relative to the repository (AD-1097).

@@ -59,11 +59,8 @@ impl Expected<'_> {
         files: &[(String, String)],
         scanned: &BTreeMap<String, String>,
     ) -> Result<Facts, FactsRefusal> {
-        let files: BTreeMap<_, _> = files
-            .iter()
-            .map(|(key, value)| (key.as_str(), value))
-            .collect();
-        self.read(scanned, |unit| files.get(unit).copied())
+        let loaded = files.iter().cloned().collect();
+        self.read(scanned, UnitFiles::Loaded(&loaded))
     }
 }
 
@@ -224,11 +221,13 @@ fn a_directory_is_read_for_the_expected_units_only() {
     std::fs::write(dir.join("a-1.jsonl"), file("a-1", |_| ()).1).unwrap();
     std::fs::write(dir.join("old-7.jsonl"), "stale").unwrap();
     assert_eq!(
-        field(expected(&config, &wanted).read_dir(&dir, &scan())),
+        field(expected(&config, &wanted).read(&scan(), UnitFiles::Check(&dir))),
         "unit:b-2"
     );
     std::fs::write(dir.join("b-2.jsonl"), file("b-2", |_| ()).1).unwrap();
-    assert!(expected(&config, &wanted).read_dir(&dir, &scan()).is_ok());
+    assert!(expected(&config, &wanted)
+        .read(&scan(), UnitFiles::Check(&dir))
+        .is_ok());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -250,17 +249,6 @@ fn receipts(runs: Vec<archkeel_facts::type_reach::CompilerRun>) -> CompilerRecei
 
 #[test]
 fn missing_receipts_say_why_and_never_give_empty_facts() {
-    let unavailable = Unavailable::ToolchainMissing.refusal();
-    let hashed = std::cell::Cell::new(false);
-    let why = announced(Some(Err(&unavailable)), &[], false, || {
-        hashed.set(true);
-        scan()
-    });
-    assert!(!hashed.get());
-    assert_eq!(
-        why.unwrap().err().unwrap().message,
-        "the pinned Rust toolchain is not installed"
-    );
     let why = read_receipts(&receipts(Vec::new()), &[], &scan(), false)
         .err()
         .unwrap();
@@ -378,19 +366,30 @@ fn only_the_expected_release_units_can_supply_written_bindings() {
         },
         complete: true,
     });
-    let text = format!(
-        "{}\n{}\n{}\n{}\n{}\n",
-        build("app", |_| ()),
-        json!({"k":"str", "v":["app","a/src/lib.rs"]}),
-        json!({"k":"indirect_inventory","complete":true,"written":true}),
-        json!({"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}),
-        json!({"k":"end","lines":4}),
-    );
+    let unit = |inventory: Value| {
+        format!(
+            "{}\n{}\n{}\n{}\n{}\n",
+            build("app", |_| ()),
+            json!({"k":"str", "v":["app","a/src/lib.rs"]}),
+            inventory,
+            json!({"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}),
+            json!({"k":"end","lines":4}),
+        )
+    };
+    let text = unit(json!({"k":"indirect_inventory","complete":true,"written":true}));
     let mut verified = [(
         config.clone(),
         BTreeMap::from([("app".to_owned(), text.clone())]),
     )];
     assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_some());
+    for inventory in [
+        json!({"k":"indirect_inventory","complete":true,"written":false}),
+        json!({"k":"indirect_inventory","complete":true}),
+    ] {
+        verified[0].1.insert("app".into(), unit(inventory));
+        assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_none());
+    }
+    verified[0].1.insert("app".into(), text.clone());
     verified[0].1.insert("extra".into(), text);
     assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_none());
     verified[0].1.remove("app");
@@ -403,4 +402,30 @@ fn written_evidence_requires_a_nonempty_list_of_source_pairs() {
         let files = [file("a-1", |v| v["files"] = entries)];
         assert_eq!(check(&["a-1"], &files), "build");
     }
+}
+
+#[test]
+fn unavailable_receipts_do_not_read_sources() {
+    let tree = archkeel_snapshot::test_tree::Tree::new(&[("a.rs", "fn a() {}")]);
+    let mut source = archkeel_snapshot::Snapshot::new(&tree.path());
+    let files = ["a.rs".into()];
+    let why = Unavailable::ToolchainMissing.refusal();
+    assert!(announced(None, &[], false, &mut source, &files).is_none());
+    let refused = announced(Some(Err(&why)), &[], false, &mut source, &files)
+        .unwrap()
+        .err()
+        .unwrap();
+    assert_eq!(
+        refused.message,
+        "the pinned Rust toolchain is not installed"
+    );
+    assert_eq!(refused.cause, why.cause);
+    assert!(source.input_digest("a.rs").is_none());
+    let empty = receipts(Vec::new());
+    let refused = announced(Some(Ok(&empty)), &[], false, &mut source, &files)
+        .unwrap()
+        .err()
+        .unwrap();
+    assert_eq!(refused.cause, RefusalCause::NoConfiguration);
+    assert!(source.input_digest("a.rs").is_some());
 }

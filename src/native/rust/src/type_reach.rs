@@ -20,10 +20,11 @@ use archkeel_facts::type_reach::{
     AnalysisReceipts, CompilerReceipts, Config, FactsRefusal, Field, RefusalCause, Unavailable,
 };
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-type VerifiedAnalysis = (Config, BTreeMap<String, String>);
+pub(crate) type VerifiedAnalysis = (Config, BTreeMap<String, String>);
 
 /// The binding that the scan expects of every unit of one configuration.
 pub(crate) struct Expected<'a> {
@@ -50,12 +51,17 @@ pub(crate) struct Expected<'a> {
 const SCHEMA: u64 = 1;
 const TEST_SCOPE_SCHEMA: u64 = 2;
 
+enum UnitFiles<'a> {
+    Check(&'a Path),
+    Loaded(&'a BTreeMap<String, String>),
+}
+
 impl Expected<'_> {
     /// Bind and consume the same bytes. Publish nothing until every expected unit succeeds.
-    fn read<T: AsRef<str>>(
+    fn read(
         &self,
         scanned: &BTreeMap<String, String>,
-        mut fetch: impl FnMut(&str) -> Option<T>,
+        files: UnitFiles<'_>,
     ) -> Result<Facts, FactsRefusal> {
         if self.units.is_empty() {
             return Err(mismatch(Field::Build).refusal());
@@ -70,11 +76,17 @@ impl Expected<'_> {
             if !seen.insert(unit) {
                 return Err(missing());
             }
-            let text = fetch(unit).ok_or_else(missing)?;
+            let text: Cow<'_, str> = match files {
+                UnitFiles::Check(dir) => Cow::Owned(
+                    std::fs::read_to_string(dir.join(format!("{unit}.jsonl")))
+                        .map_err(|_| missing())?,
+                ),
+                UnitFiles::Loaded(files) => Cow::Borrowed(files.get(unit).ok_or_else(missing)?),
+            };
             let build =
                 check_unit((unit, text.as_ref()), self, scanned).map_err(|why| why.refusal())?;
             facts
-                .absorb(&build, text.as_ref().lines().skip(1))
+                .absorb(&build, text.lines().skip(1))
                 .ok_or_else(|| FactsRefusal {
                     cause: RefusalCause::FactsUnreadable,
                     site: Some(self.config.cfg_name()),
@@ -82,16 +94,6 @@ impl Expected<'_> {
                 })?;
         }
         Ok(facts)
-    }
-
-    fn read_dir(
-        &self,
-        dir: &Path,
-        scanned: &BTreeMap<String, String>,
-    ) -> Result<Facts, FactsRefusal> {
-        self.read(scanned, |unit| {
-            std::fs::read_to_string(dir.join(format!("{unit}.jsonl"))).ok()
-        })
     }
 }
 
@@ -215,18 +217,24 @@ fn check_unit(
 /// The verified written facts and their host target, or the cause that prevents their use.
 pub(crate) type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 
-/// Verify compiler receipts against the source bytes read in this scan.
 pub(crate) fn announced(
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     analysis: &[VerifiedAnalysis],
     excludes_tests: bool,
-    scanned: impl FnOnce() -> BTreeMap<String, String>,
+    source: &mut archkeel_snapshot::Snapshot,
+    files: &[String],
 ) -> Announced {
-    Some(
-        receipts?
-            .map_err(Clone::clone)
-            .and_then(|receipts| read_receipts(receipts, analysis, &scanned(), excludes_tests)),
-    )
+    let receipts = match receipts? {
+        Ok(receipts) => receipts,
+        Err(why) => return Some(Err(why.clone())),
+    };
+    let mut scanned = BTreeMap::new();
+    for file in files.iter().filter(|file| file.ends_with(".rs")) {
+        if let Some(bytes) = source.read(file) {
+            scanned.insert(file.clone(), archkeel_facts::identity::sha256_hex(&bytes));
+        }
+    }
+    Some(read_receipts(receipts, analysis, &scanned, excludes_tests))
 }
 
 fn read_receipts(
@@ -258,7 +266,7 @@ fn read_receipts(
             excludes_tests,
         };
         checked.insert(run.config.cfg_name());
-        let mut facts = want.read_dir(&run.dir, scanned)?;
+        let mut facts = want.read(scanned, UnitFiles::Check(&run.dir))?;
         facts.analysis_written = analysis_written(analysis, verified_analysis, &want, scanned);
         all.push(facts);
     }
@@ -332,12 +340,13 @@ fn analysis_written(
     if matching.next().is_some() || files.len() != units.len() {
         return None;
     }
-    let facts = expected
-        .read(scanned, |unit| {
-            let text = files.get(unit)?;
-            inventory_written(text)?.then_some(text)
-        })
-        .ok()?;
+    if !files
+        .values()
+        .all(|text| inventory_written(text) == Some(true))
+    {
+        return None;
+    }
+    let facts = expected.read(scanned, UnitFiles::Loaded(files)).ok()?;
     let written = facts.written;
     written.has_modules().then_some(written)
 }

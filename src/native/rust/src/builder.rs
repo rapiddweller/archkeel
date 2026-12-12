@@ -232,10 +232,7 @@ impl Builder {
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {
-        let evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
-        let id = evidence.id.as_str().to_owned();
-        self.evidence.insert(id.clone(), evidence);
-        id
+        site.cite(rel, &mut self.evidence)
     }
 
     pub(crate) fn cite_span(&mut self, rel: &str, site: &Site) -> EvidenceId {
