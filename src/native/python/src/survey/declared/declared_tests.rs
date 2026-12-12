@@ -21,7 +21,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
         &binders,
         &Bound::of(&module.tree.body),
         None,
-        (&mut EvidenceMap::new(), &Project::empty()),
+        (&mut EvidenceMap::new(), &Project::empty(), None),
     )
     .records
 }
@@ -236,7 +236,7 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
         &binders,
         &Bound::of(&module.tree.body),
         None,
-        (&mut evidence, &Project::empty()),
+        (&mut evidence, &Project::empty(), None),
     );
     let none = std::collections::HashSet::new();
     let mut writes = ClassWrites::default();
@@ -314,7 +314,7 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
         &binders,
         &Bound::of(&module.tree.body),
         None,
-        (&mut evidence, &Project::empty()),
+        (&mut evidence, &Project::empty(), None),
     );
     let none = std::collections::HashSet::new();
     let mut writes = ClassWrites::default();

@@ -29,9 +29,17 @@ Use the indexed relation endpoints and a bounded queue. The search must stop
 on missing evidence and report partial results. A separate graph service or
 a second resolver would duplicate identities and would still need these
 checks. The traversal gives one shortest static path per reachable definition
-and seed. It cannot prove runtime execution or complete test coverage.
+and seed. A resolved path wins a tie. Linked source candidates retain their
+binding and evidence. They cannot change a verification result. A written
+call with no endpoint remains searchable with its reason. The index cannot
+prove runtime execution or complete test coverage.
+
+Check both sides of an empty Git range only when the other side cuts the
+body of a unique continuing definition. Check the static producer version
+at the pinned commit before comparing dependency sources.
 
 Checks include [path evidence](../../../tests/test_explorer_call_paths.py),
 [stdio and freshness](../../../tests/test_mcp_code_analysis.py),
+[HTTPX acceptance](../../../tests/test_mcp_httpx.py),
 [Git inputs](../../../tests/test_impact_git.py) and
 [package provenance](../../../tests/test_impact_dependency.py).

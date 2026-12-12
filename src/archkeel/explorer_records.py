@@ -14,6 +14,7 @@ from .explorer_origin import _origin_locations as _origin_locations
 from .explorer_source import Row, _text
 
 _OPEN_MODULE = "open_module"
+_RESOLVED = "resolved"
 _COMPLETE = "complete"
 
 
@@ -278,6 +279,9 @@ def _calls(
         if origin is None:
             origin = _module_endpoint(db, data["source_module"], scope, data.get("source_file"))
         target = _endpoint("definition", data.get("target_definition_id"), scope)
+        # A producer can resolve the written name without binding an Explorer endpoint.
+        status = data["status"]
+        resolution = "unresolved" if target is None and status == _RESOLVED else status
         evidence = _fact_locations(data, locations)
         yield {
             **data,
@@ -290,7 +294,7 @@ def _calls(
             "expression": data["expression"],
             "reason": data.get("reason"),
             "candidates": targets,
-            "resolution": data["status"],
+            "resolution": resolution,
             "evidence": evidence,
         }
 

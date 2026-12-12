@@ -415,13 +415,32 @@ Target and pinned sessions do not expose these tools.
    modified code. Each side gives its source digest and coverage gaps.
    Use `changed_file` with an exact comparison path to narrow a large diff.
 
+Use `code_search(text="", file="src/app.py")` for a file outline in line order.
+Use `scope="tests"` to search only test definitions, including supported
+pytest markers and methods of plain `Test*` classes. This counts definitions.
+Parameter sets and runtime registration can change the number of test cases.
+Use `scope="calls"` to inspect written expressions, their locations and
+unresolved reasons. A text match does not prove a call target. Use the
+`caller` definition ID with `call_paths` to trace the enclosing code.
+Use `code_source` with `start` and `limit` to read another range in the same file.
+For a comparison, check `code_source_available` first. Only the live side
+can supply excerpts. Temporary comparison sources expire after the scan.
+
+A step with `resolution="source_candidate"` gives a static Python binding
+and its source sites. This includes unique literal star exports and a method
+call immediately after a constructor. Check `source_only_paths` in the gaps.
+The traversal prefers a resolved path when shortest paths have equal length.
+A producer can identify a name without proving its endpoint. In that case
+`relations` retains the producer status and reports an unresolved relation.
+
 Use `change_impact(tests_only=true)` for the test list. Each side gives
 `affected_tests`, the number of distinct tests in the returned paths across
-all pages. One test can reach several changed definitions. Each caller row
-includes its `changed_definition`. A changed test itself is a seed with no
+all pages. One test can reach several changed definitions. A path to an edited definition includes `changed_definition`.
+For a deployment-only change, `changed_binding` identifies the measured
+connector on that side. Other calls to the same handler do not establish impact. A changed test itself is a seed with no
 calls. The file count stays visible. Omit the filter for the file rows.
 
-The test filter first follows resolved calls from tests. It can exclude a
+The test filter first follows resolved calls and linked source candidates from tests. It can exclude a
 definition only if this forward search finishes. If the search reaches its
 limit, it only sets the search order. Each path still needs source evidence.
 
@@ -442,7 +461,8 @@ For `dependency`, use `--root /abs/path/to/consumer --code --dependency-root
 producer package. It does not require a separate full scan at startup.
 The consumer needs one exact dependency version, a matching lock if present,
 a `[tool.<distribution>-contract]` producer commit in `producer-commit` and
-an explicit `src` import root. The producer must declare the package layout.
+an explicit `src` import root. The producer must declare the package layout. At the pinned commit,
+the producer must declare the exact static version from the consumer pin.
 The comparison reads local Git objects and stages temporary copies. It does
 not install a package or update the lock.
 
@@ -455,10 +475,17 @@ sources and collector settings match. Each new comparison checks the original
 source paths again. They leave the
 verification result and its rescan history intact. Follow `next_cursor` with
 the same arguments before starting another paged query. A search returns at
-most 1,000 definitions. Each traversal examines at most 10,000 relations and
+most 1,000 definitions. The forward filter and the path search each inspect up to 10,000 calls. The search
 returns at most 1,000 paths, with a default depth of 12 and a maximum of 32.
 Inspect `truncated`, `gaps` and `coverage`. An empty result cannot prove that
 a test is unaffected. No tests run during the comparison.
+
+Run `make test-mcp-httpx` to check the code tools over stdio on HTTPX
+0.28.0 and 0.28.1. Set `ARCHKEEL_HTTPX_SOURCE` to a local Git repository
+with both commits to avoid the source download. The test adds the same
+Python 3.11 scan configuration to each disposable checkout. It checks
+539 test definitions, TLS and redirect paths, Git changes, and freshness.
+It does not run HTTPX code.
 
 ### Follow a call across system parts
 

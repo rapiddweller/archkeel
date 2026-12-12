@@ -21,6 +21,7 @@ mod discover;
 mod export_names;
 mod glob;
 mod http_get;
+mod immutable_calls;
 mod import_bindings;
 mod installed;
 mod jsdoc;

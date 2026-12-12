@@ -96,6 +96,14 @@ impl ClassWrites {
             })
     }
 
+    /// Restrict instance shadowing checks to stores in the declaring class.
+    pub(super) fn in_class(node: &ruff_python_ast::StmtClassDef) -> Self {
+        let mut writes = Self::default();
+        Walk(&mut writes).visit_body(&node.body);
+        writes.any |= writes.namespace;
+        writes
+    }
+
     /// True when a class namespace can get `name` after the class statement.
     pub(crate) fn can_write(&self, name: &str) -> bool {
         self.any || self.names.contains(name)

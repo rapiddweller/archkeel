@@ -73,6 +73,34 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
             source = {"snapshot": snapshot, "reference": seed["reference"]}
             excerpt = (await client.call_tool("code_source", source)).structured_content
             assert excerpt["path"] == "src/app/logic.py" and excerpt["line"] == 1
+            assert (seed["path"], seed["line"], seed["end_line"]) == ("src/app/logic.py", 1, 2)
+            outline = (
+                await client.call_tool("code_search", {"file": "src/app/logic.py", "text": ""})
+            ).structured_content
+            assert [r["line"] for r in outline["items"]] == [1, 5]
+            calls = (
+                await client.call_tool(
+                    "code_search",
+                    {"text": "calculate", "scope": "calls", "file": "tests/test_logic.py"},
+                )
+            ).structured_content
+            (site,) = calls["items"]
+            assert site["line"] == 5 and site["callee"] == seed["id"]
+            code = (
+                await client.call_tool(
+                    "code_source",
+                    {"snapshot": snapshot, "reference": site["reference"], "start": 5, "limit": 1},
+                )
+            ).structured_content
+            assert code["lines"] == ["    assert calculate() == 1"]
+            found_tests = (
+                await client.call_tool("code_search", {"text": "", "scope": "tests"})
+            ).structured_content
+            assert {r["name"].split(".")[-1] for r in found_tests["items"]} == {
+                "test_direct",
+                "test_indirect",
+                "test_unrelated",
+            }
             query = {"symbol": seed["id"], "snapshot": snapshot}
             traced = (await client.call_tool("call_paths", query)).structured_content
             tests = {
@@ -147,6 +175,8 @@ def test_untracked_rename_and_removed_body(
         logic.write_text("")
         delta = api.change_impact(changed_file="src/app/logic.py")
         assert delta["files"] == 1
+        assert delta["before"]["code_source_available"] is False
+        assert delta["after"]["code_source_available"] is True
         assert any(
             row.get("side") == "before" and row["symbol"]["is_test"] for row in delta["items"]
         )
@@ -251,3 +281,64 @@ test('unrelated', () => 1);
                 if row.get("side") == side and row["symbol"]["is_test"]
             }
             assert cases == {"direct": 1, "indirect": 2}, result
+
+
+def test_constructed_receiver_requires_unmodified_lookup(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "repo"
+    logic = _python(root)
+    logic.write_text("""
+class Base:
+    def run(self):
+        return 1
+
+class Good(Base):
+    pass
+
+class Replaced(Base):
+    def __init__(self):
+        self.run = lambda: 2
+
+class Hook(Base):
+    def __getattribute__(self, key):
+        return lambda: 3
+""")
+    (root / "tests/__init__.py").write_text("")
+    (root / "tests/helpers.py").write_text("""
+def test_helper():
+    return 42
+""")
+    (root / "tests/test_logic.py").write_text("""
+from app.logic import Good, Replaced, Hook
+from tests.helpers import test_helper
+
+def test_good():
+    client = Good()
+    return client.run()
+
+def test_replaced():
+    client = Replaced()
+    return client.run()
+
+def test_hook():
+    client = Hook()
+    return client.run()
+""")
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache", "--code") as client:
+            search = (
+                await client.call_tool("code_search", {"text": "Base.run"})
+            ).structured_content
+            (seed,) = search["items"]
+            query = {"symbol": seed["id"], "snapshot": search["snapshot"]}
+            result = (await client.call_tool("call_paths", query)).structured_content
+            tests = [row for row in result["items"] if row["symbol"]["is_test"]]
+            (good,) = tests
+            assert good["symbol"]["name"] == "tests.test_logic.test_good"
+            assert good["calls"][0]["binding"]["kind"] == "constructed"
+            assert "source_only_paths" in result["gaps"]
+            assert result["coverage"]["test_definitions"] == 3
+
+    asyncio.run(drive())

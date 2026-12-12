@@ -137,6 +137,20 @@ def test_http_needs_an_exact_service_and_route(
     assert locations[connector["target"]["definition_evidence"]]["path"] == service
     _assert_test_path(root, release_core, "p.x.status", ".test_status", "http", [test, _TYPESCRIPT])
 
+    _write(root, {_DEPLOYMENT: "{}"})
+    with ExitStack() as lease:
+        project = ProjectRoot.of(root, _PYTHON + "archkeel.toml")
+        tools = open_code_tools(project, release_core, True, None, lease)
+        delta = tools.change_impact(changed_file=_DEPLOYMENT, tests_only=True)
+        assert delta["before"]["affected_tests"] == 1
+        assert delta["after"]["affected_tests"] == 0
+        (removed,) = delta["items"]
+        assert removed["side"] == "before"
+        assert removed["symbol"]["location"]["path"] == test
+        assert removed["changed_binding"] == removed["calls"][-1]["relation"]
+        assert removed["calls"][-1]["connector"]["binding"] == declaration
+        _write(root, {_DEPLOYMENT: json.dumps({"http": [declaration]}, indent=2)})
+        assert tools.change_impact(changed_file=_DEPLOYMENT, tests_only=True)["items"] == []
     _write(root, {service: route.replace("True", "False")})
     _assert_changed_endpoint(root, release_core, service, "http", test)
     _write(root, {_DEPLOYMENT: json.dumps({"http": [declaration, declaration | {"file": other}]})})

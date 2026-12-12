@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.impact_git import FileChange, ImpactGitError, prepare_impact
+from archkeel.cli.impact_git import EmptyHunk, FileChange, ImpactGitError, prepare_impact
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -52,7 +52,14 @@ def test_local_includes_staged_unstaged_and_new_paths(repo: Path) -> None:
         assert (snapshot.before_root / "edit.py").read_text() == "same\nold\nsame\nremove\n"
         assert snapshot.changes == (
             FileChange("delete.py", None, ((1, 2),), (), "deleted"),
-            FileChange("edit.py", "edit.py", ((2, 2), (4, 4)), ((2, 2),), "modified"),
+            FileChange(
+                "edit.py",
+                "edit.py",
+                ((2, 2), (4, 4)),
+                ((2, 2),),
+                "modified",
+                after_empty=(EmptyHunk(3, 4),),
+            ),
             FileChange(None, "new\tfile.py", (), ((1, 2),), "added"),
             FileChange("rename.py", "renamed.py", (), (), "renamed"),
         )
@@ -155,3 +162,18 @@ def test_multi_file_hunks_keep_the_right_source(repo: Path) -> None:
             assert change.before_path == change.after_path == f"case {index:02}.py"
             assert change.before_ranges == ((index + 1, index + 1),)
             assert change.after_ranges == ((index + 1, index + 2),)
+
+
+def test_insertion_retains_the_gap_on_the_old_side(repo: Path) -> None:
+    (repo / "edit.py").write_text("same\nold\ninsert\nsame\nremove\n")
+    with prepare_impact(repo) as snapshot:
+        assert snapshot.changes == (
+            FileChange(
+                "edit.py",
+                "edit.py",
+                (),
+                ((3, 3),),
+                "modified",
+                before_empty=(EmptyHunk(2, 3),),
+            ),
+        )

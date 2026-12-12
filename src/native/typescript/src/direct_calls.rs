@@ -20,20 +20,21 @@ use crate::import_bindings::ImportBinding;
 use crate::source::{Source, Span};
 use crate::tree::nodes::{children, named_children};
 
-struct Site {
-    name: String,
-    span: Span,
+pub(super) struct Site {
+    pub(super) name: String,
+    pub(super) span: Span,
 }
 
-struct Body {
-    name: String,
-    exported: bool,
-    test: bool,
-    sites: Vec<Site>,
+pub(super) struct Body {
+    pub(super) name: String,
+    pub(super) exported: bool,
+    pub(super) test: bool,
+    pub(super) sites: Vec<Site>,
 }
 
 pub(crate) struct Module {
-    bodies: Vec<Body>,
+    pub(super) bodies: Vec<Body>,
+    pub(super) immutable_only: bool,
 }
 
 fn ascii_name(name: &str) -> bool {
@@ -113,7 +114,7 @@ fn body(node: Node<'_>, source: &Source<'_>) -> Option<Vec<Site>> {
 pub(crate) fn read(
     root: Node<'_>,
     source: &Source<'_>,
-    test_file: bool,
+    registrations: &crate::test_callbacks::Registrations<'_>,
     bindings: &mut [ImportBinding],
 ) -> Option<Module> {
     let mut seen: HashSet<_> = HashSet::new();
@@ -122,7 +123,10 @@ pub(crate) fn read(
             return None;
         }
     }
-    let mut module = Module { bodies: Vec::new() };
+    let mut module = Module {
+        bodies: Vec::new(),
+        immutable_only: false,
+    };
     let mut esm = false;
     for statement in meaningful(root) {
         let exported = statement.kind() == "export_statement";
@@ -141,13 +145,13 @@ pub(crate) fn read(
                 esm = true;
                 statement.child_by_field_name("declaration")?
             }
-            "expression_statement" if test_file => {
-                let (callback, closure) = crate::test_callbacks::registration(statement, source)?;
+            "expression_statement" => {
+                let (callback, closure) = registrations.get(&statement.start_byte())?;
                 module.bodies.push(Body {
-                    name: callback.title,
+                    name: callback.name.clone(),
                     exported: false,
                     test: true,
-                    sites: body(closure, source)?,
+                    sites: body(*closure, source)?,
                 });
                 continue;
             }
@@ -236,7 +240,7 @@ pub(crate) fn finish<'a>(
             for site in &body.sites {
                 let key = (module, site.name.as_str());
                 let (record, link, place) =
-                    record_call(file, caller, site, target(key, &index, &imports));
+                    record_call(file, caller, site, target(key, &index, &imports, shape));
                 calls.push(record);
                 links.extend(link);
                 places.push(place);
@@ -305,9 +309,16 @@ fn target<'a>(
     key: (&str, &str),
     index: &Symbols<'a>,
     imports: &Imports<'a>,
+    module: &Module,
 ) -> Option<(Definition<'a>, Option<&'a FactId>)> {
-    index
-        .get(&key)
+    let local = !module.immutable_only
+        || module
+            .bodies
+            .iter()
+            .any(|body| !body.test && body.name == key.1);
+    local
+        .then(|| index.get(&key))
+        .flatten()
         .filter(|(_, data)| data.is_test != Some(true))
         .map(|&definition| (definition, None))
         .or_else(|| {

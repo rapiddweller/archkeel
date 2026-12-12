@@ -9,6 +9,7 @@ use std::io::Read;
 
 use archkeel_facts::envelope::{ProtocolVersion, Reply, RequirementState};
 use archkeel_facts::request::PythonRequest;
+use archkeel_facts::CommonData;
 use archkeel_snapshot::test_tree::Tree;
 use archkeel_wire::request::decode_python;
 use flate2::read::ZlibDecoder;
@@ -290,4 +291,131 @@ fn a_file_that_changes_after_its_parse_gives_no_reply() {
     std::fs::write(tree.root.join("src/app/a.py"), "import app\n").unwrap();
     let error = typed(&prepared, survey, &BUILD).unwrap_err();
     assert_eq!(error, "the source changed during the scan: src/app/a.py");
+}
+
+#[test]
+fn code_index_keeps_pytest_marker_bodies_and_default_class_tests() {
+    let tree = Tree::new(&[
+        ("src/app/tests/helpers.py", "def test_helper(): pass\n"),
+        (
+            "src/app/test_shadow.py",
+            "import pytest\npytest = fake\n@pytest.mark.anyio\ndef test_shadow(): pass\n",
+        ),
+        (
+            "src/app/test_replaced.py",
+            "import pytest\npytest.mark = fake\n@pytest.mark.anyio\ndef test_replaced(): pass\n",
+        ),
+        (
+            "src/app/test_api.py",
+            r#"import pytest as pt
+from pytest import mark as marks
+@pt.mark.anyio
+@pt.mark.parametrize("value", [1])
+def test_marked(value):
+    helper(value)
+
+@marks.skip(reason="probe")
+def test_alias():
+    helper(0)
+
+@pt.mark.custom
+def test_custom():
+    helper(0)
+
+@pt.mark.__getattr__
+def test_private_marker():
+    helper(0)
+
+@pt.mark.skipif(factory)
+def test_callable_argument():
+    helper(0)
+
+@wrapper
+@pt.mark.anyio
+def test_wrapped():
+    helper(0)
+
+class TestAPI:
+    def test_method(self):
+        helper(0)
+
+    @pt.mark.anyio
+    def test_marked_method(self):
+        helper(0)
+
+    @wrapper
+    @marks.custom
+    def test_wrapped_method(self):
+        helper(0)
+
+class TestShadow:
+    pt = fake
+
+    @pt.mark.anyio
+    def test_shadowed_method(self):
+        helper(0)
+
+class TestWithConstructor:
+    def __init__(self): pass
+    def test_not_collected(self): pass
+
+class Helper:
+    def test_not_collected(self): pass
+"#,
+        ),
+    ]);
+    let mut request = request(&tree.path());
+    for code_index in [false, true] {
+        request.resolver.code_index = code_index;
+        let prepared = Prepared::of(&request).unwrap();
+        let reply = crate::survey::survey(&prepared).unwrap();
+        let mut names: Vec<_> = reply
+            .symbols
+            .iter()
+            .filter_map(|row| match &row.data {
+                SymbolFact::Function(data) | SymbolFact::Method(data)
+                    if data.is_test == Some(true) =>
+                {
+                    Some(data.name.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        if code_index {
+            assert_eq!(
+                names,
+                [
+                    "test_alias",
+                    "test_custom",
+                    "test_marked",
+                    "test_marked_method",
+                    "test_method"
+                ]
+            );
+        } else {
+            assert_eq!(names, ["test_helper"]);
+        }
+        assert_marker_body(&reply, "test_marked", code_index);
+        assert_marker_body(&reply, "test_marked_method", code_index);
+    }
+}
+
+fn assert_marker_body(reply: &crate::survey::Survey, name: &str, code_index: bool) {
+    let marked_definition = reply.symbols.iter().find(|row| {
+        row.title == name && matches!(row.data, SymbolFact::Function(_) | SymbolFact::Method(_))
+    });
+    let Some(definition) = marked_definition else {
+        assert!(!code_index, "{name} definition");
+        return;
+    };
+    assert!(code_index, "{name} definition");
+    let source = archkeel_facts::nullable::Nullable::Value(definition.id.clone());
+    assert!(
+        reply
+            .calls
+            .iter()
+            .any(|row| row.data.data().source_definition_id == source),
+        "{name} body"
+    );
 }

@@ -5,18 +5,20 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .cli.core_binding import ProjectRoot
-from .cli.core_explorer_identity import current_identity
+from .cli.core_explorer_identity import CONNECTORS, current_identity
 from .cli.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from .cli.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
 from .cli.impact_scope import prepare_code_index
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot
-from .explorer_call_paths import ChangedLines, paths
+from .explorer_call_paths import ChangedLines, continued_definitions, paths
 from .explorer_records import _object, _records
 from .explorer_source import _text
 
@@ -31,6 +33,33 @@ def _changed(changes: tuple[FileChange, ...], before: bool) -> Iterator[ChangedL
         ranges = change.before_ranges if before else change.after_ranges
         if name is not None and (ranges or change.status == _RENAMED):
             yield ChangedLines(name, ranges or ((1, 2**31 - 1),))
+
+
+def _bindings(db: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """Compare only Core-measured deployments. Do not bind a deployment in the shell."""
+    return {
+        key: (target, json.dumps(json.loads(binding), sort_keys=True))
+        for key, target, binding in db.execute(
+            "SELECT id,target,json_extract(body,'$.connector.binding') FROM relation "
+            "WHERE kind='call' AND target IS NOT NULL "
+            "AND json_type(body,'$.connector.binding')='object'"
+        )
+    }
+
+
+def _binding_changes(
+    before: sqlite3.Connection, after: sqlite3.Connection, changes: tuple[FileChange, ...]
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    if not any(CONNECTORS in (c.before_path, c.after_path) for c in changes):
+        return {}, {}
+    left, right = _bindings(before), _bindings(after)
+    removed: dict[str, set[str]] = {}
+    added: dict[str, set[str]] = {}
+    for key, (target, _) in left.items() - right.items():
+        removed.setdefault(target, set()).add(key)
+    for key, (target, _) in right.items() - left.items():
+        added.setdefault(target, set()).add(key)
+    return removed, added
 
 
 def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
@@ -51,11 +80,8 @@ def _qualified(origins: Mapping[str, SourcePath], item: Row) -> Row:
     return item | {"calls": calls}
 
 
-def _snapshot(path: Path) -> SnapshotIdentity:
-    with open_snapshot(path) as db:
-        return SnapshotIdentity(
-            *db.execute("SELECT revision,contract,source FROM snapshot").fetchone()
-        )
+def _snapshot(db: sqlite3.Connection) -> SnapshotIdentity:
+    return SnapshotIdentity(*db.execute("SELECT revision,contract,source FROM snapshot").fetchone())
 
 
 def open_code_index(
@@ -118,7 +144,8 @@ class _CodeAnalysis:
             if (old_mode, old_revision) == (mode, revision) and path.is_file():
                 # Disposable Git copies have a new commit date. The selected revision,
                 # staged file digests and collector policy identify their actual inputs.
-                saved = _snapshot(path)
+                with open_snapshot(path) as db:
+                    saved = _snapshot(db)
                 now = current_identity(project, self.binary, discovery=True, system=system)
                 if now and (saved.contract, saved.source) == (now.contract, now.source):
                     return path
@@ -126,9 +153,9 @@ class _CodeAnalysis:
         self._comparison[side] = mode, revision, path
         return path
 
-    def current(self) -> Path:
+    def current(self, identity: SnapshotIdentity | None = None) -> Path:
         """Reuse only an index whose inputs still match the selected worktree."""
-        identity = self._identity()
+        identity = identity or self._identity()
         if self._active and self._active[0] == identity:
             return self._active[1]
         with ExitStack() as lease:
@@ -184,12 +211,13 @@ class _CodeAnalysis:
                     distribution=diff.distribution,
                     pinned_version=diff.version,
                 )
+            comparisons = []
             for side, root, revision in (
                 (_BEFORE, diff.before_root, diff.before_id),
                 ("after", diff.after_root, diff.after_id),
             ):
                 if root == self.project.path:
-                    path = self.current()
+                    path = self.current(start)
                 else:
                     combined = isinstance(diff, DependencyImpact)
                     config = (
@@ -203,15 +231,24 @@ class _CodeAnalysis:
                         mode,
                         revision,
                     )
-                identity = _snapshot(path)
-                with open_snapshot(path) as db:
-                    result = paths(
-                        db,
-                        changes=_changed(changes, side == _BEFORE),
-                        depth=depth,
-                        tests_only=tests_only,
-                    )
-                lease.close()
+                comparisons.append((side, revision, path))
+            before_db, after_db = (
+                lease.enter_context(open_snapshot(path)) for _, _, path in comparisons
+            )
+            continued = continued_definitions(before_db, after_db, changes)
+            bindings = _binding_changes(before_db, after_db, changes)
+            for (side, revision, path), db, extra, edges in zip(
+                comparisons, (before_db, after_db), continued, bindings, strict=True
+            ):
+                identity = _snapshot(db)
+                result = paths(
+                    db,
+                    changes=_changed(changes, side == _BEFORE),
+                    depth=depth,
+                    tests_only=tests_only,
+                    continued=extra,
+                    bindings=edges,
+                )
                 tests: set[str] = set()
                 for item in _records(result["items"]):
                     if isinstance(diff, DependencyImpact):
@@ -227,6 +264,7 @@ class _CodeAnalysis:
                     "revision": revision,
                     "source_digest": identity.source,
                     "snapshot": path.stem,
+                    "code_source_available": self._active is not None and path == self._active[1],
                     "coverage": result["coverage"],
                     "gaps": result["gaps"],
                     "affected_tests": len(tests),

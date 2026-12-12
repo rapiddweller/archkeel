@@ -32,7 +32,7 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
         &binders[at],
         &bounds[at],
         None,
-        (&mut EvidenceMap::new(), &table),
+        (&mut EvidenceMap::new(), &table, None),
     );
     let mut all = Vec::new();
     for record in &found.records {
@@ -85,7 +85,7 @@ fn a_class_with_a_base_of_another_module_keeps_written_members() {
         &binders[1],
         &bounds[1],
         None,
-        (&mut EvidenceMap::new(), &table),
+        (&mut EvidenceMap::new(), &table, None),
     );
     let names: Vec<_> = found
         .records
@@ -110,7 +110,7 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_written_members() {
         &binders[1],
         &bounds[1],
         None,
-        (&mut EvidenceMap::new(), &table),
+        (&mut EvidenceMap::new(), &table, None),
     );
     let names: Vec<_> = found
         .records

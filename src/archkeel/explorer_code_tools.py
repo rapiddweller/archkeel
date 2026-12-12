@@ -9,6 +9,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from contextlib import ExitStack
+from enum import StrEnum
 from pathlib import Path
 from threading import Lock
 
@@ -24,6 +25,14 @@ from .explorer_verdict import _ANSWER_BYTES
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")
+
+
+class SearchScope(StrEnum):
+    """The indexed record types that code_search accepts."""
+
+    DEFINITIONS = "definitions"
+    TESTS = "tests"
+    CALLS = "calls"
 
 
 def open_code_tools(
@@ -100,30 +109,56 @@ class _CodeTools:
                     raise ValueError("analysis row exceeds the MCP byte limit; reduce depth")
                 items.pop()
 
-    def code_search(self, text: str, cursor: str = "", limit: int = 25) -> Row:
-        """Find code and test definitions in the current worktree. Follow next_cursor."""
+    def code_search(
+        self,
+        text: str,
+        cursor: str = "",
+        limit: int = 25,
+        file: str = "",
+        scope: SearchScope = SearchScope.DEFINITIONS,
+    ) -> Row:
+        """Find definitions, tests or written calls. Use file for an exact relative path.
+
+        Use empty text and a file for an outline in line order. A matching call
+        expression alone does not establish a target. Check resolution and reason.
+        """
+        scope = SearchScope(scope)
 
         def search() -> Row:
             path = self.index.current()
             with open_snapshot(path) as db:
-                rows = db.execute(
-                    "SELECT id,name,kind,json_extract(body,'$.source'),"
-                    "json_extract(body,'$.is_test'),json_extract(body,'$.part') FROM element "
-                    "WHERE json_type(body,'$.declaration_evidence')='array' "
-                    "AND instr(lower(name),lower(?))>0 ORDER BY id LIMIT 1001",
-                    (text,),
-                ).fetchall()
-                items = [
-                    {
-                        "id": key,
-                        "name": name,
-                        "kind": kind,
-                        "reference": ref,
-                        "is_test": None if test is None else bool(test),
-                        "part": part,
-                    }
-                    for key, name, kind, ref, test, part in rows[:1000]
-                ]
+                if scope == SearchScope.CALLS:
+                    rows = db.execute(
+                        "SELECT id,json_extract(body,'$.expression') AS expression,kind,"
+                        "source AS caller,target AS callee,"
+                        "json_extract(body,'$.resolution') AS resolution,"
+                        "json_extract(body,'$.reason') AS reason,"
+                        "json_extract(body,'$.evidence[0].reference') AS reference,"
+                        "json_extract(body,'$.evidence[0].path') AS path,"
+                        "json_extract(body,'$.evidence[0].line') AS line,"
+                        "json_extract(body,'$.part') AS part FROM relation WHERE kind='call' "
+                        "AND instr(lower(expression),lower(?))>0 "
+                        "AND (?='' OR path=?) ORDER BY path,line,id LIMIT 1001",
+                        (text, file, file),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        "SELECT id,name,kind,json_extract(body,'$.source') AS reference,"
+                        "json_extract(body,'$.is_test') AS is_test,"
+                        "json_extract(body,'$.part') AS part,"
+                        "json_extract(body,'$.declaration_evidence[0].path') AS path,"
+                        "json_extract(body,'$.declaration_evidence[0].line') AS line,"
+                        "coalesce(json_extract(body,'$.body_end_line'),"
+                        "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line "
+                        "FROM element WHERE json_type(body,'$.declaration_evidence')='array' "
+                        "AND instr(lower(name),lower(?))>0 AND (?='' OR path=?) "
+                        "AND (?=0 OR is_test=1) ORDER BY path,line,id LIMIT 1001",
+                        (text, file, file, scope == SearchScope.TESTS),
+                    ).fetchall()
+                items: list[Row] = [dict(row) for row in rows[:1000]]
+                for item in items:
+                    if item.get("is_test") is not None:
+                        item["is_test"] = bool(item["is_test"])
                 gaps: set[str] = set()
                 coverage = inventory(db, gaps)
                 return {
@@ -134,17 +169,20 @@ class _CodeTools:
                     "gaps": sorted(gaps),
                 }
 
-        return self._page(("code_search", text), search, cursor, limit)
+        return self._page(("code_search", text, file, scope), search, cursor, limit)
 
-    def code_source(self, snapshot: str, reference: str, limit: int = 20) -> Row:
+    def code_source(
+        self, snapshot: str, reference: str, limit: int = 20, start: int | None = None
+    ) -> Row:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
             path = self.index.current()
             if snapshot != path.stem:
                 raise ValueError("code snapshot changed; search again")
-            result = query(
-                path, self.index.project.path, "source", {"reference": reference, "limit": limit}
-            )
+            args: Row = {"reference": reference, "limit": limit}
+            if start is not None:
+                args["start"] = start
+            result = query(path, self.index.project.path, "source", args)
             if len(json.dumps(result).encode()) > _ANSWER_BYTES:
                 raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
             return result | {"untrusted": True}
@@ -158,7 +196,7 @@ class _CodeTools:
         cursor: str = "",
         limit: int = 25,
     ) -> Row:
-        """Follow one measured path per caller (in) or callee (out) using a code_search ID."""
+        """Follow one static path per caller or callee. Check source_candidate steps and gaps."""
 
         def trace() -> Row:
             if direction not in _DIRECTIONS or not symbol:

@@ -174,7 +174,8 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
         "files_with_symbols": 1,
         "files_with_calls": 1,
     }
-    assert result["status"] == "resolved"
+    assert result["status"] == "unresolved"
+    assert result["items"][0]["status"] == "resolved"
     assert result["items"][0]["target"] is None
     assert result["items"][0]["candidates"] == ["m.f"]
     assert result["items"][0]["candidate_count"] == 7

@@ -11,7 +11,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::data::CallData;
 use archkeel_facts::envelope::{Evidence, Facts, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::NavigationBinding;
@@ -84,78 +83,138 @@ fn navigation(facts: &Facts) -> Result<(), String> {
         })
         .collect();
     let evidence: HashMap<_, _> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
-    for candidate in &facts.source_call_candidates {
-        let valid = (|| {
-            let CallFact::Calls(call) = calls.get(&candidate.call_id)? else {
-                return None;
-            };
-            let target = symbols.get(&candidate.declaration_id)?;
-            binding_matches(
-                candidate, call, target, &symbols, &imports, &local, &evidence,
-            )
-            .then_some(())
-        })()
-        .is_some();
-        if !valid {
-            return Err("invalid source navigation binding".to_owned());
-        }
+    let constructors: HashMap<_, _> = facts
+        .source_call_candidates
+        .iter()
+        .filter(|c| matches!(symbols.get(&c.declaration_id), Some(SymbolFact::Class(_))))
+        .map(|c| (&c.call_id, &c.declaration_id))
+        .collect();
+    let index = Navigation {
+        calls,
+        symbols,
+        imports,
+        local,
+        evidence,
+        constructors,
+    };
+    if facts
+        .source_call_candidates
+        .iter()
+        .all(|c| index.check(c).is_some())
+    {
+        Ok(())
+    } else {
+        Err("invalid source navigation binding".to_owned())
     }
-    Ok(())
 }
 
-fn binding_matches(
-    candidate: &SourceCallCandidate,
-    call: &CallData,
-    target: &SymbolFact,
-    symbols: &HashMap<&FactId, &SymbolFact>,
-    imports: &HashMap<&FactId, &archkeel_facts::Record<ImportFact>>,
-    local: &HashSet<&FactId>,
-    evidence: &HashMap<&EvidenceId, &Evidence>,
-) -> bool {
-    let target_module = candidate.target_module.as_str();
-    let source_module = candidate.source_module.as_str();
-    match &candidate.binding {
-        NavigationBinding::Module => {
-            source_module == target_module
-                && call.targets.contains(&candidate.target)
-                && !matches!(target, SymbolFact::Method(_))
-        }
-        NavigationBinding::Import { import_id } => {
-            let Some(row) = imports.get(import_id) else {
-                return false;
-            };
-            let ImportFact::Import(import) = &row.data else {
-                return false;
-            };
-            let bound_site = row.evidence_ids.first().and_then(|id| evidence.get(id));
-            let call_site = evidence.get(&candidate.call_evidence);
-            let same_site = matches!((bound_site, call_site), (Some(bound), Some(call))
+struct Navigation<'a> {
+    calls: HashMap<&'a FactId, &'a CallFact>,
+    symbols: HashMap<&'a FactId, &'a SymbolFact>,
+    imports: HashMap<&'a FactId, &'a archkeel_facts::Record<ImportFact>>,
+    local: HashSet<&'a FactId>,
+    evidence: HashMap<&'a EvidenceId, &'a Evidence>,
+    constructors: HashMap<&'a FactId, &'a FactId>,
+}
+
+impl Navigation<'_> {
+    fn provider<'a>(&'a self, candidate: &'a SourceCallCandidate) -> Option<&'a str> {
+        let NavigationBinding::StarExport { export_id, .. } = &candidate.binding else {
+            return Some(&candidate.target_module);
+        };
+        let ImportFact::Import(star) = &self.imports.get(export_id)?.data else {
+            return None;
+        };
+        (self.local.contains(export_id)
+            && star.module_level_import
+            && !star.under_type_checking
+            && star.target_module.as_str() == candidate.target_module
+            && star.symbol.as_deref() == Some("*")
+            && star.binding.as_deref() == Some("*"))
+        .then(|| star.source_module.as_str())
+    }
+
+    fn check(&self, candidate: &SourceCallCandidate) -> Option<()> {
+        let CallFact::Calls(call) = self.calls.get(&candidate.call_id)? else {
+            return None;
+        };
+        let target = self.symbols.get(&candidate.declaration_id)?;
+        let source_module = candidate.source_module.as_str();
+        let target_module = candidate.target_module.as_str();
+        let valid = match &candidate.binding {
+            NavigationBinding::Constructed {
+                constructor_id,
+                class_id,
+            } => {
+                let CallFact::Calls(ctor) = self.calls.get(constructor_id)? else {
+                    return None;
+                };
+                let (SymbolFact::Class(class), SymbolFact::Method(method)) =
+                    (self.symbols.get(class_id)?, target)
+                else {
+                    return None;
+                };
+                let owner = method.lexical_parent_id.as_ref()?;
+                let SymbolFact::Class(parent) = self.symbols.get(owner)? else {
+                    return None;
+                };
+                let inherited = class.module == parent.module
+                    && matches!(class.base_declarations.as_slice(), [base] if base.targets == [parent.qualified_name.as_str()]);
+                self.constructors.get(constructor_id) == Some(&class_id)
+                    && matches!(ctor.source_definition_id, Nullable::Value(_))
+                    && ctor.source_definition_id == call.source_definition_id
+                    && (owner == class_id || inherited)
+                    && candidate
+                        .expression
+                        .rsplit_once('.')
+                        .is_some_and(|(_, name)| name == method.name)
+            }
+            NavigationBinding::Module => {
+                source_module == target_module
+                    && call.targets.contains(&candidate.target)
+                    && !matches!(target, SymbolFact::Method(_))
+            }
+            NavigationBinding::Import { import_id }
+            | NavigationBinding::StarExport { import_id, .. } => {
+                let row = self.imports.get(import_id)?;
+                let ImportFact::Import(import) = &row.data else {
+                    return None;
+                };
+                let provider = self.provider(candidate)?;
+                let bound_site = row
+                    .evidence_ids
+                    .first()
+                    .and_then(|id| self.evidence.get(id));
+                let call_site = self.evidence.get(&candidate.call_evidence);
+                let same_site = matches!((bound_site, call_site), (Some(bound), Some(call))
                 if bound.file == call.file && bound.line == call.line && bound.column == call.column);
-            local.contains(import_id)
-                && !import.under_type_checking
-                && import.source_module.as_str() == source_module
-                && import.target_module.as_str() == target_module
-                && import.symbol.as_deref() == candidate.target.rsplit('.').next()
-                && import.binding.as_deref().map_or(same_site, |name| {
-                    import.module_level_import && name == candidate.expression
-                })
-                && !matches!(target, SymbolFact::Method(_))
-        }
-        NavigationBinding::Receiver { class_id } => {
-            let (SymbolFact::Method(target), Nullable::Value(caller_id)) =
-                (target, &call.source_definition_id)
-            else {
-                return false;
-            };
-            let Some(SymbolFact::Method(caller)) = symbols.get(caller_id) else {
-                return false;
-            };
-            source_module == target_module
-                && caller.lexical_parent_id.as_ref() == Some(class_id)
-                && target.lexical_parent_id.as_ref() == Some(class_id)
-                && candidate.expression.rsplit('.').next() == Some(target.name.as_str())
-                && matches!(symbols.get(class_id), Some(SymbolFact::Class(_)))
-        }
+                self.local.contains(import_id)
+                    && !import.under_type_checking
+                    && import.source_module.as_str() == source_module
+                    && import.target_module.as_str() == provider
+                    && import.symbol.as_deref() == candidate.target.rsplit('.').next()
+                    && import.binding.as_deref().map_or(same_site, |name| {
+                        import.module_level_import && name == candidate.expression
+                    })
+                    && !matches!(target, SymbolFact::Method(_))
+            }
+            NavigationBinding::Receiver { class_id } => {
+                let (SymbolFact::Method(target), Nullable::Value(caller_id)) =
+                    (target, &call.source_definition_id)
+                else {
+                    return None;
+                };
+                let Some(SymbolFact::Method(caller)) = self.symbols.get(caller_id) else {
+                    return None;
+                };
+                source_module == target_module
+                    && caller.lexical_parent_id.as_ref() == Some(class_id)
+                    && target.lexical_parent_id.as_ref() == Some(class_id)
+                    && candidate.expression.rsplit('.').next() == Some(target.name.as_str())
+                    && matches!(self.symbols.get(class_id), Some(SymbolFact::Class(_)))
+            }
+        };
+        valid.then_some(())
     }
 }
 

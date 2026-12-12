@@ -30,10 +30,11 @@ from .impact_git import (
 from .native_scan import prepare_disposable_git, tracked_and_unignored
 
 _SRC = "src"
-_TESTS = "tests"
+_VERSION = "version"
 _PYTHON = ".py"
 _PACKAGE_ROOTS = (".", _SRC)
-_TEST_ROOTS = (_TESTS, _TESTS + _PYTHON)
+_TEST_DIRS = ("test", "tests")
+_TEST_ROOTS = (*_TEST_DIRS, "test.py", "tests.py")
 _CONFIG = "archkeel.toml"
 _SCAN = '[scan]\nlanguage = "python"\nroots = ["."]\nnamespace = ""\nexclude_test_sources = false\n'
 _NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?")
@@ -159,7 +160,7 @@ def _verify_lock(consumer: Path, name: str, version: str) -> None:
         and isinstance(entry.get("name"), str)
         and _normalize(entry["name"]) == name
     ]
-    if len(candidates) != 1 or candidates[0].get("version") != version:
+    if len(candidates) != 1 or candidates[0].get(_VERSION) != version:
         raise ImpactGitError(f"uv.lock does not confirm one release of {name}=={version}")
     source = _table(candidates[0], "source")
     if set(source) != {"registry"} or not isinstance(source["registry"], str):
@@ -246,8 +247,8 @@ def _consumer_sources(
     setuptools = _table(tool, "setuptools")
     if pytest.get("pythonpath") != [_SRC] and _table(setuptools, "package-dir").get("") != _SRC:
         raise ImpactGitError("consumer must declare src as its Python import root")
-    src, tests = Path(_SRC), Path(_TESTS)
-    sources = _regular_sources(consumer, (src, tests))
+    src = Path(_SRC)
+    sources = _regular_sources(consumer, (src, *(Path(name) for name in _TEST_DIRS)))
     if not any(path.is_relative_to(src) for path in sources):
         raise ImpactGitError("consumer has no Python sources under src")
     paths = {path: path.relative_to(src) if path.is_relative_to(src) else path for path in sources}
@@ -272,6 +273,23 @@ def _working_package(
     return head, paths, state
 
 
+def _verify_pinned_producer(root: Path, distribution: str, version: str) -> None:
+    project = _table(_document(root, "pyproject.toml"), "project")
+    name = project.get("name")
+    if not isinstance(name, str) or _normalize(name) != distribution:
+        raise ImpactGitError("pinned producer has a different Python distribution name")
+    pinned = project.get(_VERSION)
+    dynamic = project.get("dynamic")
+    if isinstance(dynamic, list) and _VERSION in dynamic:
+        raise ImpactGitError("pinned producer has a dynamic version without release proof")
+    if not isinstance(pinned, str):
+        raise ImpactGitError("pinned producer has no verifiable static release version")
+    if pinned != version:
+        raise ImpactGitError(
+            f"pinned producer version {pinned!r} does not match consumer pin {version!r}"
+        )
+
+
 @contextmanager
 def dependency_impact(consumer: Path, dependency: Path) -> Iterator[DependencyImpact]:
     """Bind the same consumer to the published and local dependency sources."""
@@ -290,8 +308,7 @@ def dependency_impact(consumer: Path, dependency: Path) -> Iterator[DependencyIm
             parent = Path(directory).resolve()
             pinned = parent / "pinned"
             before_id = restore_pinned_tree(dependency, commit, pinned)
-            if _distribution(pinned) != distribution:
-                raise ImpactGitError("pinned producer has a different Python distribution name")
+            _verify_pinned_producer(pinned, distribution, version)
             before, after = parent / "before", parent / "after"
             before.mkdir()
             shared = _copy_sources(before, consumer, _consumer_sources(consumer, document, package))

@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{DirectCall, SourceCallCandidate, Target};
+use archkeel_facts::envelope::{SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::{vocab::Status, CallFact, FactData, ImportFact, Record, SymbolFact};
@@ -16,12 +16,15 @@ use ruff_python_ast::{
 };
 use ruff_text_size::Ranged;
 
+#[path = "navigation_exports.rs"]
+mod exports;
+
 use super::binders::Binders;
 use super::bound::Bound;
 use super::declared::scope::{self, Uses};
 use crate::module::{EvidenceMap, Module};
 
-type Declarations<'m> = HashMap<(&'m str, &'m str), (&'m Module, &'m Identifier)>;
+use exports::Declarations;
 
 fn receiver(node: &StmtFunctionDef) -> Option<&str> {
     let first = node
@@ -45,16 +48,16 @@ fn receiver(node: &StmtFunctionDef) -> Option<&str> {
     reason = "candidate collection and its call-witness filter share one source walk"
 )]
 pub(super) fn collect(
-    modules: &[Module],
-    binders: &[Binders],
+    (modules, binders): (&[Module], &[Binders]),
     imports: &[Record<ImportFact>],
     (targets, ambiguous): (&[Target], &HashSet<String>),
-    calls: (&[Record<CallFact>], &[DirectCall]),
+    sites: &super::declared::Sites,
+    code_index: bool,
     symbols: &[Record<SymbolFact>],
     evidence: &mut EvidenceMap,
 ) -> (Vec<SourceCallCandidate>, bool) {
-    let call_ids: HashMap<_, _> = calls
-        .0
+    let call_ids: HashMap<_, _> = sites
+        .calls
         .iter()
         .filter_map(|row| Some((row.evidence_ids.first()?, &row.id)))
         .collect();
@@ -94,6 +97,8 @@ pub(super) fn collect(
             _ => None,
         })
         .collect();
+    let exports =
+        code_index.then(|| exports::Index::collect(modules, binders, imports, &local, ambiguous));
     let mut bindings = Bindings::new();
     let mut attributes = Attributes::new();
     for item in imports {
@@ -130,10 +135,13 @@ pub(super) fn collect(
     let mut candidates = Vec::new();
     let mut complete = true;
     for module in modules {
+        let first = candidates.len();
         let (shadowed, measured) = shadowed_sites(module, &definitions);
         complete &= measured;
         let mut walk = Calls {
             module,
+            exports: exports.as_ref(),
+            dead: &sites.dead,
             definitions: &definitions,
             imports: &bindings,
             attributes: &attributes,
@@ -145,6 +153,9 @@ pub(super) fn collect(
             candidates: &mut candidates,
         };
         walk.names();
+        if let Some(index) = &exports {
+            walk.instances(index, first);
+        }
         for statement in &module.tree.body {
             let Stmt::ClassDef(class) = statement else {
                 continue;
@@ -154,9 +165,9 @@ pub(super) fn collect(
             }
         }
     }
-    let direct: HashSet<_> = calls.1.iter().map(|(site, _, _)| site).collect();
-    let proven: HashSet<_> = calls
-        .0
+    let direct: HashSet<_> = sites.direct.iter().map(|(site, _, _)| site).collect();
+    let proven: HashSet<_> = sites
+        .calls
         .iter()
         .filter_map(|record| {
             if !direct.contains(&record.id) {
@@ -210,6 +221,8 @@ type Attributes<'m> = HashMap<(&'m str, &'m str), (&'m str, FactId)>;
 
 struct Calls<'m, 'a> {
     module: &'m Module,
+    exports: Option<&'a exports::Index<'m>>,
+    dead: &'a HashSet<String>,
     definitions: &'a Declarations<'m>,
     imports: &'a Bindings<'m>,
     attributes: &'a Attributes<'m>,
@@ -221,7 +234,7 @@ struct Calls<'m, 'a> {
     candidates: &'a mut Vec<SourceCallCandidate>,
 }
 
-impl Calls<'_, '_> {
+impl<'m> Calls<'m, '_> {
     fn names(&mut self) {
         any_over_body(&self.module.tree.body, |expr| {
             let Expr::Call(call) = expr else { return false };
@@ -285,6 +298,15 @@ impl Calls<'_, '_> {
         symbol: &str,
         binding: NavigationBinding,
     ) {
+        let (provider, binding) = match (self.exports, binding) {
+            (Some(index), NavigationBinding::Import { import_id }) => {
+                let Some(route) = index.route(provider, symbol, import_id) else {
+                    return;
+                };
+                route
+            }
+            (_, binding) => (provider, binding),
+        };
         let Some(&(target_module, declaration)) = self.definitions.get(&(provider, symbol)) else {
             return;
         };
@@ -375,6 +397,64 @@ impl Calls<'_, '_> {
         }
     }
 
+    // Only the next statement may use this result. A later call can see a replaced receiver.
+    fn instances(&mut self, exports: &exports::Index<'m>, first: usize) {
+        let constructors: HashMap<_, _> = self.candidates[first..]
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| exports.has_class(&c.target))
+            .map(|(i, c)| (c.call_evidence.as_str().to_owned(), first + i))
+            .collect();
+        if constructors.is_empty() {
+            return;
+        }
+        for stmt in &self.module.tree.body {
+            let Stmt::FunctionDef(f) = stmt else { continue };
+            self.instance_calls(f, exports, &constructors);
+        }
+    }
+
+    fn instance_calls(
+        &mut self,
+        f: &StmtFunctionDef,
+        exports: &exports::Index<'m>,
+        constructors: &HashMap<String, usize>,
+    ) {
+        let bound = Bound::of(&f.body);
+        let params = scope::parameters(f);
+        for pair in f.body.windows(2) {
+            let Some(exports::Instance { ctor, call, attr }) =
+                exports::instance(pair, &bound, &params)
+            else {
+                continue;
+            };
+            let Some(&index) = constructors.get(&self.module.evidence_id(ctor)) else {
+                continue;
+            };
+            let origin = &self.candidates[index];
+            let Some((provider, owner, method)) =
+                exports.method(&origin.target, attr.attr.as_str(), self.definitions)
+            else {
+                continue;
+            };
+            let Some(text) = self.module.source_of(attr) else {
+                continue;
+            };
+            let binding = NavigationBinding::Constructed {
+                constructor_id: origin.call_id.clone(),
+                class_id: origin.declaration_id.clone(),
+            };
+            self.emit(
+                call,
+                text.to_owned(),
+                provider,
+                format!("{owner}.{}", method.name),
+                &method.name,
+                binding,
+            );
+        }
+    }
+
     fn emit(
         &mut self,
         call: &ExprCall,
@@ -385,6 +465,9 @@ impl Calls<'_, '_> {
         binding: NavigationBinding,
     ) {
         let call_evidence = EvidenceId::new(self.module.evidence(self.evidence, call));
+        if self.dead.contains(call_evidence.as_str()) {
+            return;
+        }
         let (Some(call_id), Some(declaration_id)) = (
             self.call_ids.get(&call_evidence),
             self.definition_ids.get(target.as_str()),

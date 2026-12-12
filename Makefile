@@ -54,6 +54,11 @@ FAST_TEST = ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked python -m pytest -n 4
 fast-test: core browser-runtime-install
 	$(FAST_TEST) -m 'not native_wheel and not slow' $(if $(AREA),--area="$(AREA)",)
 
+
+.PHONY: test-mcp-httpx
+test-mcp-httpx: core
+	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py
+
 # The PR gate runs the main-tier tests of the areas that the change selects.
 PR_BASE ?= origin/main
 # SKIP_STATIC=1: the workflow ran `make ci-pr-static` beside the core build (AD-754).

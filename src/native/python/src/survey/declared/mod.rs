@@ -37,6 +37,7 @@ mod found;
 mod kind;
 mod members;
 pub(in crate::survey) mod placeholder;
+pub(crate) mod pytest;
 mod reader;
 pub(in crate::survey) mod scope;
 mod shape_names;
@@ -54,7 +55,7 @@ pub(crate) fn records<'m>(
     binders: &Binders,
     bound: &Bound,
     writes: Option<&'m ClassWrites>,
-    (evidence, project): (&mut EvidenceMap, &Project),
+    (evidence, project, pytest): (&mut EvidenceMap, &Project, Option<&pytest::Imports<'_>>),
 ) -> Found<'m> {
     let mut scratch = EvidenceMap::new();
     let mut writer = Writer {
@@ -67,6 +68,8 @@ pub(crate) fn records<'m>(
         binders,
         bound,
         project,
+        tests: pytest.and_then(|imports| pytest::ModuleTests::of(module, bound, imports)),
+        code_index: pytest.is_some(),
         out: Vec::new(),
         fields: Vec::new(),
         sources: Vec::new(),
@@ -96,6 +99,8 @@ struct Writer<'m, 'b> {
     binders: &'b Binders,
     bound: &'b Bound,
     project: &'b Project,
+    tests: Option<pytest::ModuleTests<'m>>,
+    code_index: bool,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     fields: Vec<found::ClassFields<'m>>,
@@ -164,12 +169,19 @@ impl<'m> Writer<'m, '_> {
 
     /// A function of the module body that no decorator can replace.
     fn function(&mut self, node: &'m StmtFunctionDef) -> Result<(), Unwritable> {
-        if !node.decorator_list.is_empty() {
+        let is_test = self
+            .tests
+            .as_ref()
+            .is_some_and(|tests| tests.function(node, None))
+            || (!self.code_index
+                && node.name.as_str().starts_with("test_")
+                && crate::discover::is_test_source(&self.scan.module.rel));
+        if !node.decorator_list.is_empty() && (!self.code_index || !is_test) {
             return Ok(());
         }
         let holder = &self.scan.module.name;
         let header = self.header(node.name.as_str(), holder, None);
-        let fact = self.callable(node, header, None)?;
+        let fact = self.callable(node, header, None, is_test)?;
         let qualname = format!("{holder}.{}", node.name.as_str());
         let id = definition_id(self.scan.module, Def::Function(node), &qualname);
         self.sources.push(Source {
@@ -193,7 +205,8 @@ impl<'m> Writer<'m, '_> {
         &mut self,
         node: &StmtFunctionDef,
         header: Declared,
-        method: Option<archkeel_facts::vocab::MethodKind>,
+        method: Option<MethodKind>,
+        is_test: bool,
     ) -> Result<SymbolFact, Unwritable> {
         let mut map = Map::new();
         // A text that native cannot write leaves the signature unread, not the module: the names
@@ -218,10 +231,7 @@ impl<'m> Writer<'m, '_> {
             _ => None,
         };
         data.is_async = node.is_async.then_some(true);
-        data.is_test = (method.is_none()
-            && node.name.as_str().starts_with("test_")
-            && crate::discover::is_test_source(&self.scan.module.rel))
-        .then_some(true);
+        data.is_test = is_test.then_some(true);
         data.signature_complete = Some(complete);
         // The first positional parameter of an instance method, a class method or a constructor is its receiver.
         // The collector states it, so that no later step reads a parameter name as a receiver.
@@ -284,7 +294,9 @@ impl<'m> Writer<'m, '_> {
                 annotations: attributes.annotations,
             });
         }
-        let methods = self.methods(node, &bound, &qualname, &id)?;
+        let test_class =
+            self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
+        let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {
@@ -382,8 +394,8 @@ impl<'m> Writer<'m, '_> {
         &mut self,
         node: &'m StmtClassDef,
         bound: &Bound,
-        qualname: &str,
-        id: &str,
+        (qualname, id): (&str, &str),
+        test_class: bool,
     ) -> Result<Vec<(Record<SymbolFact>, String)>, Unwritable> {
         let module: &'m Module = self.scan.module;
         let mut found = Vec::new();
@@ -395,7 +407,13 @@ impl<'m> Writer<'m, '_> {
             if members::mangled(name) || !bound.sole(name, statement.range().start()) {
                 continue;
             }
-            let Some(method) = members::method_kind(function, self.binders) else {
+            let marked = || {
+                self.tests
+                    .as_ref()
+                    .filter(|tests| test_class && tests.function(function, Some(bound)))
+                    .map(|_| MethodKind::Instance)
+            };
+            let Some(method) = members::method_kind(function, self.binders).or_else(marked) else {
                 continue;
             };
             // The constructor is its own kind: its signature has no return position (AD-550).
@@ -404,7 +422,8 @@ impl<'m> Writer<'m, '_> {
                 (_, kind) => kind,
             };
             let header = self.header(name, qualname, Some((qualname, id)));
-            let fact = self.callable(function, header, Some(method))?;
+            let is_test = test_class && name.starts_with("test_");
+            let fact = self.callable(function, header, Some(method), is_test)?;
             let record = self.record(Def::Function(function), name, qualname, fact)?;
             let own = definition_id(
                 module,

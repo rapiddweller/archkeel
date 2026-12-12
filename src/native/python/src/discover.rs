@@ -291,9 +291,13 @@ pub(crate) fn is_test_source(path: &str) -> bool {
         .rsplit('/')
         .filter(|part| !part.is_empty() && *part != ".");
     let name = parts.next().unwrap_or_default();
-    let test_name =
-        (name.starts_with("test_") && name.ends_with(".py")) || name.ends_with("_test.py");
-    test_name || parts.any(|part| ["test", "tests", "__tests__"].contains(&part))
+    is_test_module(name) || parts.any(|part| ["test", "tests", "__tests__"].contains(&part))
+}
+
+/// A file basename that the default pytest collection recognizes.
+pub(crate) fn is_test_module(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    (name.starts_with("test_") && name.ends_with(".py")) || name.ends_with("_test.py")
 }
 
 #[cfg(test)]

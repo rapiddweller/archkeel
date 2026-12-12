@@ -169,10 +169,12 @@ pub(crate) fn parse_for(
         suffix,
         (syntax.module_syntax, reach),
     );
-    let mut declarations = crate::symbols_ast::extract(root, &source);
-    if code_index_test_file == Some(true) && !root.has_error() {
-        declarations.test_callbacks = crate::test_callbacks::read(root, &source);
-    }
+    let (declarations, direct_calls) = code_declarations(
+        root,
+        &source,
+        code_index_test_file,
+        &mut syntax.import_bindings,
+    );
     let first_error = found_nodes
         .errors
         .iter()
@@ -183,11 +185,6 @@ pub(crate) fn parse_for(
     } else {
         Vec::new()
     };
-    let direct_calls = code_index_test_file
-        .filter(|_| !root.has_error())
-        .and_then(|test_file| {
-            crate::direct_calls::read(root, &source, test_file, &mut syntax.import_bindings)
-        });
     Parsed {
         depth_limited: false,
         direct_calls,
@@ -205,6 +202,34 @@ pub(crate) fn parse_for(
         declarations,
         runtime_sites,
     }
+}
+
+fn code_declarations(
+    root: tree_sitter::Node<'_>,
+    source: &Source<'_>,
+    test_file: Option<bool>,
+    bindings: &mut [ImportBinding],
+) -> (
+    crate::symbols_types::FileDeclarations,
+    Option<crate::direct_calls::Module>,
+) {
+    let mut declarations = crate::symbols_ast::extract(root, source);
+    let Some(test_file) = test_file.filter(|_| !root.has_error()) else {
+        return (declarations, None);
+    };
+    let registrations = if test_file {
+        crate::test_callbacks::read(root, source)
+    } else {
+        Default::default()
+    };
+    let calls = crate::direct_calls::read(root, source, &registrations, bindings).or_else(|| {
+        crate::immutable_calls::read(root, source, &registrations, &declarations, bindings)
+    });
+    declarations.test_callbacks = registrations
+        .into_values()
+        .map(|(callback, _)| callback)
+        .collect();
+    (declarations, calls)
 }
 
 fn runtime_effects(

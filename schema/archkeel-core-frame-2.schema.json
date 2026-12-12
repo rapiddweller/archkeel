@@ -3418,6 +3418,54 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "star_export"
+            },
+            "import_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "The observed access in the caller."
+            },
+            "export_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "The exporting module's star import."
+            }
+          },
+          "required": [
+            "kind",
+            "import_id",
+            "export_id"
+          ],
+          "description": "A named import or attribute reaches one literal star export."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "constructed"
+            },
+            "constructor_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "Call site of the constructor in the same function."
+            },
+            "class_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "Class named by that constructor."
+            }
+          },
+          "required": [
+            "kind",
+            "constructor_id",
+            "class_id"
+          ],
+          "description": "A method access immediately follows a unique construction."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "receiver"
             },
             "class_id": {

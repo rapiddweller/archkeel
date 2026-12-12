@@ -91,7 +91,14 @@ pub(super) fn project_names(
     minor: PyMinor,
 ) -> HashSet<String> {
     if !namespace.is_empty() {
-        return HashSet::from([first_part(namespace).to_owned()]);
+        // The code index can add individual test files outside the production namespace.
+        let mut names = HashSet::from([first_part(namespace).to_owned()]);
+        for path in roots.iter().filter(|path| path.ends_with(".py")) {
+            if let Some(name) = scoped(path, namespace, std::slice::from_ref(path), minor) {
+                names.insert(first_part(&name).to_owned());
+            }
+        }
+        return names;
     }
     selected
         .iter()

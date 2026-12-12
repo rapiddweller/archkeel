@@ -54,7 +54,7 @@ def pair(tmp_path: Path) -> tuple[Path, Path, str]:
     _write(
         dependency,
         "pyproject.toml",
-        '[project]\nname = "test_pkg"\nversion = "1.0rc0"\n'
+        '[project]\nname = "test_pkg"\nversion = "1.0rc7"\n'
         '[tool.maturin]\npython-packages = ["test_pkg"]\n',
     )
     _write(dependency, "test_pkg/__init__.py", "")
@@ -100,6 +100,7 @@ def test_dependency_stages_only_python_package_and_preserves_consumer(
     _write(dependency, "test_pkg/new.py", "def added():\n    return 2\n")
     _write(dependency, "tests/test_dependency.py", "def test_extra():\n    pass\n")
     _write(consumer, "tests/test_new.py", "def test_new():\n    pass\n")
+    _write(consumer, "test/test_other.py", "def test_other():\n    pass\n")
     before_status = [_git(repo, "status", "--porcelain") for repo in (consumer, dependency)]
     with dependency_impact(consumer, dependency) as result:
         assert result.before_id == pinned
@@ -109,7 +110,7 @@ def test_dependency_stages_only_python_package_and_preserves_consumer(
         assert [change.status for change in result.changes] == ["added", "deleted"]
         assert result.changes[0].after_path == "test_pkg/new.py"
         assert result.changes[1].before_ranges == ((1, 2),)
-        common = ("app.py", "tests/test_app.py", "tests/test_new.py")
+        common = ("app.py", "tests/test_app.py", "tests/test_new.py", "test/test_other.py")
         for path in common:
             assert (result.before_root / path).read_bytes() == (
                 result.after_root / path
@@ -332,3 +333,24 @@ def test_code_session_scans_only_the_requested_scope(
             assert refused.is_error and "work budget" in refused.content[0].text
 
     asyncio.run(drive())
+
+
+@pytest.mark.parametrize(
+    ("replacement", "expected"),
+    [
+        ('version = "1.0rc0"', "does not match consumer pin"),
+        ('dynamic = ["version"]', "dynamic version without release proof"),
+    ],
+)
+def test_dependency_requires_proof_for_the_pinned_release(
+    pair: tuple[Path, Path, str], replacement: str, expected: str
+) -> None:
+    consumer, dependency, pin = pair
+    manifest = dependency / "pyproject.toml"
+    manifest.write_text(manifest.read_text().replace('version = "1.0rc7"', replacement))
+    revision = _commit(dependency)
+    consumer_manifest = consumer / "pyproject.toml"
+    consumer_manifest.write_text(consumer_manifest.read_text().replace(pin, revision))
+    with pytest.raises(ImpactGitError, match=expected):
+        with dependency_impact(consumer, dependency):
+            pytest.fail("accepted unverified producer version")

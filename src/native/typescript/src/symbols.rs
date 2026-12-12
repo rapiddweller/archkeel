@@ -388,14 +388,9 @@ fn emit_test_callbacks(
     for (record, target) in imports.iter().zip(targets) {
         let known_framework = match target {
             Target::Builtin { name, .. } => name == "node:test",
-            Target::External { package, .. } => {
-                matches!(package.as_str(), "vitest" | "@jest/globals")
-            }
+            Target::External { package, .. } => crate::test_callbacks::framework(package.as_str()),
             _ => false,
         };
-        if !known_framework {
-            continue;
-        }
         let Some(site) = sites
             .get(record.id.as_str())
             .filter(|site| site.rel == file.rel_path)
@@ -406,8 +401,10 @@ fn emit_test_callbacks(
             continue;
         };
         registered.extend(bindings.iter().filter_map(|binding| {
-            (!binding.type_only && matches!(binding.imported.as_str(), "test" | "it"))
-                .then_some(binding.local.as_str())
+            ((known_framework || binding.declared_test_runner)
+                && !binding.type_only
+                && matches!(binding.imported.as_str(), "test" | "it"))
+            .then_some(binding.local.as_str())
         }));
     }
     let mut occurrences = HashMap::<&str, usize>::new();
@@ -430,7 +427,8 @@ fn emit_test_callbacks(
             continue;
         }
         let module = file.module.as_str();
-        let qualified = format!("{module}.{}", callback.title);
+        let name = &callback.name;
+        let qualified = format!("{module}.{name}");
         let id = sink.unique_id(
             "TSDEF",
             module,
@@ -441,7 +439,7 @@ fn emit_test_callbacks(
         let evidence = sink.cite(&file.rel_path, &callback.span);
         let header = declared_header(
             file,
-            &callback.title,
+            name,
             qualified.clone(),
             None,
             private_vis(&callback.title),

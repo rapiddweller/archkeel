@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_call_paths import ChangedLines, paths
+from archkeel.cli.impact_git import EmptyHunk, FileChange
+from archkeel.explorer_call_paths import ChangedLines, continued_definitions, paths
 from archkeel.explorer_queries import populate
 
 
@@ -129,3 +130,114 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     assert seed["symbol"]["name"].endswith("run")
     assert caller["symbol"]["is_test"]
     assert caller["calls"][0]["callee"] == seed["symbol"]["id"]
+
+
+def _gap_snapshot(tmp_path, span, neighbour=None):
+    topology = {
+        "observed_only": True,
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "explorer": [_part("shell", "test", "run")],
+        "locations": {
+            "test": {"path": "test.py", "line": 2, "end_line": 4},
+            "site": {"path": "test.py", "line": 3, "end_line": 3},
+            "run": {"path": "main.py", "line": 2, "end_line": span},
+        },
+    }
+    if neighbour is not None:
+        topology["explorer"][0]["symbols"].append(
+            {
+                "kind": "function",
+                "id": "neighbor",
+                "module": "app",
+                "qualified_name": "app.neighbor",
+                "evidence_ids": ["neighbor"],
+            }
+        )
+        topology["locations"]["neighbor"] = {
+            "path": "main.py",
+            "line": neighbour,
+            "end_line": neighbour + 1,
+        }
+    db = sqlite3.connect(":memory:")
+    populate(db, topology, tmp_path)
+    return db
+
+
+@pytest.mark.parametrize("kind", ["insert", "delete", "replace", "add_function", "remove_function"])
+def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(tmp_path, kind):
+    old, new = {
+        "insert": (4, 5),
+        "delete": (5, 4),
+        "replace": (5, 5),
+        "add_function": (4, 4),
+        "remove_function": (4, 4),
+    }[kind]
+    before = _gap_snapshot(tmp_path, old, 5 if kind == "remove_function" else None)
+    after = _gap_snapshot(tmp_path, new, 5 if kind == "add_function" else None)
+    old_ranges = () if kind in ("insert", "add_function") else ((5, 5),)
+    new_ranges = () if kind in ("delete", "remove_function") else ((5, 5),)
+    diff = FileChange(
+        "main.py",
+        "main.py",
+        old_ranges,
+        new_ranges,
+        "modified",
+        () if old_ranges else (EmptyHunk(4, 5),),
+        () if new_ranges else (EmptyHunk(4, 5),),
+    )
+    old_seeds, new_seeds = continued_definitions(before, after, [diff])
+    result = []
+    impacted_tests = []
+    for db, spans, extra in ((before, old_ranges, old_seeds), (after, new_ranges, new_seeds)):
+        found = paths(db, changes=[ChangedLines("main.py", spans)], continued=extra)
+        result.append({row["symbol"]["name"] for row in found["items"] if row["role"] == "seed"})
+        impacted_tests.append(
+            {row["symbol"]["name"] for row in found["items"] if row["symbol"]["is_test"]}
+        )
+        db.close()
+    assert (
+        result
+        == {
+            "insert": [{"app.run"}, {"app.run"}],
+            "delete": [{"app.run"}, {"app.run"}],
+            "replace": [{"app.run"}, {"app.run"}],
+            "add_function": [set(), {"app.neighbor"}],
+            "remove_function": [{"app.neighbor"}, set()],
+        }[kind]
+    )
+    expected_tests = {"app.test"} if kind in ("insert", "delete", "replace") else set()
+    assert impacted_tests == [expected_tests, expected_tests]
+
+
+def test_resolved_path_wins_an_equal_length_tie(tmp_path):
+    db = _gap_snapshot(tmp_path, 4)
+    db.execute(
+        """INSERT INTO relation SELECT 'aaa',source,target,kind,
+        json_set(body,'$.resolution','source_candidate','$.id','aaa','$.binding',json('{}'))
+        FROM relation WHERE kind='call' AND json_extract(body,'$.expression')='run'"""
+    )
+    assert db.execute("SELECT changes()").fetchone()[0] == 1
+    answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
+    (test,) = answer["items"]
+    (step,) = test["calls"]
+    assert step["relation"] != "aaa"
+    assert "source_only_paths" not in answer["gaps"]
+    db.close()
+
+
+def test_forward_budget_counts_parallel_edges(tmp_path, monkeypatch):
+    from archkeel import explorer_call_paths
+
+    db = _gap_snapshot(tmp_path, 4)
+    db.execute(
+        """INSERT INTO relation SELECT 'duplicate',source,target,kind,body
+        FROM relation WHERE kind='call' AND json_extract(body,'$.expression')='run'"""
+    )
+    assert db.execute("SELECT changes()").fetchone()[0] == 1
+    monkeypatch.setattr(explorer_call_paths, "_MAX_EDGES", 3)
+    # Both parallel calls and the cycle spend the budget. A node limit would exclude this seed.
+    assert explorer_call_paths._test_candidates(db, ["outside"], True) == ["outside"]
+    db.close()

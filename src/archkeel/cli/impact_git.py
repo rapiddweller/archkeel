@@ -63,6 +63,14 @@ class ImpactGitError(ValueError):
 
 
 @dataclass(frozen=True)
+class EmptyHunk:
+    """The gap after one line and the changed lines on the opposite side."""
+
+    after_line: int
+    opposite_start: int
+
+
+@dataclass(frozen=True)
 class FileChange:
     """Before and after repository paths and inclusive changed line ranges."""
 
@@ -71,6 +79,8 @@ class FileChange:
     before_ranges: _Ranges
     after_ranges: _Ranges
     status: Literal["added", "deleted", "modified", "renamed"]
+    before_empty: tuple[EmptyHunk, ...] = ()
+    after_empty: tuple[EmptyHunk, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -303,6 +313,7 @@ def _read_patches(scratch: Path, changes: list[FileChange], expected: set[int]) 
         "after",
     ]
     ranges: dict[int, tuple[list[tuple[int, int]], list[tuple[int, int]]]] = {}
+    empty: dict[int, tuple[list[EmptyHunk], list[EmptyHunk]]] = {}
     current = None
     with tempfile.TemporaryFile() as patch:
         read_git(scratch, args, diff=True, output=patch)
@@ -314,19 +325,33 @@ def _read_patches(scratch: Path, changes: list[FileChange], expected: set[int]) 
                     raise ImpactGitError("unexpected Git patch header")
                 expected.remove(index)
                 current = ranges[index] = ([], [])
+                gaps = empty[index] = ([], [])
             elif match := _HUNK.match(line):
                 if current is None:
                     raise ImpactGitError("Git hunk has no file header")
                 a, ac, b, bc = match.groups()
-                for start, count, spans in ((a, ac, current[0]), (b, bc, current[1])):
+                for start, count, opposite, spans, anchors in (
+                    (a, ac, b, current[0], gaps[0]),
+                    (b, bc, a, current[1], gaps[1]),
+                ):
                     length = int(count) if count else 1
                     if length:
                         first = int(start)
                         spans.append((first, first + length - 1))
+                    else:
+                        anchors.append(EmptyHunk(int(start), int(opposite)))
     if expected:
         raise ImpactGitError("Git did not compare all changed files")
     for index, (old, new) in ranges.items():
-        changes[index] = replace(changes[index], before_ranges=tuple(old), after_ranges=tuple(new))
+        change = changes[index]
+        before_empty, after_empty = empty[index]
+        changes[index] = replace(
+            change,
+            before_ranges=tuple(old),
+            after_ranges=tuple(new),
+            before_empty=tuple(before_empty) if change.before_path is not None else (),
+            after_empty=tuple(after_empty) if change.after_path is not None else (),
+        )
 
 
 def _renames(before: dict[Path, _Entry], after: dict[Path, _Entry]) -> dict[Path, Path]:

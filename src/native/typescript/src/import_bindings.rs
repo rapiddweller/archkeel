@@ -19,6 +19,7 @@ pub(crate) struct ImportBinding {
     pub namespace: bool,
     pub type_only: bool,
     pub source_unique: bool,
+    pub declared_test_runner: bool,
     pub aliased: bool,
 }
 
@@ -30,6 +31,7 @@ fn binding(span: &Span, imported: String, local: String, type_only: bool) -> Imp
         namespace: false,
         type_only,
         source_unique: false,
+        declared_test_runner: false,
         aliased: false,
     }
 }

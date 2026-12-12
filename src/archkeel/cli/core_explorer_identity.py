@@ -21,6 +21,7 @@ from .native_scan import identity, tracked_and_unignored
 
 # The name of the switch in `src/native/collect/src/typescript_declarations.rs` (AD-3420).
 ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
+CONNECTORS = ".archkeel.connectors.json"
 # The name of the switch in `src/native/collect/src/rustc_facts_preparation.rs` (AD-1130).
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 
@@ -73,7 +74,7 @@ def _fingerprint(
         raise CoreError("the Explorer needs a Git work tree with a commit")
     files = tracked_and_unignored(project.path, pathspec=inputs) | {Path(project.config)}
     if system:
-        files.add(Path(".archkeel.connectors.json"))
+        files.add(Path(CONNECTORS))
     digests: dict[str, str] = {}
     total = 0
     for name in sorted(files):

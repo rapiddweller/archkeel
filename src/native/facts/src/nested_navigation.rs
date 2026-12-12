@@ -59,6 +59,20 @@ pub enum NavigationBinding {
         /// The observed import record.
         import_id: FactId,
     },
+    /// A named import or attribute reaches one literal star export.
+    StarExport {
+        /// The observed access in the caller.
+        import_id: FactId,
+        /// The exporting module's star import.
+        export_id: FactId,
+    },
+    /// A method access immediately follows a unique construction.
+    Constructed {
+        /// Call site of the constructor in the same function.
+        constructor_id: FactId,
+        /// Class named by that constructor.
+        class_id: FactId,
+    },
     /// The call reads a method of its containing class.
     Receiver {
         /// The class declaration of the caller and target method.

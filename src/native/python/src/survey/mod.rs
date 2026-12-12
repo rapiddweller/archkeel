@@ -246,7 +246,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &imports,
         (&sole_binders, &ambiguous),
         (&resolved.targets, &written),
-        (&writes, lazy_314),
+        (&writes, lazy_314, request.resolver.code_index),
         &mut evidence,
     );
     let mut sites = resolved.gaps;
@@ -352,11 +352,11 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     );
     let (source_call_candidates, navigation_complete) = if prepared.navigation {
         call_navigation::collect(
-            modules,
-            &binders,
+            (modules, &binders),
             &imports,
             (&resolved.targets, &ambiguous),
-            (&symbols.sites.calls, &symbols.sites.direct),
+            &symbols.sites,
+            request.resolver.code_index,
             &symbols.records,
             &mut evidence,
         )
@@ -440,17 +440,24 @@ fn declarations(
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
-    (writes, lazy_314): (&class_writes::ClassWrites, bool),
+    (writes, lazy_314, code_index): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols {
     let kinds = declared::project(modules, binders, bounds, |_, _| true);
+    let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let lazy = late.then_some(writes);
-        let mut item = declared::records(module, binders, bound, lazy, (evidence, &kinds));
+        let mut item = declared::records(
+            module,
+            binders,
+            bound,
+            lazy,
+            (evidence, &kinds, pytest.as_ref()),
+        );
         item.index = index;
         found.push(item);
     }
