@@ -70,7 +70,7 @@ pub(super) fn check(
                 doors,
                 violations,
                 holds,
-                &mut audit.held_uses,
+                &mut audit.held_sites,
             );
         } else if !graph.observed().analysis().symbol_sites || symbols.is_none() {
             let reason = "collector states no member-access evidence for grant.uses";

@@ -22,7 +22,7 @@ pub(super) fn check_uses(
     doors: &DoorInventory,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
-    held_uses: &mut HashMap<String, &'static str>,
+    held_sites: &mut HashMap<String, &'static str>,
 ) {
     for site in doors.owned_sites(model) {
         let source = site.owned.source;
@@ -46,7 +46,7 @@ pub(super) fn check_uses(
                 bindings,
                 violations,
                 holds,
-                held_uses,
+                held_sites,
             ),
             WrittenRoute::Entry {
                 module,
@@ -71,7 +71,7 @@ fn check_written_op(
     bindings: &[Binding],
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
-    held_uses: &mut HashMap<String, &'static str>,
+    held_sites: &mut HashMap<String, &'static str>,
 ) {
     for used in grant.uses() {
         let Some(type_binding) = used.type_binding.as_deref() else {
@@ -93,9 +93,11 @@ fn check_written_op(
         if members.is_empty() {
             let reason = "written site does not identify accessed member for grant.uses";
             holds.push(Cause::Receipt(reason).into());
-            held_uses
-                .entry(source.label().as_text().to_owned())
-                .or_insert(reason);
+            // Each compiler import carries its written site's evidence. Other
+            // imports of the same type do not inherit this missing member.
+            for id in import.evidence() {
+                held_sites.entry(id.clone()).or_insert(reason);
+            }
             continue;
         }
         for member in members {

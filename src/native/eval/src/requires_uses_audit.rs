@@ -15,8 +15,8 @@ use crate::requires::requires_aliases::ReexportAliases;
 
 #[derive(Default)]
 pub(crate) struct UsesAudit {
-    pub(crate) held_uses: HashMap<String, &'static str>,
-    held_sites: HashMap<String, &'static str>,
+    held_uses: HashMap<String, &'static str>,
+    pub(crate) held_sites: HashMap<String, &'static str>,
     pub(crate) decisions: Vec<AccessDecision>,
 }
 

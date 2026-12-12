@@ -4,8 +4,24 @@
 
 use super::*;
 
-#[test]
-fn rust_written_doors_holds_unknown_when_grant_uses_cannot_identify_member() {
+fn order_entry(entry_evidence: &str, resolved: bool) -> Site {
+    Site {
+        source: "native.consumer".into(),
+        evidence: entry_evidence.into(),
+        identity: Some("ENTRY".into()),
+        target_kind: None,
+        other_crate: false,
+        used: Use::Entry {
+            module: "native.provider".into(),
+            name: Some("Order".into()),
+            identity: if resolved { "ID-Order" } else { "ID-other" }.into(),
+            prefix: false,
+            origin: None,
+        },
+    }
+}
+
+fn written_access(entry_evidence: &str, resolved: bool) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut provider = node("provider");
@@ -52,6 +68,12 @@ fn rust_written_doors_holds_unknown_when_grant_uses_cannot_identify_member() {
         .facts
         .evidence
         .push(evidence_for("EVD-field", "crates/consumer/src/lib.rs"));
+    if entry_evidence != "EVD-field" {
+        reply
+            .facts
+            .evidence
+            .push(evidence_for(entry_evidence, "crates/consumer/src/lib.rs"));
+    }
     let sites = reply.facts.written_sites.as_mut().expect("written_sites");
     sites.configurations[0].bindings = vec![Binding {
         module: "native.provider".to_owned(),
@@ -76,6 +98,9 @@ fn rust_written_doors_holds_unknown_when_grant_uses_cannot_identify_member() {
         },
     }];
 
+    sites.configurations[0]
+        .sites
+        .push(order_entry(entry_evidence, resolved));
     let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
@@ -95,6 +120,37 @@ fn rust_written_doors_holds_unknown_when_grant_uses_cannot_identify_member() {
     let model = Model::of_directories(built.comparison(), graph, None)
         .map_err(|r| r.1)
         .expect("model");
-    let out = crate::evaluate(&model, None);
-    assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
+    crate::evaluate(&model, None)
+}
+
+#[test]
+fn rust_written_doors_only_hold_the_unproven_member_and_shared_evidence() {
+    use crate::AccessVerdict::{Covered, Undecided};
+    for (entry, resolved, expected) in [
+        ("EVD-entry", true, Covered),
+        ("EVD-field", true, Undecided),
+        ("EVD-entry", false, Undecided),
+    ] {
+        let out = written_access(entry, resolved);
+        assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
+        let decisions = out
+            .iter()
+            .find(|o| o.rule() == "REQ")
+            .unwrap()
+            .access_decisions();
+        assert_eq!(decisions.len(), 2, "{decisions:?}");
+        assert!(decisions
+            .iter()
+            .any(|d| d.evidence == ["EVD-field"] && d.verdict == Undecided));
+        assert!(
+            decisions
+                .iter()
+                .any(|d| d.evidence == [entry] && d.verdict == expected),
+            "{decisions:?}"
+        );
+        assert_eq!(
+            decisions.iter().filter(|d| d.verdict == Covered).count(),
+            usize::from(expected == Covered)
+        );
+    }
 }
