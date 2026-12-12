@@ -442,3 +442,59 @@ fn unobserved_settings_block_the_resolver_with_their_reason() {
         run(block);
     }
 }
+
+#[test]
+fn package_patterns_resolve_one_plain_capture_and_keep_exclusions() {
+    let tree = Tree::new(&[
+        ("src/main.ts", ""),
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext"}}"#,
+        ),
+        (
+            "node_modules/pkg/package.json",
+            r#"{"exports":{
+            "./languages/*":{"import":"./es/*.js","require":"./lib/*.js"},
+            "./repeat/*":"./*/*.js",
+            "./escape/*":"./../*.js",
+            "./languages/hidden":null,
+            "./languages/exact":"./special.js",
+            "./languages/nested/*":"./private/*.js"
+        }}"#,
+        ),
+        ("node_modules/pkg/es/dart.js", ""),
+        ("node_modules/pkg/lib/dart.js", ""),
+        ("node_modules/pkg/es/exact.js", ""),
+        ("node_modules/pkg/special.js", ""),
+        ("node_modules/pkg/es/NODE_MODULES.js", ""),
+        ("node_modules/pkg/es/es.js", ""),
+        ("node_modules/pkg/es/hidden.js", ""),
+        ("node_modules/pkg/es/nested/file.js", ""),
+    ]);
+    let mut snapshot = Snapshot::new(&tree.path());
+    let loaded = load_config(&mut snapshot, "tsconfig.json", &["src".to_owned()]);
+    let mut resolver = Resolver::new(loaded.options, loaded.partial);
+    let mut lookup =
+        |path, mode| resolver.resolve(&mut snapshot, path, "src/main.ts", Some(mode), false);
+    for (path, mode, file) in [
+        ("pkg/languages/dart", ModuleFormat::Esm, "es/dart.js"),
+        ("pkg/languages/dart", ModuleFormat::Cjs, "lib/dart.js"),
+        ("pkg/languages/exact", ModuleFormat::Esm, "special.js"),
+    ] {
+        assert_eq!(
+            render(lookup(path, mode)),
+            format!("found;node_modules/pkg/{file};1;0;0")
+        );
+    }
+    for path in [
+        "pkg/repeat/es",
+        "pkg/escape/es",
+        "pkg/languages/NODE_MODULES",
+        "pkg/languages/hidden",
+        "pkg/languages/missing",
+        "pkg/languages/nested/file",
+    ] {
+        let result = lookup(path, ModuleFormat::Esm);
+        assert!(matches!(result, Lookup::Unknown(_)), "{path}");
+    }
+}

@@ -151,11 +151,12 @@ impl Resolver {
         } else {
             format!("./{rest}")
         };
-        let chosen = match manifest::selected(exports, name, rest, &key) {
+        let entry = match manifest::selected(exports, name, rest, &key) {
             Err(reason) => return Lookup::Unknown(reason),
             Ok(None) => return Lookup::Missing,
             Ok(Some(chosen)) => chosen,
         };
+        let chosen = entry.value;
         let shown = &key[1..];
         if !(chosen.is_object() || chosen.is_string()) {
             return Lookup::Unknown(Unknown::new(format!(
@@ -169,7 +170,10 @@ impl Resolver {
                     "Package exports conditions are not observed: {name}{shown}"
                 )))
             }
-            Condition::Target(target) => target,
+            Condition::Target(target) => match entry.target(target) {
+                Ok(target) => target,
+                Err(reason) => return Lookup::Unknown(reason),
+            },
         };
         if !target.starts_with("./") {
             return Lookup::Unknown(Unknown::new(format!(

@@ -136,35 +136,94 @@ pub(crate) fn condition(value: &Value, esm: bool, node_runtime: bool) -> Conditi
     Condition::Nothing
 }
 
-/// The `exports` entry for `key`, or why none can be chosen: `Ok(None)` names no entry.
+/// A literal entry has no capture. Only a single matching directory pattern
+/// can supply a capture, and only after the exact key (including null) is checked.
+pub(crate) struct Export<'a> {
+    pub value: &'a Value,
+    capture: Option<&'a str>,
+}
+
+impl Export<'_> {
+    pub(crate) fn target(&self, target: String) -> Result<String, Unknown> {
+        let Some(capture) = self.capture else {
+            return Ok(target);
+        };
+        let Some((prefix, suffix)) = target.split_once('*') else {
+            return Err(Unknown::new(
+                "Package export pattern needs a single substitution",
+            ));
+        };
+        if suffix.contains('*') {
+            return Err(Unknown::new(
+                "Repeated package export substitution is not observed",
+            ));
+        }
+        Ok(format!("{prefix}{capture}{suffix}"))
+    }
+}
+
+fn pattern<'a>(map: &'a Json, key: &'a str) -> Option<Export<'a>> {
+    if !plain_target(key) || key.contains('*') {
+        return None;
+    }
+    let mut found = None;
+    for (path, value) in map.iter().filter(|(path, _)| path.contains('*')) {
+        let prefix = path.strip_suffix('*')?;
+        if !prefix.ends_with('/') || prefix.contains('*') {
+            return None;
+        }
+        let Some(capture) = key.strip_prefix(prefix) else {
+            continue;
+        };
+        if found.is_some() || capture.contains('/') {
+            return None;
+        }
+        found = Some(Export {
+            value,
+            capture: Some(capture),
+        });
+    }
+    found
+}
+
+/// The `exports` entry for `key`, or why none can be chosen.
 pub(crate) fn selected<'a>(
     exports: &'a Value,
     name: &str,
     rest: &str,
-    key: &str,
-) -> Result<Option<&'a Value>, Unknown> {
+    key: &'a str,
+) -> Result<Option<Export<'a>>, Unknown> {
+    let literal = |value| Export {
+        value,
+        capture: None,
+    };
     match exports {
-        Value::String(_) => Ok(rest.is_empty().then_some(exports)),
+        Value::String(_) => Ok(rest.is_empty().then(|| literal(exports))),
         Value::Object(map) => {
-            let subpaths: Vec<bool> = map.keys().map(|item| item.starts_with('.')).collect();
-            if subpaths.iter().any(|dotted| *dotted) && !subpaths.iter().all(|dotted| *dotted) {
+            let dotted = map.keys().filter(|key| key.starts_with('.')).count();
+            if dotted == 0 {
+                return Ok(rest.is_empty().then(|| literal(exports)));
+            }
+            if dotted != map.len() {
                 return Err(Unknown::new(format!(
                     "Package exports map shape is not observed: {name}"
                 )));
             }
-            if !map.is_empty() && subpaths.iter().all(|dotted| *dotted) {
-                // JSON `null` is `None` in Python: it names no entry.
-                let found = map.get(key).filter(|value| !value.is_null());
-                if found.is_none() && !rest.is_empty() && map.keys().any(|item| item.contains('*'))
-                {
-                    return Err(Unknown::new(format!(
-                        "Package exports patterns are not observed: {name}/{rest}"
-                    )));
-                }
-                Ok(found)
-            } else {
-                Ok(rest.is_empty().then_some(exports))
+            let found = map.get(key);
+            if let Some(value) = found.filter(|value| !value.is_null()) {
+                return Ok(Some(literal(value)));
             }
+            if rest.is_empty() || !map.keys().any(|item| item.contains('*')) {
+                return Ok(None);
+            }
+            if found.is_none() {
+                if let Some(entry) = pattern(map, key) {
+                    return Ok(Some(entry));
+                }
+            }
+            Err(Unknown::new(format!(
+                "Package exports patterns are not observed: {name}/{rest}"
+            )))
         }
         _ => Err(Unknown::new(format!(
             "Package exports shape is not observed: {name}"
@@ -180,7 +239,8 @@ pub(crate) fn plain_target(target: &str) -> bool {
     rest.split('/').all(|segment| {
         !segment.is_empty()
             && !segment.contains(['%', '?', '#', '\\'])
-            && !matches!(segment, "." | ".." | "node_modules")
+            && !matches!(segment, "." | "..")
+            && !segment.eq_ignore_ascii_case("node_modules")
     })
 }
 
