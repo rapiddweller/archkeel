@@ -218,7 +218,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "rust reads the scanned snapshot only through the snapshot reader: basename, dirname, is_outside, join, normpath, within.",
+      "rationale": "Rust reads paths through the snapshot reader. The architect approved input_digest to bind compiler receipts and call evidence to a successful read of the same file.",
       "through": [
         "public.basename",
         "public.dirname",
@@ -227,12 +227,13 @@
         "public.normpath",
         "public.within"
       ],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "uses": [
         {
           "type": "Snapshot",
           "members": [
             "entries",
+            "input_digest",
             "is_dir",
             "is_file",
             "new",

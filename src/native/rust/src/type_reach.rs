@@ -227,9 +227,12 @@ pub(crate) fn announced(
     Some(receipts?.map_err(Clone::clone).and_then(|receipts| {
         let mut scanned = BTreeMap::new();
         for file in files.iter().filter(|file| file.ends_with(".rs")) {
-            if let Some(bytes) = source.read(file) {
-                scanned.insert(file.clone(), archkeel_facts::identity::sha256_hex(&bytes));
-            }
+            // A failed read can leave an earlier digest in the snapshot.
+            let digest = source
+                .read(file)
+                .and_then(|_| source.input_digest(file))
+                .ok_or_else(|| mismatch(Field::SourceFile(file.clone())).refusal())?;
+            scanned.insert(file.clone(), digest.to_owned());
         }
         read_receipts(receipts, analysis, &scanned, excludes_tests)
     }))
