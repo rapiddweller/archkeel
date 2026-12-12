@@ -19,20 +19,12 @@ use crate::uml_assessment::{Assessed, UmlDiff};
 
 /// The assessments of the details that the target entity states.
 pub(crate) fn details(wanted: &Entity, actual: &SymbolEntity) -> Vec<Assessed> {
-    let fail = |cause: &'static str, fact: String| {
-        Assessed::Fail(UmlDiff {
-            subject: wanted.id().as_text().to_owned(),
-            fact,
-            cause,
-            evidence: actual.evidence.clone(),
-        })
-    };
     let mut result = Vec::new();
     if let Some(expected) = wanted.signature() {
         result.push(match signature(expected, actual.signature.as_ref()) {
             Ok(true) => Assessed::Pass,
             Ok(false) => Assessed::Unknown("signature is not recorded".to_owned()),
-            Err(cause) => fail(cause, actual.name.clone()),
+            Err(cause) => difference(wanted, actual, cause, actual.name.clone()),
         });
     }
     let declared = wanted.visibility();
@@ -54,7 +46,12 @@ pub(crate) fn details(wanted: &Entity, actual: &SymbolEntity) -> Vec<Assessed> {
         } else if equal {
             Assessed::Pass
         } else {
-            fail("visibility or its basis differs", actual.name.clone())
+            difference(
+                wanted,
+                actual,
+                "visibility or its basis differs",
+                actual.name.clone(),
+            )
         });
     }
     // A drawn operation with no modifier is read as a plain one: a static or class method of the
@@ -83,13 +80,15 @@ pub(crate) fn details(wanted: &Entity, actual: &SymbolEntity) -> Vec<Assessed> {
         });
     }
     if let Some(expected) = wanted.annotation() {
-        result.push(annotation(expected, actual, fail));
+        result.push(annotation(expected, wanted, actual));
     }
     if let Some(expected) = wanted.initializer() {
         result.push(match actual.initializer.as_ref() {
             None => Assessed::Unknown("initializer is not recorded".to_owned()),
             Some(recorded) if recorded == expected => Assessed::Pass,
-            Some(recorded) => fail(
+            Some(recorded) => difference(
+                wanted,
+                actual,
                 "initializer syntax differs",
                 format!("{} initializer {recorded}", actual.name),
             ),
@@ -98,17 +97,29 @@ pub(crate) fn details(wanted: &Entity, actual: &SymbolEntity) -> Vec<Assessed> {
     result
 }
 
-/// Compare the written annotation first. Without one, use linked evidence of the type.
-fn annotation(
-    expected: &str,
+fn difference(
+    wanted: &Entity,
     actual: &SymbolEntity,
-    fail: impl Fn(&'static str, String) -> Assessed,
+    cause: &'static str,
+    fact: String,
 ) -> Assessed {
+    Assessed::Fail(UmlDiff {
+        subject: wanted.id().as_text().to_owned(),
+        fact,
+        cause,
+        evidence: actual.evidence.clone(),
+    })
+}
+
+/// Compare the written annotation first. Without one, use linked evidence of the type.
+fn annotation(expected: &str, wanted: &Entity, actual: &SymbolEntity) -> Assessed {
     if let Some(recorded) = actual.annotation.as_ref() {
         return if recorded == expected {
             Assessed::Pass
         } else {
-            fail(
+            difference(
+                wanted,
+                actual,
                 "annotation differs",
                 format!("{} annotation {recorded}", actual.name),
             )
@@ -124,7 +135,9 @@ fn annotation(
         .and_then(|(inferred, names)| names.get(expected).map(|target| (inferred, target)))
     {
         Some((inferred, target)) if inferred == target => Assessed::Pass,
-        Some((inferred, _)) => fail(
+        Some((inferred, _)) => difference(
+            wanted,
+            actual,
             "inferred type differs",
             format!("{} inferred type {inferred}", actual.name),
         ),

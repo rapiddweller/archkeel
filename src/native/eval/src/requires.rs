@@ -4,13 +4,11 @@
 
 //! The requires judgment of each crossing and its published type route (AD-2080).
 
-use std::collections::HashMap;
-
 use archkeel_contract::{CompleteRequires, Component, Contract, Rule, RuleKind};
 use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{
-    in_scope, owner_of, ComponentId, Graph, Import, InterfaceGap, Model, OwnedImport, PairGap,
+    in_scope, owner_of, Graph, Import, InterfaceGap, Model, OwnedImport, PairGap,
 };
 
 use crate::crossing::{
@@ -131,12 +129,6 @@ fn profile_crossings<'m>(
         || observed
             .profile_limits()
             .is_some_and(|limits| limits.dependency_symbols == LimitSupport::Supported);
-    let mut owners: HashMap<&str, Option<ComponentId>> = HashMap::new();
-    let mut owner = |module: &'m str| {
-        *owners
-            .entry(module)
-            .or_insert_with(|| owner_of(model, module))
-    };
     let mut found = Vec::new();
     for OwnedImport {
         import,
@@ -160,10 +152,7 @@ fn profile_crossings<'m>(
             port_matches(port, module, symbol, named)
         });
         if grant != Some(true) && named && import.route_complete() {
-            grant = any_covered([
-                grant,
-                reexport_hop_granted(import, source, target, model, &mut owner),
-            ]);
+            grant = any_covered([grant, reexport_hop_granted(import, source, target, model)]);
         }
         let publication = import_publication(model, target, import, false);
         let public = publication.ok();
@@ -179,16 +168,8 @@ fn profile_crossings<'m>(
             grant = None;
         }
         let mut permission = both(grant, public);
-        let assess = |publisher, module, symbol| {
-            let publisher = model.component_by_id(publisher)?;
-            let grant = grant_covers(model, source, publisher, operation, |port| {
-                port_matches(port, module, Some(symbol), symbols)
-            });
-            let public = covers_port(model, publisher, module, symbol).ok();
-            both(grant, public)
-        };
         if permission != Some(true) && import.selected_impl() {
-            if let Some(port) = operand_port(import, &mut owner, (source, target), model, assess) {
+            if let Some(port) = operand_port(import, source, target, model, symbols) {
                 permission = port;
             } else if permission == Some(false)
                 && may_publish(source, target, module, (model, &reexports))
@@ -208,19 +189,18 @@ fn profile_crossings<'m>(
     found
 }
 
-fn reexport_hop_granted<'a>(
-    import: &'a Import,
+fn reexport_hop_granted(
+    import: &Import,
     source: &Component,
     target: &Component,
     model: &Model,
-    owner: &mut impl FnMut(&'a str) -> Option<ComponentId>,
 ) -> Option<bool> {
     let routes = import
         .reexport_chain()
         .iter()
         .filter_map(|hop| hop.rsplit_once('.'))
         .filter(|(module, _)| {
-            owner(module).and_then(|id| model.component_by_id(id)) == Some(target)
+            owner_of(model, module).and_then(|id| model.component_by_id(id)) == Some(target)
         });
     any_covered(routes.map(|(module, name)| {
         grant_covers(model, source, target, import.binding_operation(), |port| {
@@ -250,26 +230,34 @@ fn both(grant: Option<bool>, public: Option<bool>) -> Option<bool> {
 
 /// The first crossing is the actual port. The last hop must belong to the owner of the impl.
 /// A located port can still lack the symbol evidence for a grant.
-fn operand_port<'a>(
-    import: &'a Import,
-    owner: &mut impl FnMut(&'a str) -> Option<ComponentId>,
-    (source, implementation): (&Component, &Component),
+fn operand_port(
+    import: &Import,
+    source: &Component,
+    implementation: &Component,
     model: &Model,
-    grant: impl FnOnce(ComponentId, &'a str, &'a str) -> Option<bool>,
+    symbols: bool,
 ) -> Option<Option<bool>> {
     if !import.route_complete() {
         return None;
     }
     let chain = import.reexport_chain();
     let (definition, _) = chain.last()?.rsplit_once('.')?;
-    if model.component_by_id(owner(definition)?)? != implementation {
+    if model.component_by_id(owner_of(model, definition)?)? != implementation {
         return Some(Some(false));
     }
     for hop in chain {
         let (module, symbol) = hop.rsplit_once('.')?;
-        let publisher = owner(module)?;
-        if model.component_by_id(publisher)? != source {
-            return Some(grant(publisher, module, symbol));
+        let publisher = model.component_by_id(owner_of(model, module)?)?;
+        if publisher != source {
+            let grant = grant_covers(
+                model,
+                source,
+                publisher,
+                import.binding_operation(),
+                |port| port_matches(port, module, Some(symbol), symbols),
+            );
+            let public = covers_port(model, publisher, module, symbol).ok();
+            return Some(both(grant, public));
         }
     }
     None

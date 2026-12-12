@@ -6,6 +6,8 @@
 // when its effect leaves the code of the source unknown: else the import keeps the whole scope
 // unknown, because a re-export through it can be a route that no effect covers.
 
+use std::iter::empty;
+
 use archkeel_facts::data::{GapData, GapEffect, ImportData};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
@@ -37,6 +39,21 @@ fn collection_gap(module: &str, evidence: Vec<EvidenceId>) -> Record<GapFact> {
 }
 
 #[test]
+fn only_the_declared_gap_stops_covering_an_unresolved_import() {
+    let (mut reply, _, module, evidence) = unresolved().expect("the golden reply");
+    let site = gap(&module, evidence, None);
+    let id = site.id.clone();
+    reply.facts.coverage.gaps = vec![site];
+    let marks = reply.facts.profile.target_marks();
+    let other = split(&reply.facts, marks, ["UNKNOWN-other"].into_iter());
+    assert_eq!(other.covered[id.as_str()].len(), 1);
+    assert!(other.unknown.is_empty());
+    let applied = split(&reply.facts, marks, [id.as_str()].into_iter());
+    assert!(applied.covered.is_empty());
+    assert_eq!(applied.unknown.len(), 1);
+}
+
+#[test]
 fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_names_a_cited_import() {
     let (mut reply, _, module, evidence) = unresolved().expect("the golden reply");
     let mut cited = evidence.clone();
@@ -52,7 +69,7 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_names_a_cited_
     ] {
         reply.facts.coverage.gaps = vec![site.clone()];
         assert_eq!(
-            split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            split(&reply.facts, reply.facts.profile.target_marks(), empty())
                 .unknown
                 .len(),
             unknown,
@@ -105,7 +122,7 @@ fn a_gap_with_an_effect_names_an_unresolved_import_only_when_the_effect_covers_i
     ] {
         reply.facts.coverage.gaps = vec![site.clone()];
         assert_eq!(
-            split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+            split(&reply.facts, reply.facts.profile.target_marks(), empty())
                 .unknown
                 .len(),
             unknown,

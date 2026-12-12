@@ -5,6 +5,7 @@
 //! Import decoding and its rule evidence in slice S2.
 
 use std::io::{Read, Write};
+use std::iter::empty;
 
 use archkeel_facts::envelope::{Reply, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, PackageName};
@@ -89,7 +90,7 @@ fn an_unresolved_import_leaves_the_imports_and_counts_unless_a_gap_names_its_sit
         return fail("the golden reply");
     };
     let total = import_records(&mut reply).map_or(0, |records| records.len());
-    let found = split(&reply.facts, reply.facts.profile.target_marks(), |_| false);
+    let found = split(&reply.facts, reply.facts.profile.target_marks(), empty());
     let (imports, unknown) = (found.imports, found.unknown);
     assert_eq!(unknown.len(), 1);
     assert_eq!(unknown[0].id, id);
@@ -101,7 +102,7 @@ fn an_unresolved_import_leaves_the_imports_and_counts_unless_a_gap_names_its_sit
     record.evidence_ids = evidence;
     reply.facts.coverage.gaps.push(record.clone());
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+        split(&reply.facts, reply.facts.profile.target_marks(), empty())
             .unknown
             .len(),
         0
@@ -110,7 +111,7 @@ fn an_unresolved_import_leaves_the_imports_and_counts_unless_a_gap_names_its_sit
     record.evidence_ids = vec![EvidenceId::new("EVD-other")];
     reply.facts.coverage.gaps = vec![record];
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+        split(&reply.facts, reply.facts.profile.target_marks(), empty())
             .unknown
             .len(),
         1
@@ -136,7 +137,7 @@ fn a_macro_body_is_no_import_and_no_unknown() {
             data.target_module.as_str().to_owned(),
         )
     });
-    let found = split(&reply.facts, reply.facts.profile.target_marks(), |_| false);
+    let found = split(&reply.facts, reply.facts.profile.target_marks(), empty());
     assert_eq!((found.imports.len() + 1, found.unknown.len()), (total, 0));
     // The macro body stays as a row of its own, for the fan counts of the modules.
     let bodies: Vec<(String, String)> = found
@@ -181,7 +182,7 @@ fn the_import_keeps_the_typed_target_and_the_type_check_flag() {
             name: "fs".to_owned(),
         };
     }
-    let imports = split(&reply.facts, reply.facts.profile.target_marks(), |_| false).imports;
+    let imports = split(&reply.facts, reply.facts.profile.target_marks(), empty()).imports;
     let resolved = |id: &str| {
         imports
             .iter()
@@ -216,7 +217,7 @@ fn an_unresolved_macro_body_counts_as_an_unknown_import() {
         record.data = ImportFact::MacroBody(record.data.data().clone());
     }
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+        split(&reply.facts, reply.facts.profile.target_marks(), empty())
             .unknown
             .len(),
         1
@@ -235,7 +236,7 @@ fn the_evidence_of_an_import_is_sorted_and_the_gap_site_keeps_the_reply_order() 
     for record in records.iter_mut() {
         record.evidence_ids = unsorted.clone();
     }
-    let imports = split(&reply.facts, reply.facts.profile.target_marks(), |_| false).imports;
+    let imports = split(&reply.facts, reply.facts.profile.target_marks(), empty()).imports;
     assert!(imports.iter().all(|i| i.evidence() == ["EVD-a", "EVD-b"]));
     // A gap with the sorted evidence names another site than the import with the reply order.
     // A collection gap states no effect, so it names an import only by the same site.
@@ -246,7 +247,7 @@ fn the_evidence_of_an_import_is_sorted_and_the_gap_site_keeps_the_reply_order() 
     record.evidence_ids = vec![EvidenceId::new("EVD-a"), EvidenceId::new("EVD-b")];
     reply.facts.coverage.gaps = vec![record.clone()];
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+        split(&reply.facts, reply.facts.profile.target_marks(), empty())
             .unknown
             .len(),
         1,
@@ -255,7 +256,7 @@ fn the_evidence_of_an_import_is_sorted_and_the_gap_site_keeps_the_reply_order() 
     record.evidence_ids = unsorted;
     reply.facts.coverage.gaps = vec![record];
     assert_eq!(
-        split(&reply.facts, reply.facts.profile.target_marks(), |_| false)
+        split(&reply.facts, reply.facts.profile.target_marks(), empty())
             .unknown
             .len(),
         0

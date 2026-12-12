@@ -374,10 +374,14 @@ fn record_unresolved(
 
 /// Split the imports of a reply. An unresolved import leaves first, then a macro body, as
 /// `split_imports` checks them.
-pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -> bool) -> Split {
+pub(crate) fn split<'a>(
+    facts: &Facts,
+    marks: TargetMarks,
+    declared: impl Iterator<Item = &'a str> + Clone,
+) -> Split {
     let targets = resolution::targets(facts);
     let mut sites = resolution_sites(facts);
-    sites.retain(|site| !declared(site.id));
+    sites.retain(|site| !declared.clone().any(|id| id == site.id));
     let named = resolution::named(&sites);
     // A profile without marks reads every resolved target by its module (AD-450).
     let typed = marks == TargetMarks::Typed;

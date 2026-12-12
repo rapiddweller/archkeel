@@ -207,9 +207,8 @@ fn import_inputs(
             .unwrap_or_default();
         (split, Some(ranges))
     } else {
-        let mut split = imports::split(facts, analysis.target_marks, |gap| {
-            trojan_horses.of_gap(gap).is_some()
-        });
+        let declared = trojan_horses.applied().iter().map(|item| item.gap.as_str());
+        let mut split = imports::split(facts, analysis.target_marks, declared);
         split.imports.extend(trojan_horses.take_imports());
         (split, None)
     };
