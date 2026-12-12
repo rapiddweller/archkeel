@@ -58,6 +58,8 @@ struct Reads {
     annotation: bool,
     indirect: bool,
     discarded: Option<TextRange>,
+    imported: HashSet<String>,
+    callees: HashSet<String>,
     constructions: HashSet<String>,
     other_uses: HashSet<String>,
     plain_classes: HashSet<String>,
@@ -101,7 +103,35 @@ impl Reads {
                 reads.plain_classes.insert(name.to_owned());
             }
         }
+        // An arbitrary call can expose the caller frame. Only constructors in the
+        // closed set may run while proving an outside reference harmless.
+        reads.indirect |= reads
+            .callees
+            .iter()
+            .any(|name| !reads.local_classes.contains(name) && !reads.constructions.contains(name));
         reads
+    }
+
+    fn constructor_source<'a>(
+        &self,
+        caller: &str,
+        imports: &HashMap<(&str, &str), Vec<Origin<'a>>>,
+    ) -> Option<&'a str> {
+        if self.imported != self.constructions {
+            return None;
+        }
+        let mut owner = None;
+        for class in &self.constructions {
+            let [(target, Some(symbol))] = imports.get(&(caller, class.as_str()))?.as_slice()
+            else {
+                return None;
+            };
+            if *symbol != class || owner.is_some_and(|previous| previous != *target) {
+                return None;
+            }
+            owner = Some(*target);
+        }
+        owner
     }
 
     fn may_name_foreign_class(&self, name: &str) -> bool {
@@ -112,6 +142,7 @@ impl Reads {
     fn callee(&mut self, name: &str, construction: bool) {
         let reflects = ["getattr", "vars", "setattr", "delattr", "type"];
         self.dynamic |= reflects.contains(&name);
+        self.callees.insert(name.to_owned());
         if construction {
             self.constructions.insert(name.to_owned());
         } else {
@@ -141,11 +172,19 @@ impl<'a> Visitor<'a> for Reads {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         self.discarded = stmt.as_expr_stmt().map(|node| node.value.range());
         match stmt {
-            Stmt::ClassDef(node) => self.classes.push(node.name.to_string()),
+            Stmt::ClassDef(node) => {
+                self.indirect |= !node.decorator_list.is_empty() || node.arguments.is_some();
+                self.classes.push(node.name.to_string());
+            }
+            Stmt::FunctionDef(node) => self.indirect |= !node.decorator_list.is_empty(),
+            // Only admit statements with no implicit dispatch. A context
+            // manager or a pattern can inspect a frame without a written call.
+            Stmt::Pass(_) | Stmt::Return(_) | Stmt::Expr(_) => {}
             Stmt::ImportFrom(node) => {
                 for alias in &node.names {
                     self.other_uses
                         .extend(alias.asname.as_ref().map(|_| alias.name.to_string()));
+                    self.imported.insert(alias.name.to_string());
                     self.qualified.insert(alias.name.to_string());
                     self.name(alias.asname.as_ref().map_or("", |name| name.as_str()), true);
                 }
@@ -159,7 +198,12 @@ impl<'a> Visitor<'a> for Reads {
                 let text = |item: &Expr| item.as_string_literal_expr().map(|s| s.value.to_string());
                 self.listed.extend(items.iter().filter_map(text));
             }
-            _ => {}
+            Stmt::Assign(node)
+                if matches!(
+                    node.targets.as_slice(),
+                    [Expr::Name(_) | Expr::Attribute(_)]
+                ) => {}
+            _ => self.indirect = true,
         }
         visitor::walk_stmt(self, stmt);
     }
@@ -176,6 +220,7 @@ impl<'a> Visitor<'a> for Reads {
                         self.discarded == Some(expr.range()) && arguments.is_empty(),
                     );
                 } else {
+                    self.indirect = true;
                     self.visit_expr(func);
                 }
                 arguments
@@ -187,10 +232,6 @@ impl<'a> Visitor<'a> for Reads {
                     .iter()
                     .for_each(|keyword| self.visit_expr(&keyword.value));
             }
-            Expr::Subscript(_) => {
-                self.indirect = true;
-                visitor::walk_expr(self, expr);
-            }
             Expr::Attribute(node) => {
                 // A namespace or a method can be reached without spelling the class name.
                 self.indirect |= node.ctx.is_load();
@@ -200,7 +241,10 @@ impl<'a> Visitor<'a> for Reads {
                 self.visit_expr(&node.value);
             }
             Expr::Name(name) => self.name(name.id.as_str(), false),
-            _ => visitor::walk_expr(self, expr),
+            _ => {
+                self.indirect |= !expr.is_literal_expr();
+                visitor::walk_expr(self, expr);
+            }
         }
     }
 }
@@ -300,6 +344,12 @@ pub(super) fn unproven<'m>(
                 .extend(symbol.iter().copied());
         }
     }
+    // Resolve each caller's constructor set once. A name from any other module
+    // could run arbitrary code with access to this caller's globals.
+    let construction_owner: HashMap<_, _> = reads
+        .iter()
+        .filter_map(|(module, uses)| Some((*module, uses.constructor_source(module, imports)?)))
+        .collect();
     for (name, own) in &reads {
         let dynamic = own.dynamic
             || (importers.get(name).into_iter().flatten())
@@ -309,11 +359,13 @@ pub(super) fn unproven<'m>(
             found.modules.entry((*name).to_owned()).or_insert(cause);
         }
         // An exported function can expose its globals, even through a third module.
-        let classes_only = symbols.get(name).is_some_and(|names| {
-            names
-                .iter()
-                .all(|symbol| own.local_classes.contains(*symbol))
-        });
+        let classes_only = own.imported.is_empty()
+            && own.callees.is_subset(&own.local_classes)
+            && symbols.get(name).is_some_and(|names| {
+                names
+                    .iter()
+                    .all(|symbol| own.local_classes.contains(*symbol))
+            });
         for class in &own.classes {
             let construction = |m: &str, r: &Reads| {
                 complete
@@ -326,8 +378,7 @@ pub(super) fn unproven<'m>(
                     && !importers.contains_key(m)
                     && !stars.contains(m)
                     && r.constructions.contains(class)
-                    && imports.get(&(m, class.as_str())).map(Vec::as_slice)
-                        == Some([(*name, Some(class.as_str()))].as_slice())
+                    && construction_owner.get(m) == Some(name)
             };
             let named_elsewhere = references
                 .get(class.as_str())

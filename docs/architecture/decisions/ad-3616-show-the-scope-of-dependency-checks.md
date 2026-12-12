@@ -20,3 +20,6 @@ This does not restrict calls between functions of one component or prove purity.
 Do not ban a whole dependency to simulate an effect restriction.
 
 The three cases run in test_explorer_review_contract_integrity.py (#2616).
+
+Within a component, an access without Eval evidence stays undecided in the review.
+The component boundary alone supplies no grant or proof of a responsibility.

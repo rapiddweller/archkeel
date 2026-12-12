@@ -15,6 +15,15 @@ fn details(source: &str) -> Vec<String> {
 }
 
 #[test]
+fn matching_a_namespace_attribute_exposes_the_binding() {
+    for name in ["__globals__", "f_globals", "f_locals", "__dict__"] {
+        let source = format!("match obj:\n    case object({name}=ns): ns['files']('app')\n");
+        assert_eq!(details(&source), vec![name]);
+    }
+    assert!(details("match obj:\n    case object(value=ns): pass\n").is_empty());
+}
+
+#[test]
 fn file_config_import_is_a_door_but_its_use_is_a_window() {
     for (import, callee) in [
         ("from logging.config import fileConfig\n", "fileConfig"),
@@ -384,10 +393,12 @@ fn an_unrelated_member_is_not_a_reexport_but_a_written_import_can_expose_the_loo
 fn a_python_write_and_a_metadata_call_do_not_claim_a_loader() {
     use crate::survey::targets::tests::{reasons, surveyed};
     let found = surveyed(&[("src/app/__init__.py", ""),
-        ("src/app/client.py", "from importlib.metadata import version\nx = version('app')\nobject.__setattr__(x, 'name', value)\nimport importlib\nimportlib.import_module(name)\n")]);
+        ("src/app/client.py", "from importlib.metadata import version, PackageNotFoundError\nimport inspect\ninspect.getattr_static(cls, '__init__')\nx = version('app')\nobject.__setattr__(x, 'name', value)\nimport importlib\nimportlib.import_module(name)\n")]);
     let facts = reasons(&found);
     for expected in [
         "python_runtime: importlib.metadata.version",
+        "python_runtime: importlib.metadata.PackageNotFoundError",
+        "python_runtime: getattr_static",
         "python_runtime: __setattr__",
         "dynamic_import: import_module",
     ] {

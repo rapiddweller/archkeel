@@ -1,10 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-from orders.pricing.base import Line
+from orders.pricing.base import Line, Region
 
-_STANDARD = {"de": 0.19, "fr": 0.20, "se": 0.25}
-_REDUCED = {"de": 0.07, "fr": 0.055, "se": 0.06}
+_STANDARD = {Region.GERMANY: 0.19, Region.FRANCE: 0.20, Region.SWEDEN: 0.25}
+_REDUCED = {Region.GERMANY: 0.07, Region.FRANCE: 0.055, Region.SWEDEN: 0.06}
 _REDUCED_SKUS = frozenset({"book"})
 
 

@@ -27,7 +27,7 @@ use ruff_python_ast::name::Name;
 
 use super::trojan_horse::Site;
 use crate::survey::binders::Binders;
-use crate::survey::hazards_names::{module_hazard, DYNAMIC, RUNTIME};
+use crate::survey::hazards_names::{attribute_trojan_horse, module_hazard, DYNAMIC, RUNTIME};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 use ruff_text_size::{Ranged, TextRange};
@@ -124,6 +124,7 @@ const WRITING: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
 
 /// The builtins that read, write or list attributes by a name (`vars` lists them).
 const BUILTIN_ACCESS: [&str; 4] = ["getattr", "setattr", "delattr", "vars"];
+const STATIC_READ: &str = "getattr_static";
 /// The functions of the standard library that read attributes by a name that the scan does not
 /// follow, or hand out every attribute of a value, a code object among them.
 const LIBRARY_ACCESS: [&str; 7] = [
@@ -131,7 +132,7 @@ const LIBRARY_ACCESS: [&str; 7] = [
     "methodcaller",
     "getmembers",
     "getmembers_static",
-    "getattr_static",
+    STATIC_READ,
     "get_referents",
     "get_referrers",
 ];
@@ -192,7 +193,7 @@ impl Trojans<'_> {
     fn record(&mut self, kind: &str, range: TextRange) {
         let statement = self.statement.unwrap_or(range);
         self.found.push(Site::plain(
-            if WRITING.contains(&kind) {
+            if WRITING.contains(&kind) || kind == STATIC_READ {
                 RUNTIME
             } else {
                 DYNAMIC
@@ -298,6 +299,21 @@ impl<'a> Trojans<'_> {
 }
 
 impl<'a> Visitor<'a> for Trojans<'_> {
+    fn visit_pattern(&mut self, pattern: &'a ruff_python_ast::Pattern) {
+        if let ruff_python_ast::Pattern::MatchClass(node) = pattern {
+            let namespace = |name| attribute_trojan_horse(&[name], 0) || name == "__dict__";
+            for keyword in node
+                .arguments
+                .keywords
+                .iter()
+                .filter(|k| namespace(k.attr.as_str()))
+            {
+                self.record(keyword.attr.as_str(), keyword.attr.range());
+            }
+        }
+        visitor::walk_pattern(self, pattern);
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         let enclosing = self.statement.replace(stmt.range());
         let entered = self.item.enter(stmt);

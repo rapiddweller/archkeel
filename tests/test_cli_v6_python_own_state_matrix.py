@@ -39,10 +39,10 @@ NAMED = "from app.box import Box\nvalue = Box\n"  # the class name stands outsid
 IMPORT = "import app.secret\n"
 
 
-def frame(binary: Path, root: Path, client: str, user: str) -> dict:
+def frame(binary: Path, root: Path, client: str, user: str, *, owner: str = OWN) -> dict:
     tree = {
         "src/app/__init__.py": "",
-        "src/app/box.py": OWN,
+        "src/app/box.py": owner,
         "src/app/secret.py": "VALUE = 1\n",
         "src/app/client.py": client,
         "src/app/user.py": user,
@@ -120,3 +120,36 @@ def test_proven_violation_without_the_window_is_the_same_fail(
     found = frame(release_core, tmp_path, IMPORT, KEPT)
     assert box_windows(found) == []
     assert verdicts(found)["NO-SECRET"] == "FAIL"
+
+
+PLAIN = "class Box:\n    def __init__(self):\n        self.v = 1\n"
+CONSTRUCT = "from app.box import Box\nBox()\n"
+
+
+def test_plain_construction_alone_keeps_the_write_local(release_core: Path, tmp_path: Path) -> None:
+    found = frame(release_core, tmp_path, CONSTRUCT, KEPT, owner=PLAIN)
+    assert box_windows(found) == []
+    assert found["status"] == "PASS"
+
+
+def test_class_pattern_can_recover_the_constructor_and_change_a_foreign_receiver(
+    release_core: Path, tmp_path: Path
+) -> None:
+    client = (
+        CONSTRUCT
+        + """
+from inspect import currentframe
+from operator import getitem
+from types import FrameType
+
+class Other: pass
+other = Other()
+match currentframe():
+    case FrameType(f_globals=namespace):
+        match getitem(namespace, "Box"):
+            case object(__init__=init): init(other)
+"""
+    )
+    found = frame(release_core, tmp_path, client, KEPT, owner=PLAIN)
+    assert box_windows(found) == [3], found["windows"]
+    assert verdicts(found)["WINDOWS-ACCEPTED"] == "FAIL"

@@ -12,6 +12,7 @@ from archkeel.explorer_review_budget import (
     build_finding_index,
     match_access_conformance,
     match_indexed_findings,
+    project_conformance_site,
 )
 
 
@@ -196,3 +197,16 @@ def test_empty_finding_fact_ids_do_not_claim_an_independently_covered_site() -> 
     assert not match_indexed_findings(site, build_finding_index([synthetic_fail]))
     legacy = {key: value for key, value in synthetic_fail.items() if key != "fact_ids"}
     assert match_indexed_findings(site, build_finding_index([legacy])) == [legacy]
+
+
+def test_local_access_without_eval_evidence_does_not_claim_coverage() -> None:
+    site = {
+        "source_component": "authoring",
+        "target_component": "authoring",
+        "fact_id": "SITE-1",
+        "evidence_ids": ["EVD-1"],
+    }
+    condition, row = project_conformance_site(site, None, {}, [])
+    assert condition == row["condition"] == "undecided"
+    assert row["fact_id"] == "SITE-1" and row["evidence_ids"] == ["EVD-1"]
+    assert "Eval" in row["reason"] and "grant_id" not in row

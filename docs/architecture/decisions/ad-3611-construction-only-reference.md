@@ -5,7 +5,7 @@
 An outside reference by itself does not prove that a method can run with a foreign receiver.
 Accept a direct import only when one written binding names the class and the scan has complete source.
 Each use of the binding must be a direct call with no arguments that discards its result.
-Unrelated declarations do not affect the proof. Calls inside functions use the same test.
+Simple local declarations are permitted. Additional imports or implicit dispatch keep the write open. Calls inside functions use the same test.
 The producer must have a unique plain class whose methods only set own fields to literals.
 Keep every other test from AD-2260. In particular, keep the write open for reflection, aliases, a missing source,
 unbound calls, an escaped instance, and bases that the scan cannot prove.
@@ -18,3 +18,7 @@ See the minimal pair and controls in `uses_scope_tests.rs`.
 A module object, a package that exposes it, or an imported function can give access to its namespace.
 Keep the write open for these routes. This can hold unrelated attribute and subscript reads.
 The tests also exercise a module alias, a reflective call and a function's globals in a third module.
+
+A class pattern can recover attributes from the current frame. Keep the write open for
+pattern matching, decorators, class arguments and calls outside the proven constructor set.
+Resolve the discarded constructors to one producer before accepting any of them.
