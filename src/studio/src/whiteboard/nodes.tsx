@@ -3,7 +3,7 @@ import { createContext, useContext, useId, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
-import { cardDetails, cardKind, classifierLabel, isOperation, itemName } from "./card-details.js";
+import { cardDetails, cardKind, classifierLabel, folderPath, isOperation, itemName } from "./card-details.js";
 import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";
 
@@ -73,16 +73,17 @@ function ClassMembers({ item, id }: { item: StudioItem; id: string }) {
   </span>;
 }
 
-function MapCard({ data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
+function MapCard({ parentId, data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
   return <ItemCard item={item} observed={observed} outside={outside} selected={selected}
-    vertical={vertical} internal={internal} label={label} />;
+    grouped={!!parentId} vertical={vertical} internal={internal} label={label} />;
 }
 
-export function ItemCard({ item, observed, outside, selected, vertical, internal, label, onClick }:
-  CardNode["data"] & { selected?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
+export function ItemCard({ item, observed, outside, selected, vertical, internal, label, grouped, onClick }:
+  CardNode["data"] & { selected?: boolean; grouped?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
   const onKeyDown = useItemKeys(item);
   const memberId = useId();
   const fileCard = onClick && !item.module;
+  const folder = !grouped && !onClick && item.kind === "module" ? folderPath(item) : undefined;
   const classCard = !!item.module && item.kind === "class" && !outside;
   const details = classCard ? [] : cardDetails(item, observed);
   const name = itemName(item);
@@ -96,9 +97,10 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
   return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     {!onClick && <CardHandles vertical={vertical} />}
     <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard ? memberId : undefined}
-      aria-pressed={selected} title={`Open ${name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
+      aria-pressed={selected} title={`Open ${item.path ?? name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className={fileCard ? "ak-wb-name ak-inventory-name" : "ak-wb-name"}>{label ?? name}</strong>
+      {folder && <span className="ak-file-location" title={folder}>{folder}</span>}
       {item.module && item.declaration_evidence?.[0] && <small className="ak-symbol-line">L{item.declaration_evidence[0].line}</small>}
       {(item.kind === "component" || item.kind === "part" || item.kind === "module") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
@@ -123,9 +125,9 @@ function GroupCard({ data: { item, observed, vertical, count, countLabel, layer,
     <CardHandles vertical={vertical} />
     <div className="ak-wb-group-head">
       <button className="ak-wb-group-name" type="button" aria-label={`${name}, ${item.kind}`}
-        aria-pressed={selected} title={`Open ${name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
+        aria-pressed={selected} title={`Open ${item.path ?? name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
         <span className="ak-wb-stereotype">{cardKind(item, observed)}</span>
-        <strong className="ak-wb-name">{name}</strong>
+        <strong className="ak-wb-name">{item.kind === "directory" ? item.path ?? name : name}</strong>
       </button>
       <div className="ak-wb-group-tools">
         <span>{countLabel} › {count.toLocaleString()}</span>

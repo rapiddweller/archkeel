@@ -44,8 +44,8 @@ function isFile(item: StudioItem) {
 }
 
 export function useMapContents(page: MapResponse | null, selection: StudioItem | null) {
-  const [choice, setChoice] = useState<{ page: MapResponse; files: boolean } | null>(null);
-  const files = selection && isFile(selection) ? true : choice?.page === page && choice.files;
+  const [choice, setChoice] = useState<{ parent: string; snapshot: string; files: boolean } | null>(null);
+  const files = selection && isFile(selection) ? true : !!choice && choice.parent === page?.parent && choice.snapshot === page.snapshot && choice.files;
   return useMemo(() => {
     if (!page) return { contents: null, levels: null };
     const modules = page.items.filter(isFile).length;
@@ -59,7 +59,7 @@ export function useMapContents(page: MapResponse | null, selection: StudioItem |
       edges: page.edges.filter(edge => !excluded.has(edge.source) && !(edge.target && excluded.has(edge.target)) &&
         !(files && edge.kind === "requires")),
     };
-    return { contents, levels: { files, modules, components, showFiles: (files: boolean) => setChoice({ page, files }) } };
+    return { contents, levels: { files, modules, components, showFiles: (files: boolean) => setChoice({ parent: page.parent, snapshot: page.snapshot, files }) } };
   }, [page, files]);
 }
 

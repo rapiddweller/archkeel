@@ -74,6 +74,7 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
             module_ids = sorted(item["id"] for item in scene["items"] if item["kind"] == "module")
             assert "module:app.main" in module_ids
             page.send("Page.navigate", url=result["url"])
+            page.show_module_cards()
             modules = """[...document.querySelectorAll('.ak-inventory li[data-id^="module:"]')]
                 .map(item => item.dataset.id).sort()"""
             page.wait(f"JSON.stringify({modules}) === JSON.stringify({json.dumps(module_ids)})")

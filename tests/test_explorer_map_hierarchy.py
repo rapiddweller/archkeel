@@ -344,6 +344,37 @@ def test_system_modules_keeps_both_languages_before_leaf_paging(tmp_path: Path) 
     assert [item["name"] for item in rust["items"]] == ["rust.module0", "rust.module1"]
 
 
+def test_directory_contents_keeps_files_and_links_across_the_old_range_limit(
+    tmp_path: Path,
+) -> None:
+    topology = {
+        "version": 1,
+        "components": [{"id": "lib", "name": "Library", "parent": None}],
+        "modules": [
+            {"name": f"lib.io.m{i}", "path": f"lib/io/m{i}.py", "component": "lib"}
+            for i in range(40)
+        ]
+        + [{"name": "lib.other", "path": "lib/other.py", "component": "lib"}],
+        "edges": [
+            {"id": "cross", "source": "lib.io.m0", "target": "lib.io.m39", "resolution": "resolved"}
+        ],
+    }
+    path = tmp_path / "cache" / "directory.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    root = query(path, tmp_path, "map", {"parent": "component:lib", "view": "contents"})
+    folder = next(item for item in root["items"] if item["path"] == "lib/io")
+    files = query(path, tmp_path, "map", {"parent": folder["id"], "view": "contents", "limit": 200})
+    assert {item["path"] for item in files["items"]} == {f"lib/io/m{i}.py" for i in range(40)}
+    assert [(edge["source"], edge["target"]) for edge in files["edges"] if edge["drawn"]] == [
+        ("module:lib.io.m0", "module:lib.io.m39")
+    ]
+
+
 def test_large_branch_uses_existing_directories_before_file_groups(tmp_path: Path) -> None:
     topology = {
         "version": 1,

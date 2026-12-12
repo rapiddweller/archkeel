@@ -218,7 +218,9 @@ export function useWorkspace({
   const files = levels?.files ?? false;
   const chosenFacet = choice && choice.parent === response?.parent && choice.files === files ? choice.facet : undefined;
   const automatic = contents?.items.some(item => item.kind === "component")
-    ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id : undefined;
+    ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id
+    : contents?.items.some(item => item.kind === "module" || item.kind === "directory")
+      ? relationships.find(entry => entry.count && (entry.id === "imports" || entry.id === "calls"))?.id : undefined;
   const activeFacet = chosenFacet === "structure" || (chosenFacet && relationships.some(entry => entry.id === chosenFacet))
     ? chosenFacet : automatic ?? "structure";
   const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", contents, activeFacet, selection, !!(edge || bundle));

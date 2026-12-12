@@ -78,6 +78,7 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
                 # Component -> module: the scope view of the component draws its modules.
                 page.evaluate((card % "component:core") + ".focus()")
                 page.press("Enter")
+                page.show_module_cards()
                 module = """document.querySelector('li[data-id="module:pkg.core.api"]')"""
                 page.wait(module + " !== null")
                 page.evaluate("document.querySelector('.ak-structure-details summary').click()")
@@ -150,7 +151,7 @@ def test_module_groups_symbols_and_opens_members_at_their_source(tmp_path: Path)
     }
     with studio(tmp_path, publish(tmp_path, data)) as (page, url):
         open_studio(page, url)
-        for selector in (".ak-wb-card-button", ".ak-inventory-open"):
+        for selector in (".ak-wb-card-button", "[data-kind=module] .ak-wb-card-button"):
             page.wait(f"!!document.querySelector('{selector}')")
             page.evaluate(f"document.querySelector('{selector}').click()")
         port = """document.querySelector('[data-id="definition:Port"] .ak-wb-card-button')"""
@@ -213,19 +214,18 @@ def test_mixed_owner_separates_layers_and_files_and_restores_the_route(tmp_path:
         assert not page.evaluate("document.querySelector('[data-kind=module]') !== null")
         click(".ak-wb-group-name")
         click(".ak-wb-card-button")
-        page.wait("!!document.querySelector('.ak-inventory')", timeout=10)
+        page.wait("!!document.querySelector('[data-kind=module]')", timeout=10)
         crumbs = "document.querySelector('#scope-breadcrumbs').innerText"
         assert "presentation" in page.evaluate(crumbs)
         click("#scope-breadcrumbs button:nth-of-type(2)")
         click(".ak-levels button:last-child")
-        assert page.evaluate("document.querySelector('.ak-wb-stage') === null")
-        click(".ak-group-heading")
-        click(".ak-inventory-open")
+        click(".ak-wb-group-name")
+        click("[data-kind=module] .ak-wb-card-button")
         page.wait("!!document.querySelector('.studio-leaf-source')", timeout=10)
         assert "cli" in page.evaluate(crumbs)
         click("#scope-breadcrumbs button:nth-of-type(2)")
-        page.wait("!!document.querySelector('.ak-group-heading')", timeout=10)
-        assert page.evaluate("document.querySelectorAll('.ak-inventory-item').length") == 2
+        page.wait("!!document.querySelector('.ak-wb-group-name')", timeout=10)
+        assert page.evaluate("document.querySelectorAll('[data-kind=module]').length") == 2
 
 
 def test_language_marks_follow_all_descendants_and_system_reads_in_one_row(tmp_path: Path) -> None:

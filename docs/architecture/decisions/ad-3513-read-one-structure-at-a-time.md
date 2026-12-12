@@ -4,7 +4,7 @@
 
 Explore used a second map request to make the inventory. This could put
 directories, components and files from different projections on one board.
-The workspace now supplies one complete map response to the board. A component
+The workspace now supplies one map response to the board. A component
 with children and files has separate choices for each. The board shows either
 the diagram or the inventory. It keeps the selected route and zoom when the
 person returns. The workspace chooses a relationship for each level. It gives precedence to
@@ -12,6 +12,14 @@ drawable grants and then imports for components. The opened component can
 be an endpoint of a grant to a child or an outside component. Its identity
 comes from the scope chain. If no pair can be drawn, the evidence is available
 beside the cards. The focus control includes components without links.
+
+Module scopes open as diagrams with published imports or calls. On a large
+page the board starts with a local item with the most visible connections.
+It keeps the folder index available and draws a page of direct neighbours.
+The available canvas limits the page size. Local links precede outside links.
+With links hidden, the board shows a section of the selected folder.
+The Cards view keeps the full loaded inventory available. Neither the file
+index nor a reduced diagram implies complete scan coverage.
 
 The snapshot producer collects the recorded languages of a component and
 its descendants. It does not derive a language from a name or extension.

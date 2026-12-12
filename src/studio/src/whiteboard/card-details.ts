@@ -61,6 +61,16 @@ export function itemName(item: StudioItem) {
   return item.display_name ?? item.name;
 }
 
+export function fileLabel(item: StudioItem) {
+  return item.kind === "module" && item.path ? item.path.split("/").at(-1) || itemName(item) : itemName(item);
+}
+
+export function folderPath(item: StudioItem) {
+  if (!item.path) return undefined;
+  const slash = item.path.lastIndexOf("/");
+  return slash < 0 ? "." : item.path.slice(0, slash);
+}
+
 const FILE_EXTENSIONS = new Set(["ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "dart"]);
 const MAX_RELATIVE_LABEL = 24;
 

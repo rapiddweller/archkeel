@@ -13,6 +13,13 @@ Open **Explore** and choose a component. If a scope contains both components and
 files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
 returns to the enclosing scope. **Browse** opens the keyboard-accessible tree.
 
+**Diagram** opens first for modules. The map shows imports when available,
+then calls. In large scopes, choose a file or directory in **Find file** to
+focus its connections. Arrows beside the count page through those connections.
+Local links appear before links outside the scope. Choose **None** to see
+a section of the selected folder without links. **Cards** lists all files
+on the loaded page, including files with no connections.
+
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
 **Interfaces** shows published contract interfaces when the evaluated revision is

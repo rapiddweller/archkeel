@@ -36,8 +36,7 @@ def _map_layout(
         and scope[0] == "component"
         and _dense_multi_package_component(db, parent)
     ):
-        collapse = view == "contents"
-        return _module_hierarchy(db, parent, collapse_packages=collapse, view=view)
+        return _module_hierarchy(db, parent, view=view)
     if view not in {"components", "modules", "hierarchy", "contents"}:
         raise ValueError("invalid map view")
     if parent != "system" and scope is None and not layer_scope:

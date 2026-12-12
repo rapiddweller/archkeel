@@ -70,7 +70,7 @@ def _calls_text(tmp_path: Path, located: bool) -> str:
                 page.wait((card % "component:A") + " !== null")
                 page.evaluate((card % "component:A") + ".focus()")
                 page.press("Enter")
-                module = "document.querySelector('[data-id=\"module:a.main\"] .ak-inventory-open')"
+                module = "document.querySelector('[data-id=\"module:a.main\"] .ak-wb-card-button')"
                 page.wait(module + " !== null")
                 page.evaluate(module + ".focus()")
                 page.press("Enter")

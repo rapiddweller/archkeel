@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { StudioItem } from "../model/studio-model.js";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
-import { classifierLabel, itemName } from "./card-details.js";
+import { classifierLabel, fileLabel, folderPath, itemName } from "./card-details.js";
 import { ItemCard, NodeActions } from "./nodes.js";
 import "./structure.css";
 import { LanguageMarks } from "./LanguageMarks.js";
@@ -51,7 +51,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
     else onOpen(item);
   }
   function row(item: StudioItem, index: number) {
-    const name = (item.kind === "module" && item.path?.split("/").at(-1)) || itemName(item);
+    const name = fileLabel(item);
     const folder = item.kind === "directory" || item.kind === "file_group";
     const opens = canOpenScope(item) && (!item.module || !!item.has_children);
     const site = item.declaration_evidence?.[0];
@@ -121,7 +121,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
           {cards && kind !== "file_group" ? <ul className="ak-card-stack">{entries.map(item =>
             <li key={item.id} data-id={item.id}>
               <ItemCard item={item} selected={selectedId === item.id} observed={observed} outside={false} vertical={false}
-                label={item.kind === "module" ? item.path?.split("/").at(-1) : undefined}
+                label={fileLabel(item)}
                 onClick={event => event.shiftKey ? onSelect(item) : openCard(item)} />
               {item.module ? item.has_children && <button type="button" className="ak-member-source"
                 onClick={() => onOpen(item)}>Members ›</button> :
@@ -149,4 +149,46 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
         : branch(response.parent)}
     </section>
   </NodeActions.Provider>;
+}
+
+export function ModuleNavigator({ items, anchor, onFocus }: {
+  items: readonly StudioItem[]; anchor: string; onFocus(id: string): void;
+}) {
+  const [query, setQuery] = useState("");
+  const filter = query.trim().toLowerCase();
+  const activeFile = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeFile.current?.scrollIntoView({ block: "nearest" });
+  }, [anchor, filter]);
+  const folders = new Map<string, StudioItem[]>();
+  for (const item of items) {
+    if (filter && ![item.name, item.path, item.display_name].some(value => value?.toLowerCase().includes(filter))) continue;
+    const folder = folderPath(item) ?? "Path unpublished";
+    const list = folders.get(folder) ?? [];
+    list.push(item);
+    folders.set(folder, list);
+  }
+  const groups = [...folders].sort(([a], [b]) => a.localeCompare(b));
+  for (const [, files] of groups) files.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b)));
+  return <nav className="ak-file-nav" aria-label="Diagram files">
+    <input type="search" aria-label="Find file" placeholder="Find file or folder" value={query}
+      onChange={event => setQuery(event.currentTarget.value)} />
+    {!groups.length && <span>No matching files</span>}
+    <div>{groups.map(([folder, files]) => {
+      const current = files.some(item => item.id === anchor);
+      return <details key={folder} open={current || !!filter}>
+        <summary title={folder}><strong>{folder}</strong> <span>{files.length}</span></summary>
+        <div>{files.map(item => <button key={item.id} type="button" aria-pressed={item.id === anchor}
+          ref={item.id === anchor ? activeFile : undefined} title={item.path ?? item.name} onClick={() => onFocus(item.id)}>
+          <ItemIcon folder={item.kind === "directory"} />{fileLabel(item)}
+        </button>)}</div>
+      </details>;
+    })}</div>
+    {!!groups.length && <select aria-label="Focus file" value={anchor} onChange={event => onFocus(event.currentTarget.value)}>
+      {!groups.some(([, files]) => files.some(item => item.id === anchor)) && <option value={anchor} disabled>Choose file</option>}
+      {groups.map(([folder, files]) => <optgroup key={folder} label={folder}>
+        {files.map(item => <option key={item.id} value={item.id}>{fileLabel(item)}</option>)}
+      </optgroup>)}
+    </select>}
+  </nav>;
 }

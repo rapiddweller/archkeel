@@ -29,10 +29,10 @@ export function Whiteboard(props: WhiteboardProps) {
     id === "map" || hasDeclaredCards(uml, id)) : [], [uml]);
   const active = structure && available.some(entry => entry.id === view) ? view : "map";
   const symbols = structure && response.items.length > 0 && response.items.every(item => !!item.module);
-  const inventory = structure && response.items.length > 0 && response.items.every(item =>
+  const inventory = response.items.length > 0 && response.items.every(item =>
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const switchable = response.items.length > 0 && !response.items.every(item => item.kind === "file_group");
-  const contentsList = choice?.facet === props.facet ? choice.list : inventory;
+  const contentsList = choice?.facet === props.facet ? choice.list : inventory && !switchable;
   const setContentsList = (list: boolean) => setChoice({ facet: props.facet, list });
   const diagram = !contentsList && !symbols;
   const empty = structure && !response.items.length && !response.groups.length;
@@ -119,7 +119,7 @@ export function Whiteboard(props: WhiteboardProps) {
         {owner && <button onClick={() => props.onSelect(owner)}>Inspect {itemName(owner)}</button>}
         {back && <button onClick={() => props.onOpen(back)}>Back to {itemName(back)}</button>}
       </article></div> : <>
-        {diagram && <MapDiagram {...props} onOpen={item => item.module ? props.onSelect(item) :
+        {diagram && <MapDiagram {...props} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={artifact !== "target"} />}
         {(contentsList || symbols) && <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={response} observed={observed} cards={inventory || (symbols && !contentsList)} />}

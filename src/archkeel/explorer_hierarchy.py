@@ -313,10 +313,10 @@ def _module_hierarchy(
     db: sqlite3.Connection,
     parent: str,
     *,
-    collapse_packages: bool = False,
     view: str = "hierarchy",
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
-    """Build the complete grouping before bounding the visible cards."""
+    """Contents uses cursor paging. Only the hierarchy needs synthetic range nodes."""
+    collapse_packages = view == "contents"
     narrowed = _range_scope(parent)
     root = narrowed[0] if narrowed else parent
     kind, owner, name = _scope_id(db, root)
@@ -352,9 +352,10 @@ def _module_hierarchy(
         if narrowed
         else sum(node["kind"] == "module" for node in scoped)
     )
-    items, aliases = _bound_branch(root, parent, items, aliases)
-    if items and items[0]["kind"] == "file_group":
-        groups = []
+    if view == "hierarchy":
+        items, aliases = _bound_branch(root, parent, items, aliases)
+        if items and items[0]["kind"] == "file_group":
+            groups = []
     return {
         "parent": parent,
         # Echo the requested view so AD-3419 validation accepts collapsed package responses.

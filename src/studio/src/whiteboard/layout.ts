@@ -52,7 +52,7 @@ export function isWithin(entries: ReadonlyMap<string, StudioItem>, groups: Reado
 export function connectionAnchors(lines: readonly EdgeBundle[], items: readonly StudioItem[]) {
   const anchors = new Map<string, { item: StudioItem; count: number }>();
   for (const item of items) {
-    if (item.kind === "component") anchors.set(item.id, { item, count: 0 });
+    anchors.set(item.id, { item, count: 0 });
   }
   for (const { source, target } of lines) {
     for (const item of source.id === target.id ? [source] : [source, target]) {
@@ -83,6 +83,12 @@ export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[
   const keep = new Set(matching.flatMap(({ source, target }) => [source.id, target.id]));
   for (const id of matchedInternal.keys()) keep.add(id);
   keep.add(focusId);
+  return { page: restrictPage(page, keep), lines: matching, internal: matchedInternal };
+}
+
+function restrictPage<T extends MapPage>(page: T, keep: Set<string>) {
+  const entries = pageItems(page);
+  const groups = new Set(page.groups.map(group => group.id));
   for (const id of [...keep]) {
     const seen = new Set<string>();
     let item = entries.get(id);
@@ -94,13 +100,21 @@ export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[
       item = entries.get(parent);
     }
   }
-  return { page: { ...page, groups: page.groups.filter(item => keep.has(item.id)),
-    items: page.items.filter(item => keep.has(item.id)), stubs: page.stubs.filter(item => keep.has(item.id)) },
-  lines: matching, internal: matchedInternal };
+  return { ...page, groups: page.groups.filter(item => keep.has(item.id)),
+    items: page.items.filter(item => keep.has(item.id)), stubs: page.stubs.filter(item => keep.has(item.id)) };
+}
+
+// Without links, show a readable section of the selected folder. Never add layout edges.
+export function folderSection<T extends MapPage>(page: T, anchor: string, size: number) {
+  const current = page.items.find(item => item.id === anchor);
+  const siblings = page.items.filter(item => item.parent === current?.parent);
+  const index = siblings.findIndex(item => item.id === anchor);
+  const start = Math.floor(index / size) * size;
+  return restrictPage(page, new Set(siblings.slice(start, start + size).map(item => item.id)));
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
-  collapsed: ReadonlySet<string> = new Set(), narrow = false, reading = false): { graph: ElkNode; vertical: boolean } {
+  collapsed: ReadonlySet<string> = new Set(), narrow = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
@@ -169,6 +183,9 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
           id: item.id, width, height, children,
           layoutOptions: {
             ...(relations.length || vertical ? dense : unlinked),
+            ...(item.kind === "directory" && relations.length ? {
+              ...orthogonal, "elk.layered.spacing.nodeNodeBetweenLayers": "92",
+            } : {}),
             ...partition,
             "elk.nodeSize.constraints": "MINIMUM_SIZE",
             "elk.nodeSize.minimum": minimum,
@@ -184,13 +201,15 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       const wide = isOperation(item) || item.annotation !== undefined;
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
-      if (reading && item.kind === "module") return { id: item.id, width: narrow ? 150 : 226, height: 74, layoutOptions: partition };
+      if (item.kind === "module" || item.kind === "directory") {
+        return { id: item.id, width: narrow ? 182 : 242, height: groups.has(parent) ? 70 : 82, layoutOptions: partition };
+      }
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };
-      return { id: item.id, width: wide ? 388 : item.kind === "module" ? 196 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,
+      return { id: item.id, width: wide ? 388 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,
         layoutOptions: partition };
     });
   }
-  const interfaceGap = Math.max(compact ? 31 : 56, ...relations.filter(({ kind }) => kind === "interface")
+  const interfaceGap = Math.max(page.items.some(item => item.kind === "module" || item.kind === "directory") ? 96 : compact ? 31 : 56, ...relations.filter(({ kind }) => kind === "interface")
     .map(({ relations }) => Math.min(290, 40 + (relations[0].title?.length ?? 18) * 7)));
   const graph: ElkNode = {
     id: entries.has(page.parent) ? JSON.stringify(["canvas", page.parent]) : page.parent,

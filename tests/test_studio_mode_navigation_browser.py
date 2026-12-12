@@ -316,8 +316,8 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
                 "document.querySelector('#scope-breadcrumbs')?.textContent.includes('util')",
                 timeout=15,
             )
-            # With no local calls, the module list remains reachable without a blank canvas.
-            page.wait("document.querySelector('.ak-inventory-item') !== null", timeout=10)
+            # With no local calls, the diagram still shows module cards.
+            page.wait("!!document.querySelector('[data-kind=module]')", timeout=10)
             assert page.evaluate(
                 """document.querySelector('#map-facets option[value="calls"]') === null"""
             )

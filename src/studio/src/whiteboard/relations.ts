@@ -191,11 +191,12 @@ export function bundleRelations(
     const source = endpoints.get(edge.source);
     const target = endpoints.get(edge.target);
     if (!source || !target) continue;
-    const componentImport = edge.origin === "observed_static" && edge.scope_class === "internal" &&
-      source.kind === "component" && target.kind === "component" &&
+    // A module import and its import sites can describe the same directed link.
+    // Keep both records in the bundle without adding their overlapping counts.
+    const localImport = edge.origin === "observed_static" && edge.scope_class === "internal" &&
       source.id === edge.source && target.id === edge.target &&
       (edge.kind === "import" || edge.kind === "import_site");
-    const ends = { source, target, kind: componentImport ? "imports" : edge.kind, origin: edge.origin };
+    const ends = { source, target, kind: localImport ? "imports" : edge.kind, origin: edge.origin };
     const key = bundleKey(ends);
     const bundle = bundles.get(key);
     if (bundle) bundle.relations.push(edge);

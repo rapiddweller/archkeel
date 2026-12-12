@@ -248,7 +248,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const loading = status === "loading" || (target && design.loading);
   const scopeState = activeError ? "partial" : loading ? "loading" : "complete";
   const designScope = design.scope;
-  const exploreViewportKey = `explore:${response?.parent}:${facet}`;
+  const exploreViewportKey = `explore:${response?.parent}:${facet}${workspace.levels?.files ? ":modules" : ""}`;
   const activeViewportKey = target && designScope
     ? `design:${designScope.owner.id}:${designScope.view}`
     : response ? exploreViewportKey : null;
