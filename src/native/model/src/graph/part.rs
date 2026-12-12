@@ -168,6 +168,17 @@ impl Graph {
         self
     }
 
+    /// A single unbound scan has its own target index. Joined scans require a unique part.
+    pub(super) fn observed_target(&self, import: &crate::imports::Import) -> Option<&Target> {
+        match import.origin_part() {
+            Some(part) => self.target_of_import(part, import.id()),
+            None if !self.joined && matches!(self.part_binding, Origin::Unbound) => {
+                self.source_targets.get(import.id())?.as_ref()
+            }
+            None => None,
+        }
+    }
+
     /// The unique collector target for one explicit part and import ID.
     pub fn target_of_import(&self, part: &str, import_id: &str) -> Option<&Target> {
         self.origin_targets

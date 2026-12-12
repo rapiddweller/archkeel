@@ -71,6 +71,13 @@ pub fn owner_table_rows(table: &'static str) -> impl Iterator<Item = (&'static s
     table.lines().filter_map(|line| line.split_once(' '))
 }
 
+/// Public class identities exported by the exact library version. No family fallback.
+pub fn pinned_types(owner_key: &str) -> Vec<&'static str> {
+    owner_table_rows(include_str!("standard_types.txt"))
+        .filter_map(|(owner, name)| (owner == owner_key).then_some(name))
+        .collect()
+}
+
 /// Read one exact pinned list. The caller decides what to do when its owner key is absent.
 pub fn pinned_names(owner_key: &str) -> Option<Vec<&'static str>> {
     let names: Vec<_> = owner_table_rows(STANDARD_LIBRARY)

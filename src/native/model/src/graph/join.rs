@@ -156,23 +156,8 @@ fn joined_observed(parts: &[Graph]) -> Observed {
             let slot = observed.named_sites.entry(pair.clone()).or_insert(*whole);
             *slot &= *whole;
         }
-        observed.git_unknown |= other.git_unknown;
         observed.runtime = worst_runtime(observed.runtime, other.runtime);
-        observed
-            .constructs
-            .retain(|kind| other.constructs.contains(kind));
-        observed.construct_selectors &= other.construct_selectors;
-        observed.symbol_feature &= other.symbol_feature;
-        observed.inventory_complete &= other.inventory_complete;
-        observed.scope_receipt &= other.scope_receipt;
-    }
-    // The statements of one profile are the same in every part; a part that differs or states none leaves none.
-    let limits = parts[0].observed.profile_limits;
-    if parts
-        .iter()
-        .any(|part| part.observed.profile_limits != limits)
-    {
-        observed.profile_limits = None;
+        observed.intersect_capabilities(other);
     }
     observed.scope_premise = None;
     // The page loads of every part: the windows of the page boundary derive from them when the model is built.

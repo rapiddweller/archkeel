@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The contract references that need no reply (AD-466).
+//! Declared references and their optional source evidence (AD-466).
 //!
 //! Reference engine: `check/validation/references.py` (`reference.namespace`,
 //! `reference.public_owner`, `reference.public_underscore`), `ir/model.py` `module_references`,
@@ -156,28 +156,54 @@ pub(crate) fn external_types(
     model: Option<&Model>,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
-    for ty in contract
+    let mut external = contract
         .declared_types()
         .iter()
         .filter(|ty| ty.kind == DeclaredTypeKind::External)
-    {
-        let reference = ty.binding.as_deref().unwrap_or_default();
+        .peekable();
+    if external.peek().is_none() {
+        return found;
+    }
+    let graph = model.map(Model::graph);
+    let imported = graph.map(Graph::imported_standard_types);
+    let roots: std::collections::HashSet<_> = graph
+        .into_iter()
+        .flat_map(Graph::module_rows)
+        .filter_map(|(_, row)| row.name().split('.').next())
+        .collect();
+    for ty in external {
+        let Some(reference) = ty.binding.as_deref() else {
+            found.push((
+                GapKind::SignatureUnmeasured,
+                format!("{}/reference", type_path(contract, ty)),
+                ty.name.clone(),
+                format!(
+                    "Component {}. Supply an external module and type.",
+                    ty.component
+                ),
+            ));
+            continue;
+        };
         let module = reference
             .split_once(':')
             .map_or(reference, |(module, _)| module);
-        let local = namespaces
-            .iter()
-            .any(|ns| !ns.is_empty() && in_scope(module, ns))
-            || model.is_some_and(|m| m.graph().module_rows().any(|(_, row)| row.name() == module));
+        let root = module.split_once('.').map_or(module, |(root, _)| root);
+        let local = roots.contains(root)
+            || namespaces
+                .iter()
+                .any(|ns| !ns.is_empty() && in_scope(module, ns));
         let (kind, message) = if local {
             (
                 GapKind::ReferencePublicOwner,
                 "A local module needs a binding at its actual owner.",
             )
+        } else if imported
+            .as_ref()
+            .is_some_and(|names| names.contains(&reference))
+        {
+            continue;
         } else {
-            // The producer has no external definition inventory. Even a written
-            // import of this name cannot certify that it denotes an exported type.
-            (GapKind::SignatureUnmeasured, "No resolved external symbol evidence. Check the reference and the producer's symbol coverage.")
+            (GapKind::SignatureUnmeasured, "No resolved external symbol evidence. Check the exact class import and the target library version.")
         };
         found.push((
             kind,
