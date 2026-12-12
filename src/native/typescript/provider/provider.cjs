@@ -104,7 +104,7 @@ const checker = program.getTypeChecker();
 
 const rel = (file) => path.relative(root, file).split(path.sep).join("/");
 const inProject = (file) => file.startsWith(root + path.sep) && !file.includes(`${path.sep}node_modules${path.sep}`);
-const files = program.getSourceFiles().filter((sf) => inProject(sf.fileName) && !sf.isDeclarationFile);
+const files = program.getSourceFiles().filter((sf) => inProject(sf.fileName));
 for (const sf of files) {
   const digest = digests.get(path.resolve(sf.fileName));
   if (digest) out.inputs.push({ path: rel(sf.fileName), sha256: digest });
@@ -228,6 +228,8 @@ function declarationOf(symbol, exportedAs) {
 
 const starred = new Set();
 for (const sf of files) {
+  // A re-export can cite a local .d.ts file without publishing that module.
+  if (sf.isDeclarationFile) continue;
   // An import that the compiler cannot resolve stays visible as a gap, not as a type.
   for (const st of sf.statements) {
     if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {

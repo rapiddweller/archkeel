@@ -10,7 +10,7 @@
 //! cleared environment, a timeout and an output limit. Its document is admitted as Facts symbol
 //! records. What the compiler cannot prove stays a gap. Nothing is guessed.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -198,7 +198,7 @@ fn run(root: &Path, ask: &Ask) -> Result<Document, String> {
 }
 
 type Links = HashMap<(String, i64, String), FactId>;
-type Named<'a> = (&'a Declaration, FactId, FileFact);
+type Named<'a> = (&'a Declaration, FactId, &'a FileFact);
 
 fn admit(reply: &mut Reply, root: &Path, document: Document) {
     let Some(provider) = &document.provider else {
@@ -216,34 +216,23 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         );
         return;
     };
-    let moved = moved_inputs(root, &document);
-    if !moved.is_empty() {
-        let reason = format!(
-            "input_changed: a file changed while the TypeScript provider ran: {}",
-            moved.join(", ")
-        );
-        note(
-            reply,
-            &format!("TypeScript declarations are not provided: {reason}"),
-        );
-        return;
-    }
-    let files: HashMap<String, FileFact> = reply
-        .facts
-        .files
-        .iter()
-        .map(|file| (file.rel_path.clone(), file.clone()))
-        .collect();
-    let (named, ids) = named_declarations(&document, &files);
+    let (named, ids) = named_declarations(&document, &reply.facts.files);
+    let evidence = match citations(root, &document, &named, reply) {
+        Ok(rows) => rows,
+        Err(reason) => {
+            note(
+                reply,
+                &format!("TypeScript declarations are not provided: {reason}"),
+            );
+            return;
+        }
+    };
+    let cite = |place: &Place| evidence[&(place.file.as_str(), place.line)].id.clone();
     let mut unread = 0usize;
     let mut records = Vec::new();
-    let mut evidence = Vec::new();
     for (declaration, id, file) in named {
-        let place = declaration
-            .alias_site
-            .as_ref()
-            .unwrap_or(&declaration.declaration);
-        let evidence_id = cite(root, place, &mut evidence);
+        let place = declaration.stated();
+        let evidence_id = cite(place);
         let qualified = format!("{}.{}", file.module.as_str(), declaration.name);
         let header = Declared {
             module: file.module.clone(),
@@ -262,13 +251,9 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         let Some(data) = fact(declaration, header, &evidence_id, &ids, &mut unread) else {
             continue;
         };
-        for field in declaration.fields.iter().flatten() {
-            let field_evidence = cite(root, &field.declaration, &mut evidence);
-            records.push(field_record(
-                (&file, &qualified, &id),
-                field,
-                field_evidence,
-            ));
+        for field in declaration.local_fields() {
+            let field_evidence = cite(&field.declaration);
+            records.push(field_record((file, &qualified, &id), field, field_evidence));
         }
         records.push(Record {
             id,
@@ -281,7 +266,7 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
             data,
         });
     }
-    publish(reply, records, evidence);
+    publish(reply, records, evidence.into_values());
     if unread > 0 {
         note(
             reply,
@@ -297,19 +282,17 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
 /// definition place: the links of the written types read the second table.
 fn named_declarations<'a>(
     document: &'a Document,
-    files: &HashMap<String, FileFact>,
+    files: &'a [FileFact],
 ) -> (Vec<Named<'a>>, Links) {
-    let mut ids: HashMap<(String, i64, String), FactId> = HashMap::new();
+    let files: HashMap<_, _> = files.iter().map(|f| (f.rel_path.as_str(), f)).collect();
+    let mut ids = Links::new();
     let mut named: Vec<Named<'_>> = Vec::new();
     for declaration in &document.symbols {
-        let Some(file) = files.get(&declaration.module) else {
+        let Some(&file) = files.get(declaration.module.as_str()) else {
             continue;
         };
         let qualified = format!("{}.{}", file.module.as_str(), declaration.name);
-        let stated = declaration
-            .alias_site
-            .as_ref()
-            .unwrap_or(&declaration.declaration);
+        let stated = declaration.stated();
         let id = identity(file.module.as_str(), &qualified, stated);
         if !declaration.alias {
             ids.insert(
@@ -321,79 +304,106 @@ fn named_declarations<'a>(
                 id.clone(),
             );
         }
-        named.push((declaration, id, file.clone()));
+        named.push((declaration, id, file));
     }
     (named, ids)
 }
 
 /// Add the records and their evidence to the reply: one row for a place that an import cites.
-fn publish(reply: &mut Reply, mut records: Vec<Record<SymbolFact>>, evidence: Vec<Evidence>) {
+fn publish(
+    reply: &mut Reply,
+    mut records: Vec<Record<SymbolFact>>,
+    evidence: impl Iterator<Item = Evidence>,
+) {
     records.sort_by(|left, right| left.id.cmp(&right.id));
-    let known: std::collections::HashSet<String> = reply
+    let known: HashSet<_> = reply
         .facts
         .evidence
         .iter()
-        .map(|row| row.id.as_str().to_owned())
+        .map(|row| row.id.clone())
         .collect();
-    reply.facts.evidence.extend(
-        evidence
-            .into_iter()
-            .filter(|row| !known.contains(row.id.as_str())),
-    );
-    match reply
+    reply
         .facts
-        .sections
-        .iter_mut()
-        .find(|section| matches!(section, Section::Symbols(_)))
-    {
-        Some(Section::Symbols(rows)) => *rows = records,
-        _ => reply.facts.sections.push(Section::Symbols(records)),
-    }
-    if !reply
-        .facts
-        .capabilities
-        .sections
-        .contains(&SectionName::Symbols)
-    {
-        reply.facts.capabilities.sections.push(SectionName::Symbols);
-    }
+        .evidence
+        .extend(evidence.filter(|row| !known.contains(&row.id)));
+    reply.facts.sections.push(Section::Symbols(records));
+    reply.facts.capabilities.sections.push(SectionName::Symbols);
 }
 
-/// The files of the provider run whose bytes differ from the bytes that the core selected: the
-/// facts of the provider hold only when it measured the same bytes that the core selected.
-fn moved_inputs<'a>(root: &Path, document: &'a Document) -> Vec<&'a str> {
-    document
+/// Keep only cited lines from the bytes that passed both digest checks.
+fn citations<'a>(
+    root: &Path,
+    document: &'a Document,
+    named: &[Named<'_>],
+    reply: &Reply,
+) -> Result<BTreeMap<(&'a str, i64), Evidence>, String> {
+    let scanned: HashMap<_, _> = reply
+        .facts
         .inputs
         .iter()
-        .filter(|input| {
-            std::fs::read(root.join(&input.path))
-                .map_or(true, |bytes| sha256_hex(&bytes) != input.sha256)
-        })
-        .map(|input| input.path.as_str())
-        .collect()
-}
-
-/// Cite the line of `place` once: a second request for the same place adds no row.
-fn cite(root: &Path, place: &Place, evidence: &mut Vec<Evidence>) -> EvidenceId {
-    let text = std::fs::read_to_string(root.join(&place.file)).unwrap_or_default();
-    let line = usize::try_from(place.line - 1)
-        .ok()
-        .and_then(|index| text.lines().nth(index))
-        .unwrap_or("")
-        .trim_end();
-    let column = i64::try_from(line.len() - line.trim_start().len()).unwrap_or(0);
-    let cited = Evidence::at(
-        &place.file,
-        place.line,
-        place.line,
-        column,
-        line.trim_start(),
-    );
-    let id = cited.id.clone();
-    if !evidence.iter().any(|known| known.id == cited.id) {
-        evidence.push(cited);
+        .map(|input| (input.path.as_str(), &input.digest))
+        .collect();
+    let mut needed = BTreeMap::new();
+    for (symbol, _, _) in named {
+        if symbol.alias != symbol.alias_site.is_some() {
+            return Err(format!("invalid_alias: {}", symbol.module));
+        }
+        for place in symbol.places() {
+            if place.file != symbol.module || !scanned.contains_key(place.file.as_str()) {
+                return Err(format!("unmeasured_input: {}:{}", place.file, place.line));
+            }
+            needed
+                .entry(place.file.as_str())
+                .or_insert_with(HashSet::new)
+                .insert(place.line);
+        }
     }
-    id
+    let mut rows = BTreeMap::new();
+    for input in &document.inputs {
+        let path = input.path.as_str();
+        let bytes = std::fs::read(root.join(path))
+            .map_err(|error| format!("input_changed: {path}: {error}"))?;
+        if scanned
+            .get(path)
+            .is_some_and(|digest| **digest != input.sha256)
+            || sha256_hex(&bytes) != input.sha256
+        {
+            return Err(format!("input_changed: {path}"));
+        }
+        let Some(mut lines) = needed.remove(path) else {
+            continue;
+        };
+        let text = input.source(bytes)?;
+        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        for (index, line) in text.split(['\n', '\r', '\u{2028}', '\u{2029}']).enumerate() {
+            let number =
+                i64::try_from(index + 1).map_err(|_| format!("invalid_location: {path}"))?;
+            if !lines.remove(&number) {
+                continue;
+            }
+            let excerpt = line.trim();
+            let invalid = || format!("invalid_location: {path}:{number}");
+            if excerpt.is_empty() {
+                return Err(invalid());
+            }
+            let column =
+                i64::try_from(line.len() - line.trim_start().len()).map_err(|_| invalid())?;
+            rows.insert(
+                (path, number),
+                Evidence::at(path, number, number, column, excerpt),
+            );
+            if lines.is_empty() {
+                break;
+            }
+        }
+        if let Some(number) = lines.iter().min() {
+            return Err(format!("invalid_location: {path}:{number}"));
+        }
+    }
+    if let Some(path) = needed.keys().next() {
+        return Err(format!("unmeasured_input: {path}"));
+    }
+    Ok(rows)
 }
 
 /// The attribute record of one interface field.
@@ -468,11 +478,11 @@ fn state_premise(reply: &mut Reply, document: &Document, provider: &Provider) {
     note(
         reply,
         &format!(
-            "the TypeScript declarations are those of TypeScript {} on Node {} (script {}, tsconfig {}){}",
+            "the TypeScript declarations are those of TypeScript {} on Node {} (script {:.12}, tsconfig {:.12}){}",
             provider.typescript,
             provider.node,
-            &provider.script_sha256[..12],
-            &provider.tsconfig_sha256[..12],
+            provider.script_sha256,
+            provider.tsconfig_sha256,
             if gaps.is_empty() { String::new() } else { format!("; not stated: {}", gaps.join(", ")) }
         ),
     );

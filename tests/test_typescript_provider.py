@@ -285,3 +285,22 @@ def test_a_utf_16_file_is_read_as_the_compiler_reads_it_and_digested_as_bytes(
         assert "f" in {record["name"] for record in document["symbols"]}, codec
         (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == f"src/{name}"]
         assert digest == hashlib.sha256(raw).hexdigest(), codec
+
+
+def test_a_reexport_measures_its_local_declaration_file_without_publishing_it(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+
+    source = "export interface Order { id: string; }\n"
+    document = provide(
+        tmp_path,
+        {"api.ts": 'export type { Order } from "./order.js";\n', "order.d.ts": source},
+    )
+    (alias,) = document["symbols"]
+    assert alias["alias_site"]["file"] == "src/api.ts"
+    assert alias["fields"][0]["declaration"]["file"] == "src/order.d.ts"
+    assert {
+        "path": "src/order.d.ts",
+        "sha256": hashlib.sha256(source.encode()).hexdigest(),
+    } in document["inputs"]

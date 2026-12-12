@@ -43,6 +43,25 @@ pub(crate) struct Input {
     pub(crate) sha256: String,
 }
 
+impl Input {
+    /// Match the provider's byte order. Invalid text cannot establish a source location.
+    pub(crate) fn source(&self, bytes: Vec<u8>) -> Result<String, String> {
+        let invalid = || format!("invalid_source: {}", self.path);
+        let decode = match bytes.as_slice() {
+            [0xff, 0xfe, ..] => u16::from_le_bytes,
+            [0xfe, 0xff, ..] => u16::from_be_bytes,
+            _ => return String::from_utf8(bytes).map_err(|_| invalid()),
+        };
+        let (units, rest) = bytes[2..].as_chunks::<2>();
+        if !rest.is_empty() {
+            return Err(invalid());
+        }
+        char::decode_utf16(units.iter().copied().map(decode))
+            .collect::<Result<String, _>>()
+            .map_err(|_| invalid())
+    }
+}
+
 #[derive(Clone, Deserialize)]
 pub(crate) struct Place {
     pub(crate) file: String,
@@ -95,6 +114,26 @@ pub(crate) struct Declaration {
     pub(crate) returns: Option<Returns>,
     pub(crate) fields: Option<Vec<Field>>,
     pub(crate) written: Option<String>,
+}
+
+impl Declaration {
+    pub(crate) fn stated(&self) -> &Place {
+        self.alias_site.as_ref().unwrap_or(&self.declaration)
+    }
+
+    // A re-export names the definition. Its fields belong only to the defining module.
+    pub(crate) fn local_fields(&self) -> &[Field] {
+        if self.alias {
+            &[]
+        } else {
+            self.fields.as_deref().unwrap_or_default()
+        }
+    }
+
+    pub(crate) fn places(&self) -> impl Iterator<Item = &Place> {
+        std::iter::once(self.stated())
+            .chain(self.local_fields().iter().map(|field| &field.declaration))
+    }
 }
 
 /// The id of a declaration: its module, its qualified name and the place of its declaration.
