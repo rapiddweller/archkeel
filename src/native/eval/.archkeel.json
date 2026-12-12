@@ -2055,6 +2055,7 @@
         {
           "type": "Graph",
           "members": [
+            "declared",
             "imported_standard_types"
           ]
         },
@@ -2097,7 +2098,8 @@
         {
           "type": "Model",
           "members": [
-            "default_rules"
+            "default_rules",
+            "semantic_target"
           ]
         },
         {
@@ -2110,7 +2112,11 @@
         },
         {
           "type": "ModuleSelection",
-          "members": []
+          "members": [
+            "Exact",
+            "Prefix",
+            "matches"
+          ]
         },
         {
           "type": "Need",

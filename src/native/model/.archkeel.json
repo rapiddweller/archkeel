@@ -2057,9 +2057,47 @@
       "binding": "native.archkeel_model:ModuleId"
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "ModuleSelection",
-      "binding": "native.archkeel_model:ModuleSelection"
+      "binding": "native.archkeel_model:ModuleSelection",
+      "values": [
+        {
+          "name": "Exact",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Prefix",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ],
+      "methods": [
+        {
+          "name": "matches",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ModuleSelection"
+              },
+              {
+                "name": "module",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ]
     },
     {
       "kind": "enumeration",
