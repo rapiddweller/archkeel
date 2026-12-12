@@ -169,6 +169,14 @@ impl Written {
         Some(())
     }
 
+    /// Only a compiler-built platform item can settle the syntax scan's host gate.
+    pub(crate) fn built_platform(&self) -> impl Iterator<Item = (String, i64, i64)> + '_ {
+        self.gates
+            .iter()
+            .filter(|(_, gate)| gate.built && gate.platform)
+            .map(|(key, _)| (key.file.clone(), key.line, key.column))
+    }
+
     /// The gated items that no configuration builds, from the parser of the compiler (AD-2406). Test code is
     /// outside the scope. Platform items are listed. Each other item is a hold: file, first line, first column,
     /// last line and the condition.

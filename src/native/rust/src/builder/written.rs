@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Evidence;
@@ -10,7 +10,7 @@ use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
 use archkeel_facts::{FactData, SymbolFact};
 
-use crate::builder::Builder;
+use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
@@ -22,7 +22,7 @@ impl Builder {
         index: &Index<'_>,
         modules: &[Module],
         orphans: &[String],
-    ) -> (WrittenSites, BTreeSet<(String, i64, i64)>) {
+    ) -> (WrittenSites, PlatformSites) {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
         let mut result = WrittenSites {
@@ -67,13 +67,16 @@ impl Builder {
         // An item that no configuration builds was not examined (AD-2406): a platform condition is
         // listed, test code is outside the scope, any other condition holds the rules over its module.
         let (platform, other) = Written::unbuilt(&parsed);
-        let mut excluded = BTreeSet::new();
+        let mut sites = PlatformSites::default();
+        for written in &parsed {
+            sites.built.extend(written.built_platform());
+        }
         for (gap, column) in platform
             .into_iter()
             .filter(|(gap, _)| selected.contains(gap.file.as_str()))
         {
             if result.complete {
-                excluded.insert((gap.file.clone(), gap.line, column));
+                sites.excluded.insert((gap.file.clone(), gap.line, column));
             }
             result.platform_coverage.push(gap);
         }
@@ -104,7 +107,7 @@ impl Builder {
         }
         self.orphan_sites(modules, orphans, &mut result);
         self.attach_signature_types(index, &parsed);
-        (result, excluded)
+        (result, sites)
     }
 
     /// A file in no module tree: its nearest module by directory holds the rules that read it.

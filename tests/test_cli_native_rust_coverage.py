@@ -105,6 +105,26 @@ def test_a_mixed_platform_and_feature_cfg_is_not_a_platform_row(
 
 
 @needs_rustc_dev
+@pytest.mark.parametrize(("requires", "expected"), [(("base",), "PASS"), ((), "FAIL")])
+def test_built_host_platform_module_keeps_its_edges(
+    tmp_path: Path, release_core: Path, monkeypatch, requires, expected: str
+) -> None:
+    frame = _frame(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        "#[cfg(unix)]\nmod host;\n",
+        files={"crates/app/src/host.rs": CLEAN},
+        requires=requires,
+    )
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["rules"]
+    assert not frame["collection_gaps"]
+    assert "platform_coverage" not in frame
+    if not requires:
+        assert any("base_crate" in row["target"] for row in frame["details"]["REQUIRES"])
+
+
+@needs_rustc_dev
 def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:

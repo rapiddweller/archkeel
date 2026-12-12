@@ -105,11 +105,11 @@ pub(crate) fn collect_with(
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module);
     }
-    let (mut written_sites, mut excluded) =
+    let (mut written_sites, mut platform) =
         builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
     written_sites.complete &= !workspace.unlisted_root;
     if !written_sites.complete {
-        excluded.clear();
+        platform = crate::builder::PlatformSites::default();
     }
     for module in &walked.modules {
         builder_ref.concerns(
@@ -117,10 +117,10 @@ pub(crate) fn collect_with(
             &modules_index,
             module,
             &walked.modules,
-            &excluded,
+            &platform,
         );
     }
-    record_walk_problems(&walked, &excluded, &modules, builder_ref);
+    record_walk_problems(&walked, &platform.excluded, &modules, builder_ref);
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
     builder_ref.check_extracted(&walked.modules);
     builder_ref.calls(&workspace, &walked.modules);

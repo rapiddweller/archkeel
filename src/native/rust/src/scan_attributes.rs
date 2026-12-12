@@ -155,7 +155,8 @@ pub(super) fn gate(walker: &mut Walker<'_>, attrs: &[Attribute], what: &str, spa
     if let Some(reason) = crate::attrs::hidden_by(attrs, what, walker.features) {
         concern(walker, reason, span);
         if let Some(added) = walker.out.concerns.last_mut() {
-            added.cfg_gate = true;
+            // Building an item cannot prove that cfg_attr did not redirect its path.
+            added.cfg_gate = !attrs.iter().any(|attr| attr.path().is_ident("cfg_attr"));
         }
     }
 }

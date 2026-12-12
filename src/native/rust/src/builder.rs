@@ -24,7 +24,21 @@ use crate::tree::Module;
 #[path = "builder_gap_record.rs"]
 mod gap_record;
 mod written;
+
 use gap_record::{pool_str, unknown_id_key, CompactNamedSite, CompactPairGap};
+
+#[derive(Default)]
+pub(crate) struct PlatformSites {
+    pub(crate) excluded: BTreeSet<(String, i64, i64)>,
+    pub(crate) built: BTreeSet<(String, i64, i64)>,
+}
+
+impl PlatformSites {
+    pub(crate) fn decides(&self, file: &str, site: &Site) -> bool {
+        let at = (file.to_owned(), site.line, site.column);
+        self.excluded.contains(&at) || self.built.contains(&at)
+    }
+}
 
 /// Interned strings shared across pair gaps and named sites (#1942).
 #[derive(Default)]
