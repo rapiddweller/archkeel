@@ -224,9 +224,10 @@ export function useWorkspace({
     ? chosenFacet : automatic ?? "structure";
   const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", contents, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
-    active: active && (mode === "design" || !!interfaceAccess || !!relationshipContext || !!edge || !!bundle ||
+    active: active && (mode === "design" || !!interfaceProvider || !!relationshipContext || !!edge || !!bundle ||
       selection?.kind === "component" || selection?.kind === "part"),
-    snapshotId, artifactVersion, contractRevision: revision ?? null, interfaceAccess,
+    snapshotId, artifactVersion, contractRevision: interfaceProvider ? verificationSummary?.contractRevision ?? null : revision ?? null,
+    interfaceAccess, interfaceProvider: design.scope && mode === "explore" ? interfaceProvider : null,
     relationshipContext, selection, scope, neighborFocus, contracts: design.scope?.contracts,
   });
 

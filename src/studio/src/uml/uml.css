@@ -236,6 +236,8 @@
 }
 .ak-uml-card button { cursor: pointer; }
 .ak-uml-drill {
+  display: grid;
+  place-items: center;
   position: absolute;
   right: 5px;
   bottom: 5px;
@@ -362,6 +364,12 @@
   padding: var(--uml-sig-pad-y, 12px) var(--uml-sig-pad-x, 16px);
   text-align: left;
 }
+.ak-uml-operation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--uml-status-width);
+  align-items: start;
+}
+.ak-uml-operation:has(> code:only-child) { grid-template-columns: 1fr; }
 .ak-uml-signatures code {
   display: block;
   font: 14px/var(--uml-sig-row-height, 22px) ui-monospace, monospace;

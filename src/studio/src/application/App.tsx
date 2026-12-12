@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
-import { Inspector, InterfaceAccesses, OperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
+import { Inspector, InterfaceAccesses, useOperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
 import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
@@ -38,10 +38,7 @@ export function App() {
   const [manualRescanning, setManualRescanning] = useState(false);
   const artifactEpochRef = useRef(0);
   const artifactReady = request.status === "ready" ? request.artifact : null;
-  const projectKey = useMemo(
-    () => (artifactReady ? projectStorageKey(artifactReady) : null),
-    [artifactReady],
-  );
+  const projectKey = artifactReady ? projectStorageKey(artifactReady) : null;
   const savedPrefs = useMemo(
     () => (projectKey ? loadPersistedContext(projectKey) : null),
     [projectKey],
@@ -65,18 +62,9 @@ export function App() {
     setArtifactVersion(previous => previous + 1);
   }, []);
 
-  // In Design mode on a Verification snapshot, saving updates the live ContractTree without running a source scan;
-  // Target mode re-projects instantly via `prepare_target`, and Explore mode rescans source to refresh verdicts.
-  const onPersisted = useMemo(
-    () => (artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan),
-    [artifactKind, resolvedMode, runRescan],
-  );
-  // Auto-applied external edits in Target mode re-project Target views (no source scan);
-  // in Verification Design mode, ContractTree updates live without rescanning source.
-  const onExternalApplied = useMemo(
-    () => (artifactKind === "target" ? runRescan : undefined),
-    [artifactKind, runRescan],
-  );
+  // Design saves update the live contract. Only Target needs to re-project external edits.
+  const onPersisted = artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan;
+  const onExternalApplied = artifactKind === "target" ? runRescan : undefined;
   const draft = useContractDraft(onPersisted, contractNeeded, onExternalApplied);
   waitForLayoutRef.current = draft.waitForLayout;
 
@@ -249,6 +237,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
   });
   const selectedId = exploreInterfaces ? detail.component ?? detail.provider : selection?.id ?? (edge ? null : designScope?.owner.id ?? null);
+  const operations = useOperationEvidence(exploreInterfaces && !detail.access && response && evaluatedRevision ? {
+    snapshot: response.snapshot, revision: evaluatedRevision, provider: detail.provider.replace(/^component:/, ""),
+  } : null, workspace.review.data, workspace.review.status === "loading");
   const selectedInterfaceId = exploreInterfaces ? detail.definition : workspace.interfaceId;
   function showDetail(next: NonNullable<typeof detail>) {
     setDetail(next); onTab("inspector"); setShowInspector(true);
@@ -416,6 +407,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               scope: designScope, selectedId, selectedInterfaceId, onSelectInterface: selectInterface,
               onSelect: selectComponent, onOpenComponent: open,
               onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
+              operationStatus: operations?.status,
               positions: workspace.positions, onMove: workspace.movePosition,
               viewport: activeViewportKey ? workspace.getViewport(activeViewportKey) : null, viewportRestoreKey,
               onViewportChange: vp => { if (activeViewportKey) workspace.setViewport(activeViewportKey, vp); },
@@ -436,7 +428,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         </section>
         <InspectorPanel treeOpen={showTree} design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target || exploreInterfaces ? designScope ? <>
-            {exploreInterfaces && <div className="studio-interface-origin">Evaluated contract · declared interfaces</div>}
+            {exploreInterfaces && <div className="studio-interface-origin">
+              Evaluated contract · declared interfaces
+              {!detail.access && <div>Sites = granted accesses · ! = findings</div>}
+            </div>}
             {exploreInterfaces && detail.access ? <>
               <button type="button" onClick={() => setDetail({ ...detail, access: undefined })}>Back to interface</button>
               <InterfaceAccesses scope={detail.access} review={workspace.review} />
@@ -447,9 +442,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onShowAccess={exploreInterfaces && response && evaluatedRevision ? (provider, consumer) =>
                 setDetail({ ...detail, access: { provider: provider.replace(/^component:/, ""),
                   consumer: consumer?.replace(/^component:/, "") ?? null, snapshot: response.snapshot, revision: evaluatedRevision } }) : undefined}
-              operationEvidence={exploreInterfaces && response ? (provider, interfaceName, operation) => <OperationEvidence
-                key={`${response.snapshot}:${evaluatedRevision}:${provider}:${interfaceName}:${operation}`} snapshot={response.snapshot}
-                revision={evaluatedRevision} provider={provider} interfaceName={interfaceName} operation={operation} /> : undefined} />}
+              operationEvidence={operations?.detail} />}
             {target && (workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair" /> : null}
           </> : null : response ? <Inspector item={selection} edge={edge} bundle={bundle}
               relationshipContext={workspace.relationshipContext} review={workspace.review}

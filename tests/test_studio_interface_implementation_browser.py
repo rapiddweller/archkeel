@@ -20,9 +20,9 @@ def test_interface_operation_opens_evidenced_source(tmp_path: Path, monkeypatch,
     root = tmp_path / "repo"
     make_repo(
         root,
-        "from app.provider.api import allowed_op\n",
-        "def allowed_op():\n    return 1\n",
-        provider_ops(("allowed_op", None), ("planned_op", "planned")),
+        "from app.provider.api import allowed_op, forbidden_op\n",
+        "def allowed_op():\n    return 1\ndef forbidden_op(): return 0\n",
+        provider_ops(("allowed_op", None), ("forbidden_op", None), ("planned_op", "planned")),
         req(["api.allowed_op"]),
     )
     core = resolve_core_bin()
@@ -64,15 +64,34 @@ def test_interface_operation_opens_evidenced_source(tmp_path: Path, monkeypatch,
                     "document.querySelector('#selection-details').innerText.includes('allowed_op')",
                     timeout=10,
                 )
-                page.evaluate(
-                    "[...document.querySelectorAll('#selection-details li')]"
-                    ".find(li => li.innerText.includes('allowed_op'))"
-                    ".querySelector('button').click()"
-                )
+                rows = "Array.from(document.querySelectorAll('.ak-uml-operation'))"
                 page.wait(
-                    "document.querySelector('#selection-details').innerText"
-                    ".includes('Implementation: observed definition')",
-                    timeout=10,
+                    f"{rows}.some(e => e.innerText.includes('allowed_op') && "
+                    "e.querySelector('.operation-status')?.innerText.includes('Defined'))",
+                    timeout=15,
+                )
+                for name, evidence in [
+                    ("allowed_op", "1 site"),
+                    ("forbidden_op", "! 1"),
+                    ("planned_op", "Unknown"),
+                ]:
+                    status = page.evaluate(
+                        f"{rows}.find(e => e.innerText.includes('{name}'))"
+                        ".querySelector('.operation-status').innerText"
+                    )
+                    assert evidence in status, (name, status)
+                assert (
+                    page.evaluate(
+                        "performance.getEntriesByType('resource')"
+                        ".filter(e => e.name.includes('interface_operation=')).length"
+                    )
+                    == 0
+                )
+                details = page.evaluate("document.querySelector('#selection-details').innerText")
+                assert "Implementation: observed definition" in details
+                assert (
+                    "Granted access sites: 1" in details
+                    and "Access sites with findings: 1" in details
                 )
                 if source_state != "fresh":
                     (root / "src/app/provider/api.py").write_text("def allowed_op(): return 2\n")
@@ -115,21 +134,13 @@ def test_interface_operation_opens_evidenced_source(tmp_path: Path, monkeypatch,
                     f"document.querySelector('#selection-details').innerText.includes({expected!r})",
                     timeout=10,
                 )
-                page.evaluate(
+                planned = (
                     "[...document.querySelectorAll('#selection-details li')]"
                     ".find(li => li.innerText.includes('planned_op'))"
-                    ".querySelector('button').click()"
                 )
-                unknown = (
-                    "Implementation evidence: UNKNOWN"
-                    if source_state == "rescan"
-                    else "Implementation: UNKNOWN"
-                )
-                page.wait(
-                    "[...document.querySelectorAll('#selection-details li')]"
-                    ".some(li => li.innerText.includes('planned_op') && "
-                    f"li.innerText.includes({unknown!r}))",
-                    timeout=10,
+                assert "Implementation: UNKNOWN" in page.evaluate(f"{planned}.innerText")
+                assert page.evaluate(
+                    f"{planned}.querySelector('.inspector-source-trigger') === null"
                 )
         finally:
             server.shutdown()

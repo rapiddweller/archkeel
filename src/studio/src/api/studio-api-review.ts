@@ -93,9 +93,12 @@ function isCoverageGap(value: unknown): boolean {
 function isInterfaceImplementation(value: unknown): boolean {
   return isRecord(value) && typeof value.provider === "string" && typeof value.interface === "string" &&
     typeof value.operation === "string" && isNullableString(value.binding) &&
+    isCount(value.covered_sites) && isCount(value.violation_sites) &&
     isNullableString(value.definition_id) && isNullableString(value.source_reference) &&
     (value.definition_evidence === "observed" || value.definition_evidence === "unknown") &&
-    (value.source_evidence === "reference_published" || value.source_evidence === "unknown");
+    (value.source_evidence === "reference_published" || value.source_evidence === "unknown" ||
+      (value.source_evidence === "binding_reference" && value.definition_evidence === "unknown" &&
+        value.definition_id === null && !!value.binding && !!value.source_reference));
 }
 
 export function decodeReviewResponse(value: unknown): ReviewResponse {

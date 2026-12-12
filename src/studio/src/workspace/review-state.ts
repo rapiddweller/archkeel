@@ -35,6 +35,7 @@ function buildReviewArgs(input: {
 
 export function useReviewState(input: {
   active: boolean;
+  interfaceProvider: string | null;
   interfaceAccess?: InterfaceAccessScope | null;
   snapshotId: string | null;
   artifactVersion: number;
@@ -49,11 +50,12 @@ export function useReviewState(input: {
     active, snapshotId, artifactVersion, contractRevision, relationshipContext, selection, scope, neighborFocus,
     contracts, interfaceAccess,
   } = input;
+  const provider = input.interfaceProvider?.replace(/^component:/, "");
   const baseArgs = useMemo(
     () => interfaceAccess ? {
       provider: interfaceAccess.provider, ...(interfaceAccess.consumer ? { consumer: interfaceAccess.consumer } : {}), limit: 50,
-    } : buildReviewArgs({ relationshipContext, selection, scope, neighborFocus, contracts }),
-    [interfaceAccess, relationshipContext, selection, scope, neighborFocus, contracts],
+    } : provider ? { provider, limit: 50 } : buildReviewArgs({ relationshipContext, selection, scope, neighborFocus, contracts }),
+    [interfaceAccess, provider, relationshipContext, selection, scope, neighborFocus, contracts],
   );
   const queryKey = baseArgs
     ? JSON.stringify([snapshotId ?? "", artifactVersion, contractRevision ?? "", baseArgs])
@@ -141,5 +143,5 @@ export function useReviewState(input: {
     setReloadNonce(n => n + 1);
   }, []);
 
-  return { status: state.status, data: state.data, error: state.error, loadMore, retry };
+  return { status: state.status, data: state.key === queryKey ? state.data : null, error: state.error, loadMore, retry };
 }

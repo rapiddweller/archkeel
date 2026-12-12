@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchReview, fetchSource } from "../api/studio-api.js";
 import type { InterfaceImplementation } from "../model/review-model.js";
 import { colonLabel, SOURCE_LINES, SourceExcerpt, type SourcePage } from "./SourceExcerpt.js";
@@ -69,7 +69,6 @@ function BoundSource({
       ? `Open source at ${path}:${line}`
       : "Open source";
   return <section ref={section} className={className}>
-    {!excerpt && !error && !label && <p className="inspector-muted">Not loaded</p>}
     {(!excerpt || label) && (
       <button type="button" className="inspector-source-trigger" disabled={loading} aria-label={ariaLabel}
         onClick={() => void load()}>
@@ -87,40 +86,83 @@ function BoundSource({
   </section>;
 }
 
-// Query only the chosen declaration; the snapshot remains the authority for identity and source.
-export function OperationEvidence({ snapshot, revision, provider, interfaceName, operation }: {
-  snapshot: string; revision: string | null; provider: string; interfaceName: string; operation: string;
-}) {
-  const [requested, setRequested] = useState(false);
-  const [result, setResult] = useState<InterfaceImplementation | null>(null);
-  const [status, setStatus] = useState("idle");
-  useEffect(() => {
-    setRequested(false); setResult(null); setStatus("idle");
-  }, [snapshot, revision, provider, interfaceName, operation]);
-  useEffect(() => {
-    if (!requested) return;
-    let active = true;
-    setStatus("loading");
-    const id = provider.replace(/^component:/, "");
-    void fetchReview({ provider: id, interface_operation: `${interfaceName}.${operation}` }).then(reply => {
-      if (!active) return;
+type ProviderScope = { snapshot: string; revision: string; provider: string };
+type Review = Awaited<ReturnType<typeof fetchReview>>;
+
+function matchesProvider(reply: Review, scope: ProviderScope) {
+  return reply.verification_evidence_present && reply.snapshot === scope.snapshot &&
+    reply.evaluated_contract_revision === scope.revision && reply.provider === scope.provider &&
+    !reply.consumer && !reply.component;
+}
+
+// Both views read the same provider page. Never present a consumer subset as a provider total.
+export function useOperationEvidence(scope: ProviderScope | null, reply: Review | null, loading: boolean) {
+  const page = reply && scope && matchesProvider(reply, scope) ? reply : null;
+  const rows = useMemo(() => {
+    const index = new Map<string, InterfaceImplementation | null>();
+    for (const row of page?.interface_implementations ?? []) {
+      if (row.provider !== page?.provider) continue;
+      const key = row.interface + "." + row.operation;
+      index.set(key, index.has(key) ? null : row);
+    }
+    return index;
+  }, [page]);
+  if (!scope) return null;
+  return {
+    status(name: string, operation: string) {
+      if (loading) return <small role="status">Loading…</small>;
+      const result = rows.get(name + "." + operation);
+      const defined = result?.definition_evidence === "observed" && !!result.definition_id;
+      const label = defined ? "Defined" : result?.source_evidence === "binding_reference" ? "Binding" : "Unknown";
+      return <span className="operation-status" data-defined={defined}>
+        <span title="Definition in the snapshot">{label}</span>
+        {result && result.covered_sites > 0 && <span title="Granted access sites">{result.covered_sites} {result.covered_sites === 1 ? "site" : "sites"}</span>}
+        {result && result.violation_sites > 0 && <strong title="Access sites with findings">! {result.violation_sites}</strong>}
+      </span>;
+    },
+    detail(provider: string, name: string, operation: string) {
+      if (loading) return <small role="status">Loading…</small>;
+      if (provider.replace(/^component:/, "") !== scope.provider) return null;
+      const key = name + "." + operation;
+      const row = rows.get(key);
+      return row === undefined
+        ? <LookupOperation key={scope.snapshot + ":" + scope.revision + ":" + provider + ":" + key}
+            scope={scope} operation={key} />
+        : <Implementation row={row} snapshot={scope.snapshot} />;
+    },
+  };
+}
+
+// The bounded provider reply can omit rows. Request just the selected operation then.
+function LookupOperation({ scope, operation }: { scope: ProviderScope; operation: string }) {
+  const [result, setResult] = useState<"idle" | "loading" | InterfaceImplementation | null>("idle");
+  async function lookup() {
+    setResult("loading");
+    try {
+      const reply = await fetchReview({ provider: scope.provider, interface_operation: operation });
       const rows = reply.interface_implementations;
       const row = rows?.length === 1 ? rows[0] : null;
-      if (reply.snapshot !== snapshot || !revision || reply.evaluated_contract_revision !== revision ||
-          reply.interface_operation_status !== "matched" || !row || row.provider !== id ||
-          row.interface !== interfaceName || row.operation !== operation) {
-        setStatus("unknown"); return;
-      }
-      setResult(row); setStatus("ready");
-    }, () => { if (active) setStatus("unknown"); });
-    return () => { active = false; };
-  }, [requested, snapshot, revision, provider, interfaceName, operation]);
-  if (!requested) return <button type="button" onClick={() => setRequested(true)}>Check implementation</button>;
-  if (status === "loading" || status === "idle") return <p role="status">Loading implementation evidence…</p>;
-  if (status !== "ready" || !result) return <p role="status">Implementation evidence: UNKNOWN.</p>;
+      setResult(matchesProvider(reply, scope) && reply.interface_operation_status === "matched" &&
+        row?.provider === scope.provider && row.interface + "." + row.operation === operation ? row : null);
+    } catch {
+      setResult(null);
+    }
+  }
+  if (result === "idle") return <button type="button" onClick={() => void lookup()}>Check implementation</button>;
+  if (result === "loading") return <p role="status">Loading implementation evidence…</p>;
+  return <Implementation row={result} snapshot={scope.snapshot} />;
+}
+
+function Implementation({ row, snapshot }: { row: InterfaceImplementation | null; snapshot: string }) {
+  if (!row) return <p role="status">Implementation evidence: UNKNOWN.</p>;
+  const defined = row.definition_evidence === "observed" && row.definition_id;
+  const bound = row.source_evidence === "binding_reference";
   return <div className="inspector-evidence">
-    <p>Implementation: {result.definition_evidence === "observed" && result.definition_id ? "observed definition" : "UNKNOWN"}.</p>
-    {result.definition_evidence === "observed" && result.definition_id && result.source_evidence === "reference_published" && result.source_reference
-      ? <Source key={result.source_reference} reference={result.source_reference} snapshot={snapshot} /> : <p>Source evidence: UNKNOWN.</p>}
+    <p>Implementation: {defined ? "observed definition" : "UNKNOWN"}.</p>
+    {row.covered_sites > 0 && <p>Granted access sites: {row.covered_sites}</p>}
+    {row.violation_sites > 0 && <p className="operation-violation">Access sites with findings: {row.violation_sites}</p>}
+    {bound && <p>Source shows the binding only.</p>}
+    {((defined && row.source_evidence === "reference_published") || bound) && row.source_reference
+      ? <Source key={row.source_reference} reference={row.source_reference} snapshot={snapshot} /> : null}
   </div>;
 }

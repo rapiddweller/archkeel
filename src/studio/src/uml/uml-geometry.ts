@@ -13,7 +13,8 @@ export const UML_CARD_METRICS = {
   interfaceComponentWidth: 244,
   interfaceComponentHeight: 112,
   classifierMinWidth: 560,
-  classifierMaxWidth: 760,
+  classifierMaxWidth: 880,
+  operationStatusWidth: 146,
   classifierHeadHeight: 86,
   classifierSigPadY: 12,
   classifierSigPadX: 16,
@@ -41,11 +42,11 @@ export function classifierSize(
 ) {
   const m = UML_CARD_METRICS;
   const maxOpWidth = operations.reduce(
-    (max, op) => Math.max(max, Math.ceil(op.length * m.classifierCharWidth) + m.classifierSigPadX * 2 + 12),
+    (max, op) => Math.max(max, Math.ceil(op.length * m.classifierCharWidth) + m.classifierSigPadX * 2 + m.operationStatusWidth + 12),
     0,
   );
   const width = Math.max(m.classifierMinWidth, minWidth, Math.min(m.classifierMaxWidth, maxOpWidth));
-  const innerWidth = Math.max(200, width - m.classifierSigPadX * 2 - 8);
+  const innerWidth = Math.max(200, width - m.classifierSigPadX * 2 - m.operationStatusWidth - 8);
   const charsPerLine = Math.max(24, Math.floor(innerWidth / m.classifierCharWidth));
   const wrappedLines = operations.reduce((total, op) => total + Math.max(1, Math.ceil(op.length / charsPerLine)), 0);
   const rowsHeight = operations.length

@@ -154,8 +154,14 @@ def test_component_shows_its_declared_interface_before_drilldown(
             page.wait(f"!!{board}?.querySelector('.ak-uml-joint')", timeout=15)
             geometry = f"""Array.from(
               {board}.querySelectorAll('.react-flow__node, .react-flow__edge'),
-              e => [e.dataset.id, e.innerText, e.style.transform,
-                    e.querySelector('path')?.getAttribute('d')])"""
+              e => {{
+                const content = e.cloneNode(true);
+                content.querySelectorAll('.operation-status, .ak-uml-operation [role=status]')
+                  .forEach(n => n.remove());
+                return [e.dataset.id, content.textContent, e.style.transform,
+                        e.style.width, e.style.height,
+                        e.querySelector('path')?.getAttribute('d')];
+              }})"""
             page.wait(f"{board}.querySelectorAll('.react-flow__edge').length > 0")
             explored = page.evaluate(geometry)
             page.evaluate(f"{board}.querySelector('.ak-uml-joint').click()")

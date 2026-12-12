@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Mapping
 from typing import Literal, NamedTuple, TypedDict
 
@@ -35,7 +36,9 @@ class _InterfaceEvidence(TypedDict):
     definition_id: str | None
     definition_evidence: Literal["observed", "unknown"]
     source_reference: str | None
-    source_evidence: Literal["reference_published", "unknown"]
+    source_evidence: Literal["reference_published", "binding_reference", "unknown"]
+    covered_sites: int
+    violation_sites: int
 
 
 def _definition_evidence(
@@ -51,7 +54,7 @@ def _definition_evidence(
     if len(rows) != 1:
         return _DefinitionEvidence(False if not rows else None, None, None)
     key, kind, raw = rows[0]
-    body = json.loads(raw) if kind in ("function", "method") else {}
+    body = json.loads(raw) if kind in ("function", "method", "binding") else {}
     fact, part, file = body.get("fact_id"), body.get("part"), body.get("module_file")
     if not isinstance(fact, str) or not fact or type(part) not in (str, type(None)) or part == "":
         return _DefinitionEvidence(None, None, None)
@@ -65,37 +68,54 @@ def _definition_evidence(
     if not owner or not _element_owners(db, {owner}, {component: component}):
         return _DefinitionEvidence(None, None, None)
     reference = body.get("source")
-    return _DefinitionEvidence(
-        True, key, reference if isinstance(reference, str) and reference else None
-    )
+    source = reference if isinstance(reference, str) and reference else None
+    # A binding can locate a declaration without establishing a callable definition.
+    if kind == "binding":
+        return _DefinitionEvidence(None, None, source)
+    return _DefinitionEvidence(True, key, source)
 
 
 def _interface_evidence(
     db: sqlite3.Connection,
     docs: Mapping[str, Row],
     components: Mapping[str, Row],
-    consumer: str,
-    provider: str,
-    component: str,
-    direction: str,
-    grants: list[Row],
+    *,
+    targets: set[str] | None,
     has_scan: bool,
     operation: str,
+    sites: list[Row],
 ) -> list[_InterfaceEvidence]:
-    targets = (
-        {provider} if provider else ({component} if component and direction != "out" else set())
-    )
-    if not targets:
-        targets = {str(g["provider"]) for g in grants if g.get("provider")}
-    if not targets and (consumer or component):
-        return []
-    target_ids = {target.removeprefix("component:") for target in targets}
+    # Count the classified sites before paging. A grant names its operation. A finding
+    # can identify one only if its exact binding belongs to a single operation.
+    covered: Counter[tuple[str, str]] = Counter()
+    violations: Counter[tuple[str, str]] = Counter()
+    for site in sites:
+        provider = site.get("target_component")
+        if not isinstance(provider, str) or provider == site.get("source_component"):
+            continue
+        granted, binding = site.get("granted_operation"), site.get("binding")
+        if site.get("condition") == "covered" and isinstance(granted, str):
+            covered[provider, granted] += 1
+        elif (
+            site.get("condition") == "uncovered"
+            and isinstance(binding, str)
+            and any(_str_list(site.get("finding_ids")))
+        ):
+            violations[provider, binding] += 1
+    target_ids = None if targets is None else {t.removeprefix("component:") for t in targets}
     result: list[_InterfaceEvidence] = []
     for cid in sorted(components):
         component_id = cid.removeprefix("component:")
-        if target_ids and component_id not in target_ids:
+        if target_ids is not None and component_id not in target_ids:
             continue
-        for iface in _dict_list(docs.get(component_id, {}).get("provides")):
+        interfaces = _dict_list(docs.get(component_id, {}).get("provides"))
+        bindings = Counter(
+            b
+            for iface in interfaces
+            for item in _dict_list(iface.get("operations"))
+            if isinstance(b := item.get("binding"), str) and b
+        )
+        for iface in interfaces:
             interface = iface.get("id")
             if not isinstance(interface, str) or not interface:
                 continue
@@ -129,7 +149,19 @@ def _interface_evidence(
                         "definition_id": definition,
                         "definition_evidence": "observed" if observed is True else "unknown",
                         "source_reference": source,
-                        "source_evidence": "reference_published" if source else "unknown",
+                        "source_evidence": (
+                            "unknown"
+                            if not source
+                            else "reference_published"
+                            if observed
+                            else "binding_reference"
+                        ),
+                        "covered_sites": covered[component_id, f"{interface}.{op}"],
+                        "violation_sites": (
+                            violations[component_id, binding]
+                            if isinstance(binding, str) and bindings[binding] == 1
+                            else 0
+                        ),
                     }
                 )
     return result
