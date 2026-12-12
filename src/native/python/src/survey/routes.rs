@@ -85,7 +85,15 @@ pub(crate) fn resolve(
     let links: Vec<_> = imports.iter().map(|record| link(record, sole)).collect();
     let mut aliases = Aliases::new();
     let mut uncertain = HashSet::new();
-    for item in links.iter().flatten() {
+    let mut other_imports = HashSet::new();
+    for (record, item) in imports.iter().zip(&links) {
+        let Some(item) = item else { continue };
+        // A nested import can withhold the origin route, but only the actual
+        // module binder can invalidate an independently proven written name.
+        if !sole.contains(record.id.as_str()) {
+            other_imports.insert(item.binding.as_str());
+            continue;
+        }
         aliases
             .entry(item.binding.clone())
             .or_default()
@@ -120,7 +128,15 @@ pub(crate) fn resolve(
         let guarded = data.under_type_checking && chain.len() > 1;
         let cause = if skipped {
             Some((RouteWithheld::AmbiguousReexport, None))
-        } else if let Some(hop) = chain.iter().find(|hop| uncertain.contains(*hop)) {
+        } else if let Some(hop) = chain
+            .iter()
+            .find(|hop| uncertain.contains(*hop) || other_imports.contains(hop.as_str()))
+        {
+            // A sole import in a facade cannot establish a name that its source does
+            // not bind. Keep the written site and the reason for the missing proof.
+            if data.written_binding == Some(true) && uncertain.contains(hop) {
+                data.written_binding = Some(false);
+            }
             Some((RouteWithheld::UncertainHop, Some(hop.clone())))
         } else if let Some(module) = chain
             .iter()
