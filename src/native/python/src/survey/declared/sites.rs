@@ -37,9 +37,9 @@ use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-pub(crate) use member_index::Sym;
-use member_index::{is_unshadowed_non_local_call, result_binding};
-pub(crate) use member_scope::Context;
+use member_index::is_unshadowed_non_local_call;
+pub(crate) use member_index::{Context, Sym};
+use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};
 use member_sites::{MemberResolver, ResolvedAttr};
 
@@ -54,7 +54,7 @@ pub(crate) struct Sites {
 pub(crate) fn site_records(
     (module, binders): (&Module, &Binders),
     found: &Found<'_>,
-    context: &Context,
+    context: &Context<'_>,
     stable_namespace: bool,
     evidence: &mut EvidenceMap,
 ) -> Sites {
@@ -77,18 +77,11 @@ pub(crate) fn site_records(
         let bound = Bound::of(body);
         let mut local_bindings = LocalBindings::of(body, &bound, &params);
         let mut hidden = HashSet::new();
-        let mut annotation_hidden = HashSet::new();
+        let empty = HashSet::new();
         if let Some(source) = source {
             hidden = bound.names();
-            local_bindings.bind_parameters(
-                source.node,
-                &hidden,
-                source.class_names.is_some(),
-                binders,
-            );
+            local_bindings.bind_parameters(source.node, &hidden, source.is_method, binders);
             hidden.extend(params.iter().cloned());
-            annotation_hidden = source.class_names.clone().unwrap_or_default();
-            annotation_hidden.extend(scope::type_names(source.node));
         }
         let attr_uses = AttributeUses::of(body);
         let reading = Reading {
@@ -96,7 +89,7 @@ pub(crate) fn site_records(
             module: &module.name,
             source,
             hidden: &hidden,
-            annotation_hidden: &annotation_hidden,
+            annotation_hidden: source.map_or(&empty, |s| &s.annotation_hidden),
             local_bindings: &local_bindings,
             attr_uses: &attr_uses,
         };
@@ -201,7 +194,7 @@ fn build_attribute_reference(
 
 /// What the sites of one source read.
 struct Reading<'a> {
-    context: &'a Context,
+    context: &'a Context<'a>,
     module: &'a str,
     source: Option<&'a Source<'a>>,
     hidden: &'a HashSet<String>,
@@ -217,8 +210,7 @@ impl Reading<'_> {
             (call, dead),
             (self.module, self.hidden),
             binders,
-            &self.context.members,
-            &self.context.imports,
+            self.context,
             has_local,
         )
     }
@@ -244,7 +236,7 @@ impl Reading<'_> {
             return None;
         }
         let enclosing_class = self.source.and_then(|source| {
-            source.class_names.as_ref()?;
+            source.is_method.then_some(())?;
             source.qualname.rsplit_once('.').map(|(cls, _)| cls)
         });
         MemberResolver {
@@ -274,7 +266,7 @@ impl Reading<'_> {
     /// end with it is mangled with the class name, so it is no symbol of the module.
     fn lookup(&self, name: &str, hidden: &HashSet<String>) -> Option<(String, &Sym)> {
         let mangled = name.starts_with("__") && !name.ends_with("__");
-        if mangled && self.source.is_some_and(|s| s.class_names.is_some()) {
+        if mangled && self.source.is_some_and(|s| s.is_method) {
             return None;
         }
         self.context.resolve(name, self.module, hidden)
@@ -444,14 +436,12 @@ fn annotations(
     let written = all
         .filter_map(|parameter| parameter.annotation.as_deref())
         .chain(node.returns.as_deref());
-    let mut held = source.class_names.clone().unwrap_or_default();
-    held.extend(scope::type_names(node));
     let mut found = Vec::new();
     for expression in written {
         let Expr::Name(name) = expression else {
             continue;
         };
-        let Some((target, _)) = reading.lookup(name.id.as_str(), &held) else {
+        let Some((target, _)) = reading.lookup(name.id.as_str(), &source.annotation_hidden) else {
             continue;
         };
         let context = (Use::Type, ReferenceContext::Annotation);

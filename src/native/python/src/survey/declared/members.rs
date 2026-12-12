@@ -28,24 +28,33 @@ use crate::survey::class_writes::ClassWrites;
 use crate::survey::value::assignment_parts;
 
 /// The attributes of a class and, for an enum, the names of its literals.
-pub(super) struct Attributes {
+pub(super) struct Attributes<'m> {
+    pub annotations: Vec<(&'m str, &'m Expr)>,
     pub declarations: Vec<AttributeDeclaration>,
     pub literals: Option<Vec<String>>,
 }
 
 /// The declared attributes of a class body. An enum lists a name only when the whole body is
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
-pub(super) fn attributes(
+pub(super) fn attributes<'m>(
     scan: &mut Reader<'_, '_>,
-    node: &StmtClassDef,
+    node: &'m StmtClassDef,
     bound: &Bound,
     kind: Kind,
-) -> Result<Attributes, Unwritable> {
+) -> Result<Attributes<'m>, Unwritable> {
+    let mut annotations = Vec::new();
     let enumeration = kind == Kind::Enum;
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for statement in &node.body {
         let start = statement.range().start();
+        if let Stmt::AnnAssign(field) = statement {
+            if let Some(key) =
+                plain_name(&field.target).filter(|key| !mangled(key) && bound.sole(key, start))
+            {
+                annotations.push((key, field.annotation.as_ref()));
+            }
+        }
         let (names, annotation) = match statement {
             // A bare annotation declares an instance attribute without binding a value (AD-748).
             Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
@@ -57,7 +66,7 @@ pub(super) fn attributes(
                 (Expr::Name(name), None)
                     if matches!(&*assign.annotation, Expr::Name(annotation)
                         if builtin_roles::named(Role::ANNOTATION).any(|builtin| builtin == annotation.id.as_str())
-                        && !bound.names().contains(annotation.id.as_str())
+                        && bound.unbound(annotation.id.as_str())
                         && !namespace_holds(scan, &node.body, annotation.id.as_str())) =>
                 {
                     let annotation = scan.text(Some(&assign.annotation)).unwrap_or(None);
@@ -103,6 +112,7 @@ pub(super) fn attributes(
     }
     let literals = enumeration.then(|| found.iter().map(|item| item.name.clone()).collect());
     Ok(Attributes {
+        annotations,
         declarations: found,
         literals,
     })
@@ -110,8 +120,9 @@ pub(super) fn attributes(
 
 /// An enum whose body is not proven lists no member: a literal that the scan does not name is
 /// absent, never an attribute.
-pub(super) fn open() -> Attributes {
+pub(super) fn open<'m>() -> Attributes<'m> {
     Attributes {
+        annotations: Vec::new(),
         declarations: Vec::new(),
         literals: None,
     }

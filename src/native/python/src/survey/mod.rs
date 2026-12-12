@@ -425,8 +425,13 @@ fn declarations(
         item.index = index;
         found.push(item);
     }
-    let mut context = declared::Context::collect(&found, imports, sets, (targets, written));
-    context.attach_class_fields(modules);
+    let context = declared::Context::collect(
+        (modules, binders),
+        &found,
+        imports,
+        sets,
+        (targets, written),
+    );
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::Sites {
