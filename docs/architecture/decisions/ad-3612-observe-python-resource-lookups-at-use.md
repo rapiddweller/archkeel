@@ -20,3 +20,7 @@ unrelated member, re-export, annotation, resource lookup, metadata, write and lo
 A written import outside the scan roots can expose a binding. Check the same repository
 snapshot for named, renamed, star and module imports before removing a window. An
 unrelated member keeps the local proof intact. The proof indexes written bindings once.
+
+Reading inspect.getattr_static or importlib.metadata.PackageNotFoundError can leave
+a Python runtime window. Neither operation identifies a dynamic module load.
+A class pattern can expose the same namespace as a direct attribute read. Keep its window at the keyword.

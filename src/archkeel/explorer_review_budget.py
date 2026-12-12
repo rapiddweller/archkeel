@@ -248,13 +248,11 @@ def project_conformance_site(
             )
         msg = str(ac.get("reason") or "Conformance is not proven by Eval.")
         return "undecided", site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg}
-    if site["source_component"] and site["source_component"] == site["target_component"]:
-        return "covered", site | {
-            "condition": "covered",
-            "grant_id": None,
-            "contract_declaration": None,
-        }
-    msg = "No authoritative Eval access conformance proof covers this binding."
+    msg = (
+        "This access stays inside one component. Eval supplied no cross-component grant proof."
+        if site["source_component"] and site["source_component"] == site["target_component"]
+        else "No authoritative Eval access conformance proof covers this binding."
+    )
     return "undecided", site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg}
 
 

@@ -429,7 +429,11 @@ fn module_and_class_loop_targets_keep_the_conservative_gap() {
 #[test]
 fn importlib_metadata_reads_keep_their_sites() {
     let inert = "from importlib.metadata import PackageNotFoundError, version\ntry:\n    v = version('x')\nexcept PackageNotFoundError:\n    v = None\n";
-    assert!(has(inert, DYNAMIC), "{:?}", kinds(inert));
+    assert!(
+        has(inert, RUNTIME) && !has(inert, DYNAMIC),
+        "{:?}",
+        kinds(inert)
+    );
     assert!(has(
         "from importlib.metadata import version as v\nv('x')\n",
         RUNTIME

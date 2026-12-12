@@ -41,7 +41,11 @@ pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
         Some(IMPORT_SYSTEM)
     } else if matches!(
         name,
-        FILES | VERSION | "pickle.UnpicklingError" | "pickle.PickleError"
+        FILES
+            | VERSION
+            | "importlib.metadata.PackageNotFoundError"
+            | "pickle.UnpicklingError"
+            | "pickle.PickleError"
     ) {
         Some(RUNTIME)
     } else if trojan_horses()

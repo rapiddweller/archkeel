@@ -179,6 +179,14 @@ fn only_a_proven_direct_construction_preserves_the_initializer_write() {
     let owner = "class C:\n    def __init__(self):\n        self.item = 1\n";
     for (definition, client, extra, held) in [
         (owner, "C()", "", false),
+        (owner, "C()\nimport app.third", "", true),
+        (
+            owner,
+            "C()\nfrom app.third import manager\nwith manager: pass",
+            "manager = object()",
+            true,
+        ),
+        (owner, "C()\ndef f(): pass\nmanager + f", "", true),
         (owner, "C.__init__(other)", "", true),
         (owner, "C.method(other)", "", true),
         (owner, "take(C())", "", true),
@@ -235,7 +243,7 @@ fn only_a_proven_direct_construction_preserves_the_initializer_write() {
 #[test]
 fn the_proof_tracks_a_binding_across_unrelated_declarations() {
     let owner = r#""Owner."
-import os
+
 class Other: pass
 class C:
     "A plain class."
@@ -254,7 +262,9 @@ def other():
         ("C()\n    callback = C", vec![8, 10]),
         ("C()\n    C.__init__(other)", vec![8, 10]),
     ] {
-        let client = format!("\"Use.\"\nimport sys\nfrom app.owner import Other, C\ndef run():\n    {use_site}\nOther()\n");
+        let client = format!(
+            "\"Use.\"\nfrom app.owner import Other, C\ndef run():\n    {use_site}\nOther()\n"
+        );
         let found = surveyed(&[
             ("src/app/__init__.py", ""),
             ("src/app/owner.py", owner),
@@ -276,6 +286,8 @@ def other():
 fn construction_cannot_hide_a_second_route_to_the_receiver() {
     let owner = "class C:\n    def __init__(self):\n        self.item = 1\n";
     for route in [
+        "from inspect import currentframe\nfrom operator import attrgetter, getitem\ncls = getitem(attrgetter('f_globals')(currentframe()), 'C')\nattrgetter('__init__')(cls)(other)",
+        "from inspect import currentframe as frame\nfrom types import FrameType\nfrom operator import getitem\nmatch frame():\n    case FrameType(f_globals=ns):\n        match getitem(ns, 'C'):\n            case object(__init__=init): init(other)",
         "import app.owner as mod\nmod.__getattribute__('C').__init__(other)",
         "import app.owner as mod\nimport builtins\nbuiltins.getattr(mod,'C').__init__(other)",
         "def f(): pass\nf.__globals__['C'].__init__(other)",
