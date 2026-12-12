@@ -134,16 +134,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
         match expr {
             // A read of a namespace: an item load, or a method that does not change it.
             Expr::Subscript(node) if node.ctx == ExprContext::Load && namespace(&node.value) => {
-                self.visit_expr(&node.slice);
+                self.read(expr);
                 return;
             }
             Expr::Call(node) if read_of_namespace(&node.func) => {
-                for argument in &node.arguments.args {
-                    self.visit_expr(argument);
-                }
-                for keyword in &node.arguments.keywords {
-                    self.visit_expr(&keyword.value);
-                }
+                self.read(&node.func);
+                self.visit_arguments(node);
                 return;
             }
             // Any other use of a namespace can change it, and so can code run from a text.
@@ -154,12 +150,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Expr::Call(node) if writer(&node.func) => {
                 self.call(node);
                 // The callee is read here; its arguments can hold more stores.
-                for argument in &node.arguments.args {
-                    self.visit_expr(argument);
-                }
-                for keyword in &node.arguments.keywords {
-                    self.visit_expr(&keyword.value);
-                }
+                self.visit_arguments(node);
                 return;
             }
             // A writer used as a value can be called with any name.
@@ -251,8 +242,8 @@ impl Walk<'_> {
     /// A namespace that a statement reads: its receiver and arguments can still hold a store.
     fn read(&mut self, expr: &Expr) {
         match expr {
-            Expr::Attribute(node) => self.read(&node.value),
-            Expr::Subscript(node) => {
+            Expr::Attribute(node) if namespace(expr) => self.read(&node.value),
+            Expr::Subscript(node) if namespace(expr) => {
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
