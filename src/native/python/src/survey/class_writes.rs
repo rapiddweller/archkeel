@@ -56,15 +56,16 @@ impl ClassWrites {
     /// A local construction is usable only if the class has no executable
     /// hooks and a write through another name cannot change the result.
     pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
-        ![
-            "__new__",
-            "__class__",
-            "__getattribute__",
-            "__bases__",
-            "__init__",
-        ]
-        .iter()
-        .any(|name| self.can_write(name))
+        !self.namespace
+            && ![
+                "__new__",
+                "__class__",
+                "__getattribute__",
+                "__bases__",
+                "__init__",
+            ]
+            .iter()
+            .any(|name| self.can_write(name))
             && node.arguments.is_none()
             && node.decorator_list.is_empty()
             && node.body.iter().all(|stmt| match stmt {

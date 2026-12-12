@@ -63,7 +63,8 @@ shadowing, quoted types and variadic parameters.
 For an untyped local variable, accept a sole construction of a plain class in the same
 module only if the class has no base, decorator or special method. Use the existing
 class write inventory to exclude changed allocation, class identity and methods.
-A possible write through an unknown name can keep unrelated local constructions open.
+A computed write through an object namespace can change any method.
+Keep even unrelated local constructions open when this write is present.
 An imported constructor does not supply this proof.
 
 Record attribute writes and deletes in the body that already collects reads. A changed
