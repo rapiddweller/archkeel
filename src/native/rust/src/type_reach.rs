@@ -224,17 +224,15 @@ pub(crate) fn announced(
     source: &mut archkeel_snapshot::Snapshot,
     files: &[String],
 ) -> Announced {
-    let receipts = match receipts? {
-        Ok(receipts) => receipts,
-        Err(why) => return Some(Err(why.clone())),
-    };
-    let mut scanned = BTreeMap::new();
-    for file in files.iter().filter(|file| file.ends_with(".rs")) {
-        if let Some(bytes) = source.read(file) {
-            scanned.insert(file.clone(), archkeel_facts::identity::sha256_hex(&bytes));
+    Some(receipts?.map_err(Clone::clone).and_then(|receipts| {
+        let mut scanned = BTreeMap::new();
+        for file in files.iter().filter(|file| file.ends_with(".rs")) {
+            if let Some(bytes) = source.read(file) {
+                scanned.insert(file.clone(), archkeel_facts::identity::sha256_hex(&bytes));
+            }
         }
-    }
-    Some(read_receipts(receipts, analysis, &scanned, excludes_tests))
+        read_receipts(receipts, analysis, &scanned, excludes_tests)
+    }))
 }
 
 fn read_receipts(

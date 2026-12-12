@@ -125,22 +125,47 @@ pub(crate) fn only_dollar_crate(stream: TokenStream, depth: usize) -> bool {
 /// The rest of a token stream after one token.
 type Rest = std::iter::Peekable<proc_macro2::token_stream::IntoIter>;
 
-/// Each name that `pick` finds at a token of the stream, in any group down to `MAX_DEPTH`.
-fn each_name<T, P: Fn(&TokenTree, &Rest) -> Option<T>>(
+/// A definition can generate members and call methods and macros in the same group.
+pub(crate) fn definition_names(
     stream: TokenStream,
     depth: usize,
-    pick: &P,
-    found: &mut impl FnMut(T),
+    calls: &mut BTreeSet<String>,
+    methods: &mut BTreeSet<String>,
+    members: &mut BTreeSet<String>,
 ) {
     if depth > MAX_DEPTH {
         return;
     }
     let mut tokens = stream.into_iter().peekable();
     while let Some(token) = tokens.next() {
-        if let TokenTree::Group(group) = &token {
-            each_name(group.stream(), depth + 1, pick, found);
-        } else if let Some(name) = pick(&token, &tokens) {
-            found(name);
+        match &token {
+            TokenTree::Group(group) => {
+                definition_names(group.stream(), depth + 1, calls, methods, members)
+            }
+            TokenTree::Ident(word) => {
+                let mut ahead = tokens.clone();
+                let next = ahead.next();
+                if called(next.as_ref(), ahead.next().as_ref()) {
+                    calls.insert(plain(word));
+                }
+                if word != "fn" && word != "const" {
+                    continue;
+                }
+                match next {
+                    Some(TokenTree::Ident(name)) => {
+                        members.insert(plain(&name));
+                    }
+                    Some(TokenTree::Punct(dollar)) if dollar.as_char() == '$' => {
+                        members.insert(NAME_FROM_CALL.to_owned());
+                    }
+                    _ => {}
+                }
+            }
+            _ => {
+                if let Some(name) = method_ident(&token, &tokens) {
+                    methods.insert(plain(&name));
+                }
+            }
         }
     }
 }
@@ -171,66 +196,9 @@ pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
     matches!(token, TokenTree::Punct(punct) if punct.as_char() == ch)
 }
 
-/// The names that the stream defines as functions or constants: `fn` or `const` and an
-/// identifier (AD-383). A path names an associated constant as it names a function (#1371).
-pub(crate) fn fn_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, &fn_name, &mut |name| {
-        found.insert(name);
-    });
-}
-
 /// The member name of a `fn $name` of a macro body: a metavariable, so the call gives the name
 /// (#1196). A `macro_rules!` body makes no new identifier, so the name is one of the call tokens.
 pub(crate) const NAME_FROM_CALL: &str = "$";
-
-fn fn_name(token: &TokenTree, rest: &Rest) -> Option<String> {
-    let keyword = matches!(token, TokenTree::Ident(word) if word == "fn" || word == "const");
-    match rest.clone().next() {
-        Some(TokenTree::Ident(name)) if keyword => Some(plain(&name)),
-        Some(TokenTree::Punct(dollar)) if keyword && dollar.as_char() == '$' => {
-            Some(NAME_FROM_CALL.to_owned())
-        }
-        _ => None,
-    }
-}
-
-/// Each identifier of the stream, in any group down to `MAX_DEPTH` (#1196).
-pub(crate) fn idents(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(
-        stream,
-        depth,
-        &|token, _| match token {
-            TokenTree::Ident(word) => Some(plain(word)),
-            _ => None,
-        },
-        &mut |name| {
-            found.insert(name);
-        },
-    );
-}
-
-/// The names that the stream calls as macros: an identifier, `!`, and a group.
-pub(crate) fn macro_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, &macro_name, &mut |name| {
-        found.insert(name);
-    });
-}
-
-fn macro_name(token: &TokenTree, rest: &Rest) -> Option<String> {
-    let TokenTree::Ident(ident) = token else {
-        return None;
-    };
-    let mut ahead = rest.clone();
-    let bang = matches!(ahead.next(), Some(TokenTree::Punct(p)) if p.as_char() == '!');
-    (bang && matches!(ahead.next(), Some(TokenTree::Group(_)))).then(|| plain(ident))
-}
-
-/// The names that the stream calls as methods: `.`, an identifier, and a `(` group or `::`.
-pub(crate) fn method_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, &method_ident, &mut |ident| {
-        found.insert(plain(&ident));
-    });
-}
 
 fn method_ident(token: &TokenTree, rest: &Rest) -> Option<proc_macro2::Ident> {
     if !matches!(token, TokenTree::Punct(dot) if dot.as_char() == '.') {

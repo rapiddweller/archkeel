@@ -130,3 +130,30 @@ fn a_byte_order_mark_at_the_start_is_no_part_of_the_text() {
     let table = parse("\u{feff}[package]\nname = \"a\"\n").unwrap();
     assert!(table.contains_key("package"));
 }
+
+#[test]
+fn nested_sequences_keep_their_own_delimiters() {
+    let root = parse("a = [{xs = [1, 2,],}, # next\n {},]").unwrap();
+    let xs = Value::Array(vec![Value::Integer(1), Value::Integer(2)]);
+    let first = Value::Table(Table::from([("xs".into(), xs)]));
+    assert_eq!(
+        root["a"],
+        Value::Array(vec![first, Value::Table(Table::new())])
+    );
+    for broken in ["a = [{} {}]", "a = {a = [] b = []}", "a = {x = [1}"] {
+        assert!(parse(broken).is_err(), "{broken}");
+    }
+}
+
+#[test]
+fn absent_values_are_not_opaque_scalars() {
+    for broken in ["a =", "a = # comment", "a = {x = }", "a = [,]", "a = [1,,]"] {
+        assert_eq!(
+            parse(broken).unwrap_err(),
+            "expected a value at line 1",
+            "{broken}"
+        );
+    }
+    let table = parse("a = [0.5, 2026-01-01,]").unwrap();
+    assert_eq!(table["a"], Value::Array(vec![Value::Other, Value::Other]));
+}

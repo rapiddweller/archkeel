@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-use crate::tokens::{is_punct, plain, MAX_DEPTH};
+use crate::tokens::{is_punct, plain};
 
 /// The public items: kind, name or metavariable, and whether a `vis` metavariable gives the
 /// visibility. The kind `item` is an item of no known kind.
@@ -53,13 +53,27 @@ pub(crate) struct CallTokens {
 }
 
 impl CallTokens {
-    pub(crate) fn of(tokens: TokenStream) -> Self {
-        let mut items = Items::new();
-        call_items(tokens.clone(), &mut items);
-        CallTokens {
-            head: head(tokens.clone()),
-            bare_pub: bare_pub(tokens, 0),
-            items,
+    pub(crate) fn unknown_item(&mut self) {
+        self.bare_pub = true;
+        self.items.insert(("item".to_owned(), String::new(), false));
+    }
+
+    /// A restricted visibility cannot supply a public `vis`. A field is not an item.
+    pub(crate) fn visibility(&mut self, tokens: &[TokenTree], at: usize) {
+        let next = tokens.get(at + 1);
+        if matches!(next, Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis) {
+            return;
+        }
+        self.bare_pub = true;
+        if matches!(next, Some(TokenTree::Ident(_)))
+            && tokens.get(at + 2).is_some_and(|t| is_punct(t, ':'))
+        {
+            return;
+        }
+        if let Some(item) = public_item(tokens, at) {
+            self.items.insert(item);
+        } else {
+            self.unknown_item();
         }
     }
 }
@@ -136,21 +150,6 @@ pub(crate) fn public_item(tokens: &[TokenTree], at: usize) -> Option<(String, St
     Some((kind, name, from_call))
 }
 
-/// True when the stream holds a bare `pub` (no `( .. )` after it): only such a token can make a
-/// `vis` metavariable public (#1450).
-pub(crate) fn bare_pub(stream: TokenStream, depth: usize) -> bool {
-    let tokens: Vec<TokenTree> = stream.into_iter().collect();
-    depth > MAX_DEPTH
-        || tokens.iter().enumerate().any(|(at, token)| match token {
-            TokenTree::Group(group) => bare_pub(group.stream(), depth + 1),
-            TokenTree::Ident(word) if word == "pub" => !matches!(
-                tokens.get(at + 1),
-                Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis
-            ),
-            _ => false,
-        })
-}
-
 /// True when the token at `at` ends an item or an attribute, so the next token starts an item.
 pub(crate) fn item_start(tokens: &[TokenTree], at: usize) -> bool {
     let Some(before) = at.checked_sub(1).map(|i| &tokens[i]) else {
@@ -161,49 +160,4 @@ pub(crate) fn item_start(tokens: &[TokenTree], at: usize) -> bool {
         TokenTree::Group(g) => matches!(g.delimiter(), Delimiter::Brace | Delimiter::Bracket),
         _ => false,
     }
-}
-
-/// Visit each token of the stream and of each group down to `MAX_DEPTH`, with the tokens of its
-/// level; `deep` runs for a group below that depth.
-pub(crate) fn each_token<D: FnMut(), V: FnMut(&[TokenTree], usize)>(
-    stream: TokenStream,
-    depth: usize,
-    deep: &mut D,
-    visit: &mut V,
-) {
-    if depth > MAX_DEPTH {
-        return deep();
-    }
-    let tokens: Vec<TokenTree> = stream.into_iter().collect();
-    for (at, token) in tokens.iter().enumerate() {
-        match token {
-            TokenTree::Group(group) => each_token(group.stream(), depth + 1, deep, visit),
-            _ => visit(&tokens, at),
-        }
-    }
-}
-
-/// The items that the call tokens declare with a bare `pub`: `pub [qualifiers] keyword name`. A
-/// field (`pub name:`) is a member. Any other bare `pub` declares an item of no known kind.
-pub(crate) fn call_items(stream: TokenStream, found: &mut Items) {
-    let unknown = || ("item".to_owned(), String::new(), false);
-    let mut deep = Vec::new();
-    each_token(
-        stream,
-        0,
-        &mut || deep.push(unknown()),
-        &mut |tokens, at| {
-            if !matches!(&tokens[at], TokenTree::Ident(word) if word == "pub") {
-                return;
-            }
-            let next = tokens.get(at + 1);
-            let restricted = matches!(next, Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis);
-            let field = matches!(next, Some(TokenTree::Ident(_)))
-                && tokens.get(at + 2).is_some_and(|t| is_punct(t, ':'));
-            if !restricted && !field {
-                found.insert(public_item(tokens, at).unwrap_or_else(unknown));
-            }
-        },
-    );
-    found.extend(deep);
 }

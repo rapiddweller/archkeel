@@ -249,21 +249,9 @@ fn items(stream: TokenStream, depth: usize, found: &mut ItemLevel) {
     }
 }
 
-/// The path of each macro that the stream calls, and whether it starts with `::` (#1371). A call
-/// in the tokens of another macro is no code that the walk reads, so its path is read here.
-pub(crate) fn macro_paths(stream: TokenStream, found: &mut BTreeSet<(bool, Vec<String>)>) {
-    crate::macro_public::each_token(stream, 0, &mut || {}, &mut |tokens, at| {
-        if matches!(&tokens[at], TokenTree::Ident(_))
-            && called(tokens.get(at + 1), tokens.get(at + 2))
-        {
-            found.insert(path_before(tokens, at));
-        }
-    });
-}
-
 /// The path that ends with the name at `at`: the names before it, each with `::`, and whether a
 /// `::` starts it.
-fn path_before(tokens: &[TokenTree], at: usize) -> (bool, Vec<String>) {
+pub(crate) fn path_before(tokens: &[TokenTree], at: usize) -> (bool, Vec<String>) {
     let colons =
         |end: usize| end >= 2 && is_punct(&tokens[end - 1], ':') && is_punct(&tokens[end - 2], ':');
     let mut path = Vec::new();
@@ -275,9 +263,10 @@ fn path_before(tokens: &[TokenTree], at: usize) -> (bool, Vec<String>) {
         let Some(TokenTree::Ident(segment)) = start.checked_sub(3).map(|i| &tokens[i]) else {
             break;
         };
-        path.insert(0, plain(segment));
+        path.push(plain(segment));
         start -= 3;
     }
+    path.reverse();
     (colons(start), path)
 }
 

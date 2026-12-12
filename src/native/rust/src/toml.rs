@@ -253,6 +253,7 @@ impl Reader<'_> {
                     self.at += 1;
                 }
                 Ok(match self.bytes[start..self.at].trim_ascii() {
+                    b"" => return self.fail("expected a value"),
                     b"true" => Value::Boolean(true),
                     b"false" => Value::Boolean(false),
                     raw => std::str::from_utf8(raw)
@@ -328,45 +329,40 @@ impl Reader<'_> {
 
     fn inline_table(&mut self, depth: usize) -> Result<Value, String> {
         let mut table = Table::new();
-        self.sequence(b'}', |this| {
-            let keys = this.key_path()?;
-            this.expect(b'=')?;
-            let value = this.value(depth + 1)?;
-            insert(&mut table, &keys, value)
-        })?;
+        self.at += 1;
+        self.skip_blank();
+        while self.peek() != Some(b'}') {
+            let keys = self.key_path()?;
+            self.expect(b'=')?;
+            let value = self.value(depth + 1)?;
+            insert(&mut table, &keys, value)?;
+            self.separator(b'}')?;
+        }
+        self.at += 1;
         Ok(Value::Table(table))
     }
 
     fn array(&mut self, depth: usize) -> Result<Value, String> {
         let mut items = Vec::new();
-        self.sequence(b']', |this| {
-            items.push(this.value(depth + 1)?);
-            Ok(())
-        })?;
+        self.at += 1;
+        self.skip_blank();
+        while self.peek() != Some(b']') {
+            items.push(self.value(depth + 1)?);
+            self.separator(b']')?;
+        }
+        self.at += 1;
         Ok(Value::Array(items))
     }
 
-    /// The elements between an opening bracket (the next byte) and `close`, separated by commas.
-    fn sequence(
-        &mut self,
-        close: u8,
-        mut element: impl FnMut(&mut Self) -> Result<(), String>,
-    ) -> Result<(), String> {
-        self.at += 1;
-        loop {
+    fn separator(&mut self, close: u8) -> Result<(), String> {
+        self.skip_blank();
+        if self.peek() == Some(b',') {
+            self.at += 1;
             self.skip_blank();
-            if self.peek() == Some(close) {
-                self.at += 1;
-                return Ok(());
-            }
-            element(self)?;
-            self.skip_blank();
-            if self.peek() == Some(b',') {
-                self.at += 1;
-            } else if self.peek() != Some(close) {
-                return self.fail(&format!("expected `,` or `{}`", char::from(close)));
-            }
+        } else if self.peek() != Some(close) {
+            return self.fail(&format!("expected `,` or `{}`", char::from(close)));
         }
+        Ok(())
     }
 }
 
