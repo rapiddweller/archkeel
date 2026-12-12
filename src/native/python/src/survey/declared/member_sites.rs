@@ -242,9 +242,9 @@ impl MemberResolver<'_> {
                 .is_some_and(|(target, sym)| {
                     sym.class
                         && (!sym.default_instance
-                            || self.attr_uses.arguments.contains(receiver)
-                            || self.attr_uses.arguments.contains(name.id.as_str())
-                            || self.module_uses.arguments.contains(name.id.as_str())
+                            || self.attr_uses.escapes.contains(receiver)
+                            || self.attr_uses.escapes.contains(name.id.as_str())
+                            || self.module_uses.escapes.contains(name.id.as_str())
                             || target != format!("{}.{}", self.module, name.id))
                 }),
             Expr::Attribute(attr) => self

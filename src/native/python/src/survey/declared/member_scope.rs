@@ -14,7 +14,7 @@ use archkeel_facts::vocab::{Area, EvidenceClass, MethodKind};
 use archkeel_facts::Record;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
-use ruff_text_size::{Ranged, TextSize};
+use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::super::members::method_kind;
 use super::super::reader::Reader;
@@ -88,8 +88,8 @@ pub(super) fn record<D>(
 pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
     pub comp_iters: HashMap<TextSize, &'a Expr>,
-    callees: HashSet<usize>,
-    pub(super) arguments: HashSet<&'a str>,
+    direct: HashSet<TextRange>,
+    pub(super) escapes: HashSet<&'a str>,
     writes: HashSet<(&'a str, Option<&'a str>)>,
     writer_aliases: Option<&'a HashSet<String>>,
     aliases: Vec<(&'a str, &'a str)>,
@@ -304,31 +304,27 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                     if self.writer_aliases.is_some_and(|aliases| aliases.contains(n.id.as_str())));
                 if aliased || crate::survey::class_writes::writer(&call.func) {
                     self.record_writer_call(call);
-                } else {
-                    // A callee can change a freshly constructed receiver or its class.
-                    let args = &call.arguments;
-                    self.arguments.extend(
-                        args.args
-                            .iter()
-                            .chain(args.keywords.iter().map(|kw| &kw.value))
-                            .filter_map(Expr::as_name_expr)
-                            .map(|name| name.id.as_str()),
-                    );
                 }
-                if let Expr::Attribute(attr) = &*call.func {
-                    self.callees.insert(std::ptr::from_ref(attr).addr());
+                if matches!(&*call.func, Expr::Attribute(_) | Expr::Name(_)) {
+                    self.direct.insert(call.func.range());
                 }
             }
-            Expr::Attribute(attr) if attr.ctx != ExprContext::Load => {
-                self.record_write(&attr.value, Some(attr.attr.as_str()));
-            }
-            Expr::Attribute(attr)
-                if attr.ctx == ExprContext::Load
-                    && !self.callees.contains(&std::ptr::from_ref(attr).addr()) =>
-            {
-                self.attributes.push((attr, self.dead));
+            Expr::Attribute(attr) => {
+                if attr.ctx != ExprContext::Load {
+                    self.record_write(&attr.value, Some(attr.attr.as_str()));
+                } else if !self.direct.remove(&attr.range()) {
+                    self.attributes.push((attr, self.dead));
+                }
+                if matches!(&*attr.value, Expr::Name(_)) && !attr.attr.as_str().starts_with("__") {
+                    self.direct.insert(attr.value.range());
+                }
             }
             Expr::Name(name) if name.ctx == ExprContext::Load => {
+                // Only a direct call or ordinary member access keeps a construction local.
+                // A value read can expose the receiver or class via aliases and containers.
+                if !self.direct.remove(&name.range()) {
+                    self.escapes.insert(name.id.as_str());
+                }
                 if let Some(iter) = self.comp_binding(name.id.as_str()) {
                     self.comp_iters.insert(name.range().start(), iter);
                 }

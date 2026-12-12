@@ -74,6 +74,17 @@ def assert_last_call_undecided(result: dict[str, Any], source: str) -> None:
         ("session.create_tables = other\n    return session.create_tables()", "UNKNOWN"),
         ("delattr(session, 'create_tables')\n    return session.create_tables()", "UNKNOWN"),
         ("local = Local()\n    other(local)\n    return local.create_tables()", "UNKNOWN"),
+        (
+            "local = Local()\n    alias = local\n"
+            "    other(alias)\n    return local.create_tables()",
+            "UNKNOWN",
+        ),
+        ("local = Local()\n    other([local])\n    return local.create_tables()", "UNKNOWN"),
+        (
+            "alias = Local\n    other(cls=alias)\n"
+            "    local = Local()\n    return local.create_tables()",
+            "UNKNOWN",
+        ),
         ("other(cls=Local)\n    local = Local()\n    return local.create_tables()", "UNKNOWN"),
         ("local = Local()\n    return other.create_tables()", "UNKNOWN"),
     ],
